@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a7967e4c-cb5a-44af-93a0-97ba1faefd85",
+  "revision": 1,
+  "title": "Add adaptive optics device selection to the shared agent filter",
+  "description": "Extend the shared INDIGO agent filter to discover INDIGO_INTERFACE_AO devices and offer FILTER_AO_LIST and FILTER_RELATED_AO_LIST, hidden by default like the other device selectors. Append the AO slot to preserve existing slot indices. When an agent enables the direct selector, selecting an AO must expose and forward its AO properties under their standard names, and deselection or device removal must clean up the proxies. Document the new selectors in indigo_docs/PROPERTIES.md and verify discovery, selection, command forwarding and cleanup using the existing CCD Guider Simulator (AO). Guider Agent calibration and guiding are separate work.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-27T20:22:18.584984Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "d1978cc3-2b03-4c73-b247-d5667941343a",
+      "event": "ticket/created",
+      "at": "2026-11-27T20:22:18.585710Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-27T20:22:18.584984Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "a8b752ebd1df1ccbe9d55fba31aa270afd487b6b24b2f8826256aa9ba240ff29"
+  }
+}
