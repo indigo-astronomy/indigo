@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "ticket_id": "4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb",
-  "revision": 1,
+  "revision": 2,
   "title": "Add adaptive optics calibration and guiding to the Guider Agent",
   "description": "Extend the Guider Agent to calibrate and guide with an adaptive optics device selected through FILTER_AO_LIST. A guide camera is required. This work builds on the shared AO selector (a7967e4c-cb5a-44af-93a0-97ba1faefd85) and relative SBIG AO moves with range-limit reporting (6b684846-0fe0-4905-814d-4f449bb10e7e).\n\nIntegration and minimal changes\n\nKeep changes to existing Guider Agent code to the minimum required for AO support. Preserve the existing guider-only behaviour of calibrate() and guide(), including all RA and DEC correction modes. Implement AO calibration and guiding in calibrate_ao() and guide_ao(). Limit edits to existing functions to device selection, process dispatch and the specific integration points needed by the AO path. Reuse existing helpers directly. Extract shared logic only where both paths need it and the extraction avoids duplicating that logic. Exclude unrelated refactoring, renaming and formatting changes.\n\nDetermine the mode automatically from the selected outputs:\n- Guider only: calibrate() and guide().\n- AO only: calibrate_ao() and guide_ao().\n- Guider and AO: calibrate_ao() followed by calibrate(), then guide_ao() with mount offload.\n\nSelect the calibration functions in calibrate_process() and calibrate_and_guide_process(). Select the guiding function in guide_process() and calibrate_and_guide_process(). Start guiding only after all requested calibrations succeed. Keep the process BUSY between phases and honour an abort before starting the next phase. Reuse the existing image acquisition, star detection and drift measurement code. Apply RA and DEC drift correction mode selections only in guider-only mode.\n\nAO calibration\n\nOn every AO calibration, measure travel from centre in all four directions using relative AO commands. Centre the device before measuring each direction and count successfully confirmed steps. Compare opposite directions on each axis and repeat a suspect measurement. Bound the search and allow the user to abort it. An isolated ALERT is insufficient to establish a travel limit.\n\nAfter measuring travel, centre the AO and use the guide camera to measure the signed X/Y image displacement per unit of movement on each AO axis. Support rotated and mirrored camera coordinates. Accept the calibration only after both the travel measurement and the optical calibration succeed. Finish with the AO centred.\n\nAO guiding\n\nUse image drift X/Y and the measured AO calibration to issue relative corrections. Track the displacement of each AO axis from centre using confirmed moves. Account for whole-step devices such as SX and preserve fractional command precision where the driver supports it. If a timeout or disconnect makes the position uncertain, require a successful centre operation before issuing further corrections.\n\nWith both outputs selected, use AO to hold the guide star while the mount gradually takes over accumulated AO displacement. Trigger mount offload when either AO axis reaches the configured fraction of its measured travel. Use mount calibration to determine pulse direction and duration. Continue AO guiding while the mount pulse is active and wait for completion before sending another mount pulse. During dithering, use the mount for the requested field shift and the measured guide-star residual to determine settling. In AO-only mode, report when the requested correction exceeds the available travel.\n\nProperties and verification\n\nAdd AO_AGGRESSIVITY (%), AO_MIN_ERROR (image pixels) and AO_BUMP_THRESHOLD (% of measured travel) to AGENT_GUIDER_SETTINGS. Publish AO corrections and displacement from centre in AGENT_GUIDER_STATS. Preserve the existing meaning and units of CORR_RA and CORR_DEC for mount pulses. Document the new items in indigo_docs/PROPERTIES.md.\n\nVerify all three operating modes. Use CCD Guider Simulator (AO) to demonstrate that AO reduces an injected image drift with rotated axes, and that mount offload reduces AO displacement while the star stays near its reference position. Cover calibration repeatability and abort, travel exhaustion, loss of position after a failed command, dithering with both outputs and regression of existing guider-only behaviour.",
   "type": "change",
@@ -21,6 +21,16 @@
       "priority": "medium",
       "severity": "low",
       "profile": "full"
+    },
+    {
+      "event_id": "6f7700cb-4c95-4b2e-a3a3-1f0fc75f7c85",
+      "event": "ticket/confirmed",
+      "at": "2026-11-27T20:46:00.299055Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
     }
   ],
   "closure": null,
@@ -36,8 +46,8 @@
     "profile": "full",
     "at": "2026-11-27T20:44:45.445471Z",
     "actor": "human/Peter Polakovic",
-    "confirmed_at": null,
-    "confirmed_by": null
+    "confirmed_at": "2026-11-27T20:46:00.298954Z",
+    "confirmed_by": "human/Peter Polakovic"
   },
   "metrics": {
     "duration_ms": 0.0,
@@ -57,7 +67,7 @@
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "6dde3defafa6734eeaaacdc780673ef89467f90d672ec4f885a89f374b909931"
+    "entries": 2,
+    "sha256": "021bc8633740bd99f650eb73f1705e31b8777452aa0597e4db4417c1fd520107"
   }
 }
