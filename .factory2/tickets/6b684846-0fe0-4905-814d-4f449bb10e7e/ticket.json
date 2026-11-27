@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "ticket_id": "6b684846-0fe0-4905-814d-4f449bb10e7e",
-  "revision": 2,
+  "revision": 3,
   "title": "Make SBIG AO guide commands move relative to the current deflection",
-  "description": "The SBIG AO handler currently treats AO_GUIDE_RA and AO_GUIDE_DEC as absolute axis deflections. Match the relative command semantics of SX AO and the CCD simulator while preserving the existing SBIG units and fractional input precision. Translate each requested delta to the absolute X/Y target required by CC_AO_TIP_TILT, preserving the other axis. From center, EAST=5 twice must reach 10 units east, then WEST=3 must leave 7 units east. An all-zero guide command must leave the position unchanged. CENTER must restore the reference for subsequent moves. Verify both axes, cumulative travel limits and that a failed SDK command is not counted as a successful move. Scope is the SBIG AO behavior and its focused verification.",
+  "description": "The SBIG AO handler currently treats AO_GUIDE_RA and AO_GUIDE_DEC as absolute axis deflections. Match the relative command semantics of SX AO and the CCD simulator while preserving the existing SBIG units and fractional input precision. Translate each requested delta to the absolute X/Y target required by CC_AO_TIP_TILT, preserving the other axis. From center, EAST=5 twice must reach 10 units east, then WEST=3 must leave 7 units east. An all-zero guide command must leave the position unchanged. CENTER must restore the reference for subsequent moves. If a relative move would put the cumulative target outside the supported range on either axis, the corresponding AO_GUIDE_RA or AO_GUIDE_DEC property must report ALERT. Verify this at both ends of each axis, including a move that reaches the endpoint exactly followed by a further outward step that must report ALERT. Verify both axes, cumulative travel limits and that a failed SDK command is not counted as a successful move. Scope is the SBIG AO behavior and its focused verification.",
   "type": "bug",
   "discovered_at": null,
   "created_at": "2026-11-27T20:21:04.378411Z",
@@ -31,6 +31,14 @@
       "severity": "low",
       "profile": "simple",
       "corrected": null
+    },
+    {
+      "event_id": "d6499ae1-cded-4c94-b1fb-2ada1c7b0bf9",
+      "event": "ticket/description_changed",
+      "at": "2026-11-27T20:27:25.088878Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "The SBIG AO handler currently treats AO_GUIDE_RA and AO_GUIDE_DEC as absolute axis deflections. Match the relative command semantics of SX AO and the CCD simulator while preserving the existing SBIG units and fractional input precision. Translate each requested delta to the absolute X/Y target required by CC_AO_TIP_TILT, preserving the other axis. From center, EAST=5 twice must reach 10 units east, then WEST=3 must leave 7 units east. An all-zero guide command must leave the position unchanged. CENTER must restore the reference for subsequent moves. Verify both axes, cumulative travel limits and that a failed SDK command is not counted as a successful move. Scope is the SBIG AO behavior and its focused verification.",
+      "description": "The SBIG AO handler currently treats AO_GUIDE_RA and AO_GUIDE_DEC as absolute axis deflections. Match the relative command semantics of SX AO and the CCD simulator while preserving the existing SBIG units and fractional input precision. Translate each requested delta to the absolute X/Y target required by CC_AO_TIP_TILT, preserving the other axis. From center, EAST=5 twice must reach 10 units east, then WEST=3 must leave 7 units east. An all-zero guide command must leave the position unchanged. CENTER must restore the reference for subsequent moves. If a relative move would put the cumulative target outside the supported range on either axis, the corresponding AO_GUIDE_RA or AO_GUIDE_DEC property must report ALERT. Verify this at both ends of each axis, including a move that reaches the endpoint exactly followed by a further outward step that must report ALERT. Verify both axes, cumulative travel limits and that a failed SDK command is not counted as a successful move. Scope is the SBIG AO behavior and its focused verification."
     }
   ],
   "closure": null,
@@ -67,7 +75,7 @@
     }
   },
   "journal": {
-    "entries": 2,
-    "sha256": "6b5d19ad45237667ea8d50e359f3cf5af63b7fcaa48d99cc6afe5085ca0368c9"
+    "entries": 3,
+    "sha256": "0b860f0b3bc55c062b4db9de1dbd1816607f9cb491c9b04e622b15f3b0c6a7c3"
   }
 }
