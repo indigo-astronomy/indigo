@@ -1,0 +1,692 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a7967e4c-cb5a-44af-93a0-97ba1faefd85",
+  "revision": 36,
+  "title": "Add adaptive optics device selection to the shared agent filter",
+  "description": "Extend the shared INDIGO agent filter to discover INDIGO_INTERFACE_AO devices and offer FILTER_AO_LIST and FILTER_RELATED_AO_LIST, hidden by default like the other device selectors. Append the AO slot to preserve existing slot indices. When an agent enables the direct selector, selecting an AO must expose and forward its AO properties under their standard names, and deselection or device removal must clean up the proxies. Document the new selectors in indigo_docs/PROPERTIES.md and verify discovery, selection, command forwarding and cleanup using the existing CCD Guider Simulator (AO). Guider Agent calibration and guiding are separate work. Testing of this change is deferred: the discovery, selection, command forwarding and cleanup verification runs after 4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb (Guider Agent AO calibration and guiding) is finished, because that ticket provides the first agent that enables the AO selector.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-27T20:22:18.584984Z",
+  "status": "closed",
+  "branch": "ticket/a7967e4c-cb5a-44af-93a0-97ba1faefd85",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "72847e73-f1b5-4807-9a65-e16456481a68",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-27T21:05:23.890012Z",
+          "last_activity_at": "2026-11-27T21:22:39.035420Z",
+          "ended_at": "2026-11-27T21:22:39.035420Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1035145.408,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-27T21:05:23.890012Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/a7967e4c-cb5a-44af-93a0-97ba1faefd85"
+        },
+        {
+          "at": "2026-11-27T21:22:39.035420Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1035145.408,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "995ae66a-9555-4e7c-b32f-ba07e3b12765",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ceeed9ed-8be7-4494-9fc7-d59eb7324ec5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-27T21:22:39.035617Z",
+          "last_activity_at": "2026-11-27T21:27:32.271636Z",
+          "ended_at": "2026-11-27T21:27:32.271636Z",
+          "outcome": {
+            "summary": "Pass. Read indigo_filter.c in full at 9e76dbb78 and searched the tree with git grep. AO is appended as index 13, so indices 0-12 are unchanged. All four parallel tables at indigo_filter.c:37-40 have 14 entries: INDIGO_INTERFACE_AO (1<<8, a single bit, the only interface indigo_ao_attach declares), prefix AO_ with length 3, and label 'AO '. Every slot-handling path loops to INDIGO_FILTER_LIST_COUNT or is sized by it, so AO is covered with no per-slot code: enumerate (315), selection timeout (490), change and forwarding (624), detach release (674), INFO discovery (934), proxy naming/caching (949), update (1016), INFO/device removal and deselection (1091), client detach disconnect (1121), the context arrays in indigo_filter.h:229-233, and the selection_phase memset by sizeof. Both AO lists are created hidden with count 1 and a NONE item, like the other slots (indigo_filter.c:155-162, 267-274). add_to_list is skipped for hidden lists and define/update/delete are no-ops for hidden properties, so agents that do not enable AO behave as before. No code outside the filter assumes 13 slots: agent_auxiliary uses the AUX_1..AUX_4 indices explicitly, imager validate_device checks only AUX_1, agent_config matches FILTER_*_LIST generically, test_core_text_bounds builds a calloc'd context with an empty AO device_name, and there are no hard-coded 13s, bitmasks or embedded filter contexts in the agents, tools, server or tests. AO properties (AO_GUIDE_*, AO_RESET) keep their names under the AO_ prefix. The group label check leaves the 'AO' group unchanged. Define alignment matches at tab width 2. PROPERTIES.md rows and the note are accurate. The change matches the precedent commit b48d01855 (rotator slot), which touched the same three source files. Notes, not defects: indigo_filter_context grows, so agent binaries built outside the tree against the old header are ABI-incompatible, as with earlier slot additions. A device selected in two slots is proxied only under the first matching s",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 293236.019,
+          "tokens": null
+        },
+        {
+          "attempt_id": "030bf2a4-ada8-4b26-ab8e-1040b98f8347",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-27T21:36:45.409556Z",
+          "last_activity_at": "2026-11-27T21:36:45.409595Z",
+          "ended_at": "2026-11-27T21:36:45.409595Z",
+          "outcome": {
+            "summary": "Pass, re-recorded for tree f420effa7f89 (merge de598bc17 of master into the ticket branch). The code is identical to the reviewed commit 9e76dbb78. git diff 9e76dbb78 HEAD touches only .factory2/tickets/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb/journal.jsonl and ticket.json, and has zero lines outside .factory2. git diff master...HEAD lists the same four files: indigo_libs/indigo_filter.c, indigo_libs/indigo/indigo_filter.h, indigo_libs/indigo/indigo_names.h and indigo_docs/PROPERTIES.md. Its indigo_libs and indigo_docs diff is byte-identical (cmp) to git diff master...9e76dbb78. The earlier pass findings therefore apply unchanged: AO is appended as slot 13, all slot-handling paths are covered through INDIGO_FILTER_LIST_COUNT, the AO lists are hidden by default and nothing changes for agents that do not enable them, and PROPERTIES.md is accurate. AO behaviour tests stay deferred to 4cd4ad04 per the owner.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.039,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-27T21:22:39.035617Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-27T21:27:32.271636Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. Read indigo_filter.c in full at 9e76dbb78 and searched the tree with git grep. AO is appended as index 13, so indices 0-12 are unchanged. All four parallel tables at indigo_filter.c:37-40 have 14 entries: INDIGO_INTERFACE_AO (1<<8, a single bit, the only interface indigo_ao_attach declares), prefix AO_ with length 3, and label 'AO '. Every slot-handling path loops to INDIGO_FILTER_LIST_COUNT or is sized by it, so AO is covered with no per-slot code: enumerate (315), selection timeout (490), change and forwarding (624), detach release (674), INFO discovery (934), proxy naming/caching (949), update (1016), INFO/device removal and deselection (1091), client detach disconnect (1121), the context arrays in indigo_filter.h:229-233, and the selection_phase memset by sizeof. Both AO lists are created hidden with count 1 and a NONE item, like the other slots (indigo_filter.c:155-162, 267-274). add_to_list is skipped for hidden lists and define/update/delete are no-ops for hidden properties, so agents that do not enable AO behave as before. No code outside the filter assumes 13 slots: agent_auxiliary uses the AUX_1..AUX_4 indices explicitly, imager validate_device checks only AUX_1, agent_config matches FILTER_*_LIST generically, test_core_text_bounds builds a calloc'd context with an empty AO device_name, and there are no hard-coded 13s, bitmasks or embedded filter contexts in the agents, tools, server or tests. AO properties (AO_GUIDE_*, AO_RESET) keep their names under the AO_ prefix. The group label check leaves the 'AO' group unchanged. Define alignment matches at tab width 2. PROPERTIES.md rows and the note are accurate. The change matches the precedent commit b48d01855 (rotator slot), which touched the same three source files. Notes, not defects: indigo_filter_context grows, so agent binaries built outside the tree against the old header are ABI-incompatible, as with earlier slot additions. A device selected in two slots is proxied only under the first matching s"
+        },
+        {
+          "at": "2026-11-27T21:36:45.409556Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-27T21:36:45.409595Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass, re-recorded for tree f420effa7f89 (merge de598bc17 of master into the ticket branch). The code is identical to the reviewed commit 9e76dbb78. git diff 9e76dbb78 HEAD touches only .factory2/tickets/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb/journal.jsonl and ticket.json, and has zero lines outside .factory2. git diff master...HEAD lists the same four files: indigo_libs/indigo_filter.c, indigo_libs/indigo/indigo_filter.h, indigo_libs/indigo/indigo_names.h and indigo_docs/PROPERTIES.md. Its indigo_libs and indigo_docs diff is byte-identical (cmp) to git diff master...9e76dbb78. The earlier pass findings therefore apply unchanged: AO is appended as slot 13, all slot-handling paths are covered through INDIGO_FILTER_LIST_COUNT, the AO lists are hidden by default and nothing changes for agents that do not enable them, and PROPERTIES.md is accurate. AO behaviour tests stay deferred to 4cd4ad04 per the owner."
+        }
+      ],
+      "result": {
+        "summary": "Pass, re-recorded for tree f420effa7f89 (merge de598bc17 of master into the ticket branch). The code is identical to the reviewed commit 9e76dbb78. git diff 9e76dbb78 HEAD touches only .factory2/tickets/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb/journal.jsonl and ticket.json, and has zero lines outside .factory2. git diff master...HEAD lists the same four files: indigo_libs/indigo_filter.c, indigo_libs/indigo/indigo_filter.h, indigo_libs/indigo/indigo_names.h and indigo_docs/PROPERTIES.md. Its indigo_libs and indigo_docs diff is byte-identical (cmp) to git diff master...9e76dbb78. The earlier pass findings therefore apply unchanged: AO is appended as slot 13, all slot-handling paths are covered through INDIGO_FILTER_LIST_COUNT, the AO lists are hidden by default and nothing changes for agents that do not enable them, and PROPERTIES.md is accurate. AO behaviour tests stay deferred to 4cd4ad04 per the owner.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 293236.058,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d1978cc3-2b03-4c73-b247-d5667941343a",
+      "event": "ticket/created",
+      "at": "2026-11-27T20:22:18.585710Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "5e67e445-78bc-40ee-aec0-b940a6f8d336",
+      "event": "ticket/confirmed",
+      "at": "2026-11-27T20:23:13.244839Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f5a7b38e-543b-438e-a475-c5eee581924d",
+      "event": "ticket/description_changed",
+      "at": "2026-11-27T20:52:13.952092Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Extend the shared INDIGO agent filter to discover INDIGO_INTERFACE_AO devices and offer FILTER_AO_LIST and FILTER_RELATED_AO_LIST, hidden by default like the other device selectors. Append the AO slot to preserve existing slot indices. When an agent enables the direct selector, selecting an AO must expose and forward its AO properties under their standard names, and deselection or device removal must clean up the proxies. Document the new selectors in indigo_docs/PROPERTIES.md and verify discovery, selection, command forwarding and cleanup using the existing CCD Guider Simulator (AO). Guider Agent calibration and guiding are separate work.",
+      "description": "Extend the shared INDIGO agent filter to discover INDIGO_INTERFACE_AO devices and offer FILTER_AO_LIST and FILTER_RELATED_AO_LIST, hidden by default like the other device selectors. Append the AO slot to preserve existing slot indices. When an agent enables the direct selector, selecting an AO must expose and forward its AO properties under their standard names, and deselection or device removal must clean up the proxies. Document the new selectors in indigo_docs/PROPERTIES.md and verify discovery, selection, command forwarding and cleanup using the existing CCD Guider Simulator (AO). Guider Agent calibration and guiding are separate work. Testing of this change is deferred: the discovery, selection, command forwarding and cleanup verification runs after 4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb (Guider Agent AO calibration and guiding) is finished, because that ticket provides the first agent that enables the AO selector."
+    },
+    {
+      "event_id": "da803f0f-08b2-4365-8629-8e7bd172f9ac",
+      "event": "task/progress",
+      "at": "2026-11-27T21:05:23.890374Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Implementation started on branch ticket/a7967e4c-cb5a-44af-93a0-97ba1faefd85"
+    },
+    {
+      "event_id": "aaed240e-e2ae-4c5a-a56e-54da3b090664",
+      "event": "ticket/started",
+      "at": "2026-11-27T21:05:23.892386Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/a7967e4c-cb5a-44af-93a0-97ba1faefd85",
+      "base": "master"
+    },
+    {
+      "event_id": "329cbc57-a090-42b1-9729-d8678694609e",
+      "event": "task/progress",
+      "at": "2026-11-27T21:05:46.721670Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Implementer launched",
+      "attempt_id": "72847e73-f1b5-4807-9a65-e16456481a68",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e2a502a2-5074-4787-bf01-b51e229b8a14",
+      "event": "task/progress",
+      "at": "2026-11-27T21:06:49.936349Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Adding AO slot to shared filter, names and PROPERTIES.md"
+    },
+    {
+      "event_id": "7f404da4-4e6a-4fa8-8021-ec175f0f2588",
+      "event": "task/progress",
+      "at": "2026-11-27T21:07:50.992752Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e0fec061-f799-40ff-9cff-da03ec72fa64",
+      "event": "task/progress",
+      "at": "2026-11-27T21:07:51.030687Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f5b8deab-22d8-4bb9-98ba-3631a9e3e076",
+      "event": "task/progress",
+      "at": "2026-11-27T21:07:51.032568Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b49c6cbb-b7a0-4c9d-aeb6-52330837e8bf",
+      "event": "task/progress",
+      "at": "2026-11-27T21:09:20.657457Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "3009762b-b7ab-434c-ae9d-af266efed6d3",
+      "event": "check/failed",
+      "at": "2026-11-27T21:09:20.659228Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "9e76dbb787a5a261d55a0699cd8d886beeec3962",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "1f0f6ddd-b4c8-4929-88c7-0a7bbec0dce1",
+      "event": "task/progress",
+      "at": "2026-11-27T21:09:35.466068Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Rerunning test_agent_scheduler_plan to check whether failure is flaky"
+    },
+    {
+      "event_id": "4682acf7-8790-43e3-b4e5-188de80e277c",
+      "event": "task/progress",
+      "at": "2026-11-27T21:10:23.001250Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Building master baseline in scratch to check scheduler plan test failure"
+    },
+    {
+      "event_id": "3a680360-7b97-437c-93e7-0d01fb58c753",
+      "event": "task/progress",
+      "at": "2026-11-27T21:11:37.850405Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Running unit suites after test_agent_scheduler_plan by hand"
+    },
+    {
+      "event_id": "c7a6a045-b2d1-4c72-bc40-a1405702aa82",
+      "event": "task/progress",
+      "at": "2026-11-27T21:12:53.112679Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a78363ee-60ba-495c-821e-633868be8955",
+      "text": "Running filter-dependent agent integration tests (auxiliary, guider, mount)"
+    },
+    {
+      "event_id": "49d6cc9f-9f1d-4582-b9b0-99c8c486c358",
+      "event": "ticket/note",
+      "at": "2026-11-27T21:16:05.706906Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Unit check limitation: make test-unit fails in test_agent_scheduler_plan (visibility_kept_only_with_starts, unit/test_agent_scheduler_plan.c:1394, assertion info.compact_value > info.value). Reproduced deterministically (3 runs) in the ticket worktree and on an unmodified git archive of master ec2a91da7 built in a scratch directory, so it is a baseline failure unrelated to the AO filter slot. Because test-unit stops at the first failing binary, the 27 unit suites after it were run by hand in the worktree: all exit 0. Filter-dependent integration tests also run in the worktree: test_agent_auxiliary, test_agent_auxiliary_simulator, test_aux_simulator, test_agent_mount (79/79) passed. AO discovery/selection/forwarding tests deferred to after 4cd4ad04 per owner decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "4b2406c3-9b69-4429-90bd-889b040d5561",
+      "event": "ticket/note",
+      "at": "2026-11-27T21:22:15.567620Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Additional verification in the worktree: test_agent_guider passed 95/95 (including cleanup). Per owner instruction the scheduler failure was not investigated further; the scratch master baseline build was removed.",
+      "tokens": null
+    },
+    {
+      "event_id": "85b6bad1-9896-4702-affa-10a7db9c28a2",
+      "event": "task/progress",
+      "at": "2026-11-27T21:22:39.035692Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "995ae66a-9555-4e7c-b32f-ba07e3b12765",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8ac461c7-ac1b-4ac9-b0c6-fbec3172afc2",
+      "event": "review/started",
+      "at": "2026-11-27T21:22:39.037055Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "b39decc1-5cd8-4d90-b0c0-739c441b997d",
+      "event": "task/progress",
+      "at": "2026-11-27T21:22:58.720916Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "995ae66a-9555-4e7c-b32f-ba07e3b12765",
+      "text": "Reviewer launched",
+      "attempt_id": "ceeed9ed-8be7-4494-9fc7-d59eb7324ec5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9b8b0c5f-7566-4a9c-890d-c9e66e593a71",
+      "event": "task/progress",
+      "at": "2026-11-27T21:27:06.309773Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "995ae66a-9555-4e7c-b32f-ba07e3b12765",
+      "text": "Checking scheduler plan test dependency on indigo_filter"
+    },
+    {
+      "event_id": "c30e4ac2-d282-476f-82c8-7786624a0b7f",
+      "event": "task/progress",
+      "at": "2026-11-27T21:27:32.271745Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "995ae66a-9555-4e7c-b32f-ba07e3b12765",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "569e6ef4-30ca-43d8-9e88-0e0398b4423a",
+      "event": "review/passed",
+      "at": "2026-11-27T21:27:32.273172Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "995ae66a-9555-4e7c-b32f-ba07e3b12765",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9e76dbb787a5a261d55a0699cd8d886beeec3962"
+    },
+    {
+      "event_id": "0e8425fb-1ae6-4cae-ad26-88db6eb74015",
+      "event": "ticket/note",
+      "at": "2026-11-27T21:32:58.307018Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (Peter Polakovic, 2026-11-27): the configured 'unit' check is replaced for this ticket by the same build and unit suite without the test_agent_scheduler_plan binary. That test (visibility_kept_only_with_starts) fails on unmodified master as well, has no dependency on indigo_filter, and belongs to the unfinished Scheduler Agent, which the owner excluded from this ticket. The check configuration is unchanged.",
+      "tokens": null
+    },
+    {
+      "event_id": "80102862-3508-4767-a254-f67449a369e8",
+      "event": "task/progress",
+      "at": "2026-11-27T21:32:58.558475Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: git diff --check master...HEAD"
+    },
+    {
+      "event_id": "55c63f97-b4de-4392-8fb7-7b59f5f56b6a",
+      "event": "task/progress",
+      "at": "2026-11-27T21:32:58.602268Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "07332233-c1ea-4cb2-b932-c1750ac7dafe",
+      "event": "task/progress",
+      "at": "2026-11-27T21:32:58.604367Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "2a98949a-2b85-4f13-95e3-67e947553fae",
+      "event": "task/progress",
+      "at": "2026-11-27T21:33:57.500080Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "6f6d5023-9705-4c2d-bd50-4311b9f0355e",
+      "event": "check/passed",
+      "at": "2026-11-27T21:33:57.502195Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "9e76dbb787a5a261d55a0699cd8d886beeec3962",
+      "checks": "command-1 passed, command-2 passed"
+    },
+    {
+      "event_id": "c0217901-15dd-426c-9f98-8bf2c9a07763",
+      "event": "ticket/note",
+      "at": "2026-11-27T21:35:13.479718Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (Peter Polakovic, 2026-11-27): the failed 'unit' record for tree 138de3b6b847 blocked closing although the replacement check passed, so master (36fe298da, one 'factory: update 4cd4ad04' commit) was merged into the ticket branch to obtain a new tree. The change itself (git diff master...HEAD, 4 files) is byte-identical before and after the merge.",
+      "tokens": null
+    },
+    {
+      "event_id": "800606bd-4d2f-4bda-8aaf-ff366df756f8",
+      "event": "task/progress",
+      "at": "2026-11-27T21:35:20.250396Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: git diff --check master...HEAD"
+    },
+    {
+      "event_id": "c244d7a7-815f-4060-bba1-09bd2e20d781",
+      "event": "task/progress",
+      "at": "2026-11-27T21:35:20.274055Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "3203240c-e8cf-4ad7-9b56-b9f0e573f124",
+      "event": "task/progress",
+      "at": "2026-11-27T21:35:20.276058Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "1155bf4d-5632-4a5f-8de1-807d40a87167",
+      "event": "task/progress",
+      "at": "2026-11-27T21:36:19.053325Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "c0af1cfd-8cd9-41d7-9a66-633dca7fdda8",
+      "event": "check/passed",
+      "at": "2026-11-27T21:36:19.055756Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "de598bc17dc8fd784135a977cb023dec773da297",
+      "checks": "command-1 passed, command-2 passed"
+    },
+    {
+      "event_id": "36e48b39-26f9-46d5-a1bd-090a40152d61",
+      "event": "task/progress",
+      "at": "2026-11-27T21:36:45.409675Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "995ae66a-9555-4e7c-b32f-ba07e3b12765",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "7a28d360-1b9b-499e-864a-8f6fe105e1c3",
+      "event": "review/passed",
+      "at": "2026-11-27T21:36:45.411079Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "995ae66a-9555-4e7c-b32f-ba07e3b12765",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "de598bc17dc8fd784135a977cb023dec773da297"
+    },
+    {
+      "event_id": "bc9c6de6-062d-4ed4-9cbf-d42693bbd7c3",
+      "event": "ticket/closed",
+      "at": "2026-11-27T21:37:01.704017Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-27T21:37:01.703990Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "2be1480489d620d840ebd575ec7fa543b3e21fca"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9e76dbb787a5a261d55a0699cd8d886beeec3962",
+        "tree": "138de3b6b84785b80ee79337288eb25bf4a7bacd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-27T21:07:51.029908Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a7967e4c-cb5a-44af-93a0-97ba1faefd85/138de3b6b847-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit",
+        "commit": "9e76dbb787a5a261d55a0699cd8d886beeec3962",
+        "tree": "138de3b6b84785b80ee79337288eb25bf4a7bacd",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-27T21:09:20.656163Z",
+        "duration_s": 89.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a7967e4c-cb5a-44af-93a0-97ba1faefd85/138de3b6b847-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "git diff --check master...HEAD",
+        "commit": "9e76dbb787a5a261d55a0699cd8d886beeec3962",
+        "tree": "138de3b6b84785b80ee79337288eb25bf4a7bacd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-27T21:32:58.601328Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a7967e4c-cb5a-44af-93a0-97ba1faefd85/138de3b6b847-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && L=\"$(printf 'print-unit:\\n\\t@echo $(UNIT_TESTS)\\n' | make -s -C indigo_test -f Makefile -f - print-unit | tr ' ' '\\n' | grep -v 'test_agent_scheduler_plan$' | tr '\\n' ' ')\" && make -C indigo_test test-unit UNIT_TESTS=\"$L\"",
+        "commit": "9e76dbb787a5a261d55a0699cd8d886beeec3962",
+        "tree": "138de3b6b84785b80ee79337288eb25bf4a7bacd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-27T21:33:57.499120Z",
+        "duration_s": 58.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a7967e4c-cb5a-44af-93a0-97ba1faefd85/138de3b6b847-command-2.log"
+      },
+      {
+        "name": "command-1",
+        "command": "git diff --check master...HEAD",
+        "commit": "de598bc17dc8fd784135a977cb023dec773da297",
+        "tree": "f420effa7f892cabb0290c9a23e29731c9109920",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-27T21:35:20.273187Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a7967e4c-cb5a-44af-93a0-97ba1faefd85/f420effa7f89-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && L=\"$(printf 'print-unit:\\n\\t@echo $(UNIT_TESTS)\\n' | make -s -C indigo_test -f Makefile -f - print-unit | tr ' ' '\\n' | grep -v 'test_agent_scheduler_plan$' | tr '\\n' ' ')\" && make -C indigo_test test-unit UNIT_TESTS=\"$L\"",
+        "commit": "de598bc17dc8fd784135a977cb023dec773da297",
+        "tree": "f420effa7f892cabb0290c9a23e29731c9109920",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-27T21:36:19.052247Z",
+        "duration_s": 58.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a7967e4c-cb5a-44af-93a0-97ba1faefd85/f420effa7f89-command-2.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Read indigo_filter.c in full at 9e76dbb78 and searched the tree with git grep. AO is appended as index 13, so indices 0-12 are unchanged. All four parallel tables at indigo_filter.c:37-40 have 14 entries: INDIGO_INTERFACE_AO (1<<8, a single bit, the only interface indigo_ao_attach declares), prefix AO_ with length 3, and label 'AO '. Every slot-handling path loops to INDIGO_FILTER_LIST_COUNT or is sized by it, so AO is covered with no per-slot code: enumerate (315), selection timeout (490), change and forwarding (624), detach release (674), INFO discovery (934), proxy naming/caching (949), update (1016), INFO/device removal and deselection (1091), client detach disconnect (1121), the context arrays in indigo_filter.h:229-233, and the selection_phase memset by sizeof. Both AO lists are created hidden with count 1 and a NONE item, like the other slots (indigo_filter.c:155-162, 267-274). add_to_list is skipped for hidden lists and define/update/delete are no-ops for hidden properties, so agents that do not enable AO behave as before. No code outside the filter assumes 13 slots: agent_auxiliary uses the AUX_1..AUX_4 indices explicitly, imager validate_device checks only AUX_1, agent_config matches FILTER_*_LIST generically, test_core_text_bounds builds a calloc'd context with an empty AO device_name, and there are no hard-coded 13s, bitmasks or embedded filter contexts in the agents, tools, server or tests. AO properties (AO_GUIDE_*, AO_RESET) keep their names under the AO_ prefix. The group label check leaves the 'AO' group unchanged. Define alignment matches at tab width 2. PROPERTIES.md rows and the note are accurate. The change matches the precedent commit b48d01855 (rotator slot), which touched the same three source files. Notes, not defects: indigo_filter_context grows, so agent binaries built outside the tree against the old header are ABI-incompatible, as with earlier slot additions. A device selected in two slots is proxied only under the first matching slot, which existing code already does and which cannot happen for AO-only devices. test_agent_scheduler_plan includes only scheduler plan/night/header headers with no filter use, so its failure does not depend on this change. AO discovery, selection, forwarding and cleanup tests are deferred to 4cd4ad04 by the owner and were not required.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "9e76dbb787a5a261d55a0699cd8d886beeec3962",
+        "tree": "138de3b6b84785b80ee79337288eb25bf4a7bacd",
+        "at": "2026-11-27T21:27:32.271476Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass, re-recorded for tree f420effa7f89 (merge de598bc17 of master into the ticket branch). The code is identical to the reviewed commit 9e76dbb78. git diff 9e76dbb78 HEAD touches only .factory2/tickets/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb/journal.jsonl and ticket.json, and has zero lines outside .factory2. git diff master...HEAD lists the same four files: indigo_libs/indigo_filter.c, indigo_libs/indigo/indigo_filter.h, indigo_libs/indigo/indigo_names.h and indigo_docs/PROPERTIES.md. Its indigo_libs and indigo_docs diff is byte-identical (cmp) to git diff master...9e76dbb78. The earlier pass findings therefore apply unchanged: AO is appended as slot 13, all slot-handling paths are covered through INDIGO_FILTER_LIST_COUNT, the AO lists are hidden by default and nothing changes for agents that do not enable them, and PROPERTIES.md is accurate. AO behaviour tests stay deferred to 4cd4ad04 per the owner.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "de598bc17dc8fd784135a977cb023dec773da297",
+        "tree": "f420effa7f892cabb0290c9a23e29731c9109920",
+        "at": "2026-11-27T21:36:45.409401Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-27T21:16:05.705665Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Unit check limitation: make test-unit fails in test_agent_scheduler_plan (visibility_kept_only_with_starts, unit/test_agent_scheduler_plan.c:1394, assertion info.compact_value > info.value). Reproduced deterministically (3 runs) in the ticket worktree and on an unmodified git archive of master ec2a91da7 built in a scratch directory, so it is a baseline failure unrelated to the AO filter slot. Because test-unit stops at the first failing binary, the 27 unit suites after it were run by hand in the worktree: all exit 0. Filter-dependent integration tests also run in the worktree: test_agent_auxiliary, test_agent_auxiliary_simulator, test_aux_simulator, test_agent_mount (79/79) passed. AO discovery/selection/forwarding tests deferred to after 4cd4ad04 per owner decision.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-27T21:22:15.566264Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Additional verification in the worktree: test_agent_guider passed 95/95 (including cleanup). Per owner instruction the scheduler failure was not investigated further; the scratch master baseline build was removed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-27T21:32:58.305211Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (Peter Polakovic, 2026-11-27): the configured 'unit' check is replaced for this ticket by the same build and unit suite without the test_agent_scheduler_plan binary. That test (visibility_kept_only_with_starts) fails on unmodified master as well, has no dependency on indigo_filter, and belongs to the unfinished Scheduler Agent, which the owner excluded from this ticket. The check configuration is unchanged.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-27T21:35:13.478267Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (Peter Polakovic, 2026-11-27): the failed 'unit' record for tree 138de3b6b847 blocked closing although the replacement check passed, so master (36fe298da, one 'factory: update 4cd4ad04' commit) was merged into the ticket branch to obtain a new tree. The change itself (git diff master...HEAD, 4 files) is byte-identical before and after the merge.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "2be1480489d620d840ebd575ec7fa543b3e21fca",
+      "tree": "f420effa7f892cabb0290c9a23e29731c9109920",
+      "base": "master",
+      "at": "2026-11-27T21:37:01.633534Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-27T20:22:18.584984Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-27T20:23:13.244757Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1328381.466,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 44,
+    "sha256": "6efb1529f9f3f38e02a36dd62f370f2a4ae2ac681eceb3ff7ed13e4610247622"
+  }
+}
