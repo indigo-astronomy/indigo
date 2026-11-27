@@ -517,6 +517,7 @@ A controlled-device selector remains BUSY through connection, CONFIG.LOAD (when 
 | FILTER_AUX_2_LIST | switch | no | no | device name | yes | Hidden by default. Select AUX #2 device. |
 | FILTER_AUX_3_LIST | switch | no | no | device name | yes | Hidden by default. Select AUX #3 device. |
 | FILTER_AUX_4_LIST | switch | no | no | device name | yes | Hidden by default. Select AUX #4 device. |
+| FILTER_AO_LIST | switch | no | no | device name | yes | Hidden by default. Select adaptive optics device. |
 | FILTER_RELATED_CCD_LIST | switch | no | no | device name | yes | Hidden by default. Select related camera. |
 | FILTER_RELATED_WHEEL_LIST | switch | no | no | device name | yes | Hidden by default. Select related filter wheel. |
 | FILTER_RELATED_FOCUSER_LIST | switch | no | no | device name | yes | Hidden by default. Select related focuser. |
@@ -530,6 +531,7 @@ A controlled-device selector remains BUSY through connection, CONFIG.LOAD (when 
 | FILTER_RELATED_AUX_2_LIST | switch | no | no | device name | yes | Hidden by default. Select related AUX #2 device. |
 | FILTER_RELATED_AUX_3_LIST | switch | no | no | device name | yes | Hidden by default. Select related AUX #3 device. |
 | FILTER_RELATED_AUX_4_LIST | switch | no | no | device name | yes | Hidden by default. Select related AUX #4 device. |
+| FILTER_RELATED_AO_LIST | switch | no | no | device name | yes | Hidden by default. Select related adaptive optics device. |
 | FILTER_RELATED_AGENT_LIST | switch | no | no | agent name | yes | Hidden by default. Select related agents. Uses ANY_OF_MANY rule. |
 | FILTER_FORCE_SYMMETRIC_RELATIONS | switch | no | no | ENABLED | yes | Hidden by default. Force symmetric device relations. |
 |  |  |  |  | DISABLED | yes | Disable |
@@ -537,6 +539,8 @@ A controlled-device selector remains BUSY through connection, CONFIG.LOAD (when 
 |  |  |  |  | FOV_HEIGHT | yes | FOV height (°) |
 |  |  |  |  | PIXEL_SCALE_WIDTH | yes | Pixel scale width (°/px) |
 |  |  |  |  | PIXEL_SCALE_HEIGHT | yes | Pixel scale height (°/px) |
+
+`FILTER_AO_LIST` and `FILTER_RELATED_AO_LIST` list devices with the adaptive optics interface. The agent exposes the properties of the device selected in `FILTER_AO_LIST` with the `AO_` prefix, so `AO_GUIDE_DEC`, `AO_GUIDE_RA` and `AO_RESET` keep their standard names and changes of them are forwarded to the device.
 
 Common agent properties are defined in `indigo_libs/indigo_filter.c`.
 
