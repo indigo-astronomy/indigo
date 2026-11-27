@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "ticket_id": "6b684846-0fe0-4905-814d-4f449bb10e7e",
+  "revision": 2,
+  "title": "Make SBIG AO guide commands move relative to the current deflection",
+  "description": "The SBIG AO handler currently treats AO_GUIDE_RA and AO_GUIDE_DEC as absolute axis deflections. Match the relative command semantics of SX AO and the CCD simulator while preserving the existing SBIG units and fractional input precision. Translate each requested delta to the absolute X/Y target required by CC_AO_TIP_TILT, preserving the other axis. From center, EAST=5 twice must reach 10 units east, then WEST=3 must leave 7 units east. An all-zero guide command must leave the position unchanged. CENTER must restore the reference for subsequent moves. Verify both axes, cumulative travel limits and that a failed SDK command is not counted as a successful move. Scope is the SBIG AO behavior and its focused verification.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-27T20:21:04.378411Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "bb3288fc-7755-46d8-8ad2-f5d8432dfb75",
+      "event": "ticket/created",
+      "at": "2026-11-27T20:21:04.379337Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "8eea036c-0d62-4b1a-b7af-23b5f8e7ac05",
+      "event": "ticket/confirmed",
+      "at": "2026-11-27T20:21:47.278491Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-27T20:21:04.378411Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-27T20:21:47.278410Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 2,
+    "sha256": "6b5d19ad45237667ea8d50e359f3cf5af63b7fcaa48d99cc6afe5085ca0368c9"
+  }
+}
