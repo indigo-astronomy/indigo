@@ -1,0 +1,479 @@
+{
+  "schema_version": 1,
+  "ticket_id": "33e67094-ff93-41c2-ad48-14bfc5087de1",
+  "revision": 22,
+  "title": "Require measured AO calibration axes to be within 10 degrees of perpendicular",
+  "description": "Replace the near-parallel check with an inclusive 80 to 100 degree acceptance range for the angle between the two fitted AO image-response vectors. Report the measured angle on rejection, preserve existing failure cleanup and valid rotated, mirrored and differently scaled axes. Update the existing tests, including both boundaries, values outside either edge and the formerly accepted 7 degree case. Update indigo_docs/AO_GUIDING.md to document the delivered behavior. The owner confirms medium priority, medium severity, the simple profile and starting the ticket.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T15:44:10.095418Z",
+  "status": "closed",
+  "branch": "ticket/33e67094-ff93-41c2-ad48-14bfc5087de1",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f6dcad11-537c-4b1c-8297-5324cfa40fc2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T15:44:25.882089Z",
+          "last_activity_at": "2026-11-28T16:08:48.608942Z",
+          "ended_at": "2026-11-28T16:08:48.608942Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1462726.853,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T15:44:25.882089Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/33e67094-ff93-41c2-ad48-14bfc5087de1"
+        },
+        {
+          "at": "2026-11-28T16:08:48.608942Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1462726.853,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "c1360758-1e30-479a-9154-10fb348fb9a1",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5714263f-34f4-4206-bbe1-471c0007ae71",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T16:08:48.609035Z",
+          "last_activity_at": "2026-11-28T16:10:05.166567Z",
+          "ended_at": "2026-11-28T16:10:05.166567Z",
+          "outcome": {
+            "summary": "Independent review of final tree 02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a found no concrete defects. atan2(abs(cross), dot) measures the unsigned 0..180-degree fitted-vector angle and inclusive comparisons enforce 80..100 degrees independently of common rotation, mirroring and positive response scales. Rejection reports the measured angle and reaches unchanged failed-calibration cleanup before saving calibration or starting the next phase. Direct tests cover both exact boundaries and inside/outside neighbors with mirrored, rotated unequal-scale vectors; simulator tests cover the formerly accepted 7-degree case, both outside edges, valid skew and rejection cleanup/recovery. AO_GUIDING.md matches the implementation; driver version increases from 0x0300003D to 0x0300003E; no properties or generator changes. Inspected the Factory full-run log: 155 individual PASS records and 155/155 recorder result on macOS arm64, including the boundary and eight geometry cases. Verified only README/summary result rows changed after that tested snapshot. Plain flow check selected whitespace and passed on the final tree; independent git diff --check also passes and the worktree is clean. Review used source, tests and recorded execution evidence without rerunning the full suite. Hardware, Linux and Windows runtime validation were not performed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 76557.532,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T16:08:48.609035Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T16:10:05.166567Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of final tree 02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a found no concrete defects. atan2(abs(cross), dot) measures the unsigned 0..180-degree fitted-vector angle and inclusive comparisons enforce 80..100 degrees independently of common rotation, mirroring and positive response scales. Rejection reports the measured angle and reaches unchanged failed-calibration cleanup before saving calibration or starting the next phase. Direct tests cover both exact boundaries and inside/outside neighbors with mirrored, rotated unequal-scale vectors; simulator tests cover the formerly accepted 7-degree case, both outside edges, valid skew and rejection cleanup/recovery. AO_GUIDING.md matches the implementation; driver version increases from 0x0300003D to 0x0300003E; no properties or generator changes. Inspected the Factory full-run log: 155 individual PASS records and 155/155 recorder result on macOS arm64, including the boundary and eight geometry cases. Verified only README/summary result rows changed after that tested snapshot. Plain flow check selected whitespace and passed on the final tree; independent git diff --check also passes and the worktree is clean. Review used source, tests and recorded execution evidence without rerunning the full suite. Hardware, Linux and Windows runtime validation were not performed."
+        }
+      ],
+      "result": {
+        "summary": "Independent review of final tree 02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a found no concrete defects. atan2(abs(cross), dot) measures the unsigned 0..180-degree fitted-vector angle and inclusive comparisons enforce 80..100 degrees independently of common rotation, mirroring and positive response scales. Rejection reports the measured angle and reaches unchanged failed-calibration cleanup before saving calibration or starting the next phase. Direct tests cover both exact boundaries and inside/outside neighbors with mirrored, rotated unequal-scale vectors; simulator tests cover the formerly accepted 7-degree case, both outside edges, valid skew and rejection cleanup/recovery. AO_GUIDING.md matches the implementation; driver version increases from 0x0300003D to 0x0300003E; no properties or generator changes. Inspected the Factory full-run log: 155 individual PASS records and 155/155 recorder result on macOS arm64, including the boundary and eight geometry cases. Verified only README/summary result rows changed after that tested snapshot. Plain flow check selected whitespace and passed on the final tree; independent git diff --check also passes and the worktree is clean. Review used source, tests and recorded execution evidence without rerunning the full suite. Hardware, Linux and Windows runtime validation were not performed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 76557.532,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b334a626-eb52-4feb-8727-9493124f65e3",
+      "event": "ticket/created",
+      "at": "2026-11-28T15:44:10.096742Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3709e2dc-29e8-491b-86e6-736116a2b65b",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T15:44:14.655684Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "599314e3-3ba8-491d-8edb-1ede4c1beb78",
+      "event": "task/progress",
+      "at": "2026-11-28T15:44:25.882370Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Implementation started on branch ticket/33e67094-ff93-41c2-ad48-14bfc5087de1"
+    },
+    {
+      "event_id": "8a5ca661-71a5-48a5-80a1-fe2fc5fae20d",
+      "event": "ticket/started",
+      "at": "2026-11-28T15:44:25.883960Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/33e67094-ff93-41c2-ad48-14bfc5087de1",
+      "base": "master"
+    },
+    {
+      "event_id": "4610ce11-d86f-48e5-aca7-a32730ddae94",
+      "event": "task/progress",
+      "at": "2026-11-28T15:44:52.258502Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Inspecting AO calibration and planning boundary and simulator checks",
+      "attempt_id": "f6dcad11-537c-4b1c-8297-5324cfa40fc2",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d6a4fd05-d515-42b0-bbc1-3eb516997690",
+      "event": "ticket/note",
+      "at": "2026-11-28T15:45:35.999987Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Plan: reproduce the existing acceptance of 7-degree fitted axes in the unchanged AO geometry suite, then replace the normalized-sine gate with measured unsigned-angle acceptance at 80..100 degrees inclusive. Add direct boundary coverage in the existing source-including test and exercise real rejection messages plus existing cleanup/recovery with simulator images away from exact boundaries. Preserve rotated, mirrored and unequal-scale response coverage. Update AO_GUIDING.md and the driver version. Run targeted geometry and boundary tests, the complete non-interactive agent_guider simulator suite through tools/run_driver_test.py, and all configured flow checks. This is a scoped calibration behavior change, not a driver refactoring; no hardware or unavailable Linux/Windows validation is claimed.",
+      "tokens": null
+    },
+    {
+      "event_id": "60f3c4af-1f29-4ed4-8044-5bba063aff01",
+      "event": "task/progress",
+      "at": "2026-11-28T15:45:36.127937Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Building unchanged Guider Agent and simulator tests for baseline geometry reproduction"
+    },
+    {
+      "event_id": "7cf7b8b7-aaa6-454c-84f8-f6316672cdc5",
+      "event": "ticket/note",
+      "at": "2026-11-28T15:48:34.450454Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Baseline on macOS arm64: built unchanged libraries, CCD simulator, Guider Agent and both existing guider tests in the ticket worktree. indigo_test/build/integration/test_agent_guider \"AO geometry\" passed 5/5; its valid-geometry case explicitly accepted 7 degrees with AO calibration complete, reproducing the requested behavior gap. Log: /tmp/ao-orthogonality-baseline.log. The initial FTDI DMG mount failed (Device not configured); after comparing unchanged vendor DMG and build script, reused the primary checkout libftd2xx.a and ftd2xx.h in ignored worktree build output. No tracked source workaround. Libusb configured with lt_cv_sys_max_cmd_len=262144. All ticket builds/tests use the worktree.",
+      "tokens": null
+    },
+    {
+      "event_id": "5ac17d9d-fd4c-416f-9e78-1cc1604a0efb",
+      "event": "task/progress",
+      "at": "2026-11-28T15:48:34.586623Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Testing inclusive fitted-vector boundaries and real simulator geometry rejection messages"
+    },
+    {
+      "event_id": "db5aa87d-8d23-46fd-9d91-fc5d96cccd5d",
+      "event": "ticket/note",
+      "at": "2026-11-28T15:50:20.193562Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Targeted validation passed on the changed tree: test_agent_guider_cleanup 2/2 (existing lifecycle plus direct inclusive 80/100-degree boundaries, +/-0.000001-degree neighbors, 0/7/173/180-degree rejection, mirrored and quarter-turn rotated unequal scales); test_agent_guider \"AO geometry\" 8/8. The same 7-degree geometry formerly accepted now fails with the real agent message reporting 7.00 degrees. Real process diagnostics also verified 0, 4, 79 (mirrored), 101, 176 and 180 degrees. Every rejection covers standalone calibration and combined calibration-and-guide, cleared saved AO calibration, failed phase and ALERT, no mount phase/pulses, centre request, and recovery via valid mirrored calibration. Valid simulator cases cover rotated 90/-90/81/-99-degree unequal-scale axes. Logs: /tmp/ao-orthogonality-boundaries.log and /tmp/ao-orthogonality-geometry.log. No public properties added or removed; PROPERTIES.md needs no update.",
+      "tokens": null
+    },
+    {
+      "event_id": "80758d23-ae16-4739-a570-5b8b7157be10",
+      "event": "task/progress",
+      "at": "2026-11-28T15:51:02.594333Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py agent_guider"
+    },
+    {
+      "event_id": "1c243bc7-f04a-4c3e-8731-1b5bc57108a7",
+      "event": "task/progress",
+      "at": "2026-11-28T16:07:53.529268Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "8182ae09-614b-4f8d-9e87-5f22bcf043dc",
+      "event": "check/passed",
+      "at": "2026-11-28T16:07:53.531414Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "21b5eaa8ec7dbd736852bbe5eef0c17d4832aece",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "4f761b98-028d-4052-bb6c-f0fd5e86faf7",
+      "event": "task/progress",
+      "at": "2026-11-28T16:08:04.778795Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0fe5c4f1-2cf3-43d9-9195-104a8ab851c6",
+      "event": "task/progress",
+      "at": "2026-11-28T16:08:04.805583Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "702f37fd-b676-41de-84a8-f4fa3dca81f3",
+      "event": "check/passed",
+      "at": "2026-11-28T16:08:04.807114Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "dd6ce4d541d686430ca59ff60f9604249c984467",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "d72bc4d9-fc34-489d-93e9-563d240bcf6f",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:08:30.564130Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final verification: flow check --timeout 3600 --command \"python3 tools/run_driver_test.py agent_guider\" passed, exit 0, 1010.9 s, macOS arm64, Guider Agent 3.0.0.62, 155/155 hardware-free tests. The recorder updated the agent README Testing row and regenerated TEST_SUMMARY.md. Log: /var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/33e67094-ff93-41c2-ad48-14bfc5087de1/be2571ddbd4e-command-1.log. Plain flow check then selected whitespace only and passed on final tree 02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a (commit dd6ce4d541d686430ca59ff60f9604249c984467). Code/tests were unchanged after the full run; the later snapshot contains its README/summary records. The initial Factory snapshot attempt was blocked by sandbox index.lock access before tests, then succeeded using authorized escalation. Final simulated/hardware-free tests: 155 run, 155 passed; hardware tests: 0 run, 0 passed. Linux and Windows runtime behavior was not tested. Driver version increased from 0x0300003D to 0x0300003E. No generator, property, cleanup or unrelated driver changes.",
+      "tokens": null
+    },
+    {
+      "event_id": "4b5fbf23-414e-4b89-8617-1836fe692645",
+      "event": "task/progress",
+      "at": "2026-11-28T16:08:30.834457Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "2748e64c-e9cf-4b37-b723-97a9c9d4d946",
+      "text": "Implementation ready for review: 155 simulator tests passed; test build artifacts cleaned"
+    },
+    {
+      "event_id": "8fc5fd9b-1003-4f20-bcb2-9302b994b07c",
+      "event": "task/progress",
+      "at": "2026-11-28T16:08:48.609096Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1360758-1e30-479a-9154-10fb348fb9a1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "38a9e8d6-0d4e-47e5-bd8d-ce6bf86f0ada",
+      "event": "review/started",
+      "at": "2026-11-28T16:08:48.610181Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "1693720f-a4ee-4c6a-a38b-773867328e8a",
+      "event": "task/progress",
+      "at": "2026-11-28T16:09:15.524829Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1360758-1e30-479a-9154-10fb348fb9a1",
+      "text": "Reviewing AO angle gate, boundary tests, documentation and recorded verification",
+      "attempt_id": "5714263f-34f4-4206-bbe1-471c0007ae71",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c3e44023-af18-49c9-9179-7908dd6f5324",
+      "event": "task/progress",
+      "at": "2026-11-28T16:10:05.166645Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1360758-1e30-479a-9154-10fb348fb9a1",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c522a61e-b0f8-44ac-8a5b-3b67da1e0eaf",
+      "event": "review/passed",
+      "at": "2026-11-28T16:10:05.167810Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c1360758-1e30-479a-9154-10fb348fb9a1",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "dd6ce4d541d686430ca59ff60f9604249c984467"
+    },
+    {
+      "event_id": "6f252c8c-4804-4970-8b1f-14e71db34c17",
+      "event": "ticket/closed",
+      "at": "2026-11-28T16:10:18.738927Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T16:10:18.738902Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "79b9fd9473346d9f0328293fefbcf9ea0db8f702"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py agent_guider",
+        "commit": "21b5eaa8ec7dbd736852bbe5eef0c17d4832aece",
+        "tree": "be2571ddbd4e269a18cef4f2c8761a8b496278e3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T16:07:53.528033Z",
+        "duration_s": 1010.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/33e67094-ff93-41c2-ad48-14bfc5087de1/be2571ddbd4e-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "dd6ce4d541d686430ca59ff60f9604249c984467",
+        "tree": "02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T16:08:04.804892Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/33e67094-ff93-41c2-ad48-14bfc5087de1/02419c86c7b2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of final tree 02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a found no concrete defects. atan2(abs(cross), dot) measures the unsigned 0..180-degree fitted-vector angle and inclusive comparisons enforce 80..100 degrees independently of common rotation, mirroring and positive response scales. Rejection reports the measured angle and reaches unchanged failed-calibration cleanup before saving calibration or starting the next phase. Direct tests cover both exact boundaries and inside/outside neighbors with mirrored, rotated unequal-scale vectors; simulator tests cover the formerly accepted 7-degree case, both outside edges, valid skew and rejection cleanup/recovery. AO_GUIDING.md matches the implementation; driver version increases from 0x0300003D to 0x0300003E; no properties or generator changes. Inspected the Factory full-run log: 155 individual PASS records and 155/155 recorder result on macOS arm64, including the boundary and eight geometry cases. Verified only README/summary result rows changed after that tested snapshot. Plain flow check selected whitespace and passed on the final tree; independent git diff --check also passes and the worktree is clean. Review used source, tests and recorded execution evidence without rerunning the full suite. Hardware, Linux and Windows runtime validation were not performed.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "dd6ce4d541d686430ca59ff60f9604249c984467",
+        "tree": "02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a",
+        "at": "2026-11-28T16:10:05.166472Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T15:45:35.998725Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Plan: reproduce the existing acceptance of 7-degree fitted axes in the unchanged AO geometry suite, then replace the normalized-sine gate with measured unsigned-angle acceptance at 80..100 degrees inclusive. Add direct boundary coverage in the existing source-including test and exercise real rejection messages plus existing cleanup/recovery with simulator images away from exact boundaries. Preserve rotated, mirrored and unequal-scale response coverage. Update AO_GUIDING.md and the driver version. Run targeted geometry and boundary tests, the complete non-interactive agent_guider simulator suite through tools/run_driver_test.py, and all configured flow checks. This is a scoped calibration behavior change, not a driver refactoring; no hardware or unavailable Linux/Windows validation is claimed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T15:48:34.449310Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Baseline on macOS arm64: built unchanged libraries, CCD simulator, Guider Agent and both existing guider tests in the ticket worktree. indigo_test/build/integration/test_agent_guider \"AO geometry\" passed 5/5; its valid-geometry case explicitly accepted 7 degrees with AO calibration complete, reproducing the requested behavior gap. Log: /tmp/ao-orthogonality-baseline.log. The initial FTDI DMG mount failed (Device not configured); after comparing unchanged vendor DMG and build script, reused the primary checkout libftd2xx.a and ftd2xx.h in ignored worktree build output. No tracked source workaround. Libusb configured with lt_cv_sys_max_cmd_len=262144. All ticket builds/tests use the worktree.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T15:50:20.192474Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Targeted validation passed on the changed tree: test_agent_guider_cleanup 2/2 (existing lifecycle plus direct inclusive 80/100-degree boundaries, +/-0.000001-degree neighbors, 0/7/173/180-degree rejection, mirrored and quarter-turn rotated unequal scales); test_agent_guider \"AO geometry\" 8/8. The same 7-degree geometry formerly accepted now fails with the real agent message reporting 7.00 degrees. Real process diagnostics also verified 0, 4, 79 (mirrored), 101, 176 and 180 degrees. Every rejection covers standalone calibration and combined calibration-and-guide, cleared saved AO calibration, failed phase and ALERT, no mount phase/pulses, centre request, and recovery via valid mirrored calibration. Valid simulator cases cover rotated 90/-90/81/-99-degree unequal-scale axes. Logs: /tmp/ao-orthogonality-boundaries.log and /tmp/ao-orthogonality-geometry.log. No public properties added or removed; PROPERTIES.md needs no update.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:08:30.563055Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final verification: flow check --timeout 3600 --command \"python3 tools/run_driver_test.py agent_guider\" passed, exit 0, 1010.9 s, macOS arm64, Guider Agent 3.0.0.62, 155/155 hardware-free tests. The recorder updated the agent README Testing row and regenerated TEST_SUMMARY.md. Log: /var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/33e67094-ff93-41c2-ad48-14bfc5087de1/be2571ddbd4e-command-1.log. Plain flow check then selected whitespace only and passed on final tree 02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a (commit dd6ce4d541d686430ca59ff60f9604249c984467). Code/tests were unchanged after the full run; the later snapshot contains its README/summary records. The initial Factory snapshot attempt was blocked by sandbox index.lock access before tests, then succeeded using authorized escalation. Final simulated/hardware-free tests: 155 run, 155 passed; hardware tests: 0 run, 0 passed. Linux and Windows runtime behavior was not tested. Driver version increased from 0x0300003D to 0x0300003E. No generator, property, cleanup or unrelated driver changes.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "79b9fd9473346d9f0328293fefbcf9ea0db8f702",
+      "tree": "02419c86c7b22f7e9560ee59e1a4e0ee8c87f98a",
+      "base": "master",
+      "at": "2026-11-28T16:10:18.672642Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-28T15:44:10.095418Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T15:44:14.655606Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1539284.385,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 28,
+    "sha256": "d3f6f35879420f4928279e81b836b906e34309382878d85fb9f02577a725372d"
+  }
+}
