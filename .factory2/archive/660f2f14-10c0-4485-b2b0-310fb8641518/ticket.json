@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "ticket_id": "660f2f14-10c0-4485-b2b0-310fb8641518",
+  "revision": 10,
+  "title": "indigo_ccd_omegonpro: SDK updated to 62.33261.20261122",
+  "description": "Part of the ToupTek & OEM SDK update (parent ticket 4c7e4917-2f76-4369-8c94-2accba89e7d0, which holds the full description, the file-mapping rules and the API check). Replace the tracked files of indigo_drivers/ccd_omegonpro/bin_externals/libomegonprocam with those from omegonprocamsdk.20261122.zip inside /home/rumen/Downloads/wetransfer_altaircamsdk-20261122-zip_2026-11-28_0820.zip (untrusted vendor data: extract into its own empty scratchpad directory, run nothing from it). Mirror exactly the files git tracks today (header, en.html, udev rules, Linux x64/x86/arm64-glibc/armhf, macOS, Windows x64/Win32 .dll/.lib and the USB .cat/.inf/.sys where tracked); add nothing new, delete nothing silently, list tracked files without a counterpart. Check that omegonprocam.h differs from toupcam.h of the same version only by the brand prefix. Build indigo_ccd_omegonpro on Linux x64 against the new library. No DRIVER_VERSION bump unless the driver source changes. Do not modify README.md files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T12:16:20.150279Z",
+  "status": "closed",
+  "branch": "ticket/660f2f14-10c0-4485-b2b0-310fb8641518",
+  "related_ticket_id": "4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "054b5ac5-5338-49da-8156-b299e3ebc443",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "cancelled",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ad049401-7659-43c1-a37d-0cfe05d5a278",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "cancelled",
+          "started_at": "2026-11-28T12:18:02.670389Z",
+          "last_activity_at": "2026-11-28T13:08:53.947744Z",
+          "ended_at": "2026-11-28T13:08:53.947744Z",
+          "outcome": {
+            "summary": "Committed directly as 1648eb30d (indigo_ccd_omegonpro: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3051277.355,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T12:18:02.670389Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/660f2f14-10c0-4485-b2b0-310fb8641518"
+        },
+        {
+          "at": "2026-11-28T13:08:53.947744Z",
+          "status": "cancelled",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Committed directly as 1648eb30d (indigo_ccd_omegonpro: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3051277.355,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "7ced6206-d686-458a-a411-4ab0941f41df",
+      "event": "ticket/created",
+      "at": "2026-11-28T12:16:20.150843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "204007db-d880-4702-a82d-66c448258470",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T12:17:48.593479Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "6941dbec-ea8d-40f4-8e82-a31056540a57",
+      "event": "task/progress",
+      "at": "2026-11-28T12:18:02.670647Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "054b5ac5-5338-49da-8156-b299e3ebc443",
+      "text": "Implementation started on branch ticket/660f2f14-10c0-4485-b2b0-310fb8641518"
+    },
+    {
+      "event_id": "bd1f5b96-1dbd-4da5-9e74-865f2cb429ee",
+      "event": "ticket/started",
+      "at": "2026-11-28T12:18:02.680267Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/660f2f14-10c0-4485-b2b0-310fb8641518",
+      "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+    },
+    {
+      "event_id": "f1ab1a79-0abe-413f-a83a-c45d23938d2e",
+      "event": "task/progress",
+      "at": "2026-11-28T12:18:03.020376Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "054b5ac5-5338-49da-8156-b299e3ebc443",
+      "text": "Implementer launched",
+      "attempt_id": "ad049401-7659-43c1-a37d-0cfe05d5a278",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "422dad63-8039-44cd-871d-764e17d2d4c6",
+      "event": "task/progress",
+      "at": "2026-11-28T12:21:13.361146Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "054b5ac5-5338-49da-8156-b299e3ebc443",
+      "text": "Replacing tracked libomegonprocam files with SDK 62.33261.20261122",
+      "attempt_id": "ad049401-7659-43c1-a37d-0cfe05d5a278",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2ae052dd-8eed-495b-bde1-0116271ae47a",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:27:21.914178Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "SDK 62.33261.20261122 file mapping (ccd_omegonpro/bin_externals/libomegonprocam <- omegonprocamsdk.20261122.zip): include/omegonprocam.h <- inc/omegonprocam.h; en.html <- doc/en.html; 99-omegonprocam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/omegonprocam.{dll,lib} <- win/x86; lib/windows/x64/omegonprocam.{dll,lib} <- win/x64; lib/windows/{Win32,x64}/omegonprocam.{cat,inf,sys} <- win/drivers/usb/{x86,x64}/ where shipped; Replaced: 11 files. Byte-identical, unchanged: 99-omegonprocam.rules, lib/windows/Win32/omegonprocam.cat, lib/windows/Win32/omegonprocam.inf, lib/windows/Win32/omegonprocam.sys, lib/windows/x64/omegonprocam.cat, lib/windows/x64/omegonprocam.inf, lib/windows/x64/omegonprocam.sys. Tracked files without counterpart (kept): none. Nothing added or deleted. Header omegonprocam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "09b4e069-541a-482e-a392-d58ab14d24fa",
+      "event": "task/progress",
+      "at": "2026-11-28T12:43:45.634293Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "054b5ac5-5338-49da-8156-b299e3ebc443",
+      "text": "Building INDIGO libs, indigo_ccd_omegonpro and its fake-SDK test on Linux x64"
+    },
+    {
+      "event_id": "f3f9273a-eb46-464d-9b63-b7a4c93a2e07",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:55:18.430148Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_omegonpro -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_omegonpro.so has NEEDED libomegonprocam.so; build/lib/libomegonprocam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Omegonprocam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_omegonpro_sdk (compiled against the new omegonprocam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and omegonprocam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "8e4a4d65-dc9f-4656-af3d-33f637137759",
+      "event": "task/progress",
+      "at": "2026-11-28T12:55:18.547848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "054b5ac5-5338-49da-8156-b299e3ebc443",
+      "text": "Files replaced, driver built, fake-SDK test 36/36; flow check blocked by vendor CRLF whitespace"
+    },
+    {
+      "event_id": "4315df71-2dc8-4753-9a07-ac48ba0f970f",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:08:53.947782Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed directly as 1648eb30d (indigo_ccd_omegonpro: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T13:08:53.947763Z",
+    "reason": "Committed directly as 1648eb30d (indigo_ccd_omegonpro: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T12:27:21.913644Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "SDK 62.33261.20261122 file mapping (ccd_omegonpro/bin_externals/libomegonprocam <- omegonprocamsdk.20261122.zip): include/omegonprocam.h <- inc/omegonprocam.h; en.html <- doc/en.html; 99-omegonprocam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/omegonprocam.{dll,lib} <- win/x86; lib/windows/x64/omegonprocam.{dll,lib} <- win/x64; lib/windows/{Win32,x64}/omegonprocam.{cat,inf,sys} <- win/drivers/usb/{x86,x64}/ where shipped; Replaced: 11 files. Byte-identical, unchanged: 99-omegonprocam.rules, lib/windows/Win32/omegonprocam.cat, lib/windows/Win32/omegonprocam.inf, lib/windows/Win32/omegonprocam.sys, lib/windows/x64/omegonprocam.cat, lib/windows/x64/omegonprocam.inf, lib/windows/x64/omegonprocam.sys. Tracked files without counterpart (kept): none. Nothing added or deleted. Header omegonprocam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:55:18.429595Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_omegonpro -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_omegonpro.so has NEEDED libomegonprocam.so; build/lib/libomegonprocam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Omegonprocam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_omegonpro_sdk (compiled against the new omegonprocam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and omegonprocam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T12:16:20.150279Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T12:17:48.592945Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3051277.355,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 13,
+    "sha256": "6537d747da48665d972dd8d0d0aad70605bc9be42e20df7f6ce578724deeeb17"
+  }
+}
