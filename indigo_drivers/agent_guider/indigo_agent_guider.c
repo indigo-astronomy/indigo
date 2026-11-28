@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000037
+#define DRIVER_VERSION 0x03000038
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -79,6 +79,26 @@
 #define CALIBRATION_PULSE_MARGIN (1.5)        /* a lengthened calibration pulse aims at this multiple of the move it missed */
 #define CALIBRATION_PULSE_FACTOR_MIN (1.5)    /* smallest factor a calibration pulse is lengthened by */
 #define CALIBRATION_PULSE_FACTOR_MAX (8.0)    /* largest factor a calibration pulse is lengthened by */
+
+#define OUTPUT_GUIDER (1)                     /* the selected outputs of a process: guider only */
+#define OUTPUT_AO (2)                         /* ... AO only */
+#define OUTPUT_BOTH (3)                       /* ... guider and AO */
+
+#define AO_MOVE_TIMEOUT (5.0)                 /* longest wait (s) for one AO_GUIDE_RA/DEC request */
+#define AO_CENTER_TIMEOUT (20.0)              /* longest wait (s) for AO_RESET.CENTER; SX waits 15 s for its reply */
+#define AO_TRAVEL_STEP_FRACTION (0.02)        /* travel search step as a part of the largest AO request, at least one quantum */
+#define AO_TRAVEL_MAX_MOVES (1000)            /* most travel search moves in one direction */
+#define AO_LIMIT_CONFIRMATIONS (2)            /* consecutive ALERT moves that establish a travel limit */
+#define AO_TRAVEL_RETRIES (2)                 /* repeats of a suspect travel measurement */
+#define AO_TRAVEL_ASYMMETRY (0.2)             /* opposite travels differing by more than this part of the larger, plus one step, are suspect */
+#define AO_TRAVEL_REPEATABILITY (0.05)        /* a repeated travel agrees within one step plus this part of the first measurement */
+#define AO_SAFE_RANGE_FRACTION (0.5)          /* part of the measured travel an AO calibration direction uses */
+#define AO_LINEARITY_ABS (0.5)                /* linearity tolerance (px), fixed part */
+#define AO_LINEARITY_REL (0.1)                /* linearity tolerance, part of the displacement at the last calibration point */
+#define AO_AGREEMENT_REL (0.2)                /* allowed difference of the per unit responses of opposite AO directions */
+#define AO_MIN_CALIBRATION_MOVE (1.0)         /* smallest displacement (px) at the last calibration point */
+#define AO_BUMP_RELEASE_FRACTION (0.5)        /* mount offload stops when the travel used falls to this part of AO_BUMP_THRESHOLD */
+#define BUMP_TIMEOUT_MARGIN (10.0)            /* time (s) a mount offload pulse may take beyond its duration */
 
 #define DEVICE_PRIVATE_DATA										((guider_agent_private_data *)device->private_data)
 #define CLIENT_PRIVATE_DATA										((guider_agent_private_data *)FILTER_CLIENT_CONTEXT->device->private_data)
@@ -173,6 +193,27 @@
 #define AGENT_GUIDER_SETTINGS_MKGP_PERIOD2_RA_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+40)
 #define AGENT_GUIDER_SETTINGS_MKGP_PERIOD2_FIXED_RA_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+41)
 #define AGENT_GUIDER_SETTINGS_MKGP_RETAIN_MODEL_RA_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+42)
+#define AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+43)
+#define AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+44)
+#define AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+45)
+#define AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+46)
+#define AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+47)
+#define AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+48)
+#define AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+49)
+#define AGENT_GUIDER_SETTINGS_AO_AGGRESSIVITY_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+50)
+#define AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+51)
+#define AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+52)
+
+#define AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM_NAME	"AO_ANGLE"
+#define AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM_NAME	"AO_SCALE_RA"
+#define AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM_NAME	"AO_SCALE_DEC"
+#define AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM_NAME	"AO_TRAVEL_NORTH"
+#define AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM_NAME	"AO_TRAVEL_SOUTH"
+#define AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM_NAME	"AO_TRAVEL_EAST"
+#define AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM_NAME	"AO_TRAVEL_WEST"
+#define AGENT_GUIDER_SETTINGS_AO_AGGRESSIVITY_ITEM_NAME	"AO_AGGRESSIVITY"
+#define AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM_NAME	"AO_MIN_ERROR"
+#define AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM_NAME	"AO_BUMP_THRESHOLD"
 
 #define AGENT_GUIDER_FLIP_REVERSES_DEC_PROPERTY	(DEVICE_PRIVATE_DATA->agent_flip_reverses_dec_property)
 #define AGENT_GUIDER_FLIP_REVERSES_DEC_ENABLED_ITEM		(AGENT_GUIDER_FLIP_REVERSES_DEC_PROPERTY->items+0)
@@ -232,6 +273,19 @@
 #define AGENT_GUIDER_STATS_MKGP_STRENGTH2_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+28)
 #define AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+29)
 #define AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+30)
+#define AGENT_GUIDER_STATS_AO_CORR_RA_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+31)
+#define AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+32)
+#define AGENT_GUIDER_STATS_AO_OFFSET_RA_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+33)
+#define AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+34)
+#define AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+35)
+#define AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+36)
+
+#define AGENT_GUIDER_STATS_AO_CORR_RA_ITEM_NAME	"AO_CORR_RA"
+#define AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM_NAME	"AO_CORR_DEC"
+#define AGENT_GUIDER_STATS_AO_OFFSET_RA_ITEM_NAME	"AO_OFFSET_RA"
+#define AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM_NAME	"AO_OFFSET_DEC"
+#define AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM_NAME	"AO_TRAVEL_RA"
+#define AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM_NAME	"AO_TRAVEL_DEC"
 
 #define AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY			(DEVICE_PRIVATE_DATA->agent_dithering_strategy_property)
 #define AGENT_GUIDER_DITHERING_STRATEGY_RANDOM_SPIRAL_ITEM	(AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY->items+0)
@@ -358,6 +412,19 @@ typedef struct {
 	bool has_camera;
 	bool silence_warnings;
 	bool preview_1_aborted;
+	int outputs;                                         /* selected_outputs() of the running process, 0 when idle */
+	indigo_property_state ao_ra_state, ao_dec_state, ao_reset_state; /* snooped like guide_ra_state */
+	double ao_max_ra, ao_max_dec;                        /* item max of AO_GUIDE_RA/DEC, the largest single request */
+	double ao_quantum_ra, ao_quantum_dec;                /* item step of AO_GUIDE_RA/DEC, 0 = fractional moves */
+	bool ao_position_known;                              /* false until a confirmed centre and after an unconfirmed move */
+	double ao_offset_ra, ao_offset_dec;                  /* confirmed displacement from centre (AO units, + = west/north) */
+	double ao_remainder_ra, ao_remainder_dec;            /* whole-step remainder carried between guiding cycles */
+	bool ao_travel_exhausted;                            /* AO-only travel exhaustion reported for the current episode */
+	bool bump_active, bump_ra, bump_dec, bumping;        /* mount offload pulse in flight / axes sent / hysteresis state */
+	double bump_deadline;                                /* indigo_monotonic_time() limit of the active offload pulse */
+	unsigned long ao_frames;                             /* frames guide_ao() processed, unlike AGENT_GUIDER_STATS_FRAME never reset by a star loss */
+	unsigned long bump_next_frame;                       /* first ao_frames value a new offload pulse may use */
+	double ao_selection[2 * INDIGO_MAX_MULTISTAR_COUNT]; /* selection X/Y saved at the AO calibration reference frame */
 } guider_agent_private_data;
 
 static char default_log_path[PATH_MAX] = { 0 };
@@ -375,6 +442,16 @@ static guider_gp_state *active_gp(indigo_device *device) {
 		return &DEVICE_PRIVATE_DATA->ppec_ra;
 	}
 	return NULL;
+}
+
+/* Which outputs a process drives: OUTPUT_GUIDER, OUTPUT_AO or OUTPUT_BOTH. */
+static int selected_outputs(indigo_device *device) {
+	return (INDIGO_FILTER_GUIDER_SELECTED ? OUTPUT_GUIDER : 0) | (INDIGO_FILTER_AO_SELECTED ? OUTPUT_AO : 0);
+}
+
+/* Clear the AO statistics wherever the other statistics are reset. */
+static void reset_ao_stats(indigo_device *device) {
+	AGENT_GUIDER_STATS_AO_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_AO_OFFSET_RA_ITEM->number.value = AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM->number.value = AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM->number.value = AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM->number.value = 0;
 }
 
 // -------------------------------------------------------------------------------- INDIGO agent common code
@@ -455,6 +532,12 @@ static void write_log_calibration(indigo_device *device) {
 	}
 }
 
+static void write_log_ao_calibration(indigo_device *device) {
+	if (DEVICE_PRIVATE_DATA->log_file != NULL) {
+		indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "AO Calibration: Angle = %.3f deg, RA = %.4f px/unit, Dec = %.4f px/unit, Travel N = %g, S = %g, E = %g, W = %g units\r\n", AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value);
+	}
+}
+
 static void write_log_header(indigo_device *device, const char *log_type) {
 	char sexagesimal[128], sexagesimal2[128];
 	if (DEVICE_PRIVATE_DATA->log_file != NULL) {
@@ -462,6 +545,9 @@ static void write_log_header(indigo_device *device, const char *log_type) {
 		get_log_timestamp(timestamp);
 		indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "\r\n%s started at %s\r\n", log_type, timestamp);
 		indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "Camera: '%s', Guider: '%s'\r\n", FILTER_DEVICE_CONTEXT->device_name[INDIGO_FILTER_CCD_INDEX], FILTER_DEVICE_CONTEXT->device_name[INDIGO_FILTER_GUIDER_INDEX]);
+		if (DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO) {
+			indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "AO: '%s'\r\n", FILTER_DEVICE_CONTEXT->device_name[INDIGO_FILTER_AO_INDEX]);
+		}
 
 		indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "Mount Coordinates: RA = %s, Dec = %s\r\n", indigo_dtos_r(AGENT_GUIDER_MOUNT_COORDINATES_RA_ITEM->number.value, "%02d:%02d:%04.1f", sexagesimal, sizeof(sexagesimal)), indigo_dtos_r(AGENT_GUIDER_MOUNT_COORDINATES_DEC_ITEM->number.value, "%03d:%02d:%04.1f", sexagesimal2, sizeof(sexagesimal2)));
 
@@ -490,11 +576,17 @@ static void write_log_header(indigo_device *device, const char *log_type) {
 			AGENT_GUIDER_SETTINGS_MIN_PULSE_ITEM->number.value,
 			AGENT_GUIDER_SETTINGS_MAX_PULSE_ITEM->number.value
 		);
+		if (DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO) {
+			indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "AO Settings: Aggr = %.1f %%, Min Error = %.3f px, Bump Threshold = %.0f %%\r\n", AGENT_GUIDER_SETTINGS_AO_AGGRESSIVITY_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value);
+		}
 
 		// For guiding the calibration is already known.
 		// For calibration data will be known at the end end of the process.
 		if (!strcasecmp(log_type, "Guiding")) {
 			write_log_calibration(device);
+			if (DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO) {
+				write_log_ao_calibration(device);
+			}
 		}
 
 		if (!strcasecmp(log_type, "Guiding")) {
@@ -539,7 +631,11 @@ static void write_log_header(indigo_device *device, const char *log_type) {
 			}
 		}
 
-		indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "\"Timestamp\",\"X Dif\",\"Y Dif\",\"RA Dif\",\"Dec Dif\",\"RA Dif(\"\")\",\"Dec Dif(\"\")\",\"RMSE RA\",\"RMSE Dec\",\"RMSE RA(\"\")\",\"RMSE Dec(\"\")\",\"RA Corr\",\"Dec Corr\",\"Dither\"\r\n");
+		if (DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO) {
+			indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "\"Timestamp\",\"X Dif\",\"Y Dif\",\"RA Dif\",\"Dec Dif\",\"RA Dif(\"\")\",\"Dec Dif(\"\")\",\"RMSE RA\",\"RMSE Dec\",\"RMSE RA(\"\")\",\"RMSE Dec(\"\")\",\"RA Corr\",\"Dec Corr\",\"Dither\",\"AO RA Corr\",\"AO Dec Corr\",\"AO RA Offset\",\"AO Dec Offset\"\r\n");
+		} else {
+			indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "\"Timestamp\",\"X Dif\",\"Y Dif\",\"RA Dif\",\"Dec Dif\",\"RA Dif(\"\")\",\"Dec Dif(\"\")\",\"RMSE RA\",\"RMSE Dec\",\"RMSE RA(\"\")\",\"RMSE Dec(\"\")\",\"RA Corr\",\"Dec Corr\",\"Dither\"\r\n");
+		}
 	}
 }
 
@@ -548,6 +644,10 @@ static void write_log_record(indigo_device *device) {
 	if (DEVICE_PRIVATE_DATA->log_file != NULL && AGENT_GUIDER_STATS_FRAME_ITEM->number.value > 1) {
 		char timestamp[32];
 		get_log_timestamp(timestamp);
+		if (DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO) {
+			indigo_uni_printf(DEVICE_PRIVATE_DATA->log_file, "\"%s\",%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%.3f\r\n", timestamp, AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value, AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value, AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value, AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value, AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value, AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value, AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value, AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value, AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value, AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value, AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value, AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value, AGENT_GUIDER_STATS_DITHERING_ITEM->number.value != 0 ? 1 : 0, AGENT_GUIDER_STATS_AO_CORR_RA_ITEM->number.value, AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM->number.value, AGENT_GUIDER_STATS_AO_OFFSET_RA_ITEM->number.value, AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM->number.value);
+			return;
+		}
 		indigo_uni_printf(
 			DEVICE_PRIVATE_DATA->log_file,
 			"\"%s\",%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d\r\n",
@@ -649,6 +749,13 @@ static void do_dither(indigo_device *device) {
 		AGENT_GUIDER_DITHER_PROPERTY->state = INDIGO_ALERT_STATE;
 		indigo_update_property(device, AGENT_GUIDER_DITHER_PROPERTY, NULL);
 		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dither request ignored, not guiding");
+		return;
+	}
+	if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_AO) {
+		AGENT_GUIDER_DITHER_TRIGGER_ITEM->sw.value = false;
+		AGENT_GUIDER_DITHER_RESET_ITEM->sw.value = false;
+		AGENT_GUIDER_DITHER_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, AGENT_GUIDER_DITHER_PROPERTY, "Dithering needs a guider, it is not available with AO only");
 		return;
 	}
 	AGENT_GUIDER_DITHER_RESET_ITEM->sw.value = false;
@@ -1318,11 +1425,228 @@ static indigo_property_state pulse_guide(indigo_device *device, double ra, doubl
 	return INDIGO_OK_STATE;
 }
 
+/* Mount offload pulse of the guider and AO mode. Unlike pulse_guide() it returns as soon as the requests are sent;
+   guide_ao() watches the pulse with ao_bump_poll() while it keeps exposing and correcting with the AO. */
+static void ao_bump(indigo_device *device, double ra, double dec) {
+	if (ra) {
+		static const char *names[] = { GUIDER_GUIDE_WEST_ITEM_NAME, GUIDER_GUIDE_EAST_ITEM_NAME };
+		double values[] = { ra > 0 ? ra * 1000 : 0, ra < 0 ? -ra * 1000 : 0 };
+		DEVICE_PRIVATE_DATA->guide_ra_state = INDIGO_BUSY_STATE;
+		indigo_change_number_property(FILTER_DEVICE_CONTEXT->client, device->name, GUIDER_GUIDE_RA_PROPERTY_NAME, 2, names, values);
+	}
+	if (dec) {
+		static const char *names[] = { GUIDER_GUIDE_NORTH_ITEM_NAME, GUIDER_GUIDE_SOUTH_ITEM_NAME };
+		double values[] = { dec > 0 ? dec * 1000 : 0, dec < 0 ? -dec * 1000 : 0 };
+		DEVICE_PRIVATE_DATA->guide_dec_state = INDIGO_BUSY_STATE;
+		indigo_change_number_property(FILTER_DEVICE_CONTEXT->client, device->name, GUIDER_GUIDE_DEC_PROPERTY_NAME, 2, names, values);
+	}
+	DEVICE_PRIVATE_DATA->bump_active = true;
+	DEVICE_PRIVATE_DATA->bump_ra = ra != 0;
+	DEVICE_PRIVATE_DATA->bump_dec = dec != 0;
+	DEVICE_PRIVATE_DATA->bump_deadline = indigo_monotonic_time() + fmax(fabs(ra), fabs(dec)) + BUMP_TIMEOUT_MARGIN;
+}
+
+typedef enum {
+	BUMP_NONE,
+	BUMP_ACTIVE,
+	BUMP_DONE,
+	BUMP_FAILED
+} bump_state;
+
+/* State of the mount offload pulse. A finished pulse lets the next one use only a frame exposed entirely after it. */
+static bump_state ao_bump_poll(indigo_device *device) {
+	if (!DEVICE_PRIVATE_DATA->bump_active) {
+		return BUMP_NONE;
+	}
+	bool ra = DEVICE_PRIVATE_DATA->bump_ra, dec = DEVICE_PRIVATE_DATA->bump_dec;
+	bump_state result;
+	if ((ra && DEVICE_PRIVATE_DATA->guide_ra_state == INDIGO_BUSY_STATE) || (dec && DEVICE_PRIVATE_DATA->guide_dec_state == INDIGO_BUSY_STATE)) {
+		if (indigo_monotonic_time() <= DEVICE_PRIVATE_DATA->bump_deadline) {
+			return BUMP_ACTIVE;
+		}
+		result = BUMP_FAILED;
+	} else if ((ra && DEVICE_PRIVATE_DATA->guide_ra_state != INDIGO_OK_STATE) || (dec && DEVICE_PRIVATE_DATA->guide_dec_state != INDIGO_OK_STATE)) {
+		result = BUMP_FAILED;
+	} else {
+		result = BUMP_DONE;
+	}
+	DEVICE_PRIVATE_DATA->bump_active = false;
+	DEVICE_PRIVATE_DATA->bump_next_frame = DEVICE_PRIVATE_DATA->ao_frames + 1;
+	if (result == BUMP_FAILED) {
+		indigo_send_message(device, ALERT_PROPERTY, "Guide pulse failed or timed out");
+	}
+	return result;
+}
+
+typedef enum {
+	AO_OK,
+	AO_LIMIT,
+	AO_FAILED
+} ao_result;
+
+/* One relative AO request of at most the item max, + = west (RA) or north (Dec). The device reports no position, so the
+   agent counts only the moves it confirmed; anything else leaves the position unknown until the next confirmed centre. */
+static ao_result ao_command(indigo_device *device, bool ra, double units) {
+	if (!INDIGO_FILTER_AO_SELECTED) {
+		DEVICE_PRIVATE_DATA->ao_position_known = false;
+		return AO_FAILED;
+	}
+	if (units == 0) {
+		return AO_OK;
+	}
+	indigo_property_state *state = ra ? &DEVICE_PRIVATE_DATA->ao_ra_state : &DEVICE_PRIVATE_DATA->ao_dec_state;
+	double deadline = indigo_monotonic_time() + AO_MOVE_TIMEOUT;
+	while (*state == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	// BUSY before the request goes out, so an earlier final state is never taken for this request's result
+	*state = INDIGO_BUSY_STATE;
+	if (ra) {
+		static const char *names[] = { AO_GUIDE_WEST_ITEM_NAME, AO_GUIDE_EAST_ITEM_NAME };
+		double values[] = { units > 0 ? units : 0, units < 0 ? -units : 0 };
+		indigo_change_number_property(FILTER_DEVICE_CONTEXT->client, device->name, AO_GUIDE_RA_PROPERTY_NAME, 2, names, values);
+	} else {
+		static const char *names[] = { AO_GUIDE_NORTH_ITEM_NAME, AO_GUIDE_SOUTH_ITEM_NAME };
+		double values[] = { units > 0 ? units : 0, units < 0 ? -units : 0 };
+		indigo_change_number_property(FILTER_DEVICE_CONTEXT->client, device->name, AO_GUIDE_DEC_PROPERTY_NAME, 2, names, values);
+	}
+	deadline = indigo_monotonic_time() + AO_MOVE_TIMEOUT;
+	while (*state == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	if (*state == INDIGO_OK_STATE) {
+		return AO_OK;
+	}
+	DEVICE_PRIVATE_DATA->ao_position_known = false;
+	if (*state == INDIGO_ALERT_STATE) {
+		return AO_LIMIT;
+	}
+	INDIGO_DRIVER_ERROR(DRIVER_NAME, "AO_GUIDE_%s request of %g units not confirmed", ra ? "RA" : "DEC", units);
+	return AO_FAILED;
+}
+
+/* A relative AO move split into requests the device accepts whole; *confirmed grows by every confirmed request. */
+static ao_result ao_move(indigo_device *device, bool ra, double units, double *confirmed) {
+	double max = ra ? DEVICE_PRIVATE_DATA->ao_max_ra : DEVICE_PRIVATE_DATA->ao_max_dec;
+	double quantum = ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec;
+	double chunk = quantum > 0 ? quantum * floor(max / quantum) : max;
+	if (chunk <= 0) {
+		DEVICE_PRIVATE_DATA->ao_position_known = false;
+		return AO_FAILED;
+	}
+	double remaining = units;
+	while (fabs(remaining) > 1e-9) {
+		double request = fabs(remaining) > chunk ? copysign(chunk, remaining) : remaining;
+		ao_result result = ao_command(device, ra, request);
+		if (result != AO_OK) {
+			return result;
+		}
+		*confirmed += request;
+		remaining -= request;
+	}
+	return AO_OK;
+}
+
+/* AO_RESET.CENTER returns the mechanism to its repeatable centre. The wait is bounded and not abortable: finishing it
+   keeps the position known. */
+static bool ao_center(indigo_device *device) {
+	if (!INDIGO_FILTER_AO_SELECTED) {
+		DEVICE_PRIVATE_DATA->ao_position_known = false;
+		return false;
+	}
+	double deadline = indigo_monotonic_time() + AO_MOVE_TIMEOUT;
+	while ((DEVICE_PRIVATE_DATA->ao_ra_state == INDIGO_BUSY_STATE || DEVICE_PRIVATE_DATA->ao_dec_state == INDIGO_BUSY_STATE || DEVICE_PRIVATE_DATA->ao_reset_state == INDIGO_BUSY_STATE) && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	DEVICE_PRIVATE_DATA->ao_reset_state = INDIGO_BUSY_STATE;
+	indigo_change_switch_property_1(FILTER_DEVICE_CONTEXT->client, device->name, AO_RESET_PROPERTY_NAME, AO_CENTER_ITEM_NAME, true);
+	deadline = indigo_monotonic_time() + AO_CENTER_TIMEOUT;
+	while (DEVICE_PRIVATE_DATA->ao_reset_state == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	if (DEVICE_PRIVATE_DATA->ao_reset_state != INDIGO_OK_STATE) {
+		DEVICE_PRIVATE_DATA->ao_position_known = false;
+		return false;
+	}
+	// a confirmed centre replaces any outstanding move, so a move still BUSY from a lost reply is over
+	if (DEVICE_PRIVATE_DATA->ao_ra_state == INDIGO_BUSY_STATE) {
+		DEVICE_PRIVATE_DATA->ao_ra_state = INDIGO_OK_STATE;
+	}
+	if (DEVICE_PRIVATE_DATA->ao_dec_state == INDIGO_BUSY_STATE) {
+		DEVICE_PRIVATE_DATA->ao_dec_state = INDIGO_OK_STATE;
+	}
+	DEVICE_PRIVATE_DATA->ao_position_known = true;
+	DEVICE_PRIVATE_DATA->ao_offset_ra = DEVICE_PRIVATE_DATA->ao_offset_dec = 0;
+	DEVICE_PRIVATE_DATA->ao_remainder_ra = DEVICE_PRIVATE_DATA->ao_remainder_dec = 0;
+	return true;
+}
+
+/* Centre request without waiting, for calibration exits that did not succeed. */
+static void ao_request_center(indigo_device *device) {
+	DEVICE_PRIVATE_DATA->ao_position_known = false;
+	if (INDIGO_FILTER_AO_SELECTED) {
+		indigo_change_switch_property_1(FILTER_DEVICE_CONTEXT->client, device->name, AO_RESET_PROPERTY_NAME, AO_CENTER_ITEM_NAME, true);
+	}
+}
+
+/* Command for a whole-step device (quantum > 0) or one with fractional moves (quantum 0, 0.001 units resolution).
+   The part a whole-step command leaves out is carried to the next one in *remainder. */
+static double ao_quantize(double units, double quantum, double *remainder) {
+	double command = units + *remainder;
+	double sent;
+	if (quantum > 0) {
+		sent = quantum * round(command / quantum);
+		*remainder = command - sent;
+	} else {
+		sent = round(1000 * command) / 1000;
+		*remainder = 0;
+	}
+	return sent;
+}
+
+/* Unit vectors of the AO RA and Dec axes in image coordinates (x right, y down), with AO_ANGLE in the convention of ANGLE. */
+static void ao_axes(indigo_device *device, double *ra_x, double *ra_y, double *dec_x, double *dec_y) {
+	double angle = PI * AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM->number.value / 180;
+	*ra_x = cos(angle);
+	*ra_y = -sin(angle);
+	*dec_x = -sin(angle);
+	*dec_y = -cos(angle);
+}
+
+/* Image displacement (px) of the AO moved ra units west and dec units north of its centre. */
+static void ao_image_offset(indigo_device *device, double ra, double dec, double *x, double *y) {
+	double ra_x, ra_y, dec_x, dec_y;
+	ao_axes(device, &ra_x, &ra_y, &dec_x, &dec_y);
+	double ra_px = ra * AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM->number.value;
+	double dec_px = dec * AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM->number.value;
+	*x = ra_px * ra_x + dec_px * dec_x;
+	*y = ra_px * ra_y + dec_px * dec_y;
+}
+
+static bool ao_calibrated(indigo_device *device) {
+	return AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM->number.value != 0 && AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM->number.value != 0 && AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value > 0 && AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value > 0 && AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value > 0 && AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value > 0;
+}
+
+/* Displacement from centre as a part (%) of the travel measured in its direction. */
+static double ao_travel_used(double offset, double positive_travel, double negative_travel) {
+	double travel = offset >= 0 ? positive_travel : negative_travel;
+	return travel > 0 ? fmin(100, 100 * fabs(offset) / travel) : 0;
+}
+
+/* Publishable AO displacement statistics from the tracked offsets. */
+static void update_ao_offset_stats(indigo_device *device) {
+	AGENT_GUIDER_STATS_AO_OFFSET_RA_ITEM->number.value = round(1000 * DEVICE_PRIVATE_DATA->ao_offset_ra) / 1000;
+	AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM->number.value = round(1000 * DEVICE_PRIVATE_DATA->ao_offset_dec) / 1000;
+	AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM->number.value = round(10 * ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_ra, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value)) / 10;
+	AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM->number.value = round(10 * ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_dec, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value)) / 10;
+}
+
 static void preview_1_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
 	DEVICE_PRIVATE_DATA->preview_1_aborted = false;
 	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_PREVIEWING;
 	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_SNR_ITEM->number.value = AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	reset_ao_stats(device);
 	AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target = 0;
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
 	indigo_update_property(device, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, NULL);
@@ -1351,6 +1675,7 @@ static void preview_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
 	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_PREVIEWING;
 	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_SNR_ITEM->number.value = AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	reset_ao_stats(device);
 	AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target = 0;
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
 	indigo_update_property(device, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, NULL);
@@ -1869,6 +2194,343 @@ static bool calibrate(indigo_device *device) {
 	return result;
 }
 
+typedef struct {
+	const char *name;
+	bool ra;
+	double sign;
+	int phase;
+} ao_direction;
+
+/* The AO calibration directions in the order they are measured; + = west and north, as for CORR_RA and CORR_DEC. */
+static const ao_direction ao_directions[] = {
+	{ "west", true, 1, INDIGO_GUIDER_PHASE_MOVING_WEST },
+	{ "east", true, -1, INDIGO_GUIDER_PHASE_MOVING_EAST },
+	{ "north", false, 1, INDIGO_GUIDER_PHASE_MOVING_NORTH },
+	{ "south", false, -1, INDIGO_GUIDER_PHASE_MOVING_SOUTH }
+};
+
+/* Travel search step: AO_TRAVEL_STEP_FRACTION of the largest request, a whole number of quanta and at least one. */
+static double ao_travel_step(indigo_device *device, bool ra) {
+	double quantum = ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec;
+	double step = AO_TRAVEL_STEP_FRACTION * (ra ? DEVICE_PRIVATE_DATA->ao_max_ra : DEVICE_PRIVATE_DATA->ao_max_dec);
+	if (quantum > 0) {
+		step = fmax(quantum, quantum * round(step / quantum));
+	}
+	return step;
+}
+
+/* Travel from centre in one direction, counted in confirmed steps. Only AO_LIMIT_CONFIRMATIONS consecutive ALERT moves
+   establish the limit; an isolated ALERT or an unconfirmed move makes the measurement suspect and it is repeated. */
+static bool measure_ao_travel(indigo_device *device, int direction, double *travel) {
+	const ao_direction *d = ao_directions + direction;
+	double step = ao_travel_step(device, d->ra);
+	if (step <= 0) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO does not report its range (%s)", d->name);
+		return false;
+	}
+	for (int attempt = 0; attempt <= AO_TRAVEL_RETRIES; attempt++) {
+		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+			return false;
+		}
+		if (!ao_center(device)) {
+			indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
+			return false;
+		}
+		int confirmed = 0, alerts = 0;
+		bool suspect = false, limit = false;
+		for (int move = 0; move < AO_TRAVEL_MAX_MOVES; move++) {
+			if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+				return false;
+			}
+			ao_result result = ao_command(device, d->ra, d->sign * step);
+			if (result == AO_OK) {
+				if (alerts > 0) {
+					suspect = true;
+				}
+				alerts = 0;
+				confirmed++;
+			} else if (result == AO_LIMIT) {
+				if (++alerts >= AO_LIMIT_CONFIRMATIONS) {
+					limit = true;
+					break;
+				}
+			} else {
+				// timeout or disconnect, the position is unknown
+				suspect = true;
+				break;
+			}
+		}
+		if (!limit && !suspect) {
+			indigo_send_message(device, ALERT_PROPERTY, "AO travel limit not found in %d moves (%s)", AO_TRAVEL_MAX_MOVES, d->name);
+			return false;
+		}
+		if (!suspect) {
+			*travel = confirmed * step;
+			if (*travel == 0) {
+				indigo_send_message(device, ALERT_PROPERTY, "AO does not move (%s)", d->name);
+				return false;
+			}
+			return true;
+		}
+		indigo_send_message(device, BUSY_PROPERTY, "Suspect AO travel measurement (%s), repeating", d->name);
+	}
+	indigo_send_message(device, ALERT_PROPERTY, "AO travel measurement failed (%s)", d->name);
+	return false;
+}
+
+/* Opposite directions of one axis that differ too much are measured once more. A difference that repeats is a real
+   asymmetry and the smaller measurement of each direction is kept, one that does not fails the calibration. */
+static bool check_ao_travel_axis(indigo_device *device, int positive, int negative, double *travel) {
+	double step = ao_travel_step(device, ao_directions[positive].ra);
+	double first_positive = travel[positive], first_negative = travel[negative];
+	if (fabs(first_positive - first_negative) <= AO_TRAVEL_ASYMMETRY * fmax(first_positive, first_negative) + step) {
+		return true;
+	}
+	double second_positive = 0, second_negative = 0;
+	if (!measure_ao_travel(device, positive, &second_positive) || !measure_ao_travel(device, negative, &second_negative)) {
+		return false;
+	}
+	if (fabs(second_positive - first_positive) <= step + AO_TRAVEL_REPEATABILITY * first_positive && fabs(second_negative - first_negative) <= step + AO_TRAVEL_REPEATABILITY * first_negative) {
+		travel[positive] = fmin(first_positive, second_positive);
+		travel[negative] = fmin(first_negative, second_negative);
+		indigo_send_message(device, BUSY_PROPERTY, "AO travel is asymmetric: %s = %g, %s = %g units", ao_directions[positive].name, travel[positive], ao_directions[negative].name, travel[negative]);
+		return true;
+	}
+	indigo_send_message(device, ALERT_PROPERTY, "AO travel measurement is not repeatable");
+	return false;
+}
+
+/* Three exposures at 1/3, 2/3 and 3/3 of the safe range of one direction, moving between them and exposing nothing
+   else. They must lie on a line through the centre; v is the displacement (px) per signed AO unit. */
+static bool ao_calibration_direction(indigo_device *device, int direction, double travel, double *k, double (*p)[2], double *v) {
+	const ao_direction *d = ao_directions + direction;
+	double quantum = d->ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec;
+	double range = AO_SAFE_RANGE_FRACTION * travel;
+	if (quantum > 0) {
+		range = quantum * floor(range / quantum);
+	}
+	double points[4] = { 0 };
+	for (int i = 1; i <= 3; i++) {
+		points[i] = quantum > 0 ? quantum * round(i * range / 3 / quantum) : round(1000 * i * range / 3) / 1000;
+	}
+	if (points[1] == 0) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO travel too small (%s)", d->name);
+		return false;
+	}
+	if (!ao_center(device)) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
+		return false;
+	}
+	// every exposure starts its search no more than a third of the range from where the star is
+	if (AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value) {
+		for (int i = 0; i < AGENT_GUIDER_SELECTION_STAR_COUNT_ITEM->number.value; i++) {
+			(AGENT_GUIDER_SELECTION_X_ITEM + 2 * i)->number.value = (AGENT_GUIDER_SELECTION_X_ITEM + 2 * i)->number.target = DEVICE_PRIVATE_DATA->ao_selection[2 * i];
+			(AGENT_GUIDER_SELECTION_Y_ITEM + 2 * i)->number.value = (AGENT_GUIDER_SELECTION_Y_ITEM + 2 * i)->number.target = DEVICE_PRIVATE_DATA->ao_selection[2 * i + 1];
+		}
+		indigo_update_property(device, AGENT_GUIDER_SELECTION_PROPERTY, NULL);
+	}
+	k[0] = p[0][0] = p[0][1] = 0;
+	for (int i = 1; i <= 3; i++) {
+		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+			return false;
+		}
+		double confirmed = 0;
+		if (ao_move(device, d->ra, d->sign * (points[i] - points[i - 1]), &confirmed) != AO_OK) {
+			indigo_send_message(device, ALERT_PROPERTY, "AO move failed during calibration");
+			return false;
+		}
+		write_log_record(device);
+		if (!capture_and_process_frame(device)) {
+			if (AGENT_ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE && DEVICE_PRIVATE_DATA->no_guiding_star) {
+				indigo_send_message(device, ALERT_PROPERTY, "Guide star left the selection during AO calibration, increase the selection radius or use Donuts or Centroid detection");
+			}
+			return false;
+		}
+		k[i] = d->sign * points[i];
+		p[i][0] = DEVICE_PRIVATE_DATA->drift_x;
+		p[i][1] = DEVICE_PRIVATE_DATA->drift_y;
+		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, "AO calibration %s %d/3", d->name, i);
+	}
+	double kk = 0, kx = 0, ky = 0;
+	for (int i = 1; i <= 3; i++) {
+		kk += k[i] * k[i];
+		kx += k[i] * p[i][0];
+		ky += k[i] * p[i][1];
+	}
+	v[0] = kx / kk;
+	v[1] = ky / kk;
+	double moved = fabs(k[3]) * hypot(v[0], v[1]);
+	if (moved < AO_MIN_CALIBRATION_MOVE) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO moves the star too little (%s): %.2f px", d->name, moved);
+		return false;
+	}
+	double worst = 0;
+	for (int i = 1; i <= 3; i++) {
+		worst = fmax(worst, hypot(p[i][0] - k[i] * v[0], p[i][1] - k[i] * v[1]));
+	}
+	double allowed = AO_LINEARITY_ABS + AO_LINEARITY_REL * moved;
+	if (worst > allowed) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO response is not linear (%s): %.2f px off the line, %.2f px allowed", d->name, worst, allowed);
+		return false;
+	}
+	return true;
+}
+
+/* AO calibration: travel from centre in all four directions, then the image displacement per AO unit on both axes.
+   With last_phase false a successful calibration leaves AGENT_START_PROCESS BUSY for the next phase. */
+static bool calibrate_ao(indigo_device *device, bool last_phase) {
+	double travel[4] = { 0 }, k[4][4] = { { 0 } }, p[4][4][2] = { { { 0 } } }, v[4][2] = { { 0 } };
+	bool travel_measured = false, accepted = false;
+	DEVICE_PRIVATE_DATA->silence_warnings = false;
+	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_INITIALIZING;
+	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_SNR_ITEM->number.value = AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	reset_ao_stats(device);
+	AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target = 0;
+	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+	indigo_update_property(device, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, NULL);
+	indigo_send_message(device, IDLE_PROPERTY, "AO calibration started");
+	allow_abort_by_mount_agent(device, true);
+	if (AGENT_GUIDER_ENABLE_LOGGING_FEATURE_ITEM->sw.value) {
+		open_log(device);
+		write_log_header(device, "AO Calibration");
+		write_log_record(device);
+	}
+	int upload_mode = indigo_save_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, CCD_UPLOAD_MODE_CLIENT_ITEM_NAME);
+	int image_format = indigo_save_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME);
+	if (!AGENT_GUIDER_DETECTION_DONUTS_ITEM->sw.value) {
+		check_selection(device);
+	}
+	DEVICE_PRIVATE_DATA->first_frame = true;
+	// as calibrate() does with ANGLE and SPEED_*, a failed or aborted AO calibration leaves the AO not calibrated
+	AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM->number.target = AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM->number.target = AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM->number.target = AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.target = AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.target = AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.target = AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.target = 0;
+	indigo_update_property(device, AGENT_GUIDER_SETTINGS_PROPERTY, NULL);
+	while (DEVICE_PRIVATE_DATA->phase != INDIGO_GUIDER_PHASE_DONE && DEVICE_PRIVATE_DATA->phase != INDIGO_GUIDER_PHASE_FAILED) {
+		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+			DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+			break;
+		}
+		AGENT_GUIDER_STATS_PHASE_ITEM->number.value = DEVICE_PRIVATE_DATA->phase;
+		if (DEVICE_PRIVATE_DATA->phase == INDIGO_GUIDER_PHASE_INITIALIZING) {
+			if (!travel_measured) {
+				indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, "Measuring AO travel");
+				if (!measure_ao_travel(device, 0, travel + 0) || !measure_ao_travel(device, 1, travel + 1) || !check_ao_travel_axis(device, 0, 1, travel) || !measure_ao_travel(device, 2, travel + 2) || !measure_ao_travel(device, 3, travel + 3) || !check_ao_travel_axis(device, 2, 3, travel)) {
+					DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+					continue;
+				}
+				indigo_send_message(device, IDLE_PROPERTY, "AO travel: N = %g, S = %g, E = %g, W = %g units", travel[2], travel[3], travel[1], travel[0]);
+				travel_measured = true;
+			}
+			if (!ao_center(device)) {
+				indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
+				DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+				continue;
+			}
+			AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = 0;
+			// the existing first frame and star loss handling may return to INITIALIZING, which repeats the reference frame only
+			if (!guide_and_capture_frame(device, 0, 0, "AO reference frame")) {
+				continue;
+			}
+			for (int i = 0; i < AGENT_GUIDER_SELECTION_STAR_COUNT_ITEM->number.value; i++) {
+				DEVICE_PRIVATE_DATA->ao_selection[2 * i] = (AGENT_GUIDER_SELECTION_X_ITEM + 2 * i)->number.value;
+				DEVICE_PRIVATE_DATA->ao_selection[2 * i + 1] = (AGENT_GUIDER_SELECTION_Y_ITEM + 2 * i)->number.value;
+			}
+			DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_MOVING_WEST;
+			continue;
+		}
+		int direction = 0;
+		while (direction < 4 && ao_directions[direction].phase != DEVICE_PRIVATE_DATA->phase) {
+			direction++;
+		}
+		if (direction == 4 || !ao_calibration_direction(device, direction, travel[direction], k[direction], p[direction], v[direction])) {
+			DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+		} else {
+			DEVICE_PRIVATE_DATA->phase = direction == 3 ? INDIGO_GUIDER_PHASE_DONE : ao_directions[direction + 1].phase;
+		}
+	}
+	if (DEVICE_PRIVATE_DATA->phase == INDIGO_GUIDER_PHASE_DONE) {
+		AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_DONE;
+		double v_ra[2] = { 0 }, v_dec[2] = { 0 };
+		for (int axis = 0; axis < 2; axis++) {
+			double *forward = v[2 * axis], *backward = v[2 * axis + 1];
+			double difference = hypot(forward[0] - backward[0], forward[1] - backward[1]);
+			if (difference > AO_AGREEMENT_REL * (hypot(forward[0], forward[1]) + hypot(backward[0], backward[1])) / 2) {
+				indigo_send_message(device, ALERT_PROPERTY, "AO response differs between %s and %s", ao_directions[2 * axis].name, ao_directions[2 * axis + 1].name);
+				DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+				break;
+			}
+			// both directions of the axis, with signed positions, fit one line through the centre
+			double kk = 0, kx = 0, ky = 0;
+			for (int d = 2 * axis; d <= 2 * axis + 1; d++) {
+				for (int i = 1; i <= 3; i++) {
+					kk += k[d][i] * k[d][i];
+					kx += k[d][i] * p[d][i][0];
+					ky += k[d][i] * p[d][i][1];
+				}
+			}
+			double *axis_vector = axis == 0 ? v_ra : v_dec;
+			axis_vector[0] = kx / kk;
+			axis_vector[1] = ky / kk;
+		}
+		if (DEVICE_PRIVATE_DATA->phase == INDIGO_GUIDER_PHASE_DONE) {
+			double ra_angle = atan2(-v_ra[1], v_ra[0]);
+			double dec_angle = atan2(-v_dec[1], v_dec[0]);
+			// positive when the Dec axis is 90 degrees counterclockwise from the RA axis (y up), negative when mirrored
+			double mirror = v_ra[0] * -v_dec[1] - -v_ra[1] * v_dec[0] >= 0 ? 1 : -1;
+			dec_angle -= mirror * PI2;
+			double angle = round(10 * 180 * atan2((sin(ra_angle) + sin(dec_angle)) / 2, (cos(ra_angle) + cos(dec_angle)) / 2) / PI) / 10;
+			if (angle <= -180) {
+				angle += 360;
+			}
+			if (!ao_center(device)) {
+				indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
+				DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+			} else {
+				AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM->number.target = angle;
+				AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM->number.target = round(10000 * hypot(v_ra[0], v_ra[1])) / 10000;
+				AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM->number.target = mirror * round(10000 * hypot(v_dec[0], v_dec[1])) / 10000;
+				AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.target = travel[0];
+				AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.target = travel[1];
+				AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.target = travel[2];
+				AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value = AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.target = travel[3];
+				indigo_update_property(device, AGENT_GUIDER_SETTINGS_PROPERTY, NULL);
+				write_log_ao_calibration(device);
+				indigo_send_message(device, IDLE_PROPERTY, "AO calibration complete");
+				save_config(device);
+				accepted = true;
+			}
+		}
+	}
+	indigo_restore_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, upload_mode);
+	indigo_restore_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, image_format);
+	bool aborted = AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE;
+	if (!accepted) {
+		if (aborted) {
+			AGENT_ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+			indigo_update_property(device, AGENT_ABORT_PROCESS_PROPERTY, NULL);
+		}
+		ao_request_center(device);
+		indigo_send_message(device, ALERT_PROPERTY, "AO calibration failed");
+		AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_FAILED;
+		AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
+		AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
+		indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+	} else if (last_phase) {
+		// an abort that came during the final centre does not undo the saved calibration, as in calibrate()
+		if (aborted) {
+			AGENT_ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+			indigo_update_property(device, AGENT_ABORT_PROCESS_PROPERTY, NULL);
+		}
+		AGENT_START_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+		AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
+		indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+	}
+	// accepted with another phase to follow: nothing is published and a pending abort is left to abort_before_next_phase()
+	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+	close_log(device);
+	allow_abort_by_mount_agent(device, false);
+	return accepted;
+}
+
 static double nominal_guide_cycle_time(indigo_device *device) {
 	return AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM->number.target + AGENT_GUIDER_SETTINGS_DELAY_ITEM->number.target;
 }
@@ -2374,26 +3036,570 @@ static bool guide(indigo_device *device) {
 	return result;
 }
 
+typedef enum {
+	AO_FRAME_OK,
+	AO_FRAME_RETRY,
+	AO_FRAME_STOP
+} ao_frame_result;
+
+/* AO-side copy of the frame capture and star loss handling of guide(), kept separate so that the guider-only path stays
+   untouched; a break of the guiding loop is AO_FRAME_STOP and a continue AO_FRAME_RETRY. */
+static ao_frame_result ao_capture_guiding_frame(indigo_device *device) {
+	if (!capture_and_process_frame(device)) {
+		if (DEVICE_PRIVATE_DATA->no_guiding_star) {
+			if (DEVICE_PRIVATE_DATA->first_frame) {
+				AGENT_GUIDER_STATS_FRAME_ITEM->number.value = 0;
+				DEVICE_PRIVATE_DATA->first_frame = false;
+				DEVICE_PRIVATE_DATA->silence_warnings = true;
+				if (!AGENT_GUIDER_DETECTION_DONUTS_ITEM->sw.value) {
+					clear_selection(device);
+					if (!find_stars(device) || !select_stars(device)) {
+						indigo_send_message(device, ALERT_PROPERTY, "No guide stars found");
+						return AO_FRAME_STOP;
+					}
+					DEVICE_PRIVATE_DATA->stars_used_at_start = usable_star_count(device);
+				} else {
+					return AO_FRAME_STOP;
+				}
+			} else if (AGENT_GUIDER_FAIL_ON_GUIDING_ERROR_ITEM->sw.value) {
+				indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+				return AO_FRAME_STOP;
+			} else if (AGENT_GUIDER_CONTINUE_ON_GUIDING_ERROR_ITEM->sw.value) {
+				if (!DEVICE_PRIVATE_DATA->silence_warnings) {
+					indigo_send_message(device, BUSY_PROPERTY, "Pausing and waiting for stars to reappear");
+				}
+				indigo_usleep(1000000);
+				DEVICE_PRIVATE_DATA->silence_warnings = true;
+			} else if (AGENT_GUIDER_RESET_ON_GUIDING_ERROR_ITEM->sw.value) {
+				DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_INITIALIZING;
+				if (AGENT_GUIDER_DETECTION_DONUTS_ITEM->sw.value) {
+					if (!DEVICE_PRIVATE_DATA->silence_warnings) {
+						indigo_send_message(device, BUSY_PROPERTY, "Resetting and waiting for stars to reappear");
+					}
+					DEVICE_PRIVATE_DATA->silence_warnings = true;
+					while (AGENT_ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE && (!capture_and_process_frame(device) || DEVICE_PRIVATE_DATA->no_guiding_star)) {
+						indigo_usleep(1000000);
+					}
+				} else {
+					int min_usable_stars = 1;
+					if (AGENT_GUIDER_RESET_ON_GUIDING_ERROR_WAIT_ALL_STARS_ITEM->sw.value) {
+						min_usable_stars = DEVICE_PRIVATE_DATA->stars_used_at_start;
+					}
+					if (!DEVICE_PRIVATE_DATA->silence_warnings) {
+						indigo_send_message(device, BUSY_PROPERTY, "Resetting and waiting for %d %s to reappear", min_usable_stars, min_usable_stars == 1 ? "star" : "stars");
+					}
+					restore_subframe(device);
+					clear_selection(device);
+					DEVICE_PRIVATE_DATA->silence_warnings = true;
+					while (AGENT_ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE && (!capture_frame(device) || !find_stars(device) || min_usable_stars > select_stars(device))) {
+						indigo_usleep(1000000);
+					}
+				}
+				AGENT_GUIDER_STATS_FRAME_ITEM->number.value = 0;
+			}
+			indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+			return AO_FRAME_RETRY;
+		} else {
+			indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+			return AO_FRAME_STOP;
+		}
+	} else {
+		if (AGENT_GUIDER_STATS_FRAME_ITEM->number.value == 1 && !DEVICE_PRIVATE_DATA->autosubframing && AGENT_GUIDER_SELECTION_STAR_COUNT_ITEM->number.value == 1) {
+			if (!AGENT_GUIDER_DETECTION_DONUTS_ITEM->sw.value) {
+				if (select_subframe(device)) {
+					AGENT_GUIDER_STATS_FRAME_ITEM->number.value = 0;
+				}
+			}
+		}
+	}
+	DEVICE_PRIVATE_DATA->first_frame = false;
+	if (DEVICE_PRIVATE_DATA->silence_warnings) {
+		indigo_send_message(device, BUSY_PROPERTY, "Guiding recovered");
+		DEVICE_PRIVATE_DATA->silence_warnings = false;
+	}
+	return AO_FRAME_OK;
+}
+
+/* AO-side copy of the RMSE, correction response and dither settling statistics of guide(); the caller takes the
+   IS_DITHERING snapshot and the projection angle. */
+static void ao_update_guiding_statistics(indigo_device *device, int dithering_active, double drift_ra, double drift_dec, double drift_ra_s, double drift_dec_s, double cos_angle, double sin_angle, double pix_scale_x, double pix_scale_y) {
+	if (dithering_active == 0) {
+		DEVICE_PRIVATE_DATA->rmse_ra_sum += drift_ra * drift_ra;
+		DEVICE_PRIVATE_DATA->rmse_dec_sum += drift_dec * drift_dec;
+		DEVICE_PRIVATE_DATA->rmse_ra_s_sum += drift_ra_s * drift_ra_s;
+		DEVICE_PRIVATE_DATA->rmse_dec_s_sum += drift_dec_s * drift_dec_s;
+		DEVICE_PRIVATE_DATA->rmse_count++;
+		/* Feed the correction-response ring buffers with this frame's residual, in pixels and
+		   arcsec (dithering frames are intentional offsets, so they are excluded). */
+		DEVICE_PRIVATE_DATA->corr_resp_ra[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_ra;
+		DEVICE_PRIVATE_DATA->corr_resp_dec[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_dec;
+		DEVICE_PRIVATE_DATA->corr_resp_ra_s[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_ra_s;
+		DEVICE_PRIVATE_DATA->corr_resp_dec_s[DEVICE_PRIVATE_DATA->corr_resp_head] = drift_dec_s;
+		DEVICE_PRIVATE_DATA->corr_resp_head = (DEVICE_PRIVATE_DATA->corr_resp_head + 1) % INDIGO_CORR_RESPONSE_WINDOW;
+		if (DEVICE_PRIVATE_DATA->corr_resp_count < INDIGO_CORR_RESPONSE_WINDOW) {
+			DEVICE_PRIVATE_DATA->corr_resp_count++;
+		}
+	} else {
+		DEVICE_PRIVATE_DATA->rmse_ra_sum = DEVICE_PRIVATE_DATA->rmse_dec_sum = DEVICE_PRIVATE_DATA->rmse_ra_s_sum = DEVICE_PRIVATE_DATA->rmse_dec_s_sum = 0;
+		/* We use RMSE moving average during dithering over the last AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM frames to determine
+		   when it settles.
+		   NB: We need a moving average because the first frames after dithering starts have large deviations and it will take
+		   a lot of frames for RMSE to drop below the threshold. Way more than the timeout.
+		*/
+		if (DEVICE_PRIVATE_DATA->rmse_count > (unsigned long)AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value) {
+			DEVICE_PRIVATE_DATA->rmse_count = 0;
+		}
+		if (DEVICE_PRIVATE_DATA->rmse_count < AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value) {
+			DEVICE_PRIVATE_DATA->rmse_count++;
+		}
+		int count = (int)DEVICE_PRIVATE_DATA->rmse_count;
+		if (count > MAX_STACK) {
+			count = MAX_STACK;
+		}
+		for (int i = 0; i < count; i++) {
+			double drift_ra_i =  DEVICE_PRIVATE_DATA->stack_x[i] * cos_angle + DEVICE_PRIVATE_DATA->stack_y[i] * sin_angle;
+			double drift_dec_i = DEVICE_PRIVATE_DATA->stack_x[i] * sin_angle - DEVICE_PRIVATE_DATA->stack_y[i] * cos_angle;
+			DEVICE_PRIVATE_DATA->rmse_ra_sum += drift_ra_i * drift_ra_i;
+			DEVICE_PRIVATE_DATA->rmse_dec_sum += drift_dec_i * drift_dec_i;
+			double drift_ra_s_i = DEVICE_PRIVATE_DATA->stack_x[i] * cos_angle * pix_scale_x + DEVICE_PRIVATE_DATA->stack_y[i] * sin_angle * pix_scale_y;
+			double drift_dec_s_i = DEVICE_PRIVATE_DATA->stack_x[i] * sin_angle * pix_scale_x - DEVICE_PRIVATE_DATA->stack_y[i] * cos_angle * pix_scale_y;
+			DEVICE_PRIVATE_DATA->rmse_ra_s_sum += drift_ra_s_i * drift_ra_s_i;
+			DEVICE_PRIVATE_DATA->rmse_dec_s_sum += drift_dec_s_i * drift_dec_s_i;
+		}
+		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dithering frames in stack = %lu, stack size = %d", DEVICE_PRIVATE_DATA->rmse_count, (int)AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value);
+	}
+	double rmse_ra = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
+	double rmse_dec = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
+	if (dithering_active != 0) { /* During dithering, RMSE values are used to determine when it settles. Do not show them to the user. */
+		bool dithering_finished = false;
+		if (AGENT_GUIDER_DEC_MODE_BOTH_ITEM->sw.value) {
+			if (DEVICE_PRIVATE_DATA->rmse_ra_threshold > 0 && DEVICE_PRIVATE_DATA->rmse_dec_threshold > 0) {
+				dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value && rmse_ra < DEVICE_PRIVATE_DATA->rmse_ra_threshold && rmse_dec < DEVICE_PRIVATE_DATA->rmse_dec_threshold;
+			} else {
+				dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value;
+			}
+		} else {
+			if (DEVICE_PRIVATE_DATA->rmse_ra_threshold > 0) {
+				dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value && rmse_ra < DEVICE_PRIVATE_DATA->rmse_ra_threshold;
+			} else {
+				dithering_finished = DEVICE_PRIVATE_DATA->rmse_count >= AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value;
+			}
+		}
+		if (dithering_finished) {
+			AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+		} else {
+			AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = fmax(rmse_ra, rmse_dec);
+		}
+	} else { /* Not dithering, just update RMSE values as usual. */
+		/* Long-term (session-cumulative) RMSE in pixels and arcsec. */
+		AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = rmse_ra;
+		AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = rmse_dec;
+		AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_s_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
+		AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_s_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
+		/* Short-term RMSE: sliding-window RMSE over the last (up to INDIGO_CORR_RESPONSE_WINDOW)
+		   non-dithering residuals held in the correction-response ring buffers (unfiltered), in
+		   pixels and arcsec. More sensitive to recent guiding changes than the session-cumulative
+		   RMSE above. */
+		AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_ra, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
+		AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_dec, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
+		AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_ra_s, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
+		AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = round(1000 * indigo_rmse(DEVICE_PRIVATE_DATA->corr_resp_dec_s, DEVICE_PRIVATE_DATA->corr_resp_count)) / 1000;
+		/* Correction response: robust lag-1 autocorrelation of the residual. Published
+		   once at least INDIGO_CORR_RESPONSE_MIN samples are collected; 0 until then. */
+		bool corr_ra_ok = false, corr_dec_ok = false;
+		double corr_resp_ra = indigo_guider_correction_response(DEVICE_PRIVATE_DATA->corr_resp_ra, DEVICE_PRIVATE_DATA->corr_resp_count, DEVICE_PRIVATE_DATA->corr_resp_head, &corr_ra_ok);
+		double corr_resp_dec = indigo_guider_correction_response(DEVICE_PRIVATE_DATA->corr_resp_dec, DEVICE_PRIVATE_DATA->corr_resp_count, DEVICE_PRIVATE_DATA->corr_resp_head, &corr_dec_ok);
+		AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM->number.value = corr_ra_ok ? round(1000 * corr_resp_ra) / 1000 : 0;
+		AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM->number.value = corr_dec_ok ? round(1000 * corr_resp_dec) / 1000 : 0;
+	}
+}
+
+/* AO-side copy of the guiding delay countdown of guide(). */
+static void ao_wait_guiding_delay(indigo_device *device) {
+	double reported_delay_time = AGENT_GUIDER_SETTINGS_DELAY_ITEM->number.target;
+	if (reported_delay_time > 0) {
+		AGENT_GUIDER_STATS_DELAY_ITEM->number.value = reported_delay_time;
+		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+		while (reported_delay_time > 0 && AGENT_ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE) {
+			if (reported_delay_time < floor(AGENT_GUIDER_STATS_DELAY_ITEM->number.value)) {
+				double c = ceil(reported_delay_time);
+				if (AGENT_GUIDER_STATS_DELAY_ITEM->number.value > c) {
+					AGENT_GUIDER_STATS_DELAY_ITEM->number.value = c;
+					indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+				}
+			}
+			if (reported_delay_time > 1) {
+				reported_delay_time -= 0.2;
+				indigo_usleep(200000);
+			} else {
+				reported_delay_time -= 0.01;
+				indigo_usleep(10000);
+			}
+		}
+		AGENT_GUIDER_STATS_DELAY_ITEM->number.value = 0;
+	}
+}
+
+/* AO guiding: the AO holds the guide star; with the guider selected too, the mount takes over the AO displacement with
+   offload pulses that do not block the exposures and AO corrections. */
+static bool guide_ao(indigo_device *device) {
+	bool both = DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH;
+	bool not_calibrated = !ao_calibrated(device) || (both && AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value == 0);
+	if (not_calibrated || (both && fabs(AGENT_GUIDER_MOUNT_COORDINATES_DEC_ITEM->number.value) > 89)) {
+		AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
+		AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = false;
+		indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+		if (not_calibrated) {
+			indigo_send_message(device, ALERT_PROPERTY, "Guiding failed (not calibrated)");
+		} else {
+			indigo_send_message(device, ALERT_PROPERTY, "Guiding failed (too close to the pole)");
+		}
+		return false;
+	}
+	indigo_send_message(device, IDLE_PROPERTY, "Guiding started");
+	DEVICE_PRIVATE_DATA->silence_warnings = false;
+	AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_GUIDING;
+	AGENT_GUIDER_STATS_FRAME_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_X_ITEM->number.value = AGENT_GUIDER_STATS_REFERENCE_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_X_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_Y_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_RA_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_RMSE_DEC_S_ST_ITEM->number.value = AGENT_GUIDER_STATS_SNR_ITEM->number.value = AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	reset_ao_stats(device);
+	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+	DEVICE_PRIVATE_DATA->rmse_ra_threshold = DEVICE_PRIVATE_DATA->rmse_dec_threshold = 0;
+	allow_abort_by_mount_agent(device, true);
+	int upload_mode = indigo_save_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, CCD_UPLOAD_MODE_CLIENT_ITEM_NAME);
+	int image_format = indigo_save_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME);
+	DEVICE_PRIVATE_DATA->bump_active = DEVICE_PRIVATE_DATA->bumping = false;
+	DEVICE_PRIVATE_DATA->bump_next_frame = DEVICE_PRIVATE_DATA->ao_frames = 0;
+	DEVICE_PRIVATE_DATA->ao_travel_exhausted = false;
+	bool centered = ao_center(device);
+	if (!centered) {
+		indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
+	}
+	if (centered && !AGENT_GUIDER_DETECTION_DONUTS_ITEM->sw.value) {
+		check_selection(device);
+		DEVICE_PRIVATE_DATA->stars_used_at_start = usable_star_count(device);
+	}
+	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+	AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.target = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.target = 0;
+	indigo_update_property(device, AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY, NULL);
+	DEVICE_PRIVATE_DATA->rmse_ra_sum = DEVICE_PRIVATE_DATA->rmse_dec_sum = DEVICE_PRIVATE_DATA->rmse_ra_s_sum = DEVICE_PRIVATE_DATA->rmse_dec_s_sum = DEVICE_PRIVATE_DATA->rmse_count = 0;
+	DEVICE_PRIVATE_DATA->corr_resp_count = DEVICE_PRIVATE_DATA->corr_resp_head = 0;
+	AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM->number.value = 0;
+	if (AGENT_GUIDER_ENABLE_LOGGING_FEATURE_ITEM->sw.value) {
+		open_log(device);
+		write_log_header(device, "Guiding");
+		write_log_record(device);
+	}
+	DEVICE_PRIVATE_DATA->first_frame = true;
+	while (centered && AGENT_START_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+			break;
+		}
+		ao_frame_result frame = ao_capture_guiding_frame(device);
+		if (frame == AO_FRAME_STOP) {
+			break;
+		}
+		if (frame == AO_FRAME_RETRY) {
+			continue;
+		}
+		DEVICE_PRIVATE_DATA->ao_frames++;
+		if (!INDIGO_FILTER_AO_SELECTED) {
+			indigo_send_message(device, ALERT_PROPERTY, "AO is not available");
+			break;
+		}
+		if (both && ao_bump_poll(device) == BUMP_FAILED && !AGENT_GUIDER_CONTINUE_ON_GUIDING_ERROR_ITEM->sw.value) {
+			break;
+		}
+		if (!DEVICE_PRIVATE_DATA->ao_position_known) {
+			// no correction comes from a frame taken before the centre; the star jumps by the AO displacement
+			indigo_send_message(device, BUSY_PROPERTY, "AO position is uncertain, centring the AO");
+			double jump_x, jump_y;
+			ao_image_offset(device, DEVICE_PRIVATE_DATA->ao_offset_ra, DEVICE_PRIVATE_DATA->ao_offset_dec, &jump_x, &jump_y);
+			if (ao_center(device)) {
+				if (AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value) {
+					for (int i = 0; i < AGENT_GUIDER_SELECTION_STAR_COUNT_ITEM->number.value; i++) {
+						indigo_item *item_x = AGENT_GUIDER_SELECTION_X_ITEM + 2 * i;
+						indigo_item *item_y = AGENT_GUIDER_SELECTION_Y_ITEM + 2 * i;
+						if (item_x->number.value != 0 && item_y->number.value != 0) {
+							item_x->number.value = item_x->number.target = item_x->number.value - jump_x;
+							item_y->number.value = item_y->number.target = item_y->number.value - jump_y;
+						}
+					}
+					indigo_update_property(device, AGENT_GUIDER_SELECTION_PROPERTY, NULL);
+				}
+			} else {
+				indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
+				if (!AGENT_GUIDER_CONTINUE_ON_GUIDING_ERROR_ITEM->sw.value) {
+					break;
+				}
+			}
+			AGENT_GUIDER_STATS_AO_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM->number.value = AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = 0;
+			update_ao_offset_stats(device);
+			indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+			continue;
+		}
+		double angle = both ? -PI * get_rotation_angle(device) / 180 : -PI * AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM->number.value / 180;
+		double sin_angle = sin(angle);
+		double cos_angle = cos(angle);
+		double pix_scale_x = CCD_LENS_FOV_PIXEL_SCALE_WIDTH_ITEM->number.value * 3600;
+		double pix_scale_y = CCD_LENS_FOV_PIXEL_SCALE_HEIGHT_ITEM->number.value * 3600;
+		double drift_x = DEVICE_PRIVATE_DATA->drift_x, drift_y = DEVICE_PRIVATE_DATA->drift_y;
+		double drift_ra = drift_x * cos_angle + drift_y * sin_angle;
+		double drift_dec = drift_x * sin_angle - drift_y * cos_angle;
+		double drift_ra_s = drift_x * cos_angle * pix_scale_x + drift_y * sin_angle * pix_scale_y;
+		double drift_dec_s = drift_x * sin_angle * pix_scale_x - drift_y * cos_angle * pix_scale_y;
+		AGENT_GUIDER_STATS_DRIFT_RA_ITEM->number.value = round(1000 * drift_ra) / 1000;
+		AGENT_GUIDER_STATS_DRIFT_DEC_ITEM->number.value = round(1000 * drift_dec) / 1000;
+		AGENT_GUIDER_STATS_DRIFT_RA_S_ITEM->number.value = round(1000 * drift_ra_s) / 1000;
+		AGENT_GUIDER_STATS_DRIFT_DEC_S_ITEM->number.value = round(1000 * drift_dec_s) / 1000;
+		bool selection = AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value;
+		double max_safe_correction = AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value * SAFE_RADIUS_FACTOR;
+		/* Snapshot once, so the same value holds the AO and decides the dither settling of this frame. */
+		int dithering_active = IS_DITHERING;
+		double ao_x, ao_y; // image displacement of the AO before this frame's correction
+		ao_image_offset(device, DEVICE_PRIVATE_DATA->ao_offset_ra, DEVICE_PRIVATE_DATA->ao_offset_dec, &ao_x, &ao_y);
+		double pulse_ra = 0, pulse_dec = 0;
+		bool aborted = false, failed = false;
+		AGENT_GUIDER_STATS_AO_CORR_RA_ITEM->number.value = AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM->number.value = 0;
+		// with the guider the mount makes the dither shift while the AO holds; with the AO alone the AO follows it
+		if (!both || !dithering_active) {
+			double ra_x, ra_y, dec_x, dec_y;
+			ao_axes(device, &ra_x, &ra_y, &dec_x, &dec_y);
+			bool exhausted = false;
+			for (int axis = 0; axis < 2 && !aborted; axis++) {
+				bool ra = axis == 0;
+				double error = ra ? drift_x * ra_x + drift_y * ra_y : drift_x * dec_x + drift_y * dec_y;
+				double *offset = ra ? &DEVICE_PRIVATE_DATA->ao_offset_ra : &DEVICE_PRIVATE_DATA->ao_offset_dec;
+				double *remainder = ra ? &DEVICE_PRIVATE_DATA->ao_remainder_ra : &DEVICE_PRIVATE_DATA->ao_remainder_dec;
+				double correction = 0;
+				if (fabs(error) < AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM->number.value) {
+					*remainder = 0;
+				} else {
+					double correction_px = -AGENT_GUIDER_SETTINGS_AO_AGGRESSIVITY_ITEM->number.value / 100 * error;
+					if (selection && fabs(correction_px) > max_safe_correction) {
+						correction_px = copysign(max_safe_correction, correction_px);
+					}
+					// the signed Dec scale takes care of a mirrored image
+					correction = correction_px / (ra ? AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM : AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM)->number.value;
+					double high = (ra ? AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM : AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM)->number.value;
+					double low = -(ra ? AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM : AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM)->number.value;
+					if (*offset + correction > high) {
+						correction = high - *offset;
+						*remainder = 0;
+						exhausted = true;
+					} else if (*offset + correction < low) {
+						correction = low - *offset;
+						*remainder = 0;
+						exhausted = true;
+					}
+					correction = ao_quantize(correction, ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec, remainder);
+				}
+				if (correction != 0) {
+					if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+						aborted = true;
+						break;
+					}
+					double confirmed = 0;
+					ao_result result = ao_move(device, ra, correction, &confirmed);
+					*offset += confirmed;
+					if (result != AO_OK) {
+						// the next frame centres the AO before any further correction
+						DEVICE_PRIVATE_DATA->ao_position_known = false;
+						*remainder = 0;
+						failed = true;
+						indigo_send_message(device, ALERT_PROPERTY, "AO correction failed");
+					}
+				}
+				(ra ? AGENT_GUIDER_STATS_AO_CORR_RA_ITEM : AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM)->number.value = round(1000 * correction) / 1000;
+				if (failed) {
+					break;
+				}
+			}
+			if (!both && exhausted) {
+				if (!DEVICE_PRIVATE_DATA->ao_travel_exhausted) {
+					indigo_send_message(device, ALERT_PROPERTY, "AO travel exhausted, the requested correction exceeds the available travel");
+					DEVICE_PRIVATE_DATA->ao_travel_exhausted = true;
+				}
+			} else if (!exhausted) {
+				DEVICE_PRIVATE_DATA->ao_travel_exhausted = false;
+			}
+		}
+		if (aborted) {
+			break;
+		}
+		if (failed && !AGENT_GUIDER_CONTINUE_ON_GUIDING_ERROR_ITEM->sw.value) {
+			break;
+		}
+		update_ao_offset_stats(device);
+		if (both) {
+			double move_x = 0, move_y = 0;
+			bool move = false;
+			if (dithering_active) {
+				// the mount makes the requested field shift, the residual drift tells when it settled
+				move_x = -drift_x;
+				move_y = -drift_y;
+				move = true;
+			} else {
+				double used = fmax(ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_ra, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value), ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_dec, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value));
+				if (used >= AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value) {
+					DEVICE_PRIVATE_DATA->bumping = true;
+				} else if (used <= AO_BUMP_RELEASE_FRACTION * AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value) {
+					DEVICE_PRIVATE_DATA->bumping = false;
+				}
+				if (DEVICE_PRIVATE_DATA->bumping) {
+					// the mount moves the star by what the AO holds, so the star stays while the AO returns to centre
+					move_x = ao_x - drift_x;
+					move_y = ao_y - drift_y;
+					move = true;
+				}
+			}
+			if (move && !DEVICE_PRIVATE_DATA->bump_active && DEVICE_PRIVATE_DATA->ao_frames >= DEVICE_PRIVATE_DATA->bump_next_frame && DEVICE_PRIVATE_DATA->ao_position_known) {
+				double move_ra = move_x * cos_angle + move_y * sin_angle;
+				double move_dec = move_x * sin_angle - move_y * cos_angle;
+				if (selection) {
+					move_ra = fmax(-max_safe_correction, fmin(max_safe_correction, move_ra));
+					move_dec = fmax(-max_safe_correction, fmin(max_safe_correction, move_dec));
+				}
+				double cos_dec = (DEVICE_PRIVATE_DATA->cos_dec > MIN_COS_DEC) ? DEVICE_PRIVATE_DATA->cos_dec : MIN_COS_DEC;
+				double min_pulse = AGENT_GUIDER_SETTINGS_MIN_PULSE_ITEM->number.value;
+				double max_pulse = AGENT_GUIDER_SETTINGS_MAX_PULSE_ITEM->number.value;
+				pulse_ra = fmax(-max_pulse, fmin(max_pulse, move_ra / (AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * cos_dec)));
+				pulse_dec = AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0 ? 0 : fmax(-max_pulse, fmin(max_pulse, move_dec / get_dec_speed(device)));
+				if (fabs(pulse_ra) < min_pulse) {
+					pulse_ra = 0;
+				}
+				if (fabs(pulse_dec) < min_pulse) {
+					pulse_dec = 0;
+				}
+				if (AGENT_GUIDER_DEC_MODE_NONE_ITEM->sw.value) {
+					pulse_dec = 0;
+				} else if (AGENT_GUIDER_DEC_MODE_NORTH_ITEM->sw.value && pulse_dec < 0) {
+					pulse_dec = 0;
+				} else if (AGENT_GUIDER_DEC_MODE_SOUTH_ITEM->sw.value && pulse_dec > 0) {
+					pulse_dec = 0;
+				}
+				pulse_ra = round(1000 * pulse_ra) / 1000;
+				pulse_dec = round(1000 * pulse_dec) / 1000;
+				if (pulse_ra != 0 || pulse_dec != 0) {
+					ao_bump(device, pulse_ra, pulse_dec);
+				}
+			}
+		}
+		AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = pulse_ra;
+		AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = pulse_dec;
+		ao_update_guiding_statistics(device, dithering_active, drift_ra, drift_dec, drift_ra_s, drift_dec_s, cos_angle, sin_angle, pix_scale_x, pix_scale_y);
+		ao_wait_guiding_delay(device);
+		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+		write_log_record(device);
+	}
+	DEVICE_PRIVATE_DATA->silence_warnings = false;
+	close_log(device);
+	allow_abort_by_mount_agent(device, false);
+	if (!AGENT_GUIDER_DETECTION_DONUTS_ITEM->sw.value) {
+		restore_subframe(device);
+	}
+	indigo_restore_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, upload_mode);
+	indigo_restore_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, image_format);
+	// the AO stays where it is so that stopping guiding does not shift the image; the next AO process centres it
+	bool result;
+	if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+		AGENT_ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, AGENT_ABORT_PROCESS_PROPERTY, NULL);
+		AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_DONE;
+		AGENT_START_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_send_message(device, IDLE_PROPERTY, "Guiding aborted");
+		result = true;
+	} else {
+		AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_FAILED;
+		AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_send_message(device, ALERT_PROPERTY, "Guiding failed");
+		result = false;
+	}
+	AGENT_GUIDER_STATS_DITHERING_ITEM->number.value = 0;
+	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+	AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = false;
+	indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+	return result;
+}
+
+/* An abort that arrives between two phases of a process ends it before the next one starts. */
+static bool abort_before_next_phase(indigo_device *device, bool calibration_follows) {
+	if (AGENT_ABORT_PROCESS_PROPERTY->state != INDIGO_BUSY_STATE) {
+		return false;
+	}
+	AGENT_ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, AGENT_ABORT_PROCESS_PROPERTY, NULL);
+	AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = false;
+	if (calibration_follows) {
+		AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_FAILED;
+		AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
+		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+		indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, "Calibration aborted");
+	} else {
+		AGENT_GUIDER_STATS_PHASE_ITEM->number.value = INDIGO_GUIDER_PHASE_DONE;
+		AGENT_START_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
+		indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, "Guiding aborted");
+	}
+	return true;
+}
+
 static void calibrate_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
-	calibrate(device);
+	DEVICE_PRIVATE_DATA->outputs = selected_outputs(device);
+	if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_AO) {
+		calibrate_ao(device, true);
+	} else if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH) {
+		if (calibrate_ao(device, false) && !abort_before_next_phase(device, true)) {
+			calibrate(device);
+		}
+	} else {
+		reset_ao_stats(device);
+		calibrate(device);
+	}
+	DEVICE_PRIVATE_DATA->outputs = 0;
 	FILTER_DEVICE_CONTEXT->running_process = false;
 }
 
 static void calibrate_and_guide_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
-	if (calibrate(device)) {
-		AGENT_START_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
-		AGENT_GUIDER_START_GUIDING_ITEM->sw.value = true;
-		indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
-		guide(device);
+	DEVICE_PRIVATE_DATA->outputs = selected_outputs(device);
+	if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_AO) {
+		if (calibrate_ao(device, false) && !abort_before_next_phase(device, false)) {
+			// the process stays BUSY from the calibration into guiding
+			AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
+			AGENT_GUIDER_START_GUIDING_ITEM->sw.value = true;
+			indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+			guide_ao(device);
+		}
+	} else if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH) {
+		if (calibrate_ao(device, false) && !abort_before_next_phase(device, true) && calibrate(device)) {
+			AGENT_START_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
+			AGENT_GUIDER_START_GUIDING_ITEM->sw.value = true;
+			indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+			guide_ao(device);
+		}
+	} else {
+		reset_ao_stats(device);
+		if (calibrate(device)) {
+			AGENT_START_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
+			AGENT_GUIDER_START_GUIDING_ITEM->sw.value = true;
+			indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+			guide(device);
+		}
 	}
+	DEVICE_PRIVATE_DATA->outputs = 0;
 	FILTER_DEVICE_CONTEXT->running_process = false;
 }
 
 static void guide_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
-	guide(device);
+	DEVICE_PRIVATE_DATA->outputs = selected_outputs(device);
+	if (DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO) {
+		guide_ao(device);
+	} else {
+		reset_ao_stats(device);
+		guide(device);
+	}
+	DEVICE_PRIVATE_DATA->outputs = 0;
 	FILTER_DEVICE_CONTEXT->running_process = false;
 }
 
@@ -2513,6 +3719,25 @@ static void snoop_changes(indigo_client *client, indigo_device *device, indigo_p
 		DEVICE_PRIVATE_DATA->guide_ra_state = property->state;
 	} else if (!strcmp(property->name, GUIDER_GUIDE_DEC_PROPERTY_NAME)) {
 		DEVICE_PRIVATE_DATA->guide_dec_state = property->state;
+	} else if (!strcmp(property->name, FILTER_AO_LIST_PROPERTY_NAME)) { // Snoop AO
+		if (!INDIGO_FILTER_AO_SELECTED) {
+			DEVICE_PRIVATE_DATA->ao_ra_state = DEVICE_PRIVATE_DATA->ao_dec_state = DEVICE_PRIVATE_DATA->ao_reset_state = INDIGO_IDLE_STATE;
+			DEVICE_PRIVATE_DATA->ao_position_known = false;
+		}
+	} else if (!strcmp(property->name, AO_GUIDE_RA_PROPERTY_NAME) || !strcmp(property->name, AO_GUIDE_DEC_PROPERTY_NAME)) {
+		bool ra = !strcmp(property->name, AO_GUIDE_RA_PROPERTY_NAME);
+		for (int i = 0; i < property->count; i++) {
+			indigo_item *item = property->items + i;
+			// an update without item limits keeps the limits of the definition
+			if (!strcmp(item->name, ra ? AO_GUIDE_WEST_ITEM_NAME : AO_GUIDE_NORTH_ITEM_NAME) && item->number.max > 0) {
+				*(ra ? &DEVICE_PRIVATE_DATA->ao_max_ra : &DEVICE_PRIVATE_DATA->ao_max_dec) = item->number.max;
+				*(ra ? &DEVICE_PRIVATE_DATA->ao_quantum_ra : &DEVICE_PRIVATE_DATA->ao_quantum_dec) = item->number.step;
+				break;
+			}
+		}
+		*(ra ? &DEVICE_PRIVATE_DATA->ao_ra_state : &DEVICE_PRIVATE_DATA->ao_dec_state) = property->state;
+	} else if (!strcmp(property->name, AO_RESET_PROPERTY_NAME)) {
+		DEVICE_PRIVATE_DATA->ao_reset_state = property->state;
 	}
 }
 
@@ -2532,6 +3757,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		// -------------------------------------------------------------------------------- Device properties
 		FILTER_CCD_LIST_PROPERTY->hidden = false;
 		FILTER_GUIDER_LIST_PROPERTY->hidden = false;
+		FILTER_AO_LIST_PROPERTY->hidden = false;
 		FILTER_DEVICE_CONTEXT->validate_related_agent = validate_related_agent;
 		FILTER_RELATED_AGENT_LIST_PROPERTY->hidden = false;
 		// -------------------------------------------------------------------------------- Drift correction mode
@@ -2617,7 +3843,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(AGENT_GUIDER_MOUNT_COORDINATES_SOP_ITEM, AGENT_GUIDER_MOUNT_COORDINATES_SOP_ITEM_NAME, "Side of Pier (-1=E, 1=W, 0=undef)", -1, 1, 1, 0);
 		DEVICE_PRIVATE_DATA->cos_dec = 1; /* default dec is 0 until set */
 		// -------------------------------------------------------------------------------- Guiding settings
-		AGENT_GUIDER_SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_SETTINGS_PROPERTY_NAME, "Agent", "Settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 43);
+		AGENT_GUIDER_SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_SETTINGS_PROPERTY_NAME, "Agent", "Settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 53);
 		if (AGENT_GUIDER_SETTINGS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -2664,6 +3890,16 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_MKGP_PERIOD2_RA_ITEM, AGENT_GUIDER_SETTINGS_MKGP_PERIOD2_RA_ITEM_NAME, "RA MKGP 2nd stage period (s, 0=auto)", 0, 2000, 10, 0);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_MKGP_PERIOD2_FIXED_RA_ITEM, AGENT_GUIDER_SETTINGS_MKGP_PERIOD2_FIXED_RA_ITEM_NAME, "RA MKGP 2nd stage fixed period (0=auto-adjust, 1=fixed)", 0, 1, 1, 0);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_MKGP_RETAIN_MODEL_RA_ITEM, AGENT_GUIDER_SETTINGS_MKGP_RETAIN_MODEL_RA_ITEM_NAME, "RA MKGP retain model (% of period)", 0, 80, 5, GP_RETAIN_MODEL_PCT);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM, AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM_NAME, "AO angle (°)", -180, 180, 0.1, 0);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM, AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM_NAME, "AO RA scale (px/unit)", -100, 100, 0.001, 0);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM, AGENT_GUIDER_SETTINGS_AO_SCALE_DEC_ITEM_NAME, "AO Dec scale (px/unit)", -100, 100, 0.001, 0);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM_NAME, "AO travel north (units)", 0, 10000, 1, 0);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM_NAME, "AO travel south (units)", 0, 10000, 1, 0);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM_NAME, "AO travel east (units)", 0, 10000, 1, 0);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM_NAME, "AO travel west (units)", 0, 10000, 1, 0);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_AGGRESSIVITY_ITEM, AGENT_GUIDER_SETTINGS_AO_AGGRESSIVITY_ITEM_NAME, "AO aggressiveness (%)", 0, 150, 5, 80);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM, AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM_NAME, "AO min error (px)", 0, 5, 0.05, 0.1);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM, AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM_NAME, "AO bump threshold (% of travel)", 5, 95, 5, 50);
 		// -------------------------------------------------------------------------------- FLIP_REVERSE_DEC
 		AGENT_GUIDER_FLIP_REVERSES_DEC_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_GUIDER_FLIP_REVERSES_DEC_PROPERTY_NAME, "Agent", "Reverse Dec speed after meridian flip", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
 		if (AGENT_GUIDER_FLIP_REVERSES_DEC_PROPERTY == NULL) {
@@ -2708,7 +3944,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		}
 		AGENT_GUIDER_SELECTION_PROPERTY->count = 14;
 		// -------------------------------------------------------------------------------- Guiding stats
-		AGENT_GUIDER_STATS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_STATS_PROPERTY_NAME, "Agent", "Statistics", INDIGO_OK_STATE, INDIGO_RO_PERM, 31);
+		AGENT_GUIDER_STATS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_STATS_PROPERTY_NAME, "Agent", "Statistics", INDIGO_OK_STATE, INDIGO_RO_PERM, 37);
 		if (AGENT_GUIDER_STATS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -2743,6 +3979,12 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(AGENT_GUIDER_STATS_MKGP_STRENGTH2_ITEM, AGENT_GUIDER_STATS_MKGP_STRENGTH2_ITEM_NAME, "Multi Kernel GP 2nd stage weight (%)", 0, 100, 0, 0);
 		indigo_init_number_item(AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM, AGENT_GUIDER_STATS_CORR_RESPONSE_RA_ITEM_NAME, "Correction response RA", -1, 1, 0, 0);
 		indigo_init_number_item(AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM, AGENT_GUIDER_STATS_CORR_RESPONSE_DEC_ITEM_NAME, "Correction response Dec", -1, 1, 0, 0);
+		indigo_init_number_item(AGENT_GUIDER_STATS_AO_CORR_RA_ITEM, AGENT_GUIDER_STATS_AO_CORR_RA_ITEM_NAME, "AO correction RA (units)", -10000, 10000, 0, 0);
+		indigo_init_number_item(AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM, AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM_NAME, "AO correction Dec (units)", -10000, 10000, 0, 0);
+		indigo_init_number_item(AGENT_GUIDER_STATS_AO_OFFSET_RA_ITEM, AGENT_GUIDER_STATS_AO_OFFSET_RA_ITEM_NAME, "AO offset RA (units)", -10000, 10000, 0, 0);
+		indigo_init_number_item(AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM, AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM_NAME, "AO offset Dec (units)", -10000, 10000, 0, 0);
+		indigo_init_number_item(AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM, AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM_NAME, "AO travel used RA (%)", 0, 100, 0, 0);
+		indigo_init_number_item(AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM, AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM_NAME, "AO travel used Dec (%)", 0, 100, 0, 0);
 		// -------------------------------------------------------------------------------- Logging
 		AGENT_GUIDER_LOG_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_GUIDER_LOG_PROPERTY_NAME, "Agent", "Logging", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
 		if (AGENT_GUIDER_LOG_PROPERTY == NULL) {
@@ -3123,7 +4365,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 					indigo_set_timer(device, 0, preview_1_process, NULL);
 				} else if (AGENT_GUIDER_START_PREVIEW_ITEM->sw.value) {
 					indigo_set_timer(device, 0, preview_process, NULL);
-				} else if (INDIGO_FILTER_GUIDER_SELECTED) {
+				} else if (INDIGO_FILTER_GUIDER_SELECTED || INDIGO_FILTER_AO_SELECTED) {
 					if (AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value) {
 						indigo_set_timer(device, 0, calibrate_process, NULL);
 					} else if (AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value) {

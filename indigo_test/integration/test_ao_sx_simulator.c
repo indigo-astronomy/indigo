@@ -63,6 +63,8 @@ static void sx_ao_passes_serial_compliance_checks(void) {
 	assert_property_has_item(AO_GUIDE_RA_PROPERTY_NAME, AO_GUIDE_WEST_ITEM_NAME);
 	assert_property_has_item(AO_RESET_PROPERTY_NAME, AO_CENTER_ITEM_NAME);
 	assert_property_has_item(AO_RESET_PROPERTY_NAME, AO_UNJAM_ITEM_NAME);
+	// The SX moves in whole steps, so it advertises step 1 for clients that round their commands.
+	SERIAL_CHECK_TRUE(find_cached_item(AO_GUIDE_DEC_PROPERTY_NAME, AO_GUIDE_NORTH_ITEM_NAME)->number.step == 1 && find_cached_item(AO_GUIDE_DEC_PROPERTY_NAME, AO_GUIDE_SOUTH_ITEM_NAME)->number.step == 1 && find_cached_item(AO_GUIDE_RA_PROPERTY_NAME, AO_GUIDE_EAST_ITEM_NAME)->number.step == 1 && find_cached_item(AO_GUIDE_RA_PROPERTY_NAME, AO_GUIDE_WEST_ITEM_NAME)->number.step == 1);
 
 	SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&simulator_test_client, sx_ao.device_name, AO_GUIDE_DEC_PROPERTY_NAME, AO_GUIDE_NORTH_ITEM_NAME, 10));
 	SERIAL_CHECK_TRUE(wait_for_property_state(AO_GUIDE_DEC_PROPERTY_NAME, INDIGO_OK_STATE));

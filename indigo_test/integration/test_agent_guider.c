@@ -25,6 +25,7 @@
 #include <dirent.h>
 #include <sys/wait.h>
 #include <indigo/indigo_ccd_driver.h>
+#include <indigo/indigo_ao_driver.h>
 #include <indigo_drivers/agent_guider/indigo_agent_guider.h>
 #include <indigo_drivers/ccd_simulator/indigo_ccd_simulator.h>
 #include "../test_runner.h"
@@ -32,6 +33,7 @@
 #define AGENT "Guider Agent"
 #define CAMERA "CCD Guider Simulator"
 #define GUIDER "CCD Guider Simulator (guider)"
+#define AO "CCD Guider Simulator (AO)"
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define REQUIRE(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); indigo_test_failures++; return false; } } while (0)
 
@@ -50,6 +52,58 @@ static atomic_int camera_abort_requests;
 static _Atomic(indigo_device *) camera_device, guider_device;
 static indigo_result (*camera_change)(indigo_device *, indigo_client *, indigo_property *);
 static atomic_int exposure_failures;
+static _Atomic(indigo_device *) ao_device;
+static indigo_result (*ao_change)(indigo_device *, indigo_client *, indigo_property *);
+
+// Ordered log of what reached the AO, the camera and the guider, for the AO cases.
+typedef enum { EVENT_AO_RA, EVENT_AO_DEC, EVENT_AO_RESET, EVENT_EXPOSURE, EVENT_GUIDER_RA, EVENT_GUIDER_DEC } event_type;
+typedef struct {
+	event_type type;
+	double value, time;
+} event;
+static event events[16384];
+static int event_count;
+static double guider_ok_times[1024];
+static int guider_ok_count;
+// Every published AGENT_START_PROCESS state, and when dithering started and settled, as the client saw them
+static int start_states[4096];
+static double start_times[4096];
+static int start_state_count;
+static double dither_start_time, dither_end_time;
+static pthread_mutex_t events_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static void record_event(event_type type, double value) {
+	pthread_mutex_lock(&events_mutex);
+	if (event_count < ARRAY_SIZE(events)) {
+		events[event_count++] = (event){ type, value, indigo_monotonic_time() };
+	}
+	pthread_mutex_unlock(&events_mutex);
+}
+
+static int events_now(void) {
+	pthread_mutex_lock(&events_mutex);
+	int result = event_count;
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// Number of events of a type from index first on
+static int count_events(int first, event_type type) {
+	int result = 0;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = first; i < event_count; i++) {
+		result += events[i].type == type;
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+static event event_at(int index) {
+	pthread_mutex_lock(&events_mutex);
+	event result = index < event_count ? events[index] : (event){ -1, 0, 0 };
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
 
 
 static observation *find(const char *device, const char *name) {
@@ -88,7 +142,38 @@ static indigo_result observe(indigo_device *device, indigo_property *property, b
 	if (!strcmp(property->device, CAMERA)) {
 		camera_device = device;
 	}
+	if (!strcmp(property->device, AO)) {
+		ao_device = device;
+	}
 	pthread_mutex_unlock(&cache_mutex);
+	if (!strcmp(property->device, AGENT) && !strcmp(property->name, "AGENT_START_PROCESS")) {
+		pthread_mutex_lock(&events_mutex);
+		if (start_state_count < ARRAY_SIZE(start_states)) {
+			start_times[start_state_count] = indigo_monotonic_time();
+			start_states[start_state_count++] = property->state;
+		}
+		pthread_mutex_unlock(&events_mutex);
+	}
+	if (update && !strcmp(property->device, AGENT) && !strcmp(property->name, "AGENT_GUIDER_STATS")) {
+		for (int i = 0; i < property->count; i++) {
+			if (!strcmp(property->items[i].name, "DITHERING")) {
+				pthread_mutex_lock(&events_mutex);
+				if (property->items[i].number.value != 0 && dither_start_time == 0) {
+					dither_start_time = indigo_monotonic_time();
+				} else if (property->items[i].number.value == 0 && dither_start_time != 0 && dither_end_time == 0) {
+					dither_end_time = indigo_monotonic_time();
+				}
+				pthread_mutex_unlock(&events_mutex);
+			}
+		}
+	}
+	if (update && !strcmp(property->device, GUIDER) && property->state == INDIGO_OK_STATE && (!strcmp(property->name, "GUIDER_GUIDE_RA") || !strcmp(property->name, "GUIDER_GUIDE_DEC"))) {
+		pthread_mutex_lock(&events_mutex);
+		if (guider_ok_count < ARRAY_SIZE(guider_ok_times)) {
+			guider_ok_times[guider_ok_count++] = indigo_monotonic_time();
+		}
+		pthread_mutex_unlock(&events_mutex);
+	}
 	return INDIGO_OK;
 }
 
@@ -114,9 +199,20 @@ static indigo_result deleted(indigo_client *client, indigo_device *device, indig
 
 static pthread_mutex_t messages_mutex = PTHREAD_MUTEX_INITIALIZER;
 static char messages[16384];
+// AO faults armed by an agent message, so they hit an exact point of the AO calibration
+static atomic_bool ao_scale_on_travel, ao_hold_on_last_point, ao_hold_request;
+static atomic_int ao_scale_move, ao_scale_countdown;
 
 static indigo_result message(indigo_client *client, indigo_device *device, indigo_property *property, const char *text) {
 	fprintf(stderr, "  %s: %s\n", device->name, text ? text : "");
+	if (text && ao_scale_on_travel && strstr(text, "AO travel:")) {
+		ao_scale_on_travel = false;
+		ao_scale_countdown = ao_scale_move;
+	}
+	if (text && ao_hold_on_last_point && strstr(text, "AO calibration south 3/3")) {
+		ao_hold_on_last_point = false;
+		ao_hold_request = true;
+	}
 	pthread_mutex_lock(&messages_mutex);
 	size_t length = strlen(messages);
 	snprintf(messages + length, sizeof(messages) - length, "%s\n", text ? text : "");
@@ -339,6 +435,7 @@ static indigo_result guider_spy(indigo_device *device, indigo_client *sender, in
 		}
 		pthread_mutex_lock(&motion_mutex);
 		maximum_pulse = fmax(maximum_pulse, fmax(positive, negative));
+		record_event(ra ? EVENT_GUIDER_RA : EVENT_GUIDER_DEC, positive - negative);
 		if (ra) {
 			ra_commands++;
 			pulse_ra = positive - negative;
@@ -390,6 +487,7 @@ static indigo_result camera_spy(indigo_device *device, indigo_client *sender, in
 		}
 	}
 	if (!strcmp(property->name, "CCD_EXPOSURE")) {
+		record_event(EVENT_EXPOSURE, 0);
 		atomic_fetch_add(&camera_requests, 1);
 		if (atomic_load(&exposure_failures) > 0) {
 			atomic_fetch_sub(&exposure_failures, 1);
@@ -409,6 +507,71 @@ static indigo_result camera_spy(indigo_device *device, indigo_client *sender, in
 		return INDIGO_OK;
 	}
 	return camera_change(device, sender, property);
+}
+
+static atomic_bool ao_timeout_once, ao_alert_once;
+static atomic_int ao_alert_at_move; // 1-based AO move that gets ALERT_ONCE, 0 = none
+static atomic_int ao_moves;
+static _Atomic double ao_scale_factor = 1;
+static indigo_property *ao_held;
+
+// Faults on the AO boundary: a lost reply (BUSY, no move), a refused move (ALERT, no move), a move scaled by
+// ao_scale_factor and a centre held until the case releases it. Everything else goes to the simulator unchanged.
+static indigo_result ao_spy(indigo_device *device, indigo_client *sender, indigo_property *property) {
+	bool ra = !strcmp(property->name, "AO_GUIDE_RA");
+	if (ra || !strcmp(property->name, "AO_GUIDE_DEC")) {
+		double positive = 0, negative = 0;
+		for (int i = 0; i < property->count; i++) {
+			if (!strcmp(property->items[i].name, ra ? "WEST" : "NORTH")) {
+				positive = property->items[i].number.value;
+			} else {
+				negative = property->items[i].number.value;
+			}
+		}
+		int move = atomic_fetch_add(&ao_moves, 1) + 1;
+		record_event(ra ? EVENT_AO_RA : EVENT_AO_DEC, positive - negative);
+		bool timeout = atomic_exchange(&ao_timeout_once, false);
+		bool alert = !timeout && (atomic_exchange(&ao_alert_once, false) || move == ao_alert_at_move);
+		if (timeout || alert) {
+			// the device's own property, as a real reply would carry it, in the injected state
+			indigo_property *reply = indigo_copy_property(NULL, ra ? AO_GUIDE_RA_PROPERTY : AO_GUIDE_DEC_PROPERTY);
+			reply->state = timeout ? INDIGO_BUSY_STATE : INDIGO_ALERT_STATE;
+			indigo_update_property(device, reply, timeout ? NULL : "Injected AO limit");
+			indigo_release_property(reply);
+			return INDIGO_OK;
+		}
+		if (ao_scale_countdown > 0 && atomic_fetch_sub(&ao_scale_countdown, 1) == 1) {
+			indigo_property *scaled = indigo_copy_property(NULL, property);
+			for (int i = 0; i < scaled->count; i++) {
+				scaled->items[i].number.value *= ao_scale_factor;
+			}
+			indigo_result result = ao_change(device, sender, scaled);
+			indigo_release_property(scaled);
+			return result;
+		}
+	} else if (!strcmp(property->name, "AO_RESET")) {
+		record_event(EVENT_AO_RESET, 0);
+		if (atomic_exchange(&ao_hold_request, false)) {
+			pthread_mutex_lock(&events_mutex);
+			ao_held = indigo_copy_property(NULL, property);
+			pthread_mutex_unlock(&events_mutex);
+			return INDIGO_OK;
+		}
+	}
+	return ao_change(device, sender, property);
+}
+
+// Forward a held AO_RESET to the simulator
+static bool release_ao_center(void) {
+	pthread_mutex_lock(&events_mutex);
+	indigo_property *held = ao_held;
+	ao_held = NULL;
+	pthread_mutex_unlock(&events_mutex);
+	REQUIRE(held != NULL);
+	indigo_result result = indigo_change_property(&client, held);
+	indigo_release_property(held);
+	REQUIRE(result == INDIGO_OK);
+	return true;
 }
 
 static bool setup(void) {
@@ -477,6 +640,7 @@ static void remove_test_files(void) {
 }
 
 static void cleanup_related(void);
+static void install_ao_spy(void);
 
 static void cleanup(void) {
 	if (agent_started) {
@@ -488,7 +652,7 @@ static void cleanup(void) {
 	}
 	cleanup_related();
 	if (simulator_started) {
-		const char *names[] = { CAMERA, GUIDER, "CCD Imager Simulator" };
+		const char *names[] = { CAMERA, GUIDER, AO, "CCD Imager Simulator" };
 		for (int i = 0; i < ARRAY_SIZE(names); i++) {
 			if (value(names[i], "CONNECTION", "CONNECTED") == 1) {
 				sw(names[i], "CONNECTION", "DISCONNECTED", true, INDIGO_OK_STATE);
@@ -499,6 +663,10 @@ static void cleanup(void) {
 		if (guider_device && guider_change) {
 			guider_device->change_property = guider_change;
 		}
+		if (ao_device && ao_change) {
+			ao_device->change_property = ao_change;
+		}
+		indigo_release_property(ao_held);
 		if (camera_device && camera_change) {
 			camera_device->change_property = camera_change;
 		}
@@ -1574,8 +1742,11 @@ static void feature_policies(void) {
 	}
 }
 
+static int log_records(const char *text, int fields, bool *all);
+
 static void logging(void) {
 	ASSERT_TRUE(configured_guiding());
+	install_ao_spy();
 	ASSERT_TRUE(txt(AGENT, "AGENT_GUIDER_LOG", "DIR", config_folder, INDIGO_OK_STATE));
 	ASSERT_TRUE(txt(AGENT, "AGENT_GUIDER_LOG", "TEMPLATE", "test.csv", INDIGO_OK_STATE));
 	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "ENABLE_LOGGING", true, INDIGO_OK_STATE));
@@ -1595,6 +1766,14 @@ static void logging(void) {
 	ASSERT_TRUE(strstr(text, "\"Timestamp\",\"X Dif\"") != NULL);
 	ASSERT_TRUE(strstr(text, "RA Settings [") != NULL);
 	ASSERT_TRUE(strstr(text, "Dec Settings [") != NULL);
+	// guider-only logs keep their columns and records; nothing of the AO modes shows up and no AO request is sent
+	ASSERT_TRUE(strstr(text, "\"Timestamp\",\"X Dif\",\"Y Dif\",\"RA Dif\",\"Dec Dif\",\"RA Dif(\"\")\",\"Dec Dif(\"\")\",\"RMSE RA\",\"RMSE Dec\",\"RMSE RA(\"\")\",\"RMSE Dec(\"\")\",\"RA Corr\",\"Dec Corr\",\"Dither\"\r\n") != NULL);
+	ASSERT_TRUE(strstr(text, "AO") == NULL);
+	bool all = false;
+	ASSERT_TRUE(log_records(text, 14, &all) > 0);
+	ASSERT_TRUE(all);
+	ASSERT_EQ_INT(0, ao_moves);
+	ASSERT_EQ_INT(0, count_events(0, EVENT_AO_RESET));
 }
 
 static void configuration_reload(void) {
@@ -2226,6 +2405,906 @@ static void empty_start(void) {
 	ASSERT_TRUE(abort_running());
 }
 
+// -------------------------------------------------------------------------------- AO cases (real CCD Guider Simulator frames)
+
+#define AO_SIMULATOR_ANGLE 74         // default AO_ANGLE of the simulator
+#define AO_AGENT_ANGLE (180 - AO_SIMULATOR_ANGLE) // AO_ANGLE the agent measures for it, its west move lowers the AO offset
+#define AO_SIMULATOR_TRAVEL 100       // the simulator clamps the AO offset at +-100 units
+#define AO_SELECTION_RADIUS 20        // the 1/3 steps of the 50 px safe range of the simulator
+#define AO_CALIBRATION_TIME 90        // longest time (s) an AO calibration may take on the simulator
+#define PRESET_GUIDER_ANGLE 36        // the guider calibration a real calibrate() gives on the simulator, GUIDER_RATE 90
+#define PRESET_GUIDER_SPEED 1.128
+#define PRESET_GUIDER_DEC 38.75
+
+static void install_ao_spy(void) {
+	if (!ao_change && ao_device) {
+		ao_change = ao_device->change_property;
+		ao_device->change_property = ao_spy;
+	}
+}
+
+static bool connect_ao(void) {
+	if (value(AGENT, "FILTER_AO_LIST", AO) != 1) {
+		REQUIRE(sw(AGENT, "FILTER_AO_LIST", AO, true, INDIGO_OK_STATE));
+	}
+	double deadline = indigo_monotonic_time() + 10;
+	while (isnan(value(AGENT, "AO_GUIDE_RA", "WEST")) && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	REQUIRE(!isnan(value(AGENT, "AO_GUIDE_RA", "WEST")));
+	REQUIRE(ao_device != NULL);
+	install_ao_spy();
+	return true;
+}
+
+// The real simulator camera with a selection the AO calibration steps stay inside
+static bool real_camera(void) {
+	REQUIRE(connect_camera());
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SELECTION", "RADIUS", AO_SELECTION_RADIUS));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.2));
+	return true;
+}
+
+static bool ao_only(void) {
+	REQUIRE(real_camera());
+	REQUIRE(connect_ao());
+	return true;
+}
+
+static bool ao_both(void) {
+	REQUIRE(connect_guider());
+	REQUIRE(real_camera());
+	REQUIRE(connect_ao());
+	REQUIRE(num(GUIDER, "GUIDER_RATE", "RATE", 90));
+	return true;
+}
+
+static bool preset_ao_calibration(double travel) {
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE", AO_AGENT_ANGLE));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA", 1));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC", 1));
+	const char *items[] = { "AO_TRAVEL_NORTH", "AO_TRAVEL_SOUTH", "AO_TRAVEL_EAST", "AO_TRAVEL_WEST" };
+	for (int i = 0; i < ARRAY_SIZE(items); i++) {
+		REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", items[i], travel));
+	}
+	return true;
+}
+
+static bool preset_guider_calibration(void) {
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "ANGLE", PRESET_GUIDER_ANGLE));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA", PRESET_GUIDER_SPEED));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_DEC", -PRESET_GUIDER_SPEED));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", PRESET_GUIDER_DEC));
+	return true;
+}
+
+// Start a process and wait until it ends in the given state
+static bool run_until(const char *process, int final_state, double seconds) {
+	REQUIRE(indigo_change_switch_property_1(&client, AGENT, "AGENT_START_PROCESS", process, true) == INDIGO_OK);
+	double deadline = indigo_monotonic_time() + seconds;
+	while (state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(10000);
+	}
+	if (state(AGENT, "AGENT_START_PROCESS") != final_state) {
+		fprintf(stderr, "%s ended in state %d, expected %d\n", process, state(AGENT, "AGENT_START_PROCESS"), final_state);
+		return false;
+	}
+	return true;
+}
+
+// Wait until guiding has processed the given frame
+static bool guiding_frames(unsigned count, double seconds) {
+	double deadline = indigo_monotonic_time() + seconds;
+	while (indigo_monotonic_time() < deadline) {
+		if (value(AGENT, "AGENT_GUIDER_STATS", "PHASE") == INDIGO_GUIDER_PHASE_GUIDING && value(AGENT, "AGENT_GUIDER_STATS", "FRAME") >= count) {
+			return true;
+		}
+		REQUIRE(state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE);
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout: guiding frame %u (phase %g, frame %g)\n", count, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"), value(AGENT, "AGENT_GUIDER_STATS", "FRAME"));
+	return false;
+}
+
+static bool wait_message(const char *text, double seconds) {
+	double deadline = indigo_monotonic_time() + seconds;
+	while (!saw_message(text) && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	if (!saw_message(text)) {
+		fprintf(stderr, "Timeout: message '%s'\n", text);
+		return false;
+	}
+	return true;
+}
+
+static int start_states_now(void) {
+	pthread_mutex_lock(&events_mutex);
+	int result = start_state_count;
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// Time of the first AGENT_START_PROCESS state that was not BUSY from index first on, 0 if none
+static double first_idle_start_state(int first) {
+	double result = 0;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = first; i < start_state_count; i++) {
+		if (start_states[i] != INDIGO_BUSY_STATE) {
+			result = start_times[i];
+			break;
+		}
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+static double ao_offset_px(void) {
+	return hypot(value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA") * value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC") * value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"));
+}
+
+static bool read_log(char *text, size_t size) {
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/test.csv", config_folder);
+	FILE *file = fopen(path, "r");
+	REQUIRE(file != NULL);
+	size_t length = fread(text, 1, size - 1, file);
+	fclose(file);
+	text[length] = 0;
+	return length > 0;
+}
+
+// Number of record lines and whether all of them have the given number of fields
+static int log_records(const char *text, int fields, bool *all) {
+	int records = 0;
+	*all = true;
+	for (const char *line = text; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+		if (!strncmp(line, "\"20", 3)) {
+			int count = 1;
+			for (const char *c = line; *c && *c != '\n'; c++) {
+				count += *c == ',';
+			}
+			records++;
+			*all &= count == fields;
+		}
+	}
+	return records;
+}
+
+static bool enable_test_log(void) {
+	REQUIRE(txt(AGENT, "AGENT_GUIDER_LOG", "DIR", config_folder, INDIGO_OK_STATE));
+	REQUIRE(txt(AGENT, "AGENT_GUIDER_LOG", "TEMPLATE", "test.csv", INDIGO_OK_STATE));
+	REQUIRE(sw(AGENT, "AGENT_PROCESS_FEATURES", "ENABLE_LOGGING", true, INDIGO_OK_STATE));
+	return true;
+}
+
+static void ao_metadata(void) {
+	ASSERT_TRUE(revision(AGENT, "FILTER_AO_LIST") > 0);
+	const char *zero_settings[] = { "AO_ANGLE", "AO_SCALE_RA", "AO_SCALE_DEC", "AO_TRAVEL_NORTH", "AO_TRAVEL_SOUTH", "AO_TRAVEL_EAST", "AO_TRAVEL_WEST" };
+	for (int i = 0; i < ARRAY_SIZE(zero_settings); i++) {
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_SETTINGS", zero_settings[i]));
+	}
+	ASSERT_EQ_INT(80, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_AGGRESSIVITY"));
+	ASSERT_NEAR(0.1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_MIN_ERROR"), 1e-9);
+	ASSERT_EQ_INT(50, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD"));
+	const char *stats[] = { "AO_CORR_RA", "AO_CORR_DEC", "AO_OFFSET_RA", "AO_OFFSET_DEC", "AO_TRAVEL_RA", "AO_TRAVEL_DEC" };
+	for (int i = 0; i < ARRAY_SIZE(stats); i++) {
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_STATS", stats[i]));
+	}
+	indigo_property *p = snapshot(AGENT, "AGENT_GUIDER_STATS");
+	ASSERT_TRUE(p != NULL);
+	int permission = p->perm;
+	indigo_release_property(p);
+	ASSERT_EQ_INT(INDIGO_RO_PERM, permission);
+}
+
+static void ao_only_calibration_and_guiding(void) {
+	ASSERT_TRUE(ao_only());
+	int states = start_states_now();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING", true));
+	ASSERT_TRUE(guiding_frames(4, AO_CALIBRATION_TIME));
+	// the process stayed BUSY from the AO calibration into guiding
+	ASSERT_TRUE(first_idle_start_state(states) == 0);
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_START_PROCESS", "GUIDING"));
+	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.03);
+	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.03);
+	ASSERT_NEAR(AO_AGENT_ANGLE, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 1);
+	ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_WEST"));
+	ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_EAST"));
+	ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_NORTH"));
+	ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_SOUTH"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_STATS", "CORR_RA"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_STATS", "CORR_DEC"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+}
+
+static void ao_both_calibration_and_guiding(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "STEP0", 1));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_BL_DRIFT", 1));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_CALIBRATION_DRIFT", 3));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", PRESET_GUIDER_DEC));
+	int states = start_states_now();
+	int first = events_now();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING", true));
+	ASSERT_TRUE(wait_message("Calibration started", AO_CALIBRATION_TIME));
+	ASSERT_TRUE(value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA") != 0);
+	ASSERT_TRUE(guiding_frames(4, 100));
+	int guiding = events_now();
+	// AO calibration first: its travel search and 13 exposures come before the first guider pulse
+	int first_pulse = -1, ao_moves_before = 0, exposures_after_travel = 0, last_travel_move = -1;
+	for (int i = first; i < guiding && first_pulse < 0; i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_GUIDER_RA || e.type == EVENT_GUIDER_DEC) {
+			first_pulse = i;
+		} else if (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) {
+			ao_moves_before++;
+			if (fabs(e.value) == 2) {
+				last_travel_move = i;
+			}
+		}
+	}
+	ASSERT_TRUE(first_pulse > 0 && last_travel_move > 0);
+	// the final centre of the AO calibration is its last AO request before calibrate() takes over
+	int final_centre = -1;
+	for (int i = last_travel_move; i < first_pulse; i++) {
+		event_type type = event_at(i).type;
+		if (type == EVENT_AO_RA || type == EVENT_AO_DEC || type == EVENT_AO_RESET) {
+			final_centre = i;
+		}
+	}
+	ASSERT_EQ_INT(EVENT_AO_RESET, event_at(final_centre).type);
+	for (int i = last_travel_move; i < final_centre; i++) {
+		exposures_after_travel += event_at(i).type == EVENT_EXPOSURE;
+	}
+	ASSERT_TRUE(ao_moves_before >= 200);
+	ASSERT_EQ_INT(13, exposures_after_travel);
+	// START stayed BUSY from calibrate_ao() into calibrate(); calibrate() publishes OK only at its end
+	double idle = first_idle_start_state(states);
+	ASSERT_TRUE(idle == 0 || idle > event_at(first_pulse).time);
+	// the guider calibration this simulator setup gives is the preset of the offload cases
+	fprintf(stderr, "Guider calibration: ANGLE = %g, SPEED_RA = %g, SPEED_DEC = %g\n", value(AGENT, "AGENT_GUIDER_SETTINGS", "ANGLE"), value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA"), value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_DEC"));
+	ASSERT_NEAR(PRESET_GUIDER_ANGLE, value(AGENT, "AGENT_GUIDER_SETTINGS", "ANGLE"), 2);
+	ASSERT_NEAR(PRESET_GUIDER_SPEED, value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA"), 0.1);
+	ASSERT_NEAR(-PRESET_GUIDER_SPEED, value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_DEC"), 0.1);
+	// the mount receives only offload pulses while guiding, and nothing asks for one here
+	int pulses = count_events(guiding, EVENT_GUIDER_RA) + count_events(guiding, EVENT_GUIDER_DEC);
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 4, 30));
+	ASSERT_EQ_INT(pulses, count_events(guiding, EVENT_GUIDER_RA) + count_events(guiding, EVENT_GUIDER_DEC));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_STATS", "CORR_RA"));
+	ASSERT_TRUE(abort_running());
+}
+
+static void ao_only_reduces_drift(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(sw(GUIDER, "CONNECTION", "CONNECTED", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "AO_ANGLE", 120));
+	ASSERT_EQ_INT(36, value(CAMERA, "SIMULATION_SETUP", "IMAGE_ROTATION_ANGLE"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING", true));
+	ASSERT_TRUE(guiding_frames(4, AO_CALIBRATION_TIME));
+	ASSERT_NEAR(60, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 1);
+	// 5 s west and 3 s north at the simulator's 50 % guide rate, applied to the image when each pulse ends
+	double rate = 0.5 * 15.0410686 / 3600 * value(CAMERA, "SIMULATION_SETUP", "IMAGE_HEIGHT") / 4;
+	double injected = hypot(5 * rate * cos(PRESET_GUIDER_DEC * M_PI / 180), 3 * rate);
+	ASSERT_TRUE(num(GUIDER, "GUIDER_GUIDE_RA", "WEST", 5000));
+	ASSERT_TRUE(num(GUIDER, "GUIDER_GUIDE_DEC", "NORTH", 3000));
+	unsigned frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	ASSERT_TRUE(guiding_frames(frame + 10, 30));
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X")) < 0.5);
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_Y")) < 0.5);
+	ASSERT_NEAR(injected, ao_offset_px(), 0.5);
+	ASSERT_TRUE(abort_running());
+}
+
+static bool calibrate_ao_only(void) {
+	REQUIRE(run_until("CALIBRATION", INDIGO_OK_STATE, AO_CALIBRATION_TIME));
+	REQUIRE(saw_message("AO calibration complete"));
+	return true;
+}
+
+static void ao_calibration_mirrored(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "AO_ANGLE", 30));
+	ASSERT_TRUE(calibrate_ao_only());
+	ASSERT_NEAR(150, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 1);
+	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.03);
+	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.03);
+	ASSERT_TRUE(sw(CAMERA, "GUIDER_MODE", "FLIPPED_STARS", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(calibrate_ao_only());
+	ASSERT_NEAR(-150, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 1);
+	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.03);
+	ASSERT_NEAR(-1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.03);
+}
+
+// Travel used on the axis that uses more of it
+static double ao_travel_used_now(void) {
+	return fmax(value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_RA"), value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_DEC"));
+}
+
+static void ao_both_bump_offload(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(preset_guider_calibration());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 90));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MAX_PULSE", 3));
+	ASSERT_TRUE(enable_test_log());
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	// the sky moves twice by 12 px; the AO alone takes it up
+	for (int i = 1; i <= 2; i++) {
+		ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12 * i));
+		ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 6, 20));
+	}
+	int first = events_now();
+	ASSERT_EQ_INT(0, count_events(0, EVENT_GUIDER_RA) + count_events(0, EVENT_GUIDER_DEC));
+	double used = ao_travel_used_now();
+	ASSERT_TRUE(used > 15);
+	double threshold = 5 * floor((used - 1) / 5);
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", threshold));
+	double deadline = indigo_monotonic_time() + 60, worst = 0;
+	unsigned frame = 0;
+	while (ao_travel_used_now() >= threshold / 2 && indigo_monotonic_time() < deadline) {
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+		unsigned now = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+		if (now != frame) {
+			frame = now;
+			worst = fmax(worst, hypot(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X"), value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_Y")));
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Offload: travel used %g %% -> %g %% (threshold %g %%), %d pulses, IMAGE_RA_OFFSET %g px, worst drift %.2f px, %.1f s\n", used, ao_travel_used_now(), threshold, count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC), value(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET"), worst, 60 - (deadline - indigo_monotonic_time()));
+	ASSERT_TRUE(ao_travel_used_now() < threshold / 2);
+	ASSERT_TRUE(count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC) > 0);
+	ASSERT_TRUE(worst <= 5);
+	// the mount took the offset back, the AO is near its centre again
+	ASSERT_TRUE(value(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET") <= 12);
+	ASSERT_TRUE(abort_running());
+	static char text[262144];
+	ASSERT_TRUE(read_log(text, sizeof(text)));
+	bool all = false;
+	ASSERT_TRUE(log_records(text, 18, &all) > 10);
+	ASSERT_TRUE(all);
+	// "RA Corr" carries the offload pulses: some record has a non-zero one
+	bool pulse = false;
+	for (const char *line = strstr(text, "\n\"20"); line; line = strstr(line + 1, "\n\"20")) {
+		const char *field = line + 1;
+		for (int i = 0; i < 11 && field; i++) {
+			field = strchr(field, ',') ? strchr(field, ',') + 1 : NULL;
+		}
+		pulse |= field && atof(field) != 0;
+	}
+	ASSERT_TRUE(pulse);
+}
+
+static void ao_both_bump_nonblocking(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(preset_guider_calibration());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_DEC_MODE", "NONE", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 5));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MAX_PULSE", 1));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	// the first offload pulse never finishes
+	pulse_fault_axes = 1;
+	pulse_timeout = true;
+	int first = events_now();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12));
+	double deadline = indigo_monotonic_time() + 20;
+	while (count_events(first, EVENT_GUIDER_RA) == 0 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_EQ_INT(1, count_events(first, EVENT_GUIDER_RA));
+	double sent = indigo_monotonic_time();
+	unsigned frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	ASSERT_TRUE(guiding_frames(frame + 5, 8));
+	// exposures and AO corrections go on while the pulse is active, and no further pulse is sent
+	int moves = events_now();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 17));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 8));
+	ASSERT_TRUE(count_events(moves, EVENT_AO_RA) + count_events(moves, EVENT_AO_DEC) >= 1);
+	ASSERT_TRUE(!saw_message("Guide pulse failed or timed out"));
+	ASSERT_EQ_INT(1, count_events(first, EVENT_GUIDER_RA));
+	ASSERT_TRUE(wait_message("Guide pulse failed or timed out", 15));
+	double failed = indigo_monotonic_time() - sent;
+	ASSERT_TRUE(failed > 10 && failed < 14);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	pulse_timeout = false;
+	// each further pulse waits for the one before it to finish
+	int after = events_now();
+	deadline = indigo_monotonic_time() + 30;
+	while (count_events(after, EVENT_GUIDER_RA) < 3 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(count_events(after, EVENT_GUIDER_RA) >= 3);
+	double previous = -1;
+	for (int i = after; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type != EVENT_GUIDER_RA) {
+			continue;
+		}
+		if (previous > 0) {
+			bool finished = false;
+			pthread_mutex_lock(&events_mutex);
+			for (int j = 0; j < guider_ok_count; j++) {
+				finished |= guider_ok_times[j] > previous && guider_ok_times[j] < e.time;
+			}
+			pthread_mutex_unlock(&events_mutex);
+			ASSERT_TRUE(finished);
+		}
+		previous = e.time;
+	}
+	ASSERT_TRUE(abort_running());
+}
+
+// A star loss that resets the frame counter must not hold back the next offload pulse
+static void ao_both_bump_after_frame_reset(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(preset_guider_calibration());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_DEC_MODE", "NONE", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "RESET_ON_GUIDING_ERROR", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 5));
+	// short pulses, so the mount keeps offloading the AO for the whole case
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MAX_PULSE", 0.1));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	for (int i = 1; i <= 3; i++) {
+		ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12 * i));
+		ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 4, 20));
+	}
+	ASSERT_TRUE(guiding_frames(40, 60));
+	ASSERT_TRUE(count_events(0, EVENT_GUIDER_RA) > 0);
+	// offload pauses; the last pulse finishes and a later frame sees it finished
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 95));
+	int pulses = count_events(0, EVENT_GUIDER_RA);
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 4, 20));
+	ASSERT_EQ_INT(pulses, count_events(0, EVENT_GUIDER_RA));
+	// the stars disappear for a while; the agent resets the selection and counts frames from 0 again
+	clear_messages();
+	double magnitude_limit = value(CAMERA, "SIMULATION_SETUP", "MAGNITUDE_LIMIT");
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "MAGNITUDE_LIMIT", -2));
+	ASSERT_TRUE(wait_message("Resetting and waiting for", 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "MAGNITUDE_LIMIT", magnitude_limit));
+	double deadline = indigo_monotonic_time() + 30;
+	while (value(AGENT, "AGENT_GUIDER_STATS", "FRAME") >= 40 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") < 40);
+	// offload is wanted again and has to start without waiting for the frame counter to catch up
+	int reset = events_now();
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 5));
+	deadline = indigo_monotonic_time() + 30;
+	while (count_events(reset, EVENT_GUIDER_RA) == 0 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	double frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	fprintf(stderr, "Offload after frame reset: %d pulses, frame %g\n", count_events(reset, EVENT_GUIDER_RA), frame);
+	ASSERT_TRUE(count_events(reset, EVENT_GUIDER_RA) > 0);
+	ASSERT_TRUE(frame < 20);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+static void ao_logging_columns(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(enable_test_log());
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 3));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 4, 20));
+	ASSERT_TRUE(abort_running());
+	static char text[65536];
+	ASSERT_TRUE(read_log(text, sizeof(text)));
+	ASSERT_TRUE(strstr(text, "AO: '" AO "'\r\n") != NULL);
+	ASSERT_TRUE(strstr(text, "AO Calibration: Angle = ") != NULL);
+	ASSERT_TRUE(strstr(text, "AO Settings: Aggr = 80.0 %, Min Error = 0.100 px, Bump Threshold = 50 %\r\n") != NULL);
+	ASSERT_TRUE(strstr(text, "\"Dec Corr\",\"Dither\",\"AO RA Corr\",\"AO Dec Corr\",\"AO RA Offset\",\"AO Dec Offset\"\r\n") != NULL);
+	bool all = false;
+	ASSERT_TRUE(log_records(text, 18, &all) >= 4);
+	ASSERT_TRUE(all);
+	// RA and Dec Corr are mount pulses, never sent with the AO alone; the AO columns carry the corrections
+	bool ao_correction = false;
+	for (const char *line = strstr(text, "\n\"20"); line; line = strstr(line + 1, "\n\"20")) {
+		const char *field = line + 1;
+		for (int i = 0; i < 11; i++) {
+			field = strchr(field, ',') + 1;
+		}
+		ASSERT_TRUE(!strncmp(field, "0.000,0.000,", 12));
+		for (int i = 0; i < 3; i++) {
+			field = strchr(field, ',') + 1;
+		}
+		ao_correction |= atof(field) != 0;
+	}
+	ASSERT_TRUE(ao_correction);
+}
+
+static void ao_calibration_reuse(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(calibrate_ao_only());
+	double angle = value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), scale = value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA");
+	ASSERT_NEAR(AO_AGENT_ANGLE, angle, 1);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL));
+	agent_started = false;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_INIT, NULL));
+	agent_started = true;
+	ASSERT_TRUE(wait_state(AGENT, "AGENT_START_PROCESS", 0, INDIGO_OK_STATE));
+	ASSERT_EQ_INT(angle * 10, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE") * 10);
+	ASSERT_NEAR(scale, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 1e-9);
+	ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_SOUTH"));
+	ASSERT_TRUE(ao_only());
+	// Start guiding reuses the stored calibration: a centre, then corrections only
+	int first = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 3));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 4, 20));
+	ASSERT_TRUE(abort_running());
+	int resets = 0, moves = 0, first_ao = -1;
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_RESET || e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) {
+			if (first_ao < 0) {
+				first_ao = e.type;
+			}
+			resets += e.type == EVENT_AO_RESET;
+			moves += e.type != EVENT_AO_RESET;
+		}
+	}
+	ASSERT_EQ_INT(EVENT_AO_RESET, first_ao);
+	ASSERT_EQ_INT(1, resets);
+	ASSERT_TRUE(moves > 0 && moves < 40);
+	// a new calibration overwrites a hand edited value
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE", 10));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 0));
+	ASSERT_TRUE(calibrate_ao_only());
+	ASSERT_NEAR(angle, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 1);
+}
+
+static bool expect_not_calibrated(void) {
+	clear_messages();
+	REQUIRE(run("GUIDING", INDIGO_ALERT_STATE));
+	REQUIRE(value(AGENT, "AGENT_START_PROCESS", "GUIDING") == 0);
+	REQUIRE(value(AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING") == 0);
+	REQUIRE(wait_message("Guiding failed (not calibrated)", 5));
+	return true;
+}
+
+static void ao_guiding_not_calibrated(void) {
+	ASSERT_TRUE(ao_only());
+	int requests = camera_requests;
+	ASSERT_TRUE(expect_not_calibrated());
+	ASSERT_TRUE(connect_guider());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA"));
+	ASSERT_TRUE(expect_not_calibrated());
+	ASSERT_TRUE(preset_guider_calibration());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA", 0));
+	ASSERT_TRUE(expect_not_calibrated());
+	ASSERT_EQ_INT(requests, camera_requests);
+	ASSERT_EQ_INT(0, ao_moves);
+}
+
+// Events of one calibration from its last travel search move: centre, reference, then four directions of
+// centre and three moves, each followed by one exposure, and the final centre
+static bool calibration_pattern(int first) {
+	int last_travel_move = -1, end = events_now();
+	for (int i = first; i < end; i++) {
+		event e = event_at(i);
+		if ((e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) && fabs(e.value) == 2) {
+			last_travel_move = i;
+		}
+	}
+	REQUIRE(last_travel_move >= first);
+	char pattern[64] = "", expected[64] = "RE";
+	for (int d = 0; d < 4; d++) {
+		strcat(expected, "RMEMEME");
+	}
+	strcat(expected, "R");
+	for (int i = last_travel_move + 1; i < end && strlen(pattern) < sizeof(pattern) - 1; i++) {
+		event e = event_at(i);
+		strcat(pattern, e.type == EVENT_AO_RESET ? "R" : e.type == EVENT_EXPOSURE ? "E" : e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC ? "M" : "G");
+	}
+	if (strcmp(pattern, expected)) {
+		fprintf(stderr, "AO calibration events %s, expected %s\n", pattern, expected);
+		return false;
+	}
+	return true;
+}
+
+static void ao_calibration_repeatability(void) {
+	ASSERT_TRUE(ao_only());
+	double angle[2], ra[2], dec[2], travel[2][4];
+	const char *items[] = { "AO_TRAVEL_NORTH", "AO_TRAVEL_SOUTH", "AO_TRAVEL_EAST", "AO_TRAVEL_WEST" };
+	for (int run = 0; run < 2; run++) {
+		int first = events_now();
+		ASSERT_TRUE(calibrate_ao_only());
+		ASSERT_TRUE(calibration_pattern(first));
+		angle[run] = value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE");
+		ra[run] = value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA");
+		dec[run] = value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC");
+		for (int i = 0; i < 4; i++) {
+			travel[run][i] = value(AGENT, "AGENT_GUIDER_SETTINGS", items[i]);
+		}
+	}
+	ASSERT_NEAR(angle[0], angle[1], 1);
+	ASSERT_NEAR(ra[0], ra[1], 0.03 * ra[0]);
+	ASSERT_NEAR(dec[0], dec[1], 0.03 * dec[0]);
+	for (int i = 0; i < 4; i++) {
+		ASSERT_EQ_INT(travel[0][i], travel[1][i]);
+	}
+}
+
+static bool abort_ao_calibration(void) {
+	REQUIRE(abort_running());
+	REQUIRE(state(AGENT, "AGENT_START_PROCESS") == INDIGO_ALERT_STATE);
+	REQUIRE(state(AGENT, "AGENT_ABORT_PROCESS") == INDIGO_OK_STATE);
+	REQUIRE(value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA") == 0);
+	REQUIRE(value(AGENT, "AGENT_START_PROCESS", "CALIBRATION") == 0);
+	return true;
+}
+
+static void ao_calibration_abort(void) {
+	ASSERT_TRUE(ao_only());
+	// during the travel search
+	ASSERT_TRUE(run("CALIBRATION", INDIGO_BUSY_STATE));
+	double deadline = indigo_monotonic_time() + 20;
+	while (ao_moves < 20 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(ao_moves >= 20);
+	int first = events_now();
+	ASSERT_TRUE(abort_ao_calibration());
+	ASSERT_TRUE(count_events(first, EVENT_AO_RESET) >= 1);
+	// after the 4th exposure of the optical calibration
+	clear_messages();
+	ASSERT_TRUE(run("CALIBRATION", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(wait_message("AO travel:", AO_CALIBRATION_TIME));
+	first = events_now();
+	deadline = indigo_monotonic_time() + 30;
+	while (count_events(first, EVENT_EXPOSURE) < 4 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(count_events(first, EVENT_EXPOSURE) >= 4);
+	first = events_now();
+	ASSERT_TRUE(abort_ao_calibration());
+	ASSERT_TRUE(count_events(first, EVENT_AO_RESET) >= 1);
+	ASSERT_TRUE(saw_message("AO calibration failed"));
+}
+
+static void ao_both_abort_between_phases(void) {
+	ASSERT_TRUE(ao_both());
+	ao_hold_on_last_point = true;
+	clear_messages();
+	ASSERT_TRUE(run("CALIBRATION", INDIGO_BUSY_STATE));
+	double deadline = indigo_monotonic_time() + AO_CALIBRATION_TIME;
+	bool held = false;
+	while (!held && indigo_monotonic_time() < deadline) {
+		pthread_mutex_lock(&events_mutex);
+		held = ao_held != NULL;
+		pthread_mutex_unlock(&events_mutex);
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(held);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_ABORT_PROCESS", "ABORT", true));
+	ASSERT_TRUE(release_ao_center());
+	deadline = indigo_monotonic_time() + 20;
+	while (state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(wait_message("Calibration aborted", 5));
+	ASSERT_TRUE(saw_message("AO calibration complete"));
+	ASSERT_TRUE(!saw_message("Calibration started"));
+	ASSERT_TRUE(value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA") != 0);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_ABORT_PROCESS"));
+	ASSERT_EQ_INT(0, count_events(0, EVENT_GUIDER_RA) + count_events(0, EVENT_GUIDER_DEC));
+}
+
+static void ao_travel_isolated_alert(void) {
+	ASSERT_TRUE(ao_only());
+	ao_alert_at_move = 20;
+	ASSERT_TRUE(calibrate_ao_only());
+	ASSERT_TRUE(saw_message("Suspect AO travel measurement (west), repeating"));
+	ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_WEST"));
+	ASSERT_EQ_INT(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_EAST"));
+}
+
+static void ao_calibration_nonlinear(void) {
+	ASSERT_TRUE(ao_only());
+	// the move to the third west point does not move the mechanism, as one that saturates
+	ao_scale_move = 3;
+	ao_scale_factor = 0;
+	ao_scale_on_travel = true;
+	ASSERT_TRUE(run_until("CALIBRATION", INDIGO_ALERT_STATE, AO_CALIBRATION_TIME));
+	ASSERT_TRUE(saw_message("AO response is not linear (west)"));
+	ASSERT_TRUE(saw_message("AO calibration failed"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"));
+}
+
+static void ao_only_travel_exhausted(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(preset_ao_calibration(10));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 15));
+	ASSERT_TRUE(wait_message("AO travel exhausted, the requested correction exceeds the available travel", 20));
+	ASSERT_TRUE(wait_value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_DEC", 100, 10) || wait_value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_RA", 100, 1));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 20));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA")) <= 10 && fabs(value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC")) <= 10);
+	ASSERT_TRUE(abort_running());
+}
+
+// The AO position becomes uncertain after a failed move: the next AO request is a centre, then guiding goes on
+static bool position_lost(atomic_bool *fault, double injected) {
+	int first = events_now();
+	clear_messages();
+	*fault = true;
+	REQUIRE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", injected));
+	REQUIRE(wait_message("AO correction failed", 20));
+	REQUIRE(wait_message("AO position is uncertain, centring the AO", 20));
+	double deadline = indigo_monotonic_time() + 20;
+	bool centred = false;
+	while (!centred && indigo_monotonic_time() < deadline) {
+		centred = fabs(value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA")) < 1e-6 && fabs(value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC")) < 1e-6;
+		indigo_usleep(1000);
+	}
+	REQUIRE(centred);
+	REQUIRE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 20));
+	int failed = -1, next = -1;
+	for (int i = first; i < events_now() && next < 0; i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC || e.type == EVENT_AO_RESET) {
+			if (failed < 0) {
+				failed = i;
+			} else {
+				next = e.type;
+			}
+		}
+	}
+	REQUIRE(failed >= 0 && event_at(failed).type != EVENT_AO_RESET);
+	REQUIRE(next == EVENT_AO_RESET);
+	REQUIRE(state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE);
+	return true;
+}
+
+static void ao_position_lost_after_failure(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(position_lost(&ao_timeout_once, 5));
+	ASSERT_TRUE(position_lost(&ao_alert_once, 10));
+	ASSERT_TRUE(abort_running());
+}
+
+static void ao_disconnect_fails_guiding(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	clear_messages();
+	ASSERT_TRUE(sw(AO, "CONNECTION", "DISCONNECTED", true, INDIGO_OK_STATE));
+	double deadline = indigo_monotonic_time() + 20;
+	while (state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(saw_message("AO is not available"));
+	ASSERT_TRUE(saw_message("Guiding failed"));
+}
+
+static void ao_both_dithering(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(preset_guider_calibration());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DITHERING_MAX_AMOUNT", 3));
+	// settling compares with the RMSE before the dither, which the AO keeps tiny
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_ERROR", 0.5));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(6, 20));
+	double reference_x = value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_X"), reference_y = value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_Y");
+	double offset_ra = value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA"), offset_dec = value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC");
+	int first = events_now();
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_DITHER", "TRIGGER", true, INDIGO_OK_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_DITHER", "TRIGGER"));
+	double dither_x = value(AGENT, "AGENT_GUIDER_DITHERING_OFFSETS", "X"), dither_y = value(AGENT, "AGENT_GUIDER_DITHERING_OFFSETS", "Y");
+	ASSERT_TRUE(hypot(dither_x, dither_y) > 0);
+	ASSERT_NEAR(reference_x + dither_x, value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_X"), 0.01);
+	ASSERT_NEAR(reference_y + dither_y, value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_Y"), 0.01);
+	ASSERT_NEAR(offset_ra, value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA"), 0.5);
+	ASSERT_NEAR(offset_dec, value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC"), 0.5);
+	// the mount made the shift; no AO request from the first dither pulse until dithering settled
+	double first_pulse = 0;
+	for (int i = first; i < events_now() && first_pulse == 0; i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_GUIDER_RA || e.type == EVENT_GUIDER_DEC) {
+			first_pulse = e.time;
+		}
+	}
+	ASSERT_TRUE(first_pulse > 0);
+	pthread_mutex_lock(&events_mutex);
+	double settled = dither_end_time;
+	pthread_mutex_unlock(&events_mutex);
+	ASSERT_TRUE(settled > first_pulse);
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		ASSERT_TRUE(!((e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) && e.time > first_pulse && e.time < settled));
+	}
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+static void ao_only_dither_rejected(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	double reference_x = value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_X");
+	double offset_ra = value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA"), offset_dec = value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC");
+	clear_messages();
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_DITHER", "TRIGGER", true, INDIGO_ALERT_STATE));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_DITHER", "TRIGGER"));
+	ASSERT_TRUE(saw_message("Dithering needs a guider, it is not available with AO only"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_DITHERING_OFFSETS", "X"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_DITHERING_OFFSETS", "Y"));
+	ASSERT_NEAR(reference_x, value(AGENT, "AGENT_GUIDER_STATS", "REFERENCE_X"), 1e-6);
+	ASSERT_NEAR(offset_ra, value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA"), 0.5);
+	ASSERT_NEAR(offset_dec, value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC"), 0.5);
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 2, 20));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+// A whole-step AO, as the SX: the simulator's items are redefined with step 1
+static void ao_whole_step_commands(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	indigo_device *device = ao_device;
+	indigo_property *properties[] = { AO_GUIDE_RA_PROPERTY, AO_GUIDE_DEC_PROPERTY };
+	for (int i = 0; i < ARRAY_SIZE(properties); i++) {
+		indigo_delete_property(device, properties[i], NULL);
+		properties[i]->items[0].number.step = properties[i]->items[1].number.step = 1;
+		indigo_define_property(device, properties[i], NULL);
+	}
+	double deadline = indigo_monotonic_time() + 5;
+	indigo_property *p = NULL;
+	while (indigo_monotonic_time() < deadline) {
+		p = snapshot(AGENT, "AO_GUIDE_DEC");
+		if (p && p->items[0].number.step == 1) {
+			break;
+		}
+		indigo_release_property(p);
+		p = NULL;
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(p != NULL);
+	indigo_release_property(p);
+	int first = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 5.3));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 10, 30));
+	ASSERT_TRUE(hypot(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X"), value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_Y")) < 1);
+	double offset_ra = value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA"), offset_dec = value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC");
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(hypot(offset_ra, offset_dec) > 3);
+	ASSERT_NEAR(round(offset_ra), offset_ra, 1e-9);
+	ASSERT_NEAR(round(offset_dec), offset_dec, 1e-9);
+	int moves = 0;
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) {
+			moves++;
+			ASSERT_NEAR(round(e.value), e.value, 1e-9);
+		}
+	}
+	ASSERT_TRUE(moves > 0);
+}
+
 static const indigo_test_case tests[] = {
 	{ "empty start", empty_start },
 	{ "live dec mode guards", live_dec_mode_guards },
@@ -2321,7 +3400,29 @@ static const indigo_test_case tests[] = {
 	{ "dither strategies", dither_strategies },
 	{ "dither RA projection preserves magnitude", dither_ra_projection },
 	{ "reset defaults", reset_defaults },
-	{ "additional instances lifecycle", instances }
+	{ "additional instances lifecycle", instances },
+	{ "AO metadata", ao_metadata },
+	{ "AO only calibration and guiding", ao_only_calibration_and_guiding },
+	{ "AO both calibration and guiding", ao_both_calibration_and_guiding },
+	{ "AO only reduces drift with rotated axes", ao_only_reduces_drift },
+	{ "AO calibration rotated and mirrored", ao_calibration_mirrored },
+	{ "AO both mount offload", ao_both_bump_offload },
+	{ "AO both offload pulse does not block", ao_both_bump_nonblocking },
+	{ "AO both offload after a frame counter reset", ao_both_bump_after_frame_reset },
+	{ "AO logging columns", ao_logging_columns },
+	{ "AO calibration stored and reused", ao_calibration_reuse },
+	{ "AO guiding not calibrated", ao_guiding_not_calibrated },
+	{ "AO calibration repeatability and exposure pattern", ao_calibration_repeatability },
+	{ "AO calibration abort", ao_calibration_abort },
+	{ "AO both abort between phases", ao_both_abort_between_phases },
+	{ "AO travel isolated alert", ao_travel_isolated_alert },
+	{ "AO calibration non-linear response", ao_calibration_nonlinear },
+	{ "AO only travel exhausted", ao_only_travel_exhausted },
+	{ "AO position lost after a failed move", ao_position_lost_after_failure },
+	{ "AO disconnect fails guiding", ao_disconnect_fails_guiding },
+	{ "AO both dithering", ao_both_dithering },
+	{ "AO only dither rejected", ao_only_dither_rejected },
+	{ "AO whole-step commands", ao_whole_step_commands }
 };
 
 int main(int argc, char **argv) {
@@ -2339,7 +3440,8 @@ int main(int argc, char **argv) {
 		}
 		pid_t child = fork();
 		if (child == 0) {
-			alarm(120);
+			// the AO cases measure the AO travel and calibrate it on real simulator frames
+			alarm(strncmp(tests[i].name, "AO ", 3) ? 120 : 240);
 			bool ready = setup();
 			int status = ready ? indigo_run_tests("Guider Agent integration", tests + i, 1) : 1;
 			cleanup();
