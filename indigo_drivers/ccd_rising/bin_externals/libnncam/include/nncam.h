@@ -1,7 +1,7 @@
 #ifndef __nncam_h__
 #define __nncam_h__
 
-/* Version: 60.33015.20261024 */
+/* Version: 62.33261.20261122 */
 /*
    Platform & Architecture:
        (1) Win32:
@@ -66,17 +66,17 @@ extern "C" {
 #pragma pack(push, 8)
 #ifdef NNCAM_EXPORTS
 #define NNCAM_API(x)    __declspec(dllexport)   x   __stdcall  /* in Windows, we use __stdcall calling convention, see https://docs.microsoft.com/en-us/cpp/cpp/stdcall */
-#define NNCAM_APIV(x)   __declspec(dllexport)   x   __cdecl
+#define NNCAM_APIC(x)   __declspec(dllexport)   x   __cdecl
 #elif !defined(NNCAM_NOIMPORTS)
 #define NNCAM_API(x)    __declspec(dllimport)   x   __stdcall
-#define NNCAM_APIV(x)   __declspec(dllimport)   x   __cdecl
+#define NNCAM_APIC(x)   __declspec(dllimport)   x   __cdecl
 #else
 #define NNCAM_API(x)    x   __stdcall
-#define NNCAM_APIV(x)   x   __cdecl
+#define NNCAM_APIC(x)   x   __cdecl
 #endif
 #else   /* Linux or macOS */
 #define NNCAM_API(x)    x
-#define NNCAM_APIV(x)   x
+#define NNCAM_APIC(x)   x
 #if (!defined(HRESULT)) && (!defined(__COREFOUNDATION_CFPLUGINCOM__)) /* CFPlugInCOM.h */
 #define HRESULT int
 #endif
@@ -179,7 +179,7 @@ typedef struct Nncam_t { int unused; } *HNncam;
 #define NNCAM_FLAG_GIGE                 0x0000200000000000  /* 1 Gigabit GigE */
 #define NNCAM_FLAG_10GIGE               0x0000400000000000  /* 10 Gigabit GigE */
 #define NNCAM_FLAG_5GIGE                0x0000800000000000  /* 5 Gigabit GigE */
-#define NNCAM_FLAG_40GIGE               0x0001000000000000  /* 40 Gigabit GigE */
+#define NNCAM_FLAG_CAA                  0x0001000000000000  /* CAA */
 #define NNCAM_FLAG_AUTOFOCUSER          0x0002000000000000  /* astro auto focuser */
 #define NNCAM_FLAG_LIGHT_SOURCE         0x0004000000000000  /* stand alone light source */
 #define NNCAM_FLAG_CAMERALINK           0x0008000000000000  /* camera link */
@@ -333,7 +333,7 @@ typedef struct {
 } NncamDeviceV2; /* device instance for enumerating */
 
 /*
-    get the version of this dll/so/dylib, which is: 60.33015.20261024
+    get the version of this dll/so/dylib, which is: 62.33261.20261122
 */
 #if defined(_WIN32)
 NNCAM_API(const wchar_t*)   Nncam_Version();
@@ -1946,7 +1946,7 @@ NNCAM_API(HRESULT)  Nncam_log_File(const
                                        filePath);
 NNCAM_API(HRESULT)  Nncam_log_Level(unsigned level); /* 0 => none; 1 => error; 2 => debug; 3 => verbose */
 NNCAM_API(void)     Nncam_log_str(unsigned level, const char* str);
-NNCAM_APIV(void)    Nncam_log(unsigned level, const char* format, ...);
+NNCAM_APIC(void)    Nncam_log(unsigned level, const char* format, ...);
 
 #if defined(NNCAM_LOG)
 #define NNCAM_LOG_NONE(format, ...)     Nncam_log(0, format, ##__VA_ARGS__)

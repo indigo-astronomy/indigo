@@ -1,0 +1,471 @@
+{
+  "schema_version": 1,
+  "ticket_id": "58ce4858-9559-4658-89f0-995fb5e5fcdd",
+  "revision": 22,
+  "title": "indigo_agent_scheduler: rename AGENT_SCHEDULER_HISTORY_WINDOW to AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW",
+  "description": "Owner request (2026-11-28). The history window added by ticket b4808d4d (commit aa138b414) only limits the history part of AGENT_SCHEDULER_TIMELINE, so its name should say so and follow the AGENT_SCHEDULER_<PROPERTY>_<SUBJECT> convention of the timeline.\n\nRename the property AGENT_SCHEDULER_HISTORY_WINDOW to AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW and its macros in indigo_libs/indigo/indigo_names.h to AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME and AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_HOURS_ITEM_NAME (item name stays HOURS). Rename any internal identifiers (e.g. HISTORY_WINDOW_PROPERTY / *_ITEM macros, variables, comments) in indigo_drivers/agent_scheduler/indigo_agent_scheduler.c consistently; consider a property label such as 'Timeline history window'. Behaviour unchanged (range -1..8760 h, default 16, saved with the configuration). Update every reference: indigo_docs/INDIGO_SCHEDULER_GUIDE.md, indigo_docs/PROPERTIES.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, indigo_test/integration/test_agent_scheduler.c, tools/scheduler_sandbox.py. Bump the agent version.\n\nNo migration of the old saved name: the feature landed today and was never released, so a value saved under AGENT_SCHEDULER_HISTORY_WINDOW is simply not restored and the window starts at its default. Verify with git grep that no reference to the old name remains outside .factory2.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T11:32:10.317342Z",
+  "status": "closed",
+  "branch": "ticket/58ce4858-9559-4658-89f0-995fb5e5fcdd",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "735732c7-9939-4dd6-9bb1-bcd8b901380a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T11:37:22.272294Z",
+          "last_activity_at": "2026-11-28T11:52:17.459193Z",
+          "ended_at": "2026-11-28T11:52:17.459193Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 895186.899,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T11:37:22.272294Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/58ce4858-9559-4658-89f0-995fb5e5fcdd"
+        },
+        {
+          "at": "2026-11-28T11:52:17.459193Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 895186.899,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "7410d3f2-d0bf-4bc3-8c6a-9000f82cd04d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "06b711e5-25cf-4698-9ff7-d7b3082845a3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T11:52:17.459231Z",
+          "last_activity_at": "2026-11-28T12:00:48.318124Z",
+          "ended_at": "2026-11-28T12:00:48.318124Z",
+          "outcome": {
+            "summary": "Pass. Diff master...HEAD (e20e77a7e) is a pure rename and I found no defects. Completeness: git grep for AGENT_SCHEDULER_HISTORY_WINDOW outside .factory2 finds nothing. The remaining lowercase history_window and 'history window' hits are descriptive prose or the test name, not the old identifier. The macros (indigo_names.h:1589-1590), the PRIVATE_DATA field, the internal macros (indigo_agent_scheduler.c:165-166), the attach/define/enumerate/own_property/detach/save_config/command_handler/update_timeline uses, the test helpers (test_agent_scheduler.c:1028-1038, 4021, 4045-4088), PROPERTIES.md:751/753, SCHEDULER.md:393/497/507/858, INDIGO_SCHEDULER_GUIDE.md:856/1532/1535/1668 and scheduler_sandbox.py:86 are all renamed consistently. The property label stays 'Timeline history window'. Item HOURS, its label, the range -1..8760, step 1 and default 16 are unchanged, and so are the save/restore and config_reader handling: no behaviour change. indigo_names.h: with tab width 2 the values start at column 97, the same as the neighbouring AGENT_SCHEDULER_* defines. In indigo_agent_scheduler.c:165-166 the long names end in a single tab, the same as the existing SAFETY_MISSING_UNSAFE_ITEM line. Version: DRIVER_VERSION goes from 0x03000030 to 0x03000031 (indigo_agent_scheduler.c:28). Keeping the test case name history_window_limits_the_timeline (test_agent_scheduler.c:4020, 6897) is acceptable: it names behaviour, not the property, the ticket requires only the property name and its references to change, and nothing else refers to it. Verified: rebuilt agent_scheduler and ran make -C indigo_test test-agent-scheduler on this tree, 205 run, 205 passed, 0 failed, history_window_limits_the_timeline PASS. Recorded whitespace and unit checks pass at e20e77a7e4. I did not rerun test-scheduler-sandbox, whose only change is help text.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 510858.893,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T11:52:17.459231Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T12:00:48.318124Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Diff master...HEAD (e20e77a7e) is a pure rename and I found no defects. Completeness: git grep for AGENT_SCHEDULER_HISTORY_WINDOW outside .factory2 finds nothing. The remaining lowercase history_window and 'history window' hits are descriptive prose or the test name, not the old identifier. The macros (indigo_names.h:1589-1590), the PRIVATE_DATA field, the internal macros (indigo_agent_scheduler.c:165-166), the attach/define/enumerate/own_property/detach/save_config/command_handler/update_timeline uses, the test helpers (test_agent_scheduler.c:1028-1038, 4021, 4045-4088), PROPERTIES.md:751/753, SCHEDULER.md:393/497/507/858, INDIGO_SCHEDULER_GUIDE.md:856/1532/1535/1668 and scheduler_sandbox.py:86 are all renamed consistently. The property label stays 'Timeline history window'. Item HOURS, its label, the range -1..8760, step 1 and default 16 are unchanged, and so are the save/restore and config_reader handling: no behaviour change. indigo_names.h: with tab width 2 the values start at column 97, the same as the neighbouring AGENT_SCHEDULER_* defines. In indigo_agent_scheduler.c:165-166 the long names end in a single tab, the same as the existing SAFETY_MISSING_UNSAFE_ITEM line. Version: DRIVER_VERSION goes from 0x03000030 to 0x03000031 (indigo_agent_scheduler.c:28). Keeping the test case name history_window_limits_the_timeline (test_agent_scheduler.c:4020, 6897) is acceptable: it names behaviour, not the property, the ticket requires only the property name and its references to change, and nothing else refers to it. Verified: rebuilt agent_scheduler and ran make -C indigo_test test-agent-scheduler on this tree, 205 run, 205 passed, 0 failed, history_window_limits_the_timeline PASS. Recorded whitespace and unit checks pass at e20e77a7e4. I did not rerun test-scheduler-sandbox, whose only change is help text."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Diff master...HEAD (e20e77a7e) is a pure rename and I found no defects. Completeness: git grep for AGENT_SCHEDULER_HISTORY_WINDOW outside .factory2 finds nothing. The remaining lowercase history_window and 'history window' hits are descriptive prose or the test name, not the old identifier. The macros (indigo_names.h:1589-1590), the PRIVATE_DATA field, the internal macros (indigo_agent_scheduler.c:165-166), the attach/define/enumerate/own_property/detach/save_config/command_handler/update_timeline uses, the test helpers (test_agent_scheduler.c:1028-1038, 4021, 4045-4088), PROPERTIES.md:751/753, SCHEDULER.md:393/497/507/858, INDIGO_SCHEDULER_GUIDE.md:856/1532/1535/1668 and scheduler_sandbox.py:86 are all renamed consistently. The property label stays 'Timeline history window'. Item HOURS, its label, the range -1..8760, step 1 and default 16 are unchanged, and so are the save/restore and config_reader handling: no behaviour change. indigo_names.h: with tab width 2 the values start at column 97, the same as the neighbouring AGENT_SCHEDULER_* defines. In indigo_agent_scheduler.c:165-166 the long names end in a single tab, the same as the existing SAFETY_MISSING_UNSAFE_ITEM line. Version: DRIVER_VERSION goes from 0x03000030 to 0x03000031 (indigo_agent_scheduler.c:28). Keeping the test case name history_window_limits_the_timeline (test_agent_scheduler.c:4020, 6897) is acceptable: it names behaviour, not the property, the ticket requires only the property name and its references to change, and nothing else refers to it. Verified: rebuilt agent_scheduler and ran make -C indigo_test test-agent-scheduler on this tree, 205 run, 205 passed, 0 failed, history_window_limits_the_timeline PASS. Recorded whitespace and unit checks pass at e20e77a7e4. I did not rerun test-scheduler-sandbox, whose only change is help text.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 510858.893,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "8b6b2781-21b4-4843-a4ec-f96c4217585f",
+      "event": "ticket/created",
+      "at": "2026-11-28T11:32:10.318156Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "946a3fe2-8605-4e64-9041-69475620e55c",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T11:37:10.722082Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b30db48f-da72-44da-8d0d-5a040364a29a",
+      "event": "task/progress",
+      "at": "2026-11-28T11:37:22.284743Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Implementation started on branch ticket/58ce4858-9559-4658-89f0-995fb5e5fcdd"
+    },
+    {
+      "event_id": "088b1511-bf81-4d11-8d1c-a7c8623b73c9",
+      "event": "ticket/started",
+      "at": "2026-11-28T11:37:22.312727Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/58ce4858-9559-4658-89f0-995fb5e5fcdd",
+      "base": "master"
+    },
+    {
+      "event_id": "eb90e318-65a9-4a03-978c-ca997bed0255",
+      "event": "task/progress",
+      "at": "2026-11-28T11:37:33.882841Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Implementer launched",
+      "attempt_id": "735732c7-9939-4dd6-9bb1-bcd8b901380a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2a5b642a-b3b1-40a8-8a07-a3581117891e",
+      "event": "task/progress",
+      "at": "2026-11-28T11:37:42.803069Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Implementer launched; renaming HISTORY_WINDOW to TIMELINE_HISTORY_WINDOW",
+      "attempt_id": "735732c7-9939-4dd6-9bb1-bcd8b901380a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c12e9a0e-d6c9-411c-b8d4-5179bfedf52f",
+      "event": "task/progress",
+      "at": "2026-11-28T11:38:33.873170Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1ed36f1f-e6b4-4262-b261-fc9c505d33ff",
+      "event": "task/progress",
+      "at": "2026-11-28T11:38:33.910552Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e8ca2760-9f07-438a-aef7-44d8c81ed36f",
+      "event": "task/progress",
+      "at": "2026-11-28T11:38:33.915589Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f061f4ad-0ba2-4231-af0d-058b5ba9d5ae",
+      "event": "task/progress",
+      "at": "2026-11-28T11:41:36.907311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "52537600-7216-4a65-b127-f790b807d58d",
+      "event": "check/passed",
+      "at": "2026-11-28T11:41:36.912456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e20e77a7e4afa2105ebf9cb4af9ace0c9c9bac21",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "775cce2f-b701-4a58-a066-7a21856ca326",
+      "event": "task/progress",
+      "at": "2026-11-28T11:41:45.851643Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Running integration tests: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "51e8fe4a-a9fd-42eb-bb05-719d3e75d6f8",
+      "event": "task/progress",
+      "at": "2026-11-28T11:42:08.577231Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Building agent_scripting archive needed by the scheduler integration test"
+    },
+    {
+      "event_id": "cd324762-98b7-4349-b502-b0844af70939",
+      "event": "task/progress",
+      "at": "2026-11-28T11:50:14.484258Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Running make -C indigo_test test-scheduler-sandbox"
+    },
+    {
+      "event_id": "4c00966d-8f1d-4989-a712-892c134819c8",
+      "event": "task/progress",
+      "at": "2026-11-28T11:50:34.092809Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Building indigo_server and sandbox drivers for test-scheduler-sandbox"
+    },
+    {
+      "event_id": "ea397e56-1788-47c9-962a-e5ca4657cd3c",
+      "event": "task/progress",
+      "at": "2026-11-28T11:51:52.757646Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ee5b384-27f2-48db-a130-1cc3dd927921",
+      "text": "Done: flow check passed; test-agent-scheduler 205/205; test-scheduler-sandbox exit 0"
+    },
+    {
+      "event_id": "9eb25e6e-db9b-4932-9483-d69d7ed7a01d",
+      "event": "task/progress",
+      "at": "2026-11-28T11:52:17.459298Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7410d3f2-d0bf-4bc3-8c6a-9000f82cd04d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c61ba3cc-9a45-45c1-a5a2-4c61d62ef580",
+      "event": "review/started",
+      "at": "2026-11-28T11:52:17.459878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ee7ad134-cf7e-48cc-bccc-60a2db14a481",
+      "event": "task/progress",
+      "at": "2026-11-28T11:52:17.612445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7410d3f2-d0bf-4bc3-8c6a-9000f82cd04d",
+      "text": "Reviewer launched",
+      "attempt_id": "06b711e5-25cf-4698-9ff7-d7b3082845a3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "604e5fca-bdce-4cef-95ac-fabeb3e91ef3",
+      "event": "task/progress",
+      "at": "2026-11-28T11:52:25.980860Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7410d3f2-d0bf-4bc3-8c6a-9000f82cd04d",
+      "text": "Reviewer launched; reading the rename diff",
+      "attempt_id": "06b711e5-25cf-4698-9ff7-d7b3082845a3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7cfc36cf-d62a-45b6-b205-14398aaa3c89",
+      "event": "task/progress",
+      "at": "2026-11-28T11:53:03.522760Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7410d3f2-d0bf-4bc3-8c6a-9000f82cd04d",
+      "text": "Running integration tests: make test-agent-scheduler and test-scheduler-sandbox"
+    },
+    {
+      "event_id": "5a31a91e-3926-440e-b420-399358fad85d",
+      "event": "task/progress",
+      "at": "2026-11-28T12:00:48.318241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7410d3f2-d0bf-4bc3-8c6a-9000f82cd04d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "abd73419-3261-4273-bc28-5d866806a096",
+      "event": "review/passed",
+      "at": "2026-11-28T12:00:48.319064Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7410d3f2-d0bf-4bc3-8c6a-9000f82cd04d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e20e77a7e4afa2105ebf9cb4af9ace0c9c9bac21"
+    },
+    {
+      "event_id": "a282330c-6bdf-46d5-9c29-60865c6daf7c",
+      "event": "ticket/closed",
+      "at": "2026-11-28T12:06:55.778325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T12:06:55.778295Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "1cab30197f4d814ad65a1fdf7ee8f93d109ef624"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e20e77a7e4afa2105ebf9cb4af9ace0c9c9bac21",
+        "tree": "57ee7939974711e367e5761fa98ba88057ef5769",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T11:38:33.909863Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/58ce4858-9559-4658-89f0-995fb5e5fcdd/57ee79399747-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit",
+        "commit": "e20e77a7e4afa2105ebf9cb4af9ace0c9c9bac21",
+        "tree": "57ee7939974711e367e5761fa98ba88057ef5769",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T11:41:36.906590Z",
+        "duration_s": 183.0,
+        "log": "/tmp/factory-flow/58ce4858-9559-4658-89f0-995fb5e5fcdd/57ee79399747-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Diff master...HEAD (e20e77a7e) is a pure rename and I found no defects. Completeness: git grep for AGENT_SCHEDULER_HISTORY_WINDOW outside .factory2 finds nothing. The remaining lowercase history_window and 'history window' hits are descriptive prose or the test name, not the old identifier. The macros (indigo_names.h:1589-1590), the PRIVATE_DATA field, the internal macros (indigo_agent_scheduler.c:165-166), the attach/define/enumerate/own_property/detach/save_config/command_handler/update_timeline uses, the test helpers (test_agent_scheduler.c:1028-1038, 4021, 4045-4088), PROPERTIES.md:751/753, SCHEDULER.md:393/497/507/858, INDIGO_SCHEDULER_GUIDE.md:856/1532/1535/1668 and scheduler_sandbox.py:86 are all renamed consistently. The property label stays 'Timeline history window'. Item HOURS, its label, the range -1..8760, step 1 and default 16 are unchanged, and so are the save/restore and config_reader handling: no behaviour change. indigo_names.h: with tab width 2 the values start at column 97, the same as the neighbouring AGENT_SCHEDULER_* defines. In indigo_agent_scheduler.c:165-166 the long names end in a single tab, the same as the existing SAFETY_MISSING_UNSAFE_ITEM line. Version: DRIVER_VERSION goes from 0x03000030 to 0x03000031 (indigo_agent_scheduler.c:28). Keeping the test case name history_window_limits_the_timeline (test_agent_scheduler.c:4020, 6897) is acceptable: it names behaviour, not the property, the ticket requires only the property name and its references to change, and nothing else refers to it. Verified: rebuilt agent_scheduler and ran make -C indigo_test test-agent-scheduler on this tree, 205 run, 205 passed, 0 failed, history_window_limits_the_timeline PASS. Recorded whitespace and unit checks pass at e20e77a7e4. I did not rerun test-scheduler-sandbox, whose only change is help text.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e20e77a7e4afa2105ebf9cb4af9ace0c9c9bac21",
+        "tree": "57ee7939974711e367e5761fa98ba88057ef5769",
+        "at": "2026-11-28T12:00:48.318079Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "1cab30197f4d814ad65a1fdf7ee8f93d109ef624",
+      "tree": "57ee7939974711e367e5761fa98ba88057ef5769",
+      "base": "master",
+      "at": "2026-11-28T12:06:55.650527Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T11:32:10.317342Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T11:37:10.721959Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1406045.792,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 28,
+    "sha256": "c5d99bc24aec31ece8d6e1386300cbcd9c05a1c0fe7cab7da8fa38a00b17b3af"
+  }
+}

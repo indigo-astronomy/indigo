@@ -472,11 +472,36 @@ def main():
 
 			def below_horizon():
 				client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": "Fragile"})
-				run.upload("// @task South\n// @target 06:00:00 " + ("-89:00:00" if latitude >= 0 else "+89:00:00") + "\n// @twilight none\n// @duration 10\n\n" + capture_body(images, "south", 1, 0.2, False))
+				# a target near the opposite pole never rises at the site: unreachable, never waiting
+				run.upload("// @task South\n// @target 06:00:00 " + ("-89:00:00" if latitude >= 0 else "+89:00:00") + "\n// @twilight none\n// @duration 10\n\n" + capture_body(images, "south", 1, 0.2, False), False)
+				run.wait_task("South", "UNREACHABLE", 30)
+				assert client.task_label("South").endswith(" | never rises above the horizon"), "reason of the unreachable task: " + client.task_label("South")
+				client.wait(lambda: client.message_count("Task 'South' can never run: the target never rises above the horizon") == 1, 10, "unreachable message")
+				client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": "South"})
+				client.wait(lambda: not client.task_label("South"), 10, "South deleted")
+				# the equator two hours before local midnight: the night plan lasts until sunrise, about 8 hours, in every season;
+				# a target on the celestial equator 7 hours east of the meridian stands 15 degrees below the horizon, rises in
+				# 1 hour and passes the global minimum altitude of 20 degrees in about 2.3 hours, so its run is planned and it waits
+				site_at(22)
+				site_longitude = client.value("Mount Agent", "GEOGRAPHIC_COORDINATES", "LONGITUDE")
+				now = ctypes.c_long(int(time.time()))
+				ra = ctypes.c_double((native.indigo_lst(ctypes.byref(now), site_longitude) + 7) % 24)
+				dec = ctypes.c_double(0)
+				native.indigo_jnow_to_j2k(ctypes.byref(ra), ctypes.byref(dec))
+				run.upload("// @task Rising\n// @target " + sexagesimal(ra.value, False) + " " + sexagesimal(dec.value, True) + "\n// @twilight none\n// @duration 10\n\n" + capture_body(images, "rising", 1, 0.2, False))
 				run.control("START")
-				run.wait_task("South", "WAITING", 30)
-				client.wait(lambda: "target below the horizon" in (client.value(AGENT, "AGENT_SCHEDULER_CURRENT", "REASON") or ""), 30, "reason")
-				assert client.message_count("Starting task 'South'") == 0
+				run.wait_task("Rising", "WAITING", 30)
+				client.wait(lambda: client.task_label("Rising").split(" | ")[1:2] == ["WAITING"] and client.task_label("Rising").endswith(" | target below the horizon"), 30, "reason of the waiting task")
+				# REASON names the first planned task run of the night plan, the run of Rising
+				def next_run_reason():
+					p = client.property(AGENT, "AGENT_SCHEDULER_PLAN")
+					for item in (p["items"] if p else []):
+						columns = item.get("label", "").split(" | ")
+						if len(columns) == 6 and columns[2].startswith("run ") and columns[4] == "PLANNED":
+							return columns[1] + " starts at " + columns[0][11:16] + " UTC, as planned"
+					return "no task can run tonight"
+				client.wait(lambda: next_run_reason().startswith("Rising starts at ") and client.value(AGENT, "AGENT_SCHEDULER_CURRENT", "REASON") == next_run_reason(), 30, "reason naming the planned run of Rising")
+				assert client.message_count("Starting task 'Rising'") == 0
 
 			run.case(cases[0], library_loaded)
 			run.case(cases[1], calibration)
@@ -501,7 +526,7 @@ def main():
 				client.wait(lambda: client.value("Mount Agent", "GEOGRAPHIC_COORDINATES", "LONGITUDE") == site_longitude, 20, "site")
 
 			def night_hooks():
-				client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": "South"})
+				client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": "Rising"})
 				site_at(0)
 				# the hooks are named before the first upload starts the scheduler in the night
 				client.change_text(AGENT, "AGENT_SCHEDULER_HOOKS", {"NIGHT_START": "Evening", "NIGHT_END": "Morning"})
@@ -645,12 +670,12 @@ def main():
 				return client.value(device, name, item)
 
 			def history(name):
-				# (kind, result, reason) of the runs of one task in the history, oldest first
+				# (run, priority, result, reason) of the runs of one task in the history text, one line per run, oldest first
 				entries = []
-				for i in (client.property(AGENT, "AGENT_SCHEDULER_HISTORY") or {}).get("items", []):
-					columns = i.get("label", "").split(" | ")
+				for line in (client.value(AGENT, "AGENT_SCHEDULER_HISTORY", "ENTRIES") or "").split("\n"):
+					columns = line.split(" | ")
 					if len(columns) == 6 and columns[1] == name:
-						entries.append((columns[3], columns[4], columns[5]))
+						entries.append((columns[2], columns[3], columns[4], columns[5]))
 				return entries
 
 			def set_wind(speed):
@@ -704,7 +729,7 @@ def main():
 				client.wait(lambda: client.state("Imager Agent", "AGENT_START_PROCESS") != "Busy", 30, "imager idle after the abort")
 				interrupted = len(run.frames("windy"))
 				assert interrupted < frames, "the capture was not interrupted"
-				client.wait(lambda: ("task", "UNSAFE", "unsafe conditions") in history("Windy"), 10, "unsafe history entry (" + str(history("Windy")) + ")")
+				client.wait(lambda: ("run 1/1", "normal 50", "UNSAFE", "unsafe conditions") in history("Windy"), 10, "unsafe history entry (" + str(history("Windy")) + ")")
 				client.wait(lambda: client.message_count("Hook 'Shelter' completed") == 1, 60, "unsafe hook")
 				client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_CURRENT", "REASON") == "unsafe conditions", 10, "hold reason")
 				# the hold keeps everything still while the wind blows
@@ -753,9 +778,9 @@ def main():
 				assert client.value(AGENT, "AGENT_SCHEDULER_STATE", "DONE") == done + 1, "DONE %s, expected %s" % (client.value(AGENT, "AGENT_SCHEDULER_STATE", "DONE"), done + 1)
 				assert client.value(AGENT, "AGENT_SCHEDULER_STATE", "FAILED") == failed, "FAILED changed"
 				assert client.value(AGENT, "AGENT_SCHEDULER_STATE", "TOTAL") == len(client.property(AGENT, "AGENT_SCHEDULER_TASK_STATE")["items"]) == 3, "TOTAL does not match the task list"
-				assert [(k, r) for k, r, _ in history("Windy")] == [("task", "UNSAFE"), ("task", "SUCCEEDED")], "history of Windy: " + str(history("Windy"))
-				assert [(k, r) for k, r, _ in history("Shelter")] == [("hook", "SUCCEEDED")], "history of Shelter: " + str(history("Shelter"))
-				assert [(k, r) for k, r, _ in history("Reopen")] == [("hook", "SUCCEEDED")], "history of Reopen: " + str(history("Reopen"))
+				assert [(n, p, r) for n, p, r, _ in history("Windy")] == [("run 1/1", "normal 50", "UNSAFE"), ("run 1/1", "normal 50", "SUCCEEDED")], "history of Windy: " + str(history("Windy"))
+				assert [(n, p, r) for n, p, r, _ in history("Shelter")] == [("-", "hook unsafe", "SUCCEEDED")], "history of Shelter: " + str(history("Shelter"))
+				assert [(n, p, r) for n, p, r, _ in history("Reopen")] == [("-", "hook safe", "SUCCEEDED")], "history of Reopen: " + str(history("Reopen"))
 
 			run.case(cases[4], preemption_fails)
 			run.case(cases[5], below_horizon)

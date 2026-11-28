@@ -124,7 +124,7 @@ None of the other schedulers plans the whole night with a guarantee that no run 
 
 ### 5. The plan is visible and explained
 
-`AGENT_SCHEDULER_PLAN` applies exactly the rules of the live scheduler. It shows every planned run of the night with its time and a reason, for example `NOT TONIGHT | too bright (twilight)`. `REASON` always says why nothing runs, for example `Soul starts at 21:15 UTC, as planned`. `AGENT_SCHEDULER_HISTORY` keeps the outcome of every run.
+`AGENT_SCHEDULER_PLAN` applies exactly the rules of the live scheduler. It shows every planned run of the night with its time. A task without a run in it is `UNPLANNED` in the task list, with the reason, for example `UNPLANNED | normal 50 | run 0/1 | retries left 1 | 1h00 set | sun above -18°`. A WAITING task has its reason there too, for example `target below the altitude limit`, or `target below the horizon before the end of the run` for a target that would set during the run. `REASON` always says why nothing runs; while the tasks wait for their constraints it names the next planned run in both strategies, for example `Soul starts at 21:15 UTC, as planned`, or says `no task can run tonight`. `AGENT_SCHEDULER_HISTORY` keeps the outcome of every run, and `AGENT_SCHEDULER_TIMELINE` shows the recent runs and the plan in one list, with the same columns.
 
 Voyager and N.I.N.A. Target Scheduler offer previews. In Ekos and SGP the plan is mostly seen as it happens. APT shows the list of triggers the user set up, not a computed plan of the night.
 
@@ -205,7 +205,7 @@ Ekos and Voyager, and N.I.N.A. through its framing tool, generate the panels of 
 
 ### 5. No horizon profile
 
-Ekos, N.I.N.A. Target Scheduler and ACP support a custom horizon for trees and buildings. INDIGO has a minimum altitude per task (`@altitude > deg`) and a global altitude band in `AGENT_SCHEDULER_SETTINGS`: `MIN_ALTITUDE` for every target, and `MAX_ALTITUDE` as a ceiling for the zenith blind spot of an alt-az or fork mount or the edge of a roof or dome opening. A target that can never stand within the band is marked `UNREACHABLE`. The band is the same at every azimuth, so it cannot follow trees or buildings in one direction and is not a horizon profile.
+Ekos, N.I.N.A. Target Scheduler and ACP support a custom horizon for trees and buildings. In ACP the horizon curve belongs to ACP itself, not to ACP Scheduler: it is drawn in the Observatory preferences, and ACP uses it together with its minimum elevation for visibility and refuses slews below it. The Horizon constraint of ACP Scheduler is a single minimum elevation at every azimuth. INDIGO has a minimum altitude per task (`@altitude > deg`) and a global altitude band in `AGENT_SCHEDULER_SETTINGS`: `MIN_ALTITUDE` for every target, and `MAX_ALTITUDE` as a ceiling for the zenith blind spot of an alt-az or fork mount or the edge of a roof or dome opening. A target that can never stand within the band is marked `UNREACHABLE`. The band is the same at every azimuth, so it cannot follow trees or buildings in one direction and is not a horizon profile.
 
 ### 6. Open items
 

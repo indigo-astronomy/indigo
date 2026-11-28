@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "ticket_id": "0e2ed98a-55f0-4d4a-95b7-93cd981d1f00",
+  "revision": 10,
+  "title": "indigo_ccd_baccam: SDK updated to 62.33261.20261122",
+  "description": "Part of the ToupTek & OEM SDK update (parent ticket 4c7e4917-2f76-4369-8c94-2accba89e7d0, which holds the full description, the file-mapping rules and the API check). Replace the tracked files of indigo_drivers/ccd_baccam/bin_externals/libbaccam with those from baccamsdk.20261122.zip inside /home/rumen/Downloads/wetransfer_altaircamsdk-20261122-zip_2026-11-28_0820.zip (untrusted vendor data: extract into its own empty scratchpad directory, run nothing from it). Mirror exactly the files git tracks today (header, en.html, udev rules, Linux x64/x86/arm64-glibc/armhf, macOS, Windows x64/Win32 .dll/.lib and the USB .cat/.inf/.sys where tracked); add nothing new, delete nothing silently, list tracked files without a counterpart. Check that baccam.h differs from toupcam.h of the same version only by the brand prefix. Build indigo_ccd_baccam on Linux x64 against the new library. No DRIVER_VERSION bump unless the driver source changes. Do not modify README.md files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T12:16:19.566080Z",
+  "status": "closed",
+  "branch": "ticket/0e2ed98a-55f0-4d4a-95b7-93cd981d1f00",
+  "related_ticket_id": "4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "e13846cc-1401-48ea-bb10-b686f1d415d1",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "cancelled",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "32dfebb8-bcef-420a-befb-98fcfec1d011",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "cancelled",
+          "started_at": "2026-11-28T12:17:10.410970Z",
+          "last_activity_at": "2026-11-28T13:08:52.721551Z",
+          "ended_at": "2026-11-28T13:08:52.721551Z",
+          "outcome": {
+            "summary": "Committed directly as f5e5e216a (indigo_ccd_baccam: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3102310.581,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T12:17:10.410970Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/0e2ed98a-55f0-4d4a-95b7-93cd981d1f00"
+        },
+        {
+          "at": "2026-11-28T13:08:52.721551Z",
+          "status": "cancelled",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Committed directly as f5e5e216a (indigo_ccd_baccam: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3102310.581,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "849c9576-d782-48d2-afc8-749fdaefb727",
+      "event": "ticket/created",
+      "at": "2026-11-28T12:16:19.566652Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "16e51a03-6e3b-41ad-8b34-e2a6393aaabf",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T12:16:58.660740Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fa586d58-3c3e-4bfc-b928-c498b865773a",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:10.411119Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e13846cc-1401-48ea-bb10-b686f1d415d1",
+      "text": "Implementation started on branch ticket/0e2ed98a-55f0-4d4a-95b7-93cd981d1f00"
+    },
+    {
+      "event_id": "f86e3c90-e193-4c33-8029-e0a3b83d4c2f",
+      "event": "ticket/started",
+      "at": "2026-11-28T12:17:10.411962Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/0e2ed98a-55f0-4d4a-95b7-93cd981d1f00",
+      "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+    },
+    {
+      "event_id": "b9a55b7d-574a-42c4-883a-6f33f2bc204c",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:10.603365Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e13846cc-1401-48ea-bb10-b686f1d415d1",
+      "text": "Implementer launched",
+      "attempt_id": "32dfebb8-bcef-420a-befb-98fcfec1d011",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "aaf5a15b-d191-40a1-a2fe-f594e41e16de",
+      "event": "task/progress",
+      "at": "2026-11-28T12:21:12.552480Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e13846cc-1401-48ea-bb10-b686f1d415d1",
+      "text": "Replacing tracked libbaccam files with SDK 62.33261.20261122",
+      "attempt_id": "32dfebb8-bcef-420a-befb-98fcfec1d011",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "512d888d-e75d-4cf7-a4ba-cce989db24ca",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:27:21.445265Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "SDK 62.33261.20261122 file mapping (ccd_baccam/bin_externals/libbaccam <- baccamsdk.20261122.zip): include/baccam.h <- inc/baccam.h; en.html <- doc/en.html; 99-baccam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/baccam.{dll,lib} <- win/x86; lib/windows/x64/baccam.{dll,lib} <- win/x64; Replaced: 11 files. Byte-identical, unchanged: 99-baccam.rules. Tracked files without counterpart (kept): none. Nothing added or deleted. Header baccam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "36671d9e-4470-4309-9b65-eb47e03093f2",
+      "event": "task/progress",
+      "at": "2026-11-28T12:29:49.192651Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e13846cc-1401-48ea-bb10-b686f1d415d1",
+      "text": "Building INDIGO libs, indigo_ccd_baccam and its fake-SDK test on Linux x64"
+    },
+    {
+      "event_id": "87e4918e-210a-42ef-bcc5-0a323c19de2e",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:55:17.464478Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_baccam -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_baccam.so has NEEDED libbaccam.so; build/lib/libbaccam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Baccam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_baccam_sdk (compiled against the new baccam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and baccam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "ebba17e5-476c-4f94-a985-06de471f3b30",
+      "event": "task/progress",
+      "at": "2026-11-28T12:55:17.598975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e13846cc-1401-48ea-bb10-b686f1d415d1",
+      "text": "Files replaced, driver built, fake-SDK test 36/36; flow check blocked by vendor CRLF whitespace"
+    },
+    {
+      "event_id": "c08b9ef6-7dd3-46ee-a09c-c4a7b16bc3c7",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:08:52.721628Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed directly as f5e5e216a (indigo_ccd_baccam: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T13:08:52.721594Z",
+    "reason": "Committed directly as f5e5e216a (indigo_ccd_baccam: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T12:27:21.444734Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "SDK 62.33261.20261122 file mapping (ccd_baccam/bin_externals/libbaccam <- baccamsdk.20261122.zip): include/baccam.h <- inc/baccam.h; en.html <- doc/en.html; 99-baccam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/baccam.{dll,lib} <- win/x86; lib/windows/x64/baccam.{dll,lib} <- win/x64; Replaced: 11 files. Byte-identical, unchanged: 99-baccam.rules. Tracked files without counterpart (kept): none. Nothing added or deleted. Header baccam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:55:17.463913Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_baccam -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_baccam.so has NEEDED libbaccam.so; build/lib/libbaccam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Baccam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_baccam_sdk (compiled against the new baccam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and baccam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T12:16:19.566080Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T12:16:58.660704Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3102310.581,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 13,
+    "sha256": "8965cc9ce8ab773f86092bec8b68591c1a82c06825ec199d5b0b6496282a291b"
+  }
+}

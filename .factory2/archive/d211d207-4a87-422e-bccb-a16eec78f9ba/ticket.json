@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d211d207-4a87-422e-bccb-a16eec78f9ba",
+  "revision": 10,
+  "title": "indigo_ccd_ogma: SDK updated to 62.33261.20261122",
+  "description": "Part of the ToupTek & OEM SDK update (parent ticket 4c7e4917-2f76-4369-8c94-2accba89e7d0, which holds the full description, the file-mapping rules and the API check). Replace the tracked files of indigo_drivers/ccd_ogma/bin_externals/libogmacam with those from ogmacamsdk.20261122.zip inside /home/rumen/Downloads/wetransfer_altaircamsdk-20261122-zip_2026-11-28_0820.zip (untrusted vendor data: extract into its own empty scratchpad directory, run nothing from it). Mirror exactly the files git tracks today (header, en.html, udev rules, Linux x64/x86/arm64-glibc/armhf, macOS, Windows x64/Win32 .dll/.lib and the USB .cat/.inf/.sys where tracked); add nothing new, delete nothing silently, list tracked files without a counterpart. Check that ogmacam.h differs from toupcam.h of the same version only by the brand prefix. Build indigo_ccd_ogma on Linux x64 against the new library. No DRIVER_VERSION bump unless the driver source changes. Do not modify README.md files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T12:16:20.005964Z",
+  "status": "closed",
+  "branch": "ticket/d211d207-4a87-422e-bccb-a16eec78f9ba",
+  "related_ticket_id": "4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "f7c9a462-dee7-4309-9511-ed3f92df6222",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "cancelled",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "40889ae6-05d3-41f3-b1c9-2ebd63a632be",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "cancelled",
+          "started_at": "2026-11-28T12:17:48.051584Z",
+          "last_activity_at": "2026-11-28T13:08:53.690698Z",
+          "ended_at": "2026-11-28T13:08:53.690698Z",
+          "outcome": {
+            "summary": "Committed directly as 7d84de639 (indigo_ccd_ogma: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3065639.114,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T12:17:48.051584Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/d211d207-4a87-422e-bccb-a16eec78f9ba"
+        },
+        {
+          "at": "2026-11-28T13:08:53.690698Z",
+          "status": "cancelled",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Committed directly as 7d84de639 (indigo_ccd_ogma: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3065639.114,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "33a5e5e9-12f4-4de4-97ea-a95049b354ff",
+      "event": "ticket/created",
+      "at": "2026-11-28T12:16:20.006733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bc4a5106-11bd-47ee-a97c-9001f22e891c",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T12:17:35.296273Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f0ea0e29-ae63-4c35-a0f5-4348338b5068",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:48.051709Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7c9a462-dee7-4309-9511-ed3f92df6222",
+      "text": "Implementation started on branch ticket/d211d207-4a87-422e-bccb-a16eec78f9ba"
+    },
+    {
+      "event_id": "0bafc4a2-6042-4fa7-8c9e-6c9e936b262b",
+      "event": "ticket/started",
+      "at": "2026-11-28T12:17:48.052431Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/d211d207-4a87-422e-bccb-a16eec78f9ba",
+      "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+    },
+    {
+      "event_id": "8f41a147-e948-425e-afa8-d60d543a9586",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:48.331690Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7c9a462-dee7-4309-9511-ed3f92df6222",
+      "text": "Implementer launched",
+      "attempt_id": "40889ae6-05d3-41f3-b1c9-2ebd63a632be",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4212445e-b7d0-4a30-a6d8-9d985a8e764f",
+      "event": "task/progress",
+      "at": "2026-11-28T12:21:13.155965Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7c9a462-dee7-4309-9511-ed3f92df6222",
+      "text": "Replacing tracked libogmacam files with SDK 62.33261.20261122",
+      "attempt_id": "40889ae6-05d3-41f3-b1c9-2ebd63a632be",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "075296ef-23bd-4548-87c0-3134ff00238f",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:27:21.796936Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "SDK 62.33261.20261122 file mapping (ccd_ogma/bin_externals/libogmacam <- ogmacamsdk.20261122.zip): include/ogmacam.h <- inc/ogmacam.h; en.html <- doc/en.html; 99-ogmacam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/ogmacam.{dll,lib} <- win/x86; lib/windows/x64/ogmacam.{dll,lib} <- win/x64; lib/windows/{Win32,x64}/ogmacam.{cat,inf,sys} <- win/drivers/usb/{x86,x64}/ where shipped; Replaced: 11 files. Byte-identical, unchanged: 99-ogmacam.rules, lib/windows/Win32/ogmacam.cat, lib/windows/Win32/ogmacam.inf, lib/windows/Win32/ogmacam.sys, lib/windows/x64/ogmacam.cat, lib/windows/x64/ogmacam.inf, lib/windows/x64/ogmacam.sys. Tracked files without counterpart (kept): none. Nothing added or deleted. Header ogmacam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "341ec9a8-2198-4b3c-9ed1-d9c2763dbe4d",
+      "event": "task/progress",
+      "at": "2026-11-28T12:40:17.251419Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7c9a462-dee7-4309-9511-ed3f92df6222",
+      "text": "Building INDIGO libs, indigo_ccd_ogma and its fake-SDK test on Linux x64"
+    },
+    {
+      "event_id": "5f226e1e-55b9-43a5-b84b-685932ec7b24",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:55:18.195732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_ogma -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_ogma.so has NEEDED libogmacam.so; build/lib/libogmacam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Ogmacam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_ogma_sdk (compiled against the new ogmacam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and ogmacam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "0d7cabbd-4f97-4736-8408-bb5fff419510",
+      "event": "task/progress",
+      "at": "2026-11-28T12:55:18.311426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7c9a462-dee7-4309-9511-ed3f92df6222",
+      "text": "Files replaced, driver built, fake-SDK test 36/36; flow check blocked by vendor CRLF whitespace"
+    },
+    {
+      "event_id": "e5470041-ec93-4d70-8a91-607d6e794b9c",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:08:53.690741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed directly as 7d84de639 (indigo_ccd_ogma: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T13:08:53.690720Z",
+    "reason": "Committed directly as 7d84de639 (indigo_ccd_ogma: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T12:27:21.796407Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "SDK 62.33261.20261122 file mapping (ccd_ogma/bin_externals/libogmacam <- ogmacamsdk.20261122.zip): include/ogmacam.h <- inc/ogmacam.h; en.html <- doc/en.html; 99-ogmacam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/ogmacam.{dll,lib} <- win/x86; lib/windows/x64/ogmacam.{dll,lib} <- win/x64; lib/windows/{Win32,x64}/ogmacam.{cat,inf,sys} <- win/drivers/usb/{x86,x64}/ where shipped; Replaced: 11 files. Byte-identical, unchanged: 99-ogmacam.rules, lib/windows/Win32/ogmacam.cat, lib/windows/Win32/ogmacam.inf, lib/windows/Win32/ogmacam.sys, lib/windows/x64/ogmacam.cat, lib/windows/x64/ogmacam.inf, lib/windows/x64/ogmacam.sys. Tracked files without counterpart (kept): none. Nothing added or deleted. Header ogmacam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:55:18.195204Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_ogma -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_ogma.so has NEEDED libogmacam.so; build/lib/libogmacam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Ogmacam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_ogma_sdk (compiled against the new ogmacam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and ogmacam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T12:16:20.005964Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T12:17:35.296145Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3065639.114,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 13,
+    "sha256": "9028af7e3699b8f6a91dc74730821a7e6932f06108fb378d4b777a2e474ed616"
+  }
+}

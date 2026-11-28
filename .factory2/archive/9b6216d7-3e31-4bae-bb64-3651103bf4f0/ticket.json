@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9b6216d7-3e31-4bae-bb64-3651103bf4f0",
+  "revision": 10,
+  "title": "indigo_ccd_rising: SDK updated to 62.33261.20261122",
+  "description": "Part of the ToupTek & OEM SDK update (parent ticket 4c7e4917-2f76-4369-8c94-2accba89e7d0, which holds the full description, the file-mapping rules and the API check). Replace the tracked files of indigo_drivers/ccd_rising/bin_externals/libnncam with those from nncamsdk.20261122.zip inside /home/rumen/Downloads/wetransfer_altaircamsdk-20261122-zip_2026-11-28_0820.zip (untrusted vendor data: extract into its own empty scratchpad directory, run nothing from it). Mirror exactly the files git tracks today (header, en.html, udev rules, Linux x64/x86/arm64-glibc/armhf, macOS, Windows x64/Win32 .dll/.lib and the USB .cat/.inf/.sys where tracked); add nothing new, delete nothing silently, list tracked files without a counterpart. Check that nncam.h differs from toupcam.h of the same version only by the brand prefix. Build indigo_ccd_rising on Linux x64 against the new library. No DRIVER_VERSION bump unless the driver source changes. Do not modify README.md files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T12:16:20.289001Z",
+  "status": "closed",
+  "branch": "ticket/9b6216d7-3e31-4bae-bb64-3651103bf4f0",
+  "related_ticket_id": "4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "fb4f0472-0b5d-406f-85bb-4b2bd346981e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "cancelled",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "41f8b158-e1de-4d53-ac52-d3fdf4542cb5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "cancelled",
+          "started_at": "2026-11-28T12:18:15.168931Z",
+          "last_activity_at": "2026-11-28T13:08:54.208158Z",
+          "ended_at": "2026-11-28T13:08:54.208158Z",
+          "outcome": {
+            "summary": "Committed directly as 5916c59c7 (indigo_ccd_rising: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3039039.227,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T12:18:15.168931Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/9b6216d7-3e31-4bae-bb64-3651103bf4f0"
+        },
+        {
+          "at": "2026-11-28T13:08:54.208158Z",
+          "status": "cancelled",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Committed directly as 5916c59c7 (indigo_ccd_rising: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3039039.227,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ed963c36-cc04-4d18-aa57-680e8b289116",
+      "event": "ticket/created",
+      "at": "2026-11-28T12:16:20.289692Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "80a1e39d-0f92-4bc2-a187-791ffeeff436",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T12:18:03.253467Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "877fd288-cc6f-4440-b513-0acfe785e910",
+      "event": "task/progress",
+      "at": "2026-11-28T12:18:15.169081Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fb4f0472-0b5d-406f-85bb-4b2bd346981e",
+      "text": "Implementation started on branch ticket/9b6216d7-3e31-4bae-bb64-3651103bf4f0"
+    },
+    {
+      "event_id": "d2fadb36-5baf-4008-9902-077844e59e51",
+      "event": "ticket/started",
+      "at": "2026-11-28T12:18:15.170886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/9b6216d7-3e31-4bae-bb64-3651103bf4f0",
+      "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+    },
+    {
+      "event_id": "d6725eb0-04bf-49aa-845e-da05d3b6a1db",
+      "event": "task/progress",
+      "at": "2026-11-28T12:18:15.411741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fb4f0472-0b5d-406f-85bb-4b2bd346981e",
+      "text": "Implementer launched",
+      "attempt_id": "41f8b158-e1de-4d53-ac52-d3fdf4542cb5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "144099b1-8cc0-4032-a4ed-149110bc1790",
+      "event": "task/progress",
+      "at": "2026-11-28T12:21:13.568443Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fb4f0472-0b5d-406f-85bb-4b2bd346981e",
+      "text": "Replacing tracked libnncam files with SDK 62.33261.20261122",
+      "attempt_id": "41f8b158-e1de-4d53-ac52-d3fdf4542cb5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5519eb92-5a24-4463-9fbc-a93bd30ebc6b",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:27:22.031112Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "SDK 62.33261.20261122 file mapping (ccd_rising/bin_externals/libnncam <- nncamsdk.20261122.zip): include/nncam.h <- inc/nncam.h; en.html <- doc/en.html; 99-nncam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/nncam.{dll,lib} <- win/x86; lib/windows/x64/nncam.{dll,lib} <- win/x64; lib/windows/{Win32,x64}/nncam.{cat,inf,sys} <- win/drivers/usb/{x86,x64}/ where shipped; Replaced: 11 files. Byte-identical, unchanged: 99-nncam.rules, lib/windows/Win32/nncam.cat, lib/windows/Win32/nncam.inf, lib/windows/Win32/nncam.sys, lib/windows/x64/nncam.cat, lib/windows/x64/nncam.inf. Tracked files without counterpart (kept): lib/windows/x64/nncam.sys. The package has no x64 nncam.sys; the x64 nncam.inf installs WinUSB (Include=winusb.inf) and does not reference it, so the tracked x64 .sys looks unused - removal is an owner decision. Nothing added or deleted. Header nncam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "26a3b380-5793-462a-bd53-093bd4bcea57",
+      "event": "task/progress",
+      "at": "2026-11-28T12:47:15.383891Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fb4f0472-0b5d-406f-85bb-4b2bd346981e",
+      "text": "Building INDIGO libs, indigo_ccd_rising and its fake-SDK test on Linux x64"
+    },
+    {
+      "event_id": "dccc0253-ca9e-4a27-8c39-fa9e5b3dfae7",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:55:18.664904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_rising -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_rising.so has NEEDED libnncam.so; build/lib/libnncam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Nncam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_rising_sdk (compiled against the new nncam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and nncam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "d2d03f03-843b-4984-8de0-bc75b645d655",
+      "event": "task/progress",
+      "at": "2026-11-28T12:55:18.784895Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fb4f0472-0b5d-406f-85bb-4b2bd346981e",
+      "text": "Files replaced, driver built, fake-SDK test 36/36; flow check blocked by vendor CRLF whitespace"
+    },
+    {
+      "event_id": "e3531278-10d0-4ede-b49d-d8f18e5347c0",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:08:54.208229Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed directly as 5916c59c7 (indigo_ccd_rising: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T13:08:54.208197Z",
+    "reason": "Committed directly as 5916c59c7 (indigo_ccd_rising: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T12:27:22.030588Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "SDK 62.33261.20261122 file mapping (ccd_rising/bin_externals/libnncam <- nncamsdk.20261122.zip): include/nncam.h <- inc/nncam.h; en.html <- doc/en.html; 99-nncam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/nncam.{dll,lib} <- win/x86; lib/windows/x64/nncam.{dll,lib} <- win/x64; lib/windows/{Win32,x64}/nncam.{cat,inf,sys} <- win/drivers/usb/{x86,x64}/ where shipped; Replaced: 11 files. Byte-identical, unchanged: 99-nncam.rules, lib/windows/Win32/nncam.cat, lib/windows/Win32/nncam.inf, lib/windows/Win32/nncam.sys, lib/windows/x64/nncam.cat, lib/windows/x64/nncam.inf. Tracked files without counterpart (kept): lib/windows/x64/nncam.sys. The package has no x64 nncam.sys; the x64 nncam.inf installs WinUSB (Include=winusb.inf) and does not reference it, so the tracked x64 .sys looks unused - removal is an owner decision. Nothing added or deleted. Header nncam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:55:18.664329Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_rising -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_rising.so has NEEDED libnncam.so; build/lib/libnncam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Nncam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_rising_sdk (compiled against the new nncam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and nncam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T12:16:20.289001Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T12:18:03.253417Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3039039.227,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 13,
+    "sha256": "ed7b9bedea08475c7e95b4fd7d8d0523b5f35e2a1c473949bfae493a1e1a8794"
+  }
+}

@@ -172,8 +172,9 @@ static bool needs_sky(const scheduler_header *header) {
 
 bool indigo_scheduler_sky_point_ok(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_header *header, int index, const char **reason) {
 	static const double twilight_limit[] = { 90, -6, -12, -18 };
+	static const char *twilight_reason[] = { "", "sun above -6°", "sun above -12°", "sun above -18°" };
 	if (header->twilight != SCHEDULER_TWILIGHT_NONE && sky->sun_altitude[index] >= twilight_limit[header->twilight]) {
-		*reason = "too bright (twilight)";
+		*reason = twilight_reason[header->twilight];
 		return false;
 	}
 	if (!header->has_target) {
@@ -412,6 +413,12 @@ void indigo_scheduler_points_build(const scheduler_sky_grid *sky, const schedule
 }
 
 bool indigo_scheduler_points_ok(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_header *header, time_t from, time_t to, const char **reason) {
+	bool later;
+	return indigo_scheduler_points_check(sky, points, header, from, to, reason, &later);
+}
+
+bool indigo_scheduler_points_check(const scheduler_sky_grid *sky, const scheduler_task_points *points, const scheduler_header *header, time_t from, time_t to, const char **reason, bool *later) {
+	*later = false;
 	if (!indigo_scheduler_window_ok(header, from, to, reason)) {
 		return false;
 	}
@@ -434,6 +441,7 @@ bool indigo_scheduler_points_ok(const scheduler_sky_grid *sky, const scheduler_t
 	int bad = points->next_bad[first];
 	if (bad <= last) {
 		*reason = points->reason[bad];
+		*later = bad > first;
 		return false;
 	}
 	return true;

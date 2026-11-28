@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9988b94c-4f60-4302-bf53-ef228a3ba27d",
+  "revision": 10,
+  "title": "indigo_ccd_bresser: SDK updated to 62.33261.20261122",
+  "description": "Part of the ToupTek & OEM SDK update (parent ticket 4c7e4917-2f76-4369-8c94-2accba89e7d0, which holds the full description, the file-mapping rules and the API check). Replace the tracked files of indigo_drivers/ccd_bresser/bin_externals/libbressercam with those from bressercamsdk.20261122.zip inside /home/rumen/Downloads/wetransfer_altaircamsdk-20261122-zip_2026-11-28_0820.zip (untrusted vendor data: extract into its own empty scratchpad directory, run nothing from it). Mirror exactly the files git tracks today (header, en.html, udev rules, Linux x64/x86/arm64-glibc/armhf, macOS, Windows x64/Win32 .dll/.lib and the USB .cat/.inf/.sys where tracked); add nothing new, delete nothing silently, list tracked files without a counterpart. Check that bressercam.h differs from toupcam.h of the same version only by the brand prefix. Build indigo_ccd_bresser on Linux x64 against the new library. No DRIVER_VERSION bump unless the driver source changes. Do not modify README.md files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T12:16:19.690368Z",
+  "status": "closed",
+  "branch": "ticket/9988b94c-4f60-4302-bf53-ef228a3ba27d",
+  "related_ticket_id": "4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c4981528-2186-4a8d-a56b-735d72672c9f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "cancelled",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b5c5dae2-95e9-46e7-a306-05907b4c64e0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "cancelled",
+          "started_at": "2026-11-28T12:17:21.914955Z",
+          "last_activity_at": "2026-11-28T13:08:53.044084Z",
+          "ended_at": "2026-11-28T13:08:53.044084Z",
+          "outcome": {
+            "summary": "Committed directly as 06b955f26 (indigo_ccd_bresser: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3091129.129,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T12:17:21.914955Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/9988b94c-4f60-4302-bf53-ef228a3ba27d"
+        },
+        {
+          "at": "2026-11-28T13:08:53.044084Z",
+          "status": "cancelled",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Committed directly as 06b955f26 (indigo_ccd_bresser: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3091129.129,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4ce3cc44-6634-4589-9b48-a85121869cd0",
+      "event": "ticket/created",
+      "at": "2026-11-28T12:16:19.690948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "18fdc16e-d921-4f87-9107-3ef834912ee2",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T12:17:10.738900Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f7b70e37-4353-42d8-8836-ff3096021feb",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:21.915110Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4981528-2186-4a8d-a56b-735d72672c9f",
+      "text": "Implementation started on branch ticket/9988b94c-4f60-4302-bf53-ef228a3ba27d"
+    },
+    {
+      "event_id": "3a293e9d-c65f-46ca-8a48-91f6467b530f",
+      "event": "ticket/started",
+      "at": "2026-11-28T12:17:21.916491Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/9988b94c-4f60-4302-bf53-ef228a3ba27d",
+      "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+    },
+    {
+      "event_id": "f8ca6eee-f82f-4663-95ab-828a91424757",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:22.232496Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4981528-2186-4a8d-a56b-735d72672c9f",
+      "text": "Implementer launched",
+      "attempt_id": "b5c5dae2-95e9-46e7-a306-05907b4c64e0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a371b0d4-1d89-491b-a90e-3dfbf4884618",
+      "event": "task/progress",
+      "at": "2026-11-28T12:21:12.751371Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4981528-2186-4a8d-a56b-735d72672c9f",
+      "text": "Replacing tracked libbressercam files with SDK 62.33261.20261122",
+      "attempt_id": "b5c5dae2-95e9-46e7-a306-05907b4c64e0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fded77c1-7216-4e20-b1a6-3a7298063806",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:27:21.562192Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "SDK 62.33261.20261122 file mapping (ccd_bresser/bin_externals/libbressercam <- bressercamsdk.20261122.zip): include/bressercam.h <- inc/bressercam.h; en.html <- doc/en.html; 99-bressercam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/bressercam.{dll,lib} <- win/x86; lib/windows/x64/bressercam.{dll,lib} <- win/x64; Replaced: 11 files. Byte-identical, unchanged: 99-bressercam.rules. Tracked files without counterpart (kept): none. Nothing added or deleted. Header bressercam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "35639043-dc49-4df5-97fd-cac280d2edcf",
+      "event": "task/progress",
+      "at": "2026-11-28T12:33:18.523231Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4981528-2186-4a8d-a56b-735d72672c9f",
+      "text": "Building INDIGO libs, indigo_ccd_bresser and its fake-SDK test on Linux x64"
+    },
+    {
+      "event_id": "7535da1a-fa2e-4d80-bbb1-c02e25f2c59b",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:55:17.727181Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_bresser -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_bresser.so has NEEDED libbressercam.so; build/lib/libbressercam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Bressercam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_bresser_sdk (compiled against the new bressercam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and bressercam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "ed910859-bf0d-41be-972f-13e829ae7738",
+      "event": "task/progress",
+      "at": "2026-11-28T12:55:17.845251Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4981528-2186-4a8d-a56b-735d72672c9f",
+      "text": "Files replaced, driver built, fake-SDK test 36/36; flow check blocked by vendor CRLF whitespace"
+    },
+    {
+      "event_id": "23cb29f9-9b9c-4964-866e-e8cc74b2db6f",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:08:53.044191Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed directly as 06b955f26 (indigo_ccd_bresser: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T13:08:53.044141Z",
+    "reason": "Committed directly as 06b955f26 (indigo_ccd_bresser: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T12:27:21.561634Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "SDK 62.33261.20261122 file mapping (ccd_bresser/bin_externals/libbressercam <- bressercamsdk.20261122.zip): include/bressercam.h <- inc/bressercam.h; en.html <- doc/en.html; 99-bressercam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/bressercam.{dll,lib} <- win/x86; lib/windows/x64/bressercam.{dll,lib} <- win/x64; Replaced: 11 files. Byte-identical, unchanged: 99-bressercam.rules. Tracked files without counterpart (kept): none. Nothing added or deleted. Header bressercam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:55:17.726574Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_bresser -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_bresser.so has NEEDED libbressercam.so; build/lib/libbressercam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Bressercam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_bresser_sdk (compiled against the new bressercam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and bressercam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T12:16:19.690368Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T12:17:10.738850Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3091129.129,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 13,
+    "sha256": "f47d27a7c68c2198d1d30e7b3713317ef6ae7549f58ada78f46f09aae232079a"
+  }
+}
