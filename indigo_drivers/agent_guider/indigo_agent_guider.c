@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000039
+#define DRIVER_VERSION 0x0300003A
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -100,6 +100,7 @@
 #define AO_BUMP_RELEASE_FRACTION (0.5)        /* mount offload stops when the smoothed travel used falls to this part of AO_BUMP_THRESHOLD */
 #define AO_BUMP_SMOOTHING (0.2)               /* weight of the newest AO position in the smoothed one that decides and sizes the mount offload */
 #define AO_BUMP_URGENT (90.0)                 /* travel used (%) at which the mount offload starts at once from the actual AO position */
+#define AO_BUMP_STALLED_PULSES (3)            /* consecutive completed offload pulses without a fall of the travel used that show the offload does not keep up */
 #define BUMP_TIMEOUT_MARGIN (10.0)            /* time (s) a mount offload pulse may take beyond its duration */
 
 #define DEVICE_PRIVATE_DATA										((guider_agent_private_data *)device->private_data)
@@ -427,6 +428,9 @@ typedef struct {
 	double bump_deadline;                                /* indigo_monotonic_time() limit of the active offload pulse */
 	unsigned long ao_frames;                             /* frames guide_ao() processed, unlike AGENT_GUIDER_STATS_FRAME never reset by a star loss */
 	unsigned long bump_next_frame;                       /* first ao_frames value a new offload pulse may use */
+	bool bump_offload, bump_judge, bump_warned;          /* pulse in flight is an offload, not a dither move / completed offload pulse awaits its judgement / drift warning sent in this offload episode */
+	double bump_start_used;                              /* actual travel used (%) when the offload pulse in flight was sent */
+	int bump_stalled;                                    /* consecutive completed offload pulses after which the actual travel used did not fall */
 	double ao_selection[2 * INDIGO_MAX_MULTISTAR_COUNT]; /* selection X/Y saved at the AO calibration reference frame */
 } guider_agent_private_data;
 
@@ -1481,6 +1485,17 @@ static bump_state ao_bump_poll(indigo_device *device) {
 	return result;
 }
 
+/* Restart the check whether the mount offload keeps up with the drift. The check works per offload episode: the frames
+   without a dither from the start of an offload (smoothed travel used at AO_BUMP_THRESHOLD, or actual travel used at
+   AO_BUMP_URGENT) until the smoothed travel used has fallen to AO_BUMP_RELEASE_FRACTION of AO_BUMP_THRESHOLD and the
+   actual travel used is below AO_BUMP_URGENT. It counts the completed offload pulses of the episode after which
+   the actual travel used did not fall and warns once per episode; it also restarts with a guiding run, an AO centre and
+   an uncertain AO position, and an offload pulse in flight at the restart is not judged. */
+static void ao_bump_reset_check(indigo_device *device) {
+	DEVICE_PRIVATE_DATA->bump_offload = DEVICE_PRIVATE_DATA->bump_judge = DEVICE_PRIVATE_DATA->bump_warned = false;
+	DEVICE_PRIVATE_DATA->bump_stalled = 0;
+}
+
 typedef enum {
 	AO_OK,
 	AO_LIMIT,
@@ -1582,6 +1597,7 @@ static bool ao_center(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->ao_offset_ra = DEVICE_PRIVATE_DATA->ao_offset_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_average_ra = DEVICE_PRIVATE_DATA->ao_average_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_remainder_ra = DEVICE_PRIVATE_DATA->ao_remainder_dec = 0;
+	ao_bump_reset_check(device);
 	return true;
 }
 
@@ -3283,6 +3299,7 @@ static bool guide_ao(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->bump_next_frame = DEVICE_PRIVATE_DATA->ao_frames = 0;
 	DEVICE_PRIVATE_DATA->ao_average_ra = DEVICE_PRIVATE_DATA->ao_average_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_travel_exhausted = false;
+	ao_bump_reset_check(device);
 	bool centered = ao_center(device);
 	if (!centered) {
 		indigo_send_message(device, ALERT_PROPERTY, "AO centre failed");
@@ -3319,11 +3336,21 @@ static bool guide_ao(indigo_device *device) {
 			indigo_send_message(device, ALERT_PROPERTY, "AO is not available");
 			break;
 		}
-		if (both && ao_bump_poll(device) == BUMP_FAILED && !AGENT_GUIDER_CONTINUE_ON_GUIDING_ERROR_ITEM->sw.value) {
-			break;
+		bump_state bump = both ? ao_bump_poll(device) : BUMP_NONE;
+		if (bump == BUMP_DONE) {
+			// a completed offload pulse is judged on the first frame exposed entirely after it
+			DEVICE_PRIVATE_DATA->bump_judge = DEVICE_PRIVATE_DATA->bump_offload;
+		} else if (bump == BUMP_FAILED) {
+			// a failed pulse is not judged and ends the run of completed pulses after which the travel used did not fall
+			DEVICE_PRIVATE_DATA->bump_judge = false;
+			DEVICE_PRIVATE_DATA->bump_stalled = 0;
+			if (!AGENT_GUIDER_CONTINUE_ON_GUIDING_ERROR_ITEM->sw.value) {
+				break;
+			}
 		}
 		if (!DEVICE_PRIVATE_DATA->ao_position_known) {
 			// no correction comes from a frame taken before the centre; the star jumps by the AO displacement
+			ao_bump_reset_check(device);
 			indigo_send_message(device, BUSY_PROPERTY, "AO position is uncertain, centring the AO");
 			double jump_x, jump_y;
 			ao_image_offset(device, DEVICE_PRIVATE_DATA->ao_offset_ra, DEVICE_PRIVATE_DATA->ao_offset_dec, &jump_x, &jump_y);
@@ -3456,18 +3483,34 @@ static bool guide_ao(indigo_device *device) {
 			}
 			double move_x = 0, move_y = 0;
 			bool move = false;
+			double used_now = fmax(ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_ra, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value), ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_dec, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value));
 			if (dithering_active) {
-				// the mount makes the requested field shift, the residual drift tells when it settled
+				// the mount makes the requested field shift, the residual drift tells when it settled; the drift check judges
+				// neither the dither moves nor an offload pulse that overlaps them
+				DEVICE_PRIVATE_DATA->bump_offload = DEVICE_PRIVATE_DATA->bump_judge = false;
 				move_x = -drift_x;
 				move_y = -drift_y;
 				move = true;
 			} else {
 				double used = fmax(ao_travel_used(DEVICE_PRIVATE_DATA->ao_average_ra, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value), ao_travel_used(DEVICE_PRIVATE_DATA->ao_average_dec, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value));
-				double used_now = fmax(ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_ra, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value), ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_dec, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value));
 				if (used >= AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value) {
 					DEVICE_PRIVATE_DATA->bumping = true;
 				} else if (used <= AO_BUMP_RELEASE_FRACTION * AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value) {
 					DEVICE_PRIVATE_DATA->bumping = false;
+				}
+				// the drift check of the offload episode (see ao_bump_reset_check()), on the actual travel used
+				if (!DEVICE_PRIVATE_DATA->ao_position_known || (used <= AO_BUMP_RELEASE_FRACTION * AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value && used_now < AO_BUMP_URGENT)) {
+					ao_bump_reset_check(device);
+				} else {
+					if (DEVICE_PRIVATE_DATA->bump_judge && DEVICE_PRIVATE_DATA->ao_frames == DEVICE_PRIVATE_DATA->bump_next_frame) {
+						DEVICE_PRIVATE_DATA->bump_judge = false;
+						DEVICE_PRIVATE_DATA->bump_stalled = used_now >= DEVICE_PRIVATE_DATA->bump_start_used ? DEVICE_PRIVATE_DATA->bump_stalled + 1 : 0;
+					}
+					if (!DEVICE_PRIVATE_DATA->bump_warned && (DEVICE_PRIVATE_DATA->bump_stalled >= AO_BUMP_STALLED_PULSES || used_now >= AO_BUMP_URGENT)) {
+						// a warning only: guiding and the offload go on unchanged
+						indigo_send_message(device, BUSY_PROPERTY, "AO mount offload does not keep up with the drift (%.0f %% of AO travel used), check polar alignment, guide rate and mount calibration", used_now);
+						DEVICE_PRIVATE_DATA->bump_warned = true;
+					}
 				}
 				if (used_now >= AO_BUMP_URGENT) {
 					// close to the end of the travel the mount takes over the actual AO displacement and the residual drift at once
@@ -3510,6 +3553,8 @@ static bool guide_ao(indigo_device *device) {
 				pulse_dec = round(1000 * pulse_dec) / 1000;
 				if (pulse_ra != 0 || pulse_dec != 0) {
 					ao_bump(device, pulse_ra, pulse_dec);
+					DEVICE_PRIVATE_DATA->bump_offload = !dithering_active;
+					DEVICE_PRIVATE_DATA->bump_start_used = used_now;
 				}
 			}
 		}

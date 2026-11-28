@@ -76,6 +76,8 @@ typedef struct {
 } stats_record;
 static stats_record stats_log[8192];
 static int stats_count;
+// Number of updates of an agent property in ALERT
+static int agent_alerts;
 static pthread_mutex_t events_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static void record_event(event_type type, double value) {
@@ -152,6 +154,11 @@ static indigo_result observe(indigo_device *device, indigo_property *property, b
 		ao_device = device;
 	}
 	pthread_mutex_unlock(&cache_mutex);
+	if (update && property->state == INDIGO_ALERT_STATE && !strcmp(property->device, AGENT)) {
+		pthread_mutex_lock(&events_mutex);
+		agent_alerts++;
+		pthread_mutex_unlock(&events_mutex);
+	}
 	if (!strcmp(property->device, AGENT) && !strcmp(property->name, "AGENT_START_PROCESS")) {
 		pthread_mutex_lock(&events_mutex);
 		if (start_state_count < ARRAY_SIZE(start_states)) {
@@ -232,9 +239,16 @@ static indigo_result deleted(indigo_client *client, indigo_device *device, indig
 
 static pthread_mutex_t messages_mutex = PTHREAD_MUTEX_INITIALIZER;
 static char messages[16384];
+static char agent_messages[16384]; // the messages the agent itself sent
 // AO faults armed by an agent message, so they hit an exact point of the AO calibration
 static atomic_bool ao_scale_on_travel, ao_hold_on_last_point, ao_hold_request;
 static atomic_int ao_scale_move, ao_scale_countdown;
+#define OFFLOAD_WARNING "AO mount offload does not keep up with the drift"
+// Every warning that the AO offload does not keep up: when it came and the state of its message property, and its last text
+static double warning_times[256];
+static int warning_states[256];
+static int warning_count;
+static char warning_text[INDIGO_VALUE_SIZE];
 
 static indigo_result message(indigo_client *client, indigo_device *device, indigo_property *property, const char *text) {
 	fprintf(stderr, "  %s: %s\n", device->name, text ? text : "");
@@ -249,13 +263,25 @@ static indigo_result message(indigo_client *client, indigo_device *device, indig
 	pthread_mutex_lock(&messages_mutex);
 	size_t length = strlen(messages);
 	snprintf(messages + length, sizeof(messages) - length, "%s\n", text ? text : "");
+	if (!strcmp(device->name, AGENT)) {
+		length = strlen(agent_messages);
+		snprintf(agent_messages + length, sizeof(agent_messages) - length, "%s\n", text ? text : "");
+	}
+	if (text && strstr(text, OFFLOAD_WARNING)) {
+		if (warning_count < ARRAY_SIZE(warning_times)) {
+			warning_times[warning_count] = indigo_monotonic_time();
+			warning_states[warning_count] = property ? property->state : -1;
+		}
+		warning_count++;
+		snprintf(warning_text, sizeof(warning_text), "%s", text);
+	}
 	pthread_mutex_unlock(&messages_mutex);
 	return INDIGO_OK;
 }
 
 static void clear_messages(void) {
 	pthread_mutex_lock(&messages_mutex);
-	messages[0] = 0;
+	messages[0] = agent_messages[0] = 0;
 	pthread_mutex_unlock(&messages_mutex);
 }
 
@@ -3502,6 +3528,414 @@ static void ao_both_bump_reset_after_dither(void) {
 	ASSERT_TRUE(abort_running());
 }
 
+#define AO_BUMP_STALLED_PULSES 3      // completed offload pulses without a fall of the travel used after which the agent warns
+#define DRIFT_TRAVEL 50               // AO travel (units = px) of the drift cases
+#define DRIFT_THRESHOLD 10            // AO_BUMP_THRESHOLD (%) of the drift cases
+#define DRIFT_MAX_PULSE 0.1           // MAX_PULSE (s) of the drift cases: such a pulse moves the image by less than 0.1 px
+#define DRIFT_STEP 0.3                // sky drift (px) per guiding frame, far more than the mount takes back between frames
+#define DRIFT_LIMIT 70                // travel used (%) the drift cases stay below, well away from AO_BUMP_URGENT
+
+static int warnings_now(void) {
+	pthread_mutex_lock(&messages_mutex);
+	int result = warning_count;
+	pthread_mutex_unlock(&messages_mutex);
+	return result;
+}
+
+static double warning_time(int index) {
+	pthread_mutex_lock(&messages_mutex);
+	double result = index < warning_count && index < ARRAY_SIZE(warning_times) ? warning_times[index] : 0;
+	pthread_mutex_unlock(&messages_mutex);
+	return result;
+}
+
+static int warning_state(int index) {
+	pthread_mutex_lock(&messages_mutex);
+	int result = index < warning_count && index < ARRAY_SIZE(warning_states) ? warning_states[index] : -1;
+	pthread_mutex_unlock(&messages_mutex);
+	return result;
+}
+
+// The last warning reads as specified and reports the travel used (%) within rounding
+static bool check_warning_text(double used) {
+	char text[INDIGO_VALUE_SIZE];
+	pthread_mutex_lock(&messages_mutex);
+	snprintf(text, sizeof(text), "%s", warning_text);
+	pthread_mutex_unlock(&messages_mutex);
+	int reported = -1, end = 0;
+	sscanf(text, OFFLOAD_WARNING " (%d %% of AO travel used), check polar alignment, guide rate and mount calibration%n", &reported, &end);
+	fprintf(stderr, "Warning '%s', travel used %.2f %%\n", text, used);
+	REQUIRE(end > 0 && end == (int)strlen(text));
+	REQUIRE(fabs(reported - used) <= 1);
+	return true;
+}
+
+// Number of messages the agent sent since the last clear_messages() that contain text
+static int count_messages(const char *text) {
+	int result = 0;
+	pthread_mutex_lock(&messages_mutex);
+	for (const char *found = strstr(messages, text); found; found = strstr(found + 1, text)) {
+		result++;
+	}
+	pthread_mutex_unlock(&messages_mutex);
+	return result;
+}
+
+// Whether every message the agent sent since the last clear_messages() is text
+static bool only_agent_messages(const char *text) {
+	bool result = true;
+	pthread_mutex_lock(&messages_mutex);
+	for (const char *line = agent_messages; *line && strchr(line, '\n'); line = strchr(line, '\n') + 1) {
+		size_t length = strchr(line, '\n') - line;
+		if (length != strlen(text) || strncmp(line, text, length)) {
+			fprintf(stderr, "Unexpected message '%.*s'\n", (int)length, line);
+			result = false;
+		}
+	}
+	pthread_mutex_unlock(&messages_mutex);
+	return result;
+}
+
+static int alerts_now(void) {
+	pthread_mutex_lock(&events_mutex);
+	int result = agent_alerts;
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// Guide pulses the guider completed (OK) so far
+static int completed_pulses(void) {
+	pthread_mutex_lock(&events_mutex);
+	int result = guider_ok_count;
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// Guide pulses the guider completed after time from and up to time to
+static int completed_between(double from, double to) {
+	int result = 0;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = 0; i < guider_ok_count; i++) {
+		result += guider_ok_times[i] > from && guider_ok_times[i] <= to;
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// Time of the last event of a type from index first on, 0 if none
+static double last_event_time(int first, event_type type) {
+	double result = 0;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = first; i < event_count; i++) {
+		if (events[i].type == type) {
+			result = events[i].time;
+		}
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// The final record (of count in records) of the frame a message sent at time belongs to: the first one published after it
+static int record_after(int count, double time) {
+	for (int i = 0; i < count; i++) {
+		if (records[i].time >= time) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// Time of the last AGENT_GUIDER_STATS of a guiding frame before the given one, 0 if none
+static double previous_frame_time(double frame) {
+	double result = 0;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = 0; i < stats_count; i++) {
+		if (stats_log[i].frame < frame) {
+			result = stats_log[i].time;
+		}
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// What a drift goes on until, each part only when set (> 0): the number of warnings so far, the number of pulses
+// completed from completed_pulses() == pulses_first on, the number of failed pulse messages and a message
+typedef struct {
+	int warnings, pulses_first, pulses, failures;
+	const char *message;
+} drift_goal;
+
+static bool drift_reached(const drift_goal *goal) {
+	return (goal->warnings > 0 && warnings_now() >= goal->warnings) || (goal->pulses > 0 && completed_pulses() - goal->pulses_first >= goal->pulses) || (goal->failures > 0 && count_messages("Guide pulse failed or timed out") >= goal->failures) || (goal->message && saw_message(goal->message));
+}
+
+// The sky drifts by step px in RA with every new guiding frame until the goal is reached; the travel used stays below limit
+static bool drift(double step, double limit, double seconds, drift_goal goal) {
+	double deadline = indigo_monotonic_time() + seconds;
+	double frame = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+	while (!drift_reached(&goal)) {
+		if (indigo_monotonic_time() > deadline) {
+			fprintf(stderr, "Timeout: drift (warnings %d, pulses %d, travel used %g %%)\n", warnings_now(), completed_pulses() - goal.pulses_first, ao_travel_used_now());
+			return false;
+		}
+		REQUIRE(state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE);
+		REQUIRE(ao_travel_used_now() < limit);
+		double now = value(AGENT, "AGENT_GUIDER_STATS", "FRAME");
+		if (now != frame) {
+			frame = now;
+			REQUIRE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", value(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET") + step));
+		}
+		indigo_usleep(1000);
+	}
+	return true;
+}
+
+static bool drift_case(void) {
+	REQUIRE(offload_case(DRIFT_TRAVEL, DRIFT_THRESHOLD, DRIFT_MAX_PULSE, true));
+	REQUIRE(run("GUIDING", INDIGO_BUSY_STATE));
+	REQUIRE(guiding_frames(4, 20));
+	clear_messages();
+	return true;
+}
+
+// A drift the offload cannot follow: the travel used does not fall over AO_BUMP_STALLED_PULSES completed pulses, so the
+// agent warns, once in the offload episode, and again in a new episode; guiding and the offload go on unchanged
+static void ao_both_offload_warning_stalled(void) {
+	ASSERT_TRUE(drift_case());
+	int first = stats_now(), alerts = alerts_now();
+	double start = indigo_monotonic_time();
+	ASSERT_TRUE(drift(DRIFT_STEP, DRIFT_LIMIT, 60, (drift_goal){ .warnings = 1 }));
+	double warned = warning_time(0);
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 1, 20));
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	print_records("Drift", count, DRIFT_TRAVEL);
+	int frame = record_after(count, warned);
+	ASSERT_TRUE(frame > 0);
+	double used = record_used(records[frame].ao_ra, records[frame].ao_dec, DRIFT_TRAVEL);
+	fprintf(stderr, "Warning at frame %g: travel used %.2f %%, %d pulses completed\n", records[frame].frame, used, completed_between(start, warned));
+	// the stalled pulses warned, not the urgent level
+	ASSERT_TRUE(used < AO_BUMP_URGENT);
+	ASSERT_TRUE(completed_between(start, warned) >= AO_BUMP_STALLED_PULSES);
+	ASSERT_TRUE(check_warning_text(used));
+	ASSERT_TRUE(warning_state(0) != INDIGO_ALERT_STATE);
+	ASSERT_EQ_INT(1, warnings_now());
+	// the episode goes on with more pulses that do not lower the travel used, and the warning is not repeated
+	ASSERT_TRUE(drift(DRIFT_STEP, DRIFT_LIMIT, 60, (drift_goal){ .pulses_first = completed_pulses(), .pulses = AO_BUMP_STALLED_PULSES + 1 }));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 2, 20));
+	ASSERT_EQ_INT(1, warnings_now());
+	// it is the same episode: from the warning on the travel used stayed above the release level, so 'bumping' stayed set
+	count = guiding_records(first, records, ARRAY_SIZE(records));
+	for (int i = frame; i < count; i++) {
+		ASSERT_TRUE(record_used(records[i].ao_ra, records[i].ao_dec, DRIFT_TRAVEL) > DRIFT_THRESHOLD * 0.5 + 0.1);
+	}
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(alerts, alerts_now());
+	// the drift stops and a higher threshold ends the episode: its release level is above the travel used, no pulse follows
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 95));
+	ASSERT_TRUE(ao_travel_used_now() < 95 * 0.5 && ao_travel_used_now() < AO_BUMP_URGENT);
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 2, 20));
+	int quiet = events_now();
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 4, 20));
+	ASSERT_EQ_INT(0, guider_pulses(quiet));
+	ASSERT_EQ_INT(1, warnings_now());
+	// a new episode with the drift going on warns again after its own stalled pulses
+	double again = indigo_monotonic_time();
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", DRIFT_THRESHOLD));
+	ASSERT_TRUE(drift(DRIFT_STEP, DRIFT_LIMIT, 60, (drift_goal){ .warnings = 2 }));
+	fprintf(stderr, "Second warning: %d pulses completed in the new episode\n", completed_between(again, warning_time(1)));
+	ASSERT_TRUE(completed_between(again, warning_time(1)) >= AO_BUMP_STALLED_PULSES);
+	ASSERT_TRUE(warning_state(1) != INDIGO_ALERT_STATE);
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 2, 20));
+	ASSERT_EQ_INT(2, warnings_now());
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(alerts, alerts_now());
+	ASSERT_TRUE(abort_running());
+}
+
+// The actual travel used reaches AO_BUMP_URGENT: the agent warns on that frame, although the smoothed position is far
+// below AO_BUMP_THRESHOLD and no pulse completed yet, and not again while the AO stays there
+static void ao_both_offload_warning_urgent(void) {
+	double travel = 10;
+	ASSERT_TRUE(offload_case(travel, 95, 0.5, true));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	clear_messages();
+	int first = stats_now(), pulses = events_now(), alerts = alerts_now();
+	double start = indigo_monotonic_time();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 15));
+	double deadline = indigo_monotonic_time() + 20;
+	while (guider_pulses(pulses) == 0 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 10, 20));
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	smoothed_used(records, count, travel, smoothed);
+	int urgent = -1;
+	for (int i = 0; i < count && urgent < 0; i++) {
+		if (record_used(records[i].ao_ra, records[i].ao_dec, travel) >= AO_BUMP_URGENT) {
+			urgent = i;
+		}
+	}
+	print_records("Urgent", count, travel);
+	ASSERT_TRUE(urgent >= 0);
+	double used = record_used(records[urgent].ao_ra, records[urgent].ao_dec, travel);
+	fprintf(stderr, "Urgent frame %g: travel used %.2f %%, smoothed %.2f %%, warnings %d\n", records[urgent].frame, used, smoothed[urgent], warnings_now());
+	ASSERT_EQ_INT(1, warnings_now());
+	ASSERT_TRUE(warning_time(0) > previous_frame_time(records[urgent].frame) && warning_time(0) <= records[urgent].time);
+	ASSERT_TRUE(record_pulse(records + urgent));
+	ASSERT_TRUE(smoothed[urgent] < 95 * 0.5);
+	ASSERT_EQ_INT(0, completed_between(start, warning_time(0)));
+	// the AO stayed at the urgent level for the frames that followed, all in the same episode
+	for (int i = urgent; i < count; i++) {
+		ASSERT_TRUE(record_used(records[i].ao_ra, records[i].ao_dec, travel) >= AO_BUMP_URGENT);
+	}
+	ASSERT_TRUE(check_warning_text(used));
+	ASSERT_TRUE(warning_state(0) != INDIGO_ALERT_STATE);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(alerts, alerts_now());
+	ASSERT_TRUE(abort_running());
+}
+
+// The actual travel used leaves AO_BUMP_URGENT and reaches it again while the smoothed one stays above the release level
+// of AO_BUMP_THRESHOLD: it is one offload episode, so the warning is not repeated
+static void ao_both_offload_warning_urgent_reached_again(void) {
+	double travel = 10;
+	ASSERT_TRUE(offload_case(travel, 95, 0.1, true));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	clear_messages();
+	int first = stats_now(), alerts = alerts_now();
+	for (int cycle = 0; cycle < 3; cycle++) {
+		ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 9.8));
+		ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 20));
+		ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 8.0));
+		ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 20));
+	}
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	print_records("Urgent again", count, travel);
+	// the actual travel used reached the urgent level, fell below it and reached it again, at least twice
+	int reached = 0;
+	bool below = true;
+	for (int i = 0; i < count; i++) {
+		bool urgent = record_used(records[i].ao_ra, records[i].ao_dec, travel) >= AO_BUMP_URGENT;
+		if (urgent && below) {
+			reached++;
+		}
+		below = !urgent;
+	}
+	fprintf(stderr, "Urgent level reached %d times, %d warnings\n", reached, warnings_now());
+	ASSERT_TRUE(reached >= 2);
+	ASSERT_EQ_INT(1, warnings_now());
+	ASSERT_TRUE(warning_state(0) != INDIGO_ALERT_STATE);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(alerts, alerts_now());
+	ASSERT_TRUE(abort_running());
+}
+
+// No warning comes from a run that never calls for an offload, nor from an offload that keeps up, so that the travel used
+// falls after every pulse
+static void ao_both_offload_no_warning(void) {
+	double travel = 50, threshold = 20;
+	ASSERT_TRUE(offload_case(travel, threshold, 1, true));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	clear_messages();
+	int events = events_now(), alerts = alerts_now();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 3));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 15, 30));
+	ASSERT_EQ_INT(0, guider_pulses(events));
+	ASSERT_EQ_INT(0, warnings_now());
+	// a sustained offset that the mount takes back pulse by pulse
+	int first = stats_now(), pulses = completed_pulses();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12));
+	double deadline = indigo_monotonic_time() + 90;
+	while ((completed_pulses() - pulses < AO_BUMP_STALLED_PULSES + 1 || ao_travel_used_now() >= threshold * 0.5) && indigo_monotonic_time() < deadline) {
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 5, 20));
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	print_records("Offload", count, travel);
+	fprintf(stderr, "Offload that keeps up: %d pulses completed, travel used %g %%, %d warnings\n", completed_pulses() - pulses, ao_travel_used_now(), warnings_now());
+	ASSERT_TRUE(completed_pulses() - pulses >= AO_BUMP_STALLED_PULSES + 1);
+	ASSERT_TRUE(ao_travel_used_now() < threshold * 0.5);
+	// every pulse came with a lower travel used than the one before it
+	double previous = 101;
+	for (int i = 0; i < count; i++) {
+		if (record_pulse(records + i)) {
+			double used = record_used(records[i].ao_ra, records[i].ao_dec, travel);
+			ASSERT_TRUE(used < previous);
+			previous = used;
+		}
+	}
+	ASSERT_EQ_INT(0, warnings_now());
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(alerts, alerts_now());
+	ASSERT_TRUE(abort_running());
+}
+
+// Failed offload pulses keep their own message and do not count as pulses that did not lower the travel used
+static void ao_both_offload_warning_failed_pulses(void) {
+	ASSERT_TRUE(drift_case());
+	int pulses = completed_pulses();
+	pulse_fault_axes = 1;
+	pulse_failure = true;
+	ASSERT_TRUE(drift(DRIFT_STEP, DRIFT_LIMIT, 60, (drift_goal){ .failures = AO_BUMP_STALLED_PULSES + 2 }));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 20));
+	fprintf(stderr, "Failed pulses: %d, completed %d, warnings %d\n", count_messages("Guide pulse failed or timed out"), completed_pulses() - pulses, warnings_now());
+	ASSERT_EQ_INT(0, completed_pulses() - pulses);
+	ASSERT_EQ_INT(0, warnings_now());
+	ASSERT_TRUE(only_agent_messages("Guide pulse failed or timed out"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	pulse_failure = false;
+	ASSERT_TRUE(abort_running());
+}
+
+// Pulses that did not lower the travel used completed from time start on, then an event at time event restarted their
+// count: the drift goes on, and the warning needs AO_BUMP_STALLED_PULSES pulses completed after the event
+static bool check_count_restart(double start, double event) {
+	REQUIRE(event > 0);
+	fprintf(stderr, "Before the restart: %d pulses completed, %d warnings\n", completed_between(start, event), warnings_now());
+	REQUIRE(completed_between(start, event) >= AO_BUMP_STALLED_PULSES - 1);
+	REQUIRE(warnings_now() == 0);
+	REQUIRE(drift(DRIFT_STEP, DRIFT_LIMIT, 90, (drift_goal){ .warnings = 1 }));
+	fprintf(stderr, "After the restart: %d pulses completed before the warning\n", completed_between(event, warning_time(0)));
+	REQUIRE(completed_between(event, warning_time(0)) >= AO_BUMP_STALLED_PULSES);
+	REQUIRE(state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE);
+	return true;
+}
+
+// An uncertain AO position, which the agent answers with an AO centre, restarts the count of the stalled pulses
+static void ao_both_offload_warning_count_after_uncertain(void) {
+	ASSERT_TRUE(drift_case());
+	double start = indigo_monotonic_time();
+	ASSERT_TRUE(drift(DRIFT_STEP, DRIFT_LIMIT, 60, (drift_goal){ .pulses_first = completed_pulses(), .pulses = AO_BUMP_STALLED_PULSES - 1 }));
+	// the next AO move fails, and the next frame centres the AO
+	int mark = events_now();
+	ao_alert_once = true;
+	ASSERT_TRUE(drift(DRIFT_STEP, DRIFT_LIMIT, 20, (drift_goal){ .message = "AO position is uncertain, centring the AO" }));
+	ASSERT_TRUE(saw_message("AO correction failed"));
+	double deadline = indigo_monotonic_time() + 20;
+	while (last_event_time(mark, EVENT_AO_RESET) == 0 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(check_count_restart(start, last_event_time(mark, EVENT_AO_RESET)));
+	ASSERT_TRUE(abort_running());
+}
+
+// A new guiding run, which centres the AO, restarts the count of the stalled pulses
+static void ao_both_offload_warning_count_after_centre(void) {
+	ASSERT_TRUE(drift_case());
+	double start = indigo_monotonic_time();
+	ASSERT_TRUE(drift(DRIFT_STEP, DRIFT_LIMIT, 60, (drift_goal){ .pulses_first = completed_pulses(), .pulses = AO_BUMP_STALLED_PULSES - 1 }));
+	ASSERT_TRUE(abort_running());
+	int mark = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(2, 20));
+	ASSERT_TRUE(check_count_restart(start, last_event_time(mark, EVENT_AO_RESET)));
+	ASSERT_TRUE(abort_running());
+}
+
 static void ao_logging_columns(void) {
 	ASSERT_TRUE(ao_only());
 	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
@@ -4033,6 +4467,13 @@ static const indigo_test_case tests[] = {
 	{ "AO both offload average reset by a centre", ao_both_bump_reset_after_centre },
 	{ "AO both offload average reset by an uncertain position", ao_both_bump_reset_after_uncertain },
 	{ "AO both offload average reset by a dither", ao_both_bump_reset_after_dither },
+	{ "AO both offload warning when the drift outruns it", ao_both_offload_warning_stalled },
+	{ "AO both offload warning at the urgent level", ao_both_offload_warning_urgent },
+	{ "AO both offload warning not repeated when the urgent level is left and reached again", ao_both_offload_warning_urgent_reached_again },
+	{ "AO both offload no warning without offload or when it keeps up", ao_both_offload_no_warning },
+	{ "AO both offload no warning from failed pulses", ao_both_offload_warning_failed_pulses },
+	{ "AO both offload warning count restarted by an uncertain position", ao_both_offload_warning_count_after_uncertain },
+	{ "AO both offload warning count restarted by a centre", ao_both_offload_warning_count_after_centre },
 	{ "AO logging columns", ao_logging_columns },
 	{ "AO calibration stored and reused", ao_calibration_reuse },
 	{ "AO guiding not calibrated", ao_guiding_not_calibrated },
