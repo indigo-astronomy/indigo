@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b9946df2-2f1c-4ced-89d3-210f65df75fe",
+  "revision": 1,
+  "title": "Add the standard Guider Agent guide header to AO_GUIDING.md",
+  "description": "Match the header structure of the neighboring Guider Agent guides, including the revision, author, email and Overview heading. Use attribution appropriate to the AO guide. Preserve its technical content. Verify the header against the neighboring guides and inspect the diff.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T14:02:44.266460Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "320d997e-8a77-4a27-9aa3-870ce392e6e8",
+      "event": "ticket/created",
+      "at": "2026-11-28T14:02:44.268217Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T14:02:44.266460Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "54ee30e46214a40425bd5dda7b56571426fa0f37c6350e6825c82abbb4b1608b"
+  }
+}
