@@ -294,6 +294,20 @@ static indigo_client test_client = { .name = "SBIG fake SDK", .version = INDIGO_
 
 // ----------------------------------------------------------------- replacements wired by the Makefile
 
+extern indigo_queue *sbig_test_driver_queue(void);
+extern void sbig_test_remove_ethernet(void);
+static atomic_bool fail_queue_once, fail_register_once;
+static atomic_int pending_at_detach;
+static char request_at_detach[INDIGO_NAME_SIZE];
+static bool disconnect_at_detach;
+
+indigo_queue *sbig_test_queue_create(indigo_device *device) {
+	if (atomic_exchange(&fail_queue_once, false)) {
+		return NULL;
+	}
+	return indigo_queue_create(device);
+}
+
 static libusb_hotplug_callback_fn usb_callback;
 static int usb_tokens[FAKE_CAMERAS];
 static atomic_int usb_refs;
@@ -324,7 +338,22 @@ indigo_result sbig_test_detach(indigo_device *device) {
 	if (atomic_load(&trace_events)) {
 		fake_note("R '%s'", device->name);
 	}
+	if (!strcmp(request_at_detach, device->name)) {
+		request_at_detach[0] = 0;
+		indigo_change_switch_property_1(&test_client, device->name, CONNECTION_PROPERTY_NAME, disconnect_at_detach ? CONNECTION_DISCONNECTED_ITEM_NAME : CONNECTION_CONNECTED_ITEM_NAME, true);
+	}
 	indigo_result result = indigo_detach_device(device);
+	indigo_queue *queue = sbig_test_driver_queue();
+	if (queue != NULL) {
+		pthread_mutex_lock(&queue->mutex);
+		for (indigo_queue_task *task = queue->task; task; task = task->next) {
+			if (task->device == device) {
+				atomic_fetch_add(&pending_at_detach, 1);
+			}
+		}
+		pthread_mutex_unlock(&queue->mutex);
+		indigo_queue_remove(queue, device, NULL);
+	}
 	pthread_mutex_lock(&observation_mutex);
 	int index = device_slot(device->name, false);
 	if (index >= 0) {
@@ -345,6 +374,9 @@ static void usb_event(int index, bool arrive) {
 }
 
 int LIBUSB_CALL sbig_test_usb_register(libusb_context *ctx, int events, int flags, int vid, int pid, int cls, libusb_hotplug_callback_fn callback, void *data, libusb_hotplug_callback_handle *handle) {
+	if (atomic_exchange(&fail_register_once, false)) {
+		return LIBUSB_ERROR_OTHER;
+	}
 	usb_callback = callback;
 	if (flags & LIBUSB_HOTPLUG_ENUMERATE) {
 		for (int i = 0; i < FAKE_CAMERAS; i++) {
@@ -885,6 +917,7 @@ static void finish(void) {
 		indigo_test_failures++;
 	}
 	ASSERT_EQ_INT(0, atomic_load(&attached_devices));
+	ASSERT_EQ_INT(0, atomic_load(&pending_at_detach));
 	ASSERT_EQ_INT(0, fake_open_handles());
 	indigo_detach_client(&test_client);
 	indigo_stop();
@@ -3582,6 +3615,398 @@ static void wheel_initial_move_busy(void) {
 
 // ================================================================= registration
 
+// Safe ownership observation at the real bus detach boundary, before generated free.
+static void removal_pending_request(const char *name, bool disconnect) {
+	begin();
+	plug_camera(0, FAKE_STT);
+	plug_camera(1, FAKE_STF);
+	REQUIRE(init_driver());
+	REQUIRE(wait_device(STT_AO) && wait_device(STF_CCD));
+	if (disconnect) {
+		REQUIRE(connect_ok(name));
+		int from = fake_log_position();
+		if (!strcmp(name, STT_CCD) || !strcmp(name, STT_GUIDER_CCD)) {
+			start_exposure(name, 5);
+			REQUIRE(wait_log(from, "START_EXPOSURE2", 1, WAIT));
+		} else if (!strcmp(name, STT_GUIDER)) {
+			request_number(name, GUIDER_GUIDE_RA_PROPERTY_NAME, GUIDER_GUIDE_EAST_ITEM_NAME, 5000);
+			REQUIRE(wait_log(from, "ACTIVATE_RELAY", 1, WAIT));
+		}
+	}
+	snprintf(request_at_detach, sizeof(request_at_detach), "%s", name);
+	disconnect_at_detach = disconnect;
+	unplug(0);
+	REQUIRE(wait_gone(STT_CCD));
+	ASSERT_EQ_INT(0, atomic_load(&pending_at_detach));
+	ASSERT_EQ_INT(1, fake_open_handles());
+	ASSERT_EQ_INT(0, atomic_load(&updates_after_detach));
+	REQUIRE(connect_ok(STF_CCD));
+	ASSERT_TRUE(expose(STF_CCD, 0.05));
+	hotplug(0, FAKE_STT);
+	REQUIRE(wait_device(STT_CCD) && connect_ok(STT_CCD));
+	ASSERT_TRUE(expose(STT_CCD, 0.05));
+	finish();
+}
+
+static void init_failure_rollback(bool queue_failure) {
+	begin();
+	atomic_store(queue_failure ? &fail_queue_once : &fail_register_once, true);
+	ASSERT_EQ_INT(INDIGO_FAILED, indigo_ccd_sbig(INDIGO_DRIVER_INIT, NULL));
+	ASSERT_EQ_INT(0, atomic_load(&attached_devices));
+	ASSERT_EQ_INT(0, fake_open_handles());
+	ASSERT_TRUE(usb_callback == NULL && sbig_test_driver_queue() == NULL);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_sbig(INDIGO_DRIVER_SHUTDOWN, NULL));
+	plug_camera(0, FAKE_STT);
+	REQUIRE(init_driver() && wait_device(STT_CCD) && connect_ok(STT_CCD));
+	ASSERT_TRUE(expose(STT_CCD, 0.05));
+	finish();
+}
+
+static void failed_pulse_replacement(int axis, int replacement, int fault) {
+	begin();
+	plug_camera(0, FAKE_STT);
+	REQUIRE(init_driver() && wait_device(STT_GUIDER) && connect_ok(STT_GUIDER));
+	const char *property = axis ? GUIDER_GUIDE_DEC_PROPERTY_NAME : GUIDER_GUIDE_RA_PROPERTY_NAME;
+	const char *first = axis ? GUIDER_GUIDE_NORTH_ITEM_NAME : GUIDER_GUIDE_EAST_ITEM_NAME;
+	const char *opposite = axis ? GUIDER_GUIDE_SOUTH_ITEM_NAME : GUIDER_GUIDE_WEST_ITEM_NAME;
+	const char *other_property = axis ? GUIDER_GUIDE_RA_PROPERTY_NAME : GUIDER_GUIDE_DEC_PROPERTY_NAME;
+	const char *other_item = axis ? GUIDER_GUIDE_EAST_ITEM_NAME : GUIDER_GUIDE_NORTH_ITEM_NAME;
+	int bit = axis ? 0 : 3, other_bit = axis ? 3 : 0;
+	request_number(STT_GUIDER, other_property, other_item, 1500);
+	request_number(STT_GUIDER, property, first, 700);
+	pause_for(0.15);
+	double on = edge_time(0, bit, true, 0);
+	REQUIRE(on > 0);
+	fake_fail(fault == 0 ? CC_SET_DRIVER_HANDLE : fault == 1 ? CC_QUERY_COMMAND_STATUS : CC_ACTIVATE_RELAY, fault == 1 ? CC_ACTIVATE_RELAY : -1, 1, 1, CE_BAD_PARAMETER);
+	const char *items[] = { first, opposite };
+	double values[] = { replacement == 0 ? 3000 : 0, replacement == 1 ? 3000 : 0 };
+	int before = revision(STT_GUIDER, property);
+	request_numbers(STT_GUIDER, property, 2, items, values);
+	REQUIRE(wait_state(STT_GUIDER, property, INDIGO_ALERT_STATE, before, WAIT));
+	fake_clear_faults();
+	pause_for(0.8);
+	double off = edge_time(0, bit, false, 0);
+	ASSERT_TRUE(off > on && off - on < 1.1);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state(STT_GUIDER, property));
+	ASSERT_TRUE(edge_time(0, other_bit, false, 0) < 0);
+	ASSERT_TRUE(pulse(STT_GUIDER, property, first, 100, INDIGO_OK_STATE));
+	finish();
+}
+
+static double fits_value(const unsigned char *image, size_t size, const char *key, int *count) {
+	double value = NAN;
+	*count = 0;
+	for (size_t offset = 0; offset + 80 <= size; offset += 80) {
+		if (!memcmp(image + offset, "END     ", 8)) {
+			break;
+		}
+		if (!memcmp(image + offset, key, 8)) {
+			char card[81];
+			memcpy(card, image + offset, 80);
+			card[80] = 0;
+			value = strtod(card + 10, NULL);
+			(*count)++;
+		}
+	}
+	return value;
+}
+
+static void bin_snapshot(bool tracker, bool mode) {
+	begin();
+	plug_camera(0, FAKE_STT);
+	const char *name = tracker ? STT_GUIDER_CCD : STT_CCD;
+	REQUIRE(init_driver() && wait_device(name) && connect_ok(name));
+	int old_bin = mode ? 2 : 1, next_bin = mode ? 1 : 2;
+	set_bin(name, old_bin);
+	set_frame(name, 0, 0, 256, 128);
+	request_switch(name, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_FITS_ITEM_NAME, true);
+	int from = fake_log_position();
+	int before = start_exposure(name, 0.5);
+	REQUIRE(wait_log(from, "START_EXPOSURE2", 1, WAIT));
+	if (mode) {
+		request_switch(name, CCD_MODE_PROPERTY_NAME, "BIN_1x1", true);
+	} else {
+		set_bin(name, next_bin);
+	}
+	REQUIRE(wait_exposure(name, before, INDIGO_OK_STATE, WAIT));
+	size_t size;
+	unsigned char *image = image_copy(name, &size);
+	REQUIRE(image != NULL);
+	const char *keys[] = { "XBINNING", "YBINNING", "XPIXSZ  ", "YPIXSZ  ", "NAXIS1  ", "NAXIS2  " };
+	double pixel = number(name, CCD_INFO_PROPERTY_NAME, CCD_INFO_PIXEL_WIDTH_ITEM_NAME);
+	double expected[] = { old_bin, old_bin, pixel * old_bin, pixel * old_bin, 256 / old_bin, 128 / old_bin };
+	for (int i = 0; i < 6; i++) {
+		int count;
+		double value = fits_value(image, size, keys[i], &count);
+		ASSERT_EQ_INT(1, count);
+		ASSERT_TRUE(fabs(value - expected[i]) < 0.011);
+	}
+	size_t header_end = 0;
+	for (size_t offset = 0; offset + 80 <= size; offset += 80) {
+		if (!memcmp(image + offset, "END     ", 8)) {
+			header_end = ((offset + 80 + 2879) / 2880) * 2880;
+			break;
+		}
+	}
+	int width = 256 / old_bin, height = 128 / old_bin;
+	bool pixels_ok = header_end > 0 && size >= header_end + 2 * (size_t)width * height;
+	for (int i = 0; pixels_ok && i < width * height; i++) {
+		uint16_t actual = ((uint16_t)image[header_end + 2 * i] << 8 | image[header_end + 2 * i + 1]) ^ 0x8000;
+		pixels_ok = actual == ccd_test_noise((i / width) * ((tracker ? 656 : 3352) / old_bin) + i % width, (tracker ? 16 : 0) + old_bin - 1);
+	}
+	free(image);
+	ASSERT_TRUE(pixels_ok);
+	ASSERT_LOG(from, "START_READOUT", 1);
+	ASSERT_EQ_INT(next_bin, (int)number(name, CCD_BIN_PROPERTY_NAME, CCD_BIN_HORIZONTAL_ITEM_NAME));
+	pthread_mutex_lock(&fake_mutex);
+	int actual_mode = fake_cameras[0].ccd[tracker ? 1 : 0].params.readoutMode;
+	pthread_mutex_unlock(&fake_mutex);
+	ASSERT_EQ_INT(old_bin - 1, actual_mode);
+	set_raw(name);
+	ASSERT_TRUE(expose(name, 0.05));
+	pthread_mutex_lock(&fake_mutex);
+	actual_mode = fake_cameras[0].ccd[tracker ? 1 : 0].params.readoutMode;
+	pthread_mutex_unlock(&fake_mutex);
+	ASSERT_EQ_INT(next_bin - 1, actual_mode);
+	// CCD_MODE intentionally restores full frame for the following acquisition.
+	ASSERT_TRUE(check_raw_image(name, tracker ? 1 : 0, next_bin - 1, (tracker ? 656 : 3352) / next_bin, 0, 0, (mode ? (tracker ? 656 : 3352) : 256) / next_bin, (mode ? (tracker ? 495 : 2532) : 128) / next_bin));
+	finish();
+}
+
+static void late_complete(bool tracker) {
+	begin();
+	plug_camera(0, FAKE_STT);
+	REQUIRE(init_driver() && wait_device(STT_GUIDER_CCD));
+	REQUIRE(connect_ok(STT_CCD) && connect_ok(STT_GUIDER_CCD));
+	set_raw(STT_CCD);
+	set_raw(STT_GUIDER_CCD);
+	set_frame(STT_CCD, 0, 0, 256, 128);
+	set_frame(STT_GUIDER_CCD, 0, 0, 256, 128);
+	const char *first = tracker ? STT_CCD : STT_GUIDER_CCD;
+	const char *late = tracker ? STT_GUIDER_CCD : STT_CCD;
+	set_frame_type(STT_CCD, CCD_FRAME_TYPE_DARK_ITEM_NAME);
+	int from = fake_log_position();
+	int b = start_exposure(late, 0.6);
+	int a = start_exposure(first, 0.3);
+	fake_arm_gate(CC_READOUT_LINE, -1);
+	bool entered = fake_wait_gate(WAIT);
+	if (entered) {
+		pause_for(13);
+	}
+	fake_release_gate();
+	REQUIRE(entered);
+	ASSERT_TRUE(wait_exposure(first, a, INDIGO_OK_STATE, WAIT));
+	ASSERT_TRUE(wait_exposure(late, b, INDIGO_OK_STATE, WAIT));
+	ASSERT_LOG(from, "START_READOUT", 2);
+	ASSERT_EQ_INT(1, image_count(late));
+	ASSERT_TRUE(check_raw_image(late, tracker ? 1 : 0, RM_1X1, tracker ? 656 : 3352, 0, 0, 256, 128));
+	finish();
+}
+
+static void status_failure_deadline(void) {
+	begin();
+	plug_camera(0, FAKE_STT);
+	REQUIRE(init_driver() && wait_device(STT_CCD) && connect_ok(STT_CCD));
+	set_frame(STT_CCD, 0, 0, 256, 128);
+	int from = fake_log_position();
+	int before = start_exposure(STT_CCD, 0.3);
+	REQUIRE(wait_log(from, "START_EXPOSURE2", 1, WAIT));
+	fake_fail(CC_QUERY_COMMAND_STATUS, CC_START_EXPOSURE2, 1, 0, CE_BAD_PARAMETER);
+	ASSERT_TRUE(wait_exposure(STT_CCD, before, INDIGO_ALERT_STATE, 16));
+	ASSERT_EQ_INT(0, image_count(STT_CCD));
+	ASSERT_LOG(from, "START_READOUT", 0);
+	ASSERT_TRUE(fake_log_matches(from, "END_EXPOSURE") > 0);
+	fake_clear_faults();
+	ASSERT_TRUE(expose(STT_CCD, 0.05));
+	finish();
+}
+
+static void ethernet_pending_disconnect(bool pseudo) {
+	begin();
+	network_camera(0, FAKE_STT, 0x7f000001);
+	REQUIRE(init_driver());
+	indigo_change_text_property_1(&test_client, ETH_DEVICE, DEVICE_PORT_PROPERTY_NAME, DEVICE_PORT_ITEM_NAME, "127.0.0.1");
+	REQUIRE(connect_ok(ETH_DEVICE));
+	REQUIRE(wait_device(STT_CCD) && connect_ok(STT_CCD));
+	snprintf(request_at_detach, sizeof(request_at_detach), "%s", pseudo ? ETH_DEVICE : STT_CCD);
+	disconnect_at_detach = true;
+	if (pseudo) {
+		sbig_test_remove_ethernet();
+		REQUIRE(wait_gone(ETH_DEVICE));
+	} else {
+		REQUIRE(connect_device(ETH_DEVICE, false));
+	}
+	ASSERT_EQ_INT(0, atomic_load(&pending_at_detach));
+	ASSERT_EQ_INT(1, fake_open_handles());
+	ASSERT_EQ_INT(pseudo ? 0 : 1, atomic_load(&attached_devices));
+	finish();
+}
+
+static void ethernet_late_shutdown_request(void) {
+	begin();
+	network_camera(0, FAKE_STT, 0x7f000001);
+	REQUIRE(init_driver());
+	indigo_change_text_property_1(&test_client, ETH_DEVICE, DEVICE_PORT_PROPERTY_NAME, DEVICE_PORT_ITEM_NAME, "127.0.0.1");
+	REQUIRE(connect_ok(ETH_DEVICE));
+	REQUIRE(wait_device(STT_CCD) && connect_ok(STT_CCD));
+	snprintf(request_at_detach, sizeof(request_at_detach), "%s", ETH_DEVICE);
+	disconnect_at_detach = true;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_sbig(INDIGO_DRIVER_SHUTDOWN, NULL));
+	ASSERT_EQ_INT(0, fake_open_handles());
+	ASSERT_EQ_INT(0, atomic_load(&attached_devices));
+	finish();
+}
+
+static void ethernet_pending_connect(void) {
+	begin();
+	network_camera(0, FAKE_STT, 0x7f000001);
+	REQUIRE(init_driver());
+	snprintf(request_at_detach, sizeof(request_at_detach), "%s", ETH_DEVICE);
+	disconnect_at_detach = false;
+	sbig_test_remove_ethernet();
+	REQUIRE(wait_gone(ETH_DEVICE));
+	ASSERT_EQ_INT(0, atomic_load(&pending_at_detach));
+	ASSERT_EQ_INT(0, atomic_load(&attached_devices));
+	ASSERT_EQ_INT(1, fake_open_handles());
+	finish();
+}
+
+static void R_ethernet_child(void) {
+	ethernet_pending_disconnect(false);
+}
+
+static void R_ethernet_pseudo(void) {
+	ethernet_pending_disconnect(true);
+}
+
+static void R_pending_connect(void) {
+	removal_pending_request(STT_CCD, false);
+}
+
+static void R_pending_disconnect_imager(void) {
+	removal_pending_request(STT_CCD, true);
+}
+
+static void R_pending_disconnect_tracker(void) {
+	removal_pending_request(STT_GUIDER_CCD, true);
+}
+
+static void R_pending_disconnect_guider(void) {
+	removal_pending_request(STT_GUIDER, true);
+}
+
+static void R_pending_disconnect_wheel(void) {
+	removal_pending_request(STT_WHEEL, true);
+}
+
+static void R_pending_disconnect_ao(void) {
+	removal_pending_request(STT_AO, true);
+}
+
+static void R_init_queue(void) {
+	init_failure_rollback(true);
+}
+
+static void R_init_register(void) {
+	init_failure_rollback(false);
+}
+
+static void R_late_imager(void) {
+	late_complete(false);
+}
+
+static void R_late_tracker(void) {
+	late_complete(true);
+}
+
+static void R_guide_0_0_0(void) {
+	failed_pulse_replacement(0, 0, 0);
+}
+
+static void R_guide_0_0_1(void) {
+	failed_pulse_replacement(0, 0, 1);
+}
+
+static void R_guide_0_0_2(void) {
+	failed_pulse_replacement(0, 0, 2);
+}
+
+static void R_guide_0_1_0(void) {
+	failed_pulse_replacement(0, 1, 0);
+}
+
+static void R_guide_0_1_1(void) {
+	failed_pulse_replacement(0, 1, 1);
+}
+
+static void R_guide_0_1_2(void) {
+	failed_pulse_replacement(0, 1, 2);
+}
+
+static void R_guide_0_2_0(void) {
+	failed_pulse_replacement(0, 2, 0);
+}
+
+static void R_guide_0_2_1(void) {
+	failed_pulse_replacement(0, 2, 1);
+}
+
+static void R_guide_0_2_2(void) {
+	failed_pulse_replacement(0, 2, 2);
+}
+
+static void R_guide_1_0_0(void) {
+	failed_pulse_replacement(1, 0, 0);
+}
+
+static void R_guide_1_0_1(void) {
+	failed_pulse_replacement(1, 0, 1);
+}
+
+static void R_guide_1_0_2(void) {
+	failed_pulse_replacement(1, 0, 2);
+}
+
+static void R_guide_1_1_0(void) {
+	failed_pulse_replacement(1, 1, 0);
+}
+
+static void R_guide_1_1_1(void) {
+	failed_pulse_replacement(1, 1, 1);
+}
+
+static void R_guide_1_1_2(void) {
+	failed_pulse_replacement(1, 1, 2);
+}
+
+static void R_guide_1_2_0(void) {
+	failed_pulse_replacement(1, 2, 0);
+}
+
+static void R_guide_1_2_1(void) {
+	failed_pulse_replacement(1, 2, 1);
+}
+
+static void R_guide_1_2_2(void) {
+	failed_pulse_replacement(1, 2, 2);
+}
+
+static void R_bins_0_0(void) {
+	bin_snapshot(false, false);
+}
+
+static void R_bins_0_1(void) {
+	bin_snapshot(false, true);
+}
+
+static void R_bins_1_0(void) {
+	bin_snapshot(true, false);
+}
+
+static void R_bins_1_1(void) {
+	bin_snapshot(true, true);
+}
+
 typedef struct {
 	const char *name;
 	void (*function)(void);
@@ -3590,6 +4015,43 @@ typedef struct {
 
 static const sbig_case cases[] = {
 	{ "driver_info_interfaces", driver_info_interfaces, 60 },
+	{ "R_ethernet_late_shutdown", ethernet_late_shutdown_request, 60 },
+	{ "R_ethernet_pending_connect", ethernet_pending_connect, 60 },
+	{ "R_status_deadline", status_failure_deadline, 60 },
+	{ "R_ethernet_child", R_ethernet_child, 60 },
+	{ "R_ethernet_pseudo", R_ethernet_pseudo, 60 },
+	{ "R_pending_connect", R_pending_connect, 60 },
+	{ "R_pending_disconnect_imager", R_pending_disconnect_imager, 60 },
+	{ "R_pending_disconnect_tracker", R_pending_disconnect_tracker, 60 },
+	{ "R_pending_disconnect_guider", R_pending_disconnect_guider, 60 },
+	{ "R_pending_disconnect_wheel", R_pending_disconnect_wheel, 60 },
+	{ "R_pending_disconnect_ao", R_pending_disconnect_ao, 60 },
+	{ "R_init_queue", R_init_queue, 60 },
+	{ "R_init_register", R_init_register, 60 },
+	{ "R_late_imager", R_late_imager, 60 },
+	{ "R_late_tracker", R_late_tracker, 60 },
+	{ "R_guide_0_0_0", R_guide_0_0_0, 60 },
+	{ "R_guide_0_0_1", R_guide_0_0_1, 60 },
+	{ "R_guide_0_0_2", R_guide_0_0_2, 60 },
+	{ "R_guide_0_1_0", R_guide_0_1_0, 60 },
+	{ "R_guide_0_1_1", R_guide_0_1_1, 60 },
+	{ "R_guide_0_1_2", R_guide_0_1_2, 60 },
+	{ "R_guide_0_2_0", R_guide_0_2_0, 60 },
+	{ "R_guide_0_2_1", R_guide_0_2_1, 60 },
+	{ "R_guide_0_2_2", R_guide_0_2_2, 60 },
+	{ "R_guide_1_0_0", R_guide_1_0_0, 60 },
+	{ "R_guide_1_0_1", R_guide_1_0_1, 60 },
+	{ "R_guide_1_0_2", R_guide_1_0_2, 60 },
+	{ "R_guide_1_1_0", R_guide_1_1_0, 60 },
+	{ "R_guide_1_1_1", R_guide_1_1_1, 60 },
+	{ "R_guide_1_1_2", R_guide_1_1_2, 60 },
+	{ "R_guide_1_2_0", R_guide_1_2_0, 60 },
+	{ "R_guide_1_2_1", R_guide_1_2_1, 60 },
+	{ "R_guide_1_2_2", R_guide_1_2_2, 60 },
+	{ "R_bins_0_0", R_bins_0_0, 60 },
+	{ "R_bins_0_1", R_bins_0_1, 60 },
+	{ "R_bins_1_0", R_bins_1_0, 60 },
+	{ "R_bins_1_1", R_bins_1_1, 60 },
 	{ "init_shutdown_repeated", init_shutdown_repeated, 60 },
 	{ "init_open_driver_failure", init_open_driver_failure, 60 },
 	{ "shutdown_rejected_while_usb_connected", shutdown_rejected_while_usb_connected, 60 },

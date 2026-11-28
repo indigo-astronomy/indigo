@@ -20,6 +20,9 @@
 
 // supported_architecture: !defined(INDIGO_MACOS) || defined(__x86_64__)
 #if !defined(INDIGO_MACOS) || defined(__x86_64__)
+// init_failure_sdk: 1 1
+// init_failure_sdk_vid: 0x0d97
+// init_failure_sdk_retries: 6
 
 #pragma mark - Includes
 
@@ -49,7 +52,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000014
+#define DRIVER_VERSION       0x03000015
 #define DRIVER_NAME          "indigo_ccd_sbig"
 #define DRIVER_LABEL         "SBIG Camera"
 #define IMAGER_CCD_DEVICE_NAME "%s"
@@ -163,6 +166,7 @@ typedef struct {
 	GetCCDInfoResults6 info6;
 	double target_temperature, current_temperature, cooler_power;
 	unsigned short relay_map;
+	bool ra_replacement_failed, dec_replacement_failed;
 	int fw_model, fw_count, fw_current_slot, fw_target_slot;
 	double fw_deadline;
 	bool fw_initial_move;
@@ -552,8 +556,7 @@ static bool sbig_resolution(indigo_device *device, int c, unsigned short mode, i
 	return false;
 }
 
-static bool sbig_bin_mode(indigo_device *device, unsigned short *mode) {
-	int bin_x = (int)CCD_BIN_HORIZONTAL_ITEM->number.value, bin_y = (int)CCD_BIN_VERTICAL_ITEM->number.value;
+static bool sbig_bin_mode(int bin_x, int bin_y, unsigned short *mode) {
 	if (bin_x == 1 && bin_y == 1) {
 		*mode = RM_1X1;
 	} else if (bin_x == 2 && bin_y == 2) {
@@ -748,7 +751,7 @@ static bool sbig_exposure_start(indigo_device *device, int c, double *delay) {
 		return false;
 	}
 	unsigned short mode;
-	if (!sbig_bin_mode(device, &mode)) {
+	if (!sbig_bin_mode(ccd->bin_x, ccd->bin_y, &mode)) {
 		sbig_end();
 		return false;
 	}
@@ -911,15 +914,6 @@ static void ccd_exposure_finalizer(indigo_device *device) {
 		indigo_execute_handler_in(device, ccd->duration, ccd_exposure_finalizer);
 		return;
 	}
-	if (indigo_monotonic_time() >= ccd->complete_deadline) {
-		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Exposure error: did not complete in time.");
-		if (sbig_begin(device)) {
-			sbig_end_exposure_locked(device, c);
-			sbig_end();
-		}
-		sbig_exposure_failed(device, "Exposure did not complete in time");
-		return;
-	}
 	bool complete = false;
 	if (sbig_begin(device)) {
 		res = sbig_command_status(CC_START_EXPOSURE2, &status);
@@ -928,6 +922,15 @@ static void ccd_exposure_finalizer(indigo_device *device) {
 		complete = res == CE_NO_ERROR && (status & mask) == mask;
 	}
 	if (!complete) {
+		if (indigo_monotonic_time() >= ccd->complete_deadline) {
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "Exposure error: did not complete in time.");
+			if (sbig_begin(device)) {
+				sbig_end_exposure_locked(device, c);
+				sbig_end();
+			}
+			sbig_exposure_failed(device, "Exposure did not complete in time");
+			return;
+		}
 		indigo_execute_handler_in(device, SBIG_COMPLETE_POLL, ccd_exposure_finalizer);
 		return;
 	}
@@ -948,7 +951,7 @@ static void ccd_exposure_finalizer(indigo_device *device) {
 		{ 0 }
 	};
 	bool bayer = c == SBIG_IMAGING && (PRIVATE_DATA->info6.ccdBits & 0x03) == 0x01 && ccd->bin_x == 1 && ccd->bin_y == 1;
-	indigo_process_image(device, ccd->buffer, ccd->width / ccd->bin_x, ccd->height / ccd->bin_y, ccd->bpp, true, true, bayer ? keywords : NULL, false);
+	indigo_process_image_with_binning(device, ccd->buffer, ccd->width / ccd->bin_x, ccd->height / ccd->bin_y, ccd->bpp, ccd->bin_x, ccd->bin_y, true, true, bayer ? keywords : NULL, false);
 	CCD_EXPOSURE_PROPERTY->state = INDIGO_OK_STATE;
 	indigo_update_property(device, CCD_EXPOSURE_PROPERTY, NULL);
 }
@@ -1019,8 +1022,9 @@ static short sbig_activate_relays_locked(unsigned short relay_map) {
 
 // Read-modify-write of the relay map: the relays in `clear` are released and those in `set` energised
 // for RELAY_MAX_PULSE; the timeout is the safety net, the finalizer ends the pulse. A release goes out
-// even when the relay status cannot be read.
-static bool sbig_relays_update(indigo_device *device, unsigned short clear, unsigned short set) {
+// even when the relay status cannot be read; replacement requests require a successful status.
+// A fallback release preserves the cached opposite axis until its own finalizer runs.
+static bool sbig_relays_update(indigo_device *device, unsigned short clear, unsigned short set, bool release_on_error) {
 	pthread_mutex_lock(&sbig_mutex);
 	unsigned short relay_map = 0;
 	short res = sbig_set_handle(PRIVATE_DATA->handle);
@@ -1029,9 +1033,9 @@ static bool sbig_relays_update(indigo_device *device, unsigned short clear, unsi
 	}
 	if (res != CE_NO_ERROR) {
 		INDIGO_DRIVER_ERROR(DRIVER_NAME, "sbig_get_relaymap(%d) = %d (%s)", PRIVATE_DATA->handle, res, sbig_error_string(res));
-		relay_map = 0;
+		relay_map = PRIVATE_DATA->relay_map;
 	}
-	if (res == CE_NO_ERROR || set == 0) {
+	if (res == CE_NO_ERROR || (set == 0 && release_on_error)) {
 		relay_map = (relay_map & ~clear) | set;
 		res = sbig_set_handle(PRIVATE_DATA->handle);
 		if (res == CE_NO_ERROR) {
@@ -1098,8 +1102,6 @@ static void sbig_eth_remove_cameras(void) {
 	for (int i = SBIG_SLOTS - 1; i >= 0; i--) {
 		if (eth_devices[i] != NULL) {
 			indigo_detach_device(eth_devices[i]);
-			// A CONNECTION request queued on the driver queue before the detach must not run on the freed device.
-			indigo_queue_remove(driver_queue, eth_devices[i], NULL);
 			indigo_safe_free(eth_devices[i]);
 			eth_devices[i] = NULL;
 		}
@@ -1202,7 +1204,8 @@ static indigo_result eth_change_property(indigo_device *device, indigo_client *c
 
 static indigo_result eth_detach(indigo_device *device) {
 	assert(device != NULL);
-	if (IS_CONNECTED) {
+	indigo_queue_remove(driver_queue, device, NULL);
+	if (IS_CONNECTED || eth_private_data != NULL || (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE)) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		eth_connection_handler(device);
 	}
@@ -1211,6 +1214,31 @@ static indigo_result eth_detach(indigo_device *device) {
 }
 
 static indigo_device eth_template = INDIGO_DEVICE_INITIALIZER("SBIG Ethernet Device", eth_attach, indigo_device_enumerate_properties, eth_change_property, NULL, eth_detach);
+
+static void sbig_driver_cleanup(void) {
+	if (eth_device != NULL) {
+		indigo_detach_device(eth_device);
+		indigo_safe_free(eth_device);
+		eth_device = NULL;
+	}
+	sbig_eth_remove_cameras();
+	if (global_handle == INVALID_HANDLE_VALUE) {
+		return;
+	}
+	pthread_mutex_lock(&sbig_mutex);
+	short res = sbig_set_handle(global_handle);
+	if (res != CE_NO_ERROR) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "error set_sbig_handle() = %d (%s)", res, sbig_error_string(res));
+	}
+	if (res == CE_NO_ERROR) {
+		res = sbig_cmd(CC_CLOSE_DRIVER, NULL, NULL);
+		if (res != CE_NO_ERROR) {
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "CC_CLOSE_DRIVER error = %d (%s)", res, sbig_error_string(res));
+		}
+	}
+	global_handle = INVALID_HANDLE_VALUE;
+	pthread_mutex_unlock(&sbig_mutex);
+}
 
 // ------------------------------------------------------------------ filter wheel
 
@@ -1331,16 +1359,16 @@ static void wheel_move_finalizer(indigo_device *device) {
 //+ guider.code
 
 static void guider_ra_finalizer(indigo_device *device) {
-	bool ok = sbig_relays_update(device, RELAY_EAST | RELAY_WEST, 0);
+	bool ok = sbig_relays_update(device, RELAY_EAST | RELAY_WEST, 0, true);
 	GUIDER_GUIDE_EAST_ITEM->number.value = GUIDER_GUIDE_WEST_ITEM->number.value = 0;
-	GUIDER_GUIDE_RA_PROPERTY->state = ok ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+	GUIDER_GUIDE_RA_PROPERTY->state = ok && !PRIVATE_DATA->ra_replacement_failed ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
 	indigo_update_property(device, GUIDER_GUIDE_RA_PROPERTY, NULL);
 }
 
 static void guider_dec_finalizer(indigo_device *device) {
-	bool ok = sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH, 0);
+	bool ok = sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH, 0, true);
 	GUIDER_GUIDE_NORTH_ITEM->number.value = GUIDER_GUIDE_SOUTH_ITEM->number.value = 0;
-	GUIDER_GUIDE_DEC_PROPERTY->state = ok ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+	GUIDER_GUIDE_DEC_PROPERTY->state = ok && !PRIVATE_DATA->dec_replacement_failed ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
 	indigo_update_property(device, GUIDER_GUIDE_DEC_PROPERTY, NULL);
 }
 
@@ -1608,6 +1636,12 @@ static indigo_result imager_ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		imager_ccd_connection_handler(device);
 	}
+	//+ imager_ccd.on_detach
+	indigo_queue_remove(driver_queue, device, NULL);
+	if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+		imager_ccd_connection_handler(device);
+	}
+	//- imager_ccd.on_detach
 	indigo_release_property(X_SBIG_FREEZE_TEC_PROPERTY);
 	indigo_release_property(X_SBIG_ABG_STATE_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
@@ -1628,6 +1662,7 @@ static void guider_connection_handler(indigo_device *device) {
 		if (connection_result) {
 			//+ guider.on_connect
 			PRIVATE_DATA->relay_map = 0;
+			PRIVATE_DATA->ra_replacement_failed = PRIVATE_DATA->dec_replacement_failed = false;
 			//- guider.on_connect
 		}
 		if (connection_result) {
@@ -1646,7 +1681,7 @@ static void guider_connection_handler(indigo_device *device) {
 		//+ guider.on_disconnect
 		indigo_lock_master_device(device);
 		if (PRIVATE_DATA->relay_map != 0) {
-			sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH | RELAY_EAST | RELAY_WEST, 0);
+			sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH | RELAY_EAST | RELAY_WEST, 0, true);
 		}
 		PRIVATE_DATA->relay_map = 0;
 		indigo_unlock_master_device(device);
@@ -1672,7 +1707,6 @@ static void guider_connection_handler(indigo_device *device) {
 
 static void guider_guide_ra_handler(indigo_device *device) {
 	//+ guider.GUIDER_GUIDE_RA.on_change
-	indigo_cancel_pending_handler(device, guider_ra_finalizer);
 	int duration = 0;
 	unsigned short relay = 0;
 	if (GUIDER_GUIDE_EAST_ITEM->number.value > 0) {
@@ -1684,7 +1718,11 @@ static void guider_guide_ra_handler(indigo_device *device) {
 	}
 	bool ok = true;
 	if (relay != 0 || (PRIVATE_DATA->relay_map & (RELAY_EAST | RELAY_WEST))) {
-		ok = sbig_relays_update(device, RELAY_EAST | RELAY_WEST, relay);
+		ok = sbig_relays_update(device, RELAY_EAST | RELAY_WEST, relay, false);
+	}
+	PRIVATE_DATA->ra_replacement_failed = !ok;
+	if (ok) {
+		indigo_cancel_pending_handler(device, guider_ra_finalizer);
 	}
 	if (ok && relay != 0) {
 		GUIDER_GUIDE_RA_PROPERTY->state = INDIGO_BUSY_STATE;
@@ -1699,7 +1737,6 @@ static void guider_guide_ra_handler(indigo_device *device) {
 
 static void guider_guide_dec_handler(indigo_device *device) {
 	//+ guider.GUIDER_GUIDE_DEC.on_change
-	indigo_cancel_pending_handler(device, guider_dec_finalizer);
 	int duration = 0;
 	unsigned short relay = 0;
 	if (GUIDER_GUIDE_NORTH_ITEM->number.value > 0) {
@@ -1711,7 +1748,11 @@ static void guider_guide_dec_handler(indigo_device *device) {
 	}
 	bool ok = true;
 	if (relay != 0 || (PRIVATE_DATA->relay_map & (RELAY_NORTH | RELAY_SOUTH))) {
-		ok = sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH, relay);
+		ok = sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH, relay, false);
+	}
+	PRIVATE_DATA->dec_replacement_failed = !ok;
+	if (ok) {
+		indigo_cancel_pending_handler(device, guider_dec_finalizer);
 	}
 	if (ok && relay != 0) {
 		GUIDER_GUIDE_DEC_PROPERTY->state = INDIGO_BUSY_STATE;
@@ -1761,6 +1802,12 @@ static indigo_result guider_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		guider_connection_handler(device);
 	}
+	//+ guider.on_detach
+	indigo_queue_remove(driver_queue, device, NULL);
+	if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+		guider_connection_handler(device);
+	}
+	//- guider.on_detach
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_guider_detach(device);
 }
@@ -1941,6 +1988,12 @@ static indigo_result guider_ccd_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		guider_ccd_connection_handler(device);
 	}
+	//+ guider_ccd.on_detach
+	indigo_queue_remove(driver_queue, device, NULL);
+	if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+		guider_ccd_connection_handler(device);
+	}
+	//- guider_ccd.on_detach
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_ccd_detach(device);
 }
@@ -2109,6 +2162,12 @@ static indigo_result wheel_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		wheel_connection_handler(device);
 	}
+	//+ wheel.on_detach
+	indigo_queue_remove(driver_queue, device, NULL);
+	if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+		wheel_connection_handler(device);
+	}
+	//- wheel.on_detach
 	indigo_release_property(X_SBIG_WHEEL_MODEL_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_wheel_detach(device);
@@ -2292,6 +2351,12 @@ static indigo_result ao_detach(indigo_device *device) {
 		indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 		ao_connection_handler(device);
 	}
+	//+ ao.on_detach
+	indigo_queue_remove(driver_queue, device, NULL);
+	if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+		ao_connection_handler(device);
+	}
+	//- ao.on_detach
 	indigo_release_property(AO_ABS_GUIDE_DEC_PROPERTY);
 	indigo_release_property(AO_ABS_GUIDE_RA_PROPERTY);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
@@ -2712,6 +2777,9 @@ indigo_result indigo_ccd_sbig(indigo_driver_action action, indigo_driver_info *i
 			driver_queue = indigo_queue_create(NULL);
 			if (driver_queue == NULL) {
 				INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to create driver queue");
+				//+ on_init_failure
+				sbig_driver_cleanup();
+				//- on_init_failure
 				last_action = INDIGO_DRIVER_SHUTDOWN;
 				return INDIGO_FAILED;
 			}
@@ -2721,6 +2789,9 @@ indigo_result indigo_ccd_sbig(indigo_driver_action action, indigo_driver_info *i
 			INDIGO_DRIVER_DEBUG(DRIVER_NAME, "libusb_hotplug_register_callback ->  %s", rc < 0 ? libusb_error_name(rc) : "OK");
 			if (rc < 0) {
 				indigo_queue_delete(&driver_queue);
+				//+ on_init_failure
+				sbig_driver_cleanup();
+				//- on_init_failure
 				last_action = INDIGO_DRIVER_SHUTDOWN;
 				return INDIGO_FAILED;
 			}
@@ -2751,25 +2822,8 @@ indigo_result indigo_ccd_sbig(indigo_driver_action action, indigo_driver_info *i
 			indigo_queue_delete(&driver_queue);
 			clear_sdk_discovery_retries();
 		//+ on_shutdown
-		// Owner decision: SHUTDOWN disconnects and detaches a connected network camera (its devices are not
-		// in the generated device table, so they cannot make SHUTDOWN return BUSY).
-		if (eth_device != NULL) {
-			indigo_detach_device(eth_device);
-			indigo_safe_free(eth_device);
-			eth_device = NULL;
-		}
-		sbig_eth_remove_cameras();
-		pthread_mutex_lock(&sbig_mutex);
-		short res = sbig_set_handle(global_handle);
-		if (res != CE_NO_ERROR) {
-			INDIGO_DRIVER_ERROR(DRIVER_NAME, "error set_sbig_handle() = %d (%s)", res, sbig_error_string(res));
-		}
-		res = sbig_cmd(CC_CLOSE_DRIVER, NULL, NULL);
-		if (res != CE_NO_ERROR) {
-			INDIGO_DRIVER_ERROR(DRIVER_NAME, "CC_CLOSE_DRIVER error = %d (%s)", res, sbig_error_string(res));
-		}
-		global_handle = INVALID_HANDLE_VALUE;
-		pthread_mutex_unlock(&sbig_mutex);
+		// Ethernet devices are outside the generated USB table and are disconnected here.
+		sbig_driver_cleanup();
 		//- on_shutdown
 			break;
 
@@ -2784,7 +2838,7 @@ indigo_result indigo_ccd_sbig(indigo_driver_action action, indigo_driver_info *i
 #include "indigo_ccd_sbig.h"
 
 indigo_result indigo_ccd_sbig(indigo_driver_action action, indigo_driver_info *info) {
-	SET_DRIVER_INFO(info, "SBIG Camera", __FUNCTION__, 0x03000014, true, INDIGO_DRIVER_SHUTDOWN);
+	SET_DRIVER_INFO(info, "SBIG Camera", __FUNCTION__, 0x03000015, true, INDIGO_DRIVER_SHUTDOWN);
 	return action == INDIGO_DRIVER_INFO ? INDIGO_OK : INDIGO_UNSUPPORTED_ARCH;
 }
 #endif

@@ -105,6 +105,17 @@ that driver queue, and generated `CONNECTION` handling for hot-plug devices uses
 the same queue. This serializes SDK enumeration, attach/detach and open/close
 operations across all instances of one generated driver.
 
+SDK drivers may opt into a driver-level `on_init_failure { ... }` block for
+resources they acquire in `on_init`. It runs after driver queue creation fails,
+or after failed USB callback registration has deleted the driver queue, before
+INIT returns FAILED. The queue is NULL at both exits. The block must release
+only driver-owned resources, must tolerate partial initialization, and must not
+return early or schedule asynchronous work. It does not run on successful INIT,
+repeated INIT, normal shutdown, or early returns written inside `on_init`.
+Use a shared idempotent cleanup helper when shutdown owns the same resources.
+The hook is SDK-only; omitting it preserves existing generated code. Reverse
+extraction retains the hook once despite its two generated failure sites.
+
 For SDKs whose enumeration order is independent of libusb arrival order, an
 optional `sdk.unplug_match` block selects removal by SDK identity. It runs for
 each attached logical device on a removal event with `device`, `private_data`,

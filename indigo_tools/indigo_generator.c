@@ -121,7 +121,7 @@ typedef struct driver_type {
 	libusb_type *libusb;
 	hid_type *hid;
 	sdk_type *sdk;
-	code_type *include, *define, *code, *data, *on_init, *on_shutdown;
+	code_type *include, *define, *code, *data, *on_init, *on_init_failure, *on_shutdown;
 } driver_type;
 
 #pragma mark - shared variables
@@ -1266,6 +1266,9 @@ bool parse_driver_block(void) {
 		if (parse_code_block("on_init", &driver.on_init)) {
 			continue;
 		}
+		if (parse_code_block("on_init_failure", &driver.on_init_failure)) {
+			continue;
+		}
 		if (parse_code_block("on_shutdown", &driver.on_shutdown)) {
 			continue;
 		}
@@ -1281,6 +1284,10 @@ bool parse_driver_block(void) {
 		return false;
 	}
 	debug(0, "}");
+	if (driver.on_init_failure && driver.sdk == NULL) {
+		report_error("on_init_failure requires an sdk driver");
+		return false;
+	}
 	if (driver.devices == NULL) {
 		report_error("No device defined");
 		return false;
@@ -2733,6 +2740,7 @@ void write_c_main_section(void) {
 		write_line("\t\t\tdriver_queue = indigo_queue_create(NULL);");
 		write_line("\t\t\tif (driver_queue == NULL) {");
 		write_line("\t\t\t\tINDIGO_DRIVER_ERROR(DRIVER_NAME, \"Failed to create driver queue\");");
+		write_c_code_blocks(driver.on_init_failure, 4, "on_init_failure");
 		write_line("\t\t\t\tlast_action = INDIGO_DRIVER_SHUTDOWN;");
 		write_line("\t\t\t\treturn INDIGO_FAILED;");
 		write_line("\t\t\t}");
@@ -2745,6 +2753,7 @@ void write_c_main_section(void) {
 			write_line("\t\t\tINDIGO_DRIVER_DEBUG(DRIVER_NAME, \"libusb_hotplug_register_callback ->  %%s\", rc < 0 ? libusb_error_name(rc) : \"OK\");");
 			write_line("\t\t\tif (rc < 0) {");
 			write_line("\t\t\t\tindigo_queue_delete(&driver_queue);");
+			write_c_code_blocks(driver.on_init_failure, 4, "on_init_failure");
 			write_line("\t\t\t\tlast_action = INDIGO_DRIVER_SHUTDOWN;");
 			write_line("\t\t\t\treturn INDIGO_FAILED;");
 			write_line("\t\t\t}");
@@ -2852,6 +2861,19 @@ void write_c_source(void) {
 	if (*driver.supported_architecture) {
 		write_line("// supported_architecture: %s", driver.supported_architecture);
 		write_line("#if %s", driver.supported_architecture);
+	}
+	// Keep SDK identity on reverse extraction only for drivers opting into the failure hook.
+	if (driver.on_init_failure) {
+		write_line("// init_failure_sdk: %d %d", driver.sdk->hotplug, driver.sdk->usb);
+		if (*driver.sdk->vid) {
+			write_line("// init_failure_sdk_vid: %s", driver.sdk->vid);
+		}
+		if (*driver.sdk->pid) {
+			write_line("// init_failure_sdk_pid: %s", driver.sdk->pid);
+		}
+		if (*driver.sdk->discovery_retries) {
+			write_line("// init_failure_sdk_retries: %s", driver.sdk->discovery_retries);
+		}
 	}
 	write_c_include_section();
 	write_c_define_section();
@@ -2978,6 +3000,15 @@ void read_c_source(void) {
 	double d1;
 	while (fgets(line, sizeof(line), stdin)) {
 		line[strcspn(line, "\n")] = 0;
+		if (sscanf(line, "// init_failure_sdk: %d %d", &i1, &i2) == 2) {
+			driver.sdk = allocate(sizeof(sdk_type));
+			driver.sdk->hotplug = i1;
+			driver.sdk->usb = i2;
+			continue;
+		}
+		if (driver.sdk && (sscanf(line, "// init_failure_sdk_vid: %127[^\n]", driver.sdk->vid) == 1 || sscanf(line, "// init_failure_sdk_pid: %127[^\n]", driver.sdk->pid) == 1 || sscanf(line, "// init_failure_sdk_retries: %127[^\n]", driver.sdk->discovery_retries) == 1)) {
+			continue;
+		}
 		if (strstr(line, "GNU Lesser General Public")) {
 			driver.license = GNU_LGPL_LICENSE;
 		}
@@ -3041,6 +3072,13 @@ void read_c_source(void) {
 			if (code->size <= 1) {
 				free(code->text);
 				free(code);
+			} else if (driver.sdk && !strncmp(s1, "sdk.", 4)) {
+				code_type **block = !strcmp(s1, "sdk.plug") ? &driver.sdk->plug : !strcmp(s1, "sdk.unplug") ? &driver.sdk->unplug : !strcmp(s1, "sdk.unplug_match") ? &driver.sdk->unplug_match : !strcmp(s1, "sdk.discover") ? &driver.sdk->discover : NULL;
+				if (block) {
+					append((void **)block, code);
+				} else {
+					report_error("Unrecognised markup '%s'", s1);
+				}
 			} else if (sscanf(s1, "%127[^.].%127[^.].%127s", s2, s3, s4) == 3) {
 				device_type *device = get_device(s2);
 				strcat(s3, "_PROPERTY");
@@ -3077,6 +3115,13 @@ void read_c_source(void) {
 				append((void **)&driver.code, code);
 			} else if (strcmp(s1, "on_init") == 0) {
 				append((void **)&driver.on_init, code);
+			} else if (strcmp(s1, "on_init_failure") == 0) {
+				if (driver.on_init_failure == NULL) {
+					append((void **)&driver.on_init_failure, code);
+				} else {
+					free(code->text);
+					free(code);
+				}
 			} else if (strcmp(s1, "on_shutdown") == 0) {
 				append((void **)&driver.on_shutdown, code);
 			} else {
@@ -3189,6 +3234,9 @@ void read_c_source(void) {
 				strncpy(pattern->exact_match, s2, sizeof(pattern->exact_match));
 			}
 		} else if (sscanf(line, " int rc = libusb_hotplug_register_callback(NULL, (libusb_hotplug_event)(LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED | LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT), LIBUSB_HOTPLUG_ENUMERATE, %127[^,], %127[^,])", s1, s2) == 2 || sscanf(line, " int rc = libusb_hotplug_register_callback(NULL, LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED | LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT, LIBUSB_HOTPLUG_ENUMERATE, %127[^,], %127[^,])", s1, s2) == 2) {
+			if (driver.sdk) {
+				continue;
+			}
 			driver.libusb = allocate(sizeof(libusb_type));
 			if (strcmp(s1, "LIBUSB_HOTPLUG_MATCH_ANY")) {
 				strncpy(driver.libusb->vid, s1, sizeof(driver.libusb->vid));
@@ -3412,7 +3460,19 @@ void write_definition_source(void) {
 		if (*driver.sdk->discovery_retries) {
 			write_line("\t\tdiscovery_retries = %s;", driver.sdk->discovery_retries);
 		}
-		write_line("\t\thotplug = true;");
+		if (driver.on_init_failure) {
+			write_line("\t\thotplug = %s;", driver.sdk->hotplug ? "true" : "false");
+			write_line("\t\tusb = %s;", driver.sdk->usb ? "true" : "false");
+			if (driver.sdk->discover) {
+				write_line("\t\tdiscover {");
+				for (code_type *code = driver.sdk->discover; code; code = code->next) {
+					write_code_block(code, 3);
+				}
+				write_line("\t\t}");
+			}
+		} else {
+			write_line("\t\thotplug = true;");
+		}
 		if (*driver.sdk->vid) {
 			write_line("\t\tvid = %s;", driver.sdk->vid);
 		}
@@ -3486,6 +3546,13 @@ void write_definition_source(void) {
 		write_line("\t}");
 	} else {
 		write_line("\t// on_init { }");
+	}
+	if (driver.on_init_failure) {
+		write_line("\ton_init_failure {");
+		for (code_type *code = driver.on_init_failure; code; code = code->next) {
+			write_code_block(code, 2);
+		}
+		write_line("\t}");
 	}
 	if (driver.on_shutdown) {
 		write_line("\ton_shutdown {");

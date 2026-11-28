@@ -1300,7 +1300,7 @@ static void fits_escape(const char *text, char *buffer, size_t size) {
 	buffer[length] = 0;
 }
 
-static void raw_to_tiff(indigo_device *device, void *data_in, int frame_width, int frame_height, int bpp, void **data_out, unsigned long *size_out, indigo_fits_keyword *keywords) {
+static void raw_to_tiff(indigo_device *device, void *data_in, int frame_width, int frame_height, int bpp, int horizontal_bin, int vertical_bin, void **data_out, unsigned long *size_out, indigo_fits_keyword *keywords) {
 	indigo_tiff_memory_handle *memory_handle = indigo_safe_malloc(sizeof(indigo_tiff_memory_handle));
 	memory_handle->data = indigo_safe_malloc(memory_handle->size = 10240);
 	memory_handle->file_length = memory_handle->file_offset = 0;
@@ -1313,8 +1313,6 @@ static void raw_to_tiff(indigo_device *device, void *data_in, int frame_width, i
 	timer -= (time_t)CCD_EXPOSURE_ITEM->number.target;
 	tm_info = gmtime(&timer);
 	strftime(date_time_start, 20, "%Y-%m-%dT%H:%M:%S", tm_info);
-	int horizontal_bin = (int)CCD_BIN_HORIZONTAL_ITEM->number.value;
-	int vertical_bin = (int)CCD_BIN_VERTICAL_ITEM->number.value;
 	char *fits_header = malloc(FITS_HEADER_SIZE);
 	char *next_key = fits_header;
 	add_key(&next_key, false, "SIMPLE  =                    T / file conforms to FITS standard");
@@ -1723,6 +1721,10 @@ static bool create_file_name(indigo_device *device, void *blob_value, long blob_
 }
 
 void indigo_process_image(indigo_device *device, void *data, int frame_width, int frame_height, int bpp, bool little_endian, bool byte_order_rgb, indigo_fits_keyword *keywords, bool streaming) {
+	indigo_process_image_with_binning(device, data, frame_width, frame_height, bpp, (int)CCD_BIN_HORIZONTAL_ITEM->number.value, (int)CCD_BIN_VERTICAL_ITEM->number.value, little_endian, byte_order_rgb, keywords, streaming);
+}
+
+void indigo_process_image_with_binning(indigo_device *device, void *data, int frame_width, int frame_height, int bpp, int horizontal_bin, int vertical_bin, bool little_endian, bool byte_order_rgb, indigo_fits_keyword *keywords, bool streaming) {
 	assert(device != NULL);
 	assert(data != NULL);
 	double start = get_time_hd();
@@ -1743,8 +1745,6 @@ void indigo_process_image(indigo_device *device, void *data, int frame_width, in
 			CCD_CONTEXT->last_report = start;
 		}
 	}
-	int horizontal_bin = (int)CCD_BIN_HORIZONTAL_ITEM->number.value;
-	int vertical_bin = (int)CCD_BIN_VERTICAL_ITEM->number.value;
 	int byte_per_pixel = bpp / 8;
 	int naxis = 2;
 	unsigned long size = frame_width * frame_height;
@@ -2201,7 +2201,7 @@ void indigo_process_image(indigo_device *device, void *data, int frame_width, in
 	} else if (CCD_IMAGE_FORMAT_TIFF_ITEM->sw.value) {
 		void *tiff_data = NULL;
 		unsigned long tiff_size = 0;
-		raw_to_tiff(device, data, frame_width, frame_height, bpp, &tiff_data, &tiff_size, keywords);
+		raw_to_tiff(device, data, frame_width, frame_height, bpp, horizontal_bin, vertical_bin, &tiff_data, &tiff_size, keywords);
 		if (tiff_data) {
 			if (tiff_size < blobsize + FITS_HEADER_SIZE) {
 				memcpy(data, tiff_data, tiff_size);

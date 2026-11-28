@@ -23,7 +23,7 @@ driver sbig {
 	label = "SBIG Camera";
 	author = "Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (c) 2017-2026 Rumen G. Bogdanovski";
-	version = 20;
+	version = 21;
 	multi_device_support = true;
 	max_devices = 20;
 	supported_architecture = "!defined(INDIGO_MACOS) || defined(__x86_64__)";
@@ -82,6 +82,7 @@ driver sbig {
 		GetCCDInfoResults6 info6;
 		double target_temperature, current_temperature, cooler_power;
 		unsigned short relay_map;
+		bool ra_replacement_failed, dec_replacement_failed;
 		int fw_model, fw_count, fw_current_slot, fw_target_slot;
 		double fw_deadline;
 		bool fw_initial_move;
@@ -462,8 +463,7 @@ driver sbig {
 			return false;
 		}
 
-		static bool sbig_bin_mode(indigo_device *device, unsigned short *mode) {
-			int bin_x = (int)CCD_BIN_HORIZONTAL_ITEM->number.value, bin_y = (int)CCD_BIN_VERTICAL_ITEM->number.value;
+		static bool sbig_bin_mode(int bin_x, int bin_y, unsigned short *mode) {
 			if (bin_x == 1 && bin_y == 1) {
 				*mode = RM_1X1;
 			} else if (bin_x == 2 && bin_y == 2) {
@@ -658,7 +658,7 @@ driver sbig {
 				return false;
 			}
 			unsigned short mode;
-			if (!sbig_bin_mode(device, &mode)) {
+			if (!sbig_bin_mode(ccd->bin_x, ccd->bin_y, &mode)) {
 				sbig_end();
 				return false;
 			}
@@ -821,15 +821,6 @@ driver sbig {
 				indigo_execute_handler_in(device, ccd->duration, ccd_exposure_finalizer);
 				return;
 			}
-			if (indigo_monotonic_time() >= ccd->complete_deadline) {
-				INDIGO_DRIVER_ERROR(DRIVER_NAME, "Exposure error: did not complete in time.");
-				if (sbig_begin(device)) {
-					sbig_end_exposure_locked(device, c);
-					sbig_end();
-				}
-				sbig_exposure_failed(device, "Exposure did not complete in time");
-				return;
-			}
 			bool complete = false;
 			if (sbig_begin(device)) {
 				res = sbig_command_status(CC_START_EXPOSURE2, &status);
@@ -838,6 +829,15 @@ driver sbig {
 				complete = res == CE_NO_ERROR && (status & mask) == mask;
 			}
 			if (!complete) {
+				if (indigo_monotonic_time() >= ccd->complete_deadline) {
+					INDIGO_DRIVER_ERROR(DRIVER_NAME, "Exposure error: did not complete in time.");
+					if (sbig_begin(device)) {
+						sbig_end_exposure_locked(device, c);
+						sbig_end();
+					}
+					sbig_exposure_failed(device, "Exposure did not complete in time");
+					return;
+				}
 				indigo_execute_handler_in(device, SBIG_COMPLETE_POLL, ccd_exposure_finalizer);
 				return;
 			}
@@ -858,7 +858,7 @@ driver sbig {
 				{ 0 }
 			};
 			bool bayer = c == SBIG_IMAGING && (PRIVATE_DATA->info6.ccdBits & 0x03) == 0x01 && ccd->bin_x == 1 && ccd->bin_y == 1;
-			indigo_process_image(device, ccd->buffer, ccd->width / ccd->bin_x, ccd->height / ccd->bin_y, ccd->bpp, true, true, bayer ? keywords : NULL, false);
+			indigo_process_image_with_binning(device, ccd->buffer, ccd->width / ccd->bin_x, ccd->height / ccd->bin_y, ccd->bpp, ccd->bin_x, ccd->bin_y, true, true, bayer ? keywords : NULL, false);
 			CCD_EXPOSURE_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, CCD_EXPOSURE_PROPERTY, NULL);
 		}
@@ -929,8 +929,9 @@ driver sbig {
 
 		// Read-modify-write of the relay map: the relays in `clear` are released and those in `set` energised
 		// for RELAY_MAX_PULSE; the timeout is the safety net, the finalizer ends the pulse. A release goes out
-		// even when the relay status cannot be read.
-		static bool sbig_relays_update(indigo_device *device, unsigned short clear, unsigned short set) {
+		// even when the relay status cannot be read; replacement requests require a successful status.
+		// A fallback release preserves the cached opposite axis until its own finalizer runs.
+		static bool sbig_relays_update(indigo_device *device, unsigned short clear, unsigned short set, bool release_on_error) {
 			pthread_mutex_lock(&sbig_mutex);
 			unsigned short relay_map = 0;
 			short res = sbig_set_handle(PRIVATE_DATA->handle);
@@ -939,9 +940,9 @@ driver sbig {
 			}
 			if (res != CE_NO_ERROR) {
 				INDIGO_DRIVER_ERROR(DRIVER_NAME, "sbig_get_relaymap(%d) = %d (%s)", PRIVATE_DATA->handle, res, sbig_error_string(res));
-				relay_map = 0;
+				relay_map = PRIVATE_DATA->relay_map;
 			}
-			if (res == CE_NO_ERROR || set == 0) {
+			if (res == CE_NO_ERROR || (set == 0 && release_on_error)) {
 				relay_map = (relay_map & ~clear) | set;
 				res = sbig_set_handle(PRIVATE_DATA->handle);
 				if (res == CE_NO_ERROR) {
@@ -1008,8 +1009,6 @@ driver sbig {
 			for (int i = SBIG_SLOTS - 1; i >= 0; i--) {
 				if (eth_devices[i] != NULL) {
 					indigo_detach_device(eth_devices[i]);
-					// A CONNECTION request queued on the driver queue before the detach must not run on the freed device.
-					indigo_queue_remove(driver_queue, eth_devices[i], NULL);
 					indigo_safe_free(eth_devices[i]);
 					eth_devices[i] = NULL;
 				}
@@ -1112,7 +1111,8 @@ driver sbig {
 
 		static indigo_result eth_detach(indigo_device *device) {
 			assert(device != NULL);
-			if (IS_CONNECTED) {
+			indigo_queue_remove(driver_queue, device, NULL);
+			if (IS_CONNECTED || eth_private_data != NULL || (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE)) {
 				indigo_set_switch(CONNECTION_PROPERTY, CONNECTION_DISCONNECTED_ITEM, true);
 				eth_connection_handler(device);
 			}
@@ -1121,6 +1121,31 @@ driver sbig {
 		}
 
 		static indigo_device eth_template = INDIGO_DEVICE_INITIALIZER("SBIG Ethernet Device", eth_attach, indigo_device_enumerate_properties, eth_change_property, NULL, eth_detach);
+
+		static void sbig_driver_cleanup(void) {
+			if (eth_device != NULL) {
+				indigo_detach_device(eth_device);
+				indigo_safe_free(eth_device);
+				eth_device = NULL;
+			}
+			sbig_eth_remove_cameras();
+			if (global_handle == INVALID_HANDLE_VALUE) {
+				return;
+			}
+			pthread_mutex_lock(&sbig_mutex);
+			short res = sbig_set_handle(global_handle);
+			if (res != CE_NO_ERROR) {
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "error set_sbig_handle() = %d (%s)", res, sbig_error_string(res));
+			}
+			if (res == CE_NO_ERROR) {
+				res = sbig_cmd(CC_CLOSE_DRIVER, NULL, NULL);
+				if (res != CE_NO_ERROR) {
+					INDIGO_DRIVER_ERROR(DRIVER_NAME, "CC_CLOSE_DRIVER error = %d (%s)", res, sbig_error_string(res));
+				}
+			}
+			global_handle = INVALID_HANDLE_VALUE;
+			pthread_mutex_unlock(&sbig_mutex);
+		}
 
 		// ------------------------------------------------------------------ filter wheel
 
@@ -1350,30 +1375,22 @@ driver sbig {
 			indigo_attach_device(eth_device);
 		}
 	}
+	on_init_failure {
+		sbig_driver_cleanup();
+	}
 	on_shutdown {
-		// Owner decision: SHUTDOWN disconnects and detaches a connected network camera (its devices are not
-		// in the generated device table, so they cannot make SHUTDOWN return BUSY).
-		if (eth_device != NULL) {
-			indigo_detach_device(eth_device);
-			indigo_safe_free(eth_device);
-			eth_device = NULL;
-		}
-		sbig_eth_remove_cameras();
-		pthread_mutex_lock(&sbig_mutex);
-		short res = sbig_set_handle(global_handle);
-		if (res != CE_NO_ERROR) {
-			INDIGO_DRIVER_ERROR(DRIVER_NAME, "error set_sbig_handle() = %d (%s)", res, sbig_error_string(res));
-		}
-		res = sbig_cmd(CC_CLOSE_DRIVER, NULL, NULL);
-		if (res != CE_NO_ERROR) {
-			INDIGO_DRIVER_ERROR(DRIVER_NAME, "CC_CLOSE_DRIVER error = %d (%s)", res, sbig_error_string(res));
-		}
-		global_handle = INVALID_HANDLE_VALUE;
-		pthread_mutex_unlock(&sbig_mutex);
+		// Ethernet devices are outside the generated USB table and are disconnected here.
+		sbig_driver_cleanup();
 	}
 	ccd {
 		id = imager_ccd;
 		name = "%s";
+		on_detach {
+			indigo_queue_remove(driver_queue, device, NULL);
+			if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+				imager_ccd_connection_handler(device);
+			}
+		}
 		on_attach {
 			INFO_PROPERTY->count = 8;
 			PRIVATE_DATA->ccd[SBIG_IMAGING].device = device;
@@ -1502,31 +1519,38 @@ driver sbig {
 	}
 	guider {
 		name = "%s (guider)";
+		on_detach {
+			indigo_queue_remove(driver_queue, device, NULL);
+			if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+				guider_connection_handler(device);
+			}
+		}
 		name_value = private_data->guider_name;
 		attach_if = imager_ccd_attached;
 		on_connect {
 			PRIVATE_DATA->relay_map = 0;
+			PRIVATE_DATA->ra_replacement_failed = PRIVATE_DATA->dec_replacement_failed = false;
 		}
 		on_disconnect {
 			indigo_lock_master_device(device);
 			if (PRIVATE_DATA->relay_map != 0) {
-				sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH | RELAY_EAST | RELAY_WEST, 0);
+				sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH | RELAY_EAST | RELAY_WEST, 0, true);
 			}
 			PRIVATE_DATA->relay_map = 0;
 			indigo_unlock_master_device(device);
 		}
 		code {
 			static void guider_ra_finalizer(indigo_device *device) {
-				bool ok = sbig_relays_update(device, RELAY_EAST | RELAY_WEST, 0);
+				bool ok = sbig_relays_update(device, RELAY_EAST | RELAY_WEST, 0, true);
 				GUIDER_GUIDE_EAST_ITEM->number.value = GUIDER_GUIDE_WEST_ITEM->number.value = 0;
-				GUIDER_GUIDE_RA_PROPERTY->state = ok ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+				GUIDER_GUIDE_RA_PROPERTY->state = ok && !PRIVATE_DATA->ra_replacement_failed ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
 				indigo_update_property(device, GUIDER_GUIDE_RA_PROPERTY, NULL);
 			}
 
 			static void guider_dec_finalizer(indigo_device *device) {
-				bool ok = sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH, 0);
+				bool ok = sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH, 0, true);
 				GUIDER_GUIDE_NORTH_ITEM->number.value = GUIDER_GUIDE_SOUTH_ITEM->number.value = 0;
-				GUIDER_GUIDE_DEC_PROPERTY->state = ok ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+				GUIDER_GUIDE_DEC_PROPERTY->state = ok && !PRIVATE_DATA->dec_replacement_failed ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
 				indigo_update_property(device, GUIDER_GUIDE_DEC_PROPERTY, NULL);
 			}
 		}
@@ -1534,7 +1558,6 @@ driver sbig {
 			// A pulse arriving while another one on this axis runs replaces it.
 			accept_while_busy = true;
 			on_change {
-				indigo_cancel_pending_handler(device, guider_ra_finalizer);
 				int duration = 0;
 				unsigned short relay = 0;
 				if (GUIDER_GUIDE_EAST_ITEM->number.value > 0) {
@@ -1546,7 +1569,11 @@ driver sbig {
 				}
 				bool ok = true;
 				if (relay != 0 || (PRIVATE_DATA->relay_map & (RELAY_EAST | RELAY_WEST))) {
-					ok = sbig_relays_update(device, RELAY_EAST | RELAY_WEST, relay);
+					ok = sbig_relays_update(device, RELAY_EAST | RELAY_WEST, relay, false);
+				}
+				PRIVATE_DATA->ra_replacement_failed = !ok;
+				if (ok) {
+					indigo_cancel_pending_handler(device, guider_ra_finalizer);
 				}
 				if (ok && relay != 0) {
 					GUIDER_GUIDE_RA_PROPERTY->state = INDIGO_BUSY_STATE;
@@ -1562,7 +1589,6 @@ driver sbig {
 			// A pulse arriving while another one on this axis runs replaces it.
 			accept_while_busy = true;
 			on_change {
-				indigo_cancel_pending_handler(device, guider_dec_finalizer);
 				int duration = 0;
 				unsigned short relay = 0;
 				if (GUIDER_GUIDE_NORTH_ITEM->number.value > 0) {
@@ -1574,7 +1600,11 @@ driver sbig {
 				}
 				bool ok = true;
 				if (relay != 0 || (PRIVATE_DATA->relay_map & (RELAY_NORTH | RELAY_SOUTH))) {
-					ok = sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH, relay);
+					ok = sbig_relays_update(device, RELAY_NORTH | RELAY_SOUTH, relay, false);
+				}
+				PRIVATE_DATA->dec_replacement_failed = !ok;
+				if (ok) {
+					indigo_cancel_pending_handler(device, guider_dec_finalizer);
 				}
 				if (ok && relay != 0) {
 					GUIDER_GUIDE_DEC_PROPERTY->state = INDIGO_BUSY_STATE;
@@ -1590,6 +1620,12 @@ driver sbig {
 	ccd {
 		id = guider_ccd;
 		name = "%s (guider CCD)";
+		on_detach {
+			indigo_queue_remove(driver_queue, device, NULL);
+			if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+				guider_ccd_connection_handler(device);
+			}
+		}
 		name_value = private_data->guider_ccd_name;
 		attach_if = imager_ccd_attached && private_data->has_tracking_ccd;
 		on_attach {
@@ -1664,6 +1700,12 @@ driver sbig {
 	}
 	wheel {
 		name = "%s (wheel)";
+		on_detach {
+			indigo_queue_remove(driver_queue, device, NULL);
+			if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+				wheel_connection_handler(device);
+			}
+		}
 		name_value = private_data->wheel_name;
 		attach_if = imager_ccd_attached;
 		on_connect {
@@ -1744,6 +1786,12 @@ driver sbig {
 	}
 	ao {
 		name = "%s (AO)";
+		on_detach {
+			indigo_queue_remove(driver_queue, device, NULL);
+			if (CONNECTION_DISCONNECTED_ITEM->sw.value && CONNECTION_PROPERTY->state == INDIGO_BUSY_STATE) {
+				ao_connection_handler(device);
+			}
+		}
 		name_value = private_data->ao_name;
 		attach_if = imager_ccd_attached;
 		on_attach {

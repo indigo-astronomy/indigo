@@ -1136,3 +1136,12 @@ An open source examples of driver API usage can be found in INDIGO driver librar
 1. [INDIGO Linux specific drivers](https://github.com/indigo-astronomy/indigo/tree/master/indigo_linux_drivers)
 1. [INDIGO MacOS specific drivers](https://github.com/indigo-astronomy/indigo/tree/master/indigo_mac_drivers)
 1. [INDIGO optional drivers](https://github.com/indigo-astronomy/indigo/tree/master/indigo_optional_drivers)
+
+### Acquisition binning in image metadata
+
+Drivers that accept new `CCD_BIN` or `CCD_MODE` settings during an exposure must
+retain the acquisition bin factors alongside its frame geometry. Pass that
+snapshot to `indigo_process_image_with_binning()` so FITS, XISF and TIFF binning
+and pixel-size metadata describe the captured image. This call leaves the live
+settings available for the next exposure. `indigo_process_image()` remains
+available with its existing ABI and uses the live CCD binning values.

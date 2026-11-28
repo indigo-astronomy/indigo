@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <indigo/indigo_ccd_driver.h>
+#include <indigo/indigo_tiff.h>
 
 // returns the OBJECT card of the FITS header written for the object name, NULL if there is none; the buffer is freed by the caller
 static unsigned char *header_for_object(indigo_device *device, const char *name, char **card) {
@@ -90,15 +91,82 @@ static void long_quoted_object_name_keeps_the_card_and_the_header_intact(void) {
 	ASSERT_TRUE(indigo_stop() == INDIGO_OK);
 }
 
+static double numeric_card(const char *header, const char *key) {
+	const char *card = strstr(header, key);
+	return card ? strtod(card + 10, NULL) : -1;
+}
+
+static void explicit_binning_and_legacy_wrapper(void) {
+	indigo_device storage = { .name = "Binning image unit device" };
+	indigo_device *device = &storage;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_ccd_attach(device, "bin-test", 1));
+	indigo_set_switch(CCD_PREVIEW_PROPERTY, CCD_PREVIEW_DISABLED_ITEM, true);
+	indigo_set_switch(CCD_UPLOAD_MODE_PROPERTY, CCD_UPLOAD_MODE_CLIENT_ITEM, true);
+	CCD_INFO_PIXEL_WIDTH_ITEM->number.value = 5;
+	CCD_INFO_PIXEL_HEIGHT_ITEM->number.value = 7;
+	CCD_BIN_HORIZONTAL_ITEM->number.value = 3;
+	CCD_BIN_VERTICAL_ITEM->number.value = 4;
+	for (int format = 0; format < 3; format++) {
+		indigo_set_switch(CCD_IMAGE_FORMAT_PROPERTY, format == 0 ? CCD_IMAGE_FORMAT_FITS_ITEM : format == 1 ? CCD_IMAGE_FORMAT_XISF_ITEM : CCD_IMAGE_FORMAT_TIFF_ITEM, true);
+		for (int legacy = 0; legacy < 2; legacy++) {
+			unsigned char *data = calloc(1, FITS_HEADER_SIZE + 128 * 128 * 2 + 2880);
+			if (legacy) {
+				indigo_process_image(device, data, 128, 128, 16, true, false, NULL, false);
+			} else {
+				indigo_process_image_with_binning(device, data, 128, 128, 16, 1, 2, true, false, NULL, false);
+			}
+			int x = legacy ? 3 : 1, y = legacy ? 4 : 2;
+			char *blob = CCD_IMAGE_ITEM->blob.value;
+			ASSERT_TRUE(blob != NULL && CCD_IMAGE_ITEM->blob.size > 0);
+			char *header = NULL;
+			TIFF *tiff = NULL;
+			indigo_tiff_memory_handle memory = { .data = (unsigned char *)blob, .size = CCD_IMAGE_ITEM->blob.size, .file_length = CCD_IMAGE_ITEM->blob.size };
+			if (format == 2) {
+				tiff = TIFFClientOpen("binning", "r", (thandle_t)&memory, indigo_tiff_read, indigo_tiff_write, indigo_tiff_seek, indigo_tiff_close, indigo_tiff_size, NULL, NULL);
+				ASSERT_TRUE(tiff != NULL);
+				ASSERT_TRUE(TIFFGetField(tiff, TIFFTAG_IMAGEDESCRIPTION, &header));
+			} else {
+				header = blob + (format == 1 ? 16 : 0);
+			}
+			if (format == 1) {
+				char expected[128];
+				snprintf(expected, sizeof(expected), "id='Instrument:Camera:XBinning' type='Int32' value='%d'", x);
+				ASSERT_TRUE(strstr(header, expected) != NULL);
+				snprintf(expected, sizeof(expected), "id='Instrument:Camera:YBinning' type='Int32' value='%d'", y);
+				ASSERT_TRUE(strstr(header, expected) != NULL);
+				snprintf(expected, sizeof(expected), "id='Instrument:Sensor:XPixelSize' type='Float32' value='%d'", 5 * x);
+				ASSERT_TRUE(strstr(header, expected) != NULL);
+				snprintf(expected, sizeof(expected), "id='Instrument:Sensor:YPixelSize' type='Float32' value='%d'", 7 * y);
+				ASSERT_TRUE(strstr(header, expected) != NULL);
+			} else {
+				ASSERT_NEAR(x, numeric_card(header, "XBINNING="), 0);
+				ASSERT_NEAR(y, numeric_card(header, "YBINNING="), 0);
+				ASSERT_NEAR(5 * x, numeric_card(header, "XPIXSZ  ="), 0);
+				ASSERT_NEAR(7 * y, numeric_card(header, "YPIXSZ  ="), 0);
+			}
+			if (tiff != NULL) {
+				TIFFClose(tiff);
+			}
+			ASSERT_NEAR(3, CCD_BIN_HORIZONTAL_ITEM->number.value, 0);
+			ASSERT_NEAR(4, CCD_BIN_VERTICAL_ITEM->number.value, 0);
+			free(data);
+		}
+	}
+	indigo_ccd_detach(device);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
 	}
 	const indigo_test_case tests[] = {
+		{ "explicit_binning_and_legacy_wrapper", explicit_binning_and_legacy_wrapper },
 		{ "object_name_quotes_are_doubled_in_the_fits_header", object_name_quotes_are_doubled_in_the_fits_header },
 		{ "long_quoted_object_name_keeps_the_card_and_the_header_intact", long_quoted_object_name_keeps_the_card_and_the_header_intact }
 	};
-	int result = indigo_run_tests("CCD FITS header", tests, 2);
+	int result = indigo_run_tests("CCD FITS header", tests, sizeof(tests) / sizeof(tests[0]));
 	indigo_test_remove_private_home();
 	return result;
 }

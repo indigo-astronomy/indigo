@@ -50,6 +50,9 @@
 #include <indigo_drivers/ccd_sbig/indigo_ccd_sbig.h>
 #include <sbigudrv.h>
 
+extern indigo_queue *sbig_test_queue_create(indigo_device *device);
+#define indigo_queue_create sbig_test_queue_create
+
 #pragma push_macro("__arm64__")
 #pragma push_macro("INDIGO_MACOS")
 #undef __arm64__
@@ -57,3 +60,19 @@
 #include "../../indigo_drivers/ccd_sbig/indigo_ccd_sbig.c"
 #pragma pop_macro("INDIGO_MACOS")
 #pragma pop_macro("__arm64__")
+
+// Inspect pending ownership while the device is still allocated. The test purges any violation
+// before returning to generated free(), so the regression never runs a stale callback.
+indigo_queue *sbig_test_driver_queue(void) {
+	return driver_queue;
+}
+
+static void sbig_test_remove_eth_handler(indigo_device *device) {
+	indigo_detach_device(eth_device);
+	indigo_safe_free(eth_device);
+	eth_device = NULL;
+}
+
+void sbig_test_remove_ethernet(void) {
+	indigo_queue_add(driver_queue, NULL, INDIGO_TASK_PRIORITY_NORMAL, 0, sbig_test_remove_eth_handler, &driver_queue_mutex);
+}

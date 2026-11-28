@@ -62,5 +62,5 @@ The `SBIG_ADD_WHEEL` and `SBIG_ADD_AO` switches of earlier versions no longer ex
 
 ## Testing
 
-- 2026-11-28 13:10 3.0.0.20 mac arm64 fake SDK 101/101 OK
 - 2026-11-28 14:05 3.0.0.20 mac x64 EthSim2 10/10 OK
+- 2026-11-28 15:24 3.0.0.21 mac arm64 fake SDK 138/138 OK

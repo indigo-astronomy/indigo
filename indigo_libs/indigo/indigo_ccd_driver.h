@@ -636,6 +636,11 @@ INDIGO_EXTERN void indigo_raw_to_jpeg_with_quality(indigo_device *device, void *
  */
 INDIGO_EXTERN void indigo_process_image(indigo_device *device, void *data, int frame_width, int frame_height, int bpp, bool little_endian, bool byte_order_rgb, indigo_fits_keyword *keywords, bool streaming);
 
+/** Process an image using the acquisition's binning snapshot for FITS, XISF and TIFF metadata.
+ * The live CCD_BIN/CCD_MODE settings are not changed. Other arguments follow indigo_process_image().
+ */
+INDIGO_EXTERN void indigo_process_image_with_binning(indigo_device *device, void *data, int frame_width, int frame_height, int bpp, int horizontal_bin, int vertical_bin, bool little_endian, bool byte_order_rgb, indigo_fits_keyword *keywords, bool streaming);
+
 /** Process DSLR image in image buffer (starting on data).
  */
 INDIGO_EXTERN void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long blobsize, const char *suffix, bool streaming);

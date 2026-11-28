@@ -55,6 +55,49 @@ class GeneratorTokens(unittest.TestCase):
 		for name in ["indigo_aux_probe.c", "indigo_aux_probe.h", "indigo_aux_probe_main.c"]:
 			self.assertTrue((self.directory / name).is_file(), name)
 
+	def test_sdk_init_failure_hook_and_extraction(self):
+		source = 'driver probe { label = "Probe"; version = 1; sdk { vid = 0x1234; plug { plug_result = false; } } on_init_failure { cleanup_owned_resources(); } aux { name = "%s"; } }\n'
+		result = self.generate(source)
+		self.assertEqual(0, result.returncode, result.stderr)
+		generated = self.directory / "indigo_aux_probe.c"
+		text = generated.read_text()
+		self.assertEqual(2, text.count("cleanup_owned_resources();"))
+		self.assertIn('Failed to create driver queue', text)
+		self.assertLess(text.index('indigo_queue_delete(&driver_queue);'), text.rindex('cleanup_owned_resources();'))
+		definition = self.directory / "indigo_aux_probe.driver"
+		result = subprocess.run([str(self.binary), "-c", str(definition)], cwd=self.directory, capture_output=True, text=True, timeout=2)
+		self.assertEqual(0, result.returncode, result.stderr)
+		extracted = definition.read_text()
+		self.assertEqual(1, extracted.count("on_init_failure {"))
+		self.assertEqual(1, extracted.count("cleanup_owned_resources();"))
+		result = subprocess.run([str(self.binary), str(definition)], cwd=self.directory, capture_output=True, text=True, timeout=2)
+		self.assertEqual(0, result.returncode, result.stderr)
+		self.assertEqual(2, generated.read_text().count("cleanup_owned_resources();"))
+		result = self.generate(source.replace('on_init_failure { cleanup_owned_resources(); }', ''))
+		self.assertEqual(0, result.returncode, result.stderr)
+		self.assertNotIn("on_init_failure", generated.read_text())
+		result = self.generate(VALID.replace('aux { }', 'on_init_failure { cleanup_owned_resources(); } aux { }'))
+		self.assertNotEqual(0, result.returncode)
+		self.assertIn("on_init_failure requires an sdk driver", result.stderr)
+
+	def test_sdk_init_failure_startup_only_round_trip(self):
+		source = 'driver probe { label = "Probe"; version = 1; sdk { hotplug = false; usb = false; discover { discover_once(); } plug { plug_result = false; } unplug { release_id(); } } on_init_failure { cleanup_owned_resources(); } aux { name = "%s"; } }\n'
+		result = self.generate(source)
+		self.assertEqual(0, result.returncode, result.stderr)
+		generated = self.directory / "indigo_aux_probe.c"
+		self.assertEqual(1, generated.read_text().count("cleanup_owned_resources();"))
+		definition = self.directory / "indigo_aux_probe.driver"
+		result = subprocess.run([str(self.binary), "-c", str(definition)], cwd=self.directory, capture_output=True, text=True, timeout=2)
+		self.assertEqual(0, result.returncode, result.stderr)
+		extracted = definition.read_text()
+		self.assertIn("hotplug = false;", extracted)
+		self.assertIn("usb = false;", extracted)
+		self.assertIn("discover_once();", extracted)
+		self.assertIn("release_id();", extracted)
+		result = subprocess.run([str(self.binary), str(definition)], cwd=self.directory, capture_output=True, text=True, timeout=2)
+		self.assertEqual(0, result.returncode, result.stderr)
+		self.assertEqual(1, generated.read_text().count("cleanup_owned_resources();"))
+
 	def test_unsupported_byte_rejected_with_position(self):
 		for token in ["@", "?", "\x01", "é"]:
 			with self.subTest(token=token):
