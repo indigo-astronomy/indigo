@@ -1,0 +1,829 @@
+{
+  "schema_version": 1,
+  "ticket_id": "de6583f1-d004-4614-9d3d-f27e9dbc0298",
+  "revision": 46,
+  "title": "Publish SBIG AO absolute deflection as AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC",
+  "description": "The SBIG AO handler in indigo_ccd_sbig treats AO_GUIDE_RA and AO_GUIDE_DEC values as absolute axis deflections, while SX AO and the CCD simulator treat them as relative moves. Instead of converting the driver to relative semantics (ticket 6b684846, cancelled as the wrong approach), give absolute-deflection AO its own standard property names. Scope of this ticket, as set by the owner: (1) add the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC to indigo_libs/indigo/indigo_names.h, following the pattern of the existing AO_GUIDE_RA / AO_GUIDE_DEC entries; (2) change indigo_ccd_sbig so that its AO device publishes its existing absolute-deflection behavior, with unchanged units, range and semantics, under AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC and no longer offers it as AO_GUIDE_RA / AO_GUIDE_DEC. The owner assigned the SBIG driver to this ticket, which authorizes changing indigo_drivers/ccd_sbig for this ticket only despite the off-limits rule. Unless the owner says otherwise, the new properties keep the existing item names (NORTH/SOUTH and EAST/WEST). Update indigo_docs/PROPERTIES.md for the added and removed properties, bump the driver version and add focused hardware-free verification of the renamed properties. Out of scope: Guider Agent support for absolute-deflection AO, which the owner will handle in a separate ticket; until then the Guider Agent cannot drive the SBIG AO.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T08:26:16.288990Z",
+  "status": "closed",
+  "branch": "ticket/de6583f1-d004-4614-9d3d-f27e9dbc0298",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cc7df79c-a136-430e-996c-c825956c4ee1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T08:27:53.317723Z",
+          "last_activity_at": "2026-11-28T08:44:55.598827Z",
+          "ended_at": "2026-11-28T08:44:55.598827Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1022281.104,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T08:27:53.317723Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/de6583f1-d004-4614-9d3d-f27e9dbc0298"
+        },
+        {
+          "at": "2026-11-28T08:44:55.598827Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1022281.104,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "facd2a24-9467-4da4-82b1-6feae64d3131",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T08:44:55.599311Z",
+          "last_activity_at": "2026-11-28T08:49:25.913150Z",
+          "ended_at": "2026-11-28T08:49:25.913150Z",
+          "outcome": {
+            "summary": "Pass. Reviewed git diff master...HEAD (bbe60bce6, no uncommitted changes). Requirements met: (1) indigo_libs/indigo/indigo_names.h:341-347 adds AO_ABS_GUIDE_DEC/RA with NORTH/SOUTH, EAST/WEST, tab-aligned like AO_GUIDE_*. (2) indigo_drivers/ccd_sbig/indigo_ccd_sbig.c:2185-2186 hides base AO_GUIDE_DEC/RA at attach; hidden is sound through the whole lifecycle because indigo_define_property/_to_client, indigo_update_property and indigo_delete_property skip hidden properties (indigo_bus.c:1089,1143,1225,1373), so defined stays false and indigo_property_match_changeable (indigo_bus.c:2099) rejects change requests; the base indigo_ao_enumerate_properties/indigo_ao_change_property (indigo_ao_driver.c:72-103) therefore never publish them, and indigo_ao_detach still releases them. New properties: created at attach (2188-2201) with the same 0..100, step 0 items, labels and group as before; defined in ao_enumerate_properties only while connected (2207-2213) and wired into plug_ao (2475); defined/deleted in ao_connect_callback (2254-2262) before the base CONNECTION handling, same order as before; released in ao_detach (2343-2344) after the disconnect. Absolute behaviour: the AO_ABS_GUIDE_DEC/RA and AO_RESET branches (2282-2331) are a pure rename of master's AO_GUIDE_* branches; master's max = 100 assignment equals the base default. Version 0x02000012 -> 0x02000013, copyright year updated, PROPERTIES.md (AO table + SBIG section), Xcode file reference and group entry, MIGRATION_STATUS test count 9/0 (Comment column preserved). Guider Agent and indigo_ao_driver.c untouched. Test indigo_test/integration/test_ccd_sbig_sdk.c compiles the real driver and drives its real attach/enumerate/connect/change/detach handlers through the bus, faking only SBIGUnivDrvCommand; it asserts the SDK X/Y counts including literal anchors (0, 4095, 2304, 2058). Ran make -C indigo_test test-ccd-sbig-sdk in the worktree: 9/9 PASS; artifacts removed. Unit check: the only failure in the recorded log is test",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 270313.839,
+          "tokens": null
+        },
+        {
+          "attempt_id": "eb7abdc7-7d09-46fb-8015-6bbe1cf1b0b7",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T09:00:59.302706Z",
+          "last_activity_at": "2026-11-28T09:01:25.320739Z",
+          "ended_at": "2026-11-28T09:01:25.320739Z",
+          "outcome": {
+            "summary": "Pass (re-review of tree after 13e34f725). git diff bbe60bce6..HEAD touches only indigo_docs/PROPERTIES.md:302 and :304, exactly the owner-requested correction recorded in the 09:00 note: AO_GUIDE_DEC and AO_GUIDE_RA property Required yes -> no, with comments saying they are required on a relative AO and that an absolute-deflection AO publishes AO_ABS_GUIDE_DEC / AO_ABS_GUIDE_RA instead. No other file changed; worktree clean; git diff --check bbe60bce6..HEAD clean. Resulting AO table (PROPERTIES.md:300-311) and the paragraph at :313 are now consistent: both relative and absolute pairs are optional, each comment names its counterpart, and the paragraph states that absolute-deflection drivers define AO_ABS_* themselves and hide AO_GUIDE_*. This matches the code: the base indigo_ao_driver.c:44-57 still creates AO_GUIDE_DEC/RA for every AO (ao_sx and the CCD simulator publish them), and indigo_ccd_sbig.c:2185-2201 hides them and defines AO_ABS_GUIDE_DEC/RA. The SBIG section (PROPERTIES.md:1137-1139) is unchanged and still accurate. All findings of the previous pass review stand; owner item (b) is resolved, items (a) shared private-data storage with a double AO and (c) identical labels remain for the owner. Recorded command checks on 13e34f725 (diff --check, ccd_sbig build + test-ccd-sbig-sdk, unit without the scheduler plan suite) passed; per the owner the configured unit check is not required. I ran nothing new for this documentation-only delta; the earlier focused run (9/9 PASS) was on bbe60bce6, whose code is identical.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 26018.033,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T08:44:55.599311Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T08:49:25.913150Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. Reviewed git diff master...HEAD (bbe60bce6, no uncommitted changes). Requirements met: (1) indigo_libs/indigo/indigo_names.h:341-347 adds AO_ABS_GUIDE_DEC/RA with NORTH/SOUTH, EAST/WEST, tab-aligned like AO_GUIDE_*. (2) indigo_drivers/ccd_sbig/indigo_ccd_sbig.c:2185-2186 hides base AO_GUIDE_DEC/RA at attach; hidden is sound through the whole lifecycle because indigo_define_property/_to_client, indigo_update_property and indigo_delete_property skip hidden properties (indigo_bus.c:1089,1143,1225,1373), so defined stays false and indigo_property_match_changeable (indigo_bus.c:2099) rejects change requests; the base indigo_ao_enumerate_properties/indigo_ao_change_property (indigo_ao_driver.c:72-103) therefore never publish them, and indigo_ao_detach still releases them. New properties: created at attach (2188-2201) with the same 0..100, step 0 items, labels and group as before; defined in ao_enumerate_properties only while connected (2207-2213) and wired into plug_ao (2475); defined/deleted in ao_connect_callback (2254-2262) before the base CONNECTION handling, same order as before; released in ao_detach (2343-2344) after the disconnect. Absolute behaviour: the AO_ABS_GUIDE_DEC/RA and AO_RESET branches (2282-2331) are a pure rename of master's AO_GUIDE_* branches; master's max = 100 assignment equals the base default. Version 0x02000012 -> 0x02000013, copyright year updated, PROPERTIES.md (AO table + SBIG section), Xcode file reference and group entry, MIGRATION_STATUS test count 9/0 (Comment column preserved). Guider Agent and indigo_ao_driver.c untouched. Test indigo_test/integration/test_ccd_sbig_sdk.c compiles the real driver and drives its real attach/enumerate/connect/change/detach handlers through the bus, faking only SBIGUnivDrvCommand; it asserts the SDK X/Y counts including literal anchors (0, 4095, 2304, 2058). Ran make -C indigo_test test-ccd-sbig-sdk in the worktree: 9/9 PASS; artifacts removed. Unit check: the only failure in the recorded log is test"
+        },
+        {
+          "at": "2026-11-28T09:00:59.302706Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T09:01:25.320739Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass (re-review of tree after 13e34f725). git diff bbe60bce6..HEAD touches only indigo_docs/PROPERTIES.md:302 and :304, exactly the owner-requested correction recorded in the 09:00 note: AO_GUIDE_DEC and AO_GUIDE_RA property Required yes -> no, with comments saying they are required on a relative AO and that an absolute-deflection AO publishes AO_ABS_GUIDE_DEC / AO_ABS_GUIDE_RA instead. No other file changed; worktree clean; git diff --check bbe60bce6..HEAD clean. Resulting AO table (PROPERTIES.md:300-311) and the paragraph at :313 are now consistent: both relative and absolute pairs are optional, each comment names its counterpart, and the paragraph states that absolute-deflection drivers define AO_ABS_* themselves and hide AO_GUIDE_*. This matches the code: the base indigo_ao_driver.c:44-57 still creates AO_GUIDE_DEC/RA for every AO (ao_sx and the CCD simulator publish them), and indigo_ccd_sbig.c:2185-2201 hides them and defines AO_ABS_GUIDE_DEC/RA. The SBIG section (PROPERTIES.md:1137-1139) is unchanged and still accurate. All findings of the previous pass review stand; owner item (b) is resolved, items (a) shared private-data storage with a double AO and (c) identical labels remain for the owner. Recorded command checks on 13e34f725 (diff --check, ccd_sbig build + test-ccd-sbig-sdk, unit without the scheduler plan suite) passed; per the owner the configured unit check is not required. I ran nothing new for this documentation-only delta; the earlier focused run (9/9 PASS) was on bbe60bce6, whose code is identical."
+        }
+      ],
+      "result": {
+        "summary": "Pass (re-review of tree after 13e34f725). git diff bbe60bce6..HEAD touches only indigo_docs/PROPERTIES.md:302 and :304, exactly the owner-requested correction recorded in the 09:00 note: AO_GUIDE_DEC and AO_GUIDE_RA property Required yes -> no, with comments saying they are required on a relative AO and that an absolute-deflection AO publishes AO_ABS_GUIDE_DEC / AO_ABS_GUIDE_RA instead. No other file changed; worktree clean; git diff --check bbe60bce6..HEAD clean. Resulting AO table (PROPERTIES.md:300-311) and the paragraph at :313 are now consistent: both relative and absolute pairs are optional, each comment names its counterpart, and the paragraph states that absolute-deflection drivers define AO_ABS_* themselves and hide AO_GUIDE_*. This matches the code: the base indigo_ao_driver.c:44-57 still creates AO_GUIDE_DEC/RA for every AO (ao_sx and the CCD simulator publish them), and indigo_ccd_sbig.c:2185-2201 hides them and defines AO_ABS_GUIDE_DEC/RA. The SBIG section (PROPERTIES.md:1137-1139) is unchanged and still accurate. All findings of the previous pass review stand; owner item (b) is resolved, items (a) shared private-data storage with a double AO and (c) identical labels remain for the owner. Recorded command checks on 13e34f725 (diff --check, ccd_sbig build + test-ccd-sbig-sdk, unit without the scheduler plan suite) passed; per the owner the configured unit check is not required. I ran nothing new for this documentation-only delta; the earlier focused run (9/9 PASS) was on bbe60bce6, whose code is identical.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 296331.872,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d19e25de-5eee-4447-bc8f-029e49439083",
+      "event": "ticket/created",
+      "at": "2026-11-28T08:26:16.290077Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "8465cafe-959b-4d33-b48b-ac7e136fe552",
+      "event": "ticket/title_changed",
+      "at": "2026-11-28T08:27:11.673524Z",
+      "actor": "human/Peter Polakovic",
+      "previous_title": "Introduce AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC for absolute-deflection AO and handle it in the Guider Agent",
+      "title": "Publish SBIG AO absolute deflection as AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC"
+    },
+    {
+      "event_id": "72478ddf-7c3f-4b05-b11f-d1f02cb4957d",
+      "event": "ticket/description_changed",
+      "at": "2026-11-28T08:27:11.673970Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Some adaptive optics units are commanded by absolute deflection rather than by relative moves: the SBIG AO handler in indigo_ccd_sbig treats AO_GUIDE_RA and AO_GUIDE_DEC values as absolute axis deflections, while SX AO and the CCD simulator treat them as relative moves. Instead of converting such a driver to relative semantics (ticket 6b684846, cancelled as the wrong approach), give this type of AO its own standard property names and let the Guider Agent deal with it. Owner requirements: (1) add the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC to indigo_libs/indigo/indigo_names.h, following the pattern of the existing AO_GUIDE_RA / AO_GUIDE_DEC entries; (2) an AO with absolute deflection is identified by these names; (3) the Guider Agent resolves the difference, so that AO calibration and guiding work with an absolute-deflection AO as well as with a relative one. To be settled in the design stage and confirmed by the owner before implementation: the item names of the new properties; whether the properties are defined in the shared AO driver base or only by the drivers that use them; whether indigo_ccd_sbig (normally off limits, needs explicit owner authorization) publishes its existing absolute behavior under the new names in place of AO_GUIDE_RA / AO_GUIDE_DEC; and how the Guider Agent tracks the commanded deflection, range limits and AO_RESET for such a device. Update indigo_docs/PROPERTIES.md for the added properties. Note: open tickets cce80b63 and e08dbde3 also change the Guider Agent AO code; coordinate to avoid concurrent edits of the same files.",
+      "description": "The SBIG AO handler in indigo_ccd_sbig treats AO_GUIDE_RA and AO_GUIDE_DEC values as absolute axis deflections, while SX AO and the CCD simulator treat them as relative moves. Instead of converting the driver to relative semantics (ticket 6b684846, cancelled as the wrong approach), give absolute-deflection AO its own standard property names. Scope of this ticket, as set by the owner: (1) add the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC to indigo_libs/indigo/indigo_names.h, following the pattern of the existing AO_GUIDE_RA / AO_GUIDE_DEC entries; (2) change indigo_ccd_sbig so that its AO device publishes its existing absolute-deflection behavior, with unchanged units, range and semantics, under AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC and no longer offers it as AO_GUIDE_RA / AO_GUIDE_DEC. The owner assigned the SBIG driver to this ticket, which authorizes changing indigo_drivers/ccd_sbig for this ticket only despite the off-limits rule. Unless the owner says otherwise, the new properties keep the existing item names (NORTH/SOUTH and EAST/WEST). Update indigo_docs/PROPERTIES.md for the added and removed properties, bump the driver version and add focused hardware-free verification of the renamed properties. Out of scope: Guider Agent support for absolute-deflection AO, which the owner will handle in a separate ticket; until then the Guider Agent cannot drive the SBIG AO."
+    },
+    {
+      "event_id": "1656133a-4b09-42b3-85be-81f271fa7ad9",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T08:27:35.402054Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": "profile",
+      "previous_profile": "full"
+    },
+    {
+      "event_id": "fbf3214e-c9e9-4f09-a26b-690720653521",
+      "event": "task/progress",
+      "at": "2026-11-28T08:27:53.318331Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Implementation started on branch ticket/de6583f1-d004-4614-9d3d-f27e9dbc0298"
+    },
+    {
+      "event_id": "a1a89b59-c043-469a-8cdf-265a68143cb8",
+      "event": "ticket/started",
+      "at": "2026-11-28T08:27:53.320802Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/de6583f1-d004-4614-9d3d-f27e9dbc0298",
+      "base": "master"
+    },
+    {
+      "event_id": "a6ac1638-9aed-4371-86dc-c025ec0dbbb4",
+      "event": "task/progress",
+      "at": "2026-11-28T08:28:23.362268Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Implementer launched",
+      "attempt_id": "cc7df79c-a136-430e-996c-c825956c4ee1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "05cb7c46-404f-4af2-8173-e8410318d6f5",
+      "event": "task/progress",
+      "at": "2026-11-28T08:30:27.435223Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Writing fake-SDK test test_ccd_sbig_sdk for AO_ABS_GUIDE_RA/DEC"
+    },
+    {
+      "event_id": "fecefcf7-ec58-4c43-82a0-145abd2e5d8d",
+      "event": "task/progress",
+      "at": "2026-11-28T08:32:53.972923Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Building libindigo and running test_ccd_sbig_sdk against the unchanged driver (before)"
+    },
+    {
+      "event_id": "a29c2f03-de73-4a55-889c-25e8d0aeeea0",
+      "event": "task/progress",
+      "at": "2026-11-28T08:36:09.899221Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Changing SBIG AO device to publish AO_ABS_GUIDE_RA/DEC and hide AO_GUIDE_RA/DEC"
+    },
+    {
+      "event_id": "7df83690-c65c-4801-a4b3-ac9709cb6f1c",
+      "event": "task/progress",
+      "at": "2026-11-28T08:39:32.987676Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Building production ccd_sbig driver archive"
+    },
+    {
+      "event_id": "38ebbdc5-ac55-41ce-847d-f0268f36c61a",
+      "event": "ticket/note",
+      "at": "2026-11-28T08:39:45.010238Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before/after evidence (mac arm64, fake SDK, hardware-free). New suite indigo_test/integration/test_ccd_sbig_sdk.c (9 cases; driver source compiled with a fake SBIGUnivDrvCommand that records CC_AO_TIP_TILT/CC_AO_CENTER; harness adapted from cancelled commit adfbbf97a, its driver changes not reused). BEFORE (unchanged driver 0x02000012, built from HEAD copy): with the new names 0/9 cases pass (AO_ABS_GUIDE_RA/DEC missing, AO_GUIDE_RA/DEC defined). Same suite with the property names mapped back to AO_GUIDE_RA/DEC: 7/9 pass - every behavioural case (RA and DEC absolute deflection both directions incl. full range 0/4095, repeat is non-accumulating, axis independence, all-zero centers axis and a second all-zero sends nothing, fractional 12.5->2304 and 0.5->2058, AO_RESET CENTER/UNJAM, CC_AO_TIP_TILT failure -> Alert and recovery); only the two name-contract cases fail as expected. This characterizes the existing absolute behaviour as unchanged. AFTER (driver 0x02000013): make -C indigo_test test-ccd-sbig-sdk -> 9/9 pass. Production build make -C indigo_drivers/ccd_sbig -f ../../Makefile.drv all succeeds (pre-existing ld warning: libsbig.dylib has no arm64 slice). Test fix during development: the bus suppresses an update that changes neither state nor values, so the reset case first leaves both AO_ABS properties Alert and then checks that AO_RESET restores OK. No hardware run; no recorded run_driver_test.py run (not requested, it would edit README.md).",
+      "tokens": null
+    },
+    {
+      "event_id": "719b3303-cb94-44c2-8272-9218f65dc350",
+      "event": "task/progress",
+      "at": "2026-11-28T08:39:50.854073Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "342d1130-2e71-4d20-bca6-ffe4088985a6",
+      "event": "task/progress",
+      "at": "2026-11-28T08:39:50.897327Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ab148680-84e8-4d9e-baf8-e1947d45a228",
+      "event": "task/progress",
+      "at": "2026-11-28T08:39:50.899051Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bea6ecc4-f712-43fe-8b73-544330a41e1c",
+      "event": "task/progress",
+      "at": "2026-11-28T08:40:35.032055Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "6bf7b240-cd57-462c-a252-b9d9e84c22a7",
+      "event": "check/failed",
+      "at": "2026-11-28T08:40:35.034098Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "f5833a67-a5b4-406c-85f2-8daf6e1b9adf",
+      "event": "task/progress",
+      "at": "2026-11-28T08:41:06.429055Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Running the unit suites that test-unit skipped after the scheduler plan failure"
+    },
+    {
+      "event_id": "452bf9a0-1e26-4f84-af0b-5b4dd083d726",
+      "event": "ticket/note",
+      "at": "2026-11-28T08:42:33.676815Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Configured check 'unit' failed on tree c782210c (exit 2) only because unit/test_agent_scheduler_plan.c case visibility_kept_only_with_starts fails (assertion info.compact_value > info.value at line 1394) - the known unfinished scheduler work the owner said to ignore; this ticket does not touch the scheduler. test-unit stops at the first failing suite, so the remaining suites were run separately with the scheduler plan suite excluded: 40/40 unit suites passed (make -C indigo_test test-unit UNIT_TESTS=<all UNIT_TESTS except test_agent_scheduler_plan>). Configured check 'whitespace' passed on the same tree. Command checks are recorded on the final tree instead of a passing 'unit' result.",
+      "tokens": null
+    },
+    {
+      "event_id": "53a08f19-40b2-4550-914e-57da3ca96158",
+      "event": "task/progress",
+      "at": "2026-11-28T08:42:44.687180Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check command-1 started: git diff --check master...HEAD"
+    },
+    {
+      "event_id": "d1ff2398-1bd4-4747-9166-4c448822bf01",
+      "event": "task/progress",
+      "at": "2026-11-28T08:42:44.730639Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "554bd39e-2b6e-4ac6-9445-df0f6e9e36a4",
+      "event": "task/progress",
+      "at": "2026-11-28T08:42:44.732406Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check command-2 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_drivers/ccd_sbig -f ../../Makefile.drv all && make -C indigo_test test"
+    },
+    {
+      "event_id": "4f542679-0028-42ab-a2b1-ea5cd2a47d59",
+      "event": "task/progress",
+      "at": "2026-11-28T08:42:48.195684Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "c43fbd33-08cd-4c1c-8ea2-e9fdcf5d5229",
+      "event": "task/progress",
+      "at": "2026-11-28T08:42:48.200957Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check command-3 started: make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make"
+    },
+    {
+      "event_id": "79d63d61-1e2b-491b-8598-e5cd860aef55",
+      "event": "task/progress",
+      "at": "2026-11-28T08:43:46.485607Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8922d5a6-d5e7-424f-84c2-44805031fa7d",
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "b9500596-14d2-4169-b284-7b442cb770e0",
+      "event": "check/passed",
+      "at": "2026-11-28T08:43:46.487530Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76",
+      "checks": "command-1 passed, command-2 passed, command-3 passed"
+    },
+    {
+      "event_id": "296941b0-a652-46e4-ac9f-6fa6a8b3a8f7",
+      "event": "task/progress",
+      "at": "2026-11-28T08:44:55.599399Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "fdce399e-df48-43bb-98b3-f06237cd7641",
+      "event": "review/started",
+      "at": "2026-11-28T08:44:55.600820Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "56b91d22-7b6d-4b68-aa37-f252d0ebe44a",
+      "event": "task/progress",
+      "at": "2026-11-28T08:45:05.140291Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "text": "Reviewer launched",
+      "attempt_id": "facd2a24-9467-4da4-82b1-6feae64d3131",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "dd62f753-5c61-44d7-a921-36537110ac02",
+      "event": "task/progress",
+      "at": "2026-11-28T08:46:53.950555Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "text": "Running focused suite: make -C indigo_test test-ccd-sbig-sdk"
+    },
+    {
+      "event_id": "acea67f8-fa12-4401-bc10-a51e3c945814",
+      "event": "task/progress",
+      "at": "2026-11-28T08:49:25.913244Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4e182883-aa61-4711-9288-3abe1ecee33b",
+      "event": "review/passed",
+      "at": "2026-11-28T08:49:25.914633Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76"
+    },
+    {
+      "event_id": "eac3bc0a-9e09-4113-a4d6-c8baf7e8d409",
+      "event": "question/asked",
+      "at": "2026-11-28T08:49:50.341337Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions needed before closing: (1) Review passed, but flow close is blocked because the configured unit check is recorded as failed on the final tree; its only failure is unit/test_agent_scheduler_plan.c visibility_kept_only_with_starts (unfinished scheduler work), and the other 40 unit suites and the SBIG test pass as command checks. Close by re-recording command-only checks for the same content, or wait until the scheduler test is fixed? (2) indigo_names.h also gained item-name macros AO_ABS_GUIDE_NORTH/SOUTH/EAST/WEST_ITEM_NAME beyond the two requested property names; keep them? (3) Reviewer items: PROPERTIES.md AO table still marks AO_GUIDE_DEC/RA as required while absolute-deflection drivers hide them; the new properties keep the labels 'DEC guiding' / 'RA guiding'; with an auto-detected AO plus SBIG_ADD_AO switched on, two AO devices share one private data and the new property pointers are overwritten (two-AO setup was already broken on master). Change any of these in this ticket?"
+    },
+    {
+      "event_id": "cab2965b-2971-4963-9e15-2982dbc2596a",
+      "event": "question/answered",
+      "at": "2026-11-28T08:57:01.316299Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-28): close the ticket now with command-only checks; the scheduler plan test failure is not to block it. Item-name macros and the reviewer items were not objected to and stay as implemented."
+    },
+    {
+      "event_id": "bdd85a58-ee88-4907-9f15-d56fbe47afae",
+      "event": "question/asked",
+      "at": "2026-11-28T08:57:19.427743Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Closing as instructed is not possible on the current tree: the close gate refuses while any check recorded for that tree failed, and the failed unit check (scheduler plan test only) is recorded for it; command-only checks cannot replace it for the same tree. The ticket can close either after the scheduler test passes on master and this branch picks it up, or after a real content change produces a new tree on which only command checks are recorded and reviewed. Offered content change: resolve the PROPERTIES.md contradiction the reviewer found (AO table marks AO_GUIDE_DEC/RA as required while absolute-deflection drivers hide them). Apply it and close, or wait for the scheduler fix?"
+    },
+    {
+      "event_id": "865a1f55-ea30-4f8a-b9be-210a400b2abd",
+      "event": "question/answered",
+      "at": "2026-11-28T08:58:14.684979Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-28): resolve the PROPERTIES.md contradiction about AO_GUIDE_DEC/RA being required in this ticket, record command-only checks on the resulting tree, re-review and close."
+    },
+    {
+      "event_id": "cf596f55-ceaa-45ab-a160-f9f6c732690a",
+      "event": "task/progress",
+      "at": "2026-11-28T08:58:24.026618Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Correcting AO table Required column in PROPERTIES.md (owner request)"
+    },
+    {
+      "event_id": "da9bb588-aa73-45a9-8b45-36ef69f74597",
+      "event": "task/progress",
+      "at": "2026-11-28T08:58:43.299232Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: git diff --check master...HEAD"
+    },
+    {
+      "event_id": "10e1a963-d740-412a-9dea-e96f8303d037",
+      "event": "task/progress",
+      "at": "2026-11-28T08:58:43.347480Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "96ed8df0-fcb7-41bb-92d6-e4862a1a393d",
+      "event": "task/progress",
+      "at": "2026-11-28T08:58:43.350073Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_drivers/ccd_sbig -f ../../Makefile.drv all && make -C indigo_test test"
+    },
+    {
+      "event_id": "846feb2d-54bf-4709-98ec-d356c9dd51de",
+      "event": "task/progress",
+      "at": "2026-11-28T08:58:50.416597Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "4ee62a94-b975-4055-8b29-8b59a9b21c77",
+      "event": "task/progress",
+      "at": "2026-11-28T08:58:50.419268Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 started: make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make"
+    },
+    {
+      "event_id": "365f689e-2e70-4414-8359-f8c31ca63ddb",
+      "event": "task/progress",
+      "at": "2026-11-28T09:00:20.893939Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "698cf898-9c1c-4aec-8380-95761e6d7a9d",
+      "event": "check/passed",
+      "at": "2026-11-28T09:00:20.897585Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "13e34f7252b7b7b9c64c4864fd6d79cab5c44e6a",
+      "checks": "command-1 passed, command-2 passed, command-3 passed"
+    },
+    {
+      "event_id": "db41d0cd-e99b-4ce1-b194-b6faa4edb09f",
+      "event": "ticket/note",
+      "at": "2026-11-28T09:00:43.078219Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner-requested doc correction: in indigo_docs/PROPERTIES.md AO table, AO_GUIDE_DEC and AO_GUIDE_RA property Required changed yes -> no, with comments 'Guide north. Required on an AO that moves relative to the current position; an absolute-deflection AO publishes AO_ABS_GUIDE_DEC instead' and 'Guide east. Required on an AO that moves relative to the current position; an absolute-deflection AO publishes AO_ABS_GUIDE_RA instead'. No other change. Command checks on tree ab3dffab (commit 13e34f725) all passed: git diff --check master...HEAD; library + ccd_sbig build + test-ccd-sbig-sdk 9/9; three agent archives + test-unit without test_agent_scheduler_plan 40/40 suites. Configured unit check not rerun (owner: ignore scheduler plan test).",
+      "tokens": null
+    },
+    {
+      "event_id": "f27ca39f-7102-44b4-8c2b-e88baefad30f",
+      "event": "task/progress",
+      "at": "2026-11-28T09:00:59.302967Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4a0a742b-4af8-46a6-add5-517076b71baf",
+      "event": "review/started",
+      "at": "2026-11-28T09:00:59.304713Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "db909312-b2a8-4beb-ba4d-80271886d4ac",
+      "event": "task/progress",
+      "at": "2026-11-28T09:01:06.521775Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "text": "Re-review of commits since bbe60bce6",
+      "attempt_id": "eb7abdc7-7d09-46fb-8015-6bbe1cf1b0b7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "77752214-5712-46ce-a737-f219baa2cae8",
+      "event": "task/progress",
+      "at": "2026-11-28T09:01:25.320868Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a02ab720-499f-4f65-9917-961fd9258144",
+      "event": "review/passed",
+      "at": "2026-11-28T09:01:25.322689Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9c5cdabf-bff6-41c7-8064-8617c4b1092e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "13e34f7252b7b7b9c64c4864fd6d79cab5c44e6a"
+    },
+    {
+      "event_id": "dba9da49-7ddc-4ca2-ad4a-9ede224c9fb6",
+      "event": "ticket/closed",
+      "at": "2026-11-28T09:01:41.438919Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T09:01:41.438879Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5bfeace9018349752f1658c514d881019e2e11c2"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76",
+        "tree": "c782210c43d16dabd94d9c3c1f4d39b9ec33ffef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T08:39:50.896558Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/de6583f1-d004-4614-9d3d-f27e9dbc0298/c782210c43d1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit",
+        "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76",
+        "tree": "c782210c43d16dabd94d9c3c1f4d39b9ec33ffef",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-28T08:40:35.031204Z",
+        "duration_s": 44.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/de6583f1-d004-4614-9d3d-f27e9dbc0298/c782210c43d1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "git diff --check master...HEAD",
+        "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76",
+        "tree": "c782210c43d16dabd94d9c3c1f4d39b9ec33ffef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T08:42:44.729877Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/de6583f1-d004-4614-9d3d-f27e9dbc0298/c782210c43d1-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_drivers/ccd_sbig -f ../../Makefile.drv all && make -C indigo_test test-ccd-sbig-sdk",
+        "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76",
+        "tree": "c782210c43d16dabd94d9c3c1f4d39b9ec33ffef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T08:42:48.192753Z",
+        "duration_s": 3.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/de6583f1-d004-4614-9d3d-f27e9dbc0298/c782210c43d1-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit UNIT_TESTS=\"$(make -p -n -C indigo_test test-unit 2>/dev/null | sed -n 's/^UNIT_TESTS = //p' | head -1 | sed 's#\\$(UNIT_BUILD)#build/unit#g' | tr ' ' '\\n' | grep . | grep -v test_agent_scheduler_plan | tr '\\n' ' ')\"",
+        "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76",
+        "tree": "c782210c43d16dabd94d9c3c1f4d39b9ec33ffef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T08:43:46.484792Z",
+        "duration_s": 58.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/de6583f1-d004-4614-9d3d-f27e9dbc0298/c782210c43d1-command-3.log"
+      },
+      {
+        "name": "command-1",
+        "command": "git diff --check master...HEAD",
+        "commit": "13e34f7252b7b7b9c64c4864fd6d79cab5c44e6a",
+        "tree": "ab3dffab2c5e08068da87e8946eb2a33d4a88a8c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T08:58:43.346423Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/de6583f1-d004-4614-9d3d-f27e9dbc0298/ab3dffab2c5e-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -C indigo_drivers/ccd_sbig -f ../../Makefile.drv all && make -C indigo_test test-ccd-sbig-sdk",
+        "commit": "13e34f7252b7b7b9c64c4864fd6d79cab5c44e6a",
+        "tree": "ab3dffab2c5e08068da87e8946eb2a33d4a88a8c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T08:58:50.415335Z",
+        "duration_s": 7.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/de6583f1-d004-4614-9d3d-f27e9dbc0298/ab3dffab2c5e-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit UNIT_TESTS=\"$(make -p -n -C indigo_test test-unit 2>/dev/null | sed -n 's/^UNIT_TESTS = //p' | head -1 | sed 's#\\$(UNIT_BUILD)#build/unit#g' | tr ' ' '\\n' | grep . | grep -v test_agent_scheduler_plan | tr '\\n' ' ')\"",
+        "commit": "13e34f7252b7b7b9c64c4864fd6d79cab5c44e6a",
+        "tree": "ab3dffab2c5e08068da87e8946eb2a33d4a88a8c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T09:00:20.890778Z",
+        "duration_s": 90.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/de6583f1-d004-4614-9d3d-f27e9dbc0298/ab3dffab2c5e-command-3.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Reviewed git diff master...HEAD (bbe60bce6, no uncommitted changes). Requirements met: (1) indigo_libs/indigo/indigo_names.h:341-347 adds AO_ABS_GUIDE_DEC/RA with NORTH/SOUTH, EAST/WEST, tab-aligned like AO_GUIDE_*. (2) indigo_drivers/ccd_sbig/indigo_ccd_sbig.c:2185-2186 hides base AO_GUIDE_DEC/RA at attach; hidden is sound through the whole lifecycle because indigo_define_property/_to_client, indigo_update_property and indigo_delete_property skip hidden properties (indigo_bus.c:1089,1143,1225,1373), so defined stays false and indigo_property_match_changeable (indigo_bus.c:2099) rejects change requests; the base indigo_ao_enumerate_properties/indigo_ao_change_property (indigo_ao_driver.c:72-103) therefore never publish them, and indigo_ao_detach still releases them. New properties: created at attach (2188-2201) with the same 0..100, step 0 items, labels and group as before; defined in ao_enumerate_properties only while connected (2207-2213) and wired into plug_ao (2475); defined/deleted in ao_connect_callback (2254-2262) before the base CONNECTION handling, same order as before; released in ao_detach (2343-2344) after the disconnect. Absolute behaviour: the AO_ABS_GUIDE_DEC/RA and AO_RESET branches (2282-2331) are a pure rename of master's AO_GUIDE_* branches; master's max = 100 assignment equals the base default. Version 0x02000012 -> 0x02000013, copyright year updated, PROPERTIES.md (AO table + SBIG section), Xcode file reference and group entry, MIGRATION_STATUS test count 9/0 (Comment column preserved). Guider Agent and indigo_ao_driver.c untouched. Test indigo_test/integration/test_ccd_sbig_sdk.c compiles the real driver and drives its real attach/enumerate/connect/change/detach handlers through the bus, faking only SBIGUnivDrvCommand; it asserts the SDK X/Y counts including literal anchors (0, 4095, 2304, 2058). Ran make -C indigo_test test-ccd-sbig-sdk in the worktree: 9/9 PASS; artifacts removed. Unit check: the only failure in the recorded log is test_agent_scheduler_plan visibility_kept_only_with_starts (a VISIBILITY planning assertion); the diff touches no scheduler source or unit test, and the six new macros are referenced nowhere outside the SBIG driver, its test and docs, so this change cannot cause it; command-3 shows the other 40 unit suites passing. Owner items (not required changes): (a) the new properties live in sbig_private_data, which plug_ao shares between the camera and its AO device (indigo_ccd_sbig.c:2498); if a camera with an auto-detected AO also gets SBIG_ADD_AO switched on, the second ao_attach overwrites the pointers (leak) and a later unplug_ao can release properties still used by the other AO device (use-after-free). The double-AO path was already broken on master (shared deflection and ao_non_auto, unplug_ao may detach the wrong device), so this is a pre-existing edge case made more severe; guarding SBIG_ADD_AO when an AO is auto-detected would be a separate change. (b) PROPERTIES.md AO table still marks AO_GUIDE_DEC/RA Required = yes while the new paragraph says absolute-deflection drivers hide them. (c) Property labels stay 'DEC guiding'/'RA guiding', identical to the relative ones. Limits: no hardware run, no Linux build, no recorded run_driver_test.py run, Guider Agent forwarding of AO_ABS_* through the filter AO_ prefix not examined (out of scope).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "bbe60bce6f668659263c6439b1ea31d944ca1e76",
+        "tree": "c782210c43d16dabd94d9c3c1f4d39b9ec33ffef",
+        "at": "2026-11-28T08:49:25.913002Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass (re-review of tree after 13e34f725). git diff bbe60bce6..HEAD touches only indigo_docs/PROPERTIES.md:302 and :304, exactly the owner-requested correction recorded in the 09:00 note: AO_GUIDE_DEC and AO_GUIDE_RA property Required yes -> no, with comments saying they are required on a relative AO and that an absolute-deflection AO publishes AO_ABS_GUIDE_DEC / AO_ABS_GUIDE_RA instead. No other file changed; worktree clean; git diff --check bbe60bce6..HEAD clean. Resulting AO table (PROPERTIES.md:300-311) and the paragraph at :313 are now consistent: both relative and absolute pairs are optional, each comment names its counterpart, and the paragraph states that absolute-deflection drivers define AO_ABS_* themselves and hide AO_GUIDE_*. This matches the code: the base indigo_ao_driver.c:44-57 still creates AO_GUIDE_DEC/RA for every AO (ao_sx and the CCD simulator publish them), and indigo_ccd_sbig.c:2185-2201 hides them and defines AO_ABS_GUIDE_DEC/RA. The SBIG section (PROPERTIES.md:1137-1139) is unchanged and still accurate. All findings of the previous pass review stand; owner item (b) is resolved, items (a) shared private-data storage with a double AO and (c) identical labels remain for the owner. Recorded command checks on 13e34f725 (diff --check, ccd_sbig build + test-ccd-sbig-sdk, unit without the scheduler plan suite) passed; per the owner the configured unit check is not required. I ran nothing new for this documentation-only delta; the earlier focused run (9/9 PASS) was on bbe60bce6, whose code is identical.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "13e34f7252b7b7b9c64c4864fd6d79cab5c44e6a",
+        "tree": "ab3dffab2c5e08068da87e8946eb2a33d4a88a8c",
+        "at": "2026-11-28T09:01:25.320515Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T08:39:45.008918Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Before/after evidence (mac arm64, fake SDK, hardware-free). New suite indigo_test/integration/test_ccd_sbig_sdk.c (9 cases; driver source compiled with a fake SBIGUnivDrvCommand that records CC_AO_TIP_TILT/CC_AO_CENTER; harness adapted from cancelled commit adfbbf97a, its driver changes not reused). BEFORE (unchanged driver 0x02000012, built from HEAD copy): with the new names 0/9 cases pass (AO_ABS_GUIDE_RA/DEC missing, AO_GUIDE_RA/DEC defined). Same suite with the property names mapped back to AO_GUIDE_RA/DEC: 7/9 pass - every behavioural case (RA and DEC absolute deflection both directions incl. full range 0/4095, repeat is non-accumulating, axis independence, all-zero centers axis and a second all-zero sends nothing, fractional 12.5->2304 and 0.5->2058, AO_RESET CENTER/UNJAM, CC_AO_TIP_TILT failure -> Alert and recovery); only the two name-contract cases fail as expected. This characterizes the existing absolute behaviour as unchanged. AFTER (driver 0x02000013): make -C indigo_test test-ccd-sbig-sdk -> 9/9 pass. Production build make -C indigo_drivers/ccd_sbig -f ../../Makefile.drv all succeeds (pre-existing ld warning: libsbig.dylib has no arm64 slice). Test fix during development: the bus suppresses an update that changes neither state nor values, so the reset case first leaves both AO_ABS properties Alert and then checks that AO_RESET restores OK. No hardware run; no recorded run_driver_test.py run (not requested, it would edit README.md).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T08:42:33.675508Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Configured check 'unit' failed on tree c782210c (exit 2) only because unit/test_agent_scheduler_plan.c case visibility_kept_only_with_starts fails (assertion info.compact_value > info.value at line 1394) - the known unfinished scheduler work the owner said to ignore; this ticket does not touch the scheduler. test-unit stops at the first failing suite, so the remaining suites were run separately with the scheduler plan suite excluded: 40/40 unit suites passed (make -C indigo_test test-unit UNIT_TESTS=<all UNIT_TESTS except test_agent_scheduler_plan>). Configured check 'whitespace' passed on the same tree. Command checks are recorded on the final tree instead of a passing 'unit' result.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T09:00:43.075614Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner-requested doc correction: in indigo_docs/PROPERTIES.md AO table, AO_GUIDE_DEC and AO_GUIDE_RA property Required changed yes -> no, with comments 'Guide north. Required on an AO that moves relative to the current position; an absolute-deflection AO publishes AO_ABS_GUIDE_DEC instead' and 'Guide east. Required on an AO that moves relative to the current position; an absolute-deflection AO publishes AO_ABS_GUIDE_RA instead'. No other change. Command checks on tree ab3dffab (commit 13e34f725) all passed: git diff --check master...HEAD; library + ccd_sbig build + test-ccd-sbig-sdk 9/9; three agent archives + test-unit without test_agent_scheduler_plan 40/40 suites. Configured unit check not rerun (owner: ignore scheduler plan test).",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Owner decisions needed before closing: (1) Review passed, but flow close is blocked because the configured unit check is recorded as failed on the final tree; its only failure is unit/test_agent_scheduler_plan.c visibility_kept_only_with_starts (unfinished scheduler work), and the other 40 unit suites and the SBIG test pass as command checks. Close by re-recording command-only checks for the same content, or wait until the scheduler test is fixed? (2) indigo_names.h also gained item-name macros AO_ABS_GUIDE_NORTH/SOUTH/EAST/WEST_ITEM_NAME beyond the two requested property names; keep them? (3) Reviewer items: PROPERTIES.md AO table still marks AO_GUIDE_DEC/RA as required while absolute-deflection drivers hide them; the new properties keep the labels 'DEC guiding' / 'RA guiding'; with an auto-detected AO plus SBIG_ADD_AO switched on, two AO devices share one private data and the new property pointers are overwritten (two-AO setup was already broken on master). Change any of these in this ticket?",
+        "at": "2026-11-28T08:49:50.339799Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner (2026-11-28): close the ticket now with command-only checks; the scheduler plan test failure is not to block it. Item-name macros and the reviewer items were not objected to and stay as implemented.",
+        "answered_at": "2026-11-28T08:57:01.309945Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": "Closing as instructed is not possible on the current tree: the close gate refuses while any check recorded for that tree failed, and the failed unit check (scheduler plan test only) is recorded for it; command-only checks cannot replace it for the same tree. The ticket can close either after the scheduler test passes on master and this branch picks it up, or after a real content change produces a new tree on which only command checks are recorded and reviewed. Offered content change: resolve the PROPERTIES.md contradiction the reviewer found (AO table marks AO_GUIDE_DEC/RA as required while absolute-deflection drivers hide them). Apply it and close, or wait for the scheduler fix?",
+        "at": "2026-11-28T08:57:19.425598Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner (2026-11-28): resolve the PROPERTIES.md contradiction about AO_GUIDE_DEC/RA being required in this ticket, record command-only checks on the resulting tree, re-review and close.",
+        "answered_at": "2026-11-28T08:58:14.680380Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "5bfeace9018349752f1658c514d881019e2e11c2",
+      "tree": "ab3dffab2c5e08068da87e8946eb2a33d4a88a8c",
+      "base": "master",
+      "at": "2026-11-28T09:01:40.269732Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-11-28T08:26:16.288990Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T08:27:35.401890Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1318612.976,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 57,
+    "sha256": "72373566f1f6ed3d5866d7edb70a370f7bc991265c60512e939ce8760fc0bfbb"
+  }
+}
