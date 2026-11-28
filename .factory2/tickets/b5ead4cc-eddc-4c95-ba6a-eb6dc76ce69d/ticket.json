@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d",
+  "revision": 1,
+  "title": "agent_planner 8/8: user documentation",
+  "description": "Write the user documentation: a new indigo_drivers/agent_planner/README.md (creating it needs the owner's approval), indigo_docs/INDIGO_AGENTS.md, and a review of the PROPERTIES.md section, including how task bodies label their data (7.11). Depends on sub-ticket 7. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 8. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:58:00.169763Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "c0aae2e1-d2f8-489f-b215-d38c25a1113a",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:58:00.170578Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:58:00.169763Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "b846a43b0031a8733b1b99499d394570d80249697f05fadc8d112506a17b4eb2"
+  }
+}
