@@ -1,7 +1,7 @@
 #ifndef __svbonycam_h__
 #define __svbonycam_h__
 
-/* Version: 60.33015.20261024 */
+/* Version: 62.33261.20261122 */
 /*
    Platform & Architecture:
        (1) Win32:
@@ -66,17 +66,17 @@ extern "C" {
 #pragma pack(push, 8)
 #ifdef SVBONYCAM_EXPORTS
 #define SVBONYCAM_API(x)    __declspec(dllexport)   x   __stdcall  /* in Windows, we use __stdcall calling convention, see https://docs.microsoft.com/en-us/cpp/cpp/stdcall */
-#define SVBONYCAM_APIV(x)   __declspec(dllexport)   x   __cdecl
+#define SVBONYCAM_APIC(x)   __declspec(dllexport)   x   __cdecl
 #elif !defined(SVBONYCAM_NOIMPORTS)
 #define SVBONYCAM_API(x)    __declspec(dllimport)   x   __stdcall
-#define SVBONYCAM_APIV(x)   __declspec(dllimport)   x   __cdecl
+#define SVBONYCAM_APIC(x)   __declspec(dllimport)   x   __cdecl
 #else
 #define SVBONYCAM_API(x)    x   __stdcall
-#define SVBONYCAM_APIV(x)   x   __cdecl
+#define SVBONYCAM_APIC(x)   x   __cdecl
 #endif
 #else   /* Linux or macOS */
 #define SVBONYCAM_API(x)    x
-#define SVBONYCAM_APIV(x)   x
+#define SVBONYCAM_APIC(x)   x
 #if (!defined(HRESULT)) && (!defined(__COREFOUNDATION_CFPLUGINCOM__)) /* CFPlugInCOM.h */
 #define HRESULT int
 #endif
@@ -179,7 +179,7 @@ typedef struct Svbonycam_t { int unused; } *HSvbonycam;
 #define SVBONYCAM_FLAG_GIGE                 0x0000200000000000  /* 1 Gigabit GigE */
 #define SVBONYCAM_FLAG_10GIGE               0x0000400000000000  /* 10 Gigabit GigE */
 #define SVBONYCAM_FLAG_5GIGE                0x0000800000000000  /* 5 Gigabit GigE */
-#define SVBONYCAM_FLAG_40GIGE               0x0001000000000000  /* 40 Gigabit GigE */
+#define SVBONYCAM_FLAG_CAA                  0x0001000000000000  /* CAA */
 #define SVBONYCAM_FLAG_AUTOFOCUSER          0x0002000000000000  /* astro auto focuser */
 #define SVBONYCAM_FLAG_LIGHT_SOURCE         0x0004000000000000  /* stand alone light source */
 #define SVBONYCAM_FLAG_CAMERALINK           0x0008000000000000  /* camera link */
@@ -333,7 +333,7 @@ typedef struct {
 } SvbonycamDeviceV2; /* device instance for enumerating */
 
 /*
-    get the version of this dll/so/dylib, which is: 60.33015.20261024
+    get the version of this dll/so/dylib, which is: 62.33261.20261122
 */
 #if defined(_WIN32)
 SVBONYCAM_API(const wchar_t*)   Svbonycam_Version();
@@ -1946,7 +1946,7 @@ SVBONYCAM_API(HRESULT)  Svbonycam_log_File(const
                                        filePath);
 SVBONYCAM_API(HRESULT)  Svbonycam_log_Level(unsigned level); /* 0 => none; 1 => error; 2 => debug; 3 => verbose */
 SVBONYCAM_API(void)     Svbonycam_log_str(unsigned level, const char* str);
-SVBONYCAM_APIV(void)    Svbonycam_log(unsigned level, const char* format, ...);
+SVBONYCAM_APIC(void)    Svbonycam_log(unsigned level, const char* format, ...);
 
 #if defined(SVBONYCAM_LOG)
 #define SVBONYCAM_LOG_NONE(format, ...)     Svbonycam_log(0, format, ##__VA_ARGS__)
