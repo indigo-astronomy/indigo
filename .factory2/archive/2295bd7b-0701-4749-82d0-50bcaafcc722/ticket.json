@@ -1,0 +1,662 @@
+{
+  "schema_version": 1,
+  "ticket_id": "2295bd7b-0701-4749-82d0-50bcaafcc722",
+  "revision": 33,
+  "title": "agent_planner 5/8: agent_scripting embeds Sequencer.js as indigo_sequencer_source",
+  "description": "Change agent_scripting: embed library/Sequencer.js like boot.js and define the read-only global string indigo_sequencer_source (design 2.7); not evaluated at agent start. Raise the agent_scripting driver version. Do not modify agent_scripting README.md without the owner's explicit approval. No dependencies. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 5. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.685524Z",
+  "status": "closed",
+  "branch": "ticket/2295bd7b-0701-4749-82d0-50bcaafcc722",
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1b42b94e-d9ac-439b-86ca-8cb23e64a4d0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T19:59:24.383238Z",
+          "last_activity_at": "2026-11-28T20:39:31.202254Z",
+          "ended_at": "2026-11-28T20:39:31.202254Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2406819.016,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T19:59:24.383238Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/2295bd7b-0701-4749-82d0-50bcaafcc722"
+        },
+        {
+          "at": "2026-11-28T20:39:31.202254Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2406819.016,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "4c224a2e-baf3-4ff5-a349-21c46e1b77bb",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "833694eb-fa89-4a44-b206-ac4b632b1507",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T20:39:31.202437Z",
+          "last_activity_at": "2026-11-28T20:44:12.057725Z",
+          "ended_at": "2026-11-28T20:44:12.057725Z",
+          "outcome": {
+            "summary": "Independent review of b55007a71 against design 2.7 and section 16 sub-ticket 5 / test 5: pass, no blocking defects. Verified: indigo_sequencer_source is defined in the only heap creation site (indigo_agent_scripting.c:1182, defined at 1265-1270 right after boot.js) with duk_def_prop HAVE_VALUE|CLEAR_WRITABLE|CLEAR_CONFIGURABLE (enumerable), length sizeof(sequencer_js)-1 excludes the appended NUL; the library is not evaluated (no peval of sequencer_js); on-load scripts run later from on_load_finalizer so they see the global. DRIVER_VERSION 0x03000016 -> 0x03000017 matches recorded 3.0.0.23. Checked-in library/Sequencer.js.dat is byte-identical to a fresh build/bin/indigo_hexdump of library/Sequencer.js (also in HEAD); .gitattributes already keeps Sequencer.js LF and *.dat -whitespace. Makefile.inc adds the rule and object dependency; indigo_test/Makefile adds the .dat to both scripting test objects plus a regeneration rule; Xcode: both boot.js.dat phases (indigo, indigo_m1) generate the .dat with Sequencer.js as input, file reference added once to the library group; vcxproj: all four configurations (design text says three; there are four, all updated), CRLF consistent. test_embedded_file_dependencies.py: 4/4 pass, and the new case would fail without either the rule or the object dependency. Built test_agent_scripting_sequencer in scratch and ran the 4 embedded cases: 4/4 pass; they check type, absence of Sequence/indigo_sequencer and of SEQUENCE_STATE/SEQUENCER_OWNER/FLIPPER_STATE before load, SEQUENCER_OWNER after (0, eval), byte equality with the source file via a long text item (would catch a stale .dat), sloppy/strict assignment, var, delete, defineProperty and the descriptor, and reload under a running sequence. agent_mcp help diff: generate_help.py --check passes on both base and head and no indigo_docs/mcp source changed, so it is purely the Sequencer.md regeneration. README.md change is only the ## Testing line (same-configuration replacement per indigo_test/",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 280855.288,
+          "tokens": null
+        },
+        {
+          "attempt_id": "05c731b4-4405-4fae-af77-57a48c3453dd",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-28T21:07:05.940087Z",
+          "last_activity_at": "2026-11-28T21:07:05.940124Z",
+          "ended_at": "2026-11-28T21:07:05.940124Z",
+          "outcome": {
+            "summary": "Re-review of merged tree da341d416b7d (HEAD 2f842c311 = merge of b55007a71 with ticket/94dee890 at 74d5f3530, equal to master): pass. (1) git diff ticket/94dee890...HEAD is the same 13-file change (2101+/1889-) as the reviewed git diff 900b148ba b55007a71; the only textual difference is in TEST_SUMMARY.md, its blob index and hunk offset (@@ -43 -> @@ -45), because master added two agent_mcp rows above it. The content change is identical. (2) git show --remerge-diff 2f842c311 is empty, so no conflict resolution was made. Master's changes since 900b148ba (TEST_SUMMARY.md +2 agent_mcp rows, indigo_drivers/agent_mcp/README.md, indigo_test/unit/test_agent_scheduler_plan.c) are intact in HEAD: zero diff against ticket/94dee890 for those two files, and both new TEST_SUMMARY rows are present next to the ticket's agent_scripting row. On the merged tree: generate_help.py --check is current (18 documents; agent_mcp/README.md is not one of its sources), library/Sequencer.js.dat is still byte-identical to a fresh indigo_hexdump of Sequencer.js, test_embedded_file_dependencies.py passes, and the worktree is clean. (3) flow status: whitespace and unit passed on da341d416b7d; only the code review was missing. The earlier --command checks (command-1 buildsystem tests, command-2) are recorded on the old tree 6687a35a682c only; I reran the embedded-dependency test and the help check myself on the new tree. The non-blocking notes of the previous review still apply.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.037,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:39:31.202437Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T20:44:12.057725Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of b55007a71 against design 2.7 and section 16 sub-ticket 5 / test 5: pass, no blocking defects. Verified: indigo_sequencer_source is defined in the only heap creation site (indigo_agent_scripting.c:1182, defined at 1265-1270 right after boot.js) with duk_def_prop HAVE_VALUE|CLEAR_WRITABLE|CLEAR_CONFIGURABLE (enumerable), length sizeof(sequencer_js)-1 excludes the appended NUL; the library is not evaluated (no peval of sequencer_js); on-load scripts run later from on_load_finalizer so they see the global. DRIVER_VERSION 0x03000016 -> 0x03000017 matches recorded 3.0.0.23. Checked-in library/Sequencer.js.dat is byte-identical to a fresh build/bin/indigo_hexdump of library/Sequencer.js (also in HEAD); .gitattributes already keeps Sequencer.js LF and *.dat -whitespace. Makefile.inc adds the rule and object dependency; indigo_test/Makefile adds the .dat to both scripting test objects plus a regeneration rule; Xcode: both boot.js.dat phases (indigo, indigo_m1) generate the .dat with Sequencer.js as input, file reference added once to the library group; vcxproj: all four configurations (design text says three; there are four, all updated), CRLF consistent. test_embedded_file_dependencies.py: 4/4 pass, and the new case would fail without either the rule or the object dependency. Built test_agent_scripting_sequencer in scratch and ran the 4 embedded cases: 4/4 pass; they check type, absence of Sequence/indigo_sequencer and of SEQUENCE_STATE/SEQUENCER_OWNER/FLIPPER_STATE before load, SEQUENCER_OWNER after (0, eval), byte equality with the source file via a long text item (would catch a stale .dat), sloppy/strict assignment, var, delete, defineProperty and the descriptor, and reload under a running sequence. agent_mcp help diff: generate_help.py --check passes on both base and head and no indigo_docs/mcp source changed, so it is purely the Sequencer.md regeneration. README.md change is only the ## Testing line (same-configuration replacement per indigo_test/"
+        },
+        {
+          "at": "2026-11-28T21:07:05.940087Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T21:07:05.940124Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of merged tree da341d416b7d (HEAD 2f842c311 = merge of b55007a71 with ticket/94dee890 at 74d5f3530, equal to master): pass. (1) git diff ticket/94dee890...HEAD is the same 13-file change (2101+/1889-) as the reviewed git diff 900b148ba b55007a71; the only textual difference is in TEST_SUMMARY.md, its blob index and hunk offset (@@ -43 -> @@ -45), because master added two agent_mcp rows above it. The content change is identical. (2) git show --remerge-diff 2f842c311 is empty, so no conflict resolution was made. Master's changes since 900b148ba (TEST_SUMMARY.md +2 agent_mcp rows, indigo_drivers/agent_mcp/README.md, indigo_test/unit/test_agent_scheduler_plan.c) are intact in HEAD: zero diff against ticket/94dee890 for those two files, and both new TEST_SUMMARY rows are present next to the ticket's agent_scripting row. On the merged tree: generate_help.py --check is current (18 documents; agent_mcp/README.md is not one of its sources), library/Sequencer.js.dat is still byte-identical to a fresh indigo_hexdump of Sequencer.js, test_embedded_file_dependencies.py passes, and the worktree is clean. (3) flow status: whitespace and unit passed on da341d416b7d; only the code review was missing. The earlier --command checks (command-1 buildsystem tests, command-2) are recorded on the old tree 6687a35a682c only; I reran the embedded-dependency test and the help check myself on the new tree. The non-blocking notes of the previous review still apply."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of merged tree da341d416b7d (HEAD 2f842c311 = merge of b55007a71 with ticket/94dee890 at 74d5f3530, equal to master): pass. (1) git diff ticket/94dee890...HEAD is the same 13-file change (2101+/1889-) as the reviewed git diff 900b148ba b55007a71; the only textual difference is in TEST_SUMMARY.md, its blob index and hunk offset (@@ -43 -> @@ -45), because master added two agent_mcp rows above it. The content change is identical. (2) git show --remerge-diff 2f842c311 is empty, so no conflict resolution was made. Master's changes since 900b148ba (TEST_SUMMARY.md +2 agent_mcp rows, indigo_drivers/agent_mcp/README.md, indigo_test/unit/test_agent_scheduler_plan.c) are intact in HEAD: zero diff against ticket/94dee890 for those two files, and both new TEST_SUMMARY rows are present next to the ticket's agent_scripting row. On the merged tree: generate_help.py --check is current (18 documents; agent_mcp/README.md is not one of its sources), library/Sequencer.js.dat is still byte-identical to a fresh indigo_hexdump of Sequencer.js, test_embedded_file_dependencies.py passes, and the worktree is clean. (3) flow status: whitespace and unit passed on da341d416b7d; only the code review was missing. The earlier --command checks (command-1 buildsystem tests, command-2) are recorded on the old tree 6687a35a682c only; I reran the embedded-dependency test and the help check myself on the new tree. The non-blocking notes of the previous review still apply.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 280855.325,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "150d2976-1a0e-4e0a-b2ac-5c1d0556ba0d",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.686381Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a4d9476f-5853-4e03-97e8-3bc1d59e5840",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T19:59:15.421851Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ffef8a83-a50e-4d7f-9f00-a39728eba43f",
+      "event": "task/progress",
+      "at": "2026-11-28T19:59:24.383573Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Implementation started on branch ticket/2295bd7b-0701-4749-82d0-50bcaafcc722"
+    },
+    {
+      "event_id": "de5d1e8b-5cd7-4e65-b8ac-9951bc18cbe5",
+      "event": "ticket/started",
+      "at": "2026-11-28T19:59:24.385618Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/2295bd7b-0701-4749-82d0-50bcaafcc722",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "425c0543-efc2-42b0-9d8a-f81d06772dd0",
+      "event": "task/progress",
+      "at": "2026-11-28T19:59:55.410302Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Implementer launched",
+      "attempt_id": "1b42b94e-d9ac-439b-86ca-8cb23e64a4d0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6f1ea69c-7051-4e05-b59d-e8488073748c",
+      "event": "task/progress",
+      "at": "2026-11-28T20:02:31.005221Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Embedding Sequencer.js in agent_scripting: C source, Makefile.inc, generated .dat"
+    },
+    {
+      "event_id": "3d68cfa8-3cce-4748-8901-8c57ada99aa8",
+      "event": "task/progress",
+      "at": "2026-11-28T20:04:00.555442Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Building libindigo and agent_scripting in the worktree"
+    },
+    {
+      "event_id": "cfdbcc3c-e390-4f47-840f-1cb39706d54b",
+      "event": "task/progress",
+      "at": "2026-11-28T20:06:31.954122Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Running test_agent_scripting_sequencer embedded cases"
+    },
+    {
+      "event_id": "941f442b-3610-4674-b2e3-82143eb9b283",
+      "event": "task/progress",
+      "at": "2026-11-28T20:18:20.509331Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Full make all in the worktree for the opt-in sequencer server runner"
+    },
+    {
+      "event_id": "c53f2791-56e7-4888-890e-755f7debf0e9",
+      "event": "task/progress",
+      "at": "2026-11-28T20:19:43.007400Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Recorded run: python3 tools/run_driver_test.py agent_scripting"
+    },
+    {
+      "event_id": "3de9ba77-ddc5-45aa-84eb-16399839d82f",
+      "event": "task/progress",
+      "at": "2026-11-28T20:29:45.815187Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Running flow check (whitespace, unit) and buildsystem command check"
+    },
+    {
+      "event_id": "a09c23a6-dd94-43c9-8262-01fb2e205be8",
+      "event": "task/progress",
+      "at": "2026-11-28T20:29:52.984161Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0cab8873-e2a6-4072-b958-7e4786e3c3ce",
+      "event": "task/progress",
+      "at": "2026-11-28T20:29:53.027224Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3c3f6503-b6f0-48c9-a5b3-b2ed3c407683",
+      "event": "task/progress",
+      "at": "2026-11-28T20:29:53.028972Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "974604dd-2afc-422c-8d79-c3ea93814fc5",
+      "event": "task/progress",
+      "at": "2026-11-28T20:30:31.792628Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "d42cf052-6766-4558-99ac-cdd42bac6fe3",
+      "event": "check/failed",
+      "at": "2026-11-28T20:30:31.794310Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b55007a711830fb560c0341c4d102bc219588320",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "18db12a8-c77a-4807-8d0a-4c0488dde2d7",
+      "event": "task/progress",
+      "at": "2026-11-28T20:32:39.201690Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Check command-1 started: cd indigo_test && python3 -B -m unittest -v buildsystem/test_embedded_file_dependencies.py buildsystem/test_agent_mcp_help.py buildsystem/test_indigo_"
+    },
+    {
+      "event_id": "a81cd498-6fa4-4ec2-aa0e-b3e73a7757fc",
+      "event": "task/progress",
+      "at": "2026-11-28T20:32:39.878091Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Check command-1 passed: 10 tests"
+    },
+    {
+      "event_id": "f69a7319-89cc-4a44-a37e-b9fa1198d60d",
+      "event": "task/progress",
+      "at": "2026-11-28T20:32:39.879776Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Check command-2 started: make -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -C indigo_test test-agent-scripting test-agent-scripting-sequencer"
+    },
+    {
+      "event_id": "f9f0a0a6-4151-413b-9e6e-1f749c30d17d",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:35:50.626833Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Configured check 'unit' fails on tree 6687a35a682c only in test_agent_scheduler_plan visibility_kept_only_with_starts (unit/test_agent_scheduler_plan.c:1394, info.compact_value > info.value). Baseline: the same failure reproduces deterministically on a clean export of the ticket base 900b148ba (libindigo + agent_scheduler built, binary run directly), so it is unrelated to this ticket, which does not touch agent_scheduler. 'unit' is selected because indigo_test/Makefile changed (dependency of the scripting test objects on library/Sequencer.js.dat). Recorded run: python3 tools/run_driver_test.py agent_scripting -> 2026-11-28 21:19 3.0.0.23 mac arm64 simulator 272/272 OK (needed a worktree 'make all' for build/bin/indigo_server; the first make all stopped once on install_name_tool for libatikcameras.dylib, a long-worktree-path artefact; the rerun completed). Windows build not run.",
+      "tokens": null
+    },
+    {
+      "event_id": "5e29f8ef-3f65-4bc1-bfb5-a38e623dcce1",
+      "event": "task/progress",
+      "at": "2026-11-28T20:38:28.164524Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "37f06025-eeed-4227-9ad1-dce4c6f3d508",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "a67339b9-415f-4089-8181-e437c97a9bf0",
+      "event": "check/passed",
+      "at": "2026-11-28T20:38:28.170750Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b55007a711830fb560c0341c4d102bc219588320",
+      "checks": "command-1 passed, command-2 passed"
+    },
+    {
+      "event_id": "034af030-2e99-476b-947d-d318df3d0cff",
+      "event": "task/progress",
+      "at": "2026-11-28T20:39:31.202511Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4c224a2e-baf3-4ff5-a349-21c46e1b77bb",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c21b89cd-83cf-4d61-9993-5d625bfb46a2",
+      "event": "review/started",
+      "at": "2026-11-28T20:39:31.203876Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "2127b98b-23a9-4e2c-ad6b-5e2bd80e1e6c",
+      "event": "task/progress",
+      "at": "2026-11-28T20:39:51.200925Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4c224a2e-baf3-4ff5-a349-21c46e1b77bb",
+      "text": "Reviewer launched",
+      "attempt_id": "833694eb-fa89-4a44-b206-ac4b632b1507",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "72bb4f92-4773-4b1f-85ab-4a5ed9afa477",
+      "event": "task/progress",
+      "at": "2026-11-28T20:42:13.070636Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4c224a2e-baf3-4ff5-a349-21c46e1b77bb",
+      "text": "Building and running the embedded Sequencer cases of test_agent_scripting_sequencer in scratch"
+    },
+    {
+      "event_id": "98c4494a-a7a0-4277-a4a5-ae1c3c81029a",
+      "event": "task/progress",
+      "at": "2026-11-28T20:44:12.057830Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4c224a2e-baf3-4ff5-a349-21c46e1b77bb",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f03e9f59-275f-4e9b-ab43-6d6c1f447229",
+      "event": "review/passed",
+      "at": "2026-11-28T20:44:12.059166Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4c224a2e-baf3-4ff5-a349-21c46e1b77bb",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b55007a711830fb560c0341c4d102bc219588320"
+    },
+    {
+      "event_id": "80dfd7da-a122-4bfa-acc5-6b6124d07b41",
+      "event": "task/progress",
+      "at": "2026-11-28T21:04:25.711425Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cf956de9-9e20-4215-b468-efbddf76e0cb",
+      "event": "task/progress",
+      "at": "2026-11-28T21:04:25.753691Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e2fd2920-dee4-4562-9804-5c1c31517370",
+      "event": "task/progress",
+      "at": "2026-11-28T21:04:25.755892Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "828adfe9-cc5d-4367-8243-c2cb08c142d7",
+      "event": "task/progress",
+      "at": "2026-11-28T21:06:06.486829Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5f617bec-41e7-43c4-a4e1-a06523136f66",
+      "event": "check/passed",
+      "at": "2026-11-28T21:06:06.492735Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "2f842c3110688db60a67470b99319d8c135163e8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "cabaaeac-b74b-491f-988b-93421a3c590e",
+      "event": "task/progress",
+      "at": "2026-11-28T21:07:05.940206Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4c224a2e-baf3-4ff5-a349-21c46e1b77bb",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5ec2fa00-e67f-4eb5-a653-4cea0b833edb",
+      "event": "review/passed",
+      "at": "2026-11-28T21:07:05.941662Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4c224a2e-baf3-4ff5-a349-21c46e1b77bb",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "2f842c3110688db60a67470b99319d8c135163e8"
+    },
+    {
+      "event_id": "406bb175-19c3-4984-b51d-347a8730d85e",
+      "event": "ticket/closed",
+      "at": "2026-11-28T21:07:27.144925Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T21:07:27.144910Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "b57b1a9e1e4f4b98632a190e98de551a4dcc3231"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b55007a711830fb560c0341c4d102bc219588320",
+        "tree": "6687a35a682c0c833c9dec38c5c295fd2d681444",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:29:53.026505Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/2295bd7b-0701-4749-82d0-50bcaafcc722/6687a35a682c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit",
+        "commit": "b55007a711830fb560c0341c4d102bc219588320",
+        "tree": "6687a35a682c0c833c9dec38c5c295fd2d681444",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-28T20:30:31.791810Z",
+        "duration_s": 38.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/2295bd7b-0701-4749-82d0-50bcaafcc722/6687a35a682c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "cd indigo_test && python3 -B -m unittest -v buildsystem/test_embedded_file_dependencies.py buildsystem/test_agent_mcp_help.py buildsystem/test_indigo_hexdump.py",
+        "commit": "b55007a711830fb560c0341c4d102bc219588320",
+        "tree": "6687a35a682c0c833c9dec38c5c295fd2d681444",
+        "exit_code": 0,
+        "counts": {
+          "executed": 10,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-28T20:32:39.877237Z",
+        "duration_s": 0.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/2295bd7b-0701-4749-82d0-50bcaafcc722/6687a35a682c-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -C indigo_test test-agent-scripting test-agent-scripting-sequencer",
+        "commit": "b55007a711830fb560c0341c4d102bc219588320",
+        "tree": "6687a35a682c0c833c9dec38c5c295fd2d681444",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:38:28.160308Z",
+        "duration_s": 348.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/2295bd7b-0701-4749-82d0-50bcaafcc722/6687a35a682c-command-2.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2f842c3110688db60a67470b99319d8c135163e8",
+        "tree": "da341d416b7d970d86346cc75634395c5da87ead",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T21:04:25.752731Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/2295bd7b-0701-4749-82d0-50bcaafcc722/da341d416b7d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit",
+        "commit": "2f842c3110688db60a67470b99319d8c135163e8",
+        "tree": "da341d416b7d970d86346cc75634395c5da87ead",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T21:06:06.484538Z",
+        "duration_s": 100.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/2295bd7b-0701-4749-82d0-50bcaafcc722/da341d416b7d-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of b55007a71 against design 2.7 and section 16 sub-ticket 5 / test 5: pass, no blocking defects. Verified: indigo_sequencer_source is defined in the only heap creation site (indigo_agent_scripting.c:1182, defined at 1265-1270 right after boot.js) with duk_def_prop HAVE_VALUE|CLEAR_WRITABLE|CLEAR_CONFIGURABLE (enumerable), length sizeof(sequencer_js)-1 excludes the appended NUL; the library is not evaluated (no peval of sequencer_js); on-load scripts run later from on_load_finalizer so they see the global. DRIVER_VERSION 0x03000016 -> 0x03000017 matches recorded 3.0.0.23. Checked-in library/Sequencer.js.dat is byte-identical to a fresh build/bin/indigo_hexdump of library/Sequencer.js (also in HEAD); .gitattributes already keeps Sequencer.js LF and *.dat -whitespace. Makefile.inc adds the rule and object dependency; indigo_test/Makefile adds the .dat to both scripting test objects plus a regeneration rule; Xcode: both boot.js.dat phases (indigo, indigo_m1) generate the .dat with Sequencer.js as input, file reference added once to the library group; vcxproj: all four configurations (design text says three; there are four, all updated), CRLF consistent. test_embedded_file_dependencies.py: 4/4 pass, and the new case would fail without either the rule or the object dependency. Built test_agent_scripting_sequencer in scratch and ran the 4 embedded cases: 4/4 pass; they check type, absence of Sequence/indigo_sequencer and of SEQUENCE_STATE/SEQUENCER_OWNER/FLIPPER_STATE before load, SEQUENCER_OWNER after (0, eval), byte equality with the source file via a long text item (would catch a stale .dat), sloppy/strict assignment, var, delete, defineProperty and the descriptor, and reload under a running sequence. agent_mcp help diff: generate_help.py --check passes on both base and head and no indigo_docs/mcp source changed, so it is purely the Sequencer.md regeneration. README.md change is only the ## Testing line (same-configuration replacement per indigo_test/AGENTS.md) and TEST_SUMMARY.md matches; agent_scheduler and indigo_libs untouched. git diff --check clean; new C code tabs, single-line calls. Non-blocking notes: (1) the two-line vcxproj PreBuildEvent returns only the last line's exit status, so a failure of the boot.js line alone would be masked (Windows, low risk, .dat files are checked in); (2) Sequencer.md wording 'by either way' -> 'either way'. Not verified: Windows and Xcode builds, Linux; the full recorded 272/272 run was not repeated.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "b55007a711830fb560c0341c4d102bc219588320",
+        "tree": "6687a35a682c0c833c9dec38c5c295fd2d681444",
+        "at": "2026-11-28T20:44:12.057567Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of merged tree da341d416b7d (HEAD 2f842c311 = merge of b55007a71 with ticket/94dee890 at 74d5f3530, equal to master): pass. (1) git diff ticket/94dee890...HEAD is the same 13-file change (2101+/1889-) as the reviewed git diff 900b148ba b55007a71; the only textual difference is in TEST_SUMMARY.md, its blob index and hunk offset (@@ -43 -> @@ -45), because master added two agent_mcp rows above it. The content change is identical. (2) git show --remerge-diff 2f842c311 is empty, so no conflict resolution was made. Master's changes since 900b148ba (TEST_SUMMARY.md +2 agent_mcp rows, indigo_drivers/agent_mcp/README.md, indigo_test/unit/test_agent_scheduler_plan.c) are intact in HEAD: zero diff against ticket/94dee890 for those two files, and both new TEST_SUMMARY rows are present next to the ticket's agent_scripting row. On the merged tree: generate_help.py --check is current (18 documents; agent_mcp/README.md is not one of its sources), library/Sequencer.js.dat is still byte-identical to a fresh indigo_hexdump of Sequencer.js, test_embedded_file_dependencies.py passes, and the worktree is clean. (3) flow status: whitespace and unit passed on da341d416b7d; only the code review was missing. The earlier --command checks (command-1 buildsystem tests, command-2) are recorded on the old tree 6687a35a682c only; I reran the embedded-dependency test and the help check myself on the new tree. The non-blocking notes of the previous review still apply.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "2f842c3110688db60a67470b99319d8c135163e8",
+        "tree": "da341d416b7d970d86346cc75634395c5da87ead",
+        "at": "2026-11-28T21:07:05.939919Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T20:35:50.625555Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Configured check 'unit' fails on tree 6687a35a682c only in test_agent_scheduler_plan visibility_kept_only_with_starts (unit/test_agent_scheduler_plan.c:1394, info.compact_value > info.value). Baseline: the same failure reproduces deterministically on a clean export of the ticket base 900b148ba (libindigo + agent_scheduler built, binary run directly), so it is unrelated to this ticket, which does not touch agent_scheduler. 'unit' is selected because indigo_test/Makefile changed (dependency of the scripting test objects on library/Sequencer.js.dat). Recorded run: python3 tools/run_driver_test.py agent_scripting -> 2026-11-28 21:19 3.0.0.23 mac arm64 simulator 272/272 OK (needed a worktree 'make all' for build/bin/indigo_server; the first make all stopped once on install_name_tool for libatikcameras.dylib, a long-worktree-path artefact; the rerun completed). Windows build not run.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "b57b1a9e1e4f4b98632a190e98de551a4dcc3231",
+      "tree": "da341d416b7d970d86346cc75634395c5da87ead",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "at": "2026-11-28T21:07:27.057866Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.685524Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T19:59:15.421711Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2687674.341,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 41,
+    "sha256": "17de44a02c3cbde6725f1504b8a57fcdf967e78b34bdf157b4577e877dda8688"
+  }
+}
