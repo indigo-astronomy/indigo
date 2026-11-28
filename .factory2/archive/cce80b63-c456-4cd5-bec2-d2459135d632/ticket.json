@@ -1,0 +1,1198 @@
+{
+  "schema_version": 1,
+  "ticket_id": "cce80b63-c456-4cd5-bec2-d2459135d632",
+  "revision": 69,
+  "title": "Guider Agent: decide and size the AO mount offload from a smoothed AO position",
+  "description": "Follow-up to 4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb (AO calibration and guiding in the Guider Agent).\n\nProblem\n\nIn guide_ao() (indigo_drivers/agent_guider/indigo_agent_guider.c, mode OUTPUT_BOTH) the mount offload (\"bump\") is decided from the instantaneous AO position: when the travel used by ao_offset_ra/ao_offset_dec reaches AGENT_GUIDER_SETTINGS AO_BUMP_THRESHOLD, `bumping` is set and stays set until the travel used falls to AO_BUMP_RELEASE_FRACTION of the threshold. The pulse size is computed from the instantaneous AO position as well. A single seeing excursion above the threshold therefore starts a whole series of mount pulses that pulls the AO from the threshold down to half of it, although the AO would have returned on the next frame by itself, and seeing noise is passed on to the mount.\n\nChange\n\n1. Keep an exponentially smoothed AO position next to ao_offset_ra/ao_offset_dec, updated once per accepted AO frame: avg += AO_BUMP_SMOOTHING * (offset - avg), with AO_BUMP_SMOOTHING a constant (0.2) defined next to AO_BUMP_RELEASE_FRACTION.\n2. Use the smoothed position, not the instantaneous one, both for the threshold/release decision and for the size of the offload move (the AO part of move_x/move_y). The mount then takes over only the slow component (drift, flexure, refraction) and the AO keeps the fast one.\n3. Safety override: when the instantaneous travel used reaches AO_BUMP_URGENT (constant, 90 % of travel) on either axis, start the offload immediately regardless of the smoothed value, and size that move from the instantaneous position.\n4. Reset the smoothed position to the actual position (0 after a centre) whenever the AO is centred or reset, whenever the position becomes uncertain (ao_position_known false) and when a dither finishes, so a stale average never drives a pulse against the new position. Initialise it in the guide_ao() prologue.\n5. No new property items and no change of existing ones; the constants are local to the agent source. The dithering branch (mount move from the residual drift) is unchanged.\n\nConstraints\n\n- Change only the AO path. pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() must stay byte-identical; no code shared with them may be extracted or modified.\n- The existing rules stay: a new offload pulse waits for the previous one (bump_active) and for a frame exposed entirely after it (ao_frames >= bump_next_frame); AO corrections continue during a pulse.\n- Increment DRIVER_VERSION of indigo_agent_guider.\n- If AGENT_GUIDER_STATS or the guiding log expose a value affected by this change, keep their meaning (they report the actual AO position, not the smoothed one).\n\nTests (indigo_test/integration/test_agent_guider.c, CCD simulator and the existing AO spy harness only; no hardware test is possible without real sky)\n\n- A one-frame excursion of the AO position above AO_BUMP_THRESHOLD, back below on the next frame, produces no mount pulse.\n- A sustained drift produces a mount pulse once the smoothed travel used reaches the threshold, and the offload stops when the smoothed value falls to the release fraction.\n- A jump of the instantaneous travel used to AO_BUMP_URGENT or more produces a pulse on that frame.\n- After an AO centre, after a position-uncertain event and after a dither the smoothed value is reset: no pulse is issued from the pre-reset average.\n- Existing AO cases keep passing; adapt only those whose expected frame of the first pulse changes because of the smoothing, and say which in the ticket notes.\n\nFinal recorded run: non-interactive simulator, python3 tools/run_driver_test.py agent_guider.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T07:43:01.546092Z",
+  "status": "closed",
+  "branch": "ticket/cce80b63-c456-4cd5-bec2-d2459135d632",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c41e51c3-3e52-4219-a199-894998b5a6e2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T07:44:39.881497Z",
+          "last_activity_at": "2026-11-28T08:21:59.112319Z",
+          "ended_at": "2026-11-28T08:21:59.112319Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2239230.822,
+          "tokens": null
+        },
+        {
+          "attempt_id": "da29b225-a456-4f4c-b03c-3bb42109bf48",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T08:48:05.703762Z",
+          "last_activity_at": "2026-11-28T09:14:04.718763Z",
+          "ended_at": "2026-11-28T09:14:04.718763Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1559015.001,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a40635d4-a635-4dd4-9bf2-e0bf2a93fd18",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T09:50:04.848617Z",
+          "last_activity_at": "2026-11-28T10:14:25.313164Z",
+          "ended_at": "2026-11-28T10:14:25.313164Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1460464.547,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T07:44:39.881497Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/cce80b63-c456-4cd5-bec2-d2459135d632"
+        },
+        {
+          "at": "2026-11-28T08:21:59.112319Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-28T08:48:05.703762Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-28T09:14:04.718763Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-28T09:50:04.848617Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-28T10:14:25.313164Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 5258710.37,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "91d48c39-513b-4bf3-96c4-130c91bbdaad",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-28T08:21:59.112492Z",
+          "last_activity_at": "2026-11-28T08:48:05.703658Z",
+          "ended_at": "2026-11-28T08:48:05.703658Z",
+          "outcome": {
+            "summary": "Verdict: changes (one behavioural defect; it needs an owner decision because the fix adds a reset the ticket does not list).\n\nF1 (major) indigo_drivers/agent_guider/indigo_agent_guider.c:3440-3473 - the smoothed average is stale after every offload pulse, so the mount over-offloads and pushes the AO past centre. The average is never adjusted by what a pulse already took over. Once the AO has returned (instantaneous position small), the average still carries most of the displacement from before the pulse. It stays above the release fraction for several frames, and the next allowed frame (ao_frames >= bump_next_frame) sends a second pulse sized from the stale average (3467-3473). On master this cannot happen: master decides and sizes from the instantaneous position, so it releases as soon as the AO is back under half the threshold.\nSimulator evidence: I built a scratch copy of test_agent_guider.c outside the worktree with one extra probe case (travel 50, threshold 20, MAX_PULSE 30 so the item maximum of 5 s applies, IMAGE_RA_OFFSET 12). At frame 60 the actual AO was -1.128 units (2.26 % of travel, under the 10 % release level), the smoothed value was 11.64 %, and the agent sent a 5.000 s pulse where the actual position calls for about 1.0 s. The AO then went to +0.437, on the opposite side of centre.\n1-D model (AO aggressivity 100 %, unclamped pulse, default threshold 50, drift 1 %/frame): master makes one pulse and never crosses centre. The change makes a second pulse 2-6 frames later, sized 28-35 % of travel, which drives the AO 14-29 % of travel past centre (pulse lasting 1-5 frames).\nThis contradicts the ticket's goal that the mount takes over only the slow component and that no stale average drives a pulse. Possible fixes, for the owner to choose:\n(a) restart the average from the actual position on the first frame exposed after a pulse (ao_frames == bump_next_frame);\n(b) shift the average by the AO displacement the sent pulse took over;\n(c) limit the AO part of t",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1566591.166,
+          "tokens": null
+        },
+        {
+          "attempt_id": "515c9e7a-0259-473a-b3d3-cc49dbb21d1b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-28T09:14:04.719167Z",
+          "last_activity_at": "2026-11-28T09:50:04.848507Z",
+          "ended_at": "2026-11-28T09:50:04.848507Z",
+          "outcome": {
+            "summary": "Round 2 verdict: changes (two minor items; F1 and F2 from round 1 are fixed).\n\nG1 (minor, tests) indigo_test/integration/test_agent_guider.c: the cap of owner decision (c), ao_offload_part() at indigo_agent_guider.c:1642, used at 3481, has no test of its own.\nIt is required:\n- (c) is an owner-mandated guarantee, and PROPERTIES.md documents it.\n- It has its own trigger, which the restart does not cover: the AO comes back by itself (the sky moves back, or seeing) while the stale average keeps the offload switched on, and no pulse has been sent.\n- The implementer confirmed the whole suite passes without the cap, so removing it would go unnoticed.\n- A test is cheap with the existing harness. My scratch probe:\n  - threshold 95 while IMAGE_RA_OFFSET is 12 for 15 frames, so the average builds up and no pulse is sent;\n  - IMAGE_RA_OFFSET back to 0, wait for the AO move and two more frames;\n  - AO_BUMP_THRESHOLD lowered to 5.\n- Result: at frame 22 the AO was at 0.2 % of travel and the replayed average at 11.8 %. The pulse was 0.370 s: the AO part was 0, and only the drift term remained. Without the cap the pulse would be sized from the average, several px.\n- Proposed test: this scenario, asserting the first pulse with the never_past_centre box and its own diagnostics.\n\nG2 (minor, documentation and comment) indigo_docs/PROPERTIES.md:630 and indigo_agent_guider.c:3478-3479 say the offload never drives the AO past its centre. That overstates the code.\n- move = capped AO part - drift_x (3482). ao_offset is the position after this frame's AO correction (3416). On master the AO part was ao_x, taken before the correction (3371).\n- The frame's drift, which the AO already corrected, is therefore subtracted a second time. The mount can take the AO past centre by up to one frame's drift.\n- Probe evidence: the 0.370 s pulse above was sent with the AO at -0.009 units and came from the drift term alone (0.42 px).\n- ao_both_bump_never_past_centre widens its box by the drift (test_agent_gui",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2160129.34,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c4947ece-8157-45e6-9041-337af030ba23",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T10:14:25.313287Z",
+          "last_activity_at": "2026-11-28T11:04:47.792422Z",
+          "ended_at": "2026-11-28T11:04:47.792422Z",
+          "outcome": {
+            "summary": "Round 3 verdict: pass. G1 and G2 are resolved, and no defect or unmet requirement remains.\n\nAnswers:\n1. G2 is done as the owner decided.\n   - The smoothed branch (indigo_agent_guider.c:3477-3481) moves the mount by ao_image_offset() of the capped smoothed position only, with no drift term.\n   - The urgent branch (3472-3476: move = ao_x - drift) is identical to master's formula (master 3449-3450).\n   - The dithering branch is unchanged.\n   - \"Never drives the AO past its centre\" now holds for the smoothed branch. The AO part is per AO axis, same sign and no larger than the offset after this frame's correction, and nothing is added to it. Calibration errors are excepted, as on master.\n   - Model of the round 3 logic, pulse lag 1/2/5 frames:\n     - sustained drift, aggressivity 50 %, dead band, urgent step with clamped pulses, seeing 3 % plus drift: the smoothed move never exceeds the actual position;\n     - the star error matches master's (aggressivity 50 %: maximum 24.5/18.1/8.9 for both, mean 1.74 vs 1.76; dead band 1.5: maximum 1.0 for both).\n   - Simulator probes against the HEAD driver:\n     - overshoot probe: pulses at frames 15 and 36 (the restart frame, actual 15.9 %, above release), and the AO never crosses centre (it ends at -1.048 units);\n     - urgent probe: pulses at 5, 26 and 47, and the AO never crosses centre;\n     - cap probe: one pulse of -0.108 s with the AO at 0.20 % and the replayed average at 11.8 %; afterwards the AO sits at +0.07 units, which is centroid noise.\n   - Cost of dropping the drift term: no star error is left uncorrected that master corrected.\n     - In the smoothed branch the AO still corrects every frame.\n     - Residuals from aggressivity below 100 %, the AO_MIN_ERROR dead band and the safe-radius clamp go to the AO's next frames, exactly as on master's frames without an offload.\n     - The only residual the AO cannot take is at its travel limit. A limit reached on one axis puts that axis, and therefore used_now (the maximum over ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3022479.135,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T08:21:59.112492Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T08:48:05.703658Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Verdict: changes (one behavioural defect; it needs an owner decision because the fix adds a reset the ticket does not list).\n\nF1 (major) indigo_drivers/agent_guider/indigo_agent_guider.c:3440-3473 - the smoothed average is stale after every offload pulse, so the mount over-offloads and pushes the AO past centre. The average is never adjusted by what a pulse already took over. Once the AO has returned (instantaneous position small), the average still carries most of the displacement from before the pulse. It stays above the release fraction for several frames, and the next allowed frame (ao_frames >= bump_next_frame) sends a second pulse sized from the stale average (3467-3473). On master this cannot happen: master decides and sizes from the instantaneous position, so it releases as soon as the AO is back under half the threshold.\nSimulator evidence: I built a scratch copy of test_agent_guider.c outside the worktree with one extra probe case (travel 50, threshold 20, MAX_PULSE 30 so the item maximum of 5 s applies, IMAGE_RA_OFFSET 12). At frame 60 the actual AO was -1.128 units (2.26 % of travel, under the 10 % release level), the smoothed value was 11.64 %, and the agent sent a 5.000 s pulse where the actual position calls for about 1.0 s. The AO then went to +0.437, on the opposite side of centre.\n1-D model (AO aggressivity 100 %, unclamped pulse, default threshold 50, drift 1 %/frame): master makes one pulse and never crosses centre. The change makes a second pulse 2-6 frames later, sized 28-35 % of travel, which drives the AO 14-29 % of travel past centre (pulse lasting 1-5 frames).\nThis contradicts the ticket's goal that the mount takes over only the slow component and that no stale average drives a pulse. Possible fixes, for the owner to choose:\n(a) restart the average from the actual position on the first frame exposed after a pulse (ao_frames == bump_next_frame);\n(b) shift the average by the AO displacement the sent pulse took over;\n(c) limit the AO part of t"
+        },
+        {
+          "at": "2026-11-28T09:14:04.719167Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T09:50:04.848507Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2 verdict: changes (two minor items; F1 and F2 from round 1 are fixed).\n\nG1 (minor, tests) indigo_test/integration/test_agent_guider.c: the cap of owner decision (c), ao_offload_part() at indigo_agent_guider.c:1642, used at 3481, has no test of its own.\nIt is required:\n- (c) is an owner-mandated guarantee, and PROPERTIES.md documents it.\n- It has its own trigger, which the restart does not cover: the AO comes back by itself (the sky moves back, or seeing) while the stale average keeps the offload switched on, and no pulse has been sent.\n- The implementer confirmed the whole suite passes without the cap, so removing it would go unnoticed.\n- A test is cheap with the existing harness. My scratch probe:\n  - threshold 95 while IMAGE_RA_OFFSET is 12 for 15 frames, so the average builds up and no pulse is sent;\n  - IMAGE_RA_OFFSET back to 0, wait for the AO move and two more frames;\n  - AO_BUMP_THRESHOLD lowered to 5.\n- Result: at frame 22 the AO was at 0.2 % of travel and the replayed average at 11.8 %. The pulse was 0.370 s: the AO part was 0, and only the drift term remained. Without the cap the pulse would be sized from the average, several px.\n- Proposed test: this scenario, asserting the first pulse with the never_past_centre box and its own diagnostics.\n\nG2 (minor, documentation and comment) indigo_docs/PROPERTIES.md:630 and indigo_agent_guider.c:3478-3479 say the offload never drives the AO past its centre. That overstates the code.\n- move = capped AO part - drift_x (3482). ao_offset is the position after this frame's AO correction (3416). On master the AO part was ao_x, taken before the correction (3371).\n- The frame's drift, which the AO already corrected, is therefore subtracted a second time. The mount can take the AO past centre by up to one frame's drift.\n- Probe evidence: the 0.370 s pulse above was sent with the AO at -0.009 units and came from the drift term alone (0.42 px).\n- ao_both_bump_never_past_centre widens its box by the drift (test_agent_gui"
+        },
+        {
+          "at": "2026-11-28T10:14:25.313287Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T11:04:47.792422Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 3 verdict: pass. G1 and G2 are resolved, and no defect or unmet requirement remains.\n\nAnswers:\n1. G2 is done as the owner decided.\n   - The smoothed branch (indigo_agent_guider.c:3477-3481) moves the mount by ao_image_offset() of the capped smoothed position only, with no drift term.\n   - The urgent branch (3472-3476: move = ao_x - drift) is identical to master's formula (master 3449-3450).\n   - The dithering branch is unchanged.\n   - \"Never drives the AO past its centre\" now holds for the smoothed branch. The AO part is per AO axis, same sign and no larger than the offset after this frame's correction, and nothing is added to it. Calibration errors are excepted, as on master.\n   - Model of the round 3 logic, pulse lag 1/2/5 frames:\n     - sustained drift, aggressivity 50 %, dead band, urgent step with clamped pulses, seeing 3 % plus drift: the smoothed move never exceeds the actual position;\n     - the star error matches master's (aggressivity 50 %: maximum 24.5/18.1/8.9 for both, mean 1.74 vs 1.76; dead band 1.5: maximum 1.0 for both).\n   - Simulator probes against the HEAD driver:\n     - overshoot probe: pulses at frames 15 and 36 (the restart frame, actual 15.9 %, above release), and the AO never crosses centre (it ends at -1.048 units);\n     - urgent probe: pulses at 5, 26 and 47, and the AO never crosses centre;\n     - cap probe: one pulse of -0.108 s with the AO at 0.20 % and the replayed average at 11.8 %; afterwards the AO sits at +0.07 units, which is centroid noise.\n   - Cost of dropping the drift term: no star error is left uncorrected that master corrected.\n     - In the smoothed branch the AO still corrects every frame.\n     - Residuals from aggressivity below 100 %, the AO_MIN_ERROR dead band and the safe-radius clamp go to the AO's next frames, exactly as on master's frames without an offload.\n     - The only residual the AO cannot take is at its travel limit. A limit reached on one axis puts that axis, and therefore used_now (the maximum over "
+        }
+      ],
+      "result": {
+        "summary": "Round 3 verdict: pass. G1 and G2 are resolved, and no defect or unmet requirement remains.\n\nAnswers:\n1. G2 is done as the owner decided.\n   - The smoothed branch (indigo_agent_guider.c:3477-3481) moves the mount by ao_image_offset() of the capped smoothed position only, with no drift term.\n   - The urgent branch (3472-3476: move = ao_x - drift) is identical to master's formula (master 3449-3450).\n   - The dithering branch is unchanged.\n   - \"Never drives the AO past its centre\" now holds for the smoothed branch. The AO part is per AO axis, same sign and no larger than the offset after this frame's correction, and nothing is added to it. Calibration errors are excepted, as on master.\n   - Model of the round 3 logic, pulse lag 1/2/5 frames:\n     - sustained drift, aggressivity 50 %, dead band, urgent step with clamped pulses, seeing 3 % plus drift: the smoothed move never exceeds the actual position;\n     - the star error matches master's (aggressivity 50 %: maximum 24.5/18.1/8.9 for both, mean 1.74 vs 1.76; dead band 1.5: maximum 1.0 for both).\n   - Simulator probes against the HEAD driver:\n     - overshoot probe: pulses at frames 15 and 36 (the restart frame, actual 15.9 %, above release), and the AO never crosses centre (it ends at -1.048 units);\n     - urgent probe: pulses at 5, 26 and 47, and the AO never crosses centre;\n     - cap probe: one pulse of -0.108 s with the AO at 0.20 % and the replayed average at 11.8 %; afterwards the AO sits at +0.07 units, which is centroid noise.\n   - Cost of dropping the drift term: no star error is left uncorrected that master corrected.\n     - In the smoothed branch the AO still corrects every frame.\n     - Residuals from aggressivity below 100 %, the AO_MIN_ERROR dead band and the safe-radius clamp go to the AO's next frames, exactly as on master's frames without an offload.\n     - The only residual the AO cannot take is at its travel limit. A limit reached on one axis puts that axis, and therefore used_now (the maximum over ",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 6749199.641,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e59f562a-24ce-445e-8080-46034a7b40f8",
+      "event": "ticket/created",
+      "at": "2026-11-28T07:43:01.547605Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "513b4d85-3ed8-4e98-8ef6-5e54d27e3099",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T07:44:34.368097Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "1e6f759a-ed6d-46df-b8cf-b68e9bbb028a",
+      "event": "task/progress",
+      "at": "2026-11-28T07:44:39.881761Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Implementation started on branch ticket/cce80b63-c456-4cd5-bec2-d2459135d632"
+    },
+    {
+      "event_id": "8cc296d6-a0ed-481f-95c8-a4f7d4943b47",
+      "event": "ticket/started",
+      "at": "2026-11-28T07:44:39.883357Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/cce80b63-c456-4cd5-bec2-d2459135d632",
+      "base": "master"
+    },
+    {
+      "event_id": "cf7fd24e-dc77-460f-9c08-715de22a47eb",
+      "event": "task/progress",
+      "at": "2026-11-28T07:44:57.878894Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Implementer launched",
+      "attempt_id": "c41e51c3-3e52-4219-a199-894998b5a6e2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6b90fa63-37ca-4245-8dcf-1833ef290350",
+      "event": "task/progress",
+      "at": "2026-11-28T07:45:07.313294Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Implementer launched; reading guide_ao() and AO test harness",
+      "attempt_id": "c41e51c3-3e52-4219-a199-894998b5a6e2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0695b301-39c3-4c30-9a9c-7c84cadfa8c0",
+      "event": "task/progress",
+      "at": "2026-11-28T07:51:24.901113Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Building INDIGO library and CCD simulator in the worktree"
+    },
+    {
+      "event_id": "16bdbfa7-18a9-43d5-a483-07afde99b5a2",
+      "event": "task/progress",
+      "at": "2026-11-28T07:57:26.623444Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Building test_agent_guider with the new offload cases"
+    },
+    {
+      "event_id": "b60bc987-9b24-41bf-a3af-d9ad64a63529",
+      "event": "task/progress",
+      "at": "2026-11-28T07:57:38.937687Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Running new AO offload cases of test_agent_guider"
+    },
+    {
+      "event_id": "4e53650a-4e29-443b-be0e-3c970470689b",
+      "event": "task/progress",
+      "at": "2026-11-28T08:02:37.632692Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Running the new cases against reproducer variants of the driver"
+    },
+    {
+      "event_id": "c5e4a402-19ff-4b2a-affc-58943a5e8d36",
+      "event": "task/progress",
+      "at": "2026-11-28T08:04:18.708633Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Running all AO cases of test_agent_guider"
+    },
+    {
+      "event_id": "e6e1a044-386c-4b2f-b97a-35ed53110751",
+      "event": "task/progress",
+      "at": "2026-11-28T08:08:54.584533Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "10723ed3-5d7e-4b64-ac8e-b07c1535996b",
+      "event": "task/progress",
+      "at": "2026-11-28T08:08:54.609034Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ada6cc54-8c70-473b-bf91-55487c60d453",
+      "event": "check/passed",
+      "at": "2026-11-28T08:08:54.611165Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "969c19d7fe84fce35b9606f9bd2d929590a1afea",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1d9cb91f-049b-4a24-b2ca-4ced564edcd1",
+      "event": "task/progress",
+      "at": "2026-11-28T08:09:02.850197Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Final recorded run: tools/run_driver_test.py agent_guider (non-interactive simulator)"
+    },
+    {
+      "event_id": "2390f07d-7cf9-4ffb-b0c3-9778a17591a4",
+      "event": "ticket/note",
+      "at": "2026-11-28T08:21:18.153360Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementation: AO_BUMP_SMOOTHING 0.2 and AO_BUMP_URGENT 90 next to AO_BUMP_RELEASE_FRACTION; ao_average_ra/dec in private data, initialised in the guide_ao() prologue and reset to 0 in ao_center(); per accepted frame in OUTPUT_BOTH the average follows the actual offset on dithering frames and when the position is unknown, else EMA. Threshold/release decision and the AO part of move_x/y use the average; instantaneous travel used >= 90 % moves from the instantaneous position. Existing AO cases: none needed adaptation, all 22 pre-existing AO cases pass unchanged. Reproduction (new cases against driver variants, simulator): master driver fails 'ignores a one-frame excursion' (pulse on the excursion frame) and 'follows the smoothed AO position' (pulse before the smoothed crossing); 'urgent offload' passes on master as expected (old code offloads on any frame over the threshold) and fails on a variant without the urgent override (first pulse frame 18 instead of 5); a variant without any reset fails the centre and uncertain-position cases; a variant that freezes the average during a dither without reset fails the dither case. All 6 new cases pass with the change. Final recorded run: tools/run_driver_test.py agent_guider, mac arm64 simulator, 124/124 OK (123 test_agent_guider cases + test_agent_guider_cleanup). pulse_guide(), calibrate(), guide(), capture_and_process_frame(), guide_and_capture_frame() verified byte-identical to master. Documentation: one paragraph of indigo_docs/PROPERTIES.md (Guider agent AO modes) updated. Limitation: simulator only; no hardware/sky validation.",
+      "tokens": null
+    },
+    {
+      "event_id": "c674b6bd-b0d9-4a32-b4bb-46c0683f21c9",
+      "event": "task/progress",
+      "at": "2026-11-28T08:21:18.362090Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dbc5c122-9bfe-4058-b55d-4b6e7257649b",
+      "event": "task/progress",
+      "at": "2026-11-28T08:21:18.385747Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c72bf326-c016-4710-a603-449fa3d94ab6",
+      "event": "check/passed",
+      "at": "2026-11-28T08:21:18.387958Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ca45ab20edd0a9c2b5cce304be2006829118efc9",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "274163a9-c407-4d7e-98ee-fbd8ef79f837",
+      "event": "task/progress",
+      "at": "2026-11-28T08:21:59.112566Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "447a6fa2-8a72-49ca-82ee-22404390e9eb",
+      "event": "review/started",
+      "at": "2026-11-28T08:21:59.113910Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f56a749a-cbc8-471e-9c88-3697995ac43a",
+      "event": "task/progress",
+      "at": "2026-11-28T08:21:59.250152Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Reviewer launched",
+      "attempt_id": "91d48c39-513b-4bf3-96c4-130c91bbdaad",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ccc508d4-a528-4fc4-8379-de5b8234646c",
+      "event": "task/progress",
+      "at": "2026-11-28T08:22:29.147104Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Reviewer started: reading diff against master",
+      "attempt_id": "91d48c39-513b-4bf3-96c4-130c91bbdaad",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "829b08f0-54d5-40be-a98e-e9c642db324c",
+      "event": "task/progress",
+      "at": "2026-11-28T08:24:21.945982Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Modelled offload dynamics; building test binary to check overshoot after first pulse"
+    },
+    {
+      "event_id": "f903c99e-9eae-4e3b-9b34-bad7d4e3a3b3",
+      "event": "task/progress",
+      "at": "2026-11-28T08:28:45.929093Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Running scratch probe (copy of test, unclamped MAX_PULSE) to check post-pulse overshoot"
+    },
+    {
+      "event_id": "3b0ea6a8-7478-4a18-a272-bbe1d0df29bc",
+      "event": "task/progress",
+      "at": "2026-11-28T08:34:48.883897Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Running the new AO offload cases from the worktree test binary with case filters"
+    },
+    {
+      "event_id": "24cc3b69-8be4-403c-9e50-55d6fa14d0e9",
+      "event": "task/progress",
+      "at": "2026-11-28T08:48:05.703757Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a29eb771-a96a-429f-bc73-ea5393c99d4b",
+      "event": "task/progress",
+      "at": "2026-11-28T08:48:05.703782Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "b8c31277-b595-41df-aea7-5e81894d7cdf",
+      "event": "review/changes_requested",
+      "at": "2026-11-28T08:48:05.705616Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ca45ab20edd0a9c2b5cce304be2006829118efc9"
+    },
+    {
+      "event_id": "99e10913-8d88-451e-a768-7634d0c21ddc",
+      "event": "question/asked",
+      "at": "2026-11-28T08:48:49.438498Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review asked for changes (F1): the smoothed AO position is stale after a mount offload pulse, so a following pulse is sized from displacement the mount already took over and drives the AO past centre. The ticket lists no reset for this case. Which fix: (a) restart the average from the actual AO position on the first frame exposed after a pulse; (b) shift the average by the displacement the sent pulse took over; (c) cap the AO part of the smoothed move per axis at the actual displacement; or a combination (coordinator recommends a + c)?"
+    },
+    {
+      "event_id": "8be38c66-fa9e-4bb7-9fb2-4b32074ca24e",
+      "event": "question/answered",
+      "at": "2026-11-28T08:49:59.209018Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner chose a + c: (a) restart the smoothed AO position from the actual position on the first frame exposed after an offload pulse (ao_frames == bump_next_frame), then continue smoothing from there; (c) cap the AO part of the smoothed offload move per axis at the actual AO displacement (same sign only; zero when the signs differ), so the mount never drives the AO past centre. Tests to add: pulse size checked against the expected value on an unclamped pulse (review F2, compare AGENT_GUIDER_STATS CORR_RA/DEC with the expected pulse, not the AO response), and no pulse that drives the AO past centre after an unclamped pulse (review F1). Update the PROPERTIES.md paragraph accordingly."
+    },
+    {
+      "event_id": "102d03e1-00a9-4ee1-b575-f7c030046392",
+      "event": "task/progress",
+      "at": "2026-11-28T08:49:59.310922Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Implementer resumed with review notes",
+      "attempt_id": "da29b225-a456-4f4c-b03c-3bb42109bf48",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "89b22a54-e6ee-47e1-87c4-6a6feecec4f5",
+      "event": "task/progress",
+      "at": "2026-11-28T08:51:52.598699Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Fixing review F1: restart average after an offload pulse, cap the move at the actual AO position",
+      "attempt_id": "da29b225-a456-4f4c-b03c-3bb42109bf48",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3dd05a79-744c-452b-87da-ab6b578eaea3",
+      "event": "task/progress",
+      "at": "2026-11-28T08:52:57.249831Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Running the new sizing and past-centre cases"
+    },
+    {
+      "event_id": "5bd76f26-c81c-4c27-bf8c-42288df31260",
+      "event": "task/progress",
+      "at": "2026-11-28T08:56:00.008769Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Running all AO cases of test_agent_guider after the F1 fix"
+    },
+    {
+      "event_id": "4e3e1642-ba2b-4d18-b7ce-4e612d00c4f8",
+      "event": "task/progress",
+      "at": "2026-11-28T09:00:50.608018Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a79177cd-e25e-43f6-849c-7cb19ce562ab",
+      "event": "task/progress",
+      "at": "2026-11-28T09:00:50.652121Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1a94eaee-e001-44a2-bf2c-25b841ec02c4",
+      "event": "check/passed",
+      "at": "2026-11-28T09:00:50.654554Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "07888685529c67af3bedb35afa2eab8199abf9eb",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6a35c53f-1c3d-419b-912b-0b14e7e27105",
+      "event": "task/progress",
+      "at": "2026-11-28T09:00:50.843289Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Final recorded run after the F1 fix: tools/run_driver_test.py agent_guider"
+    },
+    {
+      "event_id": "8a25c5d6-d98b-4395-8d22-3a3795ff5d55",
+      "event": "ticket/note",
+      "at": "2026-11-28T09:13:29.998502Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review round 1 fix (owner decision a + c). (a) guide_ao(): the smoothed AO position restarts from the actual one on the first frame exposed after any offload pulse (ao_frames == bump_next_frame; ao_bump_poll sets bump_next_frame for finished, failed and timed-out pulses, urgent ones included). (c) new ao_offload_part(): the AO part of the smoothed offload move is capped per AO axis at the actual offset (same sign, not beyond it, 0 for opposite signs). DRIVER_VERSION stays 0x03000039 (above master 0x03000038). New cases: 'AO both offload pulse size' compares the first unclamped pulse (-3.224 s, MAX_PULSE 5) with the value computed from the published offsets, drift and calibration (match within 0.005 s); 'AO both offload never drives the AO past its centre' checks every pulse against the box between centre and actual offset per axis and that no pulse comes with the actual travel used below the release level. Reproduction: on the ca45ab20e driver it fails (frame 22: 5.000 s clamped pulse = 4.399 px, allowed -2.688..0.524 px); with the cap but no restart it fails (pulse at 0.96 % travel used, below release 2.5 %); with restart but no cap it passes in this scenario (the cap is not isolated by a test); with the fix it passes. ignores_excursion: exposure raised to 0.5 s so the undo of the jump lands far before the next frame ends, assertions unchanged. PROPERTIES.md paragraph describes the cap and the restart after a pulse. All 30 AO cases pass; final recorded run tools/run_driver_test.py agent_guider mac arm64 simulator 126/126 OK (125 cases + cleanup). Five protected functions byte-identical to master.",
+      "tokens": null
+    },
+    {
+      "event_id": "0e8afc82-0e4b-414d-833d-31aaa7503fe6",
+      "event": "task/progress",
+      "at": "2026-11-28T09:13:30.231210Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3852d608-f978-4c70-ab53-38b7eb93a101",
+      "event": "task/progress",
+      "at": "2026-11-28T09:13:30.255650Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "75c7cd1d-50ca-4c10-a9c2-122d1a52d9f8",
+      "event": "check/passed",
+      "at": "2026-11-28T09:13:30.257913Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c0fe1a6ee2473b6c2ac8623c73552ba64953cb51",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b17b7724-3628-40e1-87ed-822633550f79",
+      "event": "task/progress",
+      "at": "2026-11-28T09:14:04.719253Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "07f028c4-58d2-4206-8301-9d53f30c14d8",
+      "event": "review/started",
+      "at": "2026-11-28T09:14:04.720889Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f88965f0-7582-4207-bcdb-838a0cd4330a",
+      "event": "task/progress",
+      "at": "2026-11-28T09:14:04.845427Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Reviewer launched for round 2",
+      "attempt_id": "515c9e7a-0259-473a-b3d3-cc49dbb21d1b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0626a981-20ff-40de-8243-a0f884ad4d76",
+      "event": "task/progress",
+      "at": "2026-11-28T09:14:13.538930Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Round 2 review started: diff ca45ab20e..HEAD",
+      "attempt_id": "515c9e7a-0259-473a-b3d3-cc49dbb21d1b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "eb211994-d657-4cf4-9617-887e1879566f",
+      "event": "task/progress",
+      "at": "2026-11-28T09:16:25.273873Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Round 2: checking build freshness, then rerunning probe and AO offload cases"
+    },
+    {
+      "event_id": "84242a9f-2a8e-4173-a476-81ec376d1c1c",
+      "event": "task/progress",
+      "at": "2026-11-28T09:50:04.848612Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f3be507f-0312-4872-b4d3-adb25b548744",
+      "event": "task/progress",
+      "at": "2026-11-28T09:50:04.848637Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "ccaf2599-892b-4aad-b537-6c00ff75e7ef",
+      "event": "review/changes_requested",
+      "at": "2026-11-28T09:50:04.850484Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "c0fe1a6ee2473b6c2ac8623c73552ba64953cb51"
+    },
+    {
+      "event_id": "8a14883c-b4cf-48b7-9318-6733200130e7",
+      "event": "question/answered",
+      "at": "2026-11-28T09:52:09.419884Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision after two review rounds: continue in this ticket and fix both round 2 findings. G1: add a test that isolates the cap ao_offload_part() (stale average keeps the offload on while the AO has returned by itself; the first pulse must stay within the allowed range) and fails with the cap removed. G2: drop the drift term from the smoothed offload branch, so the move is only the capped smoothed AO position; the mount only returns the AO to its centre and the residual star error is left to the AO. The urgent branch (instantaneous travel used >= AO_BUMP_URGENT) stays as on master, including the drift term. The dithering branch is unchanged. Update the comment and the PROPERTIES.md paragraph so 'never drives the AO past its centre' holds literally for the smoothed branch, and tighten ao_both_bump_never_past_centre so its allowed range no longer includes the drift."
+    },
+    {
+      "event_id": "9bca6187-a6ec-457f-92e8-464f54860171",
+      "event": "task/progress",
+      "at": "2026-11-28T09:52:09.508904Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Implementer resumed with round 2 review notes",
+      "attempt_id": "a40635d4-a635-4dd4-9bf2-e0bf2a93fd18",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f88c635d-28f9-48da-9b66-87739cc21e66",
+      "event": "task/progress",
+      "at": "2026-11-28T09:53:10.071342Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Round 2: dropping the drift term from the smoothed offload, adding the cap test",
+      "attempt_id": "a40635d4-a635-4dd4-9bf2-e0bf2a93fd18",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "17c705bf-b99e-4b91-92c4-b408080a2afc",
+      "event": "task/progress",
+      "at": "2026-11-28T09:54:05.109671Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Running the cap, sizing and past-centre cases"
+    },
+    {
+      "event_id": "891686cb-c2cf-4a97-979a-27646f1fd022",
+      "event": "task/progress",
+      "at": "2026-11-28T09:55:41.791455Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Running all AO cases after dropping the drift term"
+    },
+    {
+      "event_id": "818ba13f-2151-4d50-a6ab-ca4258992a0a",
+      "event": "task/progress",
+      "at": "2026-11-28T10:00:55.373725Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3ffb1bae-e57f-4f0a-9aef-e93c4be0db75",
+      "event": "task/progress",
+      "at": "2026-11-28T10:00:55.399728Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "98fbdd2c-09a2-428f-9d6b-0d3113c27e01",
+      "event": "check/passed",
+      "at": "2026-11-28T10:00:55.403094Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "0f9e47a127acdb7107a9d636e74bc7ba7c6b2e79",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "35ea4849-5016-4434-b07f-644e835bee01",
+      "event": "task/progress",
+      "at": "2026-11-28T10:00:55.501756Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Final recorded run after round 2: tools/run_driver_test.py agent_guider"
+    },
+    {
+      "event_id": "00f43624-21bc-49f0-aaa2-1ca393968330",
+      "event": "ticket/note",
+      "at": "2026-11-28T10:14:00.843829Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review round 2 fix. G2 (owner decision): in guide_ao() the smoothed offload branch (l.3477-3481) now moves the mount by the capped smoothed AO position only, without the drift term; the residual star error stays with the AO. The urgent branch (l.3472-3476, instantaneous travel used >= AO_BUMP_URGENT) is unchanged: actual AO position and drift, as master's offload. The dithering branch is unchanged. MIN_PULSE still drops short pulses (the pulse_ra/pulse_dec min-pulse code is unchanged; the new pulse_within_actual() test helper asserts every pulse is at least MIN_PULSE). AO travel exhaustion in BOTH mode, where the AO cannot correct the residual drift, puts the actual travel used at 100 % and so goes through the urgent branch with the drift term. G1: new case 'AO both offload capped at the actual AO position' (stale average 9.4 % with the AO at 0.14-0.20 %, threshold lowered to 5): with the fix the pulse is -0.108 s within -0.095..0 px; on a driver variant without the cap it fails (clamped -5.000 s pulse, allowed -0.095..0 px); on the c0fe1a6ee driver it fails as well (0.370 s pulse from the drift term alone). Tests changed: 'AO both offload pulse size' now expects the drift-free formula and takes the first pulse on a frame with a 3 px residual drift; it passes with the fix (-3.793 s = expected) and fails on the c0fe1a6ee driver (-5.000 s clamped, the drift formula). 'AO both offload never drives the AO past its centre' now checks every pulse against the drift-free range between centre and actual position; it passes with the fix and on c0fe1a6ee in its scenario (drift there stayed inside the range). No existing case needed adapting: all 31 AO cases pass ('AO both mount offload' now takes 10 pulses instead of 12 and still meets its limits). DRIVER_VERSION stays 0x03000039. Five protected functions byte-identical to master. Final recorded run tools/run_driver_test.py agent_guider, mac arm64 simulator, 127/127 OK (126 cases + cleanup).",
+      "tokens": null
+    },
+    {
+      "event_id": "eb21ad30-4e98-42ea-91e5-5a9be378cddf",
+      "event": "task/progress",
+      "at": "2026-11-28T10:14:01.120558Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a7df13f2-b671-4959-a40b-31c036602587",
+      "event": "task/progress",
+      "at": "2026-11-28T10:14:01.149729Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9e11e51-3765-4149-9ce9-0f000edd0b08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a99ac160-2415-4946-a85b-ad9f799c3aae",
+      "event": "check/passed",
+      "at": "2026-11-28T10:14:01.153047Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6e18605a300e63d51fd5e43f3f8275699eabe86f",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "d0a56907-09f7-4fb9-8500-2c91fe6630ba",
+      "event": "ticket/note",
+      "at": "2026-11-28T10:14:25.220539Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner instruction 2026-11-28: continue non-interactively (owner absent). The coordinator closes this ticket after a pass review and a clean recorded run, and decides further review findings itself with the option it would have recommended, recording each such decision as a note.",
+      "tokens": null
+    },
+    {
+      "event_id": "8dff2432-d9c0-4441-b5bb-68131eeefbba",
+      "event": "task/progress",
+      "at": "2026-11-28T10:14:25.313359Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "712e3692-ae5f-4c65-bca7-0f0ffd676ede",
+      "event": "review/started",
+      "at": "2026-11-28T10:14:25.314741Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "8eafe7df-4b1c-41da-9887-5159072bb87a",
+      "event": "task/progress",
+      "at": "2026-11-28T10:14:25.430987Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Reviewer launched for round 3",
+      "attempt_id": "c4947ece-8157-45e6-9041-337af030ba23",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ef0df58f-4cfd-430d-bdfc-e18168ed3b51",
+      "event": "task/progress",
+      "at": "2026-11-28T10:14:25.721491Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "969503f9-21f7-488c-875d-ef115a412ed0",
+      "event": "task/progress",
+      "at": "2026-11-28T10:14:25.749614Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "95a7f92b-ac5c-4bb6-b3f3-0c7df3c2bf65",
+      "event": "check/passed",
+      "at": "2026-11-28T10:14:25.752652Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6e18605a300e63d51fd5e43f3f8275699eabe86f",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7a2fea1e-0735-49a1-894c-f31778cdbfc3",
+      "event": "task/progress",
+      "at": "2026-11-28T10:14:51.659640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Round 3 review started: diff c0fe1a6ee..HEAD",
+      "attempt_id": "c4947ece-8157-45e6-9041-337af030ba23",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "08406b2d-5003-4422-88a1-94dd9a860968",
+      "event": "task/progress",
+      "at": "2026-11-28T10:16:04.170374Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Round 3: running HEAD cases, no-cap and drift driver variants, and probes"
+    },
+    {
+      "event_id": "ff3d9e9c-7850-44b2-be8c-2029df62dbbf",
+      "event": "task/progress",
+      "at": "2026-11-28T11:04:47.792520Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "25cc8cfa-f2a1-4a0f-9a86-e41504cab626",
+      "event": "review/passed",
+      "at": "2026-11-28T11:04:47.794091Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "f0ae236d-20b1-444c-b6dd-df69fd0b8d0b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6e18605a300e63d51fd5e43f3f8275699eabe86f"
+    },
+    {
+      "event_id": "d1f3bfd5-cfc9-4f6b-9ebb-685b4f2d49c9",
+      "event": "ticket/note",
+      "at": "2026-11-28T11:05:19.172515Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Round 3 review: pass. Non-blocking observations left as they are: (a) ao_both_bump_capped_at_actual does not assert that a pulse was sent; (b) ao_both_bump_never_past_centre also passes on a driver that still subtracts the drift (the pulse-size and capped cases catch that variant); (c) an AO moving in whole steps with fewer than about 10 steps of travel can stop on its last step below 90 %, where a residual now waits one smoothed offload instead of going to the mount at once. Not verified: hardware, real sky, Linux, Windows. Closed by the coordinator on the owner's non-interactive instruction.",
+      "tokens": null
+    },
+    {
+      "event_id": "fb3531d3-e092-4405-8b1a-7134b4596cba",
+      "event": "ticket/closed",
+      "at": "2026-11-28T11:05:19.879626Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T11:05:19.879598Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "da10e337cadbd9ca113ca39374f56ccbc9e69535"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "969c19d7fe84fce35b9606f9bd2d929590a1afea",
+        "tree": "9fda4e2f88d778848f6b41d1e1dc37e62edbdf5e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T08:08:54.608272Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cce80b63-c456-4cd5-bec2-d2459135d632/9fda4e2f88d7-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ca45ab20edd0a9c2b5cce304be2006829118efc9",
+        "tree": "96c32baf84e629981aa9a1851441849c1e388226",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T08:21:18.384957Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cce80b63-c456-4cd5-bec2-d2459135d632/96c32baf84e6-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "07888685529c67af3bedb35afa2eab8199abf9eb",
+        "tree": "242af10d315da163e6d5d61fa18de3332524e2e5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T09:00:50.650970Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cce80b63-c456-4cd5-bec2-d2459135d632/242af10d315d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c0fe1a6ee2473b6c2ac8623c73552ba64953cb51",
+        "tree": "38debf1bd5a3b6f5d2bed6756877cc3cfd26c38f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T09:13:30.254585Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cce80b63-c456-4cd5-bec2-d2459135d632/38debf1bd5a3-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0f9e47a127acdb7107a9d636e74bc7ba7c6b2e79",
+        "tree": "0432f7ce19f298f25dbaccd89145875fe54349c7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T10:00:55.398477Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cce80b63-c456-4cd5-bec2-d2459135d632/0432f7ce19f2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6e18605a300e63d51fd5e43f3f8275699eabe86f",
+        "tree": "fe4ddd46fed9a8e29baf56fb922458b3cf8d708e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T10:14:25.748336Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/cce80b63-c456-4cd5-bec2-d2459135d632/fe4ddd46fed9-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Verdict: changes (one behavioural defect; it needs an owner decision because the fix adds a reset the ticket does not list).\n\nF1 (major) indigo_drivers/agent_guider/indigo_agent_guider.c:3440-3473 - the smoothed average is stale after every offload pulse, so the mount over-offloads and pushes the AO past centre. The average is never adjusted by what a pulse already took over. Once the AO has returned (instantaneous position small), the average still carries most of the displacement from before the pulse. It stays above the release fraction for several frames, and the next allowed frame (ao_frames >= bump_next_frame) sends a second pulse sized from the stale average (3467-3473). On master this cannot happen: master decides and sizes from the instantaneous position, so it releases as soon as the AO is back under half the threshold.\nSimulator evidence: I built a scratch copy of test_agent_guider.c outside the worktree with one extra probe case (travel 50, threshold 20, MAX_PULSE 30 so the item maximum of 5 s applies, IMAGE_RA_OFFSET 12). At frame 60 the actual AO was -1.128 units (2.26 % of travel, under the 10 % release level), the smoothed value was 11.64 %, and the agent sent a 5.000 s pulse where the actual position calls for about 1.0 s. The AO then went to +0.437, on the opposite side of centre.\n1-D model (AO aggressivity 100 %, unclamped pulse, default threshold 50, drift 1 %/frame): master makes one pulse and never crosses centre. The change makes a second pulse 2-6 frames later, sized 28-35 % of travel, which drives the AO 14-29 % of travel past centre (pulse lasting 1-5 frames).\nThis contradicts the ticket's goal that the mount takes over only the slow component and that no stale average drives a pulse. Possible fixes, for the owner to choose:\n(a) restart the average from the actual position on the first frame exposed after a pulse (ao_frames == bump_next_frame);\n(b) shift the average by the AO displacement the sent pulse took over;\n(c) limit the AO part of the smoothed move per axis to the actual displacement.\nA test must cover it: an unclamped pulse followed by no pulse that drives the AO past centre.\n\nF2 (minor, tests) indigo_test/integration/test_agent_guider.c: the requirement that the move be sized from the smoothed position (item 2), and from the instantaneous one in the urgent case (item 3), is not tested. Every pulse in ao_both_bump_smoothed_hysteresis is clamped to MAX_PULSE 3 s, and every pulse in ao_both_bump_urgent is clamped to 0.5 s. An implementation that sizes from the wrong position passes both. In the harness a 5 s pulse moved the AO by only about 1.5 units, although the preset (1.128 px/s, AO scale 1 px/unit) predicts 5.6. The sizing assertion should therefore compare CORR_RA with the expected pulse, not the AO response.\n\nAnswers:\n1. Items 1, 3, 4 and 5 are met. The average is updated once per accepted frame in OUTPUT_BOTH (3440-3446). It drives the threshold and release decision (3455-3461) and the AO part of the move (3469-3472). The urgent check is per frame at 90 % on either axis, sized from ao_x (3462-3466). The average is reset in ao_center (1583, which covers the prologue, the in-loop recentre and calibration), in the guide_ao prologue (3275), when the position becomes uncertain inside a frame (3440, average = confirmed offset, then the next frame recentres to 0), and during a dither (it follows the actual position on every dithering frame, so it restarts at the end). A failed recentre with continue-on-error leaves the average stale, but it is never used until a successful centre resets it. I found no path that centres the AO or marks its position uncertain without a reset. Item 2 is implemented as written, but see F1.\n2. The urgent override offloads from the instantaneous position on every frame with used_now >= 90 and does not latch `bumping`. After the pulse, if the AO is back under 90 and the average is under the threshold, nothing more is offloaded until the average crosses the threshold. That differs from master but does not conflict with the ticket. However, while the AO sat at 90 % or more the average rose, and once it crosses the threshold after the AO has returned it produces the F1 over-offload. With 30 % clamped pulses, the model shows the AO driven 22-25 % past centre.\n3. The average is updated before the pulse gating, so it keeps changing on frames where bump_active or bump_next_frame blocks a pulse. On a lost star (AO_FRAME_RETRY) and on unknown-position frames the loop continues before the update. The AO does not move on those frames, so this is harmless. AO corrections continue during a pulse. Both existing rules are unchanged (3476).\n4. I extracted the functions from both trees and compared them. pulse_guide, calibrate, guide, capture_and_process_frame and guide_and_capture_frame are byte-identical to master, and so are ao_capture_guiding_frame, ao_bump, ao_bump_poll, ao_update_guiding_statistics, write_log_record and update_ao_offset_stats.\n5. Yes. update_ao_offset_stats and the log use ao_offset_ra/dec, not the average.\n6. The six cases prove the decision timing and the resets; the implementer's variant reproductions are plausible. They do not prove the sizing (F2) or the absence of F1. Possible fragility: ignores_excursion needs the excursion to last exactly one frame, but it resets IMAGE_RA_OFFSET only after the AO request event. No existing case was weakened. The observe() rework keeps the DITHERING semantics, and each case runs in its own process, so stats_log does not leak between cases.\n7. The PROPERTIES.md paragraph is accurate against the code: half the threshold, 90 %, the three restart conditions, and STATS/log reporting the actual position. Updating it is justified because the meaning of AO_BUMP_THRESHOLD changed. It must be updated again if F1 is fixed.\n8. DRIVER_VERSION goes from 0x03000038 to 0x03000039. Formatting is fine (tabs, braces, one-line calls, no blank lines inside function bodies, and the whitespace check passed). README changes only in the test record line. No off-limits driver, generator or Xcode change, and no new file.\n\nNon-blocking: the smoothed move is average_x - drift_x. The average is built from offsets after correction, so this frame's correction is counted 1.2 times, and this frame's seeing excursion still goes to the mount in full. This is literal to the ticket (\"the AO part\"), but master's ao_x - drift_x is itself the position after correction.\n\nRan: the new cases and three existing offload cases, with case filters, from the worktree test binary: 9/9 PASS. Also the scratch probe built in the scratchpad (passes; it was used for observation only) and Python models. The worktree is unchanged: clean, HEAD ca45ab20e.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ca45ab20edd0a9c2b5cce304be2006829118efc9",
+        "tree": "96c32baf84e629981aa9a1851441849c1e388226",
+        "at": "2026-11-28T08:48:05.702683Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Round 2 verdict: changes (two minor items; F1 and F2 from round 1 are fixed).\n\nG1 (minor, tests) indigo_test/integration/test_agent_guider.c: the cap of owner decision (c), ao_offload_part() at indigo_agent_guider.c:1642, used at 3481, has no test of its own.\nIt is required:\n- (c) is an owner-mandated guarantee, and PROPERTIES.md documents it.\n- It has its own trigger, which the restart does not cover: the AO comes back by itself (the sky moves back, or seeing) while the stale average keeps the offload switched on, and no pulse has been sent.\n- The implementer confirmed the whole suite passes without the cap, so removing it would go unnoticed.\n- A test is cheap with the existing harness. My scratch probe:\n  - threshold 95 while IMAGE_RA_OFFSET is 12 for 15 frames, so the average builds up and no pulse is sent;\n  - IMAGE_RA_OFFSET back to 0, wait for the AO move and two more frames;\n  - AO_BUMP_THRESHOLD lowered to 5.\n- Result: at frame 22 the AO was at 0.2 % of travel and the replayed average at 11.8 %. The pulse was 0.370 s: the AO part was 0, and only the drift term remained. Without the cap the pulse would be sized from the average, several px.\n- Proposed test: this scenario, asserting the first pulse with the never_past_centre box and its own diagnostics.\n\nG2 (minor, documentation and comment) indigo_docs/PROPERTIES.md:630 and indigo_agent_guider.c:3478-3479 say the offload never drives the AO past its centre. That overstates the code.\n- move = capped AO part - drift_x (3482). ao_offset is the position after this frame's AO correction (3416). On master the AO part was ao_x, taken before the correction (3371).\n- The frame's drift, which the AO already corrected, is therefore subtracted a second time. The mount can take the AO past centre by up to one frame's drift.\n- Probe evidence: the 0.370 s pulse above was sent with the AO at -0.009 units and came from the drift term alone (0.42 px).\n- ao_both_bump_never_past_centre widens its box by the drift (test_agent_guider.c:3222), so it accepts this.\n- Fix: reword the paragraph and comment to what the code guarantees (\"the AO part of the move never exceeds the actual displacement on either AO axis\"). Alternatively, if the owner prefers, change the drift term in the smoothed branch so it does not count the frame's correction twice.\n\nAnswers:\n1. F1 is gone.\n   - Model with the round-2 logic (restart + cap), pulse lag 1-8 frames:\n     - sustained drift 1 %/frame, threshold 50: one pulse, AO never past centre (round 1: a second pulse and 14-29 % past centre);\n     - urgent step to 95 %, unclamped: one pulse, never past centre;\n     - urgent step to 95 %, clamped to 30 %/pulse: 3 pulses, never past centre (round 1: 22-25 % past centre).\n   - Simulator probe from round 1 (travel 50, threshold 20, 12 px): pulses at frames 15 and 37.\n     - The second is legitimate: on the restart frame the actual position is 14.5 %, above release.\n     - After it the AO stays at 5.97 %: no third pulse, no centre crossing (round 1 crossed to +0.437).\n   - Urgent probe (travel 10, threshold 50, 15 px):\n     - urgent pulses at frames 5 and 28, sized from the actual position (the AO was still at 100 %);\n     - at frame 51 a smoothed pulse on the restart frame (actual 59.8 %);\n     - the AO ends at 17 % on the same side, never past centre.\n2. The restart cannot be skipped harmfully.\n   - bump_next_frame is set only by ao_bump_poll (1477), which runs only after ao_bump for finished, failed and timed-out pulses alike.\n   - ao_frames advances only on accepted frames; RETRY continues before ao_frames++. So the first frame after the poll frame always carries the equality.\n   - The paths that skip the averaging block on that frame all reset or end anyway:\n     - position unknown: ao_center sets offset and average to 0;\n     - failed AO move: the average is set to the offset by the same condition;\n     - dithering frame: the average follows the actual position;\n     - abort or failure break: guiding ends.\n   - The equality is never true without a pulse: the prologue sets 0/0, but ao_frames is already 1 when the condition is first evaluated.\n   - Pulses from the dithering branch also trigger the restart, which is harmless.\n3. ao_offload_part() is correct: it returns 0 when either value is zero or the signs differ, otherwise the actual position's sign with min(|average|, |actual|). It is applied per AO axis in AO units before ao_image_offset, then rotated to the image and the drift subtracted. That is the right frame. The drift term outside the cap is G2.\n4. Not acceptable without a test; see G1.\n5. The two new cases:\n   - ao_both_bump_pulse_size proves the first unclamped pulse is sized from the smoothed position. At that pulse the actual position (7.33 %, 3.67 units) differs clearly from the smoothed 2.649 units, so sizing from the actual position would fail it.\n   - It replays the EMA from 0, which is valid because no earlier pulse exists.\n   - Its geometry (ao_ra_px, ra_pulse_speed) is recomputed from the published properties, not by calling agent code. A geometry error shared by both would be missed, but the existing correction and calibration cases cover geometry.\n   - It copies the agent's \"- drift\" term, so it cannot detect G2.\n   - ao_both_bump_never_past_centre proves the restart, through the release-level assertion, and the box for unclamped pulses. Its box includes the drift (G2). It does not isolate the cap (G1).\n   - ignores_excursion is not weakened: the 0.5 s exposure removes the timing race I noted in round 1, and its assertions are unchanged.\n6. Rule checks:\n   - The five protected functions, plus ao_capture_guiding_frame, ao_bump, ao_bump_poll, ao_update_guiding_statistics, write_log_record and update_ao_offset_stats, are byte-identical to master (extracted and compared).\n   - STATS and the log still report ao_offset.\n   - PROPERTIES.md is accurate except the G2 sentence.\n   - DRIVER_VERSION is 0x03000039 (> master 0x03000038).\n   - git diff --check is clean, the formatting rules are met, and README changed only in the test-record line. No new files.\n\nRan:\n- Filtered runs of the worktree test binary (up to date, make -q): pulse size, never past centre, ignores excursion, follows smoothed, urgent, the three reset cases, mount offload, pulse does not block, frame counter reset, AO both dithering. 13/13 PASS.\n- Three scratch probe cases built outside the worktree (overshoot, cap, urgent), and the Python models.\n- The worktree is clean, HEAD c0fe1a6ee.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c0fe1a6ee2473b6c2ac8623c73552ba64953cb51",
+        "tree": "38debf1bd5a3b6f5d2bed6756877cc3cfd26c38f",
+        "at": "2026-11-28T09:50:04.848036Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3 verdict: pass. G1 and G2 are resolved, and no defect or unmet requirement remains.\n\nAnswers:\n1. G2 is done as the owner decided.\n   - The smoothed branch (indigo_agent_guider.c:3477-3481) moves the mount by ao_image_offset() of the capped smoothed position only, with no drift term.\n   - The urgent branch (3472-3476: move = ao_x - drift) is identical to master's formula (master 3449-3450).\n   - The dithering branch is unchanged.\n   - \"Never drives the AO past its centre\" now holds for the smoothed branch. The AO part is per AO axis, same sign and no larger than the offset after this frame's correction, and nothing is added to it. Calibration errors are excepted, as on master.\n   - Model of the round 3 logic, pulse lag 1/2/5 frames:\n     - sustained drift, aggressivity 50 %, dead band, urgent step with clamped pulses, seeing 3 % plus drift: the smoothed move never exceeds the actual position;\n     - the star error matches master's (aggressivity 50 %: maximum 24.5/18.1/8.9 for both, mean 1.74 vs 1.76; dead band 1.5: maximum 1.0 for both).\n   - Simulator probes against the HEAD driver:\n     - overshoot probe: pulses at frames 15 and 36 (the restart frame, actual 15.9 %, above release), and the AO never crosses centre (it ends at -1.048 units);\n     - urgent probe: pulses at 5, 26 and 47, and the AO never crosses centre;\n     - cap probe: one pulse of -0.108 s with the AO at 0.20 % and the replayed average at 11.8 %; afterwards the AO sits at +0.07 units, which is centroid noise.\n   - Cost of dropping the drift term: no star error is left uncorrected that master corrected.\n     - In the smoothed branch the AO still corrects every frame.\n     - Residuals from aggressivity below 100 %, the AO_MIN_ERROR dead band and the safe-radius clamp go to the AO's next frames, exactly as on master's frames without an offload.\n     - The only residual the AO cannot take is at its travel limit. A limit reached on one axis puts that axis, and therefore used_now (the maximum over both axes), at 100 % (ao_travel_used). That is at least AO_BUMP_URGENT, so the urgent branch with the drift term runs, as on master.\n     - Between the threshold and 90 % the AO has travel left on both axes and corrects the residual itself.\n     - So the implementer's argument holds.\n2. G1 is resolved by ao_both_bump_capped_at_actual (test_agent_guider.c:3253).\n   - It fails for the right reason. Linked with a driver variant whose ao_offload_part() returns the average, it fails at test.c:3284 in pulse_within_actual: a clamped -5.000 s pulse against an allowed range of -0.095..0 px.\n   - It also fails with the c0fe1a6ee formula (a 0.370 s pulse from the drift term alone).\n   - The premise is sound. No pulse may come before the threshold drop, so replaying the average from 0 equals the agent's value. The check uses records[after + 1]: smoothed at least threshold + 1, actual at most smoothed/4. A restart cannot happen before after + 2.\n3. ao_both_bump_pulse_size passed 3/3 runs on HEAD, each time with the first pulse on frame 20 with a 3.019 px drift (-3.793 s expected and measured, -5.000 s with the drift). It fails on the drift-term variant. It is reliable, and its timing weakness is acceptable because the capped case catches the drift term independently.\n   - ao_both_bump_never_past_centre is tightened as required: it now uses pulse_within_actual with no drift widening.\n4. \"AO both mount offload\": its assertions are unchanged (pulses > 0, travel below threshold/2, worst drift <= 5 px, IMAGE_RA_OFFSET <= 12). It passed in my run with 12 pulses. The pulse count is not asserted, so nothing was weakened, and no existing case was edited.\n5. Rule checks:\n   - pulse_guide, calibrate, guide, capture_and_process_frame and guide_and_capture_frame are byte-identical to master, as are ao_capture_guiding_frame, ao_bump, ao_bump_poll, ao_update_guiding_statistics, write_log_record and update_ao_offset_stats.\n   - STATS and the log report ao_offset.\n   - The PROPERTIES.md paragraph is accurate for both branches.\n   - DRIVER_VERSION is 0x03000039 (> master 0x03000038).\n   - git diff --check is clean, and the blank lines added only separate functions.\n   - README changed only in the test-record line. No new files, no off-limits driver or generator touched.\n\nNon-blocking observations:\n(a) ao_both_bump_capped_at_actual does not assert that at least one pulse was sent, so a driver that sends none passes it. Other cases cover that pulses happen, and one pulse was sent in every run.\n(b) ao_both_bump_never_past_centre passes on the drift-term variant. The pulse-size and capped cases cover that.\n(c) A whole-step AO with fewer than about 10 steps of travel can stop at its last reachable step below 90 %. A residual there now waits for the smoothed offload to free travel instead of going to the mount at once. This is a delay, not a loss.\n\nRan:\n- Worktree test binary (built from HEAD, make -q), filtered: capped 3x, pulse size 3x, never past centre, mount offload, ignores excursion, follows smoothed, urgent, the three reset cases, pulse does not block, frame counter reset, AO both dithering. All passed.\n- Variants built outside the worktree: the HEAD test with a no-cap driver (capped FAIL) and with a drift-term driver (pulse size FAIL, capped FAIL, never past centre PASS).\n- The three probes against the HEAD driver, and the Python models.\n- The worktree is clean, HEAD 6e18605a3.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "6e18605a300e63d51fd5e43f3f8275699eabe86f",
+        "tree": "fe4ddd46fed9a8e29baf56fb922458b3cf8d708e",
+        "at": "2026-11-28T11:04:47.792264Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T08:21:18.152107Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementation: AO_BUMP_SMOOTHING 0.2 and AO_BUMP_URGENT 90 next to AO_BUMP_RELEASE_FRACTION; ao_average_ra/dec in private data, initialised in the guide_ao() prologue and reset to 0 in ao_center(); per accepted frame in OUTPUT_BOTH the average follows the actual offset on dithering frames and when the position is unknown, else EMA. Threshold/release decision and the AO part of move_x/y use the average; instantaneous travel used >= 90 % moves from the instantaneous position. Existing AO cases: none needed adaptation, all 22 pre-existing AO cases pass unchanged. Reproduction (new cases against driver variants, simulator): master driver fails 'ignores a one-frame excursion' (pulse on the excursion frame) and 'follows the smoothed AO position' (pulse before the smoothed crossing); 'urgent offload' passes on master as expected (old code offloads on any frame over the threshold) and fails on a variant without the urgent override (first pulse frame 18 instead of 5); a variant without any reset fails the centre and uncertain-position cases; a variant that freezes the average during a dither without reset fails the dither case. All 6 new cases pass with the change. Final recorded run: tools/run_driver_test.py agent_guider, mac arm64 simulator, 124/124 OK (123 test_agent_guider cases + test_agent_guider_cleanup). pulse_guide(), calibrate(), guide(), capture_and_process_frame(), guide_and_capture_frame() verified byte-identical to master. Documentation: one paragraph of indigo_docs/PROPERTIES.md (Guider agent AO modes) updated. Limitation: simulator only; no hardware/sky validation.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T09:13:29.996087Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review round 1 fix (owner decision a + c). (a) guide_ao(): the smoothed AO position restarts from the actual one on the first frame exposed after any offload pulse (ao_frames == bump_next_frame; ao_bump_poll sets bump_next_frame for finished, failed and timed-out pulses, urgent ones included). (c) new ao_offload_part(): the AO part of the smoothed offload move is capped per AO axis at the actual offset (same sign, not beyond it, 0 for opposite signs). DRIVER_VERSION stays 0x03000039 (above master 0x03000038). New cases: 'AO both offload pulse size' compares the first unclamped pulse (-3.224 s, MAX_PULSE 5) with the value computed from the published offsets, drift and calibration (match within 0.005 s); 'AO both offload never drives the AO past its centre' checks every pulse against the box between centre and actual offset per axis and that no pulse comes with the actual travel used below the release level. Reproduction: on the ca45ab20e driver it fails (frame 22: 5.000 s clamped pulse = 4.399 px, allowed -2.688..0.524 px); with the cap but no restart it fails (pulse at 0.96 % travel used, below release 2.5 %); with restart but no cap it passes in this scenario (the cap is not isolated by a test); with the fix it passes. ignores_excursion: exposure raised to 0.5 s so the undo of the jump lands far before the next frame ends, assertions unchanged. PROPERTIES.md paragraph describes the cap and the restart after a pulse. All 30 AO cases pass; final recorded run tools/run_driver_test.py agent_guider mac arm64 simulator 126/126 OK (125 cases + cleanup). Five protected functions byte-identical to master.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T10:14:00.841973Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review round 2 fix. G2 (owner decision): in guide_ao() the smoothed offload branch (l.3477-3481) now moves the mount by the capped smoothed AO position only, without the drift term; the residual star error stays with the AO. The urgent branch (l.3472-3476, instantaneous travel used >= AO_BUMP_URGENT) is unchanged: actual AO position and drift, as master's offload. The dithering branch is unchanged. MIN_PULSE still drops short pulses (the pulse_ra/pulse_dec min-pulse code is unchanged; the new pulse_within_actual() test helper asserts every pulse is at least MIN_PULSE). AO travel exhaustion in BOTH mode, where the AO cannot correct the residual drift, puts the actual travel used at 100 % and so goes through the urgent branch with the drift term. G1: new case 'AO both offload capped at the actual AO position' (stale average 9.4 % with the AO at 0.14-0.20 %, threshold lowered to 5): with the fix the pulse is -0.108 s within -0.095..0 px; on a driver variant without the cap it fails (clamped -5.000 s pulse, allowed -0.095..0 px); on the c0fe1a6ee driver it fails as well (0.370 s pulse from the drift term alone). Tests changed: 'AO both offload pulse size' now expects the drift-free formula and takes the first pulse on a frame with a 3 px residual drift; it passes with the fix (-3.793 s = expected) and fails on the c0fe1a6ee driver (-5.000 s clamped, the drift formula). 'AO both offload never drives the AO past its centre' now checks every pulse against the drift-free range between centre and actual position; it passes with the fix and on c0fe1a6ee in its scenario (drift there stayed inside the range). No existing case needed adapting: all 31 AO cases pass ('AO both mount offload' now takes 10 pulses instead of 12 and still meets its limits). DRIVER_VERSION stays 0x03000039. Five protected functions byte-identical to master. Final recorded run tools/run_driver_test.py agent_guider, mac arm64 simulator, 127/127 OK (126 cases + cleanup).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T10:14:25.218651Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner instruction 2026-11-28: continue non-interactively (owner absent). The coordinator closes this ticket after a pass review and a clean recorded run, and decides further review findings itself with the option it would have recommended, recording each such decision as a note.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T11:05:19.170887Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Round 3 review: pass. Non-blocking observations left as they are: (a) ao_both_bump_capped_at_actual does not assert that a pulse was sent; (b) ao_both_bump_never_past_centre also passes on a driver that still subtracts the drift (the pulse-size and capped cases catch that variant); (c) an AO moving in whole steps with fewer than about 10 steps of travel can stop on its last step below 90 %, where a residual now waits one smoothed offload instead of going to the mount at once. Not verified: hardware, real sky, Linux, Windows. Closed by the coordinator on the owner's non-interactive instruction.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Review asked for changes (F1): the smoothed AO position is stale after a mount offload pulse, so a following pulse is sized from displacement the mount already took over and drives the AO past centre. The ticket lists no reset for this case. Which fix: (a) restart the average from the actual AO position on the first frame exposed after a pulse; (b) shift the average by the displacement the sent pulse took over; (c) cap the AO part of the smoothed move per axis at the actual displacement; or a combination (coordinator recommends a + c)?",
+        "at": "2026-11-28T08:48:49.437102Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner chose a + c: (a) restart the smoothed AO position from the actual position on the first frame exposed after an offload pulse (ao_frames == bump_next_frame), then continue smoothing from there; (c) cap the AO part of the smoothed offload move per axis at the actual AO displacement (same sign only; zero when the signs differ), so the mount never drives the AO past centre. Tests to add: pulse size checked against the expected value on an unclamped pulse (review F2, compare AGENT_GUIDER_STATS CORR_RA/DEC with the expected pulse, not the AO response), and no pulse that drives the AO past centre after an unclamped pulse (review F1). Update the PROPERTIES.md paragraph accordingly.",
+        "answered_at": "2026-11-28T08:49:59.207586Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": null,
+        "at": "2026-11-28T09:52:09.417744Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner decision after two review rounds: continue in this ticket and fix both round 2 findings. G1: add a test that isolates the cap ao_offload_part() (stale average keeps the offload on while the AO has returned by itself; the first pulse must stay within the allowed range) and fails with the cap removed. G2: drop the drift term from the smoothed offload branch, so the move is only the capped smoothed AO position; the mount only returns the AO to its centre and the residual star error is left to the AO. The urgent branch (instantaneous travel used >= AO_BUMP_URGENT) stays as on master, including the drift term. The dithering branch is unchanged. Update the comment and the PROPERTIES.md paragraph so 'never drives the AO past its centre' holds literally for the smoothed branch, and tighten ao_both_bump_never_past_centre so its allowed range no longer includes the drift.",
+        "answered_at": "2026-11-28T09:52:09.417744Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "da10e337cadbd9ca113ca39374f56ccbc9e69535",
+      "tree": "fe4ddd46fed9a8e29baf56fb922458b3cf8d708e",
+      "base": "master",
+      "at": "2026-11-28T11:05:19.745153Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T07:43:01.546092Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T07:44:34.367965Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 12007910.011,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 89,
+    "sha256": "d91b7bba09ef0fa2c1abb7a5435ad5a2198944de57178d56cf5e93083a762429"
+  }
+}
