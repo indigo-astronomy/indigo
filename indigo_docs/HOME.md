@@ -59,6 +59,7 @@ Imaging, guiding and alignment guides for using INDIGO.
 - [Scheduler User Guide](INDIGO_SCHEDULER_GUIDE.md)
 - [Guider Detection Modes](INDIGO_GUIDER_DETECTION_MODES.md)
 - [Guider Correction Modes](INDIGO_GUIDER_CORRECTION_MODES.md)
+- [AO Guiding: Mount Only, AO Only, and Combined](AO_GUIDING.md)
 - [Guider Dithering](INDIGO_GUIDER_DITHERING.md)
 - [Guiding PI Controller Tuning](GUIDING_PI_CONTROLLER_TUNING.md)
 - [Guiding Correction Response Tuning](GUIDING_CORRECTION_RESPONSE_TUNING.md)

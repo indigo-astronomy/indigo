@@ -1,0 +1,123 @@
+# Adaptive optics guiding with the Guider Agent
+
+The Guider Agent can correct guide-camera drift through the mount, an adaptive optics (AO) device, or both. The selected devices determine which path runs; there is no separate switch for these three modes. AO moves the image within its finite optical travel. It does not replace the mount's tracking, polar alignment, or pointing.
+
+This guide describes the delivered agent behavior and its current device and client limitations. AO here means two-axis image displacement, not wavefront correction. Its response rate is limited by guide-camera exposure and readout, image processing, and device commands; it is not an independent high-speed loop running between guide frames.
+
+## Selecting a mode
+
+Select the guide camera with `FILTER_CCD_LIST`. Select the output devices with `FILTER_GUIDER_LIST` and `FILTER_AO_LIST` on the Guider Agent:
+
+| Mode | Guider selection | AO selection | How corrections are made |
+| --- | --- | --- | --- |
+| Mount only | Guider that drives the mount | None | The selected RA and Dec correction algorithms calculate mount guide pulses. |
+| AO only | None | Compatible relative AO | AO corrects image drift on both axes; no mount correction or offload is sent. |
+| AO and mount | Guider that drives the mount | Compatible relative AO | AO corrects image drift; mount pulses gradually take over its sustained displacement and perform dithers. |
+
+A mount device selected elsewhere is not enough: combined guiding needs a **guider output connected to that mount**. A selected guider may be a mount's logical guider or a camera's wired guide port. Keep normal mount tracking active in every mode. Stop the process before changing its output selection.
+
+Use a client exposing generic INDIGO properties to configure and operate AO. The current built-in Guider web panel has no AO selector and requires a selected guider to display its calibration and guiding controls; it does not provide a complete AO-only workflow.
+
+### Device compatibility
+
+The agent requires relative `AO_GUIDE_RA` and `AO_GUIDE_DEC` commands, a repeatable centre through `AO_RESET.CENTER`, and reliable completion states. It reads the command maximum and step size from the AO properties. An AO "unit" is the driver's command unit, not seconds or pixels.
+
+* The [Starlight Xpress AO driver](../indigo_drivers/ao_sx/README.md) exposes relative integer steps. Its maximum of 50 units is the maximum **single command**, not the mechanism's measured travel from centre. The agent splits larger corrections into commands and carries fractional step remainders between corrections.
+* The current [SBIG driver](../indigo_drivers/ccd_sbig/README.md) hides the relative AO properties and exposes `AO_ABS_GUIDE_RA` and `AO_ABS_GUIDE_DEC` instead. The agent does not use these absolute properties. An SBIG AO appearing in the selection list therefore does **not** establish compatibility with this guiding path. Absolute-AO support is not delivered.
+
+The agent estimates position by accumulating confirmed relative moves from a confirmed centre; it does not read an encoder position. Do not move or centre the AO from another client while the agent is using it. Reliable travel calibration also depends on the driver reporting travel limits through ALERT. The agent cannot independently distinguish a persistent transport fault reported as ALERT from a physical limit.
+
+## Calibration and starting a run
+
+Use **Calibrate** to measure the selected outputs, **Calibrate and guide** to measure and then start guiding, or **Guide** to reuse valid calibration:
+
+| Mode | Calibration sequence | Calibration needed to guide |
+| --- | --- | --- |
+| Mount only | Mount backlash clearing and directional guide pulses | Mount angle and guide speeds |
+| AO only | AO travel and image response | AO angle, both scales and all four directional travel values |
+| AO and mount | AO first, then mount | Both AO and mount calibration |
+
+AO calibration is separate from mount calibration. It does not use the mount calibration step in seconds. It first centres and searches for travel in west, east, north and south, counting confirmed moves. Two consecutive ALERT replies establish a limit. Suspect measurements are retried; substantially asymmetric travel is measured again to check repeatability. A limit that cannot be found, zero travel, failed centring or unconfirmed movement fails calibration.
+
+After measuring travel, the agent takes a centred reference image and measures three points in each direction up to half of that direction's measured travel. These are used to fit the image displacement per AO unit. It checks for sufficient movement, approximately linear response and agreement between opposite directions. Successful calibration saves:
+
+* `AO_ANGLE`: AO orientation relative to the guide image, in degrees.
+* `AO_SCALE_RA` and `AO_SCALE_DEC`: pixels per AO unit; the Dec scale can be negative for a mirrored image.
+* `AO_TRAVEL_NORTH`, `AO_TRAVEL_SOUTH`, `AO_TRAVEL_EAST` and `AO_TRAVEL_WEST`: confirmed travel from centre in each direction, in AO units.
+
+These items are in `AGENT_GUIDER_SETTINGS`. A successful AO calibration finishes by centring, then saves the measured values. A failure or abort before this final acceptance leaves the calibration values cleared and requests a centre without waiting for its confirmation; recalibrate before guiding. An abort received during a successful final centre does not prevent the measured values from being saved. In that case, calibration-only completes with OK; if another phase was requested, the pending abort stops that next phase.
+
+Allow enough guide-camera field and selection radius for calibration movement. If the star leaves its search area, increase the selection radius or choose a suitable full-frame detection mode. [Detection Modes](INDIGO_GUIDER_DETECTION_MODES.md) explains the choices: Centroid is intended for bright extended targets, not ordinary star fields. Keep mount drift small during calibration because the image measurements also include drift occurring while calibration runs.
+
+Every AO guiding start centres the AO before taking its new reference and resets dithering offsets. This can shift the image. Start guiding and let it settle before starting science exposures. Recalibrate after changing the camera/AO orientation, binning, optical configuration or AO device; saved numbers are not proof that they still describe the current setup.
+
+For combined guiding, supply current mount coordinates and side of pier through the related Mount Agent as for mount-only guiding. These affect mount pulse conversion and meridian-flip handling. AO image response has its own calibration and is not adjusted by the mount declination factor. Combined guiding refuses to start above an absolute declination of 89 degrees; AO-only guiding does not apply that mount limit.
+
+## How the correction loop differs
+
+### Mount only
+
+The existing mount-guiding path uses the chosen RA and Dec algorithms, such as PI, Hysteresis, Linear Trend, Predictive PEC, Multi Kernel GP or Resist Switch where supported. Their gains, history and prediction settings apply to this path. See [Correction Modes](INDIGO_GUIDER_CORRECTION_MODES.md).
+
+### AO only
+
+AO correction uses a proportional controller on the measured image error projected onto the AO's calibrated axes. It has its own aggressiveness and minimum error; the mount RA/Dec correction algorithms, their integral or predictive settings, and mount pulse limits do not control AO movement.
+
+| AO setting | Default | Meaning |
+| --- | --- | --- |
+| `AO_AGGRESSIVITY` | 80% | Fraction of the measured axis error requested as an AO correction; range 0–150%. |
+| `AO_MIN_ERROR` | 0.1 px | Axis errors below this value produce no AO correction; range 0–5 px. |
+| `AO_BUMP_THRESHOLD` | 50% | Combined-mode mount offload threshold; has no effect in AO-only mode. |
+
+Corrections are limited to calibrated directional travel. For Selection and Weighted Selection, individual image corrections are also limited using the star-selection radius. AO acts on both axes even if mount Dec guiding is disabled or restricted to one direction.
+
+A steady tracking error eventually uses up AO travel because no mount offload is available. The agent reports **"AO travel exhausted"** when a requested correction exceeds the available travel, clamps the correction, and keeps guiding. This warning is not an automatic failure or an automatic recenter. Residual drift can grow until the star is lost. Improve tracking, reduce sustained drift, or use combined guiding if the AO repeatedly approaches its limits.
+
+### AO and mount
+
+AO runs the same proportional correction loop. The mount takes over the slower, sustained AO displacement through **offload** or **bump** pulses. It does not independently run the selected mount correction algorithms on each guide frame. Selecting Predictive PEC, for example, does not add a predictive mount controller to combined mode. The offload path uses calibrated mount speeds, angle, current declination and side of pier, minimum/maximum pulse lengths, and the mount Dec direction restriction; it does not apply the normal mount-controller gains or Dec backlash compensation.
+
+Ordinary offload uses a smoothed AO position with 20% weight for the latest position. It starts when either axis reaches `AO_BUMP_THRESHOLD` of its directional travel and stops when smoothed travel falls to half that threshold. With the default 50% threshold, the release level is 25%. The threshold is configurable from 5% to 95%.
+
+At 90% actual travel used, an urgent offload takes account of actual AO displacement and residual image drift instead of waiting for the smoothed threshold. Ordinary offload requests only the displacement the AO still holds on each axis. As the mount takes over, subsequent AO corrections bring the AO back toward centre; normal offload does not issue an AO centre command.
+
+The agent continues exposures and AO corrections while a mount pulse is reported active. It uses the guider's reported completion state to decide when a pulse is finished and waits for another frame before issuing the next one. Correct operation therefore depends on the guider reporting BUSY for the pulse duration and OK on completion. A driver that reports only command acceptance does not provide equivalent timing information.
+
+The message **"AO mount offload does not keep up with the drift"** appears once per offload episode after three completed offload pulses without a fall in actual travel used, or immediately at 90% actual travel. It is a warning: guiding and offload continue. Check polar alignment, actual mount guide rate, mount calibration, permitted Dec directions and pulse limits. A one-direction or disabled mount Dec output may be unable to offload the displacement that the AO can correct.
+
+## Dithering
+
+Mount-only and combined guiding support the normal dither trigger and its settling process. The strategy, amount and settling controls remain those described in [Dithering](INDIGO_GUIDER_DITHERING.md). With combined guiding, the AO **holds its current position during the active dither** and mount pulses move the field to the new reference. AO correction resumes when dithering finishes. This prevents AO from absorbing the requested field shift instead of moving the mount.
+
+The normal `AGENT_GUIDER_DITHER.TRIGGER` request is **rejected in AO-only mode** with ALERT and the message **"Dithering needs a guider, it is not available with AO only"**. Disable automated imager dithering when using AO only.
+
+Direct writes to `AGENT_GUIDER_DITHERING_OFFSETS` are a separate low-level interface: the current handler still accepts them in AO-only mode, and AO then follows the changed reference within its available travel. This is not the supported trigger/timeout workflow and does not move the mount. The handler also retains the mount Dec-mode projection rules, so these writes should not be treated as a general AO-only dithering facility. Use combined guiding for normal imaging dithers.
+
+## States, failures and stopping
+
+The process property `AGENT_START_PROCESS` is BUSY while calibration or guiding runs, and statistics report the current phase. In combined **Calibrate and guide**, the mount calibration publishes an intermediate OK before the process returns to BUSY for guiding. Wait for the guiding switch and guiding phase before treating that sequence as active guiding; the intermediate OK does not mean the entire sequence has ended. Successful calibration-only ends with OK; an unhandled failure ends with ALERT and a failed phase. Aborting an active guiding run ends with OK and a done phase. The AO remains at its last position when guiding stops, so stopping itself does not deliberately shift the image; the next AO process centres it.
+
+The existing guiding-error policy also governs lost-star handling: fail stops, continue waits for stars, and reset waits and establishes a new reference. Resetting a reference may change the framing being held. Camera or image-processing errors that are not a lost-star condition stop the loop.
+
+An AO move that fails or is not confirmed makes its position uncertain. Without **Continue on guiding error**, the run stops. With Continue selected, the next usable frame causes a centre attempt before further corrections, and that pre-centre frame is not used to correct. Failed centring is retried on later usable frames. The agent adjusts selected-star search positions by the known displacement, but unknown partial motion can still make reacquisition difficult. Centre recovery can visibly shift the image.
+
+An AO command has a five-second completion wait, and a centre request has a twenty-second completion wait. A centre wait completes even if an abort arrives, to retain a known position if possible. Startup centring failure prevents the run from starting. A failed or timed-out mount offload pulse stops combined guiding unless Continue is selected. There is no automatic fallback from AO operation to mount-only guiding.
+
+## Reading statistics and logs
+
+`AGENT_GUIDER_STATS` separates mount pulses from AO movement:
+
+| Item | Meaning |
+| --- | --- |
+| `CORR_RA`, `CORR_DEC` | Requested mount correction pulses in seconds; zero in AO-only guiding. |
+| `AO_CORR_RA`, `AO_CORR_DEC` | AO correction command values in AO units. A failed command is not proof of actual movement. |
+| `AO_OFFSET_RA`, `AO_OFFSET_DEC` | Estimated offset from centre accumulated from confirmed commands, in AO units. |
+| `AO_TRAVEL_RA`, `AO_TRAVEL_DEC` | Percentage of calibrated travel used in the current direction, capped at 100%. |
+
+Positive AO offsets mean west and north; negative offsets mean east and south. These axes are the AO's calibrated axes, which need not align with the mount. Drift and RMSE use mount-calibrated axes in combined mode and AO-calibrated axes in AO-only mode. Arcsecond values require a valid guide-camera pixel scale. Watch residual drift together with AO travel: a quiet guide graph can coexist with an AO nearing its limit.
+
+When guider logging is enabled, AO runs include the selected AO, its settings and calibration in the log header, and add **AO RA Corr**, **AO Dec Corr**, **AO RA Offset** and **AO Dec Offset** columns to the existing CSV data. Mount-only logs retain their existing columns. Selected mount-controller settings may still appear in an AO log header; they do not mean those algorithms run in the AO correction/offload path.
+
+## Implementation references
+
+The behavior above is defined by the [Guider Agent source](../indigo_drivers/agent_guider/indigo_agent_guider.c), the [SX AO source](../indigo_drivers/ao_sx/indigo_ao_sx.driver), and the [SBIG source](../indigo_drivers/ccd_sbig/indigo_ccd_sbig.driver). Property names and units are also listed in the [properties reference](PROPERTIES.md).

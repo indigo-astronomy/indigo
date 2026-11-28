@@ -8,6 +8,8 @@ e-mail: *rumenastro@gmail.com*
 
 ## Overview
 
+This guide describes the correction algorithms used for mount-only guiding. Selecting an AO device changes the control path: AO uses its own proportional controller, and combined AO/mount guiding uses mount offload pulses. See [AO Guiding](AO_GUIDING.md) for device selection, calibration, settings and limitations of all three output modes.
+
 INDIGO Guider Agent provides six drift correction modes. They can be selected independently for the Right Ascension and Declination axes.
 
 * **RA** supports: **Proportional-Integral**, **Hysteresis**, **Linear Trend**, **Predictive PEC**, and **Multi Kernel GP**.

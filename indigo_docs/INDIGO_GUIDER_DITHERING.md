@@ -8,6 +8,8 @@ e-mail: *rumenastro@gmail.com*
 
 ## Overview
 
+Normal triggered dithering requires a selected mount guider. In combined AO/mount guiding, the AO holds its position while the mount makes the dither; AO-only guiding rejects the trigger. See [AO Guiding](AO_GUIDING.md) for setup and the distinction between triggered dithers and direct reference-offset writes.
+
 Dithering is the deliberate shifting of the guide star's reference position between frames. The guider moves the telescope by a small, controlled amount after each (or every N-th) frame, then waits for the guide star to settle back to the new reference before the imager takes the next exposure.
 
 INDIGO Guider Agent provides three dithering strategies:
