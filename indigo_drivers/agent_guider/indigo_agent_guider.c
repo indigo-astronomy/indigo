@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x0300003A
+#define DRIVER_VERSION 0x0300003B
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -101,6 +101,7 @@
 #define AO_BUMP_SMOOTHING (0.2)               /* weight of the newest AO position in the smoothed one that decides and sizes the mount offload */
 #define AO_BUMP_URGENT (90.0)                 /* travel used (%) at which the mount offload starts at once from the actual AO position */
 #define AO_BUMP_STALLED_PULSES (3)            /* consecutive completed offload pulses without a fall of the travel used that show the offload does not keep up */
+#define AO_ABS_TOLERANCE (1e-6)               /* AO units by which a rounded absolute target may pass its item limit and still be sent, clamped */
 #define BUMP_TIMEOUT_MARGIN (10.0)            /* time (s) a mount offload pulse may take beyond its duration */
 
 #define DEVICE_PRIVATE_DATA										((guider_agent_private_data *)device->private_data)
@@ -419,6 +420,12 @@ typedef struct {
 	indigo_property_state ao_ra_state, ao_dec_state, ao_reset_state; /* snooped like guide_ra_state */
 	double ao_max_ra, ao_max_dec;                        /* item max of AO_GUIDE_RA/DEC, the largest single request */
 	double ao_quantum_ra, ao_quantum_dec;                /* item step of AO_GUIDE_RA/DEC, 0 = fractional moves */
+	bool ao_rel_ra, ao_rel_dec;                          /* AO_GUIDE_RA / AO_GUIDE_DEC of the selected AO are defined */
+	bool ao_abs_ra, ao_abs_dec;                          /* AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC of the selected AO are defined */
+	bool ao_absolute;                                    /* AO driven with absolute targets, see ao_update_kind() */
+	double ao_abs_west, ao_abs_east, ao_abs_north, ao_abs_south; /* item max of AO_ABS_GUIDE_*, the deflection range per direction */
+	double ao_abs_quantum_ra, ao_abs_quantum_dec;        /* item step of AO_ABS_GUIDE_RA.WEST / AO_ABS_GUIDE_DEC.NORTH, 0 = fractional */
+	double ao_deflection_ra, ao_deflection_dec;          /* deflection the absolute AO confirmed (+ = west/north), valid while ao_position_known */
 	bool ao_position_known;                              /* false until a confirmed centre and after an unconfirmed move */
 	double ao_offset_ra, ao_offset_dec;                  /* confirmed displacement from centre (AO units, + = west/north) */
 	double ao_remainder_ra, ao_remainder_dec;            /* whole-step remainder carried between guiding cycles */
@@ -1502,6 +1509,56 @@ typedef enum {
 	AO_FAILED
 } ao_result;
 
+/* One absolute AO request: the confirmed deflection plus units, + = west (RA) or north (Dec). A target outside the item
+   limits is not sent; it is AO_LIMIT and leaves the deflection and the position as they are. An ALERT or a missing reply
+   leaves the position unknown until the next confirmed centre, and without a known position no target is formed. */
+static ao_result ao_absolute_command(indigo_device *device, bool ra, double units) {
+	if (!DEVICE_PRIVATE_DATA->ao_position_known) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "AO_ABS_GUIDE_%s request of %g units without a known deflection", ra ? "RA" : "DEC", units);
+		return AO_FAILED;
+	}
+	double *deflection = ra ? &DEVICE_PRIVATE_DATA->ao_deflection_ra : &DEVICE_PRIVATE_DATA->ao_deflection_dec;
+	double quantum = ra ? DEVICE_PRIVATE_DATA->ao_quantum_ra : DEVICE_PRIVATE_DATA->ao_quantum_dec;
+	double high = ra ? DEVICE_PRIVATE_DATA->ao_abs_west : DEVICE_PRIVATE_DATA->ao_abs_north;
+	double low = -(ra ? DEVICE_PRIVATE_DATA->ao_abs_east : DEVICE_PRIVATE_DATA->ao_abs_south);
+	double target = *deflection + units;
+	if (quantum > 0) {
+		target = quantum * round(target / quantum);
+	}
+	if (target > high + AO_ABS_TOLERANCE || target < low - AO_ABS_TOLERANCE) {
+		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "AO_ABS_GUIDE_%s target %g outside %g..%g not sent", ra ? "RA" : "DEC", target, low, high);
+		return AO_LIMIT;
+	}
+	target = fmax(low, fmin(high, target));
+	indigo_property_state *state = ra ? &DEVICE_PRIVATE_DATA->ao_ra_state : &DEVICE_PRIVATE_DATA->ao_dec_state;
+	double deadline = indigo_monotonic_time() + AO_MOVE_TIMEOUT;
+	while (*state == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	// BUSY before the request goes out, so an earlier final state is never taken for this request's result
+	*state = INDIGO_BUSY_STATE;
+	if (ra) {
+		static const char *names[] = { AO_ABS_GUIDE_WEST_ITEM_NAME, AO_ABS_GUIDE_EAST_ITEM_NAME };
+		double values[] = { target > 0 ? target : 0, target < 0 ? -target : 0 };
+		indigo_change_number_property(FILTER_DEVICE_CONTEXT->client, device->name, AO_ABS_GUIDE_RA_PROPERTY_NAME, 2, names, values);
+	} else {
+		static const char *names[] = { AO_ABS_GUIDE_NORTH_ITEM_NAME, AO_ABS_GUIDE_SOUTH_ITEM_NAME };
+		double values[] = { target > 0 ? target : 0, target < 0 ? -target : 0 };
+		indigo_change_number_property(FILTER_DEVICE_CONTEXT->client, device->name, AO_ABS_GUIDE_DEC_PROPERTY_NAME, 2, names, values);
+	}
+	deadline = indigo_monotonic_time() + AO_MOVE_TIMEOUT;
+	while (*state == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	if (*state == INDIGO_OK_STATE) {
+		*deflection = target;
+		return AO_OK;
+	}
+	DEVICE_PRIVATE_DATA->ao_position_known = false;
+	INDIGO_DRIVER_ERROR(DRIVER_NAME, "AO_ABS_GUIDE_%s target %g %s", ra ? "RA" : "DEC", target, *state == INDIGO_ALERT_STATE ? "failed" : "not confirmed");
+	return AO_FAILED;
+}
+
 /* One relative AO request of at most the item max, + = west (RA) or north (Dec). The device reports no position, so the
    agent counts only the moves it confirmed; anything else leaves the position unknown until the next confirmed centre. */
 static ao_result ao_command(indigo_device *device, bool ra, double units) {
@@ -1511,6 +1568,9 @@ static ao_result ao_command(indigo_device *device, bool ra, double units) {
 	}
 	if (units == 0) {
 		return AO_OK;
+	}
+	if (DEVICE_PRIVATE_DATA->ao_absolute) {
+		return ao_absolute_command(device, ra, units);
 	}
 	indigo_property_state *state = ra ? &DEVICE_PRIVATE_DATA->ao_ra_state : &DEVICE_PRIVATE_DATA->ao_dec_state;
 	double deadline = indigo_monotonic_time() + AO_MOVE_TIMEOUT;
@@ -1595,6 +1655,7 @@ static bool ao_center(indigo_device *device) {
 	}
 	DEVICE_PRIVATE_DATA->ao_position_known = true;
 	DEVICE_PRIVATE_DATA->ao_offset_ra = DEVICE_PRIVATE_DATA->ao_offset_dec = 0;
+	DEVICE_PRIVATE_DATA->ao_deflection_ra = DEVICE_PRIVATE_DATA->ao_deflection_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_average_ra = DEVICE_PRIVATE_DATA->ao_average_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_remainder_ra = DEVICE_PRIVATE_DATA->ao_remainder_dec = 0;
 	ao_bump_reset_check(device);
@@ -3732,6 +3793,44 @@ static void abort_process(indigo_device *device) {
 	indigo_change_switch_property_1(FILTER_DEVICE_CONTEXT->client, device->name, CCD_ABORT_EXPOSURE_PROPERTY_NAME, CCD_ABORT_EXPOSURE_ITEM_NAME, true);
 }
 
+/* An AO is driven with absolute targets when it publishes AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC and neither relative
+   property; any AO that publishes AO_GUIDE_RA or AO_GUIDE_DEC keeps the relative requests. A change of the kind makes the
+   position unknown, the kept deflection and the snooped request states belonged to the other properties. */
+static void ao_update_kind(indigo_device *device) {
+	bool absolute = DEVICE_PRIVATE_DATA->ao_abs_ra && DEVICE_PRIVATE_DATA->ao_abs_dec && !DEVICE_PRIVATE_DATA->ao_rel_ra && !DEVICE_PRIVATE_DATA->ao_rel_dec;
+	if (absolute != DEVICE_PRIVATE_DATA->ao_absolute) {
+		DEVICE_PRIVATE_DATA->ao_absolute = absolute;
+		DEVICE_PRIVATE_DATA->ao_position_known = false;
+		DEVICE_PRIVATE_DATA->ao_ra_state = DEVICE_PRIVATE_DATA->ao_dec_state = INDIGO_IDLE_STATE;
+	}
+	if (absolute) {
+		DEVICE_PRIVATE_DATA->ao_max_ra = fmax(DEVICE_PRIVATE_DATA->ao_abs_west, DEVICE_PRIVATE_DATA->ao_abs_east);
+		DEVICE_PRIVATE_DATA->ao_max_dec = fmax(DEVICE_PRIVATE_DATA->ao_abs_north, DEVICE_PRIVATE_DATA->ao_abs_south);
+		DEVICE_PRIVATE_DATA->ao_quantum_ra = DEVICE_PRIVATE_DATA->ao_abs_quantum_ra;
+		DEVICE_PRIVATE_DATA->ao_quantum_dec = DEVICE_PRIVATE_DATA->ao_abs_quantum_dec;
+	}
+}
+
+/* A deleted mirror copy of an AO property of the selected AO; an empty name deletes all of them. */
+static void ao_forget_property(indigo_device *device, indigo_property *property) {
+	bool all = *property->name == 0;
+	if (all || !strcmp(property->name, AO_GUIDE_RA_PROPERTY_NAME)) {
+		DEVICE_PRIVATE_DATA->ao_rel_ra = false;
+	}
+	if (all || !strcmp(property->name, AO_GUIDE_DEC_PROPERTY_NAME)) {
+		DEVICE_PRIVATE_DATA->ao_rel_dec = false;
+	}
+	if (all || !strcmp(property->name, AO_ABS_GUIDE_RA_PROPERTY_NAME)) {
+		DEVICE_PRIVATE_DATA->ao_abs_ra = false;
+	}
+	if (all || !strcmp(property->name, AO_ABS_GUIDE_DEC_PROPERTY_NAME)) {
+		DEVICE_PRIVATE_DATA->ao_abs_dec = false;
+	}
+	if (all || !strcmp(property->name, AO_GUIDE_RA_PROPERTY_NAME) || !strcmp(property->name, AO_GUIDE_DEC_PROPERTY_NAME) || !strcmp(property->name, AO_ABS_GUIDE_RA_PROPERTY_NAME) || !strcmp(property->name, AO_ABS_GUIDE_DEC_PROPERTY_NAME)) {
+		ao_update_kind(device);
+	}
+}
+
 static void snoop_changes(indigo_client *client, indigo_device *device, indigo_property *property) {
 	if (!strcmp(property->name, FILTER_CCD_LIST_PROPERTY_NAME)) { // Snoop CCD
 		if (!INDIGO_FILTER_CCD_SELECTED) {
@@ -3798,9 +3897,12 @@ static void snoop_changes(indigo_client *client, indigo_device *device, indigo_p
 		if (!INDIGO_FILTER_AO_SELECTED) {
 			DEVICE_PRIVATE_DATA->ao_ra_state = DEVICE_PRIVATE_DATA->ao_dec_state = DEVICE_PRIVATE_DATA->ao_reset_state = INDIGO_IDLE_STATE;
 			DEVICE_PRIVATE_DATA->ao_position_known = false;
+			DEVICE_PRIVATE_DATA->ao_rel_ra = DEVICE_PRIVATE_DATA->ao_rel_dec = DEVICE_PRIVATE_DATA->ao_abs_ra = DEVICE_PRIVATE_DATA->ao_abs_dec = DEVICE_PRIVATE_DATA->ao_absolute = false;
 		}
 	} else if (!strcmp(property->name, AO_GUIDE_RA_PROPERTY_NAME) || !strcmp(property->name, AO_GUIDE_DEC_PROPERTY_NAME)) {
 		bool ra = !strcmp(property->name, AO_GUIDE_RA_PROPERTY_NAME);
+		*(ra ? &DEVICE_PRIVATE_DATA->ao_rel_ra : &DEVICE_PRIVATE_DATA->ao_rel_dec) = true;
+		ao_update_kind(device);
 		for (int i = 0; i < property->count; i++) {
 			indigo_item *item = property->items + i;
 			// an update without item limits keeps the limits of the definition
@@ -3811,6 +3913,26 @@ static void snoop_changes(indigo_client *client, indigo_device *device, indigo_p
 			}
 		}
 		*(ra ? &DEVICE_PRIVATE_DATA->ao_ra_state : &DEVICE_PRIVATE_DATA->ao_dec_state) = property->state;
+	} else if (!strcmp(property->name, AO_ABS_GUIDE_RA_PROPERTY_NAME) || !strcmp(property->name, AO_ABS_GUIDE_DEC_PROPERTY_NAME)) {
+		bool ra = !strcmp(property->name, AO_ABS_GUIDE_RA_PROPERTY_NAME);
+		*(ra ? &DEVICE_PRIVATE_DATA->ao_abs_ra : &DEVICE_PRIVATE_DATA->ao_abs_dec) = true;
+		for (int i = 0; i < property->count; i++) {
+			indigo_item *item = property->items + i;
+			// an update without item limits keeps the limits of the definition
+			if (item->number.max > 0) {
+				if (!strcmp(item->name, ra ? AO_ABS_GUIDE_WEST_ITEM_NAME : AO_ABS_GUIDE_NORTH_ITEM_NAME)) {
+					*(ra ? &DEVICE_PRIVATE_DATA->ao_abs_west : &DEVICE_PRIVATE_DATA->ao_abs_north) = item->number.max;
+					*(ra ? &DEVICE_PRIVATE_DATA->ao_abs_quantum_ra : &DEVICE_PRIVATE_DATA->ao_abs_quantum_dec) = item->number.step;
+				} else if (!strcmp(item->name, ra ? AO_ABS_GUIDE_EAST_ITEM_NAME : AO_ABS_GUIDE_SOUTH_ITEM_NAME)) {
+					*(ra ? &DEVICE_PRIVATE_DATA->ao_abs_east : &DEVICE_PRIVATE_DATA->ao_abs_south) = item->number.max;
+				}
+			}
+		}
+		ao_update_kind(device);
+		// a device that also publishes the relative properties is driven with them, their states are the ones to wait on
+		if (DEVICE_PRIVATE_DATA->ao_absolute) {
+			*(ra ? &DEVICE_PRIVATE_DATA->ao_ra_state : &DEVICE_PRIVATE_DATA->ao_dec_state) = property->state;
+		}
 	} else if (!strcmp(property->name, AO_RESET_PROPERTY_NAME)) {
 		DEVICE_PRIVATE_DATA->ao_reset_state = property->state;
 	}
@@ -4715,6 +4837,7 @@ static indigo_result agent_delete_property(indigo_client *client, indigo_device 
 		if (!strcmp(property->name, CCD_EXPOSURE_PROPERTY_NAME) || *property->name == 0) {
 			DEVICE_PRIVATE_DATA->has_camera = false;
 		}
+		ao_forget_property(device, property);
 	}
 	return indigo_filter_delete_property(client, device, property, message);
 }

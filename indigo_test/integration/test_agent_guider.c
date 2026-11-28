@@ -56,7 +56,8 @@ static _Atomic(indigo_device *) ao_device;
 static indigo_result (*ao_change)(indigo_device *, indigo_client *, indigo_property *);
 
 // Ordered log of what reached the AO, the camera and the guider, for the AO cases.
-typedef enum { EVENT_AO_RA, EVENT_AO_DEC, EVENT_AO_RESET, EVENT_EXPOSURE, EVENT_GUIDER_RA, EVENT_GUIDER_DEC } event_type;
+// EVENT_AO_ABS_RA / EVENT_AO_ABS_DEC carry the target of an absolute request (+ = west/north), see make_ao_absolute()
+typedef enum { EVENT_AO_RA, EVENT_AO_DEC, EVENT_AO_RESET, EVENT_EXPOSURE, EVENT_GUIDER_RA, EVENT_GUIDER_DEC, EVENT_AO_ABS_RA, EVENT_AO_ABS_DEC } event_type;
 typedef struct {
 	event_type type;
 	double value, time;
@@ -249,6 +250,7 @@ static double warning_times[256];
 static int warning_states[256];
 static int warning_count;
 static char warning_text[INDIGO_VALUE_SIZE];
+static double correction_failed_time; // when "AO correction failed" first came, 0 before
 
 static indigo_result message(indigo_client *client, indigo_device *device, indigo_property *property, const char *text) {
 	fprintf(stderr, "  %s: %s\n", device->name, text ? text : "");
@@ -274,6 +276,9 @@ static indigo_result message(indigo_client *client, indigo_device *device, indig
 		}
 		warning_count++;
 		snprintf(warning_text, sizeof(warning_text), "%s", text);
+	}
+	if (text && strstr(text, "AO correction failed") && correction_failed_time == 0) {
+		correction_failed_time = indigo_monotonic_time();
 	}
 	pthread_mutex_unlock(&messages_mutex);
 	return INDIGO_OK;
@@ -574,9 +579,207 @@ static atomic_int ao_moves;
 static _Atomic double ao_scale_factor = 1;
 static indigo_property *ao_held;
 
+// An absolute-deflection AO as indigo_ccd_sbig publishes it, emulated on top of the simulator's relative AO (see
+// make_ao_absolute()): AO_ABS_GUIDE_RA (EAST, WEST) and AO_ABS_GUIDE_DEC (NORTH, SOUTH) take the deflection from centre,
+// WEST/NORTH before EAST/SOUTH, all zero centres the axis, and the items are cleared after each request. The simulator's
+// AO moves by the difference to the kept deflection, so the image geometry is the one of the relative cases.
+static atomic_bool ao_abs_active;    // the spy serves AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC
+static atomic_bool ao_abs_only;      // the relative properties are hidden and AO_RESET is served by the emulation
+static atomic_bool ao_abs_published; // the emulated properties are defined while the AO is connected
+static indigo_property *ao_abs_ra_property, *ao_abs_dec_property;
+static double ao_abs_kept[2];        // deflection the emulated AO holds, + = west/north
+static double ao_abs_raw[4];         // largest item value requested before the framework clamp: west, east, north, south
+static indigo_result (*ao_enumerate)(indigo_device *, indigo_client *, indigo_property *);
+
+// The simulator's own handler moves its AO by a relative request, the hidden property is changed in memory only
+static void ao_abs_move(indigo_device *device, indigo_client *sender, bool ra, double delta) {
+	indigo_property *move = indigo_init_number_property(NULL, device->name, ra ? "AO_GUIDE_RA" : "AO_GUIDE_DEC", AO_MAIN_GROUP, "", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+	indigo_init_number_item(move->items, ra ? "WEST" : "NORTH", "", 0, 1000, 0, delta > 0 ? delta : 0);
+	indigo_init_number_item(move->items + 1, ra ? "EAST" : "SOUTH", "", 0, 1000, 0, delta < 0 ? -delta : 0);
+	ao_change(device, sender, move);
+	indigo_release_property(move);
+}
+
+// Queued after the simulator's handler of the same request, so its result is known
+static void ao_abs_done(indigo_device *device, bool ra) {
+	indigo_property *property = ra ? ao_abs_ra_property : ao_abs_dec_property;
+	indigo_property *relative = ra ? AO_GUIDE_RA_PROPERTY : AO_GUIDE_DEC_PROPERTY;
+	property->items[0].number.value = property->items[1].number.value = 0;
+	property->state = relative->state == INDIGO_ALERT_STATE ? INDIGO_ALERT_STATE : INDIGO_OK_STATE;
+	if (ao_abs_published) {
+		indigo_update_property(device, property, NULL);
+	}
+}
+
+static void ao_abs_ra_done(indigo_device *device) {
+	ao_abs_done(device, true);
+}
+
+static void ao_abs_dec_done(indigo_device *device) {
+	ao_abs_done(device, false);
+}
+
+// AO_RESET of the emulation: both properties OK first, then AO_RESET, as indigo_ccd_sbig replies
+static void ao_abs_reset_done(indigo_device *device) {
+	AO_CENTER_ITEM->sw.value = AO_UNJAM_ITEM->sw.value = false;
+	indigo_property *properties[] = { ao_abs_ra_property, ao_abs_dec_property };
+	for (int i = 0; i < ARRAY_SIZE(properties); i++) {
+		properties[i]->items[0].number.value = properties[i]->items[1].number.value = 0;
+		properties[i]->state = INDIGO_OK_STATE;
+		if (ao_abs_published) {
+			indigo_update_property(device, properties[i], NULL);
+		}
+	}
+	AO_RESET_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, AO_RESET_PROPERTY, NULL);
+}
+
+static void ao_abs_connected(indigo_device *device) {
+	if (CONNECTION_CONNECTED_ITEM->sw.value && !ao_abs_published) {
+		ao_abs_published = true;
+		indigo_define_property(device, ao_abs_ra_property, NULL);
+		indigo_define_property(device, ao_abs_dec_property, NULL);
+	}
+}
+
+static indigo_result ao_abs_request(indigo_device *device, indigo_client *sender, indigo_property *request, bool ra) {
+	indigo_property *property = ra ? ao_abs_ra_property : ao_abs_dec_property;
+	if (!ao_abs_published) {
+		return INDIGO_OK;
+	}
+	double positive = 0, negative = 0;
+	for (int i = 0; i < request->count; i++) {
+		if (!strcmp(request->items[i].name, ra ? "WEST" : "NORTH")) {
+			positive = request->items[i].number.value;
+		} else if (!strcmp(request->items[i].name, ra ? "EAST" : "SOUTH")) {
+			negative = request->items[i].number.value;
+		}
+	}
+	pthread_mutex_lock(&events_mutex);
+	ao_abs_raw[ra ? 0 : 2] = fmax(ao_abs_raw[ra ? 0 : 2], positive);
+	ao_abs_raw[ra ? 1 : 3] = fmax(ao_abs_raw[ra ? 1 : 3], negative);
+	pthread_mutex_unlock(&events_mutex);
+	// the clamp to the item limits a real driver gets from the framework
+	indigo_property_copy_values(property, request, false);
+	positive = negative = 0;
+	for (int i = 0; i < property->count; i++) {
+		if (!strcmp(property->items[i].name, ra ? "WEST" : "NORTH")) {
+			positive = property->items[i].number.value;
+		} else {
+			negative = property->items[i].number.value;
+		}
+	}
+	double target = positive > 0 ? positive : -negative;
+	int move = atomic_fetch_add(&ao_moves, 1) + 1;
+	record_event(ra ? EVENT_AO_ABS_RA : EVENT_AO_ABS_DEC, target);
+	bool timeout = atomic_exchange(&ao_timeout_once, false);
+	bool alert = !timeout && (atomic_exchange(&ao_alert_once, false) || move == ao_alert_at_move);
+	if (timeout || alert) {
+		property->items[0].number.value = property->items[1].number.value = 0;
+		property->state = timeout ? INDIGO_BUSY_STATE : INDIGO_ALERT_STATE;
+		indigo_update_property(device, property, timeout ? NULL : "Injected AO failure");
+		return INDIGO_OK;
+	}
+	property->state = INDIGO_BUSY_STATE;
+	indigo_update_property(device, property, NULL);
+	double delta = target - ao_abs_kept[ra ? 0 : 1];
+	ao_abs_kept[ra ? 0 : 1] = target;
+	ao_abs_move(device, sender, ra, delta);
+	indigo_execute_handler(device, ra ? ao_abs_ra_done : ao_abs_dec_done);
+	return INDIGO_OK;
+}
+
+static indigo_result ao_abs_reset(indigo_device *device, indigo_client *sender, indigo_property *request) {
+	indigo_property_copy_values(AO_RESET_PROPERTY, request, false);
+	AO_RESET_PROPERTY->state = INDIGO_BUSY_STATE;
+	indigo_update_property(device, AO_RESET_PROPERTY, NULL);
+	for (int axis = 0; axis < 2; axis++) {
+		if (ao_abs_kept[axis] != 0) {
+			ao_abs_move(device, sender, axis == 0, -ao_abs_kept[axis]);
+			ao_abs_kept[axis] = 0;
+		}
+	}
+	indigo_execute_handler(device, ao_abs_reset_done);
+	return INDIGO_OK;
+}
+
+// Re-enumeration defines the emulated properties while connected, as a driver does with its own
+static indigo_result ao_abs_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
+	if (ao_abs_published && CONNECTION_CONNECTED_ITEM->sw.value) {
+		if (indigo_property_match(ao_abs_ra_property, property)) {
+			indigo_define_property(device, ao_abs_ra_property, NULL);
+		}
+		if (indigo_property_match(ao_abs_dec_property, property)) {
+			indigo_define_property(device, ao_abs_dec_property, NULL);
+		}
+	}
+	return ao_enumerate(device, client, property);
+}
+
+// What the emulation serves itself; anything else goes on to the relative AO
+static bool ao_abs_spy(indigo_device *device, indigo_client *sender, indigo_property *property, indigo_result *result) {
+	bool ra = !strcmp(property->name, "AO_ABS_GUIDE_RA");
+	if (ra || !strcmp(property->name, "AO_ABS_GUIDE_DEC")) {
+		*result = ao_abs_request(device, sender, property, ra);
+		return true;
+	}
+	if (ao_abs_only && !strcmp(property->name, "AO_RESET")) {
+		record_event(EVENT_AO_RESET, 0);
+		if (atomic_exchange(&ao_hold_request, false)) {
+			pthread_mutex_lock(&events_mutex);
+			ao_held = indigo_copy_property(NULL, property);
+			pthread_mutex_unlock(&events_mutex);
+			*result = INDIGO_OK;
+		} else {
+			*result = ao_abs_reset(device, sender, property);
+		}
+		return true;
+	}
+	if (!strcmp(property->name, "CONNECTION")) {
+		bool connect = false, disconnect = false;
+		for (int i = 0; i < property->count; i++) {
+			bool on = property->items[i].sw.value;
+			connect |= !strcmp(property->items[i].name, "CONNECTED") && on;
+			disconnect |= (!strcmp(property->items[i].name, "DISCONNECTED") && on) || (!strcmp(property->items[i].name, "CONNECTED") && !on);
+		}
+		if (disconnect && ao_abs_published) {
+			ao_abs_published = false;
+			indigo_delete_property(device, ao_abs_ra_property, NULL);
+			indigo_delete_property(device, ao_abs_dec_property, NULL);
+		}
+		*result = ao_change(device, sender, property);
+		if (connect) {
+			indigo_execute_handler(device, ao_abs_connected);
+		}
+		return true;
+	}
+	return false;
+}
+
+// Cleanup of the emulation before the simulator shuts down
+static void release_ao_absolute(void) {
+	indigo_device *device = ao_device;
+	ao_abs_active = false;
+	if (device && ao_enumerate) {
+		device->enumerate_properties = ao_enumerate;
+	}
+	if (device && ao_abs_published) {
+		ao_abs_published = false;
+		indigo_delete_property(device, ao_abs_ra_property, NULL);
+		indigo_delete_property(device, ao_abs_dec_property, NULL);
+	}
+	indigo_release_property(ao_abs_ra_property);
+	indigo_release_property(ao_abs_dec_property);
+	ao_abs_ra_property = ao_abs_dec_property = NULL;
+}
+
 // Faults on the AO boundary: a lost reply (BUSY, no move), a refused move (ALERT, no move), a move scaled by
 // ao_scale_factor and a centre held until the case releases it. Everything else goes to the simulator unchanged.
 static indigo_result ao_spy(indigo_device *device, indigo_client *sender, indigo_property *property) {
+	indigo_result abs_result;
+	if (ao_abs_active && ao_abs_spy(device, sender, property, &abs_result)) {
+		return abs_result;
+	}
 	bool ra = !strcmp(property->name, "AO_GUIDE_RA");
 	if (ra || !strcmp(property->name, "AO_GUIDE_DEC")) {
 		double positive = 0, negative = 0;
@@ -725,6 +928,7 @@ static void cleanup(void) {
 		if (ao_device && ao_change) {
 			ao_device->change_property = ao_change;
 		}
+		release_ao_absolute();
 		indigo_release_property(ao_held);
 		if (camera_device && camera_change) {
 			camera_device->change_property = camera_change;
@@ -4206,7 +4410,7 @@ static bool position_lost(atomic_bool *fault, double injected) {
 	int failed = -1, next = -1;
 	for (int i = first; i < events_now() && next < 0; i++) {
 		event e = event_at(i);
-		if (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC || e.type == EVENT_AO_RESET) {
+		if (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC || e.type == EVENT_AO_ABS_RA || e.type == EVENT_AO_ABS_DEC || e.type == EVENT_AO_RESET) {
 			if (failed < 0) {
 				failed = i;
 			} else {
@@ -4354,6 +4558,397 @@ static void ao_whole_step_commands(void) {
 	ASSERT_TRUE(moves > 0);
 }
 
+// -------------------------------------------------------------------------------- AO cases with an absolute-deflection AO
+
+// The agent sees the emulated absolute properties and, unless both kinds are published, no relative one
+static bool ao_abs_visible(bool keep_relative) {
+	bool absolute = !isnan(value(AGENT, "AO_ABS_GUIDE_RA", "WEST")) && !isnan(value(AGENT, "AO_ABS_GUIDE_DEC", "NORTH"));
+	bool relative = !isnan(value(AGENT, "AO_GUIDE_RA", "WEST")) || !isnan(value(AGENT, "AO_GUIDE_DEC", "NORTH"));
+	return absolute && relative == keep_relative;
+}
+
+static bool wait_ao_abs(bool visible, bool keep_relative) {
+	double deadline = indigo_monotonic_time() + 10;
+	while ((visible ? !ao_abs_visible(keep_relative) : !isnan(value(AGENT, "AO_ABS_GUIDE_RA", "WEST"))) && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	REQUIRE(visible ? ao_abs_visible(keep_relative) : isnan(value(AGENT, "AO_ABS_GUIDE_RA", "WEST")));
+	return true;
+}
+
+// Turn the connected simulator AO into one driven by absolute deflection, as indigo_ccd_sbig publishes it: the relative
+// properties leave the bus (unless keep_relative, which publishes both kinds) and AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC
+// with the given item limits and step take their place
+static bool make_ao_absolute(double west, double east, double north, double south, double step, bool keep_relative) {
+	indigo_device *device = ao_device;
+	REQUIRE(device != NULL && ao_change != NULL);
+	if (!keep_relative) {
+		indigo_property *relative[] = { AO_GUIDE_RA_PROPERTY, AO_GUIDE_DEC_PROPERTY };
+		for (int i = 0; i < ARRAY_SIZE(relative); i++) {
+			indigo_delete_property(device, relative[i], NULL);
+			// a hidden property is never broadcast, defined lets the simulator's own handler take the emulation's moves
+			relative[i]->hidden = true;
+			relative[i]->defined = true;
+			relative[i]->items[0].number.max = relative[i]->items[1].number.max = 1000;
+		}
+	}
+	ao_abs_ra_property = indigo_init_number_property(NULL, device->name, "AO_ABS_GUIDE_RA", AO_MAIN_GROUP, "RA deflection", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+	indigo_init_number_item(ao_abs_ra_property->items, "EAST", "Deflection east", 0, east, step, 0);
+	indigo_init_number_item(ao_abs_ra_property->items + 1, "WEST", "Deflection west", 0, west, step, 0);
+	ao_abs_dec_property = indigo_init_number_property(NULL, device->name, "AO_ABS_GUIDE_DEC", AO_MAIN_GROUP, "DEC deflection", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+	indigo_init_number_item(ao_abs_dec_property->items, "NORTH", "Deflection north", 0, north, step, 0);
+	indigo_init_number_item(ao_abs_dec_property->items + 1, "SOUTH", "Deflection south", 0, south, step, 0);
+	ao_abs_kept[0] = ao_abs_kept[1] = 0;
+	ao_abs_only = !keep_relative;
+	ao_abs_active = true;
+	if (!ao_enumerate) {
+		ao_enumerate = device->enumerate_properties;
+		device->enumerate_properties = ao_abs_enumerate;
+	}
+	ao_abs_published = true;
+	indigo_define_property(device, ao_abs_ra_property, NULL);
+	indigo_define_property(device, ao_abs_dec_property, NULL);
+	REQUIRE(wait_ao_abs(true, keep_relative));
+	return true;
+}
+
+// The emulated absolute properties leave the bus and come back, as with a driver that redefines them
+static bool remove_ao_absolute(void) {
+	indigo_device *device = ao_device;
+	ao_abs_published = false;
+	indigo_delete_property(device, ao_abs_ra_property, NULL);
+	indigo_delete_property(device, ao_abs_dec_property, NULL);
+	REQUIRE(wait_ao_abs(false, false));
+	return true;
+}
+
+static bool restore_ao_absolute(void) {
+	indigo_device *device = ao_device;
+	ao_abs_published = true;
+	indigo_define_property(device, ao_abs_ra_property, NULL);
+	indigo_define_property(device, ao_abs_dec_property, NULL);
+	REQUIRE(wait_ao_abs(true, false));
+	return true;
+}
+
+static bool ao_absolute_only(double limit, double step) {
+	REQUIRE(ao_only());
+	REQUIRE(make_ao_absolute(limit, limit, limit, limit, step, false));
+	return true;
+}
+
+static int abs_events(int first) {
+	return count_events(first, EVENT_AO_ABS_RA) + count_events(first, EVENT_AO_ABS_DEC);
+}
+
+// No absolute request asked for more than the item limit of its direction, before the framework clamp
+static bool raw_within(double west, double east, double north, double south) {
+	double limits[] = { west, east, north, south }, raw[4];
+	pthread_mutex_lock(&events_mutex);
+	memcpy(raw, ao_abs_raw, sizeof(raw));
+	pthread_mutex_unlock(&events_mutex);
+	fprintf(stderr, "Largest absolute request: W %g, E %g, N %g, S %g\n", raw[0], raw[1], raw[2], raw[3]);
+	for (int i = 0; i < 4; i++) {
+		REQUIRE(raw[i] <= limits[i] + 1e-9);
+	}
+	return true;
+}
+
+// The deflection the agent keeps is its AO offset: in the last guiding record from first_record on, AO_OFFSET_RA/DEC equal
+// the targets of the last absolute requests of each axis sent before it since the last centre (0 without one)
+static bool targets_match_offsets(int first_event, int first_record) {
+	pthread_mutex_lock(&events_mutex);
+	bool any = stats_count > first_record;
+	stats_record last = any ? stats_log[stats_count - 1] : (stats_record){ 0 };
+	pthread_mutex_unlock(&events_mutex);
+	REQUIRE(any);
+	double target[2] = { 0, 0 };
+	int requests = 0;
+	for (int i = first_event; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.time >= last.time) {
+			break;
+		}
+		if (e.type == EVENT_AO_RESET) {
+			target[0] = target[1] = 0;
+		} else if (e.type == EVENT_AO_ABS_RA || e.type == EVENT_AO_ABS_DEC) {
+			target[e.type == EVENT_AO_ABS_RA ? 0 : 1] = e.value;
+			requests++;
+		}
+	}
+	fprintf(stderr, "Frame %g: last targets RA %g, Dec %g; AO_OFFSET_RA %g, AO_OFFSET_DEC %g (%d requests)\n", last.frame, target[0], target[1], last.ao_ra, last.ao_dec, requests);
+	REQUIRE(requests > 0);
+	REQUIRE(fabs(target[0] - last.ao_ra) <= 1e-3);
+	REQUIRE(fabs(target[1] - last.ao_dec) <= 1e-3);
+	return true;
+}
+
+// Whether the agent sent a message containing first before one containing second
+static bool message_before(const char *first, const char *second) {
+	pthread_mutex_lock(&messages_mutex);
+	const char *a = strstr(messages, first), *b = strstr(messages, second);
+	pthread_mutex_unlock(&messages_mutex);
+	return a != NULL && b != NULL && a < b;
+}
+
+static void ao_absolute_calibration_and_guiding(void) {
+	ASSERT_TRUE(ao_absolute_only(AO_SIMULATOR_TRAVEL, 0));
+	int states = start_states_now();
+	int first = events_now();
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING", true));
+	ASSERT_TRUE(guiding_frames(4, AO_CALIBRATION_TIME));
+	ASSERT_TRUE(first_idle_start_state(states) == 0);
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_START_PROCESS", "GUIDING"));
+	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.03);
+	ASSERT_NEAR(1, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.03);
+	ASSERT_NEAR(AO_AGENT_ANGLE, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 1);
+	const char *travel[] = { "AO_TRAVEL_WEST", "AO_TRAVEL_EAST", "AO_TRAVEL_NORTH", "AO_TRAVEL_SOUTH" };
+	for (int i = 0; i < ARRAY_SIZE(travel); i++) {
+		ASSERT_NEAR(AO_SIMULATOR_TRAVEL, value(AGENT, "AGENT_GUIDER_SETTINGS", travel[i]), 1e-6);
+	}
+	// every request was an absolute one, and none asked for more than the item range
+	ASSERT_TRUE(abs_events(first) > 0);
+	ASSERT_EQ_INT(0, count_events(first, EVENT_AO_RA) + count_events(first, EVENT_AO_DEC));
+	ASSERT_TRUE(raw_within(AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+}
+
+static void ao_absolute_travel_from_item_limits(void) {
+	ASSERT_TRUE(ao_only());
+	// multiples of the search steps, 2 % of the larger limit of each axis: 1.2 (RA) and 1.6 (Dec)
+	ASSERT_TRUE(make_ao_absolute(60, 48, 80, 40, 0, false));
+	int first = events_now();
+	ASSERT_TRUE(calibrate_ao_only());
+	ASSERT_NEAR(60, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_WEST"), 1e-6);
+	ASSERT_NEAR(48, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_EAST"), 1e-6);
+	ASSERT_NEAR(80, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_NORTH"), 1e-6);
+	ASSERT_NEAR(40, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_TRAVEL_SOUTH"), 1e-6);
+	// the limits came from the item range: no request passed it, so the device never had to refuse one
+	ASSERT_TRUE(raw_within(60, 48, 80, 40));
+	ASSERT_TRUE(saw_message("AO travel is asymmetric: north = 80, south = 40 units"));
+	// the deflection restarts at every centre: the first target after each of the six centres of the travel search
+	// (west, east, north, south, then north and south again for the asymmetry) is one search step
+	const double steps[] = { 1.2, -1.2, 1.6, -1.6, 1.6, -1.6 };
+	int centres = 0, checked = 0;
+	bool after_centre = false;
+	for (int i = first; i < events_now() && checked < ARRAY_SIZE(steps); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_RESET) {
+			centres++;
+			after_centre = true;
+		} else if (after_centre && (e.type == EVENT_AO_ABS_RA || e.type == EVENT_AO_ABS_DEC)) {
+			after_centre = false;
+			ASSERT_EQ_INT(checked, centres - 1);
+			ASSERT_EQ_INT(checked < 2 ? EVENT_AO_ABS_RA : EVENT_AO_ABS_DEC, e.type);
+			ASSERT_NEAR(steps[checked], e.value, 1e-9);
+			checked++;
+		}
+	}
+	ASSERT_EQ_INT(ARRAY_SIZE(steps), checked);
+}
+
+static void ao_absolute_targets_follow_corrections(void) {
+	ASSERT_TRUE(ao_absolute_only(AO_SIMULATOR_TRAVEL, 0));
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(sw(GUIDER, "CONNECTION", "CONNECTED", true, INDIGO_OK_STATE));
+	int first = events_now(), records = stats_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	// 5 s west and 3 s north at the simulator's 50 % guide rate, applied to the image when each pulse ends
+	double rate = 0.5 * 15.0410686 / 3600 * value(CAMERA, "SIMULATION_SETUP", "IMAGE_HEIGHT") / 4;
+	double injected = hypot(5 * rate * cos(PRESET_GUIDER_DEC * M_PI / 180), 3 * rate);
+	ASSERT_TRUE(num(GUIDER, "GUIDER_GUIDE_RA", "WEST", 5000));
+	ASSERT_TRUE(num(GUIDER, "GUIDER_GUIDE_DEC", "NORTH", 3000));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 10, 30));
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X")) < 0.5);
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_Y")) < 0.5);
+	ASSERT_NEAR(injected, ao_offset_px(), 0.5);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(targets_match_offsets(first, records));
+}
+
+static void ao_absolute_whole_step_targets(void) {
+	ASSERT_TRUE(ao_absolute_only(AO_SIMULATOR_TRAVEL, 1));
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	int first = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 5.3));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 10, 30));
+	ASSERT_TRUE(hypot(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X"), value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_Y")) < 1);
+	double offset_ra = value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA"), offset_dec = value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC");
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(hypot(offset_ra, offset_dec) > 3);
+	ASSERT_NEAR(round(offset_ra), offset_ra, 1e-9);
+	ASSERT_NEAR(round(offset_dec), offset_dec, 1e-9);
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_ABS_RA || e.type == EVENT_AO_ABS_DEC) {
+			ASSERT_NEAR(round(e.value), e.value, 1e-9);
+		}
+	}
+	ASSERT_TRUE(abs_events(first) > 0);
+}
+
+static void ao_absolute_travel_exhausted(void) {
+	ASSERT_TRUE(ao_absolute_only(AO_SIMULATOR_TRAVEL, 0));
+	ASSERT_TRUE(preset_ao_calibration(10));
+	int first = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 15));
+	ASSERT_TRUE(wait_message("AO travel exhausted, the requested correction exceeds the available travel", 20));
+	ASSERT_TRUE(wait_value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_DEC", 100, 10) || wait_value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_RA", 100, 1));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 3, 20));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+	// the AO_TRAVEL clamp of the corrections is the bound of the deflection the agent sends
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_ABS_RA || e.type == EVENT_AO_ABS_DEC) {
+			ASSERT_TRUE(fabs(e.value) <= 10 + 1e-9);
+		}
+	}
+	ASSERT_TRUE(abs_events(first) > 0);
+}
+
+static void ao_absolute_target_outside_range(void) {
+	ASSERT_TRUE(ao_absolute_only(30, 0));
+	// a calibration whose travel exceeds the device's range
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	pthread_mutex_lock(&messages_mutex);
+	correction_failed_time = 0;
+	pthread_mutex_unlock(&messages_mutex);
+	clear_messages();
+	for (int offset = 10; offset <= 60 && !saw_message("AO correction failed"); offset += 10) {
+		ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", offset));
+		ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 2, 20));
+	}
+	ASSERT_TRUE(wait_message("AO correction failed", 20));
+	ASSERT_TRUE(raw_within(30, 30, 30, 30));
+	pthread_mutex_lock(&messages_mutex);
+	double failed = correction_failed_time;
+	pthread_mutex_unlock(&messages_mutex);
+	// the refused target never reached the AO: after the last request sent before the failure the AO was centred
+	int last = -1, next = -1;
+	for (int i = 0; i < events_now() && next < 0; i++) {
+		event e = event_at(i);
+		if ((e.type == EVENT_AO_ABS_RA || e.type == EVENT_AO_ABS_DEC) && e.time < failed) {
+			last = i;
+		} else if (last >= 0 && e.time >= failed && (e.type == EVENT_AO_ABS_RA || e.type == EVENT_AO_ABS_DEC || e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC || e.type == EVENT_AO_RESET)) {
+			next = e.type;
+		}
+	}
+	ASSERT_TRUE(last >= 0);
+	ASSERT_EQ_INT(EVENT_AO_RESET, next);
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 2, 20));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+static void ao_absolute_position_lost_after_failure(void) {
+	ASSERT_TRUE(ao_absolute_only(AO_SIMULATOR_TRAVEL, 0));
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	int first = events_now(), records = stats_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(position_lost(&ao_timeout_once, 5));
+	ASSERT_TRUE(position_lost(&ao_alert_once, 10));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(abs_events(first) > 0);
+	ASSERT_EQ_INT(0, count_events(first, EVENT_AO_RA) + count_events(first, EVENT_AO_DEC));
+	ASSERT_TRUE(targets_match_offsets(first, records));
+}
+
+static void ao_absolute_both_offload(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(make_ao_absolute(AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL, 0, false));
+	ASSERT_TRUE(preset_guider_calibration());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 90));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MAX_PULSE", 3));
+	int start = events_now(), records = stats_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	// the sky moves twice by 12 px; the AO alone takes it up
+	for (int i = 1; i <= 2; i++) {
+		ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12 * i));
+		ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 6, 20));
+	}
+	int first = events_now();
+	ASSERT_EQ_INT(0, guider_pulses(0));
+	double used = ao_travel_used_now();
+	ASSERT_TRUE(used > 15);
+	double threshold = 5 * floor((used - 1) / 5);
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", threshold));
+	double deadline = indigo_monotonic_time() + 60;
+	while (ao_travel_used_now() >= threshold / 2 && indigo_monotonic_time() < deadline) {
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Offload: travel used %g %% -> %g %% (threshold %g %%), %d pulses, IMAGE_RA_OFFSET %g px\n", used, ao_travel_used_now(), threshold, guider_pulses(first), value(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET"));
+	ASSERT_TRUE(ao_travel_used_now() < threshold / 2);
+	ASSERT_TRUE(guider_pulses(first) > 0);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(abs_events(start) > 0);
+	ASSERT_TRUE(targets_match_offsets(start, records));
+}
+
+static void ao_absolute_and_relative_drives_relative(void) {
+	ASSERT_TRUE(ao_only());
+	ASSERT_TRUE(make_ao_absolute(AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL, AO_SIMULATOR_TRAVEL, 0, true));
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	int first = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 5));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 5, 20));
+	ASSERT_TRUE(hypot(value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_X"), value(AGENT, "AGENT_GUIDER_STATS", "DRIFT_Y")) < 1);
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(count_events(first, EVENT_AO_RA) + count_events(first, EVENT_AO_DEC) > 0);
+	ASSERT_EQ_INT(0, abs_events(first));
+}
+
+static void ao_absolute_properties_redefined(void) {
+	ASSERT_TRUE(ao_absolute_only(AO_SIMULATOR_TRAVEL, 0));
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	clear_messages();
+	ASSERT_TRUE(remove_ao_absolute());
+	int removed = events_now();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 5));
+	// the AO the agent drove is gone: its position became unknown at once, before any correction failed
+	ASSERT_TRUE(wait_message("AO correction failed", 30));
+	ASSERT_TRUE(message_before("AO position is uncertain, centring the AO", "AO correction failed"));
+	ASSERT_EQ_INT(0, abs_events(removed));
+	ASSERT_TRUE(abort_running());
+	// defined again: the next run centres before it sends any absolute target
+	ASSERT_TRUE(restore_ao_absolute());
+	int restored = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 0));
+	double deadline = indigo_monotonic_time() + 20;
+	while (abs_events(restored) == 0 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(abs_events(restored) > 0);
+	int first_ao = -1;
+	for (int i = restored; i < events_now() && first_ao < 0; i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_AO_ABS_RA || e.type == EVENT_AO_ABS_DEC || e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC || e.type == EVENT_AO_RESET) {
+			first_ao = e.type;
+		}
+	}
+	ASSERT_EQ_INT(EVENT_AO_RESET, first_ao);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
 static const indigo_test_case tests[] = {
 	{ "empty start", empty_start },
 	{ "live dec mode guards", live_dec_mode_guards },
@@ -4487,7 +5082,17 @@ static const indigo_test_case tests[] = {
 	{ "AO disconnect fails guiding", ao_disconnect_fails_guiding },
 	{ "AO both dithering", ao_both_dithering },
 	{ "AO only dither rejected", ao_only_dither_rejected },
-	{ "AO whole-step commands", ao_whole_step_commands }
+	{ "AO whole-step commands", ao_whole_step_commands },
+	{ "AO absolute calibration and guiding", ao_absolute_calibration_and_guiding },
+	{ "AO absolute travel from item limits", ao_absolute_travel_from_item_limits },
+	{ "AO absolute targets follow the corrections", ao_absolute_targets_follow_corrections },
+	{ "AO absolute whole-step targets", ao_absolute_whole_step_targets },
+	{ "AO absolute travel exhausted", ao_absolute_travel_exhausted },
+	{ "AO absolute target outside the range not sent", ao_absolute_target_outside_range },
+	{ "AO absolute position lost after a failed request", ao_absolute_position_lost_after_failure },
+	{ "AO absolute both mount offload", ao_absolute_both_offload },
+	{ "AO absolute and relative published drives relative", ao_absolute_and_relative_drives_relative },
+	{ "AO absolute properties removed and defined again", ao_absolute_properties_redefined }
 };
 
 int main(int argc, char **argv) {

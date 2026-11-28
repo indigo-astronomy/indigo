@@ -11,8 +11,8 @@ Select the guide camera with `FILTER_CCD_LIST`. Select the output devices with `
 | Mode | Guider selection | AO selection | How corrections are made |
 | --- | --- | --- | --- |
 | Mount only | Guider that drives the mount | None | The selected RA and Dec correction algorithms calculate mount guide pulses. |
-| AO only | None | Compatible relative AO | AO corrects image drift on both axes; no mount correction or offload is sent. |
-| AO and mount | Guider that drives the mount | Compatible relative AO | AO corrects image drift; mount pulses gradually take over its sustained displacement and perform dithers. |
+| AO only | None | Compatible AO (relative or absolute deflection) | AO corrects image drift on both axes; no mount correction or offload is sent. |
+| AO and mount | Guider that drives the mount | Compatible AO (relative or absolute deflection) | AO corrects image drift; mount pulses gradually take over its sustained displacement and perform dithers. |
 
 A mount device selected elsewhere is not enough: combined guiding needs a **guider output connected to that mount**. A selected guider may be a mount's logical guider or a camera's wired guide port. Keep normal mount tracking active in every mode. Stop the process before changing its output selection.
 
@@ -20,12 +20,12 @@ Use a client exposing generic INDIGO properties to configure and operate AO. The
 
 ### Device compatibility
 
-The agent requires relative `AO_GUIDE_RA` and `AO_GUIDE_DEC` commands, a repeatable centre through `AO_RESET.CENTER`, and reliable completion states. It reads the command maximum and step size from the AO properties. An AO "unit" is the driver's command unit, not seconds or pixels.
+The agent drives either an AO with relative `AO_GUIDE_RA` and `AO_GUIDE_DEC` commands, or an AO that publishes the absolute-deflection properties `AO_ABS_GUIDE_RA` and `AO_ABS_GUIDE_DEC` and neither relative property. A device that publishes both kinds is driven through the relative properties. In both cases it requires a repeatable centre through `AO_RESET.CENTER` and reliable completion states. It reads the command maximum and step size from the AO properties. An AO "unit" is the driver's command unit, not seconds or pixels.
 
 * The [Starlight Xpress AO driver](../indigo_drivers/ao_sx/README.md) exposes relative integer steps. Its maximum of 50 units is the maximum **single command**, not the mechanism's measured travel from centre. The agent splits larger corrections into commands and carries fractional step remainders between corrections.
-* The current [SBIG driver](../indigo_drivers/ccd_sbig/README.md) hides the relative AO properties and exposes `AO_ABS_GUIDE_RA` and `AO_ABS_GUIDE_DEC` instead. The agent does not use these absolute properties. An SBIG AO appearing in the selection list therefore does **not** establish compatibility with this guiding path. Absolute-AO support is not delivered.
+* The current [SBIG driver](../indigo_drivers/ccd_sbig/README.md) hides the relative AO properties and exposes `AO_ABS_GUIDE_RA` and `AO_ABS_GUIDE_DEC` instead. The agent drives these absolute properties: it keeps the deflection the device confirmed since the last confirmed centre and sends that deflection plus each correction as the new target. A target beyond the item maximum is not sent. This path is validated with a simulated absolute AO only; it has not been run with SBIG AO hardware.
 
-The agent estimates position by accumulating confirmed relative moves from a confirmed centre; it does not read an encoder position. Do not move or centre the AO from another client while the agent is using it. Reliable travel calibration also depends on the driver reporting travel limits through ALERT. The agent cannot independently distinguish a persistent transport fault reported as ALERT from a physical limit.
+The agent estimates position by accumulating confirmed relative moves from a confirmed centre, or for an absolute AO from the last confirmed target since a confirmed centre; it does not read an encoder position. Do not move or centre the AO from another client while the agent is using it. For a relative AO, reliable travel calibration also depends on the driver reporting travel limits through ALERT, and the agent cannot independently distinguish a persistent transport fault reported as ALERT from a physical limit. For an absolute AO the item maximum is the limit, an ALERT is always treated as a failure, and after a failed or unconfirmed request the position is unknown until the next confirmed centre.
 
 ## Calibration and starting a run
 
@@ -37,7 +37,7 @@ Use **Calibrate** to measure the selected outputs, **Calibrate and guide** to me
 | AO only | AO travel and image response | AO angle, both scales and all four directional travel values |
 | AO and mount | AO first, then mount | Both AO and mount calibration |
 
-AO calibration is separate from mount calibration. It does not use the mount calibration step in seconds. It first centres and searches for travel in west, east, north and south, counting confirmed moves. Two consecutive ALERT replies establish a limit. Suspect measurements are retried; substantially asymmetric travel is measured again to check repeatability. A limit that cannot be found, zero travel, failed centring or unconfirmed movement fails calibration.
+AO calibration is separate from mount calibration. It does not use the mount calibration step in seconds. It first centres and searches for travel in west, east, north and south, counting confirmed moves. For a relative AO two consecutive ALERT replies establish a limit. For an absolute AO the limit is reached when two consecutive targets would exceed the item maximum; they are not sent, so the measured travel is the item range rounded down to whole search steps. Suspect measurements are retried; substantially asymmetric travel is measured again to check repeatability. A limit that cannot be found, zero travel, failed centring or unconfirmed movement fails calibration.
 
 After measuring travel, the agent takes a centred reference image and measures three points in each direction up to half of that direction's measured travel. These are used to fit the image displacement per AO unit. It checks for sufficient movement, approximately linear response and agreement between opposite directions. Successful calibration saves:
 
