@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ef23b241-872f-4cc6-9d84-ebf3cb5b02e6",
+  "revision": 1,
+  "title": "agent_planner 1/8: skeleton, task model, task item edit and delete, .config persistence",
+  "description": "Create the agent_planner driver skeleton with the task and record model, the task text format, ADD, edit and delete through the task item, the properties of design sections 5.1-5.3 including AGENT_PROCESS_FEATURES, and persistence through the .config replay (11.1). No dependencies. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 1. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.012139Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "a4875107-5398-4bb3-9d7c-a13b237864da",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.012840Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.012139Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "8a1b3f7244353efa9985e5186ac0da2c6099c1aedb8f7f94c0446c6cad66a7cd"
+  }
+}
