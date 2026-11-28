@@ -503,6 +503,11 @@ static void set_target_dec(const char *text) {
 static serial_motion ra_motion, dec_motion, focus_motion;
 static int manual_ra, manual_dec;
 static bool parking_requested, homing_requested;
+// A ToupTek SH20 search for the home position with the home sensors (:MFH#), which :GHS# reports as 5 for at least
+// TOUPTEK_SEARCH_SECONDS, also when it starts at home.
+#define TOUPTEK_SEARCH_SECONDS 2.0
+static bool homing_search;
+static double homing_search_until;
 // The :CM# reply of a --meade-late-sync Autostar waiting for the next command, and a
 // --meade-silent-park Autostar that stopped answering after :hP#.
 static char meade_pending_reply[64];
@@ -598,10 +603,10 @@ static void update_motion(void) {
 		state.tracking = true;
 		state.oat_tracking_resume = false;
 	}
-	if (!state.slewing && (parking_requested || homing_requested)) {
+	if (!state.slewing && (parking_requested || (homing_requested && !(homing_search && serial_motion_time() < homing_search_until)))) {
 		state.parked = parking_requested;
 		state.at_home = homing_requested;
-		parking_requested = homing_requested = false;
+		parking_requested = homing_requested = homing_search = false;
 	}
 	state.focuser_position = lround(serial_motion_update(&focus_motion));
 }
@@ -775,6 +780,7 @@ static void start_reference_motion(bool parking) {
 	state.parked = state.at_home = false;
 	parking_requested = parking;
 	homing_requested = !parking;
+	homing_search = false;
 	serial_motion_start(&ra_motion, parking ? park_ra : 0, 1800000);
 	serial_motion_start(&dec_motion, parking ? park_dec : 324000, 162000);
 }
@@ -987,7 +993,7 @@ static void meade_flush_pending_reply(void) {
 	}
 }
 
-// The ToupTek SH20 dialect, as the ATLAS SH20 Developer Protocol V1.3 (firmware 0.5.2.20261029)
+// The ToupTek SH20 dialect, as the ATLAS SH20 Developer Protocol V1.4 (firmware 0.5.2.20261029)
 // describes it; everything else falls through to the shared implementation: coordinates, targets,
 // manual motion, guiding and the date. Answers true when the command was handled here. See
 // indigo_drivers/mount_lx200/PROTOCOL.md, ToupTek SH20.
@@ -998,7 +1004,8 @@ static bool touptek_dispatch(const char *command) {
 	} else if (!strcmp(command, "GV")) {
 		write_response("1.0.3#");
 	} else if (!strcmp(command, "GEM")) {
-		write_response(options.touptek_bootloader ? "F3#" : "SH#");
+		// 1 equatorial, 0 alt-az.
+		write_response(options.touptek_bootloader ? "F3#" : options.touptek_altaz ? "0#" : "1#");
 	} else if (!strcmp(command, "GU")) {
 		// G or Z, n not tracking, N not slewing (a park or a home slew is a slew), H at home.
 		snprintf(response, sizeof(response), "%c%s%s%s#", options.touptek_altaz ? 'Z' : 'G', state.tracking ? "" : "n", state.slewing ? "" : "N", state.at_home && !state.slewing ? "H" : "");
@@ -1008,8 +1015,8 @@ static bool touptek_dispatch(const char *command) {
 	} else if (!strcmp(command, "GPS")) {
 		write_response(state.parked ? "2#" : parking_requested ? "1#" : "0#");
 	} else if (!strcmp(command, "GHS")) {
-		// 0 not at home, 1 busy (3, 4 and 5 are further busy stages), 2 at home.
-		write_response(state.at_home && !state.slewing ? "2#" : homing_requested ? "1#" : "0#");
+		// 0 not at home, 1 returning home (3 and 4 are further stages), 5 searching for home, 2 at home.
+		write_response(state.at_home && !state.slewing ? "2#" : homing_requested ? (homing_search ? "5#" : "1#") : "0#");
 	} else if (!strcmp(command, "Gm")) {
 		// 0 east, 1 west, as the ASCOM server reads the reply as an integer.
 		write_response(pier_side() == 'E' ? "0#" : "1#");
@@ -1074,6 +1081,17 @@ static bool touptek_dispatch(const char *command) {
 		}
 	} else if (!strcmp(command, "MH")) {
 		start_reference_motion(false);
+	} else if (!strcmp(command, "MFH")) {
+		// The search for the home position with the home sensors, equatorial mode only, unparked and with motion and
+		// tracking stopped (V1.4, section 6.4): 1 started, 0 refused.
+		if (options.touptek_altaz || state.parked || parking_requested || homing_requested || state.slewing || state.tracking) {
+			write_response("0#");
+		} else {
+			start_reference_motion(false);
+			homing_search = true;
+			homing_search_until = serial_motion_time() + TOUPTEK_SEARCH_SECONDS;
+			write_response("1#");
+		}
 	} else if (!strcmp(command, "MP1")) {
 		if (!options.touptek_park_stalls) {
 			start_reference_motion(true);
@@ -1668,7 +1686,7 @@ static void handle_command(const char *command) {
 			serial_motion_sync(&dec_motion, state.target_dec_as);
 		}
 		manual_ra = manual_dec = 0;
-		parking_requested = homing_requested = false;
+		parking_requested = homing_requested = homing_search = false;
 		if (options.stop_ramp && state.slewing && !model_is_agotino()) {
 			// The axes decelerate and the slew status stays set until they stand, which the halt control decides.
 			creep(&ra_motion);
