@@ -1,17 +1,250 @@
 {
   "schema_version": 1,
   "ticket_id": "4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb",
-  "revision": 6,
+  "revision": 54,
   "title": "Add adaptive optics calibration and guiding to the Guider Agent",
   "description": "Extend the Guider Agent to calibrate and guide with an adaptive optics device selected through FILTER_AO_LIST. A guide camera is required. This work builds on the shared AO selector (a7967e4c-cb5a-44af-93a0-97ba1faefd85) and relative SBIG AO moves with range-limit reporting (6b684846-0fe0-4905-814d-4f449bb10e7e).\n\nIntegration and minimal changes\n\nKeep changes to existing Guider Agent code to the minimum required for AO support. Preserve the existing guider-only behaviour of calibrate() and guide(), including all RA and DEC correction modes. Implement AO calibration and guiding in calibrate_ao() and guide_ao(). Limit edits to existing functions to device selection, process dispatch and the specific integration points needed by the AO path. Reuse existing helpers directly. Extract shared logic only where both paths need it and the extraction avoids duplicating that logic. Exclude unrelated refactoring, renaming and formatting changes.\n\nDetermine the mode automatically from the selected outputs:\n- Guider only: calibrate() and guide().\n- AO only: calibrate_ao() and guide_ao().\n- Guider and AO: calibrate_ao() followed by calibrate(), then guide_ao() with mount offload.\n\nSelect the calibration functions in calibrate_process() and calibrate_and_guide_process(). Select the guiding function in guide_process() and calibrate_and_guide_process(). Start guiding only after all requested calibrations succeed. Keep the process BUSY between phases and honour an abort before starting the next phase. Reuse the existing image acquisition, star detection and drift measurement code. Apply RA and DEC drift correction mode selections only in guider-only mode.\n\nAO calibration\n\nOn every AO calibration, measure travel from centre in all four directions using relative AO commands. Centre the device before measuring each direction and count successfully confirmed steps. Compare opposite directions on each axis and repeat a suspect measurement. Bound the search and allow the user to abort it. An isolated ALERT is insufficient to establish a travel limit.\n\nAfter measuring travel, use the guide camera to measure the signed X/Y image displacement per unit of movement on each AO axis. Take one reference exposure with the AO centred. Then, for each of the four directions, centre the AO and take exactly three exposures, at 1/3, 2/3 and 3/3 of the safe range in that direction, moving between them with relative AO commands and taking no exposure between these points. The safe range is the part of the travel measured in that direction that keeps the device clear of its limit and the guide star inside the selection; define its fraction in the design. Use the three points of each direction to verify linearity: the displacements must lie on a straight line through the centre position within a tolerance defined in the design, and opposite directions of one axis must agree. Derive the scale and axis direction from these points, and fail the calibration when the response is not linear. Support rotated and mirrored camera coordinates. Accept the calibration only after both the travel measurement and the optical calibration succeed. Finish with the AO centred.\n\nStore the accepted AO calibration in AGENT_GUIDER_SETTINGS, following the same logic as the guider-only calibration stored in ANGLE, SPEED_RA and SPEED_DEC: the items are writable, saved with the agent configuration, reused by a later Start guiding without recalibration and overwritten by the next successful AO calibration; a failed or aborted AO calibration is handled the same way as a failed or aborted guider calibration. Add these items:\n- AO_ANGLE (deg): rotation of the AO RA axis in camera coordinates.\n- AO_SCALE_RA and AO_SCALE_DEC (image pixels per AO unit, signed; the signs express mirroring): 0 means not calibrated, like SPEED_RA.\n- AO_TRAVEL_NORTH, AO_TRAVEL_SOUTH, AO_TRAVEL_EAST and AO_TRAVEL_WEST (AO units): measured travel from centre in each direction.\n\nAO guiding\n\nguide_ao() started without a stored AO calibration (AO_SCALE_RA is 0) must fail in the same way as guide() does without a guider calibration: AGENT_START_PROCESS goes to ALERT, the start items are cleared and the message \"Guiding failed (not calibrated)\" is sent. With both outputs selected, a missing AO calibration or a missing guider calibration fails guiding in that same way.\n\nUse image drift X/Y and the measured AO calibration to issue relative corrections. Track the displacement of each AO axis from centre using confirmed moves. Account for whole-step devices such as SX and preserve fractional command precision where the driver supports it. If a timeout or disconnect makes the position uncertain, require a successful centre operation before issuing further corrections.\n\nWith both outputs selected, use AO to hold the guide star while the mount gradually takes over accumulated AO displacement. Trigger mount offload when either AO axis reaches the configured fraction of its measured travel. Use mount calibration to determine pulse direction and duration. Send the offload pulse (bump) with a new function ao_bump(), added next to pulse_guide(). ao_bump() sends the GUIDER_GUIDE_RA and GUIDER_GUIDE_DEC request and returns without waiting for the pulse to finish. guide_ao() keeps exposing and issuing AO corrections while the bump is active and, in its following cycles, only watches the GUIDER_GUIDE_RA and GUIDER_GUIDE_DEC states until the pulse ends. Only the next bump waits for the completion of the previous one; nothing else does. Report a bump that fails or does not finish in time with the message used today, \"Guide pulse failed or timed out\", and honour an abort while a bump is active. Do not change pulse_guide() in any way and do not extract code shared with it: ao_bump() is a separate function even where that duplicates a few lines, so that the existing guider-only code is guaranteed to stay untouched. During dithering, use the mount for the requested field shift and the measured guide-star residual to determine settling. In AO-only mode, report when the requested correction exceeds the available travel. In AO-only mode, reject dithering: a dither request sets AGENT_GUIDER_DITHER to ALERT with the trigger item cleared and a message saying that dithering needs a guider, moves neither the reference position nor the AO, and leaves AO guiding running.\n\nProperties and verification\n\nAdd AO_AGGRESSIVITY (%), AO_MIN_ERROR (image pixels) and AO_BUMP_THRESHOLD (% of measured travel) to AGENT_GUIDER_SETTINGS. Publish AO corrections and displacement from centre in AGENT_GUIDER_STATS with these read-only items, using the sign convention of CORR_RA and CORR_DEC and reset to 0 where the existing statistics are reset:\n- AO_CORR_RA and AO_CORR_DEC (AO units, signed): AO correction issued for the current frame.\n- AO_OFFSET_RA and AO_OFFSET_DEC (AO units, signed): displacement of each AO axis from centre, tracked from confirmed moves.\n- AO_TRAVEL_RA and AO_TRAVEL_DEC (%, 0 to 100): displacement as a fraction of the measured travel in the current direction, directly comparable with AO_BUMP_THRESHOLD.\n Preserve the existing meaning and units of CORR_RA and CORR_DEC for mount pulses.\n\nDistinguish mount pulses from AO corrections in the guiding log. In guider-only mode the log stays exactly as it is today, header and columns included. In the AO modes the existing \"RA Corr\" and \"Dec Corr\" columns keep their meaning and carry only mount pulses (the bumps, in seconds, 0 when no bump is sent in that cycle, always 0 in AO-only mode), and new columns appended after \"Dither\" carry the AO correction and the AO displacement from centre on each axis in AO units: \"AO RA Corr\", \"AO Dec Corr\", \"AO RA Offset\", \"AO Dec Offset\". In the AO modes the log header also names the selected AO device and records the AO calibration and the AO settings. Document the new items in indigo_docs/PROPERTIES.md.\n\nAdd automated tests with the CCD simulator only (CCD Guider Simulator camera, guider and AO devices). Do not add hardware tests: AO calibration and guiding cannot be exercised on hardware without a real sky. Behaviour specific to real AO devices, including whole-step devices such as SX, therefore stays a hardware-only gap; record it in the ticket instead of covering it.\n\nVerify all three operating modes. Use CCD Guider Simulator (AO) to demonstrate that AO reduces an injected image drift with rotated axes, and that mount offload reduces AO displacement while the star stays near its reference position. Cover that exposures and AO corrections keep arriving while a bump is active and that a second bump waits for the first, the log columns in the AO modes and the unchanged guider-only log, storing and reuse of the AO calibration in AGENT_GUIDER_SETTINGS, the not calibrated failure of Start guiding with AO, calibration repeatability and abort, travel exhaustion, loss of position after a failed command, dithering with both outputs, rejected dithering in AO-only mode and regression of existing guider-only behaviour.",
   "type": "change",
   "discovered_at": null,
   "created_at": "2026-11-27T20:44:45.445471Z",
-  "status": "open",
-  "branch": null,
+  "status": "closed",
+  "branch": "ticket/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb",
   "related_ticket_id": null,
   "config_overrides": {},
-  "tasks": [],
+  "tasks": [
+    {
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d2853907-e6c2-47e3-952c-a33edf39d9d2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-27T21:37:28.463229Z",
+          "last_activity_at": "2026-11-27T22:09:43.828404Z",
+          "ended_at": "2026-11-27T22:09:43.828404Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1935365.175,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-27T21:37:28.463229Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-11-27T22:09:43.828404Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1935365.175,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "50c9055c-4db3-420f-853a-d5c2db0ef64c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-27T22:11:34.605381Z",
+          "last_activity_at": "2026-11-27T23:17:15.058510Z",
+          "ended_at": "2026-11-27T23:17:15.058510Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3940453.129,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-27T22:11:34.605381Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb"
+        },
+        {
+          "at": "2026-11-27T23:17:15.058510Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3940453.129,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0b50b260-f7ad-4720-bf0a-e9ddda8a60b5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-27T23:17:15.058645Z",
+          "last_activity_at": "2026-11-27T23:34:30.272685Z",
+          "ended_at": "2026-11-27T23:34:30.272685Z",
+          "outcome": {
+            "summary": "Independent review of master...d542ba5d6, no blocking defects found.\nA. Guider-only path: pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() are byte-identical to master (extracted and compared). The only changed existing functions are the 11 the design permits (write_log_header, write_log_record, do_dither, preview_1_process, preview_process, the three process functions, snoop_changes, agent_device_attach, the AGENT_START_PROCESS check), plus version, constants/macros and private data. With no AO selected, outputs == OUTPUT_GUIDER, so every AO branch is false. The guider-only column line is unchanged. The new SETTINGS items (43-52) and STATS items (31-36) are appended, so existing indices, config persistence and factory reset are unchanged.\nB. calibrate_ao, guide_ao, ao_bump/ao_bump_poll and the dither rejection follow the design. Checked: the two-ALERT limit rule and repeats, the asymmetry check, 1+4x3 exposures, the linearity and agreement tests, storing only on acceptance, the final centre, the angle and mirror math (PI2 = PI/2), the control law with dead band, whole-step remainder and travel clamp, the uncertain-position centre with selection shift, the not-calibrated failure identical to guide(), non-blocking bumps and bump sign m = D - drift. ao_capture_guiding_frame, ao_update_guiding_statistics and ao_wait_guiding_delay are verbatim copies of guide() apart from the listed differences.\nC. No new buffers or format-string problems. Divisions are guarded (kk > 0, travel > 0, SPEED_RA and AO_SCALE checked at start). Waits are bounded or abortable as the design says.\nD. Deviations 1-6 are acceptable. (4) and (5) are for the owner's information.\nF. Formatting rules are met. ao_sx regenerated in scratch: identical to the checked-in output. Versions bumped (agent 0x38, ao_sx 17). README and TEST_SUMMARY show only the script record, made on the final code tree. No new files.\nRe-run by reviewer: test_agent_guider cases loggi",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1035214.04,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3bc4f2e2-5cb6-45c6-83eb-7ab38af2c752",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-27T23:58:29.287521Z",
+          "last_activity_at": "2026-11-27T23:58:29.287554Z",
+          "ended_at": "2026-11-27T23:58:29.287554Z",
+          "outcome": {
+            "summary": "Follow-up review of d542ba5d6..HEAD (tree 002a3012b12b): finding 1 of the previous review is fixed, no new findings.\nScope: the diff touches only the AO path in indigo_agent_guider.c, plus the new test case ao_both_bump_after_frame_reset and the run_driver_test.py record (README and TEST_SUMMARY 118/118, 00:43). Nothing else changed.\nFix (indigo_agent_guider.c 425-426, 1474, 3270, 3303, 3454): new field ao_frames (unsigned long), and bump_next_frame is now unsigned long in ao_frames units. Both are reset to 0 in the guide_ao prologue. ao_frames is incremented once per AO_FRAME_OK frame, before the AO-availability check and the bump poll; the RETRY/STOP paths are skipped. ao_bump_poll sets bump_next_frame = ao_frames + 1, and the offload condition compares ao_frames >= bump_next_frame. These are the only uses. The old ordering is kept: a bump finished at poll in frame N may next use frame N+1, which is exposed after the poll. No new stall or double-bump path: bump_active still guards the in-flight pulse. ao_frames cannot be reset by star loss, so the stall is gone.\nProtected functions: pulse_guide, calibrate, guide, capture_and_process_frame and guide_and_capture_frame are still byte-identical to master.\nTest: I built the new test against the d542ba5d6 agent in scratch. The case fails there at test_agent_guider.c:2885 'frame < 20' (first offload pulse at frame 42), so it reproduces the defect. With the fix it passed twice (frame 1). I also re-ran 'AO both mount offload', 'AO both offload pulse does not block' and 'AO both dithering' on the fixed tree: all pass.\nTiming: the case uses waits of 20-60 s and no tight timing window.\nFormatting: rules met; git diff --check is clean.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.033,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-27T23:17:15.058645Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-27T23:34:30.272685Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of master...d542ba5d6, no blocking defects found.\nA. Guider-only path: pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() are byte-identical to master (extracted and compared). The only changed existing functions are the 11 the design permits (write_log_header, write_log_record, do_dither, preview_1_process, preview_process, the three process functions, snoop_changes, agent_device_attach, the AGENT_START_PROCESS check), plus version, constants/macros and private data. With no AO selected, outputs == OUTPUT_GUIDER, so every AO branch is false. The guider-only column line is unchanged. The new SETTINGS items (43-52) and STATS items (31-36) are appended, so existing indices, config persistence and factory reset are unchanged.\nB. calibrate_ao, guide_ao, ao_bump/ao_bump_poll and the dither rejection follow the design. Checked: the two-ALERT limit rule and repeats, the asymmetry check, 1+4x3 exposures, the linearity and agreement tests, storing only on acceptance, the final centre, the angle and mirror math (PI2 = PI/2), the control law with dead band, whole-step remainder and travel clamp, the uncertain-position centre with selection shift, the not-calibrated failure identical to guide(), non-blocking bumps and bump sign m = D - drift. ao_capture_guiding_frame, ao_update_guiding_statistics and ao_wait_guiding_delay are verbatim copies of guide() apart from the listed differences.\nC. No new buffers or format-string problems. Divisions are guarded (kk > 0, travel > 0, SPEED_RA and AO_SCALE checked at start). Waits are bounded or abortable as the design says.\nD. Deviations 1-6 are acceptable. (4) and (5) are for the owner's information.\nF. Formatting rules are met. ao_sx regenerated in scratch: identical to the checked-in output. Versions bumped (agent 0x38, ao_sx 17). README and TEST_SUMMARY show only the script record, made on the final code tree. No new files.\nRe-run by reviewer: test_agent_guider cases loggi"
+        },
+        {
+          "at": "2026-11-27T23:58:29.287521Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-27T23:58:29.287554Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Follow-up review of d542ba5d6..HEAD (tree 002a3012b12b): finding 1 of the previous review is fixed, no new findings.\nScope: the diff touches only the AO path in indigo_agent_guider.c, plus the new test case ao_both_bump_after_frame_reset and the run_driver_test.py record (README and TEST_SUMMARY 118/118, 00:43). Nothing else changed.\nFix (indigo_agent_guider.c 425-426, 1474, 3270, 3303, 3454): new field ao_frames (unsigned long), and bump_next_frame is now unsigned long in ao_frames units. Both are reset to 0 in the guide_ao prologue. ao_frames is incremented once per AO_FRAME_OK frame, before the AO-availability check and the bump poll; the RETRY/STOP paths are skipped. ao_bump_poll sets bump_next_frame = ao_frames + 1, and the offload condition compares ao_frames >= bump_next_frame. These are the only uses. The old ordering is kept: a bump finished at poll in frame N may next use frame N+1, which is exposed after the poll. No new stall or double-bump path: bump_active still guards the in-flight pulse. ao_frames cannot be reset by star loss, so the stall is gone.\nProtected functions: pulse_guide, calibrate, guide, capture_and_process_frame and guide_and_capture_frame are still byte-identical to master.\nTest: I built the new test against the d542ba5d6 agent in scratch. The case fails there at test_agent_guider.c:2885 'frame < 20' (first offload pulse at frame 42), so it reproduces the defect. With the fix it passed twice (frame 1). I also re-ran 'AO both mount offload', 'AO both offload pulse does not block' and 'AO both dithering' on the fixed tree: all pass.\nTiming: the case uses waits of 20-60 s and no tight timing window.\nFormatting: rules met; git diff --check is clean."
+        }
+      ],
+      "result": {
+        "summary": "Follow-up review of d542ba5d6..HEAD (tree 002a3012b12b): finding 1 of the previous review is fixed, no new findings.\nScope: the diff touches only the AO path in indigo_agent_guider.c, plus the new test case ao_both_bump_after_frame_reset and the run_driver_test.py record (README and TEST_SUMMARY 118/118, 00:43). Nothing else changed.\nFix (indigo_agent_guider.c 425-426, 1474, 3270, 3303, 3454): new field ao_frames (unsigned long), and bump_next_frame is now unsigned long in ao_frames units. Both are reset to 0 in the guide_ao prologue. ao_frames is incremented once per AO_FRAME_OK frame, before the AO-availability check and the bump poll; the RETRY/STOP paths are skipped. ao_bump_poll sets bump_next_frame = ao_frames + 1, and the offload condition compares ao_frames >= bump_next_frame. These are the only uses. The old ordering is kept: a bump finished at poll in frame N may next use frame N+1, which is exposed after the poll. No new stall or double-bump path: bump_active still guards the in-flight pulse. ao_frames cannot be reset by star loss, so the stall is gone.\nProtected functions: pulse_guide, calibrate, guide, capture_and_process_frame and guide_and_capture_frame are still byte-identical to master.\nTest: I built the new test against the d542ba5d6 agent in scratch. The case fails there at test_agent_guider.c:2885 'frame < 20' (first offload pulse at frame 42), so it reproduces the defect. With the fix it passed twice (frame 1). I also re-ran 'AO both mount offload', 'AO both offload pulse does not block' and 'AO both dithering' on the fixed tree: all pass.\nTiming: the case uses waits of 20-60 s and no tight timing window.\nFormatting: rules met; git diff --check is clean.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1035214.073,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
   "history": [
     {
       "event_id": "af738329-48ea-4aac-9eed-5d7e6acfdb3f",
@@ -63,14 +296,582 @@
       "actor": "human/Peter Polakovic",
       "previous_description": "Extend the Guider Agent to calibrate and guide with an adaptive optics device selected through FILTER_AO_LIST. A guide camera is required. This work builds on the shared AO selector (a7967e4c-cb5a-44af-93a0-97ba1faefd85) and relative SBIG AO moves with range-limit reporting (6b684846-0fe0-4905-814d-4f449bb10e7e).\n\nIntegration and minimal changes\n\nKeep changes to existing Guider Agent code to the minimum required for AO support. Preserve the existing guider-only behaviour of calibrate() and guide(), including all RA and DEC correction modes. Implement AO calibration and guiding in calibrate_ao() and guide_ao(). Limit edits to existing functions to device selection, process dispatch and the specific integration points needed by the AO path. Reuse existing helpers directly. Extract shared logic only where both paths need it and the extraction avoids duplicating that logic. Exclude unrelated refactoring, renaming and formatting changes.\n\nDetermine the mode automatically from the selected outputs:\n- Guider only: calibrate() and guide().\n- AO only: calibrate_ao() and guide_ao().\n- Guider and AO: calibrate_ao() followed by calibrate(), then guide_ao() with mount offload.\n\nSelect the calibration functions in calibrate_process() and calibrate_and_guide_process(). Select the guiding function in guide_process() and calibrate_and_guide_process(). Start guiding only after all requested calibrations succeed. Keep the process BUSY between phases and honour an abort before starting the next phase. Reuse the existing image acquisition, star detection and drift measurement code. Apply RA and DEC drift correction mode selections only in guider-only mode.\n\nAO calibration\n\nOn every AO calibration, measure travel from centre in all four directions using relative AO commands. Centre the device before measuring each direction and count successfully confirmed steps. Compare opposite directions on each axis and repeat a suspect measurement. Bound the search and allow the user to abort it. An isolated ALERT is insufficient to establish a travel limit.\n\nAfter measuring travel, use the guide camera to measure the signed X/Y image displacement per unit of movement on each AO axis. Take one reference exposure with the AO centred. Then, for each of the four directions, centre the AO and take exactly three exposures, at 1/3, 2/3 and 3/3 of the safe range in that direction, moving between them with relative AO commands and taking no exposure between these points. The safe range is the part of the travel measured in that direction that keeps the device clear of its limit and the guide star inside the selection; define its fraction in the design. Use the three points of each direction to verify linearity: the displacements must lie on a straight line through the centre position within a tolerance defined in the design, and opposite directions of one axis must agree. Derive the scale and axis direction from these points, and fail the calibration when the response is not linear. Support rotated and mirrored camera coordinates. Accept the calibration only after both the travel measurement and the optical calibration succeed. Finish with the AO centred.\n\nStore the accepted AO calibration in AGENT_GUIDER_SETTINGS, following the same logic as the guider-only calibration stored in ANGLE, SPEED_RA and SPEED_DEC: the items are writable, saved with the agent configuration, reused by a later Start guiding without recalibration and overwritten by the next successful AO calibration; a failed or aborted AO calibration is handled the same way as a failed or aborted guider calibration. Add these items:\n- AO_ANGLE (deg): rotation of the AO RA axis in camera coordinates.\n- AO_SCALE_RA and AO_SCALE_DEC (image pixels per AO unit, signed; the signs express mirroring): 0 means not calibrated, like SPEED_RA.\n- AO_TRAVEL_NORTH, AO_TRAVEL_SOUTH, AO_TRAVEL_EAST and AO_TRAVEL_WEST (AO units): measured travel from centre in each direction.\n\nAO guiding\n\nguide_ao() started without a stored AO calibration (AO_SCALE_RA is 0) must fail in the same way as guide() does without a guider calibration: AGENT_START_PROCESS goes to ALERT, the start items are cleared and the message \"Guiding failed (not calibrated)\" is sent. With both outputs selected, a missing AO calibration or a missing guider calibration fails guiding in that same way.\n\nUse image drift X/Y and the measured AO calibration to issue relative corrections. Track the displacement of each AO axis from centre using confirmed moves. Account for whole-step devices such as SX and preserve fractional command precision where the driver supports it. If a timeout or disconnect makes the position uncertain, require a successful centre operation before issuing further corrections.\n\nWith both outputs selected, use AO to hold the guide star while the mount gradually takes over accumulated AO displacement. Trigger mount offload when either AO axis reaches the configured fraction of its measured travel. Use mount calibration to determine pulse direction and duration. Continue AO guiding while the mount pulse is active and wait for completion before sending another mount pulse. During dithering, use the mount for the requested field shift and the measured guide-star residual to determine settling. In AO-only mode, report when the requested correction exceeds the available travel. In AO-only mode, reject dithering: a dither request sets AGENT_GUIDER_DITHER to ALERT with the trigger item cleared and a message saying that dithering needs a guider, moves neither the reference position nor the AO, and leaves AO guiding running.\n\nProperties and verification\n\nAdd AO_AGGRESSIVITY (%), AO_MIN_ERROR (image pixels) and AO_BUMP_THRESHOLD (% of measured travel) to AGENT_GUIDER_SETTINGS. Publish AO corrections and displacement from centre in AGENT_GUIDER_STATS with these read-only items, using the sign convention of CORR_RA and CORR_DEC and reset to 0 where the existing statistics are reset:\n- AO_CORR_RA and AO_CORR_DEC (AO units, signed): AO correction issued for the current frame.\n- AO_OFFSET_RA and AO_OFFSET_DEC (AO units, signed): displacement of each AO axis from centre, tracked from confirmed moves.\n- AO_TRAVEL_RA and AO_TRAVEL_DEC (%, 0 to 100): displacement as a fraction of the measured travel in the current direction, directly comparable with AO_BUMP_THRESHOLD.\n Preserve the existing meaning and units of CORR_RA and CORR_DEC for mount pulses. Document the new items in indigo_docs/PROPERTIES.md.\n\nAdd automated tests with the CCD simulator only (CCD Guider Simulator camera, guider and AO devices). Do not add hardware tests: AO calibration and guiding cannot be exercised on hardware without a real sky. Behaviour specific to real AO devices, including whole-step devices such as SX, therefore stays a hardware-only gap; record it in the ticket instead of covering it.\n\nVerify all three operating modes. Use CCD Guider Simulator (AO) to demonstrate that AO reduces an injected image drift with rotated axes, and that mount offload reduces AO displacement while the star stays near its reference position. Cover storing and reuse of the AO calibration in AGENT_GUIDER_SETTINGS, the not calibrated failure of Start guiding with AO, calibration repeatability and abort, travel exhaustion, loss of position after a failed command, dithering with both outputs, rejected dithering in AO-only mode and regression of existing guider-only behaviour.",
       "description": "Extend the Guider Agent to calibrate and guide with an adaptive optics device selected through FILTER_AO_LIST. A guide camera is required. This work builds on the shared AO selector (a7967e4c-cb5a-44af-93a0-97ba1faefd85) and relative SBIG AO moves with range-limit reporting (6b684846-0fe0-4905-814d-4f449bb10e7e).\n\nIntegration and minimal changes\n\nKeep changes to existing Guider Agent code to the minimum required for AO support. Preserve the existing guider-only behaviour of calibrate() and guide(), including all RA and DEC correction modes. Implement AO calibration and guiding in calibrate_ao() and guide_ao(). Limit edits to existing functions to device selection, process dispatch and the specific integration points needed by the AO path. Reuse existing helpers directly. Extract shared logic only where both paths need it and the extraction avoids duplicating that logic. Exclude unrelated refactoring, renaming and formatting changes.\n\nDetermine the mode automatically from the selected outputs:\n- Guider only: calibrate() and guide().\n- AO only: calibrate_ao() and guide_ao().\n- Guider and AO: calibrate_ao() followed by calibrate(), then guide_ao() with mount offload.\n\nSelect the calibration functions in calibrate_process() and calibrate_and_guide_process(). Select the guiding function in guide_process() and calibrate_and_guide_process(). Start guiding only after all requested calibrations succeed. Keep the process BUSY between phases and honour an abort before starting the next phase. Reuse the existing image acquisition, star detection and drift measurement code. Apply RA and DEC drift correction mode selections only in guider-only mode.\n\nAO calibration\n\nOn every AO calibration, measure travel from centre in all four directions using relative AO commands. Centre the device before measuring each direction and count successfully confirmed steps. Compare opposite directions on each axis and repeat a suspect measurement. Bound the search and allow the user to abort it. An isolated ALERT is insufficient to establish a travel limit.\n\nAfter measuring travel, use the guide camera to measure the signed X/Y image displacement per unit of movement on each AO axis. Take one reference exposure with the AO centred. Then, for each of the four directions, centre the AO and take exactly three exposures, at 1/3, 2/3 and 3/3 of the safe range in that direction, moving between them with relative AO commands and taking no exposure between these points. The safe range is the part of the travel measured in that direction that keeps the device clear of its limit and the guide star inside the selection; define its fraction in the design. Use the three points of each direction to verify linearity: the displacements must lie on a straight line through the centre position within a tolerance defined in the design, and opposite directions of one axis must agree. Derive the scale and axis direction from these points, and fail the calibration when the response is not linear. Support rotated and mirrored camera coordinates. Accept the calibration only after both the travel measurement and the optical calibration succeed. Finish with the AO centred.\n\nStore the accepted AO calibration in AGENT_GUIDER_SETTINGS, following the same logic as the guider-only calibration stored in ANGLE, SPEED_RA and SPEED_DEC: the items are writable, saved with the agent configuration, reused by a later Start guiding without recalibration and overwritten by the next successful AO calibration; a failed or aborted AO calibration is handled the same way as a failed or aborted guider calibration. Add these items:\n- AO_ANGLE (deg): rotation of the AO RA axis in camera coordinates.\n- AO_SCALE_RA and AO_SCALE_DEC (image pixels per AO unit, signed; the signs express mirroring): 0 means not calibrated, like SPEED_RA.\n- AO_TRAVEL_NORTH, AO_TRAVEL_SOUTH, AO_TRAVEL_EAST and AO_TRAVEL_WEST (AO units): measured travel from centre in each direction.\n\nAO guiding\n\nguide_ao() started without a stored AO calibration (AO_SCALE_RA is 0) must fail in the same way as guide() does without a guider calibration: AGENT_START_PROCESS goes to ALERT, the start items are cleared and the message \"Guiding failed (not calibrated)\" is sent. With both outputs selected, a missing AO calibration or a missing guider calibration fails guiding in that same way.\n\nUse image drift X/Y and the measured AO calibration to issue relative corrections. Track the displacement of each AO axis from centre using confirmed moves. Account for whole-step devices such as SX and preserve fractional command precision where the driver supports it. If a timeout or disconnect makes the position uncertain, require a successful centre operation before issuing further corrections.\n\nWith both outputs selected, use AO to hold the guide star while the mount gradually takes over accumulated AO displacement. Trigger mount offload when either AO axis reaches the configured fraction of its measured travel. Use mount calibration to determine pulse direction and duration. Send the offload pulse (bump) with a new function ao_bump(), added next to pulse_guide(). ao_bump() sends the GUIDER_GUIDE_RA and GUIDER_GUIDE_DEC request and returns without waiting for the pulse to finish. guide_ao() keeps exposing and issuing AO corrections while the bump is active and, in its following cycles, only watches the GUIDER_GUIDE_RA and GUIDER_GUIDE_DEC states until the pulse ends. Only the next bump waits for the completion of the previous one; nothing else does. Report a bump that fails or does not finish in time with the message used today, \"Guide pulse failed or timed out\", and honour an abort while a bump is active. Do not change pulse_guide() in any way and do not extract code shared with it: ao_bump() is a separate function even where that duplicates a few lines, so that the existing guider-only code is guaranteed to stay untouched. During dithering, use the mount for the requested field shift and the measured guide-star residual to determine settling. In AO-only mode, report when the requested correction exceeds the available travel. In AO-only mode, reject dithering: a dither request sets AGENT_GUIDER_DITHER to ALERT with the trigger item cleared and a message saying that dithering needs a guider, moves neither the reference position nor the AO, and leaves AO guiding running.\n\nProperties and verification\n\nAdd AO_AGGRESSIVITY (%), AO_MIN_ERROR (image pixels) and AO_BUMP_THRESHOLD (% of measured travel) to AGENT_GUIDER_SETTINGS. Publish AO corrections and displacement from centre in AGENT_GUIDER_STATS with these read-only items, using the sign convention of CORR_RA and CORR_DEC and reset to 0 where the existing statistics are reset:\n- AO_CORR_RA and AO_CORR_DEC (AO units, signed): AO correction issued for the current frame.\n- AO_OFFSET_RA and AO_OFFSET_DEC (AO units, signed): displacement of each AO axis from centre, tracked from confirmed moves.\n- AO_TRAVEL_RA and AO_TRAVEL_DEC (%, 0 to 100): displacement as a fraction of the measured travel in the current direction, directly comparable with AO_BUMP_THRESHOLD.\n Preserve the existing meaning and units of CORR_RA and CORR_DEC for mount pulses.\n\nDistinguish mount pulses from AO corrections in the guiding log. In guider-only mode the log stays exactly as it is today, header and columns included. In the AO modes the existing \"RA Corr\" and \"Dec Corr\" columns keep their meaning and carry only mount pulses (the bumps, in seconds, 0 when no bump is sent in that cycle, always 0 in AO-only mode), and new columns appended after \"Dither\" carry the AO correction and the AO displacement from centre on each axis in AO units: \"AO RA Corr\", \"AO Dec Corr\", \"AO RA Offset\", \"AO Dec Offset\". In the AO modes the log header also names the selected AO device and records the AO calibration and the AO settings. Document the new items in indigo_docs/PROPERTIES.md.\n\nAdd automated tests with the CCD simulator only (CCD Guider Simulator camera, guider and AO devices). Do not add hardware tests: AO calibration and guiding cannot be exercised on hardware without a real sky. Behaviour specific to real AO devices, including whole-step devices such as SX, therefore stays a hardware-only gap; record it in the ticket instead of covering it.\n\nVerify all three operating modes. Use CCD Guider Simulator (AO) to demonstrate that AO reduces an injected image drift with rotated axes, and that mount offload reduces AO displacement while the star stays near its reference position. Cover that exposures and AO corrections keep arriving while a bump is active and that a second bump waits for the first, the log columns in the AO modes and the unchanged guider-only log, storing and reuse of the AO calibration in AGENT_GUIDER_SETTINGS, the not calibrated failure of Start guiding with AO, calibration repeatability and abort, travel exhaustion, loss of position after a failed command, dithering with both outputs, rejected dithering in AO-only mode and regression of existing guider-only behaviour."
+    },
+    {
+      "event_id": "476faccf-2f67-4214-ad3f-82a5c8e316bd",
+      "event": "task/progress",
+      "at": "2026-11-27T21:37:28.463430Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521",
+      "text": "Design started"
+    },
+    {
+      "event_id": "2ebdf87c-c2fb-448f-be3f-66e3954b4084",
+      "event": "stage/started",
+      "at": "2026-11-27T21:37:28.464786Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521"
+    },
+    {
+      "event_id": "3b35f4bf-dcd8-4ba9-91a9-254c21a073fc",
+      "event": "task/progress",
+      "at": "2026-11-27T21:38:06.355424Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521",
+      "text": "Design worker launched",
+      "attempt_id": "d2853907-e6c2-47e3-952c-a33edf39d9d2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c9f4ea4e-2cf7-413a-b0e0-6d277cfda568",
+      "event": "task/progress",
+      "at": "2026-11-27T21:58:26.006338Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521",
+      "text": "Writing design.md after reading agent, filter, AO drivers and test harness"
+    },
+    {
+      "event_id": "7e25092d-c7ef-4e62-9177-7a883b45c841",
+      "event": "task/progress",
+      "at": "2026-11-27T22:01:34.333013Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521",
+      "text": "design.md written; handing back to coordinator"
+    },
+    {
+      "event_id": "834b8241-b79b-46cd-a2ed-87e549395636",
+      "event": "stage/presented",
+      "at": "2026-11-27T22:02:10.354160Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "fff52c53-6258-4557-be92-a359f035b60b",
+      "event": "ticket/note",
+      "at": "2026-11-27T22:06:48.770274Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision on the design (Peter Polakovic, 2026-11-27): approved with one change - no code is extracted from guide(); guide_ao() duplicates the frame capture, statistics and delay logic it needs so the guider-only path stays untouched. All other parts of the design and the designer's recommendations on its open questions 1-6 are accepted. The design file is being revised accordingly before the approval is recorded.",
+      "tokens": null
+    },
+    {
+      "event_id": "bbd94467-be1e-406a-a0df-4e6b3238ccbd",
+      "event": "task/progress",
+      "at": "2026-11-27T22:09:07.938682Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521",
+      "text": "design.md revised: no extraction from guide(), owner decisions recorded"
+    },
+    {
+      "event_id": "61f434b5-0cb1-4568-8912-d9eafff4de5b",
+      "event": "stage/presented",
+      "at": "2026-11-27T22:09:43.738326Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "c0e620eb-063e-4f2a-98c4-115831aadfe4",
+      "event": "task/progress",
+      "at": "2026-11-27T22:09:43.828462Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "0e1a33d5-f611-437c-9a60-7ed568702d14",
+      "event": "stage/approved",
+      "at": "2026-11-27T22:09:43.829664Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "57e18942-5634-429a-bec7-f09a7222f521",
+      "file": "design.md"
+    },
+    {
+      "event_id": "b00be380-8995-43bb-8612-cc2bd27941f4",
+      "event": "task/progress",
+      "at": "2026-11-27T22:11:34.606036Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Implementation started on branch ticket/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb"
+    },
+    {
+      "event_id": "856f9a09-4913-4164-9284-6ae51a261fdb",
+      "event": "ticket/started",
+      "at": "2026-11-27T22:11:34.608239Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb",
+      "base": "master"
+    },
+    {
+      "event_id": "e4304f81-bff0-4215-a277-415b5da11bb1",
+      "event": "task/progress",
+      "at": "2026-11-27T22:12:09.672110Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Implementer launched",
+      "attempt_id": "50c9055c-4db3-420f-853a-d5c2db0ef64c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1ea20277-aea5-4e30-94a4-86812c3a701e",
+      "event": "task/progress",
+      "at": "2026-11-27T22:14:07.073928Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Building library and simulator in the worktree for the baseline"
+    },
+    {
+      "event_id": "a2089dbf-5f18-4d02-99e7-d1738c3bf5f3",
+      "event": "task/progress",
+      "at": "2026-11-27T22:15:33.726758Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Running SX simulator test: test_ao_sx_simulator"
+    },
+    {
+      "event_id": "730eed92-933e-4fb6-bda1-74ce3ead39af",
+      "event": "task/progress",
+      "at": "2026-11-27T22:15:56.695375Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Running baseline guider agent integration test (unchanged agent)"
+    },
+    {
+      "event_id": "941a5692-25cc-4031-b210-8e2dcfc3a95f",
+      "event": "task/progress",
+      "at": "2026-11-27T22:19:30.474053Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Implementing AO calibration and guiding in indigo_agent_guider.c"
+    },
+    {
+      "event_id": "015a9e7e-e6e4-4836-a375-a6d6d5d15fd7",
+      "event": "task/progress",
+      "at": "2026-11-27T22:33:44.100673Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Running guider agent integration test, AO cases one by one"
+    },
+    {
+      "event_id": "04b7eecd-015d-4d78-86b9-91df4a64a6ea",
+      "event": "task/progress",
+      "at": "2026-11-27T22:41:33.047934Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Running full guider agent integration test (test_agent_guider) with the AO cases"
+    },
+    {
+      "event_id": "06f2be4e-b970-47ed-95d2-73cadaa2e685",
+      "event": "task/progress",
+      "at": "2026-11-27T22:52:07.088677Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Running regression suite test_agent_imager_guider_mount"
+    },
+    {
+      "event_id": "e54680be-4543-4a50-aadb-4e169eefd635",
+      "event": "task/progress",
+      "at": "2026-11-27T22:55:27.890356Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d0c101e5-d723-49a8-b39c-d5659a368eee",
+      "event": "task/progress",
+      "at": "2026-11-27T22:55:27.915286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "691645c8-970d-4c84-8c5a-287ebb2ad897",
+      "event": "check/passed",
+      "at": "2026-11-27T22:55:27.917283Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "1df5db252765eef8d5dde5321615e844ef95ebb4",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "cc7b5fb8-3c06-4cc6-b272-96b6fd26fdef",
+      "event": "task/progress",
+      "at": "2026-11-27T23:05:11.108585Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Final recorded run: python3 tools/run_driver_test.py agent_guider (non-interactive simulator)"
+    },
+    {
+      "event_id": "1571991f-e865-4fa2-8ec5-3fcec26adc0e",
+      "event": "task/progress",
+      "at": "2026-11-27T23:16:24.482905Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d94eb130-a6c5-41e4-a92e-fbc8066d2be6",
+      "event": "task/progress",
+      "at": "2026-11-27T23:16:24.511656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ed95195f-45c6-4154-8e87-1ba1ccf145c7",
+      "event": "check/passed",
+      "at": "2026-11-27T23:16:24.513671Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d542ba5d62e7348bb03ace4a694fe66f61adb6f8",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "666de992-353c-448a-980a-5282a5ad6492",
+      "event": "task/progress",
+      "at": "2026-11-27T23:16:36.241067Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fc8ab0cc-a522-46d7-af5c-6db11f8901ae",
+      "text": "Implementation done: 116/116 guider cases, SX 3/3, recorded run 117/117, final flow check passed"
+    },
+    {
+      "event_id": "7355186f-3746-4888-a32c-165b4d61602f",
+      "event": "task/progress",
+      "at": "2026-11-27T23:17:15.058708Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Review started"
+    },
+    {
+      "event_id": "edad1e78-301d-47f3-a65f-e391dcd9176e",
+      "event": "review/started",
+      "at": "2026-11-27T23:17:15.060060Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "41184e4d-964b-42d7-a7df-be14436cd73d",
+      "event": "task/progress",
+      "at": "2026-11-27T23:17:48.330570Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Reviewer launched",
+      "attempt_id": "0b50b260-f7ad-4720-bf0a-e9ddda8a60b5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8b16cc24-0b20-4a23-820e-5ea7635cc05b",
+      "event": "task/progress",
+      "at": "2026-11-27T23:21:20.673427Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Protected functions byte-identical; agent and ao_sx diff read; reviewing tests"
+    },
+    {
+      "event_id": "afd41cce-83ae-4265-936d-3ab9f04fbce4",
+      "event": "task/progress",
+      "at": "2026-11-27T23:24:21.917062Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Building test_agent_guider in the worktree to rerun selected cases"
+    },
+    {
+      "event_id": "f578a993-42b1-4974-8dec-695d60f70a6f",
+      "event": "task/progress",
+      "at": "2026-11-27T23:24:45.206609Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Running test_agent_guider cases: logging, abort between phases, dither rejected, offload pulse"
+    },
+    {
+      "event_id": "92c72581-6a35-4e59-b45f-e650429fcd6e",
+      "event": "task/progress",
+      "at": "2026-11-27T23:27:53.902289Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Building test_agent_scripting_sequencer to rerun its guider cases"
+    },
+    {
+      "event_id": "302ca063-302d-4533-bb99-9645e6eec1ae",
+      "event": "task/progress",
+      "at": "2026-11-27T23:28:28.081512Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Running test_agent_scripting_sequencer (87 cases) as guider-only regression"
+    },
+    {
+      "event_id": "c91e0306-0c00-461f-8b77-e9368842a7e5",
+      "event": "task/progress",
+      "at": "2026-11-27T23:34:30.272779Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "23f5f2d7-a36e-4f48-b88a-18b5cdd921d2",
+      "event": "review/passed",
+      "at": "2026-11-27T23:34:30.274193Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d542ba5d62e7348bb03ace4a694fe66f61adb6f8"
+    },
+    {
+      "event_id": "0c241d57-1de1-4b12-b89c-1ca318fbfe3b",
+      "event": "ticket/note",
+      "at": "2026-11-27T23:35:21.271659Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementation and first review summary (2026-11-28). Review verdict: pass at d542ba5d6; pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() verified byte-identical to master by implementer and reviewer independently. Deviations from the design, all judged acceptable by the reviewer: (1) an abort arriving after acceptance, during the final AO centre, keeps the saved AO calibration, mirroring calibrate(); (2) ao_command sends after waiting AO_MOVE_TIMEOUT for an axis to leave BUSY and a confirmed centre clears a stale BUSY move state; (3) snoop_changes takes AO max/step only from updates carrying a non-zero max; (4) in AO-only mode direct AGENT_GUIDER_DITHERING_OFFSETS writes keep the AO correcting toward the shifted reference, the AO is held only with both outputs; (5) the nonlinearity test injects factor 0 instead of 0.5, because 0.5 stays inside the approved tolerance. Known leniency of the approved tolerance: a last calibration point that moves only 50 % of the expected distance still passes the linearity and the opposite-direction checks. Non-blocking observations left as they are: the AO offset log columns stay 0 during AO calibration; do_dither still notifies an existing PPEC/MKGP model with both outputs although guide_ao does not use it. Review finding being fixed before closing: mount offload could stall after the FRAME counter is reset by star-loss handling. Test coverage (macOS arm64, CCD simulator only): test_agent_guider 116/116, run_driver_test.py agent_guider 117/117, test_ao_sx_simulator 3/3, test_agent_imager_guider_mount 10/10, test_agent_scripting_sequencer 87/87 (reviewer); test_agent_imager not run (it does not link the Guider Agent); Linux and Windows not built. Hardware-only gaps: SX whole-step operation with step 1 and its limit replies, SBIG relative moves (ticket 6b684846 not done), AO centre repeatability, the linearity and agreement tolerances under real seeing, offload pulse scale and timing on a",
+      "tokens": null
+    },
+    {
+      "event_id": "767ddc96-8f0f-424a-ad58-41b30fe5c2ef",
+      "event": "task/progress",
+      "at": "2026-11-27T23:36:00.882165Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Review fix: offload pulse spacing survives a FRAME reset; writing the reproducer first"
+    },
+    {
+      "event_id": "114dd3a1-23d7-4780-9f29-b941ae8740b6",
+      "event": "task/progress",
+      "at": "2026-11-27T23:40:10.539543Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Fix applied (ao_frames counter); running the AO cases of test_agent_guider"
+    },
+    {
+      "event_id": "aea943c9-f935-4617-9e54-d7c6cf054e80",
+      "event": "task/progress",
+      "at": "2026-11-27T23:43:52.641215Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Final recorded run after review fix: python3 tools/run_driver_test.py agent_guider"
+    },
+    {
+      "event_id": "dcd7664a-4222-4005-94fb-72347cd90fb7",
+      "event": "task/progress",
+      "at": "2026-11-27T23:55:02.923119Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2782d41b-d23d-460d-97be-0ba8db088a45",
+      "event": "task/progress",
+      "at": "2026-11-27T23:55:02.951454Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9e9a17f6-222d-4978-a4fc-9195981ec694",
+      "event": "check/passed",
+      "at": "2026-11-27T23:55:02.953838Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c8173333df92b78ccaf68b25fd18a17d7ab75951",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "3db01f3e-3b03-44df-9f08-a3a239aea322",
+      "event": "task/progress",
+      "at": "2026-11-27T23:55:09.208634Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Review fix done: recorded run 118/118 OK, flow check passed on tree 002a3012"
+    },
+    {
+      "event_id": "b8ba7656-ac79-4cbf-b10a-780e43194451",
+      "event": "task/progress",
+      "at": "2026-11-27T23:55:45.344157Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Follow-up review of the bump_next_frame fix since d542ba5d6"
+    },
+    {
+      "event_id": "44d16816-1368-4df0-b651-c028119705d2",
+      "event": "task/progress",
+      "at": "2026-11-27T23:56:06.665022Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running the new frame-reset case with the fix and against the d542ba5d6 agent in scratch"
+    },
+    {
+      "event_id": "8e4cf4c2-7176-46d2-a61e-7841049418de",
+      "event": "task/progress",
+      "at": "2026-11-27T23:57:33.463239Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running AO offload cases on the fixed tree"
+    },
+    {
+      "event_id": "00663f6f-fa01-470a-a1bf-c47d77eab4ce",
+      "event": "task/progress",
+      "at": "2026-11-27T23:58:29.287625Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2cf414a7-cd6d-4e36-8635-b272c5b5938d",
+      "event": "review/passed",
+      "at": "2026-11-27T23:58:29.289089Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4769fb1c-d75f-42bf-bdb7-dfe433d44286",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c8173333df92b78ccaf68b25fd18a17d7ab75951"
+    },
+    {
+      "event_id": "609cf65f-462d-4943-b48b-bf571def38ed",
+      "event": "ticket/closed",
+      "at": "2026-11-28T06:28:21.541358Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
     }
   ],
-  "closure": null,
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T06:28:21.541335Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "115f9bbb6656041720d7f204a5c97ff6fde1ca42"
+  },
   "priority": "medium",
   "severity": "low",
   "difficulty": "high",
   "flow": {
-    "profile": "full"
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1df5db252765eef8d5dde5321615e844ef95ebb4",
+        "tree": "7d4a38b928466c6c3b3a87c863552db856fa3936",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-27T22:55:27.914440Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb/7d4a38b92846-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d542ba5d62e7348bb03ace4a694fe66f61adb6f8",
+        "tree": "262bb28f9088f23e62b07a0258a7fdd1ea749314",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-27T23:16:24.510780Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb/262bb28f9088-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c8173333df92b78ccaf68b25fd18a17d7ab75951",
+        "tree": "002a3012b12b8a82c63950319c41565eddc8c755",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-27T23:55:02.950354Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb/002a3012b12b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of master...d542ba5d6, no blocking defects found.\nA. Guider-only path: pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() are byte-identical to master (extracted and compared). The only changed existing functions are the 11 the design permits (write_log_header, write_log_record, do_dither, preview_1_process, preview_process, the three process functions, snoop_changes, agent_device_attach, the AGENT_START_PROCESS check), plus version, constants/macros and private data. With no AO selected, outputs == OUTPUT_GUIDER, so every AO branch is false. The guider-only column line is unchanged. The new SETTINGS items (43-52) and STATS items (31-36) are appended, so existing indices, config persistence and factory reset are unchanged.\nB. calibrate_ao, guide_ao, ao_bump/ao_bump_poll and the dither rejection follow the design. Checked: the two-ALERT limit rule and repeats, the asymmetry check, 1+4x3 exposures, the linearity and agreement tests, storing only on acceptance, the final centre, the angle and mirror math (PI2 = PI/2), the control law with dead band, whole-step remainder and travel clamp, the uncertain-position centre with selection shift, the not-calibrated failure identical to guide(), non-blocking bumps and bump sign m = D - drift. ao_capture_guiding_frame, ao_update_guiding_statistics and ao_wait_guiding_delay are verbatim copies of guide() apart from the listed differences.\nC. No new buffers or format-string problems. Divisions are guarded (kk > 0, travel > 0, SPEED_RA and AO_SCALE checked at start). Waits are bounded or abortable as the design says.\nD. Deviations 1-6 are acceptable. (4) and (5) are for the owner's information.\nF. Formatting rules are met. ao_sx regenerated in scratch: identical to the checked-in output. Versions bumped (agent 0x38, ao_sx 17). README and TEST_SUMMARY show only the script record, made on the final code tree. No new files.\nRe-run by reviewer: test_agent_guider cases logging, AO logging columns, AO both abort between phases, AO only dither rejected and AO both offload pulse does not block all pass. test_agent_scripting_sequencer: 87/87.\nNon-blocking:\n(1) bump_next_frame is compared with the absolute AGENT_GUIDER_STATS_FRAME, which ao_capture_guiding_frame resets to 0 on star-loss reset. After such a reset, mount offload is blocked until FRAME counts back up (guide_ao bump condition, ao_bump_poll).\n(2) The approved linearity tolerance is lenient: a last step that delivers only 50% passes both the linearity and the agreement test. Owner information.\n(3) During AO calibration the log's AO offset columns stay 0, because calibration moves are not tracked into ao_offset.\n(4) In both-outputs mode, do_dither still notifies an existing PPEC/MKGP model that guide_ao does not use. Harmless.\n(5) In logging, the ao_moves == 0 check is close to vacuous because no AO is selected. The column line, 14-field and no-AO checks are the meaningful ones.\n(6) Record the deviations, the hardware-only gaps and the regression-suite coverage in a ticket note. test_agent_imager uses a fake guider peer and does not link the agent.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d542ba5d62e7348bb03ace4a694fe66f61adb6f8",
+        "tree": "262bb28f9088f23e62b07a0258a7fdd1ea749314",
+        "at": "2026-11-27T23:34:30.272523Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Follow-up review of d542ba5d6..HEAD (tree 002a3012b12b): finding 1 of the previous review is fixed, no new findings.\nScope: the diff touches only the AO path in indigo_agent_guider.c, plus the new test case ao_both_bump_after_frame_reset and the run_driver_test.py record (README and TEST_SUMMARY 118/118, 00:43). Nothing else changed.\nFix (indigo_agent_guider.c 425-426, 1474, 3270, 3303, 3454): new field ao_frames (unsigned long), and bump_next_frame is now unsigned long in ao_frames units. Both are reset to 0 in the guide_ao prologue. ao_frames is incremented once per AO_FRAME_OK frame, before the AO-availability check and the bump poll; the RETRY/STOP paths are skipped. ao_bump_poll sets bump_next_frame = ao_frames + 1, and the offload condition compares ao_frames >= bump_next_frame. These are the only uses. The old ordering is kept: a bump finished at poll in frame N may next use frame N+1, which is exposed after the poll. No new stall or double-bump path: bump_active still guards the in-flight pulse. ao_frames cannot be reset by star loss, so the stall is gone.\nProtected functions: pulse_guide, calibrate, guide, capture_and_process_frame and guide_and_capture_frame are still byte-identical to master.\nTest: I built the new test against the d542ba5d6 agent in scratch. The case fails there at test_agent_guider.c:2885 'frame < 20' (first offload pulse at frame 42), so it reproduces the defect. With the fix it passed twice (frame 1). I also re-ran 'AO both mount offload', 'AO both offload pulse does not block' and 'AO both dithering' on the fixed tree: all pass.\nTiming: the case uses waits of 20-60 s and no tight timing window.\nFormatting: rules met; git diff --check is clean.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c8173333df92b78ccaf68b25fd18a17d7ab75951",
+        "tree": "002a3012b12b8a82c63950319c41565eddc8c755",
+        "at": "2026-11-27T23:58:29.287355Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "0afa4b89deb38ff4399ab459c68f07e23d797c4ea66883aac2360452e13b146e",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-27T22:09:43.826690Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-11-27T22:06:48.768356Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision on the design (Peter Polakovic, 2026-11-27): approved with one change - no code is extracted from guide(); guide_ao() duplicates the frame capture, statistics and delay logic it needs so the guider-only path stays untouched. All other parts of the design and the designer's recommendations on its open questions 1-6 are accepted. The design file is being revised accordingly before the approval is recorded.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-27T23:35:21.270116Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementation and first review summary (2026-11-28). Review verdict: pass at d542ba5d6; pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() verified byte-identical to master by implementer and reviewer independently. Deviations from the design, all judged acceptable by the reviewer: (1) an abort arriving after acceptance, during the final AO centre, keeps the saved AO calibration, mirroring calibrate(); (2) ao_command sends after waiting AO_MOVE_TIMEOUT for an axis to leave BUSY and a confirmed centre clears a stale BUSY move state; (3) snoop_changes takes AO max/step only from updates carrying a non-zero max; (4) in AO-only mode direct AGENT_GUIDER_DITHERING_OFFSETS writes keep the AO correcting toward the shifted reference, the AO is held only with both outputs; (5) the nonlinearity test injects factor 0 instead of 0.5, because 0.5 stays inside the approved tolerance. Known leniency of the approved tolerance: a last calibration point that moves only 50 % of the expected distance still passes the linearity and the opposite-direction checks. Non-blocking observations left as they are: the AO offset log columns stay 0 during AO calibration; do_dither still notifies an existing PPEC/MKGP model with both outputs although guide_ao does not use it. Review finding being fixed before closing: mount offload could stall after the FRAME counter is reset by star-loss handling. Test coverage (macOS arm64, CCD simulator only): test_agent_guider 116/116, run_driver_test.py agent_guider 117/117, test_ao_sx_simulator 3/3, test_agent_imager_guider_mount 10/10, test_agent_scripting_sequencer 87/87 (reviewer); test_agent_imager not run (it does not link the Guider Agent); Linux and Windows not built. Hardware-only gaps: SX whole-step operation with step 1 and its limit replies, SBIG relative moves (ticket 6b684846 not done), AO centre repeatability, the linearity and agreement tolerances under real seeing, offload pulse scale and timing on a real mount.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-27T22:02:10.352206Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-27T22:09:43.737088Z"
+      }
+    ],
+    "landing": {
+      "commit": "115f9bbb6656041720d7f204a5c97ff6fde1ca42",
+      "tree": "002a3012b12b8a82c63950319c41565eddc8c755",
+      "base": "master",
+      "at": "2026-11-28T06:28:21.465995Z"
+    }
   },
   "proposal": {
     "priority": "medium",
@@ -82,7 +883,7 @@
     "confirmed_by": "human/Peter Polakovic"
   },
   "metrics": {
-    "duration_ms": 0.0,
+    "duration_ms": 6911032.377,
     "duration_basis": "sum_of_completed_attempt_wall_times",
     "running_attempts": 0,
     "unknown_duration_attempts": 0,
@@ -95,11 +896,11 @@
       "known_total": null,
       "complete": false,
       "measured_attempts": 0,
-      "total_attempts": 0
+      "total_attempts": 4
     }
   },
   "journal": {
-    "entries": 6,
-    "sha256": "90198373864f02c133f26d7fed0d46d02ac5cafb59fa18c4d695e80cc3e66d0b"
+    "entries": 66,
+    "sha256": "353fc7d77195f5e0072a0b6010177664afed6657b4443a5494396765eee1818a"
   }
 }
