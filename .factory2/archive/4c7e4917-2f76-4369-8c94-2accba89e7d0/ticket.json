@@ -1,0 +1,327 @@
+{
+  "schema_version": 1,
+  "ticket_id": "4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "revision": 16,
+  "title": "indigo_ccd_touptek: SDK updated to 62.33261.20261122",
+  "description": "Owner request (2026-11-28). New ToupTek SDK package for ToupTek and all OEM brands: /home/rumen/Downloads/wetransfer_altaircamsdk-20261122-zip_2026-11-28_0820.zip (1.7 GB, outer zip with nine inner zips: altaircamsdk, baccamsdk, bressercamsdk, mallincamsdk, nncamsdk, ogmacamsdk, omegonprocamsdk, svbonycamsdk, toupcamsdk .20261122.zip). Header version 62.33261.20261122 (from 60.33015.20261024 — a major version step, check for API changes).\n\nTreat the archive as untrusted vendor data: extract each inner zip into its own new empty directory in the session scratchpad, never run anything from it, and copy only the files the repository already tracks.\n\nTargets (one SDK per driver, all currently 60.33015.20261024):\n- ccd_touptek/bin_externals/libtoupcam (also cameras.csv, which the package does not ship: keep it unless the owner provides a new one)\n- ccd_altair/bin_externals/libaltaircam\n- ccd_baccam/bin_externals/libbaccam\n- ccd_bresser/bin_externals/libbressercam\n- ccd_mallin/bin_externals/libmallincam\n- ccd_ogma/bin_externals/libogmacam\n- ccd_omegonpro/bin_externals/libomegonprocam\n- ccd_rising/bin_externals/libnncam\n- ccd_svb2/bin_externals/libsvbonycam\nNot in this package and not touched: ccd_meade (libmedecam), ccd_ssg (libstarshootg).\n\nFile mapping (mirror exactly the files each driver tracks today, see git ls-files; do not add new files such as android, dotnet, extra/, winrt, arm64 Windows or GigE drivers): include/<lib>.h <- inc/<lib>.h; en.html <- doc or root en.html if shipped; 99-<lib>.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (verify the tracked arm .so is armhf with file(1) before replacing); lib/macOS <- mac; lib/windows/x64 and Win32 <- win/x64 and win/x86 (.dll, .lib), and the USB driver files .cat/.inf/.sys from win/drivers/usb/x64|x86 where the repository tracks them. The new package has no x64 .sys: keep the tracked one or report; never delete tracked files silently — list every tracked file that has no counterpart.\n\nCheck the header diff of toupcam.h (and that every OEM header differs from it only by the brand prefix as before) for removed or changed functions, macros, options and flags used by indigo_drivers/ccd_touptek/indigo_ccd_touptek.c (the OEM drivers include it with brand macros); adapt the driver only if needed, and then bump DRIVER_VERSION of the affected drivers (an SDK-only update did not bump versions in earlier updates, e.g. commits 546aa0c6c, a8acb02c9). Build indigo_ccd_touptek and every OEM driver on Linux x64 and link-check against the new libraries; run any existing automated tests for these drivers. Windows, macOS and ARM binaries cannot be exercised here: say so. Record the vendor changelog (en.html revision history) highlights in a ticket note. Do not modify README.md files. Update MIGRATION_STATUS.md only if it tracks SDK versions.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T12:14:55.557912Z",
+  "status": "closed",
+  "branch": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "22d2b9cc-45c7-41ce-9537-5a29baa8493f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "cancelled",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0a8ffb85-d80a-4bbd-9607-4643e56d5e03",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "cancelled",
+          "started_at": "2026-11-28T12:16:45.538171Z",
+          "last_activity_at": "2026-11-28T13:08:52.108004Z",
+          "ended_at": "2026-11-28T13:08:52.108004Z",
+          "outcome": {
+            "summary": "Committed directly as 2c76fc2f1 (indigo_ccd_touptek: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3126569.833,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T12:16:45.538171Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+        },
+        {
+          "at": "2026-11-28T13:08:52.108004Z",
+          "status": "cancelled",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Committed directly as 2c76fc2f1 (indigo_ccd_touptek: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3126569.833,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ee693f50-87db-42b4-a6b0-8ed2ce54df47",
+      "event": "ticket/created",
+      "at": "2026-11-28T12:14:55.558761Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "8964d4d1-6b8b-405a-989e-3d4e3fdea6b5",
+      "event": "ticket/title_changed",
+      "at": "2026-11-28T12:16:19.214047Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_ccd_touptek & OEM: SDK updated to 62.33261.20261122",
+      "title": "indigo_ccd_touptek: SDK updated to 62.33261.20261122"
+    },
+    {
+      "event_id": "133c15db-eee2-4b16-9288-dbb03523750e",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:16:19.331631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: one commit per driver, as in earlier SDK updates. This ticket covers ccd_touptek (libtoupcam, cameras.csv kept) and the API check of toupcam.h 60.33015 -> 62.33261 against the shared driver code indigo_ccd_touptek.c, including any driver adaptation and DRIVER_VERSION bump. The eight OEM drivers are separate related tickets (file replacement only, same mapping rules as in this description); report in this ticket whether the OEM drivers need any code change, the per-platform file mapping you used, and every tracked file without a counterpart.",
+      "tokens": null
+    },
+    {
+      "event_id": "5240b33d-db99-494e-ab42-6361652e9b67",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T12:16:30.265382Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "4ca36803-a536-45c4-999e-7a1bb26b7e6c",
+      "event": "task/progress",
+      "at": "2026-11-28T12:16:45.561110Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22d2b9cc-45c7-41ce-9537-5a29baa8493f",
+      "text": "Implementation started on branch ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+    },
+    {
+      "event_id": "87edc252-8f85-420b-9bfc-a92b7d96a8d1",
+      "event": "ticket/started",
+      "at": "2026-11-28T12:16:45.568860Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+      "base": "master"
+    },
+    {
+      "event_id": "687c3837-3ab3-49e3-92b9-a31cb72def0b",
+      "event": "task/progress",
+      "at": "2026-11-28T12:16:45.921185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22d2b9cc-45c7-41ce-9537-5a29baa8493f",
+      "text": "Implementer launched",
+      "attempt_id": "0a8ffb85-d80a-4bbd-9607-4643e56d5e03",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cd2a78d3-ddef-4281-91c0-9d5c74001c83",
+      "event": "task/progress",
+      "at": "2026-11-28T12:19:07.814042Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22d2b9cc-45c7-41ce-9537-5a29baa8493f",
+      "text": "Implementer launched; inventorying tracked SDK files",
+      "attempt_id": "0a8ffb85-d80a-4bbd-9607-4643e56d5e03",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c475675d-63de-4551-aa12-2b37d67c9d2f",
+      "event": "task/progress",
+      "at": "2026-11-28T12:21:11.993177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22d2b9cc-45c7-41ce-9537-5a29baa8493f",
+      "text": "Replacing tracked libtoupcam files with SDK 62.33261.20261122",
+      "attempt_id": "0a8ffb85-d80a-4bbd-9607-4643e56d5e03",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8177cba5-1ac1-431b-ab07-2f5b41554400",
+      "event": "task/progress",
+      "at": "2026-11-28T12:22:16.857527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22d2b9cc-45c7-41ce-9537-5a29baa8493f",
+      "text": "Building INDIGO libs, indigo_ccd_touptek and its fake-SDK test on Linux x64"
+    },
+    {
+      "event_id": "3867ee9c-08c8-42ee-b3de-54554f43a6d0",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:25:37.056337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Vendor changelog (doc/en.html of toupcamsdk.20261122, 62.33261.20261122; previous 60.33015.20261024). Revision history adds: v61 - support for GenICam/GenTL (the library itself acts as a GenTL producer when renamed to .cti, no separate driver files); v62 - native LabVIEW support, the auxiliary toupcam_labview library is merged into the main toupcam library. Other documentation changes: WinRT/UWP no longer lists x86 (x64, arm64 only), the Windows 'arm' build is no longer listed, Halcon and MatLab samples listed; the text now describes the string-named Toupcam_put_Int/get_Int API (\"OutputFormat\", \"TriggerMode\", \"NoFrameTimeout\", ...) and marks TOUPCAM_OPTION_RAW and TOUPCAM_OPTION_RGB as 'Deprecated, superseded by OutputFormat' (documentation only: both remain in toupcam.h, unchanged, and still work through put_Option/get_Option). The driver uses OPTION_RAW; no change is required now, a migration to OutputFormat would be separate future work for the owner to decide.",
+      "tokens": null
+    },
+    {
+      "event_id": "a095cd59-c043-423c-8fbb-da8d4abe0793",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:25:49.079221Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "API check toupcam.h 60.33015.20261024 -> 62.33261.20261122 (32-line diff): version strings; TOUPCAM_APIV(x) renamed to TOUPCAM_APIC(x) (calling-convention macro used only by the variadic Toupcam_log declaration); TOUPCAM_FLAG_40GIGE (0x0001000000000000) removed and the same bit reassigned to TOUPCAM_FLAG_CAA; Toupcam_log declared with TOUPCAM_APIC. No function, option, event, pixel-format or struct removed or changed otherwise. indigo_ccd_touptek.c (and indigo_ccd_touptek.h/_vendors.h, test_ccd_touptek_sdk.c, test_ccd_touptek_hw.c) use none of APIV, FLAG_40GIGE, FLAG_CAA or Toupcam_log; every SDK_DEF(...)/SDK_CALL(...) identifier of the driver was checked to exist in the new header. Result: no driver code change needed, DRIVER_VERSION not bumped (0x03000038, as in earlier SDK-only updates). OEM headers (altaircam, baccam, bressercam, mallincam, nncam, ogmacam, omegonprocam, svbonycam) are all 62.33261.20261122 and differ from toupcam.h after brand-prefix substitution only by the legacy '*HToupCam' typedef alias that toupcam.h alone carries (same as in 60.33015). The OEM drivers need no code change.",
+      "tokens": null
+    },
+    {
+      "event_id": "4162ea36-eacc-41a5-a86c-243dc401cba6",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:25:49.197216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "File mapping used (ccd_touptek/bin_externals/libtoupcam <- toupcamsdk.20261122.zip): include/toupcam.h <- inc/toupcam.h; en.html <- doc/en.html; 99-toupcam.rules <- linux/udev/99-toupcam.rules (identical); lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float: readelf Tag_ABI_VFP_args 'VFP registers', VFPv3-D16, same as package armhf; armel is v5T soft-float); lib/macOS/libtoupcam.dylib <- mac/; lib/windows/Win32/toupcam.{dll,lib} <- win/x86/; lib/windows/x64/toupcam.{dll,lib} <- win/x64/; lib/windows/Win32/toupcam.{cat,inf,sys} <- win/drivers/usb/x86/ (all identical); lib/windows/x64/toupcam.{cat,inf} <- win/drivers/usb/x64/ (identical). 11 files replaced (en.html, header, 4 Linux .so, dylib, 2 dll, 2 lib). Tracked files without counterpart, kept unchanged: cameras.csv (not shipped), lib/windows/x64/toupcam.sys (package has no x64 .sys; the x64 toupcam.inf, old and new, installs WinUSB via Include=winusb.inf/Needs=WINUSB.NT and does not reference toupcam.sys, so the tracked x64 .sys looks unused - removal is an owner decision). Nothing added, nothing deleted; android, dotnet, extra, java, python, samples, winrt, win/arm64, linux/{armel,arm64/musl,ostl} and GigE drivers not used.",
+      "tokens": null
+    },
+    {
+      "event_id": "edf50f92-85cc-4409-a6ee-2fc0c24af8cb",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:55:16.880485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_touptek -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_touptek.so has NEEDED libtoupcam.so; build/lib/libtoupcam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Toupcam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_touptek_sdk (compiled against the new toupcam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and toupcam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "cdb1e235-a917-4ce5-bca0-e5c8160949fd",
+      "event": "task/progress",
+      "at": "2026-11-28T12:55:17.002292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "22d2b9cc-45c7-41ce-9537-5a29baa8493f",
+      "text": "Files replaced, driver built, fake-SDK test 36/36; flow check blocked by vendor CRLF whitespace"
+    },
+    {
+      "event_id": "52e73fef-15a9-47a2-a58a-9ffec411495d",
+      "event": "ticket/note",
+      "at": "2026-11-28T13:01:59.764935Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: keep the tracked Windows files without a counterpart in the new package as they are (ccd_touptek and ccd_rising lib/windows/x64/*.sys, ccd_mallin skyraider.{cat,inf,sys} for Win32 and x64).",
+      "tokens": null
+    },
+    {
+      "event_id": "a9c26855-d812-4e9b-92e6-db047687b34b",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:08:52.108052Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed directly as 2c76fc2f1 (indigo_ccd_touptek: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T13:08:52.108027Z",
+    "reason": "Committed directly as 2c76fc2f1 (indigo_ccd_touptek: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T12:16:19.331115Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: one commit per driver, as in earlier SDK updates. This ticket covers ccd_touptek (libtoupcam, cameras.csv kept) and the API check of toupcam.h 60.33015 -> 62.33261 against the shared driver code indigo_ccd_touptek.c, including any driver adaptation and DRIVER_VERSION bump. The eight OEM drivers are separate related tickets (file replacement only, same mapping rules as in this description); report in this ticket whether the OEM drivers need any code change, the per-platform file mapping you used, and every tracked file without a counterpart.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:25:37.055769Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Vendor changelog (doc/en.html of toupcamsdk.20261122, 62.33261.20261122; previous 60.33015.20261024). Revision history adds: v61 - support for GenICam/GenTL (the library itself acts as a GenTL producer when renamed to .cti, no separate driver files); v62 - native LabVIEW support, the auxiliary toupcam_labview library is merged into the main toupcam library. Other documentation changes: WinRT/UWP no longer lists x86 (x64, arm64 only), the Windows 'arm' build is no longer listed, Halcon and MatLab samples listed; the text now describes the string-named Toupcam_put_Int/get_Int API (\"OutputFormat\", \"TriggerMode\", \"NoFrameTimeout\", ...) and marks TOUPCAM_OPTION_RAW and TOUPCAM_OPTION_RGB as 'Deprecated, superseded by OutputFormat' (documentation only: both remain in toupcam.h, unchanged, and still work through put_Option/get_Option). The driver uses OPTION_RAW; no change is required now, a migration to OutputFormat would be separate future work for the owner to decide.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:25:49.078643Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "API check toupcam.h 60.33015.20261024 -> 62.33261.20261122 (32-line diff): version strings; TOUPCAM_APIV(x) renamed to TOUPCAM_APIC(x) (calling-convention macro used only by the variadic Toupcam_log declaration); TOUPCAM_FLAG_40GIGE (0x0001000000000000) removed and the same bit reassigned to TOUPCAM_FLAG_CAA; Toupcam_log declared with TOUPCAM_APIC. No function, option, event, pixel-format or struct removed or changed otherwise. indigo_ccd_touptek.c (and indigo_ccd_touptek.h/_vendors.h, test_ccd_touptek_sdk.c, test_ccd_touptek_hw.c) use none of APIV, FLAG_40GIGE, FLAG_CAA or Toupcam_log; every SDK_DEF(...)/SDK_CALL(...) identifier of the driver was checked to exist in the new header. Result: no driver code change needed, DRIVER_VERSION not bumped (0x03000038, as in earlier SDK-only updates). OEM headers (altaircam, baccam, bressercam, mallincam, nncam, ogmacam, omegonprocam, svbonycam) are all 62.33261.20261122 and differ from toupcam.h after brand-prefix substitution only by the legacy '*HToupCam' typedef alias that toupcam.h alone carries (same as in 60.33015). The OEM drivers need no code change.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:25:49.196626Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "File mapping used (ccd_touptek/bin_externals/libtoupcam <- toupcamsdk.20261122.zip): include/toupcam.h <- inc/toupcam.h; en.html <- doc/en.html; 99-toupcam.rules <- linux/udev/99-toupcam.rules (identical); lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float: readelf Tag_ABI_VFP_args 'VFP registers', VFPv3-D16, same as package armhf; armel is v5T soft-float); lib/macOS/libtoupcam.dylib <- mac/; lib/windows/Win32/toupcam.{dll,lib} <- win/x86/; lib/windows/x64/toupcam.{dll,lib} <- win/x64/; lib/windows/Win32/toupcam.{cat,inf,sys} <- win/drivers/usb/x86/ (all identical); lib/windows/x64/toupcam.{cat,inf} <- win/drivers/usb/x64/ (identical). 11 files replaced (en.html, header, 4 Linux .so, dylib, 2 dll, 2 lib). Tracked files without counterpart, kept unchanged: cameras.csv (not shipped), lib/windows/x64/toupcam.sys (package has no x64 .sys; the x64 toupcam.inf, old and new, installs WinUSB via Include=winusb.inf/Needs=WINUSB.NT and does not reference toupcam.sys, so the tracked x64 .sys looks unused - removal is an owner decision). Nothing added, nothing deleted; android, dotnet, extra, java, python, samples, winrt, win/arm64, linux/{armel,arm64/musl,ostl} and GigE drivers not used.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:55:16.879849Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_touptek -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_touptek.so has NEEDED libtoupcam.so; build/lib/libtoupcam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Toupcam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_touptek_sdk (compiled against the new toupcam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and toupcam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T13:01:59.764325Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: keep the tracked Windows files without a counterpart in the new package as they are (ccd_touptek and ccd_rising lib/windows/x64/*.sys, ccd_mallin skyraider.{cat,inf,sys} for Win32 and x64).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T12:14:55.557912Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T12:16:30.265334Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3126569.833,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 19,
+    "sha256": "047ad3a75b6294f339444955cce0ded183d176e54a08cc5a0a72b35490741ac1"
+  }
+}
