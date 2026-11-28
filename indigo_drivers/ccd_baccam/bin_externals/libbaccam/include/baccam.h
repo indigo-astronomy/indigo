@@ -1,7 +1,7 @@
 #ifndef __baccam_h__
 #define __baccam_h__
 
-/* Version: 60.33015.20261024 */
+/* Version: 62.33261.20261122 */
 /*
    Platform & Architecture:
        (1) Win32:
@@ -66,17 +66,17 @@ extern "C" {
 #pragma pack(push, 8)
 #ifdef BACCAM_EXPORTS
 #define BACCAM_API(x)    __declspec(dllexport)   x   __stdcall  /* in Windows, we use __stdcall calling convention, see https://docs.microsoft.com/en-us/cpp/cpp/stdcall */
-#define BACCAM_APIV(x)   __declspec(dllexport)   x   __cdecl
+#define BACCAM_APIC(x)   __declspec(dllexport)   x   __cdecl
 #elif !defined(BACCAM_NOIMPORTS)
 #define BACCAM_API(x)    __declspec(dllimport)   x   __stdcall
-#define BACCAM_APIV(x)   __declspec(dllimport)   x   __cdecl
+#define BACCAM_APIC(x)   __declspec(dllimport)   x   __cdecl
 #else
 #define BACCAM_API(x)    x   __stdcall
-#define BACCAM_APIV(x)   x   __cdecl
+#define BACCAM_APIC(x)   x   __cdecl
 #endif
 #else   /* Linux or macOS */
 #define BACCAM_API(x)    x
-#define BACCAM_APIV(x)   x
+#define BACCAM_APIC(x)   x
 #if (!defined(HRESULT)) && (!defined(__COREFOUNDATION_CFPLUGINCOM__)) /* CFPlugInCOM.h */
 #define HRESULT int
 #endif
@@ -179,7 +179,7 @@ typedef struct Baccam_t { int unused; } *HBaccam;
 #define BACCAM_FLAG_GIGE                 0x0000200000000000  /* 1 Gigabit GigE */
 #define BACCAM_FLAG_10GIGE               0x0000400000000000  /* 10 Gigabit GigE */
 #define BACCAM_FLAG_5GIGE                0x0000800000000000  /* 5 Gigabit GigE */
-#define BACCAM_FLAG_40GIGE               0x0001000000000000  /* 40 Gigabit GigE */
+#define BACCAM_FLAG_CAA                  0x0001000000000000  /* CAA */
 #define BACCAM_FLAG_AUTOFOCUSER          0x0002000000000000  /* astro auto focuser */
 #define BACCAM_FLAG_LIGHT_SOURCE         0x0004000000000000  /* stand alone light source */
 #define BACCAM_FLAG_CAMERALINK           0x0008000000000000  /* camera link */
@@ -333,7 +333,7 @@ typedef struct {
 } BaccamDeviceV2; /* device instance for enumerating */
 
 /*
-    get the version of this dll/so/dylib, which is: 60.33015.20261024
+    get the version of this dll/so/dylib, which is: 62.33261.20261122
 */
 #if defined(_WIN32)
 BACCAM_API(const wchar_t*)   Baccam_Version();
@@ -1946,7 +1946,7 @@ BACCAM_API(HRESULT)  Baccam_log_File(const
                                        filePath);
 BACCAM_API(HRESULT)  Baccam_log_Level(unsigned level); /* 0 => none; 1 => error; 2 => debug; 3 => verbose */
 BACCAM_API(void)     Baccam_log_str(unsigned level, const char* str);
-BACCAM_APIV(void)    Baccam_log(unsigned level, const char* format, ...);
+BACCAM_APIC(void)    Baccam_log(unsigned level, const char* format, ...);
 
 #if defined(BACCAM_LOG)
 #define BACCAM_LOG_NONE(format, ...)     Baccam_log(0, format, ##__VA_ARGS__)

@@ -7,14 +7,14 @@
 <body>
 <h1 align="center">Baccam API Manual</h1>
 <hr/><h1><font color="#0000FF">1. Version &amp; Platform</font></h1>
-<hr/><ul><li>Version: 60.33015.20261024</li></ul>
+<hr/><ul><li>Version: 62.33261.20261122</li></ul>
 <ul><li>Platform<ul>
       <li>Win32:<ul>
           <li>x64: Win7 or above</li>
           <li>x86: XP SP3 or above; CPU supports SSE2 instruction set or above</li>
 		  <li>arm64: Win10 or above</li>
         </ul></li>
-	  <li><a href="https://learn.microsoft.com/en-us/windows/uwp" target="_blank">WinRT/UWP</a>: x64, x86, arm64; Windows10 or above</li>
+	  <li><a href="https://learn.microsoft.com/en-us/windows/uwp" target="_blank">WinRT/UWP</a>: x64, arm64; Windows10 or above</li>
       <li>macOS: x64+arm64: macOS 11.0 or above, support x64 and <a href="https://en.wikipedia.org/wiki/Apple_silicon" target="_blank">Apple silicon</a> (such as M1, M2, etc)</li>
       <li>Linux: kernel 2.6.27 or above<ul><li>x64: GLIBC 2.14 or above</li>
 		  <li>x86: CPU supports SSE3 instruction set or above; GLIBC 2.8 or above</li>
@@ -32,7 +32,7 @@
 </ul></li></ul></li></ul>
 <hr/><h1><font color="#0000FF">2. Introduction</font></h1><hr/>
 <p>Baccam cameras support various kinds of APIs (Application Program Interface), namely
- Native C/C++, <a href="#dotnet">.NET (C# &amp; VB.NET)</a>, <a href="#python">Python</a>, <a href="#java">Java</a>, <a href="https://learn.microsoft.com/en-us/windows/win32/directshow/directshow" target="_blank">DirectShow</a>, <a href="http://twain.org" target="_blank">Twain</a>, LabView, MabLab and so on. Compared with other APIs, Native C/C++ API, as a low level API, don't depend any other runtime libraries. Besides, this interface is simple, flexible and easy to be integrated into the customized applications. 
+ Native C/C++, <a href="#dotnet">.NET (C# &amp; VB.NET)</a>, <a href="#python">Python</a>, <a href="#java">Java</a>, <a href="https://learn.microsoft.com/en-us/windows/win32/directshow/directshow" target="_blank">DirectShow</a>, <a href="http://twain.org" target="_blank">Twain</a>, <a href="#demolabview">LabView</a>, <a href="#halcon">Halcon</a>, <a href="#matlab">MatLab</a> and so on. Compared with other APIs, Native C/C++ API, as a low level API, don't depend any other runtime libraries. Besides, this interface is simple, flexible and easy to be integrated into the customized applications. 
 The SDK zip file contains all of the necessary resources and information:</p>
 <ul><li>inc</li></ul>
 <blockquote>
@@ -46,8 +46,7 @@ The SDK zip file contains all of the necessary resources and information:</p>
       </p></blockquote></li>
      <li>x86: baccam.dll, baccam.lib</li>
      <li>x64: baccam.dll, baccam.lib</li>
-	  <li>arm: baccam.dll, baccam.lib</li>
-	  <li>arm64: baccam.dll, baccam.lib</li>
+	 <li>arm64: baccam.dll, baccam.lib</li>
 	 <li>winrt<blockquote>
 		DLL files for WinRT / UWP (Universal Windows Platform) / Windows Store App.<br/>
 		These dll files are compatible with Windows Runtime, and can be consumed from a Universal Windows Platform app.<br/>
@@ -90,30 +89,31 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
 		<li>updatecli: update firmware, console UI, support Windows/Linux/MacOS</li>
 		</ul></li><li>directshow: DirectShow SDK and <a href="#demodshow">demo</a></li>
          <li>twain: TWAIN SDK</li>
-         <li>labview: Labview SDK and <a href="#demolabview">demo</a></li>
-		 <li>matlab: MatLab demo</li>		 
+         <li><a href="#labview62">labview</a>: Labview SDK and <a href="#demolabview">demo</a>. The auxiliary library baccam_labview.{dll/so/dylib}, previously used for LabVIEW support, has been fully merged into the main dynamic library baccam.{dll/so/dylib}. LabVIEW integration is natively supported within the primary library, eliminating the need to separately include or distribute the baccam_labview library file</li>
 		<li>imagepro: liveedf, live stitch, live stack</li>
 </ul></li></ul>
 <hr/><h1><font color="#0000FF">3. Concepts &amp; Terminology</font></h1><hr/>
-<h2><font color="#0000FF"><a id="camidsn">a. Camera ID (camId) vs Camera SN (Serial Number)</a></font></h2>
+<h2><font color="#0000FF">a. GenTL</font></h2>
+<p>The dynamic library (baccam.{dll/so/dylib}) natively integrates full support for the GenTL (GenICam Transport Layer) standard, eliminating the need for any separate driver files. Just change the file extension of the dynamic library to `.cti`</p>
+<h2><font color="#0000FF"><a id="camidsn">b. Camera ID (camId) vs Camera SN (Serial Number)</a></font></h2>
 <p>Please distinguish between camera ID (camId) and camera SN:<br/>
 (a) SN is unique and persistent, fixed inside the camera and remains unchanged, and does not change with connection or system restart.<br/>
 (b) Camera ID (camId) may change due to connection or system restart. Enumerate the cameras to get the camera ID, and then call the Open function to pass in the camId parameter to open the camera.</p>
-<h2><font color="#0000FF">b. Modes for accessing image data: "ImagePtr" mode vs "Frame memory copy" Mode</font></h2>
+<h2><font color="#0000FF">c. Modes for accessing image data: "ImagePtr" mode vs "Frame memory copy" Mode</font></h2>
 <p>1. <a id="imageptr">ImagePtr mode</a></p>
 <p>The application obtains a pointer to the frame buffer directly from the SDK, <strong>eliminating the need to copy frame data and thus improving performance</strong>. It calls <a href="#pullimageptr">Baccam_PullImagePtr</a> to retrieve the frame buffer and <a href="#pushimageptr">Baccam_PushImagePtr</a> to return it.</p>
 <table width="100%" border="0" bgcolor="#B0D0B0"><tr><td><pre>
 <a id="simageptr">typedef struct {</a>
     unsigned id;                    /* Each frame buffer is assigned a unique ID, 0 is reserved as an invalid id */
     unsigned char pixelFormat;      /* BACCAM_PIXELFORMAT_xxxx */
-    unsigned char ergb;             /* see <a href="#rgb">BACCAM_OPTION_RGB</a> */
+    unsigned char ergb;             /* see <a href="#outfmt">&quot;OutputFormat&quot;</a> */
     unsigned char snapR;            /* see Baccam_SnapR */
     unsigned char infoVer;          /* BaccamFrameInfo version, >= 4 */
     unsigned reserved;
     unsigned strideRaw;             /* RAW data stride, 0 means no padding */
     BaccamFrameInfoV4* ptrInfo;
     void* snapCtx;
-    void* ptrRaw;                   /* RAW, see BACCAM_OPTION_IMAGEPTRRAW */
+    void* ptrRaw;                   /* RAW, see &quot;ImagePtrRaw&quot; */
     unsigned char* ptr8;            /* 8bits, RGB24, RGB32, Grey8 */
     unsigned short* ptr16;          /* 16bits RGB48, RGB64, Grey16 */
 } BaccamImagePtr;
@@ -130,7 +130,7 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
 </blockquote></blockquote>
 <ul><li>In Push Mode, baccam plays an active role. Once the video data is obtained from camera by internal thread, baccam will 'PUSH' the image data to the application through PBACCAM_DATA_CALLBACK. Call the function Baccam_StartPushMode to start push mode. Push mode is more complex. There are some special precautions, such as multithread issues, being impossible to call Baccam_Close and Baccam_Stop in callback function PBACCAM_DATA_CALLBACK_V4/V3, etc.</li>
 </ul>
-<h2><font color="#0000FF">c. Event Notify</font></h2>
+<h2><font color="#0000FF">d. Event Notify</font></h2>
 <table width="100%" border="1" cellpadding="0" cellspacing="0" bgcolor="#B0D0B0"><tr>
    <td width="25%">Event</td>
    <td width="7%">Source</td>
@@ -159,10 +159,10 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
    <td>Camera disconnected, maybe has been pulled out</td>
  </tr><tr>
    <td><a id="evnoframe">BACCAM_EVENT_NOFRAMETIMEOUT</a></td>
-   <td>No frame was not captured within the specified time. see <a href="#noframe">BACCAM_OPTION_NOFRAME_TIMEOUT</a></td>
+   <td>No frame was not captured within the specified time. see <a href="#noframe">&quot;NoFrameTimeout&quot;</a></td>
  </tr><tr>
    <td><a id="evnopacket">BACCAM_EVENT_NOPACKETIMEOUT</a></td>
-   <td>No packet was not captured within the specified time. see <a href="#nopacket">BACCAM_OPTION_NOPACKET_TIMEOUT</a></td>
+   <td>No packet was not captured within the specified time. see <a href="#nopacket">&quot;NoPacketTimeout&quot;</a></td>
  </tr><tr>
    <td>BACCAM_EVENT_TRIGGERFAIL</td>
    <td>trigger failed (for example, bad frame data or timeout)</td>
@@ -217,21 +217,20 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
    <td>trigger fail</td>
  </tr><tr>
    <td>BACCAM_EVENT_HEARTBEAT</td>
-   <td>heartbeat, can be used to monitor whether the camera is alive. see <a href="#heartbeat">BACCAM_OPTION_HEARTBEAT</a></td>
+   <td>heartbeat, can be used to monitor whether the camera is alive. see <a href="#heartbeat">&quot;Heartbeat&quot;</a></td>
  </tr></table>
-<h2><font color="#0000FF">d. <a id="stillcapture">Still Capture (Still Image)</a></font></h2>
+<h2><font color="#0000FF">e. <a id="stillcapture">Still Capture (Still Image)</a></font></h2>
 <p>Most cameras support the so-called still capture capability. This function switches the camera to another resolution temporarily when the camera is in preview mode, after a "still" image in the new resolution is captured and then switch back to the original resolution and resume preview mode.</p>
 <p>For example, UCMOS05100KPA support 3 resolutions and the current one in preview mode is 1280 * 960. Call Baccam_Snap(h, 0) to "still capture" an image in 2592 * 1944 resolution. To realize this function, the camera will temporarily switch to 2592 * 1944 firstly, get an image in 2592 * 1944 resolution and then switch back to 1280 * 960 and resume preview.</p>
 <blockquote>a) In pull mode operation, after the still capture, BACCAM_EVENT_STILLIMAGE will be sent out for external acknowledgement. The external application should call Baccam_PullImageV4(V3) or Baccam_PullStillImage(V2) to get the still captured image.</blockquote>
 <blockquote>b) In push mode operation, after the still capture, the callback function PBACCAM_DATA_CALLBACK_V4/V3 will be called with bSnap parameter setting TRUE. The image information including the resolution information will be obtained via the parameter pHeader.</blockquote>
 <p>To check whether the camera have the still capture capability, call Baccam_get_StillResolutionNumber function or check the still field of the struct BaccamModelV2.</p>
-<h2><font color="#0000FF"><a id="raw">e. Data format: RGB vs RAW</a></font></h2>
-<p>Baccam supports two data formats: RGB format (default) and RAW format. RAW format could be enabled by assigning BACCAM_OPTION_RAW parameter to 1 when calling Baccam_put_Option function.</p>
+<h2><font color="#0000FF"><a id="raw">f. Data format: RGB vs RAW</a></font></h2>
+<p>Baccam supports two data formats: RGB format (default) and RAW format. RAW format can be enabled by calling Baccam_put_Int with &quot;OutputFormat&quot; set to 254.</p>
 <ul><li>RGB format: The output of every pixel contains 3 componants which stand for R/G/B value respectively. This output is a processed output from the internal color processing engine.</li></ul>
 <ul><li>RAW format: In this format, the output is the raw data directly output from the sensor. The RAW format is for the users that want to skip the internal color processing and obtain the raw data for user-specific purpose (RAW = -1 slightly different, indicating partial processing). With the raw format output enabled, the functions that are related to the internal color processing will not work, such as Baccam_put_Hue or Baccam_AwbOnce function and so on.</li></ul>
-<p>Users could switch these two format by calling Baccam_put_Option function with different value setting to <a href="#rawo">BACCAM_OPTION_RAW</a>. You change this option only when camera is NOT running.</p>
-<p>Users could change RGB bits by calling Baccam_put_Option with different value setting to <a href="#rgb">BACCAM_OPTION_RGB</a>. You change this option only when camera is NOT running.</p>
-<h2><font color="#0000FF"><a id="wb">f. White Balance and Auto White Balance: Temp/Tint mode vs RGB Gain mode</a></font></h2>
+<p>Users can switch between RGB and RAW modes by calling Baccam_put_Int with <a href="#outfmt">&quot;OutputFormat&quot;</a>. You change this option only when camera is NOT running.</p>
+<h2><font color="#0000FF"><a id="wb">g. White Balance and Auto White Balance: Temp/Tint mode vs RGB Gain mode</a></font></h2>
 <p>1. Baccam sdk supports two independent modes for white balance: a) Temp/Tint Mode; b) RGB Gain Mode</p>
 <blockquote>
 <p>a) Temp/Tint mode is the default white balance mode. In this mode, temp and tint are the parameters that could be used to control the white balance. Baccam_get_TempTint function is used to acquire the temp and tint values and Baccam_put_TempTint is used to set the temp and tint values. Function Baccam_AwbOnce is used to execute the auto white balance. When the white balance parameters change, BACCAM_EVENT_TEMPTINT event will be notified for external use.</p>
@@ -245,7 +244,7 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
 </blockquote>
 <p>2. There are two auto white balance mechanisms available in this field: one is continuous auto white balance and the other is a "once" auto white balance. The white balance parameters will be always calculated and updated for the continuous auto white balance mechanism. For "once" auto white balance mechanism, the white balance parameters will be calculated and updated only when triggered. Baccam cameras support "once" auto white balance mechanism since it is more accurate and propriate for the microscope application, especially when the background is in pure color. Continuous white balance mechanism will encounter some problem in some cases.</p>
 <p>3. Monochromatic camera does not support white balance. The functions metioned above always return E_NOTIMPL.</p>
-<h2><font color="#0000FF">g. <a id="trigger">Trigger Mode</a></font></h2>
+<h2><font color="#0000FF">h. <a id="trigger">Trigger Mode</a></font></h2>
 <p>1. What is Trigger Mode</p>
 	<blockquote>
 		Baccam camera has two working modes: video mode and trigger mode. When in trigger mode, no images will be available until the trigger conditions are met. Cameras have 2 types for triggering according to the types of trigger source, including software trigger mode, external trigger mode and simulated trigger mode.
@@ -276,11 +275,11 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
 			<blockquote><table width="100%" border="0" bgcolor="#B0D0B0"><tr><td><pre>#define BACCAM_FLAG_TRIGGER_SOFTWARE   0x00080000  /* support software trigger */
 #define BACCAM_FLAG_TRIGGER_EXTERNAL   0x00100000  /* support external trigger */
 #define BACCAM_FLAG_TRIGGER_SINGLE     0x00200000  /* only support trigger single: one trigger, one image */</pre></td></tr></table></blockquote>
-		Function Baccam_put_Option(HBaccam h, unsigned iOption, int iValue) could be used to set the camera to trigger mode when assign BACCAM_OPTION_TRIGGER to the iOption parameter. iValue is used to specify the types of the trigger modes. Please see the following for reference.
+		Function Baccam_put_Int(HBaccam h, const char* strName, int iValue) can be used to set the trigger mode of the camera, where strName is &quot;TriggerMode&quot; and iValue is the trigger mode type. Please see the following for reference.
 			<blockquote>
-<table width="100%" border="0" bgcolor="#B0D0B0"><tr><td><pre>#define BACCAM_OPTION_TRIGGER   0x0b    /* 0 = video mode, 1 = software or simulated trigger mode, 2 = external trigger mode, 3 = external + software trigger, default value = 0 */</pre></td></tr></table>
+<table width="100%" border="0" bgcolor="#B0D0B0"><tr><td><pre>&quot;TriggerMode&quot;: 0 = video mode, 1 = software or simulated trigger mode, 2 = external trigger mode, 3 = external + software trigger, default value = 0</pre></td></tr></table>
 			</blockquote>
-		Function Baccam_get_Option(HBaccam h, unsigned iOption, int* piValue) could be used to get what type of trigger mode the camera is in.
+		Function Baccam_get_Int(HBaccam h, const char* strName, int* piValue) can be used to get the current trigger mode of the camera, where strName is &quot;TriggerMode&quot;.
 	</blockquote>
 <p>8. How to Trigger the camera</p>
 	<blockquote>
@@ -296,7 +295,7 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
 	<blockquote>
 	The timeout is recommended for not less than (Exposure Time * 102% + 4 Seconds).
 	</blockquote>
-<h2><font color="#0000FF">h. Thread safe</font></h2>
+<h2><font color="#0000FF">i. Thread safe</font></h2>
 <p>We use a "thread-safety neutral" policy (similar to C++ standard library), which means:</p>
 <blockquote>
 <p>a) A camera object is thread-safe for reading from multiple threads. For example, given a camera object A, it is safe to read A from thread 1 and from thread 2 simultaneously.</p>
@@ -304,7 +303,7 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
 <p>c) It's safe to read and write to one camera object even if another thread is reading or writing to a different camera object. For example, given camera objects A and B, it's safe when A is being written in thread 1 and B is being read or write in thread 2.</p>
 <p>d) It's safe to pull image from multi threads</p>
 </blockquote>
-<h2><font color="#0000FF">i. Log file</font></h2>
+<h2><font color="#0000FF">j. Log file</font></h2>
 <p>The SDK does not output logs by default. If there is a file with the same name and extension *.log in the directory where the SDK library file is located and it has <strong>write permission</strong>, the log will be enabled and recorded in this file:</p>
 <blockquote>
 <p>a) The log file name is exactly the same as the library file, and the extension is changed to *.log (e.g. baccam.dll corresponds to the log file baccam.log; xyz.dll to xyz.log; libxyz.so to libxyz.log)</p>
@@ -356,7 +355,7 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
 	  </tr><tr>
         <td>E_UNEXPECTED</td>
         <td>Catastrophic failure</td>
-		<td>Generally indicates that the conditions are not met, such as calling put_Option setting some options that do not support modification when the camera is running, and so on</td>
+		<td>Generally indicates that the conditions are not met, such as calling Baccam_put_Int to set some options that do not support modification when the camera is running, and so on</td>
 		<td>0x8000ffff</td>
 	  </tr><tr>
         <td>E_WRONG_THREAD</td>
@@ -412,15 +411,17 @@ Another example, which can be seen to belong to x64:<table width="100%" border="
 </li></ul><ul><li><h2><a id="callback"><font color="#0000FF">Callback: PBACCAM_EVENT_CALLBACK and PBACCAM_DATA_CALLBACK_V4/V3</font></a></h2>
 	<p>These callback functions are called back from the internal thread in baccam.dll, so great attention should be paid to multithread issue.<br/>
         Please ensure that the callback funcion is simple and return quickly.<br/>
-        Otherwise, in callback mode, BACCAM_OPTION_CALLBACK_THREAD can be setted to use a dedicated thread for callback.</p>
+        Otherwise, in callback mode, &quot;CallbackThread&quot; can be setted to use a dedicated thread for callback.</p>
 	<p><strong>Due to the need to wait for the callback function to return when performing the following actions, the callback function context has the following limitations:<br/>
 	(a) Do NOT call Baccam_Stop and Baccam_Close in this callback function, otherwise, deadlocks.<br/>
-	(b) <a id="wrongthread1">Do NOT call Baccam_put_Option with BACCAM_OPTION_TRIGGER, BACCAM_OPTION_BITDEPTH, BACCAM_OPTION_PIXEL_FORMAT, BACCAM_OPTION_BINNING, BACCAM_OPTION_ROTATE, it will fail with the error code E_WRONG_THREAD.</a><br/>
+	(b) <a id="wrongthread1">Do NOT call Baccam_put_Int with &quot;TriggerMode&quot;, &quot;BitDepth&quot;, &quot;PixelFormat&quot;, &quot;DigitalBinning&quot;, &quot;Rotate&quot;, it will fail with the error code E_WRONG_THREAD.</a><br/>
 	(c) <a id="wrongthread2">Do NOT call Baccam_put_Roi, it will fail with the error code E_WRONG_THREAD.</a><br/>
 	(d) If try to acquire the same lock when performing the above operations and when callback functions, it will cause waiting forever for the callback to end, deadlock</strong></p>
 </li></ul><ul><li><h2><font color="#0000FF"><a id="cord">Coordinate</a></font></h2>
 <p>Functions with coordinate parameters, such as Baccam_put_Roi, Baccam_put_AEAuxRect, etc., the coordinate is <strong>always relative to the original resolution</strong>, even that the image has been flipped, rotated, digital binning, ROI, or combination of the previous operations.</p>
-<p>Exception:<blockquote>(a) if the image is upside down (see <a href="#upsidedown">here</a>), the coordinate must be also upsize down.</blockquote><blockquote>(b) Hardware Binning.</blockquote></p>
+<p>Exception:</p>
+<blockquote><p>(a) if the image is upside down (see <a href="#upsidedown">here</a>), the coordinate must be also upsize down.</p>
+<p>(b) Hardware Binning.</p></blockquote>
 </li></ul><ul><li><h2><font color="#0000FF">Baccam_EnumV2<br/>Baccam_EnumWithName</font></h2>
     <p><strong>Return value: </strong> non-negative integer, enumerated camera number</p>
     <p><strong>Parameters:</strong></p>
@@ -487,7 +488,7 @@ typedef struct {
    <td>monochromatic sensor</td>
  </tr><tr>
    <td>BACCAM_FLAG_BINSKIP_SUPPORTED</td>
-   <td>support bin/skip mode, see Baccam_put_Mode and Baccam_get_Mode</td>
+   <td>support bin/skip mode, see <a href="#binskip">Baccam_put_Mode and Baccam_get_Mode</a></td>
  </tr><tr>
    <td>BACCAM_FLAG_USB32</td>
    <td>USB 3.2 Gen 2</td>
@@ -542,8 +543,8 @@ typedef struct {
  </tr><tr>
    <td>BACCAM_FLAG_TEC_ONOFF</td>
    <td>Thermoelectric Cooler can be turn on or off, target temperature of TEC, see:<br/>
-							BACCAM_OPTION_TEC<br/>
-							BACCAM_OPTION_TECTARGET</td>
+							&quot;TECEnable&quot;<br/>
+							&quot;TECTarget&quot;</td>
  </tr><tr>
     <td>BACCAM_FLAG_ISP</td>
     <td>ISP (Image Signal Processing) chip</td>
@@ -606,13 +607,13 @@ typedef struct {
     <td>global shutter</td>
   </tr><tr>
     <td>BACCAM_FLAG_PRECISE_FRAMERATE</td>
-    <td>support precise framerate &amp; bandwidth, see <a href="#precise">BACCAM_OPTION_PRECISE_FRAMERATE</a> &amp; BACCAM_OPTION_BANDWIDTH</td>
+    <td>support precise framerate &amp; bandwidth, see <a href="#precise">&quot;AcquisitionFrameRate&quot;</a> &amp; &quot;Bandwidth&quot;</td>
   </tr><tr>
     <td>BACCAM_FLAG_HEAT</td>
-    <td>support heat to prevent fogging up, see <a href="#heat">BACCAM_OPTION_HEAT</a> &amp; <a href="#heatmax">BACCAM_OPTION_HEAT_MAX</a></td>
+    <td>support heat to prevent fogging up, see <a href="#heat">&quot;Heat&quot;</a> &amp; <a href="#heatmax">&quot;HeatMax&quot;</a></td>
   </tr><tr>
     <td>BACCAM_FLAG_LOW_NOISE</td>
-    <td>support low noise mode, see <a href="#lownoise">BACCAM_OPTION_LOW_NOISE</a></td>
+    <td>support low noise mode, see <a href="#lownoise">&quot;LowNoise&quot;</a></td>
   </tr><tr>
     <td><a id="hwlevelrange">BACCAM_FLAG_LEVELRANGE_HARDWARE</a></td>
     <td>hardware level range</td>
@@ -629,8 +630,8 @@ typedef struct {
     <td>BACCAM_FLAG_10GIGE</td>
     <td>10 Gigabit GigE</td>
   </tr><tr>
-    <td>BACCAM_FLAG_40GIGE</td>
-    <td>40 Gigabit GigE</td>
+    <td>BACCAM_FLAG_CAA</td>
+    <td>CAA</td>
   </tr><tr>
     <td>BACCAM_FLAG_CAMERALINK</td>
     <td>camera link</td>
@@ -724,7 +725,7 @@ typedef struct {
   <div align="center"><table width="100%" border="1" cellpadding="0" cellspacing="0" bgcolor="#B0D0B0"><tr>
         <td width="15%" rowspan="6"><a id="cfg">Camera Configuration</a><br/>(see sample <a href="#democfg">here</a>)</td>
         <td width="85%" colspan="4">No parameter is required after camId parameter if automatic parameter saving or loading is not required.<br/>Attach parameters, the camera configuration are automatically loaded when the camera is opened, and is automatically saved when the camera is close.</td>
-      </tr><tr width="5^"><td rowspan="4">Source</td>
+      </tr><tr><td rowspan="4">Source</td>
         <td width="15%">;registry=xxxx\yyyy</td>
         <td width="15%">Registry (Windows only)</td>
 		<td width="50%">Specify to use the relative path of the registry key HKEY_CURRENT_USER. Empty after “=” means that the default registry path will be used:<br/>
@@ -851,7 +852,7 @@ for (UsbDevice usbDevice : deviceList.values()) {
 	  <p>unsigned waitMS: The timeout interval, in milliseconds. If a non-zero value is specified, the function either successfully fetches the image or waits for a timeout. If waitMS is zero, the function does not wait when there are no images to fetch; It always returns immediately; this is equal to Baccam_PullImageV4(V3).</p>
     <p>void* pImageData: Data buffer. Users have to make sure that the data buffer capacity is enough to save the image data, data buffer capacity must &gt;= rowPitch * nHeight.</p>
     <p>int bStill: to pull still image, set to 1, otherwise 0</p>
-    <p>int bits: 24, 32, 48, 8, 16, 64, means RGB24, RGB32, RGB48, 8 bits grey, 16 bits grey or RGB64 images. bits = 0 means using default bits base on <a href="#rgb">BACCAM_OPTION_RGB</a>. This parameter is ignored in RAW mode.</p>
+    <p>int bits: 24, 32, 48, 8, 16, 64, means RGB24, RGB32, RGB48, 8 bits grey, 16 bits grey or RGB64 images. bits = 0 means using default bits base on <a href="#outfmt">&quot;OutputFormat&quot;</a>. This parameter is ignored in RAW mode.</p>
     <p>int rowPitch: the distance from one row to the next row, =0 means using the default row pitch, =-1 means minimum row pitch (zero padding)</p>
     <p>unsigned* pnWidth, unsigned* pnHeight: out parameter. width and height of image.</p>
 	<p>BaccamFrameInfoV4/V3/V2* pInfo: out parameter, frame info:</p>
@@ -903,9 +904,9 @@ typedef struct {
 </pre></td></tr></table>
 <p>Note: Except that the image width and height are always valid, everything else depends on whether the underlying hardware of the camera model supports it. Determine whether the corresponding value is valid by testing whether the corresponding flag bit is set.</p>
 </blockquote><p><strong>Remarks:</strong> when pImageData is NULL, while pInfo or pnWidth, pnHeight are not NULL, you can "peek" the meta data of images such as width and height.</p>
-  <blockquote><p>(a) When bits and BACCAM_OPTION_RGB are inconsistent, format conversion will have to be performed, resulting in loss of efficiency. See the following bits and BACCAM_OPTION_RGB correspondence table:</p>
+  <blockquote><p>(a) When bits and the &quot;OutputFormat&quot; option are inconsistent, format conversion will have to be performed, resulting in loss of efficiency. See the following bits and &quot;OutputFormat&quot; correspondence table:</p>
   <div align="center"><table width="100%" border="1" cellpadding="0" cellspacing="0" bgcolor="#B0D0B0">
-    <tr><td width="34%"><a href="#rgb">BACCAM_OPTION_RGB</a></td>
+    <tr><td width="34%"><a href="#outfmt">&quot;OutputFormat&quot;</a></td>
     <td width="11%">0 (RGB24)</td>
     <td width="11%">1 (RGB48)</td>
     <td width="11%">2 (RGB32)</td>
@@ -994,14 +995,6 @@ typedef struct {
       <p>Step 2: call Baccam_put_Size or Baccam_put_eSize to set the new resolution</p>
       <p>Step 3: call Baccam_StartPullModeWithWndMsg or Baccam_StartPullModeWithCallback or Baccam_StartPushModeV4/V3 to restart</p>
     </blockquote>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_Pause</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    	<blockquote>
-    		<p>HBaccam h: camera handle</p>
-			<p>int bPause: 1 =&gt; pause, 0 =&gt; continue</p>
-    	</blockquote>
-    <p><strong>Remarks:</strong> temporarily pause the video stream</p>
 </li></ul><ul><li><h2><font color="#0000FF">Baccam_SnapN<br/>Baccam_SnapR<br/>Baccam_Snap</font></h2>
   <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
   <p><strong>Parameters:</strong></p>
@@ -1017,7 +1010,7 @@ typedef struct {
     <p>Most cameras can snap still image with different resolutions under continuous preview. For example, UCMOS03100KPA's previewed resolution is 1024*768, if we call Baccam_Snap(h, 0), we get so called "still image" with 2048*1536 resolution.<br/>
     Some cameras hasn't this ability, so nResolutionIndex must be equal the preview resolution which is set by Baccam_put_Size, or Baccam_put_eSize.<br/>
     Whether it supports "still snap" or not, see "still" domain in BaccamModelV2.</p>
-    <p>Baccam_SnapR is used to snap "RAW" still image, bypass the hardware ISP if any.</p>
+    <p>Baccam_SnapR is used to snap RAW still image, bypass the hardware ISP if any.</p>
 	<p>Baccam_Snap(h, index) == Baccam_SnapN(h, index, 1)</p>
   </blockquote>
 </li></ul><ul><li><h2><font color="#0000FF">Baccam_Trigger</font></h2>
@@ -1037,58 +1030,12 @@ typedef struct {
   <blockquote>
     <p>HBaccam h: camera handle</p>
 	<p>unsigned waitMS: The timeout interval, in milliseconds. If waitMS is zero, it means using the default value (exposure time * 102% + 4000 milliseconds), 0xffffffff means waiting forever, and other values represent the specific number of milliseconds.</p>
-<p>void* pImageData：Data buffer. Users have to make sure that the data buffer capacity is enough to save the image data, data buffer capacity must &gt;= rowPitch * nHeight.</p>
-    <p>int bits: 24, 32, 48, 8, 16, 64, means RGB24, RGB32, RGB48, 8 bits grey, 16 bits grey or RGB64 images. bits = 0 means using default bits base on <a href="#rgb">BACCAM_OPTION_RGB</a>. This parameter is ignored in RAW mode.</p>
+<p>void* pImageData: Data buffer. Users have to make sure that the data buffer capacity is enough to save the image data, data buffer capacity must &gt;= rowPitch * nHeight.</p>
+    <p>int bits: 24, 32, 48, 8, 16, 64, means RGB24, RGB32, RGB48, 8 bits grey, 16 bits grey or RGB64 images. bits = 0 means using default bits base on <a href="#outfmt">&quot;OutputFormat&quot;</a>. This parameter is ignored in RAW mode.</p>
     <p>int rowPitch: the distance from one row to the next row, =0 means using the default row pitch, =-1 means minimum row pitch (zero padding)</p>
 	<p>BaccamFrameInfoV4/V3* pInfo: out parameter, frame info</p>
     </blockquote>
   <p><strong>Remarks: </strong>In trigger mode, call this function for a <strong>single</strong> software trigger and wait for the image to arrive.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_Size<br/>Baccam_get_Size<br/>Baccam_put_eSize<br/>Baccam_get_eSize<br/>Baccam_get_FinalSize</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>unsigned nResolutionIndex: current/present resolution index</p>
-      <p>int nWidth, int nHeight: width and height of current resolution index</p>
-    </blockquote>
-  <p><strong>Remarks:</strong> set/get current resolution</p>
-        <blockquote>
-          <p align="left">Set resolution while camera is NOT running<br/>
-            There are two ways to set current resolution: one is by resolution index, the other by width/height. Both ways are equivalent. For example, UCMOS03100KPA supports the following three kinds of resolution: <br/>
-            &nbsp;&nbsp;&nbsp;&nbsp;Index 0: 2048, 1536<br/>
-            &nbsp;&nbsp;&nbsp;&nbsp;Index 1: 1024, 768<br/>
-            &nbsp;&nbsp;&nbsp;&nbsp;Index 2: 680, 510<br/>
-            So Baccam_put_Size(h, 1024, 768) is as effective as Baccam_put_eSize(h, 1)</p>
-			<p align="left">Baccam_get_FinalSize gets the <strong>final</strong> width and height of the image (after ROI, Binning, rotation, etc.)</p>
-        </blockquote>
-</li></ul><ul><li><h2><a id="roi"><font color="#0000FF">Baccam_put_Roi<br/>Baccam_get_Roi</font></a></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure.</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>unsigned xOffset: x offset, must be even number</p>
-      <p>unsigned yOffset: y offset, must be even number</p>
-      <p>unsigned xWidth: width, must be even number and must not be less than 8</p>
-      <p>unsigned yHeight: height, must be even number and must not be less than 8</p>
-    </blockquote>
-  <p><strong>Remarks:</strong> set/get the ROI. Baccam_put_Roi(h, 0, 0, 0, 0) means to clear the ROI and restore the original size.</p>
-  <blockquote>
-	<p><strong>Important: It is forbidden to call Baccam_put_Roi in the callback context of PBACCAM_EVENT_CALLBACK and PBACCAM_DATA_CALLBACK_V4/V3, the return value is E_WRONG_THREAD.</strong></p>
-  	<p><strong>Pay attention to that the coordinate is always relative to the original resolution</strong>, see <a href="#cord">here</a>.</p>
-  </blockquote>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_ResolutionNumber<br/>Baccam_get_Resolution<br/>Baccam_get_ResolutionRatio</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>unsigned nResolutionIndex: resolution index</p>
-      <p>int* pWidth, int* pHeight: width/height</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> Baccam_get_ResolutionNumber means the number of resolution supported. Take UCMOS03100KPA as an example, if we call the function Baccam_get_ResolutionNumber and get "3", which means it can support three kinds of resolution. Baccam_get_Resolution gets the width/height of each resolution.</p>
-  <blockquote>
-    <p align="left">These parameters have also been contained in BaccamModelV2.</p>
-	<p align="left">Baccam_get_ResolutionRatio gets the Binning number of the resolution, expressed as a fraction, such as 1/1, 1/2, 1/3, etc.</p>	
-  </blockquote>
 </li></ul><ul><li><h2><font color="#0000FF">Baccam_get_RawFormat</font></h2>
       <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
       <p><strong>Parameters:</strong></p>
@@ -1101,22 +1048,6 @@ typedef struct {
 #define MAKEFOURCC(a, b, c, d) ((unsigned)(unsigned char)(a) | ((unsigned)(unsigned char)(b) &lt;&lt; 8) | ((unsigned)(unsigned char)(c) &lt;&lt; 16) | ((unsigned)(unsigned char)(d) &lt;&lt; 24))<br/>
 #endif<br/></td>
 </tr></table></div><br/></blockquote>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_PixelFormatSupport</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-      <p><strong>Parameters:</strong></p>
-  <blockquote>
-    <p>HBaccam h: camera handle</p>
-    <p>char cmd:</p><blockquote>
-		-1: query the number<br/>
-		0~number: query the nth pixel format</blockquote>
-    <p>int* pixelFormat: output, BACCAM_PIXELFORMAT_xxxx, see <a href="#pflist">here</a></p>
-  </blockquote>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_PixelFormatName</font></h2>
-      <p><strong>Return value:</strong> name of pixel format, such as "RAW10", "HDR12HL", etc</p>
-      <p><strong>Parameters:</strong></p>
-  <blockquote>
-    <p>int pixelFormat: BACCAM_PIXELFORMAT_xxxx, see <a href="#pflist">here</a></p>
-  </blockquote>
 </li></ul><ul><li><h2><font color="#0000FF">Baccam_get_Enum</font></h2>
       <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
       <p><strong>Parameters:</strong></p>
@@ -1136,7 +1067,7 @@ typedef struct {
       <p><strong>Parameters:</strong></p>
   <blockquote>
     <p>HBaccam h: camera handle</p>
-    <p>unsigned iOption: option of the legacy interface, will no longer be updated, see the table below</p>
+    <p>unsigned iOption: option of the legacy API, recommended to use the new API, see the table below</p>
     <p>const char* strName: option name (case insensitive), see the table below</p>
     <p>int iValue: value, see the table below</p>
     <p>const char* strValue: input value (case insensitive)</p>
@@ -1149,7 +1080,7 @@ typedef struct {
         <p>Str: string value, set or read via Baccam_put_Str / Baccam_get_Str by strName.</p>
         <p>Enum: enumeration value; each discrete value represents a specific mode, state, algorithm or switch meaning, see the &quot;Description&quot; column. Use the Int interface to pass in or read the corresponding integer value; options that support the string form can also use the Str interface to pass in or read the corresponding string name (case insensitive); options that support enumeration query can use Baccam_get_Enum to query the values and their correspondence.</p>
       </blockquote>
-      <p><strong>Option (iOption): </strong>iOption and its corresponding Baccam_put_Option / Baccam_get_Option belong to the legacy interface and <strong>will no longer be updated</strong>. For options with an iOption provided in the table, these two interfaces can be used to set or read the integer value by iOption. It is recommended to use Baccam_put_Int / Baccam_get_Int or Baccam_put_Str / Baccam_get_Str by strName.</p>
+      <p><strong>Option (iOption): </strong>iOption and its corresponding Baccam_put_Option / Baccam_get_Option belong to the legacy API and recommended to use the new API. For options with an iOption provided in the table, these two interfaces can be used to set or read the integer value by iOption. It is recommended to use Baccam_put_Int / Baccam_get_Int or Baccam_put_Str / Baccam_get_Str by strName.</p>
       <p><strong>Categories:</strong> The following tables group options by function. Image format comes first; the remaining categories and principal option order follow the VisionLite feature groups. Related additional options are placed in their corresponding categories.</p>
       <p><strong>Names and range queries:</strong> strName is case insensitive. For options supporting range queries, append Min, Max or Def to the name and use Baccam_get_Int to query the minimum, maximum or default value, for example GainMin, GainMax or GainDef. These queries are read-only and are not listed separately in the table; units are the same as the base option. Not every option supports all three queries; check the returned HRESULT.</p>
       <p>For indexed options, place the index after the query suffix, for example SequencerExposureTimeMin1 or DebouncerTimeMax2. BlackLevel also provides BlackLevel8Max, BlackLevel10Max, BlackLevel11Max, BlackLevel12Max, BlackLevel14Max and BlackLevel16Max for the corresponding bit depths. ResolutionMax, BinningMax and BinningModeMax return entry counts, not the maximum index or enumeration value.</p>
@@ -1160,7 +1091,7 @@ typedef struct {
       <p><strong>Running Restriction: </strong>some settings can only be modified when the camera is not running (the &quot;Can be changed when camera is running?&quot; column is &quot;No&quot;).</p>
     </blockquote>
   </blockquote>
-</li></ul><div align="center"><h3 style="text-align: left;">Image Format Control (ImageFormatControl)</h3>
+</li></ul><div align="center" style="margin:0 40px 0 80px"><h3 style="text-align: left;">Image Format Control (ImageFormatControl)</h3>
 <p style="text-align: left;">Resolution, output format, bit depth, binning and ROI.</p>
 <table width="100%" border="1" cellpadding="0" cellspacing="0" bgcolor="#B0D0B0"><tr>
         <td width="9%">Option Name (strName)</td><td width="10%">Value Type</td><td width="4%">Read/Write</td><td width="44%">Description</td><td width="5%">Default</td>
@@ -1186,11 +1117,11 @@ typedef struct {
 		<td>No</td><td></td>
       </tr><tr>
         <td>Resolution</td><td>Enum</td><td>RW</td>
-        <td>Preview resolution index. Baccam_get_Enum returns indices and resolution names. ResolutionMax is the resolution count; valid indices are [0, ResolutionMax - 1]. Corresponds to Baccam_put_eSize/get_eSize.</td>
+        <td>Preview resolution index<br/>Query: Baccam_get_Enum returns indices and resolution names; ResolutionMax is the resolution count, and valid indices are [0, ResolutionMax - 1]<br/>These values are already contained in the BaccamModelV2 returned by Baccam_EnumV2<br/>For example, UCMOS03100KPA supports the following three kinds of resolution: Index 0: 2048, 1536; Index 1: 1024, 768; Index 2: 680, 510. So Baccam_put_Size(h, 1024, 768) is as effective as Baccam_put_eSize(h, 1)<br/>Corresponding function:<br/>Baccam_put_eSize<br/>Baccam_get_eSize<br/>Baccam_put_Size<br/>Baccam_get_Size<br/>Baccam_get_ResolutionNumber<br/>Baccam_get_Resolution<br/>Baccam_get_ResolutionRatio<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned nResolutionIndex: current/present resolution index<br/>&nbsp;&nbsp;&nbsp;&nbsp;int nWidth, int nHeight: width and height of current resolution index<br/>&nbsp;&nbsp;&nbsp;&nbsp;int* pNumerator, int* pDenominator: numerator and denominator of the binning ratio, such as 1/1, 1/2, 1/3</td>
         <td>Model specific</td><td>No</td><td></td>
       </tr><tr>
         <td>StillResolution</td><td>Int</td><td>RW</td>
-        <td>The resolution during static capture by the camera refers to the process where the camera temporarily switches to another resolution during continuous video preview, captures a frame of static image, and then immediately switches the resolution back to the original one.<br/>Corresponding function: Baccam_get_StillResolution</td>
+        <td>The resolution during static capture by the camera refers to the process where the camera temporarily switches to another resolution during continuous video preview, captures a frame of static image, and then immediately switches the resolution back to the original one<br/>Corresponding function:<br/>Baccam_get_StillResolution<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned nResolutionIndex: resolution index<br/>&nbsp;&nbsp;&nbsp;&nbsp;int* pWidth, int* pHeight: width/height</td>
 		<td>0</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -1204,9 +1135,9 @@ typedef struct {
 		<td>NA</td>
 		<td>NA</td><td></td>
       </tr><tr>
-        <td>OutputFormat</td><td>Enum</td><td>RW</td>
+        <td><a id="outfmt">OutputFormat</a></td><td>Enum</td><td>RW</td>
         <td>Output image format, combining the Raw mode and RGB format into one enumeration option.<br/><strong>Values and meanings:</strong><br/>0: &quot;RGB24&quot;, Raw = 0, RGB = 0, 24-bit RGB<br/>1: &quot;RGB48&quot;, Raw = 0, RGB = 1, 48-bit RGB (requires bit depth greater than 8)<br/>2: &quot;RGB32&quot;, Raw = 0, RGB = 2, 32-bit RGB<br/>3: &quot;Grey8&quot;, Raw = 0, RGB = 3, 8-bit grayscale (monochrome cameras only)<br/>4: &quot;Grey16&quot;, Raw = 0, RGB = 4, 16-bit grayscale (monochrome cameras with bit depth greater than 8 only)<br/>5: &quot;RGB64&quot;, Raw = 0, RGB = 5, 64-bit RGB (requires bit depth greater than 8)<br/>254 (0xfe): &quot;Raw&quot;, Raw = 1, direct sensor data output<br/>253 (0xfd): &quot;Raw2&quot;, Raw = -1, RAW output with FFC, DFC, FPNC, black balance and white balance applied<br/><strong>Setting:</strong> Selecting an RGB or grayscale format first sets Raw = 0, then sets the corresponding RGB value. Selecting Raw or Raw2 only sets Raw = 1 or -1 and preserves the stored RGB value. For example, Baccam_put_Str(h, &quot;OutputFormat&quot;, &quot;RGB24&quot;) is equivalent to setting Raw = 0 followed by RGB = 0; selecting &quot;Raw2&quot; is equivalent to setting Raw = -1.<br/><strong>Reading:</strong> Raw = 1 returns 254 / &quot;Raw&quot;; Raw = -1 returns 253 / &quot;Raw2&quot;; Raw = 0 returns the integer value or string name of the current RGB setting. OutputFormat uses its own enumeration codes: the Raw option values 1 and -1 are not its RAW format values.<br/>Use Baccam_get_Enum(h, &quot;OutputFormat&quot;, ...) to query formats supported by the current camera. RGB48, RGB64 and Grey16 depend on the bit depth of the current PixelFormat; Grey8 and Grey16 are available only for monochrome cameras. PixelFormat controls the sensor data format and bit depth, while OutputFormat controls the output format delivered to the application. Setting restrictions while running are the same as for the corresponding Raw and RGB options.</td>
-		<td>NA</td>
+		<td>Mono camera: Grey8 or Grey16<br/>Color Camera: RGB24 or RGB48</td>
 		<td>No</td><td></td>
       </tr><tr>
         <td>OutputFormatStill</td><td>Enum</td><td>RW</td>
@@ -1214,13 +1145,13 @@ typedef struct {
         <td>Model specific</td><td>Yes</td><td></td>
       </tr><tr>
         <td>Raw</td><td>Enum</td><td>RW</td>
-        <td>0: RGB mode<br/>1: RAW mode, read the CMOS or CCD raw data<br/>-1: RAW mode, the difference from 1 is the execution of FFC, DFC, FPNC, black balance, and white balance</td>
+        <td>Deprecated, superseded by OutputFormat.<br/>0: RGB mode<br/>1: RAW mode, read the CMOS or CCD raw data<br/>-1: RAW mode, the difference from 1 is the execution of FFC, DFC, FPNC, black balance, and white balance</td>
 		<td>0</td>
 		<td><b>No</b><br/>(When the camera is in running state, changing between RAW and non-RAW returns E_UNEXPECTED)<br/>
 		<b>Yes</b>(changing between 1 and -1)</td><td><a id="rawo">RAW</a></td>
       </tr><tr>
         <td>RGB</td><td>Enum</td><td>RW</td>
-        <td>0: RGB24<br/>1: RGB48 format when bitdepth &gt; 8<br/>2: RGB32<br/>3: 8 bits grey (only for mono camera)<br/>4: 16 bits grey (only for mono camera and bitdepth &gt; 8)<br/>5: RGB64 format when bitdepth &gt; 8</td>
+        <td>Deprecated, superseded by OutputFormat.<br/>0: RGB24<br/>1: RGB48 format when bitdepth &gt; 8<br/>2: RGB32<br/>3: 8 bits grey (only for mono camera)<br/>4: 16 bits grey (only for mono camera and bitdepth &gt; 8)<br/>5: RGB64 format when bitdepth &gt; 8</td>
 		<td>0</td>
 		<td><b>No</b><br/>(The return value is E_UNEXPECTED when set this option while camera is running)</td><td><a id="rgb">RGB</a></td>
       </tr><tr>
@@ -1233,7 +1164,7 @@ typedef struct {
         <td>0</td><td>No</td><td>IMAGEPTRBOTH</td>
       </tr><tr>
         <td>PixelFormat</td><td>Enum</td><td>RW</td>
-        <td><a id="pflist">BACCAM_PIXELFORMAT_RAW8<br/>
+        <td>BACCAM_PIXELFORMAT_RAW8<br/>
 BACCAM_PIXELFORMAT_RAW10<br/>
 BACCAM_PIXELFORMAT_RAW12<br/>
 BACCAM_PIXELFORMAT_RAW14<br/>
@@ -1253,7 +1184,7 @@ BACCAM_PIXELFORMAT_HDR11HL (HDR, Bitdepth: 11, Conversion Gain: High + Low)<br/>
 BACCAM_PIXELFORMAT_HDR12HL (HDR, Bitdepth: 12, Conversion Gain: High + Low)<br/>
 BACCAM_PIXELFORMAT_HDR14HL (HDR, Bitdepth: 14, Conversion Gain: High + Low)<br/>
 BACCAM_PIXELFORMAT_RAW10PACK
-</a></td>
+<br/>Corresponding function:<br/>Baccam_get_PixelFormatSupport<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;char cmd: query which formats this model supports; -1 returns the count, 0~n returns the value of the n-th supported format; see the list in this row<br/>&nbsp;&nbsp;&nbsp;&nbsp;int* pixelFormat: the value returned by the query<br/>Baccam_get_PixelFormatName<br/>Return value: const char*, the name of the pixel format, such as &quot;RAW10&quot;, &quot;HDR12HL&quot;<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;int pixelFormat: pixel format value</td>
 		<td>Model Specific</td>
 		<td>Yes.<br/>But not recommended to modify too frequently while camera is running, it's relatively heavy operation.</td><td>PIXEL_FORMAT</td>
       </tr><tr>
@@ -1262,7 +1193,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
         <td>NA</td><td>NA</td><td></td>
       </tr><tr>
         <td>BitDepth</td><td>Enum</td><td>RW</td>
-        <td>Some cameras support the bitdepth which is more than 8 such as 10, 12, 14, 16.<br/>0: use 8 bitdepth.<br/>1: use the maximum bitdepth of this camera.</td>
+        <td>Some cameras support the bitdepth which is more than 8 such as 10, 12, 14, 16<br/>0: use 8 bitdepth<br/>1: use the maximum bitdepth of this camera<br/>Corresponding function:<br/>Baccam_get_MaxBitDepth<br/>Return value: the maximum bitdepth this camera supports<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>Model Specific</td>
 		<td>Yes.<br/>But not recommended to modify too frequently while camera is running, it's relatively heavy operation.</td><td>BITDEPTH</td>
       </tr><tr>
@@ -1287,7 +1218,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>No</td><td></td>
       </tr><tr>
         <td>Binning</td><td>Int</td><td>RW</td>
-        <td>Controls the hardware binning factor by combining adjacent photosensitive pixels to reduce image resolution. A value of 1 disables binning; the combination method is controlled by BinningMode.<br/>Corresponding function: Baccam_get/put_Binning</td>
+        <td>Controls the hardware binning factor by combining adjacent photosensitive pixels to reduce image resolution. A value of 1 disables binning; the combination method is controlled by BinningMode<br/>Corresponding function:<br/>Baccam_get_Binning<br/>Baccam_put_Binning<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;const char* pValue: value, such as 1x1, 2x2, etc<br/>&nbsp;&nbsp;&nbsp;&nbsp;const char* pMethod: method, such as Average, Add, Skip</td>
 		<td>NA</td>
 		<td>No</td><td></td>
       </tr><tr>
@@ -1296,8 +1227,8 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>1</td>
 		<td>Yes</td><td><a id="binning">BINNING</a></td>
       </tr><tr>
-        <td>Width</td><td>Int</td><td>RW</td>
-        <td>Width of the image provided by the device, in pixels. This value reflects the current region of interest (ROI). Range: [8, WidthMax-OffsetX]; step: 2; default: WidthMax.</td>
+        <td><a id="roi">Width</a></td><td>Int</td><td>RW</td>
+        <td>Width of the image provided by the device, in pixels. This value reflects the current region of interest (ROI). Range: [8, WidthMax-OffsetX]; step: 2; default: WidthMax<br/>All four values must be even, width and height are at least 8, otherwise E_INVALIDARG is returned; Baccam_put_Roi(h, 0, 0, 0, 0) clears the ROI and restores the original size<br/><strong>Pay attention to that the coordinate is always relative to the original resolution</strong>, see <a href="#cord">here</a><br/><strong>Important: It is forbidden to call Baccam_put_Roi in the callback context of PBACCAM_EVENT_CALLBACK and PBACCAM_DATA_CALLBACK_V4/V3, the return value is E_WRONG_THREAD</strong><br/>Corresponding function:<br/>Baccam_get_Roi<br/>Baccam_put_Roi<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned xOffset: x offset, must be even number<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned yOffset: y offset, must be even number<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned xWidth: width, must be even number and must not be less than 8<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned yHeight: height, must be even number and must not be less than 8</td>
 		<td>WidthMax</td>
 		<td>No</td><td></td>
       </tr><tr>
@@ -1307,7 +1238,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>No</td><td></td>
       </tr><tr>
         <td>FinalWidth</td><td>Int</td><td>RO</td>
-        <td>Final image width in pixels after ROI, binning, rotation and other processing.<br/>Corresponding function: the width output of Baccam_get_FinalSize</td>
+        <td>Final image width in pixels after ROI, binning, rotation and other processing<br/>Corresponding function:<br/>Baccam_get_FinalSize<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int* pWidth, int* pHeight: final image width and height after ROI, binning, rotation and other processing</td>
         <td>NA</td><td>NA</td><td></td>
       </tr><tr>
         <td>FinalHeight</td><td>Int</td><td>RO</td>
@@ -1354,36 +1285,36 @@ BACCAM_PIXELFORMAT_RAW10PACK
         <td>NA</td><td>NA</td><td></td>
       </tr><tr>
         <td>Revision</td><td>Int</td><td>RO</td>
-        <td>Camera hardware revision number; corresponds to Baccam_get_Revision.</td>
+        <td>Camera hardware revision number<br/>The output is of type unsigned short<br/>Corresponding function:<br/>Baccam_get_Revision<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short* pRevision: buffer to the hardware revision</td>
         <td>NA</td><td>NA</td><td></td>
       </tr><tr>
         <td>DeviceID</td><td>Str</td><td>RO</td>
-        <td>Used to represent the unique identifier (serial number) of the device.<br/>Corresponding function: Baccam_get_SerialNumber</td>
+        <td>Used to represent the unique identifier (serial number) of the device<br/>Corresponding function:<br/>Baccam_get_SerialNumber<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;char sn[32]: buffer to the serial number</td>
 		<td>NA</td>
 		<td>NA</td><td></td>
       </tr><tr>
         <td>DeviceUserID</td><td>Str</td><td>RW</td>
-        <td>User-programmable device identifier. The value should be writable and persistent; default is an empty string.<br/>Corresponding function: Baccam_query_Name/set_Name</td>
+        <td>User-programmable device identifier. The value should be writable and persistent; default is an empty string<br/>Corresponding function:<br/>Baccam_query_Name<br/>Baccam_set_Name<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;char name[64]: buffer to the device user ID</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>FPGAVersion</td><td>Str</td><td>RO</td>
-        <td>Version of the camera's FPGA firmware.<br/>Corresponding function: Baccam_get_FpgaVersion</td>
+        <td>Version of the camera's FPGA firmware<br/>Corresponding function:<br/>Baccam_get_FpgaVersion<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;char fpgaver[16]: buffer to the FPGA version</td>
 		<td>NA</td>
 		<td>NA</td><td></td>
       </tr><tr>
         <td>FirmwareVersion</td><td>Str</td><td>RO</td>
-        <td>Version of the camera firmware.<br/>Corresponding function: Baccam_get_FwVersion</td>
+        <td>Version of the camera firmware<br/>Corresponding function:<br/>Baccam_get_FwVersion<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;char fwver[16]: buffer to the firmware version</td>
 		<td>NA</td>
 		<td>NA</td><td></td>
       </tr><tr>
         <td>HardwareVersion</td><td>Str</td><td>RO</td>
-        <td>Design revision identifier of the camera's physical circuit boards and components.<br/>Corresponding function: Baccam_get_HwVersion</td>
+        <td>Design revision identifier of the camera's physical circuit boards and components<br/>Corresponding function:<br/>Baccam_get_HwVersion<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;char hwver[16]: buffer to the hardware version, such as: 3.12</td>
 		<td>NA</td>
 		<td>NA</td><td></td>
       </tr><tr>
         <td>ProductionDate</td><td>Str</td><td>RO</td>
-        <td>Date the camera left the factory.<br/>Corresponding function: Baccam_get_ProductionDate</td>
+        <td>Date the camera left the factory<br/>Corresponding function:<br/>Baccam_get_ProductionDate<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;char pdate[10]: buffer to the production date, such as: 20150327</td>
 		<td>NA</td>
 		<td>NA</td><td></td>
       </tr><tr>
@@ -1485,8 +1416,8 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>Yes</td><td>TEC</td>
       </tr><tr>
         <td>TECTarget</td><td>Int</td><td>RW</td>
-        <td>get or set the target temperature of the thermoelectric cooler, in 0.1℃. For example, 125 means 12.5℃, -35 means -3.5℃.<br/>
-		Set the target temperature to "-2730" or below means using the default for that model.</td>
+        <td>get or set the target temperature of the thermoelectric cooler, in 0.1℃. For example, 125 means 12.5℃, -35 means -3.5℃<br/>
+		Set the target temperature to "-2730" or below means using the default for that model<br/>Corresponding function:<br/>Baccam_get_Temperature<br/>Baccam_put_Temperature<br/>Return value: HRESULT type means success or failure, E_NOTIMPL means not supporting get or set the temperature<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;short nTemperature: in 0.1℃<br/>Remarks: BACCAM_FLAG_GETTEMPERATURE indicates reading the temperature is supported</td>
 		<td>Model Specific</td>
 		<td>Yes</td><td>TECTARGET</td>
       </tr><tr>
@@ -1535,7 +1466,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>NA</td><td><a id="heatmax">HEAT_MAX</a></td>
       </tr><tr>
         <td>SensorTemperature</td><td>Int</td><td>RO</td>
-        <td>Current measured operating temperature of the image sensor, same as Baccam_get_Temperature.</td>
+        <td>Current measured operating temperature of the image sensor<br/>Corresponding function:<br/>Baccam_get_Temperature<br/>Return value: HRESULT type means success or failure, E_NOTIMPL means not supporting reading the temperature<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;short nTemperature: in 0.1℃<br/>Remarks: BACCAM_FLAG_GETTEMPERATURE indicates reading the temperature is supported</td>
 		<td>NA</td>
 		<td>NA</td><td></td>
       </tr><tr>
@@ -1816,7 +1747,17 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>NA</td>
 		<td>NA</td><td>MIN_PRECISE_FRAMERATE</td>
       </tr><tr>
-        <td>Framerate</td><td>Int</td><td>RW</td>
+        <td>TotalFrame</td><td>Int</td><td>RO</td>
+        <td>get the number of total frames</td>
+		<td>NA</td>
+		<td>NA</td><td></td>
+      </tr><tr>
+        <td>AverageFrameRate</td><td>Int</td><td>RO</td>
+        <td>get the average frame rate(fps) in 0.1fps, such as 15 means 1.5fps</td>
+		<td>NA</td>
+		<td>NA</td><td></td>
+      </tr><tr>
+        <td>LimitFramerate</td><td>Int</td><td>RW</td>
         <td>limit the frame rate.<br/>frame rate control is disabled automatically in trigger mode.</td>
 		<td>0<br/>(means no limit)</td>
 		<td><b>No</b><br/>(The return value is E_UNEXPECTED when set this option while camera is running)</td><td>FRAMERATE</td>
@@ -1824,6 +1765,28 @@ BACCAM_PIXELFORMAT_RAW10PACK
         <td>FrameInterval</td><td>Int</td><td>RW</td>
         <td>Frame interval in microseconds</td>
         <td></td><td></td><td>FRAMEINTERVAL</td>
+      </tr>
+<tr>
+        <td>LineLength</td><td>Int</td><td>RW</td>
+        <td>Line length in pixel clock</td>
+		<td>NA</td>
+		<td>Yes</td><td>LINE_LENGTH</td>
+      </tr>
+<tr>
+        <td>LineTime</td><td>Int</td><td>RO</td>
+        <td>Line-time of sensor in nanosecond</td>
+		<td>NA</td>
+		<td>NA</td><td>LINE_TIME</td>
+      </tr>
+<tr>
+        <td>ReadTime</td><td>Int</td><td>RO</td>
+        <td>Sensor readout time. Returns E_NOTIMPL when unsupported; the unit is defined by the camera model.</td>
+        <td>NA</td><td>NA</td><td>READ_TIME</td>
+      </tr>
+<tr>
+        <td>CameraPeriod</td><td>Int</td><td>RO</td>
+        <td>Camera acquisition period. Returns E_NOTIMPL when unsupported; the unit is defined by the camera model.</td>
+        <td>NA</td><td>NA</td><td>CAMERA_PERIOD</td>
       </tr><tr>
         <td>Bandwidth</td><td>Int</td><td>RW</td>
         <td>bandwidth, range:[1-100]%<br/>After setting the bandwidth, get the accurate precise rate range, and then set the precise frame rate</td>
@@ -1831,7 +1794,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>Yes</td><td>BANDWIDTH</td>
       </tr><tr>
         <td>Speed</td><td>Int</td><td>RW</td>
-        <td>For cameras that support precise frame-rate control, using that control is recommended. Speed remains available for compatibility. With MaxSpeed set to 9 (10 levels total), the levels map to the maximum frame rates at Bandwidth settings in [10, 100]%. For example, Speed 8 is equivalent to the maximum precise frame rate at a Bandwidth setting of 90%.<br/>Corresponding function: Baccam_get/put_Speed</td>
+        <td>For cameras that support <a href="#precise">precise frame-rate</a> control, using that control is recommended. Speed remains available for compatibility. With MaxSpeed set to 9 (10 levels total), the levels map to the maximum frame rates at Bandwidth settings in [10, 100]%. For example, Speed 8 is equivalent to the maximum precise frame rate at a Bandwidth setting of 90%<br/>Corresponding function:<br/>Baccam_put_Speed<br/>Baccam_get_Speed<br/>Baccam_get_MaxSpeed<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short nSpeed: frame rate level</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -1856,8 +1819,8 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>Model Specific</td>
 		<td>Yes</td><td>TDISTAGE</td>
       </tr><tr>
-        <td>RealTime</td><td>Enum</td><td>RW</td>
-        <td>Sets real-time mode:<br/>0: non-real-time operation (frame capture stops when the frame-buffer queue is full)<br/>1: real-time operation (all older frames are discarded when a new frame arrives)<br/>2: soft real-time operation (the DDR buffer is unchanged). The default is 0 and normally does not need to be changed.<br/>Corresponding function: Baccam_get/put_RealTime</td>
+        <td><a id="realtime">RealTime</a></td><td>Enum</td><td>RW</td>
+        <td>Sets real-time mode:<br/>0: non-real-time (Off). Frame capture stops when the frame-buffer queue is full, until frames are taken from the queue so that it is no longer full<br/>1: real-time (Both). Uses the minimum frame buffer. When a new frame arrives, all older frames are discarded regardless of whether the buffer is full; if the camera has a DDR buffer, the DDR frame buffer is set to 1 as well<br/>2: soft real-time (Soft). Uses the minimum frame buffer. When a new frame arrives, all older frames are discarded regardless of whether the buffer is full; if the camera has a DDR buffer, the DDR frame buffer is left unchanged<br/>If set to 1, frame latency is shorter, but the frame rate drops and smoothness suffers. The default is 0 and normally does not need to be changed<br/>Corresponding function:<br/>Baccam_get_RealTime<br/>Baccam_put_RealTime<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int val:<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;0: non-real-time (Off)<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1: real-time (Both)<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2: soft real-time (Soft)</td>
 		<td>0</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -1898,27 +1861,27 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td>Yes</td><td><a id="reload">RELOAD</a></td>
       </tr><tr>
         <td>HZ</td><td>Enum</td><td>RW</td>
-        <td>Sets the power frequency for anti-flicker operation. The anti-flicker function can remove side-effects that caused by the power-frequency of illumination used during imaging, including the flicker-bar exhibited by rolling shutter sensor, and blinking issue for global shutter sensor. Exposure time will be limited only to multiples of 10ms for 50HZ, and multiples of (1000/120) ms for 60HZ:<br/>0: 60 Hz AC<br/>1: 50 Hz AC<br/>2: DC.<br/>Corresponding function: Baccam_get/put_HZ</td>
+        <td>Sets the power frequency for anti-flicker operation. The anti-flicker function can remove side-effects that caused by the power-frequency of illumination used during imaging, including the flicker-bar exhibited by rolling shutter sensor, and blinking issue for global shutter sensor. Exposure time will be limited only to multiples of 10ms for 50HZ, and multiples of (1000/120) ms for 60HZ:<br/>0: 60 Hz AC<br/>1: 50 Hz AC<br/>2: DC<br/>Corresponding function:<br/>Baccam_get_HZ<br/>Baccam_put_HZ<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int nHZ: 0: 60Hz alternating current, 1: 50Hz alternating current, 2: direct current</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>ExposureAuto</td><td>Enum</td><td>RW</td>
-        <td>Sets the auto exposure mode:<br/>0: Off<br/>1: Continuous<br/>2: Once. When enabled, the device adjusts exposure time and analog gain so that the selected region approaches the exposure target.<br/>Corresponding function: Baccam_get/put_AutoExpoEnable</td>
+        <td>Sets the auto exposure mode:<br/>0: Off<br/>1: Continuous<br/>2: Once. When enabled, the device adjusts exposure time and analog gain so that the selected region approaches the exposure target<br/>Corresponding function:<br/>Baccam_get_AutoExpoEnable<br/>Baccam_put_AutoExpoEnable<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int mode:<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;0: disable auto exposure<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1: auto exposure continuous mode<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2: auto exposure once</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
-        <td>ExposureAutoOnce</td><td>Int</td><td>WO</td>
+        <td><a id="aexpo">ExposureAutoOnce</a></td><td>Int</td><td>WO</td>
         <td>Runs auto exposure once and stops.<br/>Corresponding function: Baccam_put_AutoExpoEnable(mode=2)</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>ExposureTime</td><td>Int</td><td>RW</td>
-        <td>Writable when auto exposure is off; controls how long the photosensitive cells are exposed to light, in microseconds. Range returned by Baccam_get_ExpTimeRange.</td>
+        <td>Writable when auto exposure is off; controls how long the photosensitive cells are exposed to light, in microseconds<br/>Corresponding function:<br/>Baccam_get_ExpoTime<br/>Baccam_put_ExpoTime<br/>Baccam_get_ExpTimeRange<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned Time: exposure time, unit: microsecond<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned* nMin, unsigned* nMax, unsigned* nDef: the minimum, maximum and default value of exposure time<br/>Remarks: exposure time related</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>ActualExposureTime</td><td>Int</td><td>RO</td>
-        <td>Actual exposure time in microseconds; it may differ from ExposureTime. Corresponds to Baccam_get_RealExpoTime.</td>
+        <td>Actual exposure time in microseconds; it may differ from ExposureTime<br/>Corresponding function:<br/>Baccam_get_RealExpoTime<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned* Time: the actual exposure time, unit: microsecond</td>
         <td>NA</td><td>NA</td><td></td>
       </tr><tr>
         <td>TriggerMode</td><td>Enum</td><td>RW</td>
@@ -1980,7 +1943,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
         <td>NA</td><td>Model dependent</td><td></td>
       </tr><tr>
         <td>TriggerSource</td><td>Enum</td><td>RW</td>
-        <td>Selects the internal signal or physical input used as the trigger source:<br/>0: Opto-isolated Input<br/>1: GPIO0<br/>2: GPIO1<br/>3: Counter Divider<br/>4: PWM<br/>5: Software.</td>
+        <td>Selects the internal signal or physical input used as the trigger source:<br/>0: Opto-isolated Input<br/>1: GPIO0<br/>2: GPIO1<br/>3: Counter Divider<br/>4: PWM<br/>5: Software<br/>Corresponding function: <a href="#lineselector">Baccam_IoControl</a> (corresponds to: BACCAM_IOCONTROLTYPE_GET_TRIGGERSOURCE / BACCAM_IOCONTROLTYPE_SET_TRIGGERSOURCE)</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -1989,7 +1952,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
         <td>NA</td><td>Model dependent</td><td></td>
       </tr><tr>
         <td>BurstCounter</td><td>Int</td><td>RW</td>
-        <td>Sets the number of frames output for each trigger signal in burst mode. Range: [1, 65535].</td>
+        <td>Sets the number of frames output for each trigger signal in burst mode. Range: [1, 65535]<br/>Corresponding function: <a href="#lineselector">Baccam_IoControl</a> (corresponds to: BACCAM_IOCONTROLTYPE_GET_BURSTCOUNTER / BACCAM_IOCONTROLTYPE_SET_BURSTCOUNTER)</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2031,12 +1994,12 @@ BACCAM_PIXELFORMAT_RAW10PACK
         <td>NA</td><td>Model dependent</td><td></td>
       </tr><tr>
         <td>SoftwareTrigger</td><td>Int</td><td>WO</td>
-        <td>Generates an internal trigger. TriggerSource must be set to Software, or the trigger mode must be set to Software Trigger.<br/>Corresponding function: Baccam_Trigger</td>
+        <td>Generates an internal trigger. TriggerSource must be set to Software, or the trigger mode must be set to Software Trigger<br/>Corresponding function:<br/>Baccam_Trigger<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short nNumber: 0xffff(trigger continuously), 0(stop / cancel trigger), others(number of images to be triggered)<br/>Remarks: in trigger mode, call this function to trigger an image:</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>StrobeDelayMode</td><td>Enum</td><td>RW</td>
-        <td>Selects the delay mode in trigger mode:<br/>0: delays the exposure time while keeping the output unchanged<br/>1: delays only the output.</td>
+        <td>Selects the delay mode in trigger mode:<br/>0: delays the exposure time while keeping the output unchanged<br/>1: delays only the output<br/>Corresponding function: <a href="#lineselector">Baccam_IoControl</a> (corresponds to: BACCAM_IOCONTROLTYPE_GET_STROBEDELAYMODE / BACCAM_IOCONTROLTYPE_SET_STROBEDELAYMODE)</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2045,7 +2008,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
         <td>NA</td><td>Model dependent</td><td></td>
       </tr><tr>
         <td>StrobeDelayTime</td><td>Int</td><td>RW</td>
-        <td>Controls the delay time for the selected delay mode in trigger mode, in microseconds. Range: [0, 5000000].</td>
+        <td>Controls the delay time for the selected delay mode in trigger mode, in microseconds. Range: [0, 5000000]<br/>Corresponding function: <a href="#lineselector">Baccam_IoControl</a> (corresponds to: BACCAM_IOCONTROLTYPE_GET_STROBEDELAYTIME / BACCAM_IOCONTROLTYPE_SET_STROBEDELAYTIME)</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2054,7 +2017,7 @@ BACCAM_PIXELFORMAT_RAW10PACK
         <td>NA</td><td>Model dependent</td><td></td>
       </tr><tr>
         <td>Pause</td><td>Enum</td><td>RW</td>
-        <td>Pause or resume the video stream:<br/>0: continue<br/>1: pause.<br/>Corresponding function: Baccam_Pause</td>
+        <td>Pause or resume the video stream:<br/>0: continue<br/>1: pause<br/>Corresponding function:<br/>Baccam_Pause<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int bPause: 1 =&gt; pause, 0 =&gt; continue</td>
 		<td>0</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2078,12 +2041,12 @@ BACCAM_PIXELFORMAT_RAW10PACK
 		<td width="16%">Can be changed when camera is running?<br/>(Before Baccam_StartXXXX or after Baccam_Stop)</td><td width="12%">Option(Legacy Interface)<br/>(BACCAM_OPTION_XXXX)</td>
       </tr><tr>
         <td>Gain</td><td>Int</td><td>RW</td>
-        <td>Controls the amplification applied to the video signal. In this implementation, gain is expressed as a percentage; for example, 200 represents 200% gain.<br/>Corresponding function: Baccam_get/put_ExpoAGain</td>
+        <td>Controls the amplification applied to the video signal. In this implementation, gain is expressed as a percentage; for example, 200 represents 200% gain<br/>Corresponding function:<br/>Baccam_get_ExpoAGain<br/>Baccam_put_ExpoAGain<br/>Baccam_get_ExpoAGainRange<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short AGain: gain, shown in percentage, eg, 200 means the gain is 200%<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short* nMin, unsigned short* nMax, unsigned short* nDef: the minimum, maximum and default value of gain<br/>Remarks: gain related. The range and default can also be queried via the GainMin/GainMax/GainDef names</td>
 		<td>100</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>ActualGain</td><td>Int</td><td>RO</td>
-        <td>Actual analog gain, where 100 means 100%. Corresponds to Baccam_get_RealExpoGain.</td>
+        <td>Actual analog gain, where 100 means 100%<br/>Corresponding function:<br/>Baccam_get_RealExpoGain<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short* Gain: actual analog gain, where 100 means 100%</td>
         <td>NA</td><td>NA</td><td></td>
       </tr><tr>
         <td>DigitalGain</td><td>Int</td><td>RW</td>
@@ -2198,8 +2161,8 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Model Specific</td>
 		<td>Yes</td><td>HIGH_FULLWELL</td>
       </tr><tr>
-        <td>Mode</td><td>Enum</td><td>RW</td>
-        <td>High-resolution cameras support two sampling modes: Bin (neighborhood averaging) and Skip (subsampling). Bin provides better image quality at a lower frame rate, while Skip provides a higher frame rate with lower image quality.<br/>Corresponding function: Baccam_get/put_Mode</td>
+        <td><a id="binskip">Mode</a></td><td>Enum</td><td>RW</td>
+        <td>High-resolution cameras support two sampling modes: Bin (neighborhood averaging) and Skip (subsampling). Bin provides better image quality at a lower frame rate, while Skip provides a higher frame rate with lower image quality<br/>Corresponding function:<br/>Baccam_get_Mode<br/>Baccam_put_Mode<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int bSkip: Bin mode or Skip mode</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2240,12 +2203,12 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td>THREAD_PRIORITY</td>
       </tr><tr>
         <td>WhiteBalanceOnce</td><td>Int</td><td>WO</td>
-        <td>Runs automatic white balance once in temperature and tint mode.<br/>Corresponding function: Baccam_AwbOnce</td>
+        <td>Runs automatic white balance once in temperature and tint mode<br/>Corresponding function:<br/>Baccam_AwbOnce<br/>Return value: HRESULT type means success or failure. Works in Temp/Tint mode. Does not work in RGB Gain mode, E_NOTIMPL will be return. For mono camera, return value always is E_NOTIMPL<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;PIBACCAM_TEMPTINT_CALLBACK funTT, void* ctxTT: callback function and callback context when the automatic white balance completes<br/>Callback function type: PIBACCAM_TEMPTINT_CALLBACK</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>WhiteBalanceTemperature</td><td>Int</td><td>RW</td>
-        <td>Sets the white balance color temperature. Range: [2000, 15000]; default: 6503.<br/>Corresponding function: Baccam_get/put_TempTint</td>
+        <td>Sets the white balance color temperature. Range: [2000, 15000]; default: 6503<br/>Corresponding function:<br/>Baccam_get_TempTint<br/>Baccam_put_TempTint<br/>Return value: HRESULT type means success or failure. Works in Temp/Tint mode. Does not work in RGB Gain mode, E_NOTIMPL will be return. For mono camera, return value always is E_NOTIMPL<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int nTemp, int nTint: color temperature and Tint<br/>Remarks: set/get the color temperature and Tint parameters of white balance (Temp/Tint Mode, please see <a href="#wb">here</a>)</td>
 		<td>6503</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2263,7 +2226,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
         <td>1000</td><td>Yes</td><td></td>
       </tr><tr>
         <td>WhiteBalanceRed</td><td>Int</td><td>RW</td>
-        <td>White balance red channel gain, available in RGB Gain white balance mode; query the corresponding Min/Max/Def names for limits and default.</td>
+        <td>White balance red channel gain, available in RGB Gain white balance mode; query the corresponding Min/Max/Def names for limits and default<br/>Corresponding function:<br/>Baccam_get_WhiteBalanceGain<br/>Baccam_put_WhiteBalanceGain<br/>Return value: HRESULT type means success or failure. Works in RGB Gain mode. Does not work in Temp/Tint Gain mode, E_NOTIMPL will be return. For mono camera, return value always is E_NOTIMPL<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int aGain[3]: RGB Gain<br/>For RGB Gain mode, please see <a href="#wb">here</a></td>
         <td>0</td><td>Yes</td><td></td>
       </tr><tr>
         <td>WhiteBalanceGreen</td><td>Int</td><td>RW</td>
@@ -2288,7 +2251,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td>AWB_CONTINUOUS</td>
       </tr><tr>
         <td>AWBWidth</td><td>Int</td><td>RW</td>
-        <td>Sets the width in pixels of the auto white balance ROI. The minimum width is 4 pixels.</td>
+        <td>Sets the width in pixels of the auto white balance ROI. The minimum width is 4 pixels<br/>The minimum rectangle width/height is 4, and the default rectangle is centered in the image (width = 20% of the image width, height = 20% of the image height); black-and-white cameras always return E_NOTIMPL for white balance<br/><strong>Pay attention to that the coordinate is always relative to the original resolution</strong>, see <a href="#cord">here</a><br/>Corresponding function:<br/>Baccam_get_AWBAuxRect<br/>Baccam_put_AWBAuxRect<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;RECT* pRect: rectangle, minimum width &amp; height: 4</td>
 		<td>WidthMax / 5</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2307,13 +2270,13 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>HeightMax × 2 / 5</td>
 		<td>Yes</td><td></td>
       </tr><tr>
-        <td>BlackBalanceOnce</td><td>Int</td><td>WO</td>
-        <td>Runs automatic black balance once.<br/>Corresponding function: Baccam_AbbOnce</td>
+        <td><a id="black">BlackBalanceOnce</a></td><td>Int</td><td>WO</td>
+        <td>Runs automatic black balance once<br/>Corresponding function:<br/>Baccam_AbbOnce<br/>Return value: HRESULT type means success or failure. For mono camera, return value always is E_NOTIMPL<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;PIBACCAM_BLACKBALANCE_CALLBACK funBB, void* ctxBB: callback function and callback context when the automatic black balance completes<br/>Callback function type: PIBACCAM_BLACKBALANCE_CALLBACK</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>BlackBalanceR</td><td>Int</td><td>RW</td>
-        <td>Sets the black-balance subtraction value for the red channel. Range: [0, 2^bitdepth-1], such as 0~255 for 8 bits and 0~65535 for 16 bits; default: 0.<br/>Corresponding function: Baccam_get/put_BlackBalance</td>
+        <td>Sets the black-balance subtraction value for the red channel. Range: [0, 2^bitdepth-1], such as 0~255 for 8 bits and 0~65535 for 16 bits; default: 0<br/>Corresponding function:<br/>Baccam_get_BlackBalance<br/>Baccam_put_BlackBalance<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short aSub[3]: RGB Offset</td>
 		<td>0</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2328,7 +2291,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>ABBWidth</td><td>Int</td><td>RW</td>
-        <td>Sets the width in pixels of the auto black balance ROI. The minimum width is 4 pixels.</td>
+        <td>Sets the width in pixels of the auto black balance ROI. The minimum width is 4 pixels<br/>The minimum rectangle width/height is 4, and the default rectangle is centered in the image (width = 20% of the image width, height = 20% of the image height)<br/><strong>Pay attention to that the coordinate is always relative to the original resolution</strong>, see <a href="#cord">here</a><br/>Corresponding function:<br/>Baccam_get_ABBAuxRect<br/>Baccam_put_ABBAuxRect<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;RECT* pRect: rectangle, minimum width &amp; height: 4</td>
 		<td>WidthMax / 5</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2348,12 +2311,12 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>LevelRangeAuto</td><td>Int</td><td>WO</td>
-        <td>Automatically adjusts the histogram left and right limits to stretch the image.<br/>Corresponding function: Baccam_LevelRangeAuto</td>
+        <td>Automatically adjusts the histogram left and right limits to stretch the image<br/>Belongs to the software-level automatic LevelRange; it must be called after streaming has started<br/>Corresponding function:<br/>Baccam_LevelRangeAuto<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>LevelRangeLowR</td><td>Int</td><td>RW</td>
-        <td>Sets the red-channel histogram left limit used by software image stretching. Range: [0, 255]; it cannot exceed the red right limit.</td>
+        <td>Sets the red-channel histogram left limit used by software image stretching. Range: [0, 255]; it cannot exceed the red right limit<br/>Corresponding function:<br/>Baccam_get_LevelRange<br/>Baccam_put_LevelRange<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short aLow[4], unsigned short aHigh[4]: Level Range of R, G, B, and Grey. RGB is only available for color image, and grey is only available for grey image</td>
 		<td>0</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2393,32 +2356,32 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>Hue</td><td>Int</td><td>RW</td>
-        <td>A color information component in the image signal that characterizes hue and saturation attributes. Range: [-180, 180]; default: 0.<br/>Corresponding function: Baccam_get/put_Hue</td>
+        <td>A color information component in the image signal that characterizes hue and saturation attributes. Range: [-180, 180]; default: 0<br/>Corresponding function:<br/>Baccam_get_Hue<br/>Baccam_put_Hue<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>0</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>Saturation</td><td>Int</td><td>RW</td>
-        <td>Purity or vividness of a color. Range: [0, 255]; default: 128.<br/>Corresponding function: Baccam_get/put_Saturation</td>
+        <td>Purity or vividness of a color. Range: [0, 255]; default: 128<br/>Corresponding function:<br/>Baccam_get_Saturation<br/>Baccam_put_Saturation<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>128</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>Brightness</td><td>Int</td><td>RW</td>
-        <td>Photometric component of the image signal that characterizes the brightness level. Range: [-255, 255]; default: 0.<br/>Corresponding function: Baccam_get/put_Brightness</td>
+        <td>Photometric component of the image signal that characterizes the brightness level. Range: [-255, 255]; default: 0<br/>Corresponding function:<br/>Baccam_get_Brightness<br/>Baccam_put_Brightness<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>0</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>Contrast</td><td>Int</td><td>RW</td>
-        <td>Degree of brightness difference between the brightest and darkest areas of the image. Range: [-255, 255]; default: 0.<br/>Corresponding function: Baccam_get/put_Contrast</td>
+        <td>Degree of brightness difference between the brightest and darkest areas of the image. Range: [-255, 255]; default: 0<br/>Corresponding function:<br/>Baccam_get_Contrast<br/>Baccam_put_Contrast<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>0</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>Gamma</td><td>Int</td><td>RW</td>
-        <td>Controls gamma correction of pixel intensity, typically to compensate for nonlinear display response. In percent. Range: [20, 180]; default: 100.<br/>Corresponding function: Baccam_get/put_Gamma</td>
+        <td>Controls gamma correction of pixel intensity, typically to compensate for nonlinear display response. In percent. Range: [20, 180]; default: 100<br/>Corresponding function:<br/>Baccam_get_Gamma<br/>Baccam_put_Gamma<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>100</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>Chrome</td><td>Enum</td><td>RW</td>
-        <td>Color mode or monochrome mode:<br/>0: color mode<br/>1: monochromatic mode.<br/>Corresponding function: Baccam_get/put_Chrome</td>
+        <td>Color mode or monochrome mode:<br/>0: color mode<br/>1: monochromatic mode<br/>Corresponding function:<br/>Baccam_get_Chrome<br/>Baccam_put_Chrome<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int bChrome: 1(monochromatic) or color(0)</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2485,7 +2448,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td><b>No</b><br/>(The return value is E_UNEXPECTED when set this option while camera is running)</td><td><a id="upsidedown">UPSIDE_DOWN</a></td>
       </tr><tr>
         <td>VFlip</td><td>Enum</td><td>RW</td>
-        <td>Vertical flip of the image:<br/>0: no flip<br/>1: flip.<br/>Corresponding function: Baccam_get/put_VFlip</td>
+        <td>Vertical flip of the image:<br/>0: no flip<br/>1: flip<br/>Corresponding function:<br/>Baccam_get_VFlip<br/>Baccam_put_VFlip<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2494,7 +2457,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
         <td>0</td><td>Yes</td><td></td>
       </tr><tr>
         <td>HFlip</td><td>Enum</td><td>RW</td>
-        <td>Horizontal flip of the image:<br/>0: no flip<br/>1: flip.<br/>Corresponding function: Baccam_get/put_HFlip</td>
+        <td>Horizontal flip of the image:<br/>0: no flip<br/>1: flip<br/>Corresponding function:<br/>Baccam_get_HFlip<br/>Baccam_put_HFlip<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2503,7 +2466,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
         <td>0</td><td>Yes</td><td></td>
       </tr><tr>
         <td>Negative</td><td>Enum</td><td>RW</td>
-        <td>Displays the current video bit-inverted:<br/>0: off<br/>1: on.<br/>Corresponding function: Baccam_get/put_Negative</td>
+        <td>Displays the current video bit-inverted:<br/>0: off<br/>1: on<br/>Corresponding function:<br/>Baccam_get_Negative<br/>Baccam_put_Negative<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;int bNegative: 0: off, 1: on</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2616,12 +2579,12 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>DFCImport</td><td>Str</td><td>WO</td>
-        <td>Import dark-field correction data.<br/>Corresponding function: Baccam_DfcImport</td>
+        <td>Import dark-field correction data<br/>Corresponding function:<br/>Baccam_DfcImport<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;filepath: file path</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>DFCExport</td><td>Str</td><td>WO</td>
-        <td>Export dark-field correction data.<br/>Corresponding function: Baccam_DfcExport</td>
+        <td>Export dark-field correction data<br/>Corresponding function:<br/>Baccam_DfcExport<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;filepath: file path</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2664,12 +2627,12 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>FFCImport</td><td>Str</td><td>WO</td>
-        <td>Import flat-field correction data.<br/>Corresponding function: Baccam_FfcImport</td>
+        <td>Import flat-field correction data<br/>Corresponding function:<br/>Baccam_FfcImport<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;filepath: file path</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>FFCExport</td><td>Str</td><td>WO</td>
-        <td>Export flat-field correction data.<br/>Corresponding function: Baccam_FfcExport</td>
+        <td>Export flat-field correction data<br/>Corresponding function:<br/>Baccam_FfcExport<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;filepath: file path</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2712,12 +2675,12 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>FPNCImport</td><td>Str</td><td>WO</td>
-        <td>Import fixed-pattern-noise correction data.<br/>Corresponding function: Baccam_FpncImport</td>
+        <td>Import fixed-pattern-noise correction data<br/>Corresponding function:<br/>Baccam_FpncImport<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;filepath: file path</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>FPNCExport</td><td>Str</td><td>WO</td>
-        <td>Export fixed-pattern-noise correction data.<br/>Corresponding function: Baccam_FpncExport</td>
+        <td>Export fixed-pattern-noise correction data<br/>Corresponding function:<br/>Baccam_FpncExport<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;filepath: file path</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -2745,8 +2708,8 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
         <td width="9%">Option Name (strName)</td><td width="10%">Value Type</td><td width="4%">Read/Write</td><td width="44%">Description</td><td width="5%">Default</td>
 		<td width="16%">Can be changed when camera is running?<br/>(Before Baccam_StartXXXX or after Baccam_Stop)</td><td width="12%">Option(Legacy Interface)<br/>(BACCAM_OPTION_XXXX)</td>
       </tr><tr>
-        <td>LineSelector</td><td>Enum</td><td>RW</td>
-        <td>Selects the physical I/O line to configure:<br/>0: Opto-isolated Input<br/>1: Opto-isolated Output<br/>2: GPIO0<br/>3: GPIO1. Other line-control features apply to the selected line.</td>
+        <td><a id="lineselector">LineSelector</a></td><td>Enum</td><td>RW</td>
+        <td>Selects the physical I/O line to configure:<br/>0: Opto-isolated Input<br/>1: Opto-isolated Output<br/>2: GPIO0<br/>3: GPIO1. Other line-control features apply to the selected line<br/>ioLine takes the 0-3 values listed in this row; nType is the BACCAM_IOCONTROLTYPE_XXX noted on each I/O control row; outVal writes and inVal reads<br/>Corresponding function:<br/>Baccam_IoControl<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned ioLine:<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;0: Opto-isolated input<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1: Opto-isolated output<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2: GPIO0<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;3: GPIO1<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned nType: type of control, see the BACCAM_IOCONTROLTYPE_XXX noted on each I/O control row<br/>&nbsp;&nbsp;&nbsp;&nbsp;int outVal: output control value<br/>&nbsp;&nbsp;&nbsp;&nbsp;int* inVal: input control value</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -3045,7 +3008,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td width="16%">Can be changed when camera is running?<br/>(Before Baccam_StartXXXX or after Baccam_Stop)</td><td width="12%">Option(Legacy Interface)<br/>(BACCAM_OPTION_XXXX)</td>
       </tr><tr>
         <td>AEWidth</td><td>Int</td><td>RW</td>
-        <td>Width of the auto exposure rectangle.</td>
+        <td>Width of the auto exposure rectangle<br/>The minimum rectangle width/height is 4, and the default rectangle is centered in the image (width = 20% of the image width, height = 20% of the image height)<br/><strong>Pay attention to that the coordinate is always relative to the original resolution</strong>, see <a href="#cord">here</a><br/>Corresponding function:<br/>Baccam_get_AEAuxRect<br/>Baccam_put_AEAuxRect<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;RECT* pRect: rectangle, minimum width &amp; height: 4</td>
 		<td>WidthMax / 5</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -3065,7 +3028,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td></td>
       </tr><tr>
         <td>AETarget</td><td>Int</td><td>RW</td>
-        <td>If auto exposure is enabled, the software will automatically set the exposure time and analog gain to make the average brightness of the target rectangle as close as possible to the exposure target.<br/>Corresponding function: Baccam_get/put_AutoExpoTarget</td>
+        <td>If auto exposure is enabled, the software will automatically set the exposure time and analog gain to make the average brightness of the target rectangle as close as possible to the exposure target<br/>Corresponding function:<br/>Baccam_get_AutoExpoTarget<br/>Baccam_put_AutoExpoTarget<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned short Target: auto-exposure target</td>
 		<td>120</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -3075,7 +3038,7 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
 		<td>Yes</td><td><a id="aepolicy">AUTOEXP_POLICY</a></td>
       </tr><tr>
         <td>AETimeMax</td><td>Int</td><td>RW</td>
-        <td>Maximum exposure time allowed for auto exposure.</td>
+        <td>Maximum exposure time allowed for auto exposure<br/>Corresponding function:<br/>Baccam_put_AutoExpoRange<br/>Baccam_get_AutoExpoRange<br/>Baccam_put_MaxAutoExpoTimeAGain<br/>Baccam_get_MaxAutoExpoTimeAGain<br/>Baccam_put_MinAutoExpoTimeAGain<br/>Baccam_get_MinAutoExpoTimeAGain<br/>Return value: HRESULT type means success or failure<br/>Parameters:<br/>&nbsp;&nbsp;&nbsp;&nbsp;HBaccam h: camera handle<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned maxTime, unsigned short maxAGain: the maximum time and maximum gain of auto exposure. The default values are 350ms and 500<br/>&nbsp;&nbsp;&nbsp;&nbsp;unsigned minTime, unsigned short minAGain: the minimal time and minimal gain of auto exposure. The default values are 0 and 100<br/>Remarks: If auto exposure is enabled, the exposure time and gain are controlled by software to make the average brightness of the target rectangle as close as possible to the auto exposure target. The auto exposure target value is the target brightness of the target rectangle (see Baccam_put_AEAuxRect, Baccam_get_AEAuxRect)</td>
 		<td>NA</td>
 		<td>Yes</td><td></td>
       </tr><tr>
@@ -3186,110 +3149,14 @@ Because of it, if the adjustment becomes a problem, this setting is introduced f
         <td>Number of received USB packets; returns E_NOTIMPL for non-USB devices.</td>
         <td>NA</td><td>NA</td><td></td>
       </tr><tr>
-        <td>LineLength</td><td>Int</td><td>RW</td>
-        <td>Line length in pixel clock</td>
-		<td>NA</td>
-		<td>Yes</td><td>LINE_LENGTH</td>
-      </tr><tr>
-        <td>LineTime</td><td>Int</td><td>RO</td>
-        <td>Line-time of sensor in nanosecond</td>
-		<td>NA</td>
-		<td>NA</td><td>LINE_TIME</td>
-      </tr><tr>
-        <td>ReadTime</td><td>Int</td><td>RO</td>
-        <td>Sensor readout time. Returns E_NOTIMPL when unsupported; the unit is defined by the camera model.</td>
-        <td>NA</td><td>NA</td><td>READ_TIME</td>
-      </tr><tr>
         <td>AllExpoTime</td><td>Int</td><td>RO</td>
         <td>Sensor total exposure time. Returns E_NOTIMPL when unsupported; the unit is defined by the camera model.</td>
         <td>NA</td><td>NA</td><td>ALL_EXPO_TIME</td>
-      </tr><tr>
-        <td>CameraPeriod</td><td>Int</td><td>RO</td>
-        <td>Camera acquisition period. Returns E_NOTIMPL when unsupported; the unit is defined by the camera model.</td>
-        <td>NA</td><td>NA</td><td>CAMERA_PERIOD</td>
       </tr>
 </table></div><blockquote>
 <p><strong>Important:</strong></p>
-<p><strong><a id="wrongthread3">It is forbidden to call Baccam_put_Option with BACCAM_OPTION_TRIGGER, BACCAM_OPTION_BITDEPTH, BACCAM_OPTION_PIXEL_FORMAT, BACCAM_OPTION_BINNING, BACCAM_OPTION_ROTATE in the callback context of PBACCAM_EVENT_CALLBACK and PBACCAM_DATA_CALLBACK_V4/V3, the return value is E_WRONG_THREAD.</a></strong></p>
-</blockquote><ul><li><h2><font color="#0000FF"><a id="realtime">Baccam_put_RealTime<br/>Baccam_get_RealTime</a></font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>int val:</p>
-    <blockquote>0: Off<blockquote>stop grab frame when frame buffer deque is full, until the frames in the queue are pulled away and the queue is not full</blockquote>
-    1: Both
-          <blockquote>use minimum frame buffer. When new frame arrive, drop all the pending frame regardless of whether the frame buffer is full<br/>
-          If DDR present, also limit the DDR frame buffer to only one frame.</blockquote>
-    2: Soft
-          <blockquote>use minimum frame buffer. When new frame arrive, drop all the pending frame regardless of whether the frame buffer is full<br/>
-          If DDR present, DDR frame buffer unchanged.</blockquote>
-    </blockquote></blockquote>
-    <p><strong>Remarks:</strong> If you set RealTime mode as 1, then you get shorter frame delay but lower frame rate which damages fluency. The default value is 0.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_AutoExpoEnable<br/>Baccam_put_AutoExpoEnable<br/>Baccam_get_AutoExpoTarget<br/>
-Baccam_put_AutoExpoTarget<br/>Baccam_put_MaxAutoExpoTimeAGain<br/>Baccam_put_AutoExpoRange<br/>Baccam_get_AutoExpoRange<br/>
-Baccam_get_MaxAutoExpoTimeAGain<br/>Baccam_put_MinAutoExpoTimeAGain<br/>Baccam_get_MinAutoExpoTimeAGain</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p><a id="aexpo">int mode:</a></p>
-		<blockquote>0: disable auto exposure<br/>
-		1: auto exposure continuous mode<br/>
-		2: auto exposure once</blockquote>
-      <p>unsigned short Target: auto-exposure target</p>
-      <p>unsigned maxTime, unsigned short maxAGain: the maximum time and maximum gain of auto exposure. The default values are 350ms and 500.</p>
-	  <p>unsigned minTime, unsigned short minAGain: the minimal time and minimal gain of auto exposure. The default values are 0 and 100.</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> If auto exposure is enabled, the exposure time and gain are controlled by software to make the average brightness of the target rectangle as close as possible to the auto exposure target. The auto exposure target value is the target brightness of the target rectangle (see Baccam_put_AEAuxRect, Baccam_get_AEAuxRect).</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_ExpoTime<br/>Baccam_put_ExpoTime<br/>Baccam_get_ExpTimeRange<br/>Baccam_get_RealExpoTime</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>unsigned Time: exposure time, unit: microsecond</p>
-      <p>unsigned* nMin, unsigned* nMax, unsigned* nDef: the minimum, maximum and default value of exposure time.</p>
-    </blockquote>
-  <p><strong>Remarks:</strong> exposure time related. Baccam_get_RealExpoTime get the actual exposure time (The actual exposure time and the set exposure time may not be exactly the same, such as 50HZ/60HZ adjustment, sensor exposure time accuracy, etc).</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_ExpoAGain<br/>Baccam_put_ExpoAGain<br/>Baccam_get_ExpoAGainRange</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>unsigned short AGain: gain, shown in percentage, eg, 200 means the gain is 200%</p>
-      <p>unsigned short* nMin, unsigned short* nMax, unsigned short* nDef: the minimum, maximum and default value of gain.</p>
-    </blockquote>
-  <p><strong>Remarks:</strong> gain related.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_Hue<br/>Baccam_get_Hue<br/>Baccam_put_Saturation<br/>Baccam_get_Saturation<br/>
-Baccam_put_Brightness<br/>Baccam_get_Brightness<br/>Baccam_get_Contrast<br/>Baccam_put_Contrast<br/>Baccam_get_Gamma<br/>Baccam_put_Gamma</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-    	<p>HBaccam h: camera handle</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> set or get hue, saturation, brightness, contrast and gamma.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_Chrome<br/>Baccam_put_Chrome</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>int bChrome: 1(monochromatic) or color(0)</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> color or monochromatic mode</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_VFlip<br/>Baccam_put_VFlip<br/>Baccam_get_HFlip<br/>Baccam_put_HFlip</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-      <p><strong>Parameters:</strong> HBaccam h: camera handle</p>
-      <p><strong>Remarks:</strong> vertical/horizontal flip.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_Speed<br/>Baccam_get_Speed<br/>Baccam_get_MaxSpeed</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>unsigned short nSpeed: frame rate level</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> the minimum frame rate level is "0", the maximum one can be achieved through Function "Baccam_get_MaxSpeed" which equals to maxspeed in BaccamModelV2.<br/>
-	For some cameras that support the so-called <a href="#precise">precise frame rate</a>, it is recommended to use precise frame rate control. In order to maintain compatibility, Speed is still valid, and the mapping mechanism is: MaxSpeed is 9 (10 levels in total), corresponding to the maximum frame rate when Bandwidth is from 10% to 100%. For example, set the speed to 8, which is equivalent to: The precise frame rate is set to the maximum frame rate with bandwith is set to 90%.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_FrameRate</font></h2>
+<p><strong><a id="wrongthread3">It is forbidden to call Baccam_put_Int with &quot;TriggerMode&quot;, &quot;BitDepth&quot;, &quot;PixelFormat&quot;, &quot;DigitalBinning&quot;, &quot;Rotate&quot; in the callback context of PBACCAM_EVENT_CALLBACK and PBACCAM_DATA_CALLBACK_V4/V3, the return value is E_WRONG_THREAD.</a></strong></p>
+</blockquote><ul><li><h2><font color="#0000FF">Baccam_get_FrameRate</font></h2>
     <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
     <p><strong>Parameters:</strong></p>
     <blockquote>
@@ -3302,55 +3169,6 @@ Baccam_put_Brightness<br/>Baccam_get_Brightness<br/>Baccam_get_Contrast<br/>Bacc
     <blockquote><table width="100%" border="0" bgcolor="#B0D0B0">
 	<tr><td><div align="center">FrameRate(fps) = nFrame * 1000.0 / nTime</div></td></tr>
 	</table></blockquote>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_HZ<br/>Baccam_get_HZ</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>int nHZ: 0: 60Hz alternating current, 1: 50Hz alternating current, 2: direct current</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> set the light source power frequency</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_Temperature<br/>Baccam_put_Temperature</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure, E_NOTIMPL means not supporting get or set the temperature</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>short nTemperature: in 0.1℃ (32 means 3.2℃, -35 means -3.5℃). Set "-2730" or below means using the default value of this model.</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> get the temperature of the sensor. see BACCAM_FLAG_GETTEMPERATURE.</p>
-	<blockquote><p>set the target temperature of the sensor, equivalent to Baccam_put_Option(, BACCAM_OPTION_TECTARGET, ).</p></blockquote>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_Mode<br/>Baccam_get_Mode</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-      <p><strong>Parameters:</strong></p>
-  <blockquote>
-    <p>HBaccam h: camera handle</p>
-    <p>int bSkip: Bin mode or Skip mode.</p>
-  </blockquote>
-  <p><strong>Remarks:</strong> set Bin mode or Skip mode. Cameras with higher resolution can support two sampling modes, one is Bin mode (Neighborhood averaging), the other is Skip (sampling extraction). In comparison, the former is with better image effect but decreasing frame rate while the latter is just the reverse.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_TempTint<br/>Baccam_get_TempTint</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure. Works int Temp/Tint mode. Does not work int RGB Gain mode, E_NOTIMPL will be return. For mono camera, return value always is E_NOTIMPL.</p>
-      <p><strong>Parameters:</strong></p>
-    <blockquote>
-    	<p>HBaccam h: camera handle</p>
-    	<p>int nTemp, int nTint: color temperature and Tint</p>
-	</blockquote>
-  <p><strong>Remarks:</strong> set/get the color temperature and Tint parameters of white balance (Temp/Tint Mode, please see <a href="#wb">here</a>).</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_AwbOnce</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure. Works int Temp/Tint mode. Does not work int RGB Gain mode, E_NOTIMPL will be return. For mono camera, return value always is E_NOTIMPL.</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>PIBACCAM_TEMPTINT_CALLBACK funTT, void* ctxTT: callback function and callback context when the automatic white balance completes.</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> Call this function to perform one "auto white balance" in Temp/Tint Mode. When the "auto white balance" completes, BACCAM_EVENT_TEMPTINT event notify the application (In Pull Mode) and callback happens. In pull mode, this callback is useless, set it to NULL.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_WhiteBalanceGain<br/>Baccam_get_WhiteBalanceGain</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure. Works int RGB Gain mode. Does not work int Temp/Tint Gain mode, E_NOTIMPL will be return. For mono camera, return value always is E_NOTIMPL.</p>
-      <p><strong>Parameters:</strong></p>
-    <blockquote>
-    	<p>HBaccam h: camera handle</p>
-    	<p>int aGain[3]: RGB Gain</p>
-	</blockquote>
-  <p><strong>Remarks:</strong> set/get the RGB gain parameters of white balance (RGB Gain Mode, please see <a href="#wb">here</a>).</p>
 </li></ul><ul><li><h2><font color="#0000FF">Baccam_AwbInit</font></h2>
     <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure. Works int RGB Gain mode. Does not work int Temp/Tint mode, E_NOTIMPL will be return. For mono camera, return value always is E_NOTIMPL.</p>
     <p><strong>Parameters:</strong></p>
@@ -3359,29 +3177,6 @@ Baccam_put_Brightness<br/>Baccam_get_Brightness<br/>Baccam_get_Contrast<br/>Bacc
       <p>PIBACCAM_WHITEBALANCE_CALLBACK funWB, void* ctxWB: callback function and callback context when the automatic white balance completes.</p>
     </blockquote>
     <p><strong>Remarks:</strong> Call this function to perform one "auto white balance" in RGB Gain Mode. When the "auto white balance" completes, BACCAM_EVENT_WBGAIN event notify the application (In Pull Mode) and callback happens. In pull mode, this callback is useless, set it to NULL.</p>
-</li></ul><ul><li><h2><a id="black"><font color="#0000FF">Baccam_AbbOnce</font></a></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure. For mono camera, return value always is E_NOTIMPL.</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>PIBACCAM_BLACKBALANCE_CALLBACK funBB, void* ctxBB: callback function and callback context when the automatic black balance completes.</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> Call this function to perform one "auto black balance". When the "auto black balance" completes, BACCAM_EVENT_BLACK event notify the application (In Pull Mode) and callback happens. In pull mode, this callback is useless, set it to NULL.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_BlackBalance<br/>Baccam_get_BlackBalance</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure.</p>
-      <p><strong>Parameters:</strong></p>
-    <blockquote>
-    	<p>HBaccam h: camera handle</p>
-    	<p>unsigned short aSub[3]: RGB Offset</p>
-	</blockquote>
-  <p><strong>Remarks:</strong> set/get the RGB offset parameters of black balance.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_AWBAuxRect<br/>Baccam_get_AWBAuxRect<br/>Baccam_put_AEAuxRect<br/>Baccam_get_AEAuxRect<br/>Baccam_put_ABBAuxRect<br/>Baccam_get_ABBAuxRect</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-      <p><strong>Parameters:</strong></p>
-      <blockquote><p>HBaccam h: camera handle</p><p>RECT: rectangle, minimum width &amp; height: 4</p></blockquote>
-      <p><strong>Remarks:</strong> set/get the rectangle of automatic white balance and auto-exposure and automatic black balance. The default Rectangle is in the center of the image, its width is 20% image with, its height is 20% image height.</p>
-	  <p><strong>Pay attention to that the coordinate is always relative to the original resolution</strong>, see <a href="#cord">here</a>.</p>
-	  <p>For mono camera, white balance always return E_NOTIMPL.</p>
 </li></ul><ul><li><h2><font color="#0000FF">Baccam_get_MonoMode</font></h2>
     <p><strong>Return value: </strong> S_OK means mono mode, S_FALSE means color mode</p>
     <p><strong>Parameters:</strong></p>
@@ -3389,34 +3184,6 @@ Baccam_put_Brightness<br/>Baccam_get_Brightness<br/>Baccam_get_Contrast<br/>Bacc
     	<p>Baccam h: camera handle</p>
     </blockquote>
     <p><strong>Remarks:</strong> grey camera or not, find the flag in BaccamModelV2: BACCAM_FLAG_MONO</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_get_MaxBitDepth</font></h2>
-    <p><strong>Return value: </strong> the maximum bitdepth this camera supports.</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote><p>HBaccam h: camera handle</p></blockquote>
-    <p><strong>Remarks:</strong> Some cameras support the bitdepth which is more than 8 such as 10, 12, 14, 16.</p>
-</li></ul><ul><li>
-    <h2><font color="#0000FF">Baccam_get_StillResolutionNumber<br/>Baccam_get_StillResolution</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>unsigned nResolutionIndex: resolution index</p>
-      <p>int* pWidth, int* pHeight: width/height</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> Baccam_get_StillResolutionNumber means the number of supported still resolution. Take UCMOS03100KPA as an example, if we call the function Baccam_get_StillResolutionNumber and get "3", which means it can support three kinds of resolution. If it doesn't support "still snap", then we get "0". Baccam_get_Resolution gs the width/height of each kind of resolution.</p>
-</li></ul><ul><li>
-    <h2><font color="#0000FF">Baccam_get_SerialNumber<br/>Baccam_get_FwVersion<br/>Baccam_get_HwVersion<br/>Baccam_get_ProductionDate<br/>Baccam_get_Revision</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-      <p><strong>Parameters:</strong></p>
-  <blockquote>
-    <p>HBaccam h: camera handle</p>
-    <p>char sn[32]: buffer to the serial number, such as: TP110826145730ABCD1234FEDC56787</p>
-    <p>char fwver[16]: buffer to the firmware version, such as: 3.2.1.20140922</p>
-    <p>char hwver[16]: buffer to the hardware version, such as: 3.12</p>
-    <p>char pdate[10]: buffer to the production date, such as: 20150327</p>
-	<p>unsigned short pRevision: revision</p>
-  </blockquote>
-  <p><strong>Remarks:</strong> each camera has a unique serial number, <a href="#camidsn">here</a></p>
 </li></ul><ul><li>
     <h2><font color="#0000FF">Baccam_get_PixelSize</font></h2>
       <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
@@ -3448,136 +3215,6 @@ Baccam_put_Brightness<br/>Baccam_get_Brightness<br/>Baccam_get_Contrast<br/>Bacc
     <p>unsigned nBufferLen: buffer length</p>
   </blockquote>
   <p><strong>Remarks:</strong> In some cameras, EEPROM is available for read and write. If failed to read or write, a negative HRESULT error code will be return, when success, the bytes number has been read or written will be return.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_IoControl</font></h2>
-  <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-  <p><strong>Parameters:</strong></p>
-  <blockquote>
-    <p>HBaccam h: camera handle</p>
-    <p>unsigned ioLine:</p>
-	<blockquote>0 =&gt; Opto-isolated input<br/>
-    1 =&gt; Opto-isolated output<br/>
-    2 =&gt; GPIO0<br/>
-    3 =&gt; GPIO1</blockquote>
-    <p>unsigned nType: type of control</p>
-    <p>int outVal: output control value</p>
-	<p>int* inVal: input control value</p>
-<div align="center"><table width="100%" border="1" cellpadding="0" cellspacing="0" bgcolor="#B0D0B0"><tr>
-        <td width="40%">BACCAM_IOCONTROLTYPE_GET_SUPPORTEDMODE</td>
-        <td width="60%">get the supported mode:<br/>0x01 =&gt; Input<br/>0x02 =&gt; Output<br/>(0x01 | 0x02) =&gt; support both Input and Output</td>
-      </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_GPIODIR</td>
-        <td rowspan="2">0x00 =&gt; Input, 0x01 =&gt; Output</td>
-      </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_GPIODIR</td>
-      </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_FORMAT</td>
-        <td rowspan="2">format:<br/>0x00 =&gt; not connected<br/>0x01 =&gt; Tri-state<br/>0x02 =&gt; TTL<br/>0x03 =&gt; LVDS<br/>0x04 =&gt; RS422<br/>0x05 =&gt; Opto-coupled</td>
-      </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_FORMAT</td>
-      </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_OUTPUTINVERTER</td>
-        <td rowspan="2">boolean, only support output signal</td>
-      </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_OUTPUTINVERTER</td>
-      </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_INPUTACTIVATION</td>
-        <td rowspan="2">0x00 =&gt; Rising edge, 0x01 =&gt; Falling edge, 0x02 =&gt; Level high, 0x03 =&gt; Level low</td>
-      </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_INPUTACTIVATION</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_DEBOUNCERTIME</td>
-   <td rowspan="2">debouncer time in microseconds, [0, 20000]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_DEBOUNCERTIME</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_TRIGGERSOURCE</td>
-   <td rowspan="2">0x00 =&gt; Opto-isolated input<br/>
-                                0x01 =&gt; GPIO0<br/>
-                                0x02 =&gt; GPIO1<br/>
-                                0x03 =&gt; Counter<br/>
-                                0x04 =&gt; PWM<br/>
-                                0x05 =&gt; Software</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_TRIGGERSOURCE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_TRIGGERDELAY</td>
-   <td rowspan="2">Trigger delay time in microseconds, [0, 5000000]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_TRIGGERDELAY</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_BURSTCOUNTER</td>
-   <td rowspan="2">Burst Counter, range: [1, 65535]</td>
- </tr><tr>
-   <td>BACCAM_IOCONTROLTYPE_SET_BURSTCOUNTER</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_COUNTERSOURCE</td>
-   <td rowspan="2">0x00 =&gt; Opto-isolated input<br/>0x01 =&gt; GPIO0<br/>0x02 =&gt; GPIO1</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_COUNTERSOURCE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_COUNTERVALUE</td>
-   <td rowspan="2">Counter Value, range: [1, 65535]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_COUNTERVALUE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_RESETCOUNTER</td><td></td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_PWM_FREQ</td>
-   <td rowspan="2">PWM Frequency, range: [0, 0xffffffff]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_PWM_FREQ</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_PWM_DUTYRATIO</td>
-   <td rowspan="2">PWM Duty Ratio, default: 50, range: [0, 100]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_PWM_DUTYRATIO</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_PWMSOURCE</td>
-   <td rowspan="2">0x00 =&gt; Opto-isolated input<br/>
-		0x01 =&gt; GPIO0<br/>
-		0x02 =&gt; GPIO1</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_PWMSOURCE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_OUTPUTMODE</td>
-   <td rowspan="2">0x00 =&gt; Frame Trigger Wait<br/>
-                                0x01 =&gt; Exposure Active<br/>
-                                0x02 =&gt; Strobe<br/>
-                                0x03 =&gt; User output<br/>
-                                0x04 =&gt; Counter Output<br/>
-                                0x05 =&gt; Timer Output</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_OUTPUTMODE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_STROBEDELAYMODE</td>
-   <td rowspan="2">boolean, 0 =&gt; pre-delay, 1 =&gt; delay; compared to exposure active signal</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_STROBEDELAYMODE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_STROBEDELAYTIME</td>
-   <td rowspan="2">Strobe delay or pre-delay time in microseconds, [0, 5000000]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_STROBEDELAYTIME</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_STROBEDURATION</td>
-   <td rowspan="2">Strobe duration time in microseconds, [0, 5000000]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_STROBEDURATION</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_USERVALUE</td>
-   <td rowspan="2">bit0 =&gt; Opto-isolated output<br/>
-       bit1 =&gt; GPIO0 output<br/>
-       bit2 =&gt; GPIO1 output</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_USERVALUE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_UART_ENABLE</td>
-   <td rowspan="2">UART enable: 1 =&gt; on; 0 =&gt; off</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_UART_ENABLE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_UART_BAUDRATE</td>
-   <td rowspan="2">baud rate:<br/>0 =&gt; 9600<br/>1 =&gt; 19200<br/>2 =&gt; 38400<br/>3 =&gt; 57600<br/>4 =&gt; 115200</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_UART_BAUDRATE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_UART_LINEMODE</td>
-   <td rowspan="2">Line Mode:<br/>0 =&gt; TX(GPIO_0)/RX(GPIO_1)<br/>1 =&gt; TX(GPIO_1)/RX(GPIO_0)</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_UART_LINEMODE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_EXPO_ACTIVE_MODE</td>
-   <td rowspan="2">exposure time signal:<br/>0 =&gt; specified line<br/>1 =&gt; common exposure time</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_EXPO_ACTIVE_MODE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_EXEVT_ACTIVE_MODE</td>
-   <td rowspan="2">exposure event:<br/>0 =&gt; specified line<br/>1 =&gt; common exposure time</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_EXEVT_ACTIVE_MODE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_EXPO_START_LINE</td>
-   <td rowspan="2">exposure start line, default: 0, range: [0, 16384]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_EXPO_START_LINE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_EXPO_END_LINE</td>
-   <td rowspan="2">exposure end line, default: 0, range: [0, 16384]<br/>end line must be no less than start line</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_EXPO_END_LINE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_OUTPUTCOUNTERVALUE</td>
-   <td rowspan="2">Output Counter Value, range: [0, 65535]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_OUTPUTCOUNTERVALUE</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_OUTPUT_PAUSE</td>
-   <td>Output pause: 1 =&gt; puase, 0 =&gt; unpause</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_INPUT_STATE</td>
-   <td>Input state: 0 (low level) or 1 (high level)</td>
-</tr><tr><td>BACCAM_IOCONTROLTYPE_GET_USER_PULSE_HIGH</td>
-   <td rowspan="2">User pulse high level time: us, range: [0, 0xffffffff]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_USER_PULSE_HIGH</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_USER_PULSE_LOW</td>
-   <td rowspan="2">User pulse low level time: us, range: [0, 0xffffffff]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_USER_PULSE_LOW</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_USER_PULSE_NUMBER</td>
-   <td rowspan="2">User pulse number: default 0, range: [0, 0xffffffff]</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_SET_USER_PULSE_NUMBER</td>
- </tr><tr><td>BACCAM_IOCONTROLTYPE_GET_EXTERNAL_TRIGGER_NUMBER</td>
-   <td>External trigger number</td>
-</tr><tr><td>BACCAM_IOCONTROLTYPE_GET_DEBOUNCER_TRIGGER_NUMBER</td>
-   <td>Trigger signal number after debounce</td>
-</tr><tr><td>BACCAM_IOCONTROLTYPE_GET_EFFECTIVE_TRIGGER_NUMBER</td>
-   <td>Effective trigger signal number</td>
-</tr></table></div></blockquote>
 </li></ul><ul><li><h2><font color="#0000FF">Baccam_read_UART<br/>Baccam_write_UART</font></h2>
   <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means failure or byte(s) transferred</p>
   <p><strong>Parameters:</strong></p>
@@ -3591,27 +3228,6 @@ Baccam_put_Brightness<br/>Baccam_get_Brightness<br/>Baccam_get_Contrast<br/>Bacc
   <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
   <p><strong>Parameters:</strong></p>
   <blockquote><p>HBaccam h: camera handle</p></blockquote>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_FfcExport<br/>Baccam_FfcImport<br/>Baccam_DfcExport<br/>Baccam_DfcImport<br/>Baccam_FpncExport<br/>Baccam_FpncImport</font></h2>
-  <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-  <p><strong>Parameters:</strong></p>
-  <blockquote>
-    <p>HBaccam h: camera handle</p>
-	<p>filepath: file path</p>
-  </blockquote>
-  <p><strong>Remarks:</strong> Export or import *.raw or *.dfc, *.ffc, *.fpnc file.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_LevelRangeAuto</font></h2>
-      <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-      <p><strong>Parameters:</strong></p>
-      <blockquote><p>HBaccam h: camera handle</p></blockquote>
-      <p><strong>Remarks:</strong> auto Level Range.</p>
-</li></ul><ul><li><h2><font color="#0000FF">Baccam_put_LevelRange<br/>Baccam_get_LevelRange</font></h2>
-    <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
-    <p><strong>Parameters:</strong></p>
-    <blockquote>
-      <p>HBaccam h: camera handle</p>
-      <p>unsigned short aLow[4], unsigned short aHigh[4]: Level Range of R, G, B, and Grey. RGB is only available for color image, and grey is only available for grey image.</p>
-    </blockquote>
-    <p><strong>Remarks:</strong> level range related.</p>
 </li></ul><ul><li><h2><font color="#0000FF"><a id="levelrangev2">Baccam_put_LevelRangeV2<br/>Baccam_get_LevelRangeV2</a></font></h2>
     <p><strong>Return value: </strong><a href="#hresult">HRESULT</a> type means success or failure</p>
     <p><strong>Parameters:</strong></p>
@@ -3759,8 +3375,8 @@ Baccam_put_Brightness<br/>Baccam_get_Brightness<br/>Baccam_get_Contrast<br/>Bacc
     	0~31 * 64 (bitdepth=14)<br/>
     	0~31 * 256 (bitdepth=16)</td>
     <td>Model Specific</td>
-    <td>Baccam_get_Option</td>
-    <td>Baccam_put_Option</td>
+    <td>Baccam_get_Int</td>
+    <td>Baccam_put_Int</td>
     <td></td>
   </tr><tr>
     <td rowspan="5">Auto Exposure</td>
@@ -3783,13 +3399,13 @@ Baccam_put_Brightness<br/>Baccam_get_Brightness<br/>Baccam_get_Contrast<br/>Bacc
   </tr><tr>
     <td colspan="2">Percent</td><td>0~100</td>
     <td>0(Disable)<br/>10(Enable)</td>
-    <td colspan="2">BACCAM_OPTION_AUTOEXPOSURE_PERCENT</td>
+    <td colspan="2">&quot;AEPeak&quot;</td>
     <td></td>
   </tr><tr>
     <td colspan="3">TEC Target</td>
     <td>Model Specific</td>
     <td>Model Specific</td>
-    <td colspan="2">BACCAM_OPTION_TECTARGET</td><td></td>
+    <td colspan="2">&quot;TECTarget&quot;</td><td></td>
 </tr></table></div></li></ul>
 <hr/><h1><font color="#0000FF"><a id="dotnet">5. .NET (C# &amp; VB.NET)</a></font></h1><hr/>
 <p>Baccam does support .NET development environment (C# and VB.NET).</p>
@@ -3970,7 +3586,7 @@ Restore all NIC: Set-NetFirewallProfile -Name Private,Public,Domain -DisabledInt
 	  </tr><tr>
 		<td>gigesimplest</td><td>simplest python sample to support GigE camera</td>
 	  </tr><tr>
-		<td>qt5<br/>qt6</td><td>PyQt</td><td rowspan="13">GUI</td>
+		<td>qt5<br/>qt6</td><td>PyQt</td><td rowspan="15">GUI</td>
 		<td>PyQt sample, <a href="./images/pyqt.png">snapshot</a>.</td>
 	  </tr><tr>
 		<td colspan="2"><a id="demodshow">demodshow</a></td>
@@ -3993,8 +3609,18 @@ Restore all NIC: Set-NetFirewallProfile -Name Private,Public,Domain -DisabledInt
         <td colspan="2">LVDemo3</td>
         <td>Labview sample, <a href="./images/lvdemo3.png">snapshot</a>.<br />open camera, preview video, captuare (still) image, set the preview resolution, auto exposure, bitdepth, color adjustment, white (black) balance, digital binning, flat (dark) field corrction, etc.</td>
       </tr><tr>
+		<td colspan="2"><a id="halcon">halcon</a></td>
+		<td rowspan="3">Win32<br/>Linux<br/>macOS</td>
+		<td>C++</td>
+		<td>halcon</td>
+		<td>halcon sample, scan the QR code, <a href="./images/qrdemo.png">snapshot</a></td>
+	  </tr><tr>
+		<td colspan="2"><a id="matlab">matlab</a></td>
+		<td>MATLAB</td>
+		<td>matlab</td>
+		<td>matlab sample, <a href="./images/matlab.png">snapshot</a></td>
+	  </tr><tr>
 		<td colspan="2">demoopencv4</td>
-		<td>Win32<br/>Linux<br/>macOS</td>
 		<td>C++</td>
 		<td>OpenCV</td>
 		<td>opencv sample</td>
@@ -4024,6 +3650,8 @@ Restore all NIC: Set-NetFirewallProfile -Name Private,Public,Domain -DisabledInt
 	  </tr>
 </table></div>
 <hr/><h1><font color="#0000FF">10. Changelog</font></h1><hr/>
+<p>v62: <a id="labview62">Native LabVIEW Support: The auxiliary library baccam_labview.{dll/so/dylib}, previously used for LabVIEW support, has been fully merged into the main dynamic library baccam.{dll/so/dylib}. Starting from this version, LabVIEW integration is natively supported within the primary library, eliminating the need to separately include or distribute the baccam_labview library file</a></p>
+<p>v61: Add support to GenICam/GenTL</p>
 <p>v60: Add ImagePtr mode. Please see <a href="#imageptr">here</a></p>
 <p>v59: Add RAW=-1 mode. Please see <a href="#rawo">here</a></p>
 <p>v58: Open the camera by sn, name (GigE: ip, mac)</p>
@@ -4035,15 +3663,15 @@ Restore all NIC: Set-NetFirewallProfile -Name Private,Public,Domain -DisabledInt
 <p>v52: Android Java side transfer file descriptor to <a href="#apiopen">Baccam_Open</a> to open camera. Please see <a href="#androidopen">here</a></p>
 <p>v51: Add support auto exposure "once" mode. Please see <a href="#aexpo">here</a></p>
 <p>v50: SIMD optimize in Windows(x86/x64), Linux(x64) and Android(x64)<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;frontend and backend deque length: <a href="#frontend">BACCAM_OPTION_FRONTEND_DEQUE_LENGTH</a>, <a href="#backend">BACCAM_OPTION_BACKEND_DEQUE_LENGTH</a></p>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;frontend and backend deque length: <a href="#frontend">&quot;FrontDequeLength&quot;</a>, <a href="#backend">&quot;BackDequeLength&quot;</a></p>
 <p>v49: Add support to save &amp; load configuration. Please see <a href="#cfg">here</a></p>
 <p>v48: hardware event. Please see <a href="#hwflag">here</a>, <a href="#hwevent">here</a> and <a href="#hwoption">here</a></p>
 <p>v47: hardware level range. Please see <a href="#hwlevelrange">here</a> and <a href="#levelrangev2">here</a></p>
 <p>v46: Add support denose. Please see <a href="#denoise">here</a></p>
 <p>v45: Add sequencer trigger, UART, mix trigger (<a href="#mix">external and software trigger both are enabled</a>)</p>
 <p>v44: Extend the realtime mode, Please see <a href="#realtime">here</a><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Add BACCAM_OPTION_CALLBACK_THREAD and BACCAM_OPTION_FRAME_DEQUE_LENGTH</p>
-<p>v43: Reload the last frame in the trigger mode. Please see <a href="#reload">BACCAM_OPTION_RELOAD</a></p>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Add &quot;CallbackThread&quot; and &quot;FrontDequeLength&quot;</p>
+<p>v43: Reload the last frame in the trigger mode. Please see <a href="#reload">&quot;Reload&quot;</a></p>
 <p>v42: Precise frame rate and bandwidth. Please see <a href="#precise">here</a> and BACCAM_FLAG_PRECISE_FRAMERATE</p>
 <p>v41: no packet timeout. Please see <a href="#nopacket">here</a></p>
 <p>v40: Auto test tool, see samples\autotest</p>
@@ -4053,28 +3681,28 @@ Restore all NIC: Set-NetFirewallProfile -Name Private,Public,Domain -DisabledInt
 <p>v36: Add Java support. Please see <a href="#java">here</a></p>
 <p>v35: Add Python support. Please see <a href="#python">here</a></p>
 <p>v34: Auto Focus and Focus Motor</p>
-<p>v33: extend BACCAM_OPTION_AGAIN to BACCAM_OPTION_AUTOEXP_POLICY, support more options. Please see <a href="#aepolicy">here</a></p>
+<p>v33: extend &quot;Gain&quot; to &quot;AEPolicy&quot;, support more options. Please see <a href="#aepolicy">here</a></p>
 <p>v32: Addd support to Windows 10 on ARM and ARM64, both desktop and WinRT</p>
 <p>v31: Add Baccam_deBayerV2, support RGB48 and RGB64</p>
 <p>v30: Add BACCAM_FLAG_CGHDR</p>
 <p>v29: Add BaccamFrameInfoV2, a group of functions (PullImageV2 and StartPushModeV2), some cameras support frame sequence number and timestamp. Please see <a href="#infov2">here</a></p>
 <p>v28: Add Baccam_read_Pipe, Baccam_write_Pipe, Baccam_feed_Pipe</p>
 <p>v27: Add Baccam_SnapN, support to snap multiple images, please see <a href="#snapn">here</a> and democpp</p>
-<p>v26: Add support to restore factory settings, BACCAM_OPTION_FACTORY</p>
-<p>v25: Add sharpening, BACCAM_OPTION_SHARPENING</p>
+<p>v26: Add support to restore factory settings, &quot;Factory&quot;</p>
+<p>v25: Add sharpening, &quot;SharpenStrength&quot;, &quot;SharpenRadius&quot;, &quot;SharpenThreshold&quot;</p>
 <p>v24: Add support to Exposure time with the 50/60 HZ constraint</p>
 <p>v23: Add support to Linux armhf, armel and arm64<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Add FFC and DFC, please see <a href="#ffc">here</a> and <a href="#dfc">here</a></p>
-<p>v22: Add BACCAM_OPTION_DDR_DEPTH, please see <a href="#ddrdepth">here</a></p>
+<p>v22: Add &quot;DdrDepth&quot;, please see <a href="#ddrdepth">here</a></p>
 <p>v21: Add Baccam_IoControl</p>
 <p>v20: Add Baccam_EnumV2, BaccamModelV2, BaccamDeviceV2; (Baccam_Enum, BaccamModel and BaccamDevice are obsoleted)<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Add Pixel Format, see BACCAM_OPTION_PIXEL_FORMAT; (BACCAM_OPTION_PIXEL_FORMAT is the super set of BACCAM_OPTION_BITDEPTH)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Add Pixel Format, see &quot;PixelFormat&quot;; (&quot;PixelFormat&quot; is the super set of &quot;BitDepth&quot;)<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Add Flat Field Correction</p>
 <p>v19: Add Black Balance: please see <a href="#black">here</a></p>
 <p>v18: Add Baccam_get_Revision</p>
-<p>v17: Add <a href="#rotate">BACCAM_OPTION_ROTATE</a></p>
+<p>v17: Add <a href="#rotate">&quot;Rotate&quot;</a></p>
 <p>v16: Add <a href="#ddr">BACCAM_FLAG_DDR</a>, use very large capacity DDR (Double Data Rate SDRAM) for frame buffer</p>
-<p>v15: Add <a href="#binning">BACCAM_OPTION_BINNING</a></p>
+<p>v15: Add <a href="#binning">&quot;DigitalBinning&quot;</a></p>
 <p>v14: Add support to WinRT / UWP (Universal Windows Platform) / Windows Store App</p>
 <p>v13: support row pitch, please see <a href="#rowpitch1">Baccam_PullImageWithRowPitch</a> and <a href="#rowpitch2">Baccam_PullStillImageWithRowPitch</a></p>
 <p>v12: support RGB32, 8 bits Grey, 16 bits Grey, please see <a href="#rgb">here</a></p>
