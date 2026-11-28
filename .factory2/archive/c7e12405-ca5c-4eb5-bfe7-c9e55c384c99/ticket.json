@@ -1,0 +1,543 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c7e12405-ca5c-4eb5-bfe7-c9e55c384c99",
+  "revision": 22,
+  "title": "factory: build agent_planner in the unit check when the driver exists",
+  "description": "Owner-approved Factory configuration change. The configured 'unit' check in .factory2/config.json builds a fixed list of driver archives before 'make -C indigo_test test-unit'. The agent_planner unit test (ticket 94dee890, sub-ticket ef23b241) is listed in UNIT_TESTS and links indigo_agent_planner.a, which the check does not build, so the check fails on every tree that contains the planner. Add a step to the check's command that builds indigo_drivers/agent_planner with Makefile.drv, placed with the other driver archive builds. Factory reads config.json from the primary checkout, where the planner directory does not exist until ticket 94dee890 lands, so the step must be conditional on the directory existing (for example 'if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi'), so that the check keeps working on master and for unrelated tickets. Change only that command; no other configuration. Verification: the JSON stays valid, 'config show' prints the new command, and the command line runs successfully both in a tree without indigo_drivers/agent_planner and in the worktree of ef23b241 that has it.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T21:12:38.525770Z",
+  "status": "closed",
+  "branch": "ticket/c7e12405-ca5c-4eb5-bfe7-c9e55c384c99",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "58f24e75-181f-4a59-a53f-5a479b8a0ec4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T21:13:33.098605Z",
+          "last_activity_at": "2026-11-28T21:15:00.673520Z",
+          "ended_at": "2026-11-28T21:15:00.673520Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 87574.915,
+          "tokens": null
+        },
+        {
+          "attempt_id": "17a3af4d-605d-495e-b6c1-101682c2f522",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-28T21:16:15.764871Z",
+          "last_activity_at": "2026-11-28T21:20:07.566233Z",
+          "ended_at": "2026-11-28T21:20:07.566233Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 231801.362,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T21:13:33.098605Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/c7e12405-ca5c-4eb5-bfe7-c9e55c384c99"
+        },
+        {
+          "at": "2026-11-28T21:15:00.673520Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-28T21:16:15.764871Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-28T21:20:07.566233Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 319376.277,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "941d427c-6fb3-47a6-9042-55c9da6d792f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f51ea6cb-e33c-4bc7-aaa4-962333515532",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-28T21:15:00.673702Z",
+          "last_activity_at": "2026-11-28T21:16:15.764761Z",
+          "ended_at": "2026-11-28T21:16:15.764761Z",
+          "outcome": {
+            "summary": "The diff itself is correct: one line in .factory2/config.json, only the unit check's command changed, JSON parses, indentation/other keys untouched. The step sits after the system_alpaca build and before 'make -C indigo_test test-unit'. Factory runs checks as ['/bin/sh','-c',command] with cwd = ticket worktree root (flow.py run_check, check() passes self.worktree(document)), so the POSIX 'if [ -d indigo_drivers/agent_planner ]; then ...; fi' and the ../../Makefile.drv path (same form as the other driver builds) are valid. Stub test under /bin/sh: directory absent -> if returns 0 and the chain continues; present+success -> continues; present+failure -> chain stops with exit 1. Defect: the ticket's own acceptance verification is not evidenced. The only recorded check (command-1) is a JSON parse plus git diff --check; there is no run of the new command line and no ticket note showing that it succeeded in a tree without indigo_drivers/agent_planner and in the ef23b241 worktree, and that 'config show' prints it. Because config.json is not in the unit check's paths, closing would never execute the new command. Correction: run the new command line in both trees (e.g. flow check --command with the exact string in this worktree for the absent case; the ef23b241 run for the present case) and record the results in a ticket note. Out-of-scope note for the owner: .factory2/project-rules.json project/commands still says the unit suite requires and the check builds 'those three archives' (agent_platesolver, agent_scheduler, system_alpaca); it does not mention the conditional agent_planner build. Not a reason to change this ticket.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 75091.059,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c19849a1-560d-4e59-8d5f-d668f4cb3eff",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-28T21:20:07.566252Z",
+          "last_activity_at": "2026-11-28T21:20:07.566288Z",
+          "ended_at": "2026-11-28T21:20:07.566288Z",
+          "outcome": {
+            "summary": "Re-review of tree aaa05cba73a7 (two files). config.json: unchanged from the previously reviewed correct one-line change to the unit command. project-rules.json: project/commands now says the suite requires 'the driver archives its tests link: agent_platesolver, agent_scheduler and system_alpaca, and agent_planner where indigo_drivers/agent_planner exists' and 'those archives'; this matches indigo_test/Makefile (master unit targets link only the three archives; the ef23b241 tree adds test_agent_planner_task linking indigo_agent_planner.a) and the new check command. Both files parse as JSON (checked locally and by the recorded command-1 on aaa05cba73a7). Evidence asked for in the first round is recorded: the exact new unit command passed via flow check --command on tree d2dd4f8349f8 (no planner directory) and in the ef23b241 worktree on tree 2ab5d4408ec0 (planner present), plus a ticket note. The only difference between d2dd4f8349f8 and the current tree is the rule text, which does not affect the command. Not verified: 'config show' printing the new command, which reads the primary checkout and can only show it after landing.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.036,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T21:15:00.673702Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T21:16:15.764761Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "The diff itself is correct: one line in .factory2/config.json, only the unit check's command changed, JSON parses, indentation/other keys untouched. The step sits after the system_alpaca build and before 'make -C indigo_test test-unit'. Factory runs checks as ['/bin/sh','-c',command] with cwd = ticket worktree root (flow.py run_check, check() passes self.worktree(document)), so the POSIX 'if [ -d indigo_drivers/agent_planner ]; then ...; fi' and the ../../Makefile.drv path (same form as the other driver builds) are valid. Stub test under /bin/sh: directory absent -> if returns 0 and the chain continues; present+success -> continues; present+failure -> chain stops with exit 1. Defect: the ticket's own acceptance verification is not evidenced. The only recorded check (command-1) is a JSON parse plus git diff --check; there is no run of the new command line and no ticket note showing that it succeeded in a tree without indigo_drivers/agent_planner and in the ef23b241 worktree, and that 'config show' prints it. Because config.json is not in the unit check's paths, closing would never execute the new command. Correction: run the new command line in both trees (e.g. flow check --command with the exact string in this worktree for the absent case; the ef23b241 run for the present case) and record the results in a ticket note. Out-of-scope note for the owner: .factory2/project-rules.json project/commands still says the unit suite requires and the check builds 'those three archives' (agent_platesolver, agent_scheduler, system_alpaca); it does not mention the conditional agent_planner build. Not a reason to change this ticket."
+        },
+        {
+          "at": "2026-11-28T21:20:07.566252Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T21:20:07.566288Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of tree aaa05cba73a7 (two files). config.json: unchanged from the previously reviewed correct one-line change to the unit command. project-rules.json: project/commands now says the suite requires 'the driver archives its tests link: agent_platesolver, agent_scheduler and system_alpaca, and agent_planner where indigo_drivers/agent_planner exists' and 'those archives'; this matches indigo_test/Makefile (master unit targets link only the three archives; the ef23b241 tree adds test_agent_planner_task linking indigo_agent_planner.a) and the new check command. Both files parse as JSON (checked locally and by the recorded command-1 on aaa05cba73a7). Evidence asked for in the first round is recorded: the exact new unit command passed via flow check --command on tree d2dd4f8349f8 (no planner directory) and in the ef23b241 worktree on tree 2ab5d4408ec0 (planner present), plus a ticket note. The only difference between d2dd4f8349f8 and the current tree is the rule text, which does not affect the command. Not verified: 'config show' printing the new command, which reads the primary checkout and can only show it after landing."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of tree aaa05cba73a7 (two files). config.json: unchanged from the previously reviewed correct one-line change to the unit command. project-rules.json: project/commands now says the suite requires 'the driver archives its tests link: agent_platesolver, agent_scheduler and system_alpaca, and agent_planner where indigo_drivers/agent_planner exists' and 'those archives'; this matches indigo_test/Makefile (master unit targets link only the three archives; the ef23b241 tree adds test_agent_planner_task linking indigo_agent_planner.a) and the new check command. Both files parse as JSON (checked locally and by the recorded command-1 on aaa05cba73a7). Evidence asked for in the first round is recorded: the exact new unit command passed via flow check --command on tree d2dd4f8349f8 (no planner directory) and in the ef23b241 worktree on tree 2ab5d4408ec0 (planner present), plus a ticket note. The only difference between d2dd4f8349f8 and the current tree is the rule text, which does not affect the command. Not verified: 'config show' printing the new command, which reads the primary checkout and can only show it after landing.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 75091.095,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "317803b7-f922-4e95-9dc4-443c3c631d9e",
+      "event": "ticket/created",
+      "at": "2026-11-28T21:12:38.526531Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ff3f5953-fdd6-4ba9-9ca0-2a0f339336e5",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T21:13:27.925368Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5ce49c0c-6e4e-4d45-8d1f-685e7bedcdbc",
+      "event": "task/progress",
+      "at": "2026-11-28T21:13:33.098829Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Implementation started on branch ticket/c7e12405-ca5c-4eb5-bfe7-c9e55c384c99"
+    },
+    {
+      "event_id": "d53cf239-65da-4459-ae7c-c51b2699e52e",
+      "event": "ticket/started",
+      "at": "2026-11-28T21:13:33.100261Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/c7e12405-ca5c-4eb5-bfe7-c9e55c384c99",
+      "base": "master"
+    },
+    {
+      "event_id": "0c92b6f3-0dc4-45c7-a775-a43586d61e85",
+      "event": "task/progress",
+      "at": "2026-11-28T21:13:51.923573Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Implementer launched",
+      "attempt_id": "58f24e75-181f-4a59-a53f-5a479b8a0ec4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ef73eee3-e49d-4045-afaf-c24cafe999cc",
+      "event": "task/progress",
+      "at": "2026-11-28T21:14:07.718589Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Verifying JSON and the conditional planner build fragment"
+    },
+    {
+      "event_id": "d6d863e2-7511-40eb-adea-12db0dab3c73",
+      "event": "task/progress",
+      "at": "2026-11-28T21:14:39.285106Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Check command-1 started: python3 -c \"import json; json.load(open('.factory2/config.json'))\" && git diff --check master...HEAD"
+    },
+    {
+      "event_id": "5a07293c-16ae-4b61-a0c0-06a100b55c2f",
+      "event": "task/progress",
+      "at": "2026-11-28T21:14:39.362347Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "a16b28ad-0feb-4bb0-afd8-75fc8e96ecad",
+      "event": "check/passed",
+      "at": "2026-11-28T21:14:39.364499Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "a77049c97e453018d31b5b74d406c97293dea8bd",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "d73dfcb9-7df8-4fd7-ada7-13dfd2e82ec3",
+      "event": "task/progress",
+      "at": "2026-11-28T21:15:00.673769Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "941d427c-6fb3-47a6-9042-55c9da6d792f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "14e26554-88d1-4eb3-bf58-bfd033621d9f",
+      "event": "review/started",
+      "at": "2026-11-28T21:15:00.674940Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "a7f827bc-4f56-4503-8870-d1634a07c5c6",
+      "event": "task/progress",
+      "at": "2026-11-28T21:15:15.504319Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "941d427c-6fb3-47a6-9042-55c9da6d792f",
+      "text": "Reviewer launched",
+      "attempt_id": "f51ea6cb-e33c-4bc7-aaa4-962333515532",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a3604889-3e94-41d5-a3d4-d60dc8c2da2f",
+      "event": "task/progress",
+      "at": "2026-11-28T21:15:39.947086Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "941d427c-6fb3-47a6-9042-55c9da6d792f",
+      "text": "Testing the conditional step's shell semantics with stub commands"
+    },
+    {
+      "event_id": "b0bc7068-dbe6-4b07-b25b-6a1d816f5f27",
+      "event": "task/progress",
+      "at": "2026-11-28T21:16:15.764867Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "941d427c-6fb3-47a6-9042-55c9da6d792f",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a778aa05-6fed-4355-bbd7-1bacfe0e01e4",
+      "event": "task/progress",
+      "at": "2026-11-28T21:16:15.764893Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "8349e355-4161-4ef3-a043-0ee877464a58",
+      "event": "review/changes_requested",
+      "at": "2026-11-28T21:16:15.766166Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "941d427c-6fb3-47a6-9042-55c9da6d792f",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "a77049c97e453018d31b5b74d406c97293dea8bd"
+    },
+    {
+      "event_id": "4463437f-783e-4299-997f-9a5d5150bbc3",
+      "event": "task/progress",
+      "at": "2026-11-28T21:16:36.792025Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "3fef10ae-1dab-46f0-acc8-84211a2c1879",
+      "event": "task/progress",
+      "at": "2026-11-28T21:18:58.436919Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c5b7dd16-04b6-43de-904c-c70b9e14d8d0",
+      "event": "check/passed",
+      "at": "2026-11-28T21:18:58.439991Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "a77049c97e453018d31b5b74d406c97293dea8bd",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "b026496c-e4a1-4fe2-9682-46e99b449229",
+      "event": "task/progress",
+      "at": "2026-11-28T21:19:17.069504Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Check command-1 started: python3 -c \"import json; json.load(open('.factory2/config.json')); json.load(open('.factory2/project-rules.json'))\" && git diff --check master...HEAD"
+    },
+    {
+      "event_id": "d0bf3d3d-19b2-436f-8e10-fe7fbaaf4f17",
+      "event": "task/progress",
+      "at": "2026-11-28T21:19:17.148652Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "e8cb95ef-0320-4e25-a390-ed9bb542ef53",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "34aee5f9-baa0-4ff0-96a7-aa8462a323cc",
+      "event": "check/passed",
+      "at": "2026-11-28T21:19:17.150898Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "dd9416ad6574ebea2cb54b4c7d79448d5813b6d4",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "f0ea6e47-c2eb-4147-a4e1-f2c02c43c20a",
+      "event": "ticket/note",
+      "at": "2026-11-28T21:19:17.247249Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Evidence for the review: the exact new unit command (with the conditional agent_planner step) was run as a recorded flow check --command in two trees. (1) Without indigo_drivers/agent_planner: this ticket's worktree, tree d2dd4f8349f8, passed (planner step skipped, full unit suite ran). (2) With the planner: worktree of ef23b241, tree 2ab5d4408ec0, passed (planner archive built, unit suite including test_agent_planner_task ran). After that the rule text project/commands in .factory2/project-rules.json was corrected on the owner's instruction ('if we have a bad rule, fix it'): it now names the archives the unit tests link, including agent_planner where the directory exists, instead of 'those three archives'. 'config show' reads the primary checkout and will show the new command after this ticket lands.",
+      "tokens": null
+    },
+    {
+      "event_id": "206059df-1bf9-474d-9564-1ca4a381d4f9",
+      "event": "task/progress",
+      "at": "2026-11-28T21:20:07.566362Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "941d427c-6fb3-47a6-9042-55c9da6d792f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "606eaf8a-6866-4f64-9fdd-8eb87adb8ff1",
+      "event": "review/passed",
+      "at": "2026-11-28T21:20:07.567748Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "941d427c-6fb3-47a6-9042-55c9da6d792f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "dd9416ad6574ebea2cb54b4c7d79448d5813b6d4"
+    },
+    {
+      "event_id": "7b965cf0-00f4-4735-9b30-db52c313bb12",
+      "event": "ticket/closed",
+      "at": "2026-11-28T21:20:18.700104Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T21:20:18.700077Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6971592791ddad0c5beab4a7430f0b4d4d476aa6"
+  },
+  "priority": "high",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a77049c97e453018d31b5b74d406c97293dea8bd",
+        "tree": "d2dd4f8349f809ba4d7aad47e82dd535c75222cf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T21:18:58.435607Z",
+        "duration_s": 141.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c7e12405-ca5c-4eb5-bfe7-c9e55c384c99/d2dd4f8349f8-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "python3 -c \"import json; json.load(open('.factory2/config.json')); json.load(open('.factory2/project-rules.json'))\" && git diff --check master...HEAD",
+        "commit": "dd9416ad6574ebea2cb54b4c7d79448d5813b6d4",
+        "tree": "aaa05cba73a774fd73e5e3a5827c3da86912cee0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T21:19:17.147774Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c7e12405-ca5c-4eb5-bfe7-c9e55c384c99/aaa05cba73a7-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "The diff itself is correct: one line in .factory2/config.json, only the unit check's command changed, JSON parses, indentation/other keys untouched. The step sits after the system_alpaca build and before 'make -C indigo_test test-unit'. Factory runs checks as ['/bin/sh','-c',command] with cwd = ticket worktree root (flow.py run_check, check() passes self.worktree(document)), so the POSIX 'if [ -d indigo_drivers/agent_planner ]; then ...; fi' and the ../../Makefile.drv path (same form as the other driver builds) are valid. Stub test under /bin/sh: directory absent -> if returns 0 and the chain continues; present+success -> continues; present+failure -> chain stops with exit 1. Defect: the ticket's own acceptance verification is not evidenced. The only recorded check (command-1) is a JSON parse plus git diff --check; there is no run of the new command line and no ticket note showing that it succeeded in a tree without indigo_drivers/agent_planner and in the ef23b241 worktree, and that 'config show' prints it. Because config.json is not in the unit check's paths, closing would never execute the new command. Correction: run the new command line in both trees (e.g. flow check --command with the exact string in this worktree for the absent case; the ef23b241 run for the present case) and record the results in a ticket note. Out-of-scope note for the owner: .factory2/project-rules.json project/commands still says the unit suite requires and the check builds 'those three archives' (agent_platesolver, agent_scheduler, system_alpaca); it does not mention the conditional agent_planner build. Not a reason to change this ticket.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "a77049c97e453018d31b5b74d406c97293dea8bd",
+        "tree": "d2dd4f8349f809ba4d7aad47e82dd535c75222cf",
+        "at": "2026-11-28T21:16:15.764582Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of tree aaa05cba73a7 (two files). config.json: unchanged from the previously reviewed correct one-line change to the unit command. project-rules.json: project/commands now says the suite requires 'the driver archives its tests link: agent_platesolver, agent_scheduler and system_alpaca, and agent_planner where indigo_drivers/agent_planner exists' and 'those archives'; this matches indigo_test/Makefile (master unit targets link only the three archives; the ef23b241 tree adds test_agent_planner_task linking indigo_agent_planner.a) and the new check command. Both files parse as JSON (checked locally and by the recorded command-1 on aaa05cba73a7). Evidence asked for in the first round is recorded: the exact new unit command passed via flow check --command on tree d2dd4f8349f8 (no planner directory) and in the ef23b241 worktree on tree 2ab5d4408ec0 (planner present), plus a ticket note. The only difference between d2dd4f8349f8 and the current tree is the rule text, which does not affect the command. Not verified: 'config show' printing the new command, which reads the primary checkout and can only show it after landing.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "dd9416ad6574ebea2cb54b4c7d79448d5813b6d4",
+        "tree": "aaa05cba73a774fd73e5e3a5827c3da86912cee0",
+        "at": "2026-11-28T21:20:07.566065Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T21:19:17.245895Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Evidence for the review: the exact new unit command (with the conditional agent_planner step) was run as a recorded flow check --command in two trees. (1) Without indigo_drivers/agent_planner: this ticket's worktree, tree d2dd4f8349f8, passed (planner step skipped, full unit suite ran). (2) With the planner: worktree of ef23b241, tree 2ab5d4408ec0, passed (planner archive built, unit suite including test_agent_planner_task ran). After that the rule text project/commands in .factory2/project-rules.json was corrected on the owner's instruction ('if we have a bad rule, fix it'): it now names the archives the unit tests link, including agent_planner where the directory exists, instead of 'those three archives'. 'config show' reads the primary checkout and will show the new command after this ticket lands.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6971592791ddad0c5beab4a7430f0b4d4d476aa6",
+      "tree": "aaa05cba73a774fd73e5e3a5827c3da86912cee0",
+      "base": "master",
+      "at": "2026-11-28T21:20:18.633676Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T21:12:38.525770Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T21:13:27.925232Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 394467.372,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 33,
+    "sha256": "ae0b78dca88379cc87eb1384b57259c54f66fc07a0a281eb3e9e937db8df79b3"
+  }
+}
