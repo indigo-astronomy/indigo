@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5462f1ef-c5fa-47a9-b77a-3acb981b2fd9",
+  "revision": 1,
+  "title": "Verify live ChatGPT discovery of INDIGO simulator devices",
+  "description": "Use the documented ChatGPT custom MCP connection to call list_devices against a simulator-only INDIGO instance. Verify the returned device names from the actual ChatGPT tool result. Register the observed run in the MCP agent README Testing section and regenerate the test summary. Limit the live scenario to read-only discovery.",
+  "type": "check",
+  "discovered_at": null,
+  "created_at": "2026-11-28T20:11:42.148861Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "174a7d7d-1eaa-4786-bdbf-564f4cac64f7",
+      "event": "ticket/created",
+      "at": "2026-11-28T20:11:42.149580Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T20:11:42.148861Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "5a66667b40d410e37d1b550daab025ad1d879db00181f0f42cbacf3933cf56db"
+  }
+}
