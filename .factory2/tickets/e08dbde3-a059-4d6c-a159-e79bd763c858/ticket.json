@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e08dbde3-a059-4d6c-a159-e79bd763c858",
+  "revision": 1,
+  "title": "Guider Agent: warn when the AO mount offload does not keep up with the drift",
+  "description": "Follow-up to 4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb and cce80b63-c456-4cd5-bec2-d2459135d632. Start this ticket only after cce80b63 is closed: both change the offload part of guide_ao() and this one builds on its result (smoothed AO position, AO_BUMP_URGENT).\n\nProblem\n\nIn mode OUTPUT_BOTH the mount offload pulse is limited by AGENT_GUIDER_SETTINGS MAX_PULSE and a new pulse can start only after the previous one finished and one whole frame was exposed. With a fast drift (poor polar alignment, wrong guide rate, wrong mount calibration) the mount does not take the load off the AO fast enough and the AO runs into its travel limit. Today the user learns about it only from \"AO travel exhausted\" when corrections are already being lost.\n\nChange (indigo_drivers/agent_guider/indigo_agent_guider.c, AO path only)\n\n1. While `bumping` is set, detect that the offload does not keep up. Either condition is enough:\n   a. AO_BUMP_STALLED_PULSES (constant, 3) consecutive completed offload pulses (ao_bump_poll() returned BUMP_DONE), after each of which the travel used was not lower than at the start of that pulse;\n   b. the instantaneous travel used reaches AO_BUMP_URGENT (the 90 % constant introduced by cce80b63) on either axis.\n2. On detection send one warning message from the agent, not an ALERT and without changing the state of the guiding process or of any property: \"AO mount offload does not keep up with the drift (%.0f %% of AO travel used), check polar alignment, guide rate and mount calibration\". Guiding continues unchanged.\n3. Send the warning once per offload episode: it is armed again only after `bumping` was cleared. Reset the detection state in the guide_ao() prologue, when the AO is centred or reset and when the AO position becomes uncertain. A failed or timed-out pulse (BUMP_FAILED) keeps its existing message and is not counted as a stalled pulse. Dithering moves are not counted.\n4. No new property items and no change of existing ones; constants local to the agent source. Pulse sizing, thresholds and the decision when to offload are not changed by this ticket.\n\nConstraints\n\n- pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() stay byte-identical; no code shared with them is extracted or modified.\n- Increment DRIVER_VERSION of indigo_agent_guider.\n\nTests (indigo_test/integration/test_agent_guider.c, CCD simulator and the existing AO spy harness only; no hardware test is possible without real sky)\n\n- Drift faster than the offload: the travel used does not fall over three completed pulses -> exactly one warning with the expected text, guiding process stays BUSY, no property goes to ALERT.\n- Travel used reaches AO_BUMP_URGENT while offloading -> exactly one warning on that frame.\n- The warning is not repeated while the same offload episode lasts, and is issued again in a new episode after `bumping` was cleared.\n- An offload that keeps up (travel used falls after each pulse) and a normal run without offload produce no warning.\n- A failed or timed-out pulse produces only the existing \"Guide pulse failed or timed out\" message, not the new warning.\n- After an AO centre and after a position-uncertain event the pulse counter starts from zero.\n\nFinal recorded run: non-interactive simulator, python3 tools/run_driver_test.py agent_guider.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T07:45:28.371045Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "1044fe25-2009-4aad-912f-b19ba3bb9957",
+      "event": "ticket/created",
+      "at": "2026-11-28T07:45:28.371876Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T07:45:28.371045Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "df7902b2c010cb81c9bb67d7ffe3fb118b1d1720e7dc2826b112931a2e73ba3a"
+  }
+}
