@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000038
+#define DRIVER_VERSION 0x03000039
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -97,7 +97,9 @@
 #define AO_LINEARITY_REL (0.1)                /* linearity tolerance, part of the displacement at the last calibration point */
 #define AO_AGREEMENT_REL (0.2)                /* allowed difference of the per unit responses of opposite AO directions */
 #define AO_MIN_CALIBRATION_MOVE (1.0)         /* smallest displacement (px) at the last calibration point */
-#define AO_BUMP_RELEASE_FRACTION (0.5)        /* mount offload stops when the travel used falls to this part of AO_BUMP_THRESHOLD */
+#define AO_BUMP_RELEASE_FRACTION (0.5)        /* mount offload stops when the smoothed travel used falls to this part of AO_BUMP_THRESHOLD */
+#define AO_BUMP_SMOOTHING (0.2)               /* weight of the newest AO position in the smoothed one that decides and sizes the mount offload */
+#define AO_BUMP_URGENT (90.0)                 /* travel used (%) at which the mount offload starts at once from the actual AO position */
 #define BUMP_TIMEOUT_MARGIN (10.0)            /* time (s) a mount offload pulse may take beyond its duration */
 
 #define DEVICE_PRIVATE_DATA										((guider_agent_private_data *)device->private_data)
@@ -421,6 +423,7 @@ typedef struct {
 	double ao_remainder_ra, ao_remainder_dec;            /* whole-step remainder carried between guiding cycles */
 	bool ao_travel_exhausted;                            /* AO-only travel exhaustion reported for the current episode */
 	bool bump_active, bump_ra, bump_dec, bumping;        /* mount offload pulse in flight / axes sent / hysteresis state */
+	double ao_average_ra, ao_average_dec;                /* exponentially smoothed ao_offset_ra/dec, the AO position the mount offload follows */
 	double bump_deadline;                                /* indigo_monotonic_time() limit of the active offload pulse */
 	unsigned long ao_frames;                             /* frames guide_ao() processed, unlike AGENT_GUIDER_STATS_FRAME never reset by a star loss */
 	unsigned long bump_next_frame;                       /* first ao_frames value a new offload pulse may use */
@@ -1577,6 +1580,7 @@ static bool ao_center(indigo_device *device) {
 	}
 	DEVICE_PRIVATE_DATA->ao_position_known = true;
 	DEVICE_PRIVATE_DATA->ao_offset_ra = DEVICE_PRIVATE_DATA->ao_offset_dec = 0;
+	DEVICE_PRIVATE_DATA->ao_average_ra = DEVICE_PRIVATE_DATA->ao_average_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_remainder_ra = DEVICE_PRIVATE_DATA->ao_remainder_dec = 0;
 	return true;
 }
@@ -1631,6 +1635,15 @@ static bool ao_calibrated(indigo_device *device) {
 static double ao_travel_used(double offset, double positive_travel, double negative_travel) {
 	double travel = offset >= 0 ? positive_travel : negative_travel;
 	return travel > 0 ? fmin(100, 100 * fabs(offset) / travel) : 0;
+}
+
+/* The part of the smoothed AO position on one axis the mount may take over: never beyond the actual position, so an
+   offload never drives the AO past its centre. */
+static double ao_offload_part(double average, double actual) {
+	if (average * actual <= 0) {
+		return 0;
+	}
+	return copysign(fmin(fabs(average), fabs(actual)), actual);
 }
 
 /* Publishable AO displacement statistics from the tracked offsets. */
@@ -3268,6 +3281,7 @@ static bool guide_ao(indigo_device *device) {
 	int image_format = indigo_save_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME);
 	DEVICE_PRIVATE_DATA->bump_active = DEVICE_PRIVATE_DATA->bumping = false;
 	DEVICE_PRIVATE_DATA->bump_next_frame = DEVICE_PRIVATE_DATA->ao_frames = 0;
+	DEVICE_PRIVATE_DATA->ao_average_ra = DEVICE_PRIVATE_DATA->ao_average_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_travel_exhausted = false;
 	bool centered = ao_center(device);
 	if (!centered) {
@@ -3430,6 +3444,16 @@ static bool guide_ao(indigo_device *device) {
 		}
 		update_ao_offset_stats(device);
 		if (both) {
+			// the offload follows the smoothed AO position, so the AO keeps the fast part of the displacement and the mount
+			// takes over the slow one; a dither, an uncertain position and the first frame exposed after an offload pulse,
+			// which no longer shows what that pulse took over, restart the average from the actual position
+			if (dithering_active || !DEVICE_PRIVATE_DATA->ao_position_known || DEVICE_PRIVATE_DATA->ao_frames == DEVICE_PRIVATE_DATA->bump_next_frame) {
+				DEVICE_PRIVATE_DATA->ao_average_ra = DEVICE_PRIVATE_DATA->ao_offset_ra;
+				DEVICE_PRIVATE_DATA->ao_average_dec = DEVICE_PRIVATE_DATA->ao_offset_dec;
+			} else {
+				DEVICE_PRIVATE_DATA->ao_average_ra += AO_BUMP_SMOOTHING * (DEVICE_PRIVATE_DATA->ao_offset_ra - DEVICE_PRIVATE_DATA->ao_average_ra);
+				DEVICE_PRIVATE_DATA->ao_average_dec += AO_BUMP_SMOOTHING * (DEVICE_PRIVATE_DATA->ao_offset_dec - DEVICE_PRIVATE_DATA->ao_average_dec);
+			}
 			double move_x = 0, move_y = 0;
 			bool move = false;
 			if (dithering_active) {
@@ -3438,16 +3462,22 @@ static bool guide_ao(indigo_device *device) {
 				move_y = -drift_y;
 				move = true;
 			} else {
-				double used = fmax(ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_ra, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value), ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_dec, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value));
+				double used = fmax(ao_travel_used(DEVICE_PRIVATE_DATA->ao_average_ra, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value), ao_travel_used(DEVICE_PRIVATE_DATA->ao_average_dec, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value));
+				double used_now = fmax(ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_ra, AGENT_GUIDER_SETTINGS_AO_TRAVEL_WEST_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_EAST_ITEM->number.value), ao_travel_used(DEVICE_PRIVATE_DATA->ao_offset_dec, AGENT_GUIDER_SETTINGS_AO_TRAVEL_NORTH_ITEM->number.value, AGENT_GUIDER_SETTINGS_AO_TRAVEL_SOUTH_ITEM->number.value));
 				if (used >= AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value) {
 					DEVICE_PRIVATE_DATA->bumping = true;
 				} else if (used <= AO_BUMP_RELEASE_FRACTION * AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value) {
 					DEVICE_PRIVATE_DATA->bumping = false;
 				}
-				if (DEVICE_PRIVATE_DATA->bumping) {
-					// the mount moves the star by what the AO holds, so the star stays while the AO returns to centre
+				if (used_now >= AO_BUMP_URGENT) {
+					// close to the end of the travel the mount takes over the actual AO displacement and the residual drift at once
 					move_x = ao_x - drift_x;
 					move_y = ao_y - drift_y;
+					move = true;
+				} else if (DEVICE_PRIVATE_DATA->bumping) {
+					// the mount moves the star by the smoothed part of what the AO holds, at most what it holds on each axis, and
+					// leaves the residual star error to the AO, so it only returns the AO towards its centre and never past it
+					ao_image_offset(device, ao_offload_part(DEVICE_PRIVATE_DATA->ao_average_ra, DEVICE_PRIVATE_DATA->ao_offset_ra), ao_offload_part(DEVICE_PRIVATE_DATA->ao_average_dec, DEVICE_PRIVATE_DATA->ao_offset_dec), &move_x, &move_y);
 					move = true;
 				}
 			}

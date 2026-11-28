@@ -70,6 +70,12 @@ static int start_states[4096];
 static double start_times[4096];
 static int start_state_count;
 static double dither_start_time, dither_end_time;
+// Every AGENT_GUIDER_STATS the agent published while guiding, for the AO offload cases
+typedef struct {
+	double frame, ao_ra, ao_dec, corr_ra, corr_dec, drift_ra, dithering, time;
+} stats_record;
+static stats_record stats_log[8192];
+static int stats_count;
 static pthread_mutex_t events_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static void record_event(event_type type, double value) {
@@ -155,16 +161,43 @@ static indigo_result observe(indigo_device *device, indigo_property *property, b
 		pthread_mutex_unlock(&events_mutex);
 	}
 	if (update && !strcmp(property->device, AGENT) && !strcmp(property->name, "AGENT_GUIDER_STATS")) {
+		stats_record record = { 0 };
+		double phase = -1;
 		for (int i = 0; i < property->count; i++) {
-			if (!strcmp(property->items[i].name, "DITHERING")) {
+			const char *name = property->items[i].name;
+			double number = property->items[i].number.value;
+			if (!strcmp(name, "DITHERING")) {
 				pthread_mutex_lock(&events_mutex);
-				if (property->items[i].number.value != 0 && dither_start_time == 0) {
+				if (number != 0 && dither_start_time == 0) {
 					dither_start_time = indigo_monotonic_time();
-				} else if (property->items[i].number.value == 0 && dither_start_time != 0 && dither_end_time == 0) {
+				} else if (number == 0 && dither_start_time != 0 && dither_end_time == 0) {
 					dither_end_time = indigo_monotonic_time();
 				}
 				pthread_mutex_unlock(&events_mutex);
+				record.dithering = number;
+			} else if (!strcmp(name, "PHASE")) {
+				phase = number;
+			} else if (!strcmp(name, "FRAME")) {
+				record.frame = number;
+			} else if (!strcmp(name, "AO_OFFSET_RA")) {
+				record.ao_ra = number;
+			} else if (!strcmp(name, "AO_OFFSET_DEC")) {
+				record.ao_dec = number;
+			} else if (!strcmp(name, "CORR_RA")) {
+				record.corr_ra = number;
+			} else if (!strcmp(name, "CORR_DEC")) {
+				record.corr_dec = number;
+			} else if (!strcmp(name, "DRIFT_RA")) {
+				record.drift_ra = number;
 			}
+		}
+		if (phase == INDIGO_GUIDER_PHASE_GUIDING) {
+			record.time = indigo_monotonic_time();
+			pthread_mutex_lock(&events_mutex);
+			if (stats_count < ARRAY_SIZE(stats_log)) {
+				stats_log[stats_count++] = record;
+			}
+			pthread_mutex_unlock(&events_mutex);
 		}
 	}
 	if (update && !strcmp(property->device, GUIDER) && property->state == INDIGO_OK_STATE && (!strcmp(property->name, "GUIDER_GUIDE_RA") || !strcmp(property->name, "GUIDER_GUIDE_DEC"))) {
@@ -2722,6 +2755,127 @@ static double ao_travel_used_now(void) {
 	return fmax(value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_RA"), value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_DEC"));
 }
 
+#define AO_BUMP_SMOOTHING 0.2         // the agent's weight of the newest AO position in the smoothed one it offloads from
+#define AO_BUMP_URGENT 90             // travel used (%) at which the agent offloads from the actual AO position at once
+
+static int stats_now(void) {
+	pthread_mutex_lock(&events_mutex);
+	int result = stats_count;
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// The final AGENT_GUIDER_STATS of each guiding frame from record first on: the last record of every run with the same FRAME
+static int guiding_records(int first, stats_record *out, int size) {
+	int count = 0;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = first; i < stats_count; i++) {
+		if (count > 0 && out[count - 1].frame == stats_log[i].frame) {
+			out[count - 1] = stats_log[i];
+		} else if (count < size) {
+			out[count++] = stats_log[i];
+		}
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return count;
+}
+
+// Travel used (%) on the axis that uses more of it, for the same travel in all four directions
+static double record_used(double ra, double dec, double travel) {
+	return fmin(100, 100 * fmax(fabs(ra), fabs(dec)) / travel);
+}
+
+static bool record_pulse(const stats_record *record) {
+	return record->corr_ra != 0 || record->corr_dec != 0;
+}
+
+// The agent's smoothed AO position replayed from the published offsets on from (*ra, *dec), as travel used after each record
+static void replay_smoothed(const stats_record *records, int count, double travel, double *ra, double *dec, double *used) {
+	for (int i = 0; i < count; i++) {
+		*ra += AO_BUMP_SMOOTHING * (records[i].ao_ra - *ra);
+		*dec += AO_BUMP_SMOOTHING * (records[i].ao_dec - *dec);
+		used[i] = record_used(*ra, *dec, travel);
+	}
+}
+
+static void smoothed_used(const stats_record *records, int count, double travel, double *used) {
+	double ra = 0, dec = 0;
+	replay_smoothed(records, count, travel, &ra, &dec, used);
+}
+
+// Wait for an AO request of at least the given size from event first on; *time is when it reached the AO
+static bool wait_ao_move(int first, double minimum, double seconds, double *time) {
+	double deadline = indigo_monotonic_time() + seconds;
+	while (indigo_monotonic_time() < deadline) {
+		for (int i = first; i < events_now(); i++) {
+			event e = event_at(i);
+			if ((e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) && fabs(e.value) >= minimum) {
+				if (time) {
+					*time = e.time;
+				}
+				return true;
+			}
+		}
+		indigo_usleep(1000);
+	}
+	fprintf(stderr, "Timeout: AO request of at least %g units\n", minimum);
+	return false;
+}
+
+// Wait until the agent published a guiding frame of at least the given number from record first on
+static bool wait_record_frame(int first, double frame, double seconds) {
+	double deadline = indigo_monotonic_time() + seconds;
+	while (indigo_monotonic_time() < deadline) {
+		pthread_mutex_lock(&events_mutex);
+		bool reached = false;
+		for (int i = first; i < stats_count && !reached; i++) {
+			reached = stats_log[i].frame >= frame;
+		}
+		pthread_mutex_unlock(&events_mutex);
+		if (reached) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout: guiding frame %g\n", frame);
+	return false;
+}
+
+static int guider_pulses(int first) {
+	return count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC);
+}
+
+static bool offload_case(double travel, double threshold, double max_pulse, bool ra_only) {
+	REQUIRE(ao_both());
+	REQUIRE(preset_guider_calibration());
+	REQUIRE(preset_ao_calibration(travel));
+	if (ra_only) {
+		REQUIRE(sw(AGENT, "AGENT_GUIDER_DEC_MODE", "NONE", true, INDIGO_OK_STATE));
+	}
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", threshold));
+	REQUIRE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MAX_PULSE", max_pulse));
+	return true;
+}
+
+// The sky moves by 12 px and then by 12 px more; the AO alone takes it up while the threshold keeps the mount out
+static bool sustained_ao_offset(unsigned settle) {
+	REQUIRE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12));
+	REQUIRE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 4, 20));
+	REQUIRE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 24));
+	REQUIRE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + settle, 30));
+	return true;
+}
+
+static stats_record records[4096];
+static double smoothed[4096];
+
+// The frames a case looks at, for its diagnostics
+static void print_records(const char *title, int count, double travel) {
+	for (int i = 0; i < count; i++) {
+		fprintf(stderr, "%s frame %3g: travel used %6.2f %%, pulse %6.3f / %6.3f s, dithering %g\n", title, records[i].frame, record_used(records[i].ao_ra, records[i].ao_dec, travel), records[i].corr_ra, records[i].corr_dec, records[i].dithering);
+	}
+}
+
 static void ao_both_bump_offload(void) {
 	ASSERT_TRUE(ao_both());
 	ASSERT_TRUE(preset_guider_calibration());
@@ -2883,6 +3037,467 @@ static void ao_both_bump_after_frame_reset(void) {
 	fprintf(stderr, "Offload after frame reset: %d pulses, frame %g\n", count_events(reset, EVENT_GUIDER_RA), frame);
 	ASSERT_TRUE(count_events(reset, EVENT_GUIDER_RA) > 0);
 	ASSERT_TRUE(frame < 20);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+// A seeing excursion over AO_BUMP_THRESHOLD for a single frame stays with the AO
+static void ao_both_bump_ignores_excursion(void) {
+	double travel = 50, threshold = 10;
+	ASSERT_TRUE(offload_case(travel, threshold, 0.5, true));
+	// the jump is undone right after the AO request for the frame that shows it, well before the next frame ends
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.5));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	int first = stats_now(), pulses = events_now();
+	// the star jumps by 15 px for one frame; the AO follows it and returns on the next frame
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 15));
+	ASSERT_TRUE(wait_ao_move(pulses, 3, 20, NULL));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 0));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 6, 20));
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	smoothed_used(records, count, travel, smoothed);
+	int peak = 0;
+	for (int i = 0; i < count; i++) {
+		if (record_used(records[i].ao_ra, records[i].ao_dec, travel) > record_used(records[peak].ao_ra, records[peak].ao_dec, travel)) {
+			peak = i;
+		}
+	}
+	double used = record_used(records[peak].ao_ra, records[peak].ao_dec, travel);
+	fprintf(stderr, "Excursion: travel used %.2f %% (smoothed %.2f %%) at frame %g, then %.2f %%\n", used, smoothed[peak], records[peak].frame, peak + 1 < count ? record_used(records[peak + 1].ao_ra, records[peak + 1].ao_dec, travel) : -1);
+	ASSERT_TRUE(used >= threshold + 2);
+	ASSERT_TRUE(peak + 1 < count);
+	ASSERT_TRUE(record_used(records[peak + 1].ao_ra, records[peak + 1].ao_dec, travel) < threshold);
+	for (int i = 0; i < count; i++) {
+		ASSERT_TRUE(!record_pulse(records + i));
+	}
+	ASSERT_EQ_INT(0, guider_pulses(pulses));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+// A sustained AO offset is offloaded from the frame the smoothed travel used reaches AO_BUMP_THRESHOLD, and the
+// offload ends once the smoothed travel used falls to half of it
+static void ao_both_bump_smoothed_hysteresis(void) {
+	double travel = 50, threshold = 20;
+	ASSERT_TRUE(offload_case(travel, threshold, 3, true));
+	int first = stats_now(), pulses = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	int moves = events_now();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12));
+	ASSERT_TRUE(wait_ao_move(moves, 3, 20, NULL));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 24));
+	// the mount takes the offset back until the AO is near its centre again
+	double deadline = indigo_monotonic_time() + 60;
+	while ((guider_pulses(pulses) == 0 || ao_travel_used_now() >= threshold * 0.5) && indigo_monotonic_time() < deadline) {
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 10, 30));
+	ASSERT_TRUE(abort_running());
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	smoothed_used(records, count, travel, smoothed);
+	const double tolerance = 0.01; // the published offsets are rounded to 0.001 units
+	int crossed = -1, smoothed_low = -1, smoothed_high = -1, first_pulse = -1, released = -1;
+	bool bumping = false; // the hysteresis state, as permissive as the rounding allows
+	for (int i = 0; i < count; i++) {
+		double used = record_used(records[i].ao_ra, records[i].ao_dec, travel);
+		if (crossed < 0 && used >= threshold) {
+			crossed = i;
+		}
+		if (smoothed_low < 0 && smoothed[i] >= threshold - tolerance) {
+			smoothed_low = i;
+		}
+		if (smoothed_high < 0 && smoothed[i] >= threshold + tolerance) {
+			smoothed_high = i;
+		}
+		if (smoothed[i] >= threshold - tolerance) {
+			bumping = true;
+		} else if (smoothed[i] <= threshold * 0.5 - tolerance) {
+			bumping = false;
+		}
+		bool pulse = record_pulse(records + i);
+		if (pulse && first_pulse < 0) {
+			first_pulse = i;
+		}
+		if (first_pulse >= 0 && released < 0 && smoothed[i] <= threshold * 0.5 - tolerance) {
+			released = i;
+		}
+		fprintf(stderr, "Frame %3g: travel used %6.2f %%, smoothed %6.2f %%, pulse %6.3f s%s\n", records[i].frame, used, smoothed[i], records[i].corr_ra, bumping ? ", offloading" : "");
+		// no pulse ever comes while the smoothed position is below the hysteresis band
+		ASSERT_TRUE(!pulse || bumping);
+	}
+	ASSERT_TRUE(crossed >= 0 && first_pulse >= 0 && smoothed_low >= 0 && smoothed_high >= 0);
+	// the actual position reached the threshold frames before the smoothed one, and the first pulse came with the latter
+	ASSERT_TRUE(crossed < smoothed_low);
+	ASSERT_TRUE(first_pulse >= smoothed_low && first_pulse <= smoothed_high);
+	// the offload stopped with the smoothed position at half of the threshold, and nothing followed it
+	ASSERT_TRUE(released > first_pulse);
+	for (int i = released; i < count; i++) {
+		ASSERT_TRUE(smoothed[i] < threshold);
+		ASSERT_TRUE(!record_pulse(records + i));
+	}
+}
+
+// The RA part (px, in the guider calibration) of the image displacement of the AO at ra and dec units, as the agent computes it
+static double ao_ra_px(double ra, double dec) {
+	double ao_angle = M_PI * value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE") / 180;
+	double ra_px = ra * value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), dec_px = dec * value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC");
+	double x = ra_px * cos(ao_angle) - dec_px * sin(ao_angle);
+	double y = -ra_px * sin(ao_angle) - dec_px * cos(ao_angle);
+	double angle = -M_PI * value(AGENT, "AGENT_GUIDER_SETTINGS", "ANGLE") / 180;
+	return x * cos(angle) + y * sin(angle);
+}
+
+// Image motion (px) of one second of RA pulse at the mount declination
+static double ra_pulse_speed(void) {
+	return value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA") * cos(M_PI * value(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC") / 180);
+}
+
+// The part of the smoothed AO position the agent offloads: same sign as the actual one and not beyond it
+static double offload_part(double average, double actual) {
+	return average * actual <= 0 ? 0 : copysign(fmin(fabs(average), fabs(actual)), actual);
+}
+
+// The RA move of an offload pulse lies between the centre and the actual AO position on each AO axis, as a smoothed
+// offload that never drives the AO past its centre sends it; a pulse clamped at MAX_PULSE points in a direction that
+// range reaches at least as far, and no pulse is shorter than MIN_PULSE
+static bool pulse_within_actual(const stats_record *record, double travel, double max_pulse, double tolerance) {
+	double corners[] = { 0, ao_ra_px(record->ao_ra, 0), ao_ra_px(0, record->ao_dec), ao_ra_px(record->ao_ra, record->ao_dec) };
+	double low = corners[0], high = corners[0];
+	for (int j = 1; j < ARRAY_SIZE(corners); j++) {
+		low = fmin(low, corners[j]);
+		high = fmax(high, corners[j]);
+	}
+	double move = record->corr_ra * ra_pulse_speed();
+	bool clamped = fabs(record->corr_ra) >= max_pulse - 0.001;
+	fprintf(stderr, "Pulse at frame %3g: travel used %6.2f %%, drift %6.3f px, pulse %6.3f s = %6.3f px, allowed %6.3f .. %6.3f px%s\n", record->frame, record_used(record->ao_ra, record->ao_dec, travel), record->drift_ra, record->corr_ra, move, low, high, clamped ? " (clamped)" : "");
+	REQUIRE(fabs(record->corr_ra) >= value(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_PULSE") - 0.0005);
+	if (!clamped) {
+		REQUIRE(move >= low - tolerance && move <= high + tolerance);
+	} else if (move > 0) {
+		REQUIRE(high >= move - tolerance);
+	} else {
+		REQUIRE(low <= move + tolerance);
+	}
+	return true;
+}
+
+// The first offload pulse has the size the published AO offsets call for, when MAX_PULSE does not clamp it. It comes on
+// a frame with a residual drift, which the pulse leaves to the AO.
+static void ao_both_bump_pulse_size(void) {
+	double travel = 50, max_pulse = 5;
+	ASSERT_TRUE(offload_case(travel, 95, max_pulse, true));
+	int first = stats_now(), pulses = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	// the AO holds a sustained offset, then the sky moves on and the threshold drops below the average in the same frame
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 3));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 15, 30));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 6));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", 5));
+	double deadline = indigo_monotonic_time() + 20;
+	while (guider_pulses(pulses) == 0 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 1, 20));
+	ASSERT_TRUE(abort_running());
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	double ra = 0, dec = 0;
+	int pulse = -1;
+	for (int i = 0; i < count && pulse < 0; i++) {
+		ra += AO_BUMP_SMOOTHING * (records[i].ao_ra - ra);
+		dec += AO_BUMP_SMOOTHING * (records[i].ao_dec - dec);
+		if (record_pulse(records + i)) {
+			pulse = i;
+		}
+	}
+	ASSERT_TRUE(pulse >= 0);
+	double move = ao_ra_px(offload_part(ra, records[pulse].ao_ra), offload_part(dec, records[pulse].ao_dec));
+	double expected = round(1000 * fmax(-max_pulse, fmin(max_pulse, move / ra_pulse_speed()))) / 1000;
+	double with_drift = round(1000 * fmax(-max_pulse, fmin(max_pulse, (move - records[pulse].drift_ra) / ra_pulse_speed()))) / 1000;
+	fprintf(stderr, "Offload pulse: travel used %.2f %%, smoothed %.3f / %.3f units, drift %.3f px, pulse %.3f s, expected %.3f s (%.3f s with the drift)\n", record_used(records[pulse].ao_ra, records[pulse].ao_dec, travel), ra, dec, records[pulse].drift_ra, records[pulse].corr_ra, expected, with_drift);
+	ASSERT_TRUE(fabs(records[pulse].corr_ra) >= 0.5 && fabs(records[pulse].corr_ra) < max_pulse - 0.01);
+	ASSERT_NEAR(expected, records[pulse].corr_ra, 0.005);
+	ASSERT_EQ_INT(0, records[pulse].corr_dec);
+	ASSERT_TRUE(pulse_within_actual(records + pulse, travel, max_pulse, 0.02));
+}
+
+// No offload pulse asks the mount for more than the actual AO displacement holds: after a pulse the AO returns to
+// centre, and a pulse sized from the average from before it would drive the AO past the centre. The average restarts
+// from the actual position after each pulse, so no pulse follows once the AO is back within the release level.
+static void ao_both_bump_never_past_centre(void) {
+	double travel = 50, threshold = 5, max_pulse = 5;
+	ASSERT_TRUE(offload_case(travel, threshold, max_pulse, true));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	int first = stats_now(), pulses = events_now();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 6));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 50, 60));
+	ASSERT_TRUE(abort_running());
+	int count = guiding_records(first, records, ARRAY_SIZE(records)), sent = 0;
+	for (int i = 0; i < count; i++) {
+		if (record_pulse(records + i)) {
+			sent++;
+			// 0.02 px covers the rounding of the published offsets and pulses
+			ASSERT_TRUE(pulse_within_actual(records + i, travel, max_pulse, 0.02));
+			ASSERT_TRUE(record_used(records[i].ao_ra, records[i].ao_dec, travel) > threshold * 0.5 - 0.01);
+		}
+	}
+	ASSERT_TRUE(sent >= 2);
+	ASSERT_EQ_INT(sent, guider_pulses(pulses));
+}
+
+// The AO has returned to its centre while the smoothed position still holds most of the old offset; the offload
+// takes over no more than the AO actually holds
+static void ao_both_bump_capped_at_actual(void) {
+	double travel = 50, threshold = 5, max_pulse = 5;
+	ASSERT_TRUE(offload_case(travel, 95, max_pulse, true));
+	int first = stats_now(), pulses = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 15, 30));
+	int moves = events_now();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 0));
+	ASSERT_TRUE(wait_ao_move(moves, 3, 20, NULL));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 2, 20));
+	double lowered = indigo_monotonic_time();
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", threshold));
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 10, 30));
+	ASSERT_TRUE(abort_running());
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	smoothed_used(records, count, travel, smoothed);
+	int after = -1, sent = 0;
+	for (int i = 0; i < count; i++) {
+		if (records[i].time <= lowered) {
+			// nothing was offloaded before, so the replayed average is the agent's
+			ASSERT_TRUE(!record_pulse(records + i));
+			continue;
+		}
+		if (after < 0) {
+			after = i;
+		}
+		if (record_pulse(records + i)) {
+			sent++;
+			ASSERT_TRUE(pulse_within_actual(records + i, travel, max_pulse, 0.02));
+		}
+	}
+	ASSERT_TRUE(after >= 0 && after + 1 < count);
+	// the frames after the threshold dropped: the stale average calls for an offload the AO no longer holds
+	double used = record_used(records[after + 1].ao_ra, records[after + 1].ao_dec, travel);
+	fprintf(stderr, "Threshold lowered: travel used %.2f %%, smoothed %.2f %%, %d pulses\n", used, smoothed[after + 1], sent);
+	ASSERT_TRUE(smoothed[after + 1] >= threshold + 1);
+	ASSERT_TRUE(used <= smoothed[after + 1] / 4);
+	ASSERT_EQ_INT(sent, guider_pulses(pulses));
+}
+
+// A jump of the actual position to AO_BUMP_URGENT of the travel is offloaded on that frame, before the smoothed one follows
+static void ao_both_bump_urgent(void) {
+	double travel = 10;
+	ASSERT_TRUE(offload_case(travel, 95, 0.5, true));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	int first = stats_now(), pulses = events_now();
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 15));
+	double deadline = indigo_monotonic_time() + 20;
+	while (guider_pulses(pulses) == 0 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 1, 20));
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	smoothed_used(records, count, travel, smoothed);
+	int urgent = -1, first_pulse = -1;
+	for (int i = 0; i < count; i++) {
+		if (urgent < 0 && record_used(records[i].ao_ra, records[i].ao_dec, travel) >= AO_BUMP_URGENT) {
+			urgent = i;
+		}
+		if (first_pulse < 0 && record_pulse(records + i)) {
+			first_pulse = i;
+		}
+	}
+	ASSERT_TRUE(urgent >= 0);
+	fprintf(stderr, "Urgent offload: travel used %.2f %%, smoothed %.2f %% at frame %g, first pulse at frame %g\n", record_used(records[urgent].ao_ra, records[urgent].ao_dec, travel), smoothed[urgent], records[urgent].frame, first_pulse >= 0 ? records[first_pulse].frame : -1);
+	ASSERT_EQ_INT(urgent, first_pulse);
+	ASSERT_TRUE(smoothed[urgent] < 95);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+// A threshold for a reset case that the stale average exceeds even after one more frame at the actual position
+static double stale_threshold(double stale, double actual) {
+	return 5 * floor(((1 - AO_BUMP_SMOOTHING) * stale + AO_BUMP_SMOOTHING * actual - 1) / 5);
+}
+
+// The frames from a reset of the smoothed AO position at records[0] on: a pulse comes only where the average restarted
+// from the actual position calls for it, and the stale average carried on would have offloaded where that one does not
+static bool check_reset(int count, double travel, double threshold, double stale_ra, double stale_dec) {
+	static double fresh[4096], stale[4096];
+	const double tolerance = 0.01; // the published offsets are rounded to 0.001 units
+	REQUIRE(count > 1);
+	double ra = records[0].ao_ra, dec = records[0].ao_dec;
+	replay_smoothed(records + 1, count - 1, travel, &ra, &dec, fresh + 1);
+	replay_smoothed(records + 1, count - 1, travel, &stale_ra, &stale_dec, stale + 1);
+	bool bumping = false, stale_only = false;
+	for (int i = 1; i < count; i++) {
+		if (fresh[i] >= threshold - tolerance) {
+			bumping = true;
+		} else if (fresh[i] <= threshold * 0.5 - tolerance) {
+			bumping = false;
+		}
+		fprintf(stderr, "After the reset, frame %3g: travel used %6.2f %%, smoothed %6.2f %%, stale %6.2f %%, pulse %6.3f / %6.3f s\n", records[i].frame, record_used(records[i].ao_ra, records[i].ao_dec, travel), fresh[i], stale[i], records[i].corr_ra, records[i].corr_dec);
+		stale_only |= !bumping && stale[i] >= threshold + tolerance;
+		REQUIRE(!record_pulse(records + i) || bumping);
+	}
+	REQUIRE(stale_only);
+	return true;
+}
+
+// The smoothed AO position from record first on at the end of the records, as travel used and per axis
+static double stale_average(int first, double travel, double *ra, double *dec) {
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	*ra = *dec = 0;
+	replay_smoothed(records, count, travel, ra, dec, smoothed);
+	return count > 0 ? smoothed[count - 1] : 0;
+}
+
+// A new guiding run centres the AO; the average of the previous run must not drive a pulse
+static void ao_both_bump_reset_after_centre(void) {
+	double travel = 50, stale_ra, stale_dec;
+	ASSERT_TRUE(offload_case(travel, 95, 0.5, true));
+	int first = stats_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(sustained_ao_offset(12));
+	ASSERT_TRUE(abort_running());
+	double stale = stale_average(first, travel, &stale_ra, &stale_dec);
+	double threshold = stale_threshold(stale, 0);
+	fprintf(stderr, "Before the centre: smoothed travel used %.2f %%, threshold %g %%\n", stale, threshold);
+	ASSERT_TRUE(threshold >= 15);
+	ASSERT_EQ_INT(0, guider_pulses(0));
+	// the sky returns, and the next run starts from a centred AO with a threshold the old average exceeds
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 0));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", threshold));
+	first = stats_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(wait_record_frame(first, 8, 20));
+	ASSERT_TRUE(check_reset(guiding_records(first, records, ARRAY_SIZE(records)), travel, threshold, stale_ra, stale_dec));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+// A failed AO move makes the position uncertain and the next frame centres the AO; the old average must not drive a pulse
+static void ao_both_bump_reset_after_uncertain(void) {
+	double travel = 50, stale_ra, stale_dec;
+	ASSERT_TRUE(offload_case(travel, 95, 0.5, true));
+	int first = stats_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	ASSERT_TRUE(sustained_ao_offset(12));
+	// the next AO move fails, and the centre that follows waits until the threshold is lowered
+	clear_messages();
+	ao_hold_request = true;
+	ao_alert_once = true;
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 26));
+	ASSERT_TRUE(wait_message("AO position is uncertain, centring the AO", 20));
+	double deadline = indigo_monotonic_time() + 20;
+	bool held = false;
+	while (!held && indigo_monotonic_time() < deadline) {
+		pthread_mutex_lock(&events_mutex);
+		held = ao_held != NULL;
+		pthread_mutex_unlock(&events_mutex);
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(held);
+	ASSERT_TRUE(saw_message("AO correction failed"));
+	double stale = stale_average(first, travel, &stale_ra, &stale_dec);
+	double threshold = stale_threshold(stale, 0);
+	fprintf(stderr, "Before the centre: smoothed travel used %.2f %%, threshold %g %%\n", stale, threshold);
+	ASSERT_TRUE(threshold >= 15);
+	ASSERT_EQ_INT(0, guider_pulses(0));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", threshold));
+	first = stats_now();
+	ASSERT_TRUE(release_ao_center());
+	ASSERT_TRUE(wait_record_frame(first, value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 8, 20));
+	ASSERT_TRUE(check_reset(guiding_records(first, records, ARRAY_SIZE(records)), travel, threshold, stale_ra, stale_dec));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+// The AO holds still while the mount makes a dither; the average from before the dither must not drive a pulse after it
+static void ao_both_bump_reset_after_dither(void) {
+	double travel = 50, stale_ra = 0, stale_dec = 0;
+	ASSERT_TRUE(offload_case(travel, 95, 0.5, false));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "DITHERING_MAX_AMOUNT", 3));
+	// settling compares with the RMSE before the dither, which the AO keeps tiny
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_ERROR", 0.5));
+	int first = stats_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(6, 20));
+	ASSERT_TRUE(sustained_ao_offset(16));
+	// the sky goes half way back, and the dither starts while the AO has made only its first step back
+	int moves = events_now();
+	double moved = 0;
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 12));
+	ASSERT_TRUE(wait_ao_move(moves, 3, 20, &moved));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_GUIDER_DITHER", "TRIGGER", true));
+	// the frame of the step back is the last one before the dither; once the first dither frame ended the threshold drops
+	double deadline = indigo_monotonic_time() + 20;
+	int count = 0, last = -1;
+	while (last < 0 && indigo_monotonic_time() < deadline) {
+		count = guiding_records(first, records, ARRAY_SIZE(records));
+		for (int i = 0; i < count && last < 0; i++) {
+			if (records[i].time > moved) {
+				last = i;
+			}
+		}
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(last >= 0);
+	// the frame may still publish its final statistics after the dither request published the old ones
+	double step_back = records[last].frame;
+	ASSERT_TRUE(wait_record_frame(first, step_back + 1, 20));
+	count = guiding_records(first, records, ARRAY_SIZE(records));
+	last = -1;
+	for (int i = 0; i < count && last < 0; i++) {
+		if (records[i].frame == step_back) {
+			last = i;
+		}
+	}
+	ASSERT_TRUE(last >= 0);
+	pthread_mutex_lock(&events_mutex);
+	bool settled = dither_end_time != 0;
+	pthread_mutex_unlock(&events_mutex);
+	ASSERT_TRUE(!settled);
+	replay_smoothed(records, last + 1, travel, &stale_ra, &stale_dec, smoothed);
+	double used = record_used(records[last].ao_ra, records[last].ao_dec, travel);
+	double threshold = stale_threshold(smoothed[last], used);
+	fprintf(stderr, "Before the dither: travel used %.2f %%, smoothed %.2f %%, threshold %g %%\n", used, smoothed[last], threshold);
+	ASSERT_TRUE(threshold >= used + 3);
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "AO_BUMP_THRESHOLD", threshold));
+	deadline = indigo_monotonic_time() + 30;
+	while (!settled && indigo_monotonic_time() < deadline) {
+		pthread_mutex_lock(&events_mutex);
+		settled = dither_end_time != 0;
+		pthread_mutex_unlock(&events_mutex);
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(settled);
+	// the last dither frame is the first one that reports DITHERING 0; the average restarts there
+	int dither = stats_now();
+	count = guiding_records(first, records, ARRAY_SIZE(records));
+	int reset = -1;
+	for (int i = last + 1; i < count && reset < 0; i++) {
+		if (records[i].dithering == 0) {
+			reset = i;
+		}
+	}
+	ASSERT_TRUE(reset > last);
+	ASSERT_TRUE(wait_record_frame(dither, records[reset].frame + 8, 20));
+	count = guiding_records(first, records, ARRAY_SIZE(records));
+	memmove(records, records + reset, (count - reset) * sizeof(stats_record));
+	ASSERT_TRUE(check_reset(count - reset, travel, threshold, stale_ra, stale_dec));
 	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
 	ASSERT_TRUE(abort_running());
 }
@@ -3409,6 +4024,15 @@ static const indigo_test_case tests[] = {
 	{ "AO both mount offload", ao_both_bump_offload },
 	{ "AO both offload pulse does not block", ao_both_bump_nonblocking },
 	{ "AO both offload after a frame counter reset", ao_both_bump_after_frame_reset },
+	{ "AO both offload ignores a one-frame excursion", ao_both_bump_ignores_excursion },
+	{ "AO both offload follows the smoothed AO position", ao_both_bump_smoothed_hysteresis },
+	{ "AO both urgent offload near the end of the travel", ao_both_bump_urgent },
+	{ "AO both offload pulse size", ao_both_bump_pulse_size },
+	{ "AO both offload never drives the AO past its centre", ao_both_bump_never_past_centre },
+	{ "AO both offload capped at the actual AO position", ao_both_bump_capped_at_actual },
+	{ "AO both offload average reset by a centre", ao_both_bump_reset_after_centre },
+	{ "AO both offload average reset by an uncertain position", ao_both_bump_reset_after_uncertain },
+	{ "AO both offload average reset by a dither", ao_both_bump_reset_after_dither },
 	{ "AO logging columns", ao_logging_columns },
 	{ "AO calibration stored and reused", ao_calibration_reuse },
 	{ "AO guiding not calibrated", ao_guiding_not_calibrated },
