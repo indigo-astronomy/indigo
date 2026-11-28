@@ -1,4 +1,12 @@
-# Adaptive optics guiding with the Guider Agent
+# INDIGO Guider Agent - Adaptive Optics Guiding
+
+Revision: 28.11.2026 (draft)
+
+Author: **Peter Polakovic**
+
+e-mail: *peter.polakovic@cloudmakers.eu*
+
+## Overview
 
 The Guider Agent can correct guide-camera drift through the mount, an adaptive optics (AO) device, or both. The selected devices determine which path runs; there is no separate switch for these three modes. AO moves the image within its finite optical travel. It does not replace the mount's tracking, polar alignment, or pointing.
 
