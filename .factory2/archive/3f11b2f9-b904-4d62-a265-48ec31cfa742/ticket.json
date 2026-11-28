@@ -1,0 +1,465 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3f11b2f9-b904-4d62-a265-48ec31cfa742",
+  "revision": 21,
+  "title": "Reject AO calibrations whose measured axes cannot support two-dimensional guiding",
+  "description": "In calibrate_ao() the measured per-axis vectors are checked for forward/reverse agreement and linearity. Their cross product is used only for the mirror sign, and the directions are averaged into an orthogonal basis. Parallel or almost parallel vectors from two axes can pass all individual checks. For example two unit vectors (1,0) and (1,0) give two positive scales and a saved angle of -45 degrees. Guiding then acts on a fictitious second image direction. Validate the measured geometry before accepting the calibration. Verify rejection of collinear responses and retention of correctly rotated and mirrored responses. Source review finding.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-28T13:40:39.354990Z",
+  "status": "closed",
+  "branch": "ticket/3f11b2f9-b904-4d62-a265-48ec31cfa742",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bf74f906-b49b-4039-b23b-ddf5cc99e2c7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T14:41:02.942577Z",
+          "last_activity_at": "2026-11-28T15:03:27.053550Z",
+          "ended_at": "2026-11-28T15:03:27.053550Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1344110.973,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T14:41:02.942577Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/3f11b2f9-b904-4d62-a265-48ec31cfa742"
+        },
+        {
+          "at": "2026-11-28T15:03:27.053550Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1344110.973,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "43893516-401a-4999-ae29-1cd7f4d075cd",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9adfaa5b-493c-4cec-b78b-4fb748c2a4f4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T15:03:27.053656Z",
+          "last_activity_at": "2026-11-28T15:04:36.000406Z",
+          "ended_at": "2026-11-28T15:04:36.000406Z",
+          "outcome": {
+            "summary": "Independent review of checkpoint 448ad7f223: no concrete defects found. The normalized determinant guard uses fitted AO vectors before angle/scale/travel acceptance and is invariant to response scale, image rotation and mirror sign. It rejects parallel and antiparallel responses through the existing failure path, leaving calibration cleared, requesting centre, publishing ALERT and preventing later mount calibration or guiding. Regression fixtures create independent synthetic image responses while retaining real simulator travel/completion and production image processing; cases cover 0/180/4/176-degree rejection in AO-only calibration and combined calibration-and-guiding, cleared state/event order and successful mirrored recovery, plus rotated/mirrored and 7-degree positive controls. Documentation matches the narrow 0.1 threshold and failure contract; version increments to 3.0.0.61. Inspected the recorded non-interactive simulator log and its five new passing cases, full 151/151 result and exit 0. Only generated test-record documentation changed after that tested checkpoint; production/test sources are identical. Independent git diff --check passed and worktree is clean. No runtime tests rerun during review; evidence is macOS arm64 simulator only, without hardware or Linux/Windows execution.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 68946.75,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T15:03:27.053656Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T15:04:36.000406Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of checkpoint 448ad7f223: no concrete defects found. The normalized determinant guard uses fitted AO vectors before angle/scale/travel acceptance and is invariant to response scale, image rotation and mirror sign. It rejects parallel and antiparallel responses through the existing failure path, leaving calibration cleared, requesting centre, publishing ALERT and preventing later mount calibration or guiding. Regression fixtures create independent synthetic image responses while retaining real simulator travel/completion and production image processing; cases cover 0/180/4/176-degree rejection in AO-only calibration and combined calibration-and-guiding, cleared state/event order and successful mirrored recovery, plus rotated/mirrored and 7-degree positive controls. Documentation matches the narrow 0.1 threshold and failure contract; version increments to 3.0.0.61. Inspected the recorded non-interactive simulator log and its five new passing cases, full 151/151 result and exit 0. Only generated test-record documentation changed after that tested checkpoint; production/test sources are identical. Independent git diff --check passed and worktree is clean. No runtime tests rerun during review; evidence is macOS arm64 simulator only, without hardware or Linux/Windows execution."
+        }
+      ],
+      "result": {
+        "summary": "Independent review of checkpoint 448ad7f223: no concrete defects found. The normalized determinant guard uses fitted AO vectors before angle/scale/travel acceptance and is invariant to response scale, image rotation and mirror sign. It rejects parallel and antiparallel responses through the existing failure path, leaving calibration cleared, requesting centre, publishing ALERT and preventing later mount calibration or guiding. Regression fixtures create independent synthetic image responses while retaining real simulator travel/completion and production image processing; cases cover 0/180/4/176-degree rejection in AO-only calibration and combined calibration-and-guiding, cleared state/event order and successful mirrored recovery, plus rotated/mirrored and 7-degree positive controls. Documentation matches the narrow 0.1 threshold and failure contract; version increments to 3.0.0.61. Inspected the recorded non-interactive simulator log and its five new passing cases, full 151/151 result and exit 0. Only generated test-record documentation changed after that tested checkpoint; production/test sources are identical. Independent git diff --check passed and worktree is clean. No runtime tests rerun during review; evidence is macOS arm64 simulator only, without hardware or Linux/Windows execution.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 68946.75,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e008652c-e80a-48c3-bada-7f05d58c5ec9",
+      "event": "ticket/created",
+      "at": "2026-11-28T13:40:39.355830Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "27c06610-3175-4d6b-983a-3e4fc7dab2e9",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T14:40:47.865112Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "46b57d7e-d253-4144-91df-c6238f23e701",
+      "event": "task/progress",
+      "at": "2026-11-28T14:41:02.942927Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Implementation started on branch ticket/3f11b2f9-b904-4d62-a265-48ec31cfa742"
+    },
+    {
+      "event_id": "44b87539-345f-40d1-ae1d-4a73a47e1d5f",
+      "event": "ticket/started",
+      "at": "2026-11-28T14:41:02.944580Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/3f11b2f9-b904-4d62-a265-48ec31cfa742",
+      "base": "master"
+    },
+    {
+      "event_id": "be7cd343-79c7-4b58-bc4b-e58b34615f10",
+      "event": "task/progress",
+      "at": "2026-11-28T14:41:28.623564Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Inspecting AO calibration and synthetic regression coverage",
+      "attempt_id": "bf74f906-b49b-4039-b23b-ddf5cc99e2c7",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "885d9fe7-8874-495a-bdd0-12b5a755b2c4",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:42:09.856453Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementation scope: minimal agent calibration geometry bugfix, no driver migration or property changes. Plan: extend existing synthetic image/AO harness with independently configurable measured axes; reproduce collinear and near-parallel acceptance on unchanged production code; add a normalized determinant guard, version increment and AO guide update; repeat regressions and full non-interactive agent_guider simulator recording, then scoped Factory checks. Acceptance includes ALERT, cleared calibration, centre request and no subsequent guiding/mount calibration, plus rotated/mirrored positive geometry and recovery. No hardware testing; macOS arm64 host only.",
+      "tokens": null
+    },
+    {
+      "event_id": "2a238151-2978-436b-81b7-b29392d7ba6e",
+      "event": "task/progress",
+      "at": "2026-11-28T14:44:17.916815Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Running baseline geometry regressions and existing mirrored AO calibration"
+    },
+    {
+      "event_id": "05b8a6b8-6f4f-4f2e-a0ed-17dfdc01258d",
+      "event": "task/progress",
+      "at": "2026-11-28T14:44:58.984408Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Adding normalized AO axis independence check after reproducing four invalid acceptances"
+    },
+    {
+      "event_id": "abb8727c-36e3-404c-8b54-3574b4cb2f79",
+      "event": "task/progress",
+      "at": "2026-11-28T14:45:06.834521Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Running post-fix geometry regressions with rejection lifecycle and recovery checks"
+    },
+    {
+      "event_id": "c9df8acf-28ac-4fd0-8199-461766ed6401",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:45:20.679439Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Baseline on unchanged 3.0.0.60 production code: new AO geometry suite ran 5 cases, 1 passed and 4 failed because CALIBRATION returned OK rather than expected ALERT for separations 0, 180, 4 and 176 degrees (rotation 31 degrees, unequal scales 0.3/0.8). Rotated/mirrored and 7-degree positive control passed. Existing rotated/mirrored case also exited 0; an additional incorrect substring filter selected zero cases and is not counted as validation. Fresh library/driver/test build succeeded after copying unchanged build/lib/libftd2xx.a and build/include/ftd2xx.h from primary because hdiutil could not mount bundled FTDI image; libusb configure used lt_cv_sys_max_cmd_len=262144. New gate |sin(theta)| > 0.1 rejects at most 10% transverse direction (within asin(0.1)=5.739 degrees of parallel/antiparallel, inverse determinant factor >=10 and normalized-column condition number about 20). This is a narrow degeneracy bound, not an orthogonality requirement. No new settings or properties; version 3.0.0.61.",
+      "tokens": null
+    },
+    {
+      "event_id": "c9ada931-4462-4b61-98fb-24b411ea3749",
+      "event": "task/progress",
+      "at": "2026-11-28T14:46:26.117991Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py agent_guider"
+    },
+    {
+      "event_id": "36312248-2ae6-4199-b6ee-191c27c4dc6b",
+      "event": "task/progress",
+      "at": "2026-11-28T15:02:40.859911Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ecb29b55-95d6-4dd1-998a-927c76463ce5",
+      "event": "check/passed",
+      "at": "2026-11-28T15:02:40.861888Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "cf7e67a28e1caa8c466b3c78c682a18bc999b70b",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "20e59c7f-06a5-4221-a85b-55757367fa0b",
+      "event": "task/progress",
+      "at": "2026-11-28T15:03:07.114152Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6850f7ec-753d-40c4-ae59-c35cbf9de955",
+      "event": "task/progress",
+      "at": "2026-11-28T15:03:07.138399Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a8e6b392-11f3-4754-8a2d-dabf33b50a73",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d4446bbc-903b-43e4-9364-b24d12f2cc2b",
+      "event": "check/passed",
+      "at": "2026-11-28T15:03:07.140096Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "448ad7f223ba16d392a14c31aac1d1c646cfd117",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "d124d19b-1fb9-4478-bdcf-0cda929ee877",
+      "event": "ticket/note",
+      "at": "2026-11-28T15:03:07.416281Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final verification: the same geometry regression suite passed 5/5 after the guard. Full non-interactive simulator recording through flow check --timeout 2400 --command \"python3 tools/run_driver_test.py agent_guider\" passed 151/151 on macOS arm64, version 3.0.0.61, exit 0 (974.7 s). README and generated TEST_SUMMARY match. Cases map: AO geometry parallel/antiparallel/nearly parallel/nearly antiparallel cover 0/180/4/176 degrees with unequal scales; each checks ALERT, failed phase, seven cleared calibration items, all start switches off, no mount pulses or subsequent mount calibration, exact 13-frame/centre sequence, then successful mirrored recalibration. AO geometry rotated mirrored and nonparallel accepts 90/-90/7-degree separations with rotation -57 and scales 0.3/0.8. Existing real simulator rotated/mirrored, calibration-and-guide, abort, offload, dither and absolute AO cases pass in the full run. Configured final whitespace check passed; no unit check selected because no matching unit/core/build files changed. Test artifacts removed with make -C indigo_test test-clean. Hardware tests: 0 run, 0 passed; Linux/Windows runtime not exercised. No public property additions/removals or generator changes.",
+      "tokens": null
+    },
+    {
+      "event_id": "06375412-c583-4cdf-b0bf-fa9923b72271",
+      "event": "task/progress",
+      "at": "2026-11-28T15:03:27.053717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43893516-401a-4999-ae29-1cd7f4d075cd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ca355f60-e100-44d7-8630-f4f603acc821",
+      "event": "review/started",
+      "at": "2026-11-28T15:03:27.054891Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f215ef0e-cbc5-4f51-8a74-4b7d6877473e",
+      "event": "task/progress",
+      "at": "2026-11-28T15:03:49.462116Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43893516-401a-4999-ae29-1cd7f4d075cd",
+      "text": "Reviewing AO geometry guard, rejection lifecycle and simulator regression evidence",
+      "attempt_id": "9adfaa5b-493c-4cec-b78b-4fb748c2a4f4",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "91c5b5b6-39aa-4ecc-a423-db29fcc9f097",
+      "event": "task/progress",
+      "at": "2026-11-28T15:04:36.000520Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43893516-401a-4999-ae29-1cd7f4d075cd",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f25a39a0-acee-445e-b102-83192150497a",
+      "event": "review/passed",
+      "at": "2026-11-28T15:04:36.001843Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43893516-401a-4999-ae29-1cd7f4d075cd",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "448ad7f223ba16d392a14c31aac1d1c646cfd117"
+    },
+    {
+      "event_id": "edcdb18c-8d95-42ae-912d-666fefdeabea",
+      "event": "ticket/closed",
+      "at": "2026-11-28T15:04:53.708960Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T15:04:53.708934Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "b60954f2fdd54daf88c8c0a05b4dcfb8d8c43d51"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py agent_guider",
+        "commit": "cf7e67a28e1caa8c466b3c78c682a18bc999b70b",
+        "tree": "f2e596c965f1037c859e48aa1980dfb946b55db3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T15:02:40.858642Z",
+        "duration_s": 974.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3f11b2f9-b904-4d62-a265-48ec31cfa742/f2e596c965f1-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "448ad7f223ba16d392a14c31aac1d1c646cfd117",
+        "tree": "0fe0d7eb86da47cc2774596986349dc8b69727cb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T15:03:07.137618Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3f11b2f9-b904-4d62-a265-48ec31cfa742/0fe0d7eb86da-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of checkpoint 448ad7f223: no concrete defects found. The normalized determinant guard uses fitted AO vectors before angle/scale/travel acceptance and is invariant to response scale, image rotation and mirror sign. It rejects parallel and antiparallel responses through the existing failure path, leaving calibration cleared, requesting centre, publishing ALERT and preventing later mount calibration or guiding. Regression fixtures create independent synthetic image responses while retaining real simulator travel/completion and production image processing; cases cover 0/180/4/176-degree rejection in AO-only calibration and combined calibration-and-guiding, cleared state/event order and successful mirrored recovery, plus rotated/mirrored and 7-degree positive controls. Documentation matches the narrow 0.1 threshold and failure contract; version increments to 3.0.0.61. Inspected the recorded non-interactive simulator log and its five new passing cases, full 151/151 result and exit 0. Only generated test-record documentation changed after that tested checkpoint; production/test sources are identical. Independent git diff --check passed and worktree is clean. No runtime tests rerun during review; evidence is macOS arm64 simulator only, without hardware or Linux/Windows execution.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "448ad7f223ba16d392a14c31aac1d1c646cfd117",
+        "tree": "0fe0d7eb86da47cc2774596986349dc8b69727cb",
+        "at": "2026-11-28T15:04:36.000267Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T14:42:09.855074Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementation scope: minimal agent calibration geometry bugfix, no driver migration or property changes. Plan: extend existing synthetic image/AO harness with independently configurable measured axes; reproduce collinear and near-parallel acceptance on unchanged production code; add a normalized determinant guard, version increment and AO guide update; repeat regressions and full non-interactive agent_guider simulator recording, then scoped Factory checks. Acceptance includes ALERT, cleared calibration, centre request and no subsequent guiding/mount calibration, plus rotated/mirrored positive geometry and recovery. No hardware testing; macOS arm64 host only.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T14:45:20.678195Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Baseline on unchanged 3.0.0.60 production code: new AO geometry suite ran 5 cases, 1 passed and 4 failed because CALIBRATION returned OK rather than expected ALERT for separations 0, 180, 4 and 176 degrees (rotation 31 degrees, unequal scales 0.3/0.8). Rotated/mirrored and 7-degree positive control passed. Existing rotated/mirrored case also exited 0; an additional incorrect substring filter selected zero cases and is not counted as validation. Fresh library/driver/test build succeeded after copying unchanged build/lib/libftd2xx.a and build/include/ftd2xx.h from primary because hdiutil could not mount bundled FTDI image; libusb configure used lt_cv_sys_max_cmd_len=262144. New gate |sin(theta)| > 0.1 rejects at most 10% transverse direction (within asin(0.1)=5.739 degrees of parallel/antiparallel, inverse determinant factor >=10 and normalized-column condition number about 20). This is a narrow degeneracy bound, not an orthogonality requirement. No new settings or properties; version 3.0.0.61.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T15:03:07.415004Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final verification: the same geometry regression suite passed 5/5 after the guard. Full non-interactive simulator recording through flow check --timeout 2400 --command \"python3 tools/run_driver_test.py agent_guider\" passed 151/151 on macOS arm64, version 3.0.0.61, exit 0 (974.7 s). README and generated TEST_SUMMARY match. Cases map: AO geometry parallel/antiparallel/nearly parallel/nearly antiparallel cover 0/180/4/176 degrees with unequal scales; each checks ALERT, failed phase, seven cleared calibration items, all start switches off, no mount pulses or subsequent mount calibration, exact 13-frame/centre sequence, then successful mirrored recalibration. AO geometry rotated mirrored and nonparallel accepts 90/-90/7-degree separations with rotation -57 and scales 0.3/0.8. Existing real simulator rotated/mirrored, calibration-and-guide, abort, offload, dither and absolute AO cases pass in the full run. Configured final whitespace check passed; no unit check selected because no matching unit/core/build files changed. Test artifacts removed with make -C indigo_test test-clean. Hardware tests: 0 run, 0 passed; Linux/Windows runtime not exercised. No public property additions/removals or generator changes.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "b60954f2fdd54daf88c8c0a05b4dcfb8d8c43d51",
+      "tree": "0fe0d7eb86da47cc2774596986349dc8b69727cb",
+      "base": "master",
+      "at": "2026-11-28T15:04:53.633387Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-28T13:40:39.354990Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T14:40:47.864945Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1413057.723,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 27,
+    "sha256": "6ce61c7aee5059a89fb23ceefd08e5fa40a694c6aab5cff976108c0c75aa457e"
+  }
+}
