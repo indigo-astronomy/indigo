@@ -1,0 +1,377 @@
+{
+  "schema_version": 1,
+  "ticket_id": "bf5b11d9-45cf-44a1-ac5e-219134989758",
+  "revision": 13,
+  "title": "Remove the ChatGPT section from the MCP agent README",
+  "description": "Remove the Using ChatGPT subsection from indigo_drivers/agent_mcp/README.md so the Use section contains shared startup instructions and only the Codex and Claude client guides.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T20:32:31.209028Z",
+  "status": "closed",
+  "branch": "ticket/bf5b11d9-45cf-44a1-ac5e-219134989758",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "00a3ca90-2e6e-4dc2-bee5-b189061e2d40",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c05c2e5b-45c2-4369-a8f8-3cb2892bff74",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T20:35:25.789673Z",
+          "last_activity_at": "2026-11-28T20:36:16.051297Z",
+          "ended_at": "2026-11-28T20:36:16.051297Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 50261.624,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:35:25.789673Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/bf5b11d9-45cf-44a1-ac5e-219134989758"
+        },
+        {
+          "at": "2026-11-28T20:36:16.051297Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 50261.624,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "aa6039fd-5a75-46b2-a40e-f07cc8e55267",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "26fb0907-ec3c-4cf5-98b2-43a2ca7e1c85",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T20:36:16.051412Z",
+          "last_activity_at": "2026-11-28T20:36:36.690153Z",
+          "ended_at": "2026-11-28T20:36:36.690153Z",
+          "outcome": {
+            "summary": "Reviewed the complete master...HEAD diff and clean worktree. The sole change deletes exactly the Using ChatGPT subsection from indigo_drivers/agent_mcp/README.md; shared startup instructions, Codex and Claude guides, and Status remain unchanged. The recorded whitespace check passed on the candidate tree. No runtime tests are needed for this documentation-only deletion. No defects found.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 20638.741,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:36:16.051412Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T20:36:36.690153Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed the complete master...HEAD diff and clean worktree. The sole change deletes exactly the Using ChatGPT subsection from indigo_drivers/agent_mcp/README.md; shared startup instructions, Codex and Claude guides, and Status remain unchanged. The recorded whitespace check passed on the candidate tree. No runtime tests are needed for this documentation-only deletion. No defects found."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed the complete master...HEAD diff and clean worktree. The sole change deletes exactly the Using ChatGPT subsection from indigo_drivers/agent_mcp/README.md; shared startup instructions, Codex and Claude guides, and Status remain unchanged. The recorded whitespace check passed on the candidate tree. No runtime tests are needed for this documentation-only deletion. No defects found.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 20638.741,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "fba33609-3d5a-4133-96df-e31989b92196",
+      "event": "ticket/created",
+      "at": "2026-11-28T20:32:31.209814Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "25a71eb1-0d31-4aba-bef4-25b04223b2a8",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T20:35:11.666189Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2da4d04d-1bb9-4ce2-9df8-fbe4692c04bf",
+      "event": "task/progress",
+      "at": "2026-11-28T20:35:25.789942Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "00a3ca90-2e6e-4dc2-bee5-b189061e2d40",
+      "text": "Implementation started on branch ticket/bf5b11d9-45cf-44a1-ac5e-219134989758"
+    },
+    {
+      "event_id": "00014f66-83fe-4725-8213-063c368cac6b",
+      "event": "ticket/started",
+      "at": "2026-11-28T20:35:25.791485Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/bf5b11d9-45cf-44a1-ac5e-219134989758",
+      "base": "master"
+    },
+    {
+      "event_id": "91e6ef1f-59ad-4430-863a-4d14b0a1ad94",
+      "event": "task/progress",
+      "at": "2026-11-28T20:35:43.731184Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "00a3ca90-2e6e-4dc2-bee5-b189061e2d40",
+      "text": "Removing the ChatGPT README subsection and verifying the exact diff",
+      "attempt_id": "c05c2e5b-45c2-4369-a8f8-3cb2892bff74",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d6fc89d3-f36c-4411-8d15-b49d332a04de",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:35:53.219092Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before the edit, Use included Using ChatGPT after Codex and Claude. Removed exactly that subsection through the line before Status; shared startup instructions and all other content are unchanged. Validation: inspect the exact deletion diff and run the configured documentation-scoped Factory checks.",
+      "tokens": null
+    },
+    {
+      "event_id": "8bbda496-2c84-46fb-889e-a6a15c46a5f1",
+      "event": "task/progress",
+      "at": "2026-11-28T20:36:06.304192Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "00a3ca90-2e6e-4dc2-bee5-b189061e2d40",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9a47d78e-05e4-466f-940a-72d1a8804ac3",
+      "event": "task/progress",
+      "at": "2026-11-28T20:36:06.327721Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "00a3ca90-2e6e-4dc2-bee5-b189061e2d40",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3be7d159-108d-4d9e-9519-a9e90acd2939",
+      "event": "check/passed",
+      "at": "2026-11-28T20:36:06.329314Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "950d1da71726d576acc4cb259620bedcb68f3d8b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "5a37ee02-21f9-4014-b00e-a978e51a9763",
+      "event": "task/progress",
+      "at": "2026-11-28T20:36:16.051476Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aa6039fd-5a75-46b2-a40e-f07cc8e55267",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c65f7bca-fb26-4198-ab60-fd48c4c4afcb",
+      "event": "review/started",
+      "at": "2026-11-28T20:36:16.052574Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "4568f0a4-6546-401f-a84f-f5061a54cc72",
+      "event": "task/progress",
+      "at": "2026-11-28T20:36:32.031869Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aa6039fd-5a75-46b2-a40e-f07cc8e55267",
+      "text": "Reviewing the exact README deletion and preservation of surrounding instructions.",
+      "attempt_id": "26fb0907-ec3c-4cf5-98b2-43a2ca7e1c85",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "28adf8b8-268b-4a7f-974a-53dd23ccc33e",
+      "event": "task/progress",
+      "at": "2026-11-28T20:36:36.690295Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aa6039fd-5a75-46b2-a40e-f07cc8e55267",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2bfe8a94-41d8-4e0d-8ba5-a77506849aa8",
+      "event": "review/passed",
+      "at": "2026-11-28T20:36:36.691714Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aa6039fd-5a75-46b2-a40e-f07cc8e55267",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "950d1da71726d576acc4cb259620bedcb68f3d8b"
+    },
+    {
+      "event_id": "868fe4c2-6be9-41f4-8b14-186068ed8acf",
+      "event": "ticket/closed",
+      "at": "2026-11-28T20:36:45.854578Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T20:36:45.854553Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "1572360b60e1eb73f8961c225d760681d3c45578"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "950d1da71726d576acc4cb259620bedcb68f3d8b",
+        "tree": "f1959a75ba1dca7205c5d623d17059229e0f1d48",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:36:06.327023Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bf5b11d9-45cf-44a1-ac5e-219134989758/f1959a75ba1d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed the complete master...HEAD diff and clean worktree. The sole change deletes exactly the Using ChatGPT subsection from indigo_drivers/agent_mcp/README.md; shared startup instructions, Codex and Claude guides, and Status remain unchanged. The recorded whitespace check passed on the candidate tree. No runtime tests are needed for this documentation-only deletion. No defects found.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "950d1da71726d576acc4cb259620bedcb68f3d8b",
+        "tree": "f1959a75ba1dca7205c5d623d17059229e0f1d48",
+        "at": "2026-11-28T20:36:36.689932Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T20:35:53.217994Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Before the edit, Use included Using ChatGPT after Codex and Claude. Removed exactly that subsection through the line before Status; shared startup instructions and all other content are unchanged. Validation: inspect the exact deletion diff and run the configured documentation-scoped Factory checks.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "1572360b60e1eb73f8961c225d760681d3c45578",
+      "tree": "f1959a75ba1dca7205c5d623d17059229e0f1d48",
+      "base": "master",
+      "at": "2026-11-28T20:36:45.787741Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T20:32:31.209028Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T20:35:11.666069Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 70900.365,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 19,
+    "sha256": "b7f5e34aa40a0a9b86e29deb814b144b63ea249a46890e6d2f1fd4426a962855"
+  }
+}

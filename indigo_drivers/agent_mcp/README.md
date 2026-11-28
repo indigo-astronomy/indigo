@@ -16,7 +16,20 @@ INDIGO Astronomy open-source license. The existing private jsmn tokenizer is MIT
 
 Start `indigo_server indigo_agent_mcp`, or load `indigo_agent_mcp` through server `DRIVERS` using an existing native control path. The service starts immediately when the agent loads and stops when it unloads; no agent `CONNECTION` property or separate connect step is exposed. Its URL is `http://127.0.0.1:7624/mcp` on the default server port.
 
-For Codex, the MCP server entry uses that URL. Claude Desktop local Code sessions can use the same HTTP URL through a project `.mcp.json` entry with `"type": "http"`. Desktop Chat local-process integrations require a compatible stdio-to-HTTP bridge; no bridge is provided here. Claude remote connectors originate from Anthropic's cloud and cannot directly reach a localhost server. See [Claude Desktop shared configuration](https://code.claude.com/docs/en/desktop#shared-configuration).
+### Using Codex
+
+With INDIGO running on the same computer, register its Streamable HTTP endpoint in Codex CLI and list the configured servers:
+
+```sh
+codex mcp add indigo --url http://127.0.0.1:7624/mcp
+codex mcp list
+```
+
+Adjust the host and port for your installation. The list command confirms the saved configuration; use `list_devices` in a Codex session to verify communication with INDIGO.
+
+### Using Claude
+
+Claude Desktop local Code sessions can use the same HTTP URL through a project `.mcp.json` entry with `"type": "http"`. Desktop Chat local-process integrations require a compatible stdio-to-HTTP bridge; no bridge is provided here. Claude remote connectors originate from Anthropic's cloud and cannot directly reach a localhost server. See [Claude Desktop shared configuration](https://code.claude.com/docs/en/desktop#shared-configuration).
 
 ## Status
 
@@ -56,3 +69,5 @@ Help links may include a `#section` fragment. `get_help` and `resources/read` re
 - 2026-11-04 15:51 3.0.0.0 mac arm64 Codex CLI 0.166.0-alpha.5.1 (simulators) 8/8 OK
 - 2026-11-04 20:27 3.0.0.0 mac arm64 Claude Desktop Code 4.16336.0 (simulators) 9/9 OK
 - 2026-11-05 12:24 3.0.0.3 mac arm64 simulator 34/34 OK
+- 2026-11-28 21:39 3.0.0.5 mac arm64 Codex CLI 0.171.0-alpha.13.2 (simulators, list_devices) 1/1 OK
+- 2026-11-28 21:40 3.0.0.5 mac arm64 Claude Desktop Code 7.37095.0 (simulators, list_devices) 1/1 OK

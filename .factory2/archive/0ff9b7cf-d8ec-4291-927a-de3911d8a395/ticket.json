@@ -1,0 +1,438 @@
+{
+  "schema_version": 1,
+  "ticket_id": "0ff9b7cf-d8ec-4291-927a-de3911d8a395",
+  "revision": 18,
+  "title": "Document ChatGPT setup for the MCP agent",
+  "description": "Add an English section to indigo_drivers/agent_mcp/README.md explaining how to use the agent from ChatGPT. Cover setup, endpoint reachability, and a read-only first request. Verify the instructions against current OpenAI documentation and the transport supported by the agent.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T20:04:32.701960Z",
+  "status": "closed",
+  "branch": "ticket/0ff9b7cf-d8ec-4291-927a-de3911d8a395",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "58094877-5502-471d-ae9b-dd45c926ec37",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9490c488-49d8-4d4a-a6e9-bb568af6dbfe",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T20:05:48.439389Z",
+          "last_activity_at": "2026-11-28T20:08:57.047009Z",
+          "ended_at": "2026-11-28T20:08:57.047009Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 188607.62,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:05:48.439389Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/0ff9b7cf-d8ec-4291-927a-de3911d8a395"
+        },
+        {
+          "at": "2026-11-28T20:08:57.047009Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 188607.62,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "c0d4beb7-a803-483d-9453-66643bf1fdf9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "32bac3ef-2390-432e-a009-83988b498858",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T20:08:57.047119Z",
+          "last_activity_at": "2026-11-28T20:10:04.981184Z",
+          "ended_at": "2026-11-28T20:10:04.981184Z",
+          "outcome": {
+            "summary": "Independent review passed for README-only diff at ffa8253a60c0849a24e508da271d5df90552fda2. Verified current Plugins creation/install/@ workflow against the three linked official OpenAI pages, including tunnel HTTP upstream, workspace association and runtime commands. Compared endpoint, five tool names, no-argument read-only discovery, authentication absence, JSON responses, GET 405, protocol version and Origin rejection with indigo_agent_mcp.c. Setup includes a protected reachability path and accurately warns that the prompt does not enforce read-only access. Recorded final whitespace check passed; no production behavior changed and no driver/hardware run was needed. Live ChatGPT/tunnel interoperability remains unverified and is explicitly disclosed. No concrete defects found.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 67934.065,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:08:57.047119Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T20:10:04.981184Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review passed for README-only diff at ffa8253a60c0849a24e508da271d5df90552fda2. Verified current Plugins creation/install/@ workflow against the three linked official OpenAI pages, including tunnel HTTP upstream, workspace association and runtime commands. Compared endpoint, five tool names, no-argument read-only discovery, authentication absence, JSON responses, GET 405, protocol version and Origin rejection with indigo_agent_mcp.c. Setup includes a protected reachability path and accurately warns that the prompt does not enforce read-only access. Recorded final whitespace check passed; no production behavior changed and no driver/hardware run was needed. Live ChatGPT/tunnel interoperability remains unverified and is explicitly disclosed. No concrete defects found."
+        }
+      ],
+      "result": {
+        "summary": "Independent review passed for README-only diff at ffa8253a60c0849a24e508da271d5df90552fda2. Verified current Plugins creation/install/@ workflow against the three linked official OpenAI pages, including tunnel HTTP upstream, workspace association and runtime commands. Compared endpoint, five tool names, no-argument read-only discovery, authentication absence, JSON responses, GET 405, protocol version and Origin rejection with indigo_agent_mcp.c. Setup includes a protected reachability path and accurately warns that the prompt does not enforce read-only access. Recorded final whitespace check passed; no production behavior changed and no driver/hardware run was needed. Live ChatGPT/tunnel interoperability remains unverified and is explicitly disclosed. No concrete defects found.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 67934.065,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "61e037fd-dc5a-4e0d-b6ed-cf93872f794d",
+      "event": "ticket/created",
+      "at": "2026-11-28T20:04:32.703960Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4518a88d-371a-4f7a-96b6-473780e1a69d",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T20:05:32.383982Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "0a28549b-2eef-43e3-b538-198c9f7e0d9f",
+      "event": "task/progress",
+      "at": "2026-11-28T20:05:48.439671Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "58094877-5502-471d-ae9b-dd45c926ec37",
+      "text": "Implementation started on branch ticket/0ff9b7cf-d8ec-4291-927a-de3911d8a395"
+    },
+    {
+      "event_id": "43fda7d0-988d-44b5-b9fd-4a12646263b4",
+      "event": "ticket/started",
+      "at": "2026-11-28T20:05:48.441200Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/0ff9b7cf-d8ec-4291-927a-de3911d8a395",
+      "base": "master"
+    },
+    {
+      "event_id": "f020c325-57af-4bae-b93b-17195bed4250",
+      "event": "task/progress",
+      "at": "2026-11-28T20:06:14.049390Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "58094877-5502-471d-ae9b-dd45c926ec37",
+      "text": "Checking MCP transport and official ChatGPT setup guidance",
+      "attempt_id": "9490c488-49d8-4d4a-a6e9-bb568af6dbfe",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "67997bfe-70d8-405b-863e-ebfa0aafc833",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:07:41.536325Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Documentation baseline: agent_mcp README describes Codex and Claude but has no ChatGPT setup. Plan: add a Use subsection with current ChatGPT plugin setup, private Secure MCP Tunnel and protected HTTPS reachability, and a read-only first request. Validate endpoint/protocol/tool claims against indigo_agent_mcp.c, verify OpenAI links and current UI guidance, then run the configured documentation checks. No production behavior changes or driver/hardware test run; ChatGPT end-to-end connectivity will remain explicitly unverified.",
+      "tokens": null
+    },
+    {
+      "event_id": "57a3e24d-5843-45cd-b1f7-019436789310",
+      "event": "task/progress",
+      "at": "2026-11-28T20:07:41.688083Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "58094877-5502-471d-ae9b-dd45c926ec37",
+      "text": "Writing ChatGPT setup, private connectivity and read-only first-request instructions"
+    },
+    {
+      "event_id": "71216cb2-07b7-41d3-bd55-efc71fafa7e1",
+      "event": "task/progress",
+      "at": "2026-11-28T20:08:05.479023Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "58094877-5502-471d-ae9b-dd45c926ec37",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4bff1901-4d52-49be-9645-1291dee1395c",
+      "event": "task/progress",
+      "at": "2026-11-28T20:08:05.502275Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "58094877-5502-471d-ae9b-dd45c926ec37",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6d6eeaa7-dc13-4e38-bbf0-ceacfff4612b",
+      "event": "check/passed",
+      "at": "2026-11-28T20:08:05.503733Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "89ce9f956f9bace141ce841b9d2c83a1407fc711",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7caeef14-fc4c-4080-bcd2-71a6bf045b9d",
+      "event": "task/progress",
+      "at": "2026-11-28T20:08:35.361549Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "58094877-5502-471d-ae9b-dd45c926ec37",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d1153fde-cd5b-43f5-a10c-d1481069c0c2",
+      "event": "task/progress",
+      "at": "2026-11-28T20:08:35.384908Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "58094877-5502-471d-ae9b-dd45c926ec37",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "86c9ad91-fd8c-49b7-9462-88dbc44eeb45",
+      "event": "check/passed",
+      "at": "2026-11-28T20:08:35.386565Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ffa8253a60c0849a24e508da271d5df90552fda2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "35de3e7d-5c16-40a1-b76f-f6b50c8d7cc0",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:08:48.127776Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implemented a ChatGPT subsection under Use in agent_mcp README only. Verified the three linked official OpenAI pages on 2026-11-28: help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt (current Plugins UI, no Developer Mode prerequisite), developers.openai.com/api/docs/guides/secure-mcp-tunnels (private HTTP upstream, workspace association, doctor/run commands), developers.openai.com/plugins/deploy/connect-chatgpt (HTTPS/Streamable HTTP or tunnel, discovery, install and @ selection). Compared endpoint, version, GET 405, Origin rejection, authentication absence, and all five tool names/annotations against indigo_agent_mcp.c. Final flow check passed whitespace on commit ffa8253a60c0849a24e508da271d5df90552fda2, tree 69018b2b26406c0386bc623bbb71a5da1f242dcd. Initial check was blocked by sandbox index.lock permissions; normal escalation succeeded. No driver, simulator, hardware, tunnel deployment or live ChatGPT test was run; end-to-end compatibility remains explicitly unverified in the README.",
+      "tokens": null
+    },
+    {
+      "event_id": "772095e6-e962-4fee-af21-ff41e6138b53",
+      "event": "task/progress",
+      "at": "2026-11-28T20:08:57.047187Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c0d4beb7-a803-483d-9453-66643bf1fdf9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a40723e4-8107-43fc-be49-3ce05cf0b2f1",
+      "event": "review/started",
+      "at": "2026-11-28T20:08:57.048416Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "c791f2c7-1ebb-4e52-93ed-21635d70aff5",
+      "event": "task/progress",
+      "at": "2026-11-28T20:09:19.599953Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c0d4beb7-a803-483d-9453-66643bf1fdf9",
+      "text": "Reviewing ChatGPT setup instructions and MCP transport claims",
+      "attempt_id": "32bac3ef-2390-432e-a009-83988b498858",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e78e7081-1d69-4a11-81e7-072c8dbf2b2e",
+      "event": "task/progress",
+      "at": "2026-11-28T20:10:04.981307Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c0d4beb7-a803-483d-9453-66643bf1fdf9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b7450595-76b5-4288-87af-8e60c41e9e92",
+      "event": "review/passed",
+      "at": "2026-11-28T20:10:04.982684Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c0d4beb7-a803-483d-9453-66643bf1fdf9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ffa8253a60c0849a24e508da271d5df90552fda2"
+    },
+    {
+      "event_id": "b2bfdea3-ae37-48da-944f-0cddca320a54",
+      "event": "ticket/closed",
+      "at": "2026-11-28T20:10:22.114487Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T20:10:22.114460Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9471281adf07f3175db7527cc1dd4c1ee267da4a"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "89ce9f956f9bace141ce841b9d2c83a1407fc711",
+        "tree": "1af09b5cbd69434bf4ff33217af2dc13f1571eac",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:08:05.501638Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/0ff9b7cf-d8ec-4291-927a-de3911d8a395/1af09b5cbd69-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ffa8253a60c0849a24e508da271d5df90552fda2",
+        "tree": "69018b2b26406c0386bc623bbb71a5da1f242dcd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:08:35.384261Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/0ff9b7cf-d8ec-4291-927a-de3911d8a395/69018b2b2640-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review passed for README-only diff at ffa8253a60c0849a24e508da271d5df90552fda2. Verified current Plugins creation/install/@ workflow against the three linked official OpenAI pages, including tunnel HTTP upstream, workspace association and runtime commands. Compared endpoint, five tool names, no-argument read-only discovery, authentication absence, JSON responses, GET 405, protocol version and Origin rejection with indigo_agent_mcp.c. Setup includes a protected reachability path and accurately warns that the prompt does not enforce read-only access. Recorded final whitespace check passed; no production behavior changed and no driver/hardware run was needed. Live ChatGPT/tunnel interoperability remains unverified and is explicitly disclosed. No concrete defects found.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ffa8253a60c0849a24e508da271d5df90552fda2",
+        "tree": "69018b2b26406c0386bc623bbb71a5da1f242dcd",
+        "at": "2026-11-28T20:10:04.981055Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T20:07:41.534782Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Documentation baseline: agent_mcp README describes Codex and Claude but has no ChatGPT setup. Plan: add a Use subsection with current ChatGPT plugin setup, private Secure MCP Tunnel and protected HTTPS reachability, and a read-only first request. Validate endpoint/protocol/tool claims against indigo_agent_mcp.c, verify OpenAI links and current UI guidance, then run the configured documentation checks. No production behavior changes or driver/hardware test run; ChatGPT end-to-end connectivity will remain explicitly unverified.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T20:08:48.126589Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implemented a ChatGPT subsection under Use in agent_mcp README only. Verified the three linked official OpenAI pages on 2026-11-28: help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt (current Plugins UI, no Developer Mode prerequisite), developers.openai.com/api/docs/guides/secure-mcp-tunnels (private HTTP upstream, workspace association, doctor/run commands), developers.openai.com/plugins/deploy/connect-chatgpt (HTTPS/Streamable HTTP or tunnel, discovery, install and @ selection). Compared endpoint, version, GET 405, Origin rejection, authentication absence, and all five tool names/annotations against indigo_agent_mcp.c. Final flow check passed whitespace on commit ffa8253a60c0849a24e508da271d5df90552fda2, tree 69018b2b26406c0386bc623bbb71a5da1f242dcd. Initial check was blocked by sandbox index.lock permissions; normal escalation succeeded. No driver, simulator, hardware, tunnel deployment or live ChatGPT test was run; end-to-end compatibility remains explicitly unverified in the README.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9471281adf07f3175db7527cc1dd4c1ee267da4a",
+      "tree": "69018b2b26406c0386bc623bbb71a5da1f242dcd",
+      "base": "master",
+      "at": "2026-11-28T20:10:22.049722Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T20:04:32.701960Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T20:05:32.383881Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 256541.685,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "158e9024540229b8961f12af011559ffc742f1692821c56b2b54ef3bace5a8e8"
+  }
+}
