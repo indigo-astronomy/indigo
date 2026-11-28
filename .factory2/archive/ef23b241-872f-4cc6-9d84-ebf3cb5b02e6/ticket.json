@@ -1,0 +1,985 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ef23b241-872f-4cc6-9d84-ebf3cb5b02e6",
+  "revision": 57,
+  "title": "agent_planner 1/8: skeleton, task model, task item edit and delete, .config persistence",
+  "description": "Create the agent_planner driver skeleton with the task and record model, the task text format, ADD, edit and delete through the task item, the properties of design sections 5.1-5.3 including AGENT_PROCESS_FEATURES, and persistence through the .config replay (11.1). No dependencies. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 1. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.012139Z",
+  "status": "closed",
+  "branch": "ticket/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6",
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5b785878-5641-4a1c-8259-cc4d6d510135",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T19:59:19.849828Z",
+          "last_activity_at": "2026-11-28T20:54:13.501374Z",
+          "ended_at": "2026-11-28T20:54:13.501374Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3293651.546,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ee04cf96-a439-49c9-9bc3-dfd4090d51dd",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T21:04:43.105634Z",
+          "last_activity_at": "2026-11-28T21:22:59.083574Z",
+          "ended_at": "2026-11-28T21:22:59.083574Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1095977.94,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fec2a113-7271-4523-a7de-708954c9b3fc",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T21:22:59.083696Z",
+          "last_activity_at": "2026-11-28T22:07:20.179895Z",
+          "ended_at": "2026-11-28T22:07:20.179895Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2661096.199,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T19:59:19.849828Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6"
+        },
+        {
+          "at": "2026-11-28T20:54:13.501374Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-28T21:04:43.105634Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-28T21:22:59.083574Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-28T21:22:59.083696Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-28T22:07:20.179895Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 7050725.685,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6f93377b-f784-4924-b87c-5eb4319f8915",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-28T20:54:13.501540Z",
+          "last_activity_at": "2026-11-28T21:04:43.105507Z",
+          "ended_at": "2026-11-28T21:04:43.105507Z",
+          "outcome": {
+            "summary": "Independent review of f4089ffba8 against design 94dee890 (sections 2.1-2.2, 3, 4, 5, 11.1, 16/1). Built the driver and ran test_agent_planner_task (24 pass) and test_agent_planner_config (12 pass); tree left clean. No code shared with agent_scheduler. Must change:\n(1) indigo_agent_planner_task.c:368-384 format_number() falls through with a 15-decimal string that parse_decimal() (313-351, 15-digit limit) rejects, so a non-terminating double in @estimate or ran (e.g. estimate 1000/3 gives '333.333333333333314') is written by the store serializer (1980-1981, 1989) and refused on reload (869/819): the whole task is refused, kept verbatim, and saving is suspended. Verified with a probe linked to the archive. Round estimate/ran to a fixed precision before formatting, or make the parser accept what the formatter writes; add a unit case with a computed value.\n(2) Thread safety of AGENT_PLANNER_TASKS: agent_change_property() sets TASKS BUSY and calls indigo_update_property() on the bus thread (indigo_agent_planner.c:833-834; the same for ADD at 827-828; enumerate defines it at 748) while queue handlers release and replace the property (publish_tasks 192-196) or replace long item values (202; indigo_set_text_item_value frees the old long_value, indigo_bus.c:2312-2330). Two concurrent client writes, or a getProperties during an ADD or delete, can read freed memory. The cross-thread state write also loses refusals: a handler sets OK (447, 529) and rejects, but a second request on the bus thread may have set BUSY in between, and indigo_reject_change() then only sends a message (indigo_bus.c:1353-1357), so the first client never sees ALERT. Publish BUSY and touch TASKS only on the device queue (or otherwise serialize these accesses).\nShould change: (3) config_handler refusal paths (372-374, 360-361) never flush save_pending, so a mutation queued just before a refused CONFIG.LOAD is not saved (consequence of deviation 3); call save_config when save_pending. (4) strip_description (",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 629603.967,
+          "tokens": null
+        },
+        {
+          "attempt_id": "50719263-5e79-42d1-b621-0d03011a4132",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-11-28T21:22:59.083585Z",
+          "last_activity_at": "2026-11-28T21:22:59.083621Z",
+          "ended_at": "2026-11-28T21:22:59.083621Z",
+          "outcome": {
+            "summary": "Second round on HEAD 464ffe1d3 (ticket diff vs ticket/94dee890). Round-1 items 1 and 3-6 and the minor items are fixed as described (format_number <= 6 decimals with parse_decimal up to 18 digits, strip_description uses the record's own count, strtok removed, replayed ADD no longer publishes, pending save flushed on the refused LOAD, UTF-8 lead bytes, grammar, remote CONFIG_READER test now runs during a BUSY restore). Item 2 is replaced by a new blocking defect:\nDEADLOCK, lock-order inversion between the bus mutex and property_mutex. In indigo_bus.c client_mutex and device_mutex are the same recursive bus_mutex (lines 20-22), so the documented order 'bus device mutex -> this lock -> client mutex' is bus -> property -> bus. Queue handlers take property_mutex in run_locked (indigo_agent_planner.c:171-175), config_handler (396, 402) and config_load_finalizer (364), then call indigo_update/define/delete_property, which take bus_mutex (e.g. indigo_bus.c:1374, 1201). The bus thread holds bus_mutex in indigo_enumerate_properties (indigo_bus.c:982) or indigo_change_property (1009) and then takes property_mutex in agent_enumerate_properties (784) and in the START/PAUSE/ABORT branches (887, 893, 906). Reproduced: a probe linked against the archive, with one thread looping indigo_enumerate_properties on 'Planner Agent' and one sending ADD every 2 ms, stopped after the first ADD. A sample showed the queue thread blocked in add_task_handler -> publish_tasks -> indigo_delete_property (indigo_bus.c:1374) holding property_mutex, and the enumerating thread blocked in agent_enumerate_properties holding bus_mutex. Because bus_mutex is held, the whole bus of the server freezes. Any getProperties for all devices (client connect, filter agents attaching at server start while the planner's restore replays), or any START/PAUSE/ABORT request concurrent with a planner handler, can trigger it. The integration tests do not run concurrent bus traffic, so they pass.\nFix: never wait for property_",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.036,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2728d2bb-227c-4641-aae5-99a7a5e85b6a",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-28T22:07:20.179905Z",
+          "last_activity_at": "2026-11-28T22:07:20.179936Z",
+          "ended_at": "2026-11-28T22:07:20.179936Z",
+          "outcome": {
+            "summary": "Third round on tree 09b47af3 (HEAD a0a0bf21c). The round-2 deadlock is fixed and the locking is sound.\nEvery property_mutex section was checked:\n- Queue side: publish_property 204-209, publish_tasks 257-259 (pointer swap) and 271-278 (item values), publish_status 326-329 (compute_status), add_task 552-554, features 652-671, settings 693-695, binding 718-720. Each does only in-memory work (indigo_set_text_item_value, indigo_property_copy_values, INDIGO_COPY_VALUE, formatting) and makes no bus call and no queue wait. Every define, update, delete and refusal is sent after the unlock. run_request (182) no longer locks.\n- Bus side: agent_enumerate_properties 825-834 runs under bus_mutex (indigo_bus.c:982; attach at 873-885). agent_change_property 888-893 only matches requests; it can also run without bus_mutex from the attach CONFIG.LOAD (indigo_bus.c:887-890), which is harmless.\nSo the holder of the lock never waits for bus_mutex and no cycle exists.\nOld TASKS lifetime is safe: every bus-side user of the old pointer reads it under the lock while holding bus_mutex for the whole enumerate or change call. The delete (262) takes bus_mutex before the release (264), and change requests copy the request, not the old property.\nData access is serialized: the queue writes under the lock; bus readers hold the lock and bus_mutex; indigo_update_property's own flag writes run under bus_mutex, exclusive with enumeration. No half-updated property can be defined, the queue is the only publisher so its updates stay in order, and the 5.1 order still holds. An enumeration between the two steps of publish() sees either the old or the new task item with a status that names nothing missing.\nSTART, PAUSE and ABORT are touched only under bus_mutex. The CONFIG state is still written on the bus thread at 897-899, as designed; this benign race is unchanged.\nVerified: a probe with two enumeration loops (one per device, one for all devices), ADD every 1 ms, deletes, and START+ABORT every 0.5 ms ran ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.031,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:54:13.501540Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T21:04:43.105507Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of f4089ffba8 against design 94dee890 (sections 2.1-2.2, 3, 4, 5, 11.1, 16/1). Built the driver and ran test_agent_planner_task (24 pass) and test_agent_planner_config (12 pass); tree left clean. No code shared with agent_scheduler. Must change:\n(1) indigo_agent_planner_task.c:368-384 format_number() falls through with a 15-decimal string that parse_decimal() (313-351, 15-digit limit) rejects, so a non-terminating double in @estimate or ran (e.g. estimate 1000/3 gives '333.333333333333314') is written by the store serializer (1980-1981, 1989) and refused on reload (869/819): the whole task is refused, kept verbatim, and saving is suspended. Verified with a probe linked to the archive. Round estimate/ran to a fixed precision before formatting, or make the parser accept what the formatter writes; add a unit case with a computed value.\n(2) Thread safety of AGENT_PLANNER_TASKS: agent_change_property() sets TASKS BUSY and calls indigo_update_property() on the bus thread (indigo_agent_planner.c:833-834; the same for ADD at 827-828; enumerate defines it at 748) while queue handlers release and replace the property (publish_tasks 192-196) or replace long item values (202; indigo_set_text_item_value frees the old long_value, indigo_bus.c:2312-2330). Two concurrent client writes, or a getProperties during an ADD or delete, can read freed memory. The cross-thread state write also loses refusals: a handler sets OK (447, 529) and rejects, but a second request on the bus thread may have set BUSY in between, and indigo_reject_change() then only sends a message (indigo_bus.c:1353-1357), so the first client never sees ALERT. Publish BUSY and touch TASKS only on the device queue (or otherwise serialize these accesses).\nShould change: (3) config_handler refusal paths (372-374, 360-361) never flush save_pending, so a mutation queued just before a refused CONFIG.LOAD is not saved (consequence of deviation 3); call save_config when save_pending. (4) strip_description ("
+        },
+        {
+          "at": "2026-11-28T21:22:59.083585Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T21:22:59.083621Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Second round on HEAD 464ffe1d3 (ticket diff vs ticket/94dee890). Round-1 items 1 and 3-6 and the minor items are fixed as described (format_number <= 6 decimals with parse_decimal up to 18 digits, strip_description uses the record's own count, strtok removed, replayed ADD no longer publishes, pending save flushed on the refused LOAD, UTF-8 lead bytes, grammar, remote CONFIG_READER test now runs during a BUSY restore). Item 2 is replaced by a new blocking defect:\nDEADLOCK, lock-order inversion between the bus mutex and property_mutex. In indigo_bus.c client_mutex and device_mutex are the same recursive bus_mutex (lines 20-22), so the documented order 'bus device mutex -> this lock -> client mutex' is bus -> property -> bus. Queue handlers take property_mutex in run_locked (indigo_agent_planner.c:171-175), config_handler (396, 402) and config_load_finalizer (364), then call indigo_update/define/delete_property, which take bus_mutex (e.g. indigo_bus.c:1374, 1201). The bus thread holds bus_mutex in indigo_enumerate_properties (indigo_bus.c:982) or indigo_change_property (1009) and then takes property_mutex in agent_enumerate_properties (784) and in the START/PAUSE/ABORT branches (887, 893, 906). Reproduced: a probe linked against the archive, with one thread looping indigo_enumerate_properties on 'Planner Agent' and one sending ADD every 2 ms, stopped after the first ADD. A sample showed the queue thread blocked in add_task_handler -> publish_tasks -> indigo_delete_property (indigo_bus.c:1374) holding property_mutex, and the enumerating thread blocked in agent_enumerate_properties holding bus_mutex. Because bus_mutex is held, the whole bus of the server freezes. Any getProperties for all devices (client connect, filter agents attaching at server start while the planner's restore replays), or any START/PAUSE/ABORT request concurrent with a planner handler, can trigger it. The integration tests do not run concurrent bus traffic, so they pass.\nFix: never wait for property_"
+        },
+        {
+          "at": "2026-11-28T22:07:20.179905Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T22:07:20.179936Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Third round on tree 09b47af3 (HEAD a0a0bf21c). The round-2 deadlock is fixed and the locking is sound.\nEvery property_mutex section was checked:\n- Queue side: publish_property 204-209, publish_tasks 257-259 (pointer swap) and 271-278 (item values), publish_status 326-329 (compute_status), add_task 552-554, features 652-671, settings 693-695, binding 718-720. Each does only in-memory work (indigo_set_text_item_value, indigo_property_copy_values, INDIGO_COPY_VALUE, formatting) and makes no bus call and no queue wait. Every define, update, delete and refusal is sent after the unlock. run_request (182) no longer locks.\n- Bus side: agent_enumerate_properties 825-834 runs under bus_mutex (indigo_bus.c:982; attach at 873-885). agent_change_property 888-893 only matches requests; it can also run without bus_mutex from the attach CONFIG.LOAD (indigo_bus.c:887-890), which is harmless.\nSo the holder of the lock never waits for bus_mutex and no cycle exists.\nOld TASKS lifetime is safe: every bus-side user of the old pointer reads it under the lock while holding bus_mutex for the whole enumerate or change call. The delete (262) takes bus_mutex before the release (264), and change requests copy the request, not the old property.\nData access is serialized: the queue writes under the lock; bus readers hold the lock and bus_mutex; indigo_update_property's own flag writes run under bus_mutex, exclusive with enumeration. No half-updated property can be defined, the queue is the only publisher so its updates stay in order, and the 5.1 order still holds. An enumeration between the two steps of publish() sees either the old or the new task item with a status that names nothing missing.\nSTART, PAUSE and ABORT are touched only under bus_mutex. The CONFIG state is still written on the bus thread at 897-899, as designed; this benign race is unchanged.\nVerified: a probe with two enumeration loops (one per device, one for all devices), ADD every 1 ms, deletes, and START+ABORT every 0.5 ms ran "
+        }
+      ],
+      "result": {
+        "summary": "Third round on tree 09b47af3 (HEAD a0a0bf21c). The round-2 deadlock is fixed and the locking is sound.\nEvery property_mutex section was checked:\n- Queue side: publish_property 204-209, publish_tasks 257-259 (pointer swap) and 271-278 (item values), publish_status 326-329 (compute_status), add_task 552-554, features 652-671, settings 693-695, binding 718-720. Each does only in-memory work (indigo_set_text_item_value, indigo_property_copy_values, INDIGO_COPY_VALUE, formatting) and makes no bus call and no queue wait. Every define, update, delete and refusal is sent after the unlock. run_request (182) no longer locks.\n- Bus side: agent_enumerate_properties 825-834 runs under bus_mutex (indigo_bus.c:982; attach at 873-885). agent_change_property 888-893 only matches requests; it can also run without bus_mutex from the attach CONFIG.LOAD (indigo_bus.c:887-890), which is harmless.\nSo the holder of the lock never waits for bus_mutex and no cycle exists.\nOld TASKS lifetime is safe: every bus-side user of the old pointer reads it under the lock while holding bus_mutex for the whole enumerate or change call. The delete (262) takes bus_mutex before the release (264), and change requests copy the request, not the old property.\nData access is serialized: the queue writes under the lock; bus readers hold the lock and bus_mutex; indigo_update_property's own flag writes run under bus_mutex, exclusive with enumeration. No half-updated property can be defined, the queue is the only publisher so its updates stay in order, and the 5.1 order still holds. An enumeration between the two steps of publish() sees either the old or the new task item with a status that names nothing missing.\nSTART, PAUSE and ABORT are touched only under bus_mutex. The CONFIG state is still written on the bus thread at 897-899, as designed; this benign race is unchanged.\nVerified: a probe with two enumeration loops (one per device, one for all devices), ADD every 1 ms, deletes, and START+ABORT every 0.5 ms ran ",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 629604.034,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a4875107-5398-4bb3-9d7c-a13b237864da",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.012840Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bb9dc58b-cea4-432b-8158-d0bc021e041d",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T19:59:15.056188Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "186176f9-1e42-4919-9977-560d22a8c426",
+      "event": "task/progress",
+      "at": "2026-11-28T19:59:19.850091Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Implementation started on branch ticket/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6"
+    },
+    {
+      "event_id": "37d86cff-7e11-45d3-bcdc-0d7d2a7166a3",
+      "event": "ticket/started",
+      "at": "2026-11-28T19:59:19.851582Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "9b469ff5-d5af-408a-b6a8-4fd22e54c4c2",
+      "event": "task/progress",
+      "at": "2026-11-28T19:59:56.025977Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Implementer launched",
+      "attempt_id": "5b785878-5641-4a1c-8259-cc4d6d510135",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fda14660-1fd4-4180-be5e-c42c1be2bd81",
+      "event": "task/progress",
+      "at": "2026-11-28T20:11:12.805673Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Writing the task model, parser and serializer (indigo_agent_planner_task.c)"
+    },
+    {
+      "event_id": "84a9619f-cba9-4602-a957-bbb6c7c687f9",
+      "event": "task/progress",
+      "at": "2026-11-28T20:17:10.753667Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Building libindigo in the worktree for local compilation"
+    },
+    {
+      "event_id": "c842dcc9-5556-49ac-9f76-f58abcf86311",
+      "event": "task/progress",
+      "at": "2026-11-28T20:21:50.101534Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Writing unit test test_agent_planner_task"
+    },
+    {
+      "event_id": "3739f069-bdcd-425b-b8b6-d0c0627a96fa",
+      "event": "task/progress",
+      "at": "2026-11-28T20:25:14.278555Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Running unit test test_agent_planner_task locally"
+    },
+    {
+      "event_id": "402d9e89-ca0b-483c-8ad8-28e89650ebbd",
+      "event": "task/progress",
+      "at": "2026-11-28T20:27:39.538100Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Writing integration test test_agent_planner_config"
+    },
+    {
+      "event_id": "f03166f8-320f-4583-b99b-1741962693e8",
+      "event": "task/progress",
+      "at": "2026-11-28T20:30:58.067030Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Running integration test test_agent_planner_config locally"
+    },
+    {
+      "event_id": "797409a9-0837-47e0-8424-208fed33fca1",
+      "event": "task/progress",
+      "at": "2026-11-28T20:40:26.924360Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Registering the driver in the server, makefiles, Visual Studio and Xcode projects"
+    },
+    {
+      "event_id": "4ef42097-b8f1-45e7-8e97-ce45a9c8170f",
+      "event": "task/progress",
+      "at": "2026-11-28T20:44:15.093821Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "57b63965-1078-4393-b19b-6b3e2eb5f111",
+      "event": "task/progress",
+      "at": "2026-11-28T20:44:59.117833Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "f5e2f2c2-432a-4f2b-a1cd-c3baabee541f",
+      "event": "check/failed",
+      "at": "2026-11-28T20:44:59.119462Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f4089ffba80dfcf2215b0207c25218d91e198cc3",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "f492fd39-6dd6-43fd-8b3a-2097405304ad",
+      "event": "task/progress",
+      "at": "2026-11-28T20:45:43.382157Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "test-unit stops in baseline test_agent_scheduler_plan:1394 (known on base 900b148ba); checking planner tests only"
+    },
+    {
+      "event_id": "1433a65c-a19b-46bc-90e0-1a1b72422517",
+      "event": "task/progress",
+      "at": "2026-11-28T20:45:43.570427Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_"
+    },
+    {
+      "event_id": "e1b3f9fd-717d-4a5a-8652-2fc6ee93b5e8",
+      "event": "task/progress",
+      "at": "2026-11-28T20:46:00.492322Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "0a6498df-b1ad-451e-a564-bff22215d91c",
+      "event": "check/passed",
+      "at": "2026-11-28T20:46:00.495133Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f4089ffba80dfcf2215b0207c25218d91e198cc3",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e1d7a530-8947-4b37-8788-b6089aa29d94",
+      "event": "task/progress",
+      "at": "2026-11-28T20:46:12.720031Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Implementation done; flow check command-1 passed; ready for review"
+    },
+    {
+      "event_id": "3b6815cc-46ec-42e5-abaa-24ca165f34c1",
+      "event": "task/progress",
+      "at": "2026-11-28T20:54:13.501614Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2052ace3-6331-46b7-b070-3642a534aa1d",
+      "event": "review/started",
+      "at": "2026-11-28T20:54:13.503113Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "0aee9b16-0ab4-4f0f-a960-4455cfd6077b",
+      "event": "task/progress",
+      "at": "2026-11-28T20:54:39.587573Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "text": "Reviewer launched",
+      "attempt_id": "6f93377b-f784-4924-b87c-5eb4319f8915",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "14e66a2a-c109-4bec-b725-04111be81f8f",
+      "event": "task/progress",
+      "at": "2026-11-28T21:00:54.941905Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "text": "Building agent_planner and running test_agent_planner_task and test_agent_planner_config"
+    },
+    {
+      "event_id": "5cd83929-e5ac-43bd-b069-f11e06f900b8",
+      "event": "task/progress",
+      "at": "2026-11-28T21:04:43.105628Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "2b47b2e7-7da9-4b6b-9865-1d6a16332ded",
+      "event": "task/progress",
+      "at": "2026-11-28T21:04:43.105655Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "24a6c579-072e-4e9a-ad98-2f9dea6b3929",
+      "event": "review/changes_requested",
+      "at": "2026-11-28T21:04:43.107043Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "f4089ffba80dfcf2215b0207c25218d91e198cc3"
+    },
+    {
+      "event_id": "4d82f3fe-584c-479b-b097-9ff54e44371c",
+      "event": "task/progress",
+      "at": "2026-11-28T21:05:49.126312Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Addressing review findings 1-6 and minor items"
+    },
+    {
+      "event_id": "b9eb78d9-9b54-4491-a4dd-a254d0c3e36d",
+      "event": "task/progress",
+      "at": "2026-11-28T21:11:41.864466Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Running test_agent_planner_config locally after the review fixes"
+    },
+    {
+      "event_id": "2b81fea4-dda8-4c6a-b5f5-ad072d4313aa",
+      "event": "task/progress",
+      "at": "2026-11-28T21:16:04.195414Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_"
+    },
+    {
+      "event_id": "e08feadc-aa35-46bc-9b16-2709d5247257",
+      "event": "task/progress",
+      "at": "2026-11-28T21:16:22.403925Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c18d684d-72ef-4f67-986c-0413b533e9e7",
+      "event": "check/passed",
+      "at": "2026-11-28T21:16:22.406099Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "7a4268a9d6ecf0d1ba7176063fd0bcddad70e4a0",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "f13403dc-519a-4234-8164-f268d0fccbfe",
+      "event": "task/progress",
+      "at": "2026-11-28T21:16:30.388513Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Review fixes done; command check passed on tree 2ab5d4408ec0"
+    },
+    {
+      "event_id": "7ebc0e23-8a01-4444-8ca0-37a97cb9c5db",
+      "event": "task/progress",
+      "at": "2026-11-28T21:17:02.695852Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "bc5f8540-8fdd-46bd-8974-c7d02d590a42",
+      "event": "task/progress",
+      "at": "2026-11-28T21:18:44.799912Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "e4b4aa0e-6388-4746-9d0f-b2739783fa7f",
+      "event": "check/passed",
+      "at": "2026-11-28T21:18:44.804528Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "7a4268a9d6ecf0d1ba7176063fd0bcddad70e4a0",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ef5b7043-7eb7-4af0-bf67-714ef725b40a",
+      "event": "task/progress",
+      "at": "2026-11-28T21:19:39.598935Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "fa369a01-7ec4-4297-ba67-70310bcbde73",
+      "event": "task/progress",
+      "at": "2026-11-28T21:19:50.368357Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Second review round launched",
+      "attempt_id": "ee04cf96-a439-49c9-9bc3-dfd4090d51dd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5f899b3a-e374-402a-90b1-c88f4f9c20cb",
+      "event": "task/progress",
+      "at": "2026-11-28T21:21:06.415197Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 failed: exit code 1"
+    },
+    {
+      "event_id": "78fef673-28eb-4289-b8a4-d92be3693f8d",
+      "event": "check/failed",
+      "at": "2026-11-28T21:21:06.420273Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "464ffe1d31c0e83d4068e4691053d34f2a290bcd",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "a0e96db9-575a-497b-b530-5767fb5212bd",
+      "event": "task/progress",
+      "at": "2026-11-28T21:22:59.083692Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "bc85f85b-507d-43f4-b737-d27590b76a1e",
+      "event": "task/progress",
+      "at": "2026-11-28T21:22:59.083714Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "07a86121-7024-4cb2-bbaa-6a5c5360fd29",
+      "event": "review/changes_requested",
+      "at": "2026-11-28T21:22:59.085497Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "464ffe1d31c0e83d4068e4691053d34f2a290bcd"
+    },
+    {
+      "event_id": "6fd45449-4506-4a59-96e8-c9b810b804cf",
+      "event": "question/answered",
+      "at": "2026-11-28T21:23:29.954635Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Recorded by the coordinating agent from the owner's standing instruction, not from a new reply: on 2026-11-28 the owner wrote 'pokracuj neinteraktivne do konca, nebudem dostupny' (continue non-interactively to the end, I will not be available). Applied to this consult: the second 'changes' verdict is a concrete defect (lock-order inversion between the bus mutex and property_mutex, reproduced by the reviewer) with a known fix, so the same implementer fixes it and a third check and review round follows. If that round also asks for changes, work on this ticket stops and waits for the owner."
+    },
+    {
+      "event_id": "00e1a6be-31c7-498b-acd4-024b3a00389c",
+      "event": "task/progress",
+      "at": "2026-11-28T21:24:06.233308Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Round 2: removing the property_mutex lock-order inversion"
+    },
+    {
+      "event_id": "0e1f95a7-af36-4ebd-aa99-e75a6e7c8aa8",
+      "event": "task/progress",
+      "at": "2026-11-28T21:25:47.429538Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Running the new concurrency case against the old locking (expected to hang)"
+    },
+    {
+      "event_id": "be2c3766-d2fc-4cc7-acb3-ca4f534df413",
+      "event": "task/progress",
+      "at": "2026-11-28T21:32:47.099097Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Running test_agent_planner_config 20 times without load"
+    },
+    {
+      "event_id": "154f88da-dba9-426b-962a-119e023baa82",
+      "event": "task/progress",
+      "at": "2026-11-28T21:46:29.095031Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Running test_agent_planner_config 20 times quiet and 20 times under make -j8 load"
+    },
+    {
+      "event_id": "40d17d7a-a29d-4332-bedc-eba0c624f70d",
+      "event": "task/progress",
+      "at": "2026-11-28T21:59:59.820113Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Repeats: 20/20 quiet, 20/20 under make -j8; running plain flow check"
+    },
+    {
+      "event_id": "24aee706-b259-4730-8326-76dbaf0683b9",
+      "event": "task/progress",
+      "at": "2026-11-28T22:00:00.164129Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6940f61e-867e-4a85-a13b-27ce71dd2166",
+      "event": "task/progress",
+      "at": "2026-11-28T22:00:00.215747Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "58863c93-6710-4338-8739-b040d67821b5",
+      "event": "task/progress",
+      "at": "2026-11-28T22:00:00.218157Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "db2e1eae-1ad9-4f73-ac47-8a59770451ad",
+      "event": "task/progress",
+      "at": "2026-11-28T22:01:10.197299Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f68ab1a9-ee34-4d94-b9c0-69120cd06cac",
+      "event": "check/passed",
+      "at": "2026-11-28T22:01:10.199865Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "a0a0bf21c9b4b386ef0ab6c3fb3e07e3855ba9d9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0493db7c-446a-4f75-9758-be3f4d3e9bb5",
+      "event": "task/progress",
+      "at": "2026-11-28T22:01:18.723182Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 started: make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_task build/integration/test_ag"
+    },
+    {
+      "event_id": "846f857d-0cac-417b-9af1-733e056470dd",
+      "event": "task/progress",
+      "at": "2026-11-28T22:01:37.411526Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "7354504f-d308-4885-843c-5c3415518c9a",
+      "event": "check/passed",
+      "at": "2026-11-28T22:01:37.415237Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "a0a0bf21c9b4b386ef0ab6c3fb3e07e3855ba9d9",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "b895fa2a-405b-4ae0-84ee-2535f1d78216",
+      "event": "task/progress",
+      "at": "2026-11-28T22:01:46.366678Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Round 2 done: plain check and command check passed on tree 09b47af38823"
+    },
+    {
+      "event_id": "47b6ef42-8294-4d6e-ae6f-0a07a49d56b4",
+      "event": "task/progress",
+      "at": "2026-11-28T22:02:30.408098Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Third review round launched",
+      "attempt_id": "fec2a113-7271-4523-a7de-708954c9b3fc",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ecd51024-2b2d-480d-a765-f817df7274c7",
+      "event": "task/progress",
+      "at": "2026-11-28T22:03:53.749983Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "354433e5-d2b8-4525-a56d-9c8223cf446f",
+      "text": "Running deadlock probe and planner tests (3 runs each) on tree 09b47af3"
+    },
+    {
+      "event_id": "39a816e5-90ef-4e53-950a-f970950bed7c",
+      "event": "task/progress",
+      "at": "2026-11-28T22:07:20.180007Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b9098115-0fc9-44c3-9c3c-9fb12cef5690",
+      "event": "review/passed",
+      "at": "2026-11-28T22:07:20.181434Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "490c2964-3680-4d05-9afc-6c771981da2a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a0a0bf21c9b4b386ef0ab6c3fb3e07e3855ba9d9"
+    },
+    {
+      "event_id": "38bd27a9-9e4e-4eea-aeb7-02b65fc5ecc1",
+      "event": "ticket/closed",
+      "at": "2026-11-28T22:07:42.037663Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T22:07:42.037650Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9fea82fe33063b74d0d6882e6410a2eb3dc0b978"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_task build/integration/test_agent_planner_config && indigo_test/build/unit/test_agent_planner_task && indigo_test/build/integration/test_agent_planner_config && git diff --check master...HEAD",
+        "commit": "f4089ffba80dfcf2215b0207c25218d91e198cc3",
+        "tree": "7b467b9fc32c4072e838b4945c385730c3aa36d4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:46:00.490869Z",
+        "duration_s": 16.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6/7b467b9fc32c-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "7a4268a9d6ecf0d1ba7176063fd0bcddad70e4a0",
+        "tree": "2ab5d4408ec050efec31ad08296a7ad411f78e28",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T21:18:44.797852Z",
+        "duration_s": 102.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6/2ab5d4408ec0-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit && make -C indigo_test build/integration/test_agent_planner_config && indigo_test/build/integration/test_agent_planner_config && git diff --check master...HEAD",
+        "commit": "464ffe1d31c0e83d4068e4691053d34f2a290bcd",
+        "tree": "5af2abe860e8912757a4fc8a959019d616b3c924",
+        "exit_code": 1,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-28T21:21:06.411986Z",
+        "duration_s": 86.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6/5af2abe860e8-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a0a0bf21c9b4b386ef0ab6c3fb3e07e3855ba9d9",
+        "tree": "09b47af3882332a3c98ed71a03cbae5ed1ba0b47",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T22:00:00.214661Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6/09b47af38823-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a0a0bf21c9b4b386ef0ab6c3fb3e07e3855ba9d9",
+        "tree": "09b47af3882332a3c98ed71a03cbae5ed1ba0b47",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T22:01:10.195952Z",
+        "duration_s": 70.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6/09b47af38823-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_task build/integration/test_agent_planner_config && indigo_test/build/unit/test_agent_planner_task && indigo_test/build/integration/test_agent_planner_config && git diff --check master...HEAD",
+        "commit": "a0a0bf21c9b4b386ef0ab6c3fb3e07e3855ba9d9",
+        "tree": "09b47af3882332a3c98ed71a03cbae5ed1ba0b47",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T22:01:37.409669Z",
+        "duration_s": 18.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ef23b241-872f-4cc6-9d84-ebf3cb5b02e6/09b47af38823-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Independent review of f4089ffba8 against design 94dee890 (sections 2.1-2.2, 3, 4, 5, 11.1, 16/1). Built the driver and ran test_agent_planner_task (24 pass) and test_agent_planner_config (12 pass); tree left clean. No code shared with agent_scheduler. Must change:\n(1) indigo_agent_planner_task.c:368-384 format_number() falls through with a 15-decimal string that parse_decimal() (313-351, 15-digit limit) rejects, so a non-terminating double in @estimate or ran (e.g. estimate 1000/3 gives '333.333333333333314') is written by the store serializer (1980-1981, 1989) and refused on reload (869/819): the whole task is refused, kept verbatim, and saving is suspended. Verified with a probe linked to the archive. Round estimate/ran to a fixed precision before formatting, or make the parser accept what the formatter writes; add a unit case with a computed value.\n(2) Thread safety of AGENT_PLANNER_TASKS: agent_change_property() sets TASKS BUSY and calls indigo_update_property() on the bus thread (indigo_agent_planner.c:833-834; the same for ADD at 827-828; enumerate defines it at 748) while queue handlers release and replace the property (publish_tasks 192-196) or replace long item values (202; indigo_set_text_item_value frees the old long_value, indigo_bus.c:2312-2330). Two concurrent client writes, or a getProperties during an ADD or delete, can read freed memory. The cross-thread state write also loses refusals: a handler sets OK (447, 529) and rejects, but a second request on the bus thread may have set BUSY in between, and indigo_reject_change() then only sends a message (indigo_bus.c:1353-1357), so the first client never sees ALERT. Publish BUSY and touch TASKS only on the device queue (or otherwise serialize these accesses).\nShould change: (3) config_handler refusal paths (372-374, 360-361) never flush save_pending, so a mutation queued just before a refused CONFIG.LOAD is not saved (consequence of deviation 3); call save_config when save_pending. (4) strip_description (680-689) strips a trailing '(N return[s])' even when returns is 0, so such a description changes on reload (verified: not byte-stable); strip only when returns > 0. (5) strtok in parse_execution_line (739-747) is not thread-safe in a server process where mount_lx200 also uses strtok; split manually. (6) Each replayed ADD redefines TASKS (add_task_handler 471), O(n^2) serialization and traffic for a 128-task load although the finalizer publishes at the end; publish once after the restore. Minor: valid_utf8_text (538-546) accepts lead bytes 0xF5-0xFF; ', not required' with an empty description gets a leading comma (1808); 'not allowed for a ordinary/urgent task' grammar (1339); the remote CONFIG_READER case in test_agent_planner_config.c:839-853 runs while CONFIG is not BUSY, so it does not discriminate the is_remote check (the unit predicate test does).\nDeviations 1-8: all acceptable readings (1 is a framework fact, indigo_xml.c:1680-1689, which also trims leading space; 2 needed because hidden PROFILE is not defined so match_changeable fails; 3 acceptable with fix 3; 4 'returned' needed to restore an UNPLANNED timestamp after withdrawal; 5 avoids history making tasks unloadable; 6, 7 consistent with 4.7/4.8/11.1; 8 acceptable, note that a rename label is not sent to clients until the next redefine). The design text of 3.1, 3.5 and 11.1 should be updated by the owner.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "f4089ffba80dfcf2215b0207c25218d91e198cc3",
+        "tree": "7b467b9fc32c4072e838b4945c385730c3aa36d4",
+        "at": "2026-11-28T21:04:43.105331Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Second round on HEAD 464ffe1d3 (ticket diff vs ticket/94dee890). Round-1 items 1 and 3-6 and the minor items are fixed as described (format_number <= 6 decimals with parse_decimal up to 18 digits, strip_description uses the record's own count, strtok removed, replayed ADD no longer publishes, pending save flushed on the refused LOAD, UTF-8 lead bytes, grammar, remote CONFIG_READER test now runs during a BUSY restore). Item 2 is replaced by a new blocking defect:\nDEADLOCK, lock-order inversion between the bus mutex and property_mutex. In indigo_bus.c client_mutex and device_mutex are the same recursive bus_mutex (lines 20-22), so the documented order 'bus device mutex -> this lock -> client mutex' is bus -> property -> bus. Queue handlers take property_mutex in run_locked (indigo_agent_planner.c:171-175), config_handler (396, 402) and config_load_finalizer (364), then call indigo_update/define/delete_property, which take bus_mutex (e.g. indigo_bus.c:1374, 1201). The bus thread holds bus_mutex in indigo_enumerate_properties (indigo_bus.c:982) or indigo_change_property (1009) and then takes property_mutex in agent_enumerate_properties (784) and in the START/PAUSE/ABORT branches (887, 893, 906). Reproduced: a probe linked against the archive, with one thread looping indigo_enumerate_properties on 'Planner Agent' and one sending ADD every 2 ms, stopped after the first ADD. A sample showed the queue thread blocked in add_task_handler -> publish_tasks -> indigo_delete_property (indigo_bus.c:1374) holding property_mutex, and the enumerating thread blocked in agent_enumerate_properties holding bus_mutex. Because bus_mutex is held, the whole bus of the server freezes. Any getProperties for all devices (client connect, filter agents attaching at server start while the planner's restore replays), or any START/PAUSE/ABORT request concurrent with a planner handler, can trigger it. The integration tests do not run concurrent bus traffic, so they pass.\nFix: never wait for property_mutex while holding bus_mutex and vice versa. For example, mutate and swap properties under the lock on the queue but make every bus call outside it (keep the old property alive until after delete/define), or move enumeration and the START/PAUSE/ABORT handling of the planner's own properties onto the queue. Add a concurrency test that enumerates in a loop while tasks are added and deleted, and require it to finish.\nNo other regression found in the reviewed diff. I did not rerun the planner test binaries in this round, because the coordinator's check was running on the same tree; I only rebuilt the driver archive for the probe. The probe was removed and the tracked tree is unchanged.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "464ffe1d31c0e83d4068e4691053d34f2a290bcd",
+        "tree": "5af2abe860e8912757a4fc8a959019d616b3c924",
+        "at": "2026-11-28T21:22:59.082281Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Third round on tree 09b47af3 (HEAD a0a0bf21c). The round-2 deadlock is fixed and the locking is sound.\nEvery property_mutex section was checked:\n- Queue side: publish_property 204-209, publish_tasks 257-259 (pointer swap) and 271-278 (item values), publish_status 326-329 (compute_status), add_task 552-554, features 652-671, settings 693-695, binding 718-720. Each does only in-memory work (indigo_set_text_item_value, indigo_property_copy_values, INDIGO_COPY_VALUE, formatting) and makes no bus call and no queue wait. Every define, update, delete and refusal is sent after the unlock. run_request (182) no longer locks.\n- Bus side: agent_enumerate_properties 825-834 runs under bus_mutex (indigo_bus.c:982; attach at 873-885). agent_change_property 888-893 only matches requests; it can also run without bus_mutex from the attach CONFIG.LOAD (indigo_bus.c:887-890), which is harmless.\nSo the holder of the lock never waits for bus_mutex and no cycle exists.\nOld TASKS lifetime is safe: every bus-side user of the old pointer reads it under the lock while holding bus_mutex for the whole enumerate or change call. The delete (262) takes bus_mutex before the release (264), and change requests copy the request, not the old property.\nData access is serialized: the queue writes under the lock; bus readers hold the lock and bus_mutex; indigo_update_property's own flag writes run under bus_mutex, exclusive with enumeration. No half-updated property can be defined, the queue is the only publisher so its updates stay in order, and the 5.1 order still holds. An enumeration between the two steps of publish() sees either the old or the new task item with a status that names nothing missing.\nSTART, PAUSE and ABORT are touched only under bus_mutex. The CONFIG state is still written on the bus thread at 897-899, as designed; this benign race is unchanged.\nVerified: a probe with two enumeration loops (one per device, one for all devices), ADD every 1 ms, deletes, and START+ABORT every 0.5 ms ran 25 s against the new archive without a stall (about 3.5 M enumerations, 3.8 k adds, 3.1 k deletes). The same probe with both planner sources compiled under AddressSanitizer and the client callback reading every long item value ran clean. test_agent_planner_task and test_agent_planner_config passed 3 out of 3 runs each, including enumeration_during_changes.\nResidual, not blocking: binding_handler (708-717) reads the filter's FILTER_RELATED_AGENT_LIST on the queue without bus_mutex. The list has a fixed allocation, so only stale values are possible, as in other filter agents. Build products and the probe were removed; the tree is unchanged.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "a0a0bf21c9b4b386ef0ab6c3fb3e07e3855ba9d9",
+        "tree": "09b47af3882332a3c98ed71a03cbae5ed1ba0b47",
+        "at": "2026-11-28T22:07:20.179731Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [
+      {
+        "text": null,
+        "at": "2026-11-28T21:23:29.953217Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Recorded by the coordinating agent from the owner's standing instruction, not from a new reply: on 2026-11-28 the owner wrote 'pokracuj neinteraktivne do konca, nebudem dostupny' (continue non-interactively to the end, I will not be available). Applied to this consult: the second 'changes' verdict is a concrete defect (lock-order inversion between the bus mutex and property_mutex, reproduced by the reviewer) with a known fix, so the same implementer fixes it and a third check and review round follows. If that round also asks for changes, work on this ticket stops and waits for the owner.",
+        "answered_at": "2026-11-28T21:23:29.953217Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "9fea82fe33063b74d0d6882e6410a2eb3dc0b978",
+      "tree": "09b47af3882332a3c98ed71a03cbae5ed1ba0b47",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "at": "2026-11-28T22:07:41.934434Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.012139Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T19:59:15.055961Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 7680329.719,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 72,
+    "sha256": "e0fa7b67a386a960f63b87232f70651ff76db1e9598d1c7c4b7ad5bbd970d8af"
+  }
+}
