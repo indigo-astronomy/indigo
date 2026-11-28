@@ -1,0 +1,1588 @@
+{
+  "schema_version": 1,
+  "ticket_id": "6aa32d90-4fd5-4b7c-bbdf-075dccd0b700",
+  "revision": 99,
+  "title": "ccd_sbig: migrate to a generated INDIGO 3.0 driver (sdk hot-plug, handler queues, X_SBIG_* properties, wheel and AO always attached)",
+  "description": "Refactor indigo_drivers/ccd_sbig (hand-written, DRIVER_VERSION 0x02000013, INDIGO 2 API, timers, recursive pthread mutex) to a generated INDIGO 3.0 driver. The owner approved the design below on 2026-11-28; the earlier REFACTOR.md plan (git show 2ec4b7bfd:indigo_drivers/ccd_sbig/REFACTOR.md) is usable as a behaviour inventory only, its \"do not migrate to indigo_generator\" non-goal is withdrawn.\n\nPRECONDITIONS IN THIS TICKET\n- ccd_sbig is listed as off limits in root AGENTS.md (Scope) and indigo_drivers/AGENTS.md (Scope and precedence). The owner lifts that for this driver: remove ccd_sbig from both lists as part of this ticket (Factory-artifact commit).\n- The owner agrees that the README.md notes on legacy filter wheels and AO-7 are rewritten for the new behaviour; show the proposed README text before committing it.\n- Follow indigo_drivers/AGENTS.md: characterization first, reference trace, atomic plan, found-defects record.\n\nAPPROVED DESIGN\n1. One indigo_ccd_sbig.driver, sdk { hotplug = true; vid = 0x0d97; }, multi_device_support = true. No generator change; if one turns out to be needed, stop and ask.\n2. supported_architecture = \"!defined(INDIGO_MACOS) || defined(__x86_64__)\" (bundled macOS SDK is x86_64 only; as ccd_qsi).\n3. Logical devices per camera: ccd { id = imager_ccd } (master), guider (ST-4), ccd { id = guider_ccd } with attach_if on CCD_INFO_TRACKING, wheel and ao ALWAYS attached (no auto-detection at plug, no runtime add/remove).\n4. max_devices = 20 (4 USB cameras x 5 logical devices). sdk.plug must find 5 free slots before accepting a camera. USB identity stays the SDK one: plug compares CC_QUERY_USB2 with attached cameras, unplug_match decides by SDK presence; consider discovery_retries for cameras that re-enumerate after firmware download.\n5. Ethernet pseudo device \"SBIG Ethernet Device\" (DEVICE_PORT = IP or host name) is hand-written in code { }, attached in on_init and removed in on_shutdown. The camera it creates is built by that code from the generated templates (forward-declare them in code { }) and kept in its own array of 5 slots, NOT in the generated devices[] (generated unplug/shutdown use usbdev). on_shutdown must disconnect and detach network cameras itself. One network camera at a time, as today.\n6. Custom properties renamed to the X_ prefix, items too: SBIG_FREEZE_TEC -> X_SBIG_FREEZE_TEC, SBIG_ABG_STATE -> X_SBIG_ABG_STATE. SBIG_ADD_AO is removed. SBIG_ADD_WHEEL (on the CCD) is replaced by X_SBIG_WHEEL_MODEL on the wheel device (Auto / CFW-6A / CFW-8, persistent, changed before connecting); with Auto the wheel is probed at wheel connect (CFWC_OPEN_DEVICE / GET_INFO) and connect ends in ALERT when none is found. Update indigo_docs/PROPERTIES.md.\n7. The SDK keeps one process-global current handle (CC_SET_DRIVER_HANDLE), so queues alone do not protect two cameras: keep one plain (non-recursive) global mutex around \"set handle + command sequence\" in the low-level layer, with the same sequence granularity as today so the SDK trace stays comparable.\n8. Queues: exposure handler starts CC_START_EXPOSURE2 and uses the shared countdown (indigo_ccd_exposure_setup); ccd_exposure_finalizer polls CC_QUERY_COMMAND_STATUS without blocking, then END_EXPOSURE / START_READOUT / READOUT_LINE / END_READOUT; the wait for a running secondary-CCD exposure becomes rescheduling instead of a sleep loop under the mutex; keep the shutter interlock (SC_LEAVE_SHUTTER, END_SKIP_DELAY), TEC freeze and the temperature-poll suppression before readout. Abort is an urgent handler that cancels the pending start/finalizer. Guide pulses and wheel moves use handler + <operation>_finalizer; AO commands run as short queued handlers; temperature in on_timer.\n9. Portability: no serial I/O in this driver; replace get_host_ip() with indigo_resolve_host(), usleep with indigo_usleep, drop unistd/netdb/socket/pthread includes. No Windows SDK exists: Windows stays \"No\" in MIGRATION_STATUS.md and is not claimed.\n\nDEFECTS FOUND BY SOURCE AUDIT (reproduce in the fake SDK against the original driver, then fix; each needs a regression test)\n- usb_to_index() returns DEV_USB1 - type: negative index for the 2nd and later USB camera, remove_usb_devices() writes outside pds[] (indigo_ccd_sbig.c:2362, 2875).\n- plug_optional_device() passes an uninitialised CFWResults to plug_wheel() when CFWC_OPEN_DEVICE fails (2538); camera_type[] / cfw_type[] are indexed without a range check.\n- Bayer keywords: the static array has two entries but indexes 1 and 2 are written, so XBAYROFF/YBAYROFF are never emitted and index 2 is out of bounds (942).\n- guider_timer_callback_dec clears guider_timer_ra instead of guider_timer_dec (1668).\n- sbig_read_pixels(): the exposure-complete timeout is never reported (wait_cycles is -1, not 0, after the loop) and readout continues regardless (708-713).\n- AO commands are sent without setting the driver handle and without the lock; with two cameras they can reach the wrong one.\n- SDK calls run on the bus thread in change_property (abort, relays, CFWC_GOTO, AO).\n- Wheel and AO connect error paths return with CONNECTION left BUSY and count_open not released; both handlers overwrite the state with OK at the end (2100, 2263).\n- plug_device() failure paths leave attached devices and an open device (2673); hot-plug frees private data while timers may still run; remove_eth_devices() frees only one private data.\n\nTESTING (owner decision: no physical hardware; the run mode of each requested run is still stated explicitly)\n- Fake SDK: indigo_test/integration/test_ccd_sbig_sdk.c today covers only the AO (9 cases). The driver reaches the SDK through the single entry SBIGUnivDrvCommand, so extend the fake to the whole command set (handles, CCD info, exposure status bits, readout, temperature, relays, CFW, AO, QUERY_USB2, errors) with a command log for the reference trace. Complete the class acceptance coverage (CCD, guider incl. pulse timing, wheel, AO, hot-plug, multiple cameras, lifecycle) against the ORIGINAL driver before any production change.\n- EthSim: the real SDK against EthSim2.exe reachable over the network, through the Ethernet pseudo device. The local INDIGO build is universal, so run the x86_64 slice under Rosetta (arch -x86_64) with the bundled libsbig.dylib. First establish what EthSim simulates (tracking CCD, cooler, CFW, AO), record a baseline on the original driver, repeat after migration. tools/run_driver_test.py needs an x86_64 / EthSim mode; propose the README Testing record type (e.g. \"EthSim2\", not hardware) to the owner before recording.\n- Not verifiable anywhere, to be recorded as hardware gaps: USB hot-plug with the real SDK, firmware download, physical relays, CFW-8/CFW-6A, AO-7, the real dual-CCD shutter interlock.\n\nDONE WHEN\n.driver plus regenerated .c/.h/_main.c are checked in and reproducible; fake-SDK suite and trace comparison pass with every intentional difference justified (known: wheel/AO probing removed from plug, renamed properties); EthSim baseline repeated; driver version raised; PROPERTIES.md, MIGRATION_STATUS.md status columns (Comment untouched), Xcode project and CHANGELOG-relevant notes updated; both AGENTS.md lists updated.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T09:35:43.284115Z",
+  "status": "closed",
+  "branch": "ticket/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c1ea4953-54ce-4248-b065-a240af9f696a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T09:36:41.467672Z",
+          "last_activity_at": "2026-11-28T11:50:00.190545Z",
+          "ended_at": "2026-11-28T11:50:00.190545Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 7998722.873,
+          "tokens": null
+        },
+        {
+          "attempt_id": "03e6679f-ee3d-4ff8-bb6f-60659659292e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-28T12:01:25.347982Z",
+          "last_activity_at": "2026-11-28T12:14:38.386323Z",
+          "ended_at": "2026-11-28T12:14:38.386323Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 793038.341,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T09:36:41.467672Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700"
+        },
+        {
+          "at": "2026-11-28T11:50:00.190545Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-28T12:01:25.347982Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-28T12:14:38.386323Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 8791761.214,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a0fb3740-95ba-4cba-b95a-11cbeba5bc2d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T09:36:47.599544Z",
+          "last_activity_at": "2026-11-28T10:05:09.821188Z",
+          "ended_at": "2026-11-28T10:05:09.821188Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1702221.644,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T09:36:47.599544Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-11-28T10:05:09.821188Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1702221.644,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "18c1b2ac-c564-4ad5-a5b7-80c8c58a11d4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-28T11:50:00.190701Z",
+          "last_activity_at": "2026-11-28T12:01:25.347878Z",
+          "ended_at": "2026-11-28T12:01:25.347878Z",
+          "outcome": {
+            "summary": "Verdict: changes (round 1). Reviewer ran test-ccd-sbig-sdk 98/98 and test-ccd-sbig-sdk-sanitize 98/98 on tree d088cd4f.\n\nM1 (must fix, confirmed with ASan): USB unplug can free private_data while the imager CCD stays attached. unplug_match (indigo_ccd_sbig.driver:1265-1279) sends one CC_QUERY_USB2 per logical device and keeps a device when its query fails; the generated process_unplug_event_handler frees private_data of any detached device. If the five answers of one removal event disagree (e.g. only the imager's query fails with CE_TX_TIMEOUT), slaves are detached, private_data is freed and the imager keeps a dangling pointer; the next CONNECTION or SHUTDOWN is a heap-use-after-free (imager_ccd_connection_handler). The existing unplug_query_failure case fails every query and cannot catch it. Fix without a generator change: decide once per camera per removal event (cache the decision in private_data keyed on the event's dev, query on the first logical device only, reuse for the others); add a regression case where only one of the queries would fail.\n\nS1 (should fix, regression, confirmed by reading): in the SBIG_WAIT_TRACKER path (driver:683-686) indigo_ccd_suspend_countdown() disables the countdown; abort (1389-1396), a failed sbig_begin or a failed CC_QUERY_COMMAND_STATUS while waiting never resume it, so later imager exposures show no countdown until reconnect. The original always resumed after its wait loop. Resume on every exit from SBIG_WAIT_TRACKER (abort, failure, disconnect) and add a case: abort during the tracker wait, then expose and check that the countdown runs.\n\nNits: N1 on_init failure paths leave eth_device attached and the SDK driver open if queue creation or libusb registration fails afterwards (generated main), a later INIT skips both. N2 (suspected) a WHEEL_SLOT request accepted before the first position report on a wheel without position report sends a second CFWC_GOTO and starts a second wheel_move_finalizer chain. N3 (generic, generated code)",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 685157.177,
+          "tokens": null
+        },
+        {
+          "attempt_id": "de11d088-32de-4c89-b8c3-a207fab9f876",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T12:14:38.386462Z",
+          "last_activity_at": "2026-11-28T12:19:59.624204Z",
+          "ended_at": "2026-11-28T12:19:59.624204Z",
+          "outcome": {
+            "summary": "Round 2 on tree 80dddfe5: pass. M1 fixed (one unplug decision per camera per removal event; reviewer re-ran the ASan experiment, no report; scheme depends on the generated handler's descending slot order, documented and guarded by case unplug_one_query_fails). S1 fixed (sbig_leave_tracker_wait, no double resume). N2 fixed (WHEEL_SLOT Busy during the initial move, single finalizer chain). N3 fixed (indigo_queue_remove before freeing network-camera devices). N1 accepted as a known limitation (needs a generator change; verification.md). Reviewer observed test-ccd-sbig-sdk 101/101 and test-ccd-sbig-sdk-sanitize 101/101, README diff is only the test record, MIGRATION_STATUS 101 / 0 with Comment untouched. Not verified: real SDK behaviour (H10, hardware gaps) and EthSim2 (unreachable).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 321237.742,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2a4ab6ae-cf9d-4fb1-83f9-abdf7664eb0f",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-28T13:09:46.922810Z",
+          "last_activity_at": "2026-11-28T13:13:10.826061Z",
+          "ended_at": "2026-11-28T13:13:10.826061Z",
+          "outcome": {
+            "summary": "Round 3 on final tree 3d14ddef: pass. Changes since round 2 are README.md (owner-approved notes text, every statement checked against the driver; two record lines: fake SDK 101/101, EthSim2 10/10 mac x64), test_ccd_sbig_ethsim.c (wheel slot assertions, AO DEC move, bounded waits, clean disconnect, no address) and TEST_SUMMARY.md; driver, generated files, fake SDK and its suite unchanged. D30 analysis (original driver abort deadlock on the bus lock) is credible; the generated driver is immune on the abort path. Non-blocking nits left as is: the wheel wait loop before the first slot print in test_ccd_sbig_ethsim.c:358-360 is ineffective (prints slot 0; move assertions unaffected); the README statement that AO-8 and later are detected by the SBIG library is not verifiable from the driver or EthSim2.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 203903.251,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T11:50:00.190701Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T12:01:25.347878Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Verdict: changes (round 1). Reviewer ran test-ccd-sbig-sdk 98/98 and test-ccd-sbig-sdk-sanitize 98/98 on tree d088cd4f.\n\nM1 (must fix, confirmed with ASan): USB unplug can free private_data while the imager CCD stays attached. unplug_match (indigo_ccd_sbig.driver:1265-1279) sends one CC_QUERY_USB2 per logical device and keeps a device when its query fails; the generated process_unplug_event_handler frees private_data of any detached device. If the five answers of one removal event disagree (e.g. only the imager's query fails with CE_TX_TIMEOUT), slaves are detached, private_data is freed and the imager keeps a dangling pointer; the next CONNECTION or SHUTDOWN is a heap-use-after-free (imager_ccd_connection_handler). The existing unplug_query_failure case fails every query and cannot catch it. Fix without a generator change: decide once per camera per removal event (cache the decision in private_data keyed on the event's dev, query on the first logical device only, reuse for the others); add a regression case where only one of the queries would fail.\n\nS1 (should fix, regression, confirmed by reading): in the SBIG_WAIT_TRACKER path (driver:683-686) indigo_ccd_suspend_countdown() disables the countdown; abort (1389-1396), a failed sbig_begin or a failed CC_QUERY_COMMAND_STATUS while waiting never resume it, so later imager exposures show no countdown until reconnect. The original always resumed after its wait loop. Resume on every exit from SBIG_WAIT_TRACKER (abort, failure, disconnect) and add a case: abort during the tracker wait, then expose and check that the countdown runs.\n\nNits: N1 on_init failure paths leave eth_device attached and the SDK driver open if queue creation or libusb registration fails afterwards (generated main), a later INIT skips both. N2 (suspected) a WHEEL_SLOT request accepted before the first position report on a wheel without position report sends a second CFWC_GOTO and starts a second wheel_move_finalizer chain. N3 (generic, generated code)"
+        },
+        {
+          "at": "2026-11-28T12:14:38.386462Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T12:19:59.624204Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2 on tree 80dddfe5: pass. M1 fixed (one unplug decision per camera per removal event; reviewer re-ran the ASan experiment, no report; scheme depends on the generated handler's descending slot order, documented and guarded by case unplug_one_query_fails). S1 fixed (sbig_leave_tracker_wait, no double resume). N2 fixed (WHEEL_SLOT Busy during the initial move, single finalizer chain). N3 fixed (indigo_queue_remove before freeing network-camera devices). N1 accepted as a known limitation (needs a generator change; verification.md). Reviewer observed test-ccd-sbig-sdk 101/101 and test-ccd-sbig-sdk-sanitize 101/101, README diff is only the test record, MIGRATION_STATUS 101 / 0 with Comment untouched. Not verified: real SDK behaviour (H10, hardware gaps) and EthSim2 (unreachable)."
+        },
+        {
+          "at": "2026-11-28T13:09:46.922810Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T13:13:10.826061Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 3 on final tree 3d14ddef: pass. Changes since round 2 are README.md (owner-approved notes text, every statement checked against the driver; two record lines: fake SDK 101/101, EthSim2 10/10 mac x64), test_ccd_sbig_ethsim.c (wheel slot assertions, AO DEC move, bounded waits, clean disconnect, no address) and TEST_SUMMARY.md; driver, generated files, fake SDK and its suite unchanged. D30 analysis (original driver abort deadlock on the bus lock) is credible; the generated driver is immune on the abort path. Non-blocking nits left as is: the wheel wait loop before the first slot print in test_ccd_sbig_ethsim.c:358-360 is ineffective (prints slot 0; move assertions unaffected); the README statement that AO-8 and later are detected by the SBIG library is not verifiable from the driver or EthSim2."
+        }
+      ],
+      "result": {
+        "summary": "Round 3 on final tree 3d14ddef: pass. Changes since round 2 are README.md (owner-approved notes text, every statement checked against the driver; two record lines: fake SDK 101/101, EthSim2 10/10 mac x64), test_ccd_sbig_ethsim.c (wheel slot assertions, AO DEC move, bounded waits, clean disconnect, no address) and TEST_SUMMARY.md; driver, generated files, fake SDK and its suite unchanged. D30 analysis (original driver abort deadlock on the bus lock) is credible; the generated driver is immune on the abort path. Non-blocking nits left as is: the wheel wait loop before the first slot print in test_ccd_sbig_ethsim.c:358-360 is ineffective (prints slot 0; move assertions unaffected); the README statement that AO-8 and later are detected by the SBIG library is not verifiable from the driver or EthSim2.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1210298.17,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a9c5cbda-10c0-4a69-90b5-d8a7c5ff5b0e",
+      "event": "ticket/created",
+      "at": "2026-11-28T09:35:43.285435Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "full"
+    },
+    {
+      "event_id": "f147f2db-b470-43ba-8dc7-3acbfeabef0b",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T09:36:17.608488Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "7b6f1add-497a-4af6-b717-cb6fcb514d0c",
+      "event": "task/progress",
+      "at": "2026-11-28T09:36:41.468169Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Implementation started on branch ticket/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700"
+    },
+    {
+      "event_id": "a5fc75c1-fabc-4899-80ea-43bb361ac907",
+      "event": "ticket/started",
+      "at": "2026-11-28T09:36:41.470338Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700",
+      "base": "master"
+    },
+    {
+      "event_id": "12854167-1548-4f29-85ef-368e1a685635",
+      "event": "task/progress",
+      "at": "2026-11-28T09:36:47.599812Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "text": "Design started"
+    },
+    {
+      "event_id": "993e9778-06bd-4813-ba85-c9cc8fd81dcd",
+      "event": "stage/started",
+      "at": "2026-11-28T09:36:47.601437Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e"
+    },
+    {
+      "event_id": "59664d18-3704-4ec3-aadd-a7e252fdde77",
+      "event": "task/progress",
+      "at": "2026-11-28T09:37:31.244537Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "text": "Design worker launched",
+      "attempt_id": "a0fb3740-95ba-4cba-b95a-11cbeba5bc2d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e3c6014c-f430-4dcb-a8e5-056e4f5708f1",
+      "event": "task/progress",
+      "at": "2026-11-28T09:38:44.809152Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "text": "Read original driver; now reading generator docs and source"
+    },
+    {
+      "event_id": "3820ddab-ac81-4e83-aedf-a18b7797f65b",
+      "event": "task/progress",
+      "at": "2026-11-28T09:42:58.577923Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "text": "Generator semantics verified; reading driver and test rules"
+    },
+    {
+      "event_id": "2d33d296-c5c5-4be4-a318-7bf483e2ad96",
+      "event": "task/progress",
+      "at": "2026-11-28T09:56:35.544275Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "text": "Audit done; writing design.md (structure, state machines, fake SDK, plan)"
+    },
+    {
+      "event_id": "4d44d7b4-9db0-4d8c-917d-428fa85cfa2c",
+      "event": "task/progress",
+      "at": "2026-11-28T10:01:50.253933Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "text": "design.md written; 12 open questions for the owner"
+    },
+    {
+      "event_id": "63d36ef2-3339-4eda-89fa-7a7e1772a7b5",
+      "event": "stage/presented",
+      "at": "2026-11-28T10:02:38.576304Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "46f71e97-778a-4712-8969-13baec2ddb0a",
+      "event": "ticket/note",
+      "at": "2026-11-28T10:05:09.735390Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions on the design.md open questions (2026-11-28, approved together with the design): Q1 no generator change; on_shutdown disconnects and detaches a connected network camera, SHUTDOWN is not refused for it (record as intentional difference). Q2 keep the CC_QUERY_USB2 index identity (no serial-number matching). Q3 wheel device name 'SBIG <model> (wheel)'. Q4 nothing is sent at AO connect; centring only through AO_RESET. Q5 X_SBIG_WHEEL_MODEL change while the wheel is connected is rejected with ALERT. Q6 yes: wheel move timeout 60 s (ALERT) and a BUSY message for a slot request during a move. Q7 fake-SDK suite builds natively on arm64 (hide the architecture restriction only around the driver source, as the existing test does). Q8 agreed: README record type 'EthSim2', suite test_ccd_sbig_ethsim / target test-ccd-sbig-ethsim, run_driver_test.py architecture change, EthSim paragraph in indigo_drivers/AGENTS.md. Q9 reference traces are a committed test fixture compared automatically. Q10 ticket note listing user-visible changes; do not edit CHANGELOG.md in this ticket. Q11 STILL OPEN: the address of the EthSim2 machine and permission for unattended runs have not been given; do everything that does not need EthSim and stop to ask before the EthSim baseline. Q12 agreed: items X_SBIG_WHEEL_MODEL_AUTO / _CFW6A / _CFW8, driver version 20.",
+      "tokens": null
+    },
+    {
+      "event_id": "f97c104a-381c-4a0e-a5e6-fbfa6b3b0876",
+      "event": "task/progress",
+      "at": "2026-11-28T10:05:09.821243Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "ed323c23-c7fd-41f4-9605-b9620a0ed983",
+      "event": "stage/approved",
+      "at": "2026-11-28T10:05:09.822329Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "ead75866-7ffa-40dc-9fdd-6787e8abc93e",
+      "file": "design.md"
+    },
+    {
+      "event_id": "d81c8a93-d9e0-4df9-991d-b104b80d7761",
+      "event": "task/progress",
+      "at": "2026-11-28T10:05:53.766133Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Implementer launched",
+      "attempt_id": "c1ea4953-54ce-4248-b065-a240af9f696a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d5df01e9-4a71-4e9e-a7a4-3d3bf57f1e3c",
+      "event": "ticket/note",
+      "at": "2026-11-28T10:06:16.481590Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner answer to Q11 (2026-11-28): the EthSim2 simulator runs at 10.211.55.3. The owner gave the address in reply to the question about the address and unattended runs and did not state a restriction; the coordinator treats test runs of this ticket against that simulator as permitted. EthSim baseline on the original driver and the repeat after migration are no longer blocked. Do not store the address in committed files; pass it at run time (environment variable or argument).",
+      "tokens": null
+    },
+    {
+      "event_id": "b1e02f63-8787-480b-966d-4a8614cd43f9",
+      "event": "ticket/note",
+      "at": "2026-11-28T10:06:42.177420Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner instruction (2026-11-28): continue non-interactively, the owner is away. Test runs of this ticket, including runs against the EthSim2 simulator, are non-interactive: fix defects found, rerun the full scope, do not wait for approval of fixes. Still reserved for the owner: the text of the README.md notes (proposal in readme_proposal.md), any generator change, and anything the rules require the owner to decide.",
+      "tokens": null
+    },
+    {
+      "event_id": "83398e8e-ebad-4dea-984c-ac83ea136987",
+      "event": "task/progress",
+      "at": "2026-11-28T10:08:45.286422Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Step 1: building libindigo and ccd_sbig in the worktree for the baseline"
+    },
+    {
+      "event_id": "877b3c72-6bf5-4f72-bb61-b8e840529352",
+      "event": "task/progress",
+      "at": "2026-11-28T10:43:59.285705Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Step 6: running the ccd_sbig sanitizer build against the original driver"
+    },
+    {
+      "event_id": "33f3f713-0852-4f19-9a69-6536dd59c729",
+      "event": "task/progress",
+      "at": "2026-11-28T10:48:36.256681Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Step 9: writing indigo_ccd_sbig.driver (characterization done: 57/57 P, 29/29 reproducers fail)"
+    },
+    {
+      "event_id": "914a3fc6-d8bc-4056-8166-fff4012b66ec",
+      "event": "task/progress",
+      "at": "2026-11-28T11:00:48.962323Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Running test_ccd_sbig_sdk (P cases and reproducers) against the generated driver"
+    },
+    {
+      "event_id": "f6018ab9-a2a3-4181-aece-9d4c79384346",
+      "event": "task/progress",
+      "at": "2026-11-28T11:19:49.973101Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Running the full test_ccd_sbig_sdk suite (P, N and D regressions) on the generated driver"
+    },
+    {
+      "event_id": "ad48cf26-dc6f-418e-be8b-b672fced4af9",
+      "event": "task/progress",
+      "at": "2026-11-28T11:38:45.954104Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Recorded run: tools/run_driver_test.py ccd_sbig (non-interactive simulator, fake SDK)"
+    },
+    {
+      "event_id": "c188f0a9-782b-4b96-bf47-1e66b41e2092",
+      "event": "task/progress",
+      "at": "2026-11-28T11:40:35.636347Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "87815fd7-ed67-496d-b669-c18d7bad167d",
+      "event": "task/progress",
+      "at": "2026-11-28T11:40:35.663586Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4645bf2c-ac1e-4700-b8c2-9d712bdd6a3f",
+      "event": "task/progress",
+      "at": "2026-11-28T11:40:35.665838Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "08a78676-9de9-4e44-8036-cf4804e066df",
+      "event": "task/progress",
+      "at": "2026-11-28T11:41:16.163253Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "0d08fb61-75e8-4b63-a79b-eb900411f5f0",
+      "event": "check/failed",
+      "at": "2026-11-28T11:41:16.165543Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "1fd9d142a9fa3f79a1888985a86989a3eda5188c",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "6643f3d4-84ff-4e4e-a161-4960d82de282",
+      "event": "ticket/note",
+      "at": "2026-11-28T11:42:44.558102Z",
+      "actor": "human/Peter Polakovic",
+      "text": "User-visible changes of indigo_ccd_sbig 3.0.0.20 for the next CHANGELOG entry (owner decision Q10, CHANGELOG.md not edited): migrated to the INDIGO 3.0 code generator with handler queues (no SDK call on the client request thread; one plain lock around every SDK handle selection); SBIG_FREEZE_TEC and SBIG_ABG_STATE renamed X_SBIG_FREEZE_TEC and X_SBIG_ABG_STATE (items X_ prefixed, X_SBIG_ABG_CLK_HI instead of SBIG_ABG_CLK_LOW_HI); SBIG_ADD_WHEEL and SBIG_ADD_AO removed: every camera has a wheel device 'SBIG <model> (wheel)' and an AO device, X_SBIG_WHEEL_MODEL (Auto, CFW-6A, CFW-8) added on the wheel, Auto detects the wheel at wheel connect; fix X_SBIG_ABG_STATE never published on ABG cameras; fix second camera of a model named '#-1' and the removal of the second camera hanging; fix out-of-range camera/wheel type tables; fix Bayer pattern of odd subframes (BAYERPAT of the subframe origin); fix BIAS frames exposed for the requested time; fix exposure that never completes being read out as OK (now ALERT); fix abort leaving the stale readout of the aborted exposure; fix TEC left frozen after a failed readout and failed readout lines published as OK; fix connection with failed CCD info, wheel and AO connect failures left BUSY or OK, a leaked driver handle; fix RA/DEC guide timer mixup, zero guide request leaving the relay on, reversed pulse energising both directions, failed relay command reported BUSY, relays left on at guider disconnect; fix exposure left running in the camera at disconnect; fix WHEEL_SLOT left BUSY after a failed query, add 60 s wheel move timeout and a busy message; fix AO commands reaching another camera; temperature no longer polled in the last 4 s before a readout of either CCD; Ethernet address built without garbage high bits, host names resolved with indigo_resolve_host; SHUTDOWN disconnects a connected network camera instead of refusing; up to four USB cameras (20 logical devices); bounded discovery retries replace the 'hotplug is broken' alert",
+      "tokens": null
+    },
+    {
+      "event_id": "51416446-55f3-4db8-b9b3-99fd4df5f796",
+      "event": "ticket/note",
+      "at": "2026-11-28T11:43:01.855349Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Configured check 'unit' fails on this ticket's tree in test_agent_scheduler_plan case visibility_kept_only_with_starts (unit/test_agent_scheduler_plan.c:1394, info.compact_value > info.value). Unrelated baseline failure: the ticket changes nothing in indigo_libs, agent_scheduler, agent_platesolver, system_alpaca or that test (git diff master --stat on those paths is empty), and a clean build of 'git archive master' in a scratch directory (2026-11-28 12:45 CET) fails the same case the same way. All other unit cases passed in the flow check run. Not fixed here (out of scope); needs its own ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "41f48790-e579-4dca-9080-a101dbadcd56",
+      "event": "task/progress",
+      "at": "2026-11-28T11:43:02.101742Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check command-1 started: make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk"
+    },
+    {
+      "event_id": "51652f45-988a-46b2-85b1-3cc0da7b2e1e",
+      "event": "task/progress",
+      "at": "2026-11-28T11:44:18.826164Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check command-1 passed: 27 tests"
+    },
+    {
+      "event_id": "e56cd5cb-645d-4c2b-8211-af7f0b814e09",
+      "event": "check/passed",
+      "at": "2026-11-28T11:44:18.829993Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "1fd9d142a9fa3f79a1888985a86989a3eda5188c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e36e1faa-aff1-45ca-888c-0d44dd9a9ba4",
+      "event": "task/progress",
+      "at": "2026-11-28T11:47:37.039755Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5bc65371-2c80-4fdd-b446-5a138a08230d",
+      "event": "task/progress",
+      "at": "2026-11-28T11:47:37.091025Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "58f277ad-eece-407d-9911-5bee6a7963b2",
+      "event": "check/passed",
+      "at": "2026-11-28T11:47:37.093210Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "973549831ed3bad5fb8fd555815eee68db7cbbeb",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "d77f1eca-52c6-402a-874c-a26880ea93f2",
+      "event": "task/progress",
+      "at": "2026-11-28T11:47:37.262807Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check command-1 started: make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk"
+    },
+    {
+      "event_id": "d269ba52-1b64-4536-acaf-d67f35f6cce0",
+      "event": "task/progress",
+      "at": "2026-11-28T11:48:54.479724Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check command-1 passed: 27 tests"
+    },
+    {
+      "event_id": "e3d3e552-3329-4fb0-a992-daf5f3baa4ee",
+      "event": "check/passed",
+      "at": "2026-11-28T11:48:54.483454Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "973549831ed3bad5fb8fd555815eee68db7cbbeb",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e26b7833-f835-4cba-b15e-6ca9adc480a4",
+      "event": "task/progress",
+      "at": "2026-11-28T11:49:08.597953Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Implementation done: 98/98 recorded, checks whitespace and command passed; EthSim pending (server not reachable)"
+    },
+    {
+      "event_id": "2d835b85-e65e-4e30-a768-1609534041cc",
+      "event": "task/progress",
+      "at": "2026-11-28T11:50:00.190765Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4075e086-aeaa-4156-b86f-1b41d530ad96",
+      "event": "review/started",
+      "at": "2026-11-28T11:50:00.192158Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "fc71ce17-0158-4ef2-895f-a3a0a2966c66",
+      "event": "task/progress",
+      "at": "2026-11-28T11:50:39.660833Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Independent code reviewer launched; coordinator verified that regenerating the .driver reproduces the checked-in .c/.h/_main.c",
+      "attempt_id": "18c1b2ac-c564-4ad5-a5b7-80c8c58a11d4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4cca3736-b1e9-4c6c-9cbf-ee9c5bd0cb35",
+      "event": "task/progress",
+      "at": "2026-11-28T11:50:44.880497Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Reviewing the ccd_sbig diff"
+    },
+    {
+      "event_id": "5b3c5210-159f-4eab-a3a5-fa8a05c13f9f",
+      "event": "task/progress",
+      "at": "2026-11-28T11:50:58.852990Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Running test-ccd-sbig-sdk and sanitize targets"
+    },
+    {
+      "event_id": "13e18740-40e8-4839-9214-e5320d39ea6f",
+      "event": "task/progress",
+      "at": "2026-11-28T12:01:25.347977Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "56bdaec4-5773-4e20-bd66-0ddb3c018414",
+      "event": "task/progress",
+      "at": "2026-11-28T12:01:25.348004Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "f64da54f-63bd-460d-9e88-55a79ef79311",
+      "event": "review/changes_requested",
+      "at": "2026-11-28T12:01:25.349454Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "973549831ed3bad5fb8fd555815eee68db7cbbeb"
+    },
+    {
+      "event_id": "44d27021-3323-4f59-ae1f-77879e5859ef",
+      "event": "task/progress",
+      "at": "2026-11-28T12:03:32.450976Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Review round 1: writing regression cases for M1 (unplug decision) and S1 (countdown after tracker wait)"
+    },
+    {
+      "event_id": "48f24e2b-5ffa-427f-95bb-b6095275dc50",
+      "event": "task/progress",
+      "at": "2026-11-28T12:07:30.961428Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Review fixes in place; running test-ccd-sbig-sdk and test-ccd-sbig-sdk-sanitize (full scope)"
+    },
+    {
+      "event_id": "daa6eb13-0199-4cbb-bddd-cf73a02b6cad",
+      "event": "task/progress",
+      "at": "2026-11-28T12:10:13.803546Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Recorded run after review fixes: tools/run_driver_test.py ccd_sbig"
+    },
+    {
+      "event_id": "21f9c972-e83f-46e1-bb2d-d1f7b82ec28c",
+      "event": "task/progress",
+      "at": "2026-11-28T12:12:22.441433Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f1c04051-425a-44df-8b49-dfbce8baabee",
+      "event": "task/progress",
+      "at": "2026-11-28T12:12:22.485023Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "153da8df-691a-4d16-ad0b-b1e99c434320",
+      "event": "check/passed",
+      "at": "2026-11-28T12:12:22.487457Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "95dff9cc889f0b3742831fcfd2299c9f2babb3bc",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "9d768277-8213-4b34-a65f-5c097462665a",
+      "event": "task/progress",
+      "at": "2026-11-28T12:12:22.677458Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check command-1 started: make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk"
+    },
+    {
+      "event_id": "ccc1d552-a1a1-437a-93ea-5ed92517785d",
+      "event": "task/progress",
+      "at": "2026-11-28T12:13:42.389349Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Check command-1 passed: 27 tests"
+    },
+    {
+      "event_id": "bc573d7e-cf81-4ebb-92db-2112ce7b439b",
+      "event": "check/passed",
+      "at": "2026-11-28T12:13:42.394617Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "95dff9cc889f0b3742831fcfd2299c9f2babb3bc",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c54a405b-c774-4d7a-9519-79776f820b03",
+      "event": "task/progress",
+      "at": "2026-11-28T12:13:50.190022Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Review round 1 fixed: 101/101 recorded, whitespace and command checks passed on 80dddfe5"
+    },
+    {
+      "event_id": "2df7764b-8762-4ddd-a90f-737136dc30d0",
+      "event": "task/progress",
+      "at": "2026-11-28T12:14:02.741406Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5f3d88db-813c-4e03-81d5-e4904601aa69",
+      "text": "Review round 1 fixed: 101/101 recorded, whitespace and command checks passed on tree 80dddfe5"
+    },
+    {
+      "event_id": "a8a597df-5e04-4a4f-a8b1-73f8fa83ebe6",
+      "event": "task/progress",
+      "at": "2026-11-28T12:14:38.386543Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "28f3a73a-339d-4825-a733-021a5c3355c4",
+      "event": "review/started",
+      "at": "2026-11-28T12:14:38.388184Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "3a173750-8a9f-46c1-a7a4-ca22ba311333",
+      "event": "task/progress",
+      "at": "2026-11-28T12:14:38.517940Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Review round 2 launched on tree 80dddfe5",
+      "attempt_id": "de11d088-32de-4c89-b8c3-a207fab9f876",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0266f591-d22b-4c13-a3eb-18252b953692",
+      "event": "task/progress",
+      "at": "2026-11-28T12:16:02.289171Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Review round 2: running sbig sdk and sanitize targets"
+    },
+    {
+      "event_id": "73f1d2cb-7d9c-4a7e-9f8a-77a82e854a91",
+      "event": "task/progress",
+      "at": "2026-11-28T12:19:59.624322Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c9ec7baa-5fae-492d-baa1-4aefa99c8a01",
+      "event": "review/passed",
+      "at": "2026-11-28T12:19:59.626037Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "95dff9cc889f0b3742831fcfd2299c9f2babb3bc"
+    },
+    {
+      "event_id": "c35670e4-aa50-49dd-a5fa-efe86e7ecec4",
+      "event": "question/asked",
+      "at": "2026-11-28T12:19:59.719351Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before closing: (1) approve, change or decline the proposed README.md text for the 'Legacy Filter wheels' and 'AO-7' notes (readme_proposal.md in the ticket directory); (2) the configured 'unit' check fails on master in test_agent_scheduler_plan (unrelated to this ticket) and has not passed for this tree - how should the ticket be closed; (3) EthSim2 at the given address was unreachable (TCP 5000: No route to host; SDK: CE_SERVER_NOT_FOUND) - close without an EthSim2 run or wait for one?"
+    },
+    {
+      "event_id": "fd35fa74-c185-498a-b566-2824dd0e62c4",
+      "event": "question/answered",
+      "at": "2026-11-28T12:37:36.241018Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-28): approves the proposed README.md text of readme_proposal.md as written. Questions (2) unit check and (3) EthSim2 are not answered yet."
+    },
+    {
+      "event_id": "d5bd5ee8-b178-44ef-a066-c7efd10b41ae",
+      "event": "task/progress",
+      "at": "2026-11-28T12:37:48.708562Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "19c8e632-c772-4e64-86b5-e70be0f696e3",
+      "event": "task/progress",
+      "at": "2026-11-28T12:37:48.791909Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "09f46290-da4e-4572-88b7-06954462bf44",
+      "event": "check/passed",
+      "at": "2026-11-28T12:37:48.795230Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8f6ec04b5e5209c6a8ac5a521a79f9748115241c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "4c75d5bd-05e8-41ce-beef-d051235124e2",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:38:20.981482Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-28): the EthSim2 simulator at the given address works; coordinator confirmed TCP 5000 reachable. EthSim steps 8 and 18 resumed non-interactively; the ticket is not closed without them. Approved README notes text applied by the coordinator.",
+      "tokens": null
+    },
+    {
+      "event_id": "b2048f60-d80f-4165-b361-2def4c745158",
+      "event": "task/progress",
+      "at": "2026-11-28T12:38:52.057378Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Step 18: building and running test_ccd_sbig_ethsim on the generated driver (Rosetta, real libsbig)"
+    },
+    {
+      "event_id": "6366e09a-bad8-460a-ac61-a3c00a7d6b43",
+      "event": "task/progress",
+      "at": "2026-11-28T12:45:07.104559Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "EthSim2 stopped answering TCP 5000 (nc too); recording final checks on tree deb4bbd0"
+    },
+    {
+      "event_id": "ecaf2191-ca38-406d-b44d-cdec56f9653b",
+      "event": "task/progress",
+      "at": "2026-11-28T12:45:07.309084Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "25a034a3-b1f5-4dc6-94ce-5c9788125f3f",
+      "event": "task/progress",
+      "at": "2026-11-28T12:45:07.355570Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "16e03b24-7da4-4959-ad18-1a1bf5de5527",
+      "event": "check/passed",
+      "at": "2026-11-28T12:45:07.359243Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8f6ec04b5e5209c6a8ac5a521a79f9748115241c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "bde1e34f-08c4-42a0-94f1-2fe6a9b634e8",
+      "event": "task/progress",
+      "at": "2026-11-28T12:45:07.540089Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk"
+    },
+    {
+      "event_id": "6ec02459-955f-47b2-81fe-c3f86bc3546c",
+      "event": "task/progress",
+      "at": "2026-11-28T12:46:24.443663Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed: 27 tests"
+    },
+    {
+      "event_id": "3b17c086-fed7-4e28-9ccc-076e03c3f09e",
+      "event": "check/passed",
+      "at": "2026-11-28T12:46:24.449299Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8f6ec04b5e5209c6a8ac5a521a79f9748115241c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e9f8f604-a537-4dcf-aee3-6e11c889f087",
+      "event": "question/asked",
+      "at": "2026-11-28T12:46:52.609335Z",
+      "actor": "human/Peter Polakovic",
+      "text": "EthSim2 answered one TCP probe on port 5000 at 13:38 and then stopped accepting connections for every process (SDK connect stayed in SYN_SENT, CC_OPEN_DEVICE returned CE_SERVER_NOT_FOUND; nc and python timed out afterwards). Probably the bare nc probes (which connect and close without speaking the SBIG protocol) left it stuck. Please restart EthSim2 and say when it is running; the run will then be started without probing the port first. Still open: how to close given the unrelated failing 'unit' check on master."
+    },
+    {
+      "event_id": "328d6783-28f4-48f2-b9cd-664f19478bfc",
+      "event": "question/answered",
+      "at": "2026-11-28T12:47:49.663656Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-28): EthSim2 has been restarted and is running. The 'unit' check question is still open."
+    },
+    {
+      "event_id": "95168484-b332-429e-9636-32b6d15f5946",
+      "event": "task/progress",
+      "at": "2026-11-28T12:47:57.042047Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Step 18 (EthSim restarted): one run of test_ccd_sbig_ethsim on the generated driver"
+    },
+    {
+      "event_id": "e96a713a-07cf-44bc-9ca7-aecf791e027f",
+      "event": "task/progress",
+      "at": "2026-11-28T12:50:33.753141Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Step 8: EthSim baseline with the original driver (scratch build of master source)"
+    },
+    {
+      "event_id": "dc5ed166-8fa6-4190-99fe-0e933b1c7e1b",
+      "event": "task/progress",
+      "at": "2026-11-28T12:58:38.763888Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Recorded EthSim2 run: run_driver_test.py ccd_sbig --hw --target test-ccd-sbig-ethsim --type EthSim2 --architecture x64"
+    },
+    {
+      "event_id": "16c1d589-4995-428a-b60c-1df493a41b7f",
+      "event": "task/progress",
+      "at": "2026-11-28T13:00:24.660695Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d8c7fc20-10e8-4161-be54-f3af7e76b5bf",
+      "event": "task/progress",
+      "at": "2026-11-28T13:00:24.709915Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "92c58ccb-2b15-48e5-8b24-03c7f55d353c",
+      "event": "check/passed",
+      "at": "2026-11-28T13:00:24.713911Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "bba8e8ab45cda783f3dbfb0feaf264070d450540",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "61727386-d03d-4671-916a-1fb08099eab9",
+      "event": "task/progress",
+      "at": "2026-11-28T13:00:24.930169Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk"
+    },
+    {
+      "event_id": "6f4f402e-d2fa-4c16-9a50-5a605f66587a",
+      "event": "task/progress",
+      "at": "2026-11-28T13:01:45.273439Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed: 27 tests"
+    },
+    {
+      "event_id": "75c92902-5453-4454-a530-0251a38d324c",
+      "event": "check/passed",
+      "at": "2026-11-28T13:01:45.277903Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "bba8e8ab45cda783f3dbfb0feaf264070d450540",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "04c6fac7-6195-48d0-8ca8-6c6c56f27fe2",
+      "event": "task/progress",
+      "at": "2026-11-28T13:01:53.849664Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "EthSim: generated 10/10, original deadlocked in abort (D30), recorded run crashed in libsbig after EthSim got stuck; checks passed on 1f157df2"
+    },
+    {
+      "event_id": "a530a5c3-47bd-45e6-aabc-02ddf743dca9",
+      "event": "question/asked",
+      "at": "2026-11-28T13:02:22.057259Z",
+      "actor": "human/Peter Polakovic",
+      "text": "EthSim2: the generated driver passed 10/10 in a direct run (13:48). The original-driver baseline deadlocked in its abort case (defect D30 of the original, bus lock vs countdown task) and had to be killed; the unclean end left EthSim2 stuck, so the recorded run_driver_test.py EthSim2 run crashed inside libsbig at the first SDK command and README now holds '2026-11-28 13:58 ... EthSim2 10/0 Failed'. Please restart EthSim2 once more so the recorded run can be repeated (only the generated driver, one process, clean disconnect)."
+    },
+    {
+      "event_id": "609b3554-67f0-4140-9f7b-0f70f136e98a",
+      "event": "question/answered",
+      "at": "2026-11-28T13:05:01.691712Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-28): EthSim2 restarted again and running."
+    },
+    {
+      "event_id": "fb0f583e-cb93-495e-9e78-b4ad67a66ff9",
+      "event": "task/progress",
+      "at": "2026-11-28T13:05:33.653474Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Recorded EthSim2 run (simulator restarted), strengthened suite"
+    },
+    {
+      "event_id": "f286caea-d14d-4458-8b2e-0e4189ca1047",
+      "event": "task/progress",
+      "at": "2026-11-28T13:08:02.797980Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fd1780bb-9cb9-4394-b582-3a5a724d87c7",
+      "event": "task/progress",
+      "at": "2026-11-28T13:08:02.839970Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "79c674cf-494d-4aa5-8b7f-a2af2fa65701",
+      "event": "check/passed",
+      "at": "2026-11-28T13:08:02.843676Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ff5896b25cec07fe19713f64a766499e9f541f22",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "fdcb38f5-74a0-4e74-b627-2b7765046bf0",
+      "event": "task/progress",
+      "at": "2026-11-28T13:08:03.036596Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk"
+    },
+    {
+      "event_id": "cb9b218d-95e2-42ac-8a17-bd3b1e652be5",
+      "event": "task/progress",
+      "at": "2026-11-28T13:09:23.170484Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed: 27 tests"
+    },
+    {
+      "event_id": "dbc9fdb8-c23e-49b9-bf3d-fca777702e31",
+      "event": "check/passed",
+      "at": "2026-11-28T13:09:23.174305Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ff5896b25cec07fe19713f64a766499e9f541f22",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e22fb862-26d1-449d-81d5-ae97712a2e62",
+      "event": "task/progress",
+      "at": "2026-11-28T13:09:31.076234Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "EthSim2 recorded 10/10 OK; checks passed on tree 3d14ddef"
+    },
+    {
+      "event_id": "91a0ad78-830d-41c6-841b-52da9186e51f",
+      "event": "task/progress",
+      "at": "2026-11-28T13:09:46.923072Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "01286a10-7afe-4b12-a8f2-8ad9d64f7b10",
+      "event": "review/started",
+      "at": "2026-11-28T13:09:46.924735Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "7bde56f7-08bd-4b47-99ff-d4b6673a18a7",
+      "event": "task/progress",
+      "at": "2026-11-28T13:13:10.826156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "20410d3e-1f64-4ef5-ae0e-9ac149887c55",
+      "event": "review/passed",
+      "at": "2026-11-28T13:13:10.828368Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3b7af0bc-158d-4868-8833-590bae48e5d6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ff5896b25cec07fe19713f64a766499e9f541f22"
+    },
+    {
+      "event_id": "682cce77-7c31-470b-aa88-bc98b9f8c393",
+      "event": "ticket/note",
+      "at": "2026-11-28T13:15:06.113560Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-28): ignore the scheduler problem - the failing 'unit' check (test_agent_scheduler_plan, fails on master too) is unrelated to this ticket and is not to be fixed or waited for here.",
+      "tokens": null
+    },
+    {
+      "event_id": "9093acef-48f0-40dd-ba47-8dc90a876e35",
+      "event": "ticket/note",
+      "at": "2026-11-28T13:17:24.623678Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-28): close the ticket manually (the 'unit' gate cannot pass because of the unrelated scheduler test). The coordinator merges the reviewed tree 3d14ddef onto master by hand and archives the ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "fd63b387-5030-4919-8a50-41e104adb91f",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:19:34.995112Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Closed manually on the owner's instruction (2026-11-28): the configured 'unit' check cannot pass because of the unrelated test_agent_scheduler_plan failure on master. Reviewed tree 3d14ddef (code review pass, fake SDK 101/101, EthSim2 10/10) merged with master and landed by hand as 166493c23 (product) and e286bb98a (AGENTS.md); test-ccd-sbig-sdk 101/101 and test-driver-test-recording passed on the merged master.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T13:19:34.994981Z",
+    "reason": "Closed manually on the owner's instruction (2026-11-28): the configured 'unit' check cannot pass because of the unrelated test_agent_scheduler_plan failure on master. Reviewed tree 3d14ddef (code review pass, fake SDK 101/101, EthSim2 10/10) merged with master and landed by hand as 166493c23 (product) and e286bb98a (AGENTS.md); test-ccd-sbig-sdk 101/101 and test-driver-test-recording passed on the merged master.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1fd9d142a9fa3f79a1888985a86989a3eda5188c",
+        "tree": "c10798bd88d6d2888d7ac4a576cca74643f7697f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T11:40:35.662825Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/c10798bd88d6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit",
+        "commit": "1fd9d142a9fa3f79a1888985a86989a3eda5188c",
+        "tree": "c10798bd88d6d2888d7ac4a576cca74643f7697f",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-28T11:41:16.162075Z",
+        "duration_s": 40.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/c10798bd88d6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk",
+        "commit": "1fd9d142a9fa3f79a1888985a86989a3eda5188c",
+        "tree": "c10798bd88d6d2888d7ac4a576cca74643f7697f",
+        "exit_code": 0,
+        "counts": {
+          "executed": 27,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-28T11:44:18.824061Z",
+        "duration_s": 76.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/c10798bd88d6-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "973549831ed3bad5fb8fd555815eee68db7cbbeb",
+        "tree": "d088cd4f20a5a343eaf49b4727382366d8500cdf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T11:47:37.090059Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/d088cd4f20a5-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk",
+        "commit": "973549831ed3bad5fb8fd555815eee68db7cbbeb",
+        "tree": "d088cd4f20a5a343eaf49b4727382366d8500cdf",
+        "exit_code": 0,
+        "counts": {
+          "executed": 27,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-28T11:48:54.477624Z",
+        "duration_s": 77.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/d088cd4f20a5-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "95dff9cc889f0b3742831fcfd2299c9f2babb3bc",
+        "tree": "80dddfe5e9c6c27a230fe8184e4c4306f554218e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T12:12:22.483947Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/80dddfe5e9c6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk",
+        "commit": "95dff9cc889f0b3742831fcfd2299c9f2babb3bc",
+        "tree": "80dddfe5e9c6c27a230fe8184e4c4306f554218e",
+        "exit_code": 0,
+        "counts": {
+          "executed": 27,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-28T12:13:42.386906Z",
+        "duration_s": 79.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/80dddfe5e9c6-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8f6ec04b5e5209c6a8ac5a521a79f9748115241c",
+        "tree": "deb4bbd0c653d3834189e444f86557e892a282b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T12:45:07.354225Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/deb4bbd0c653-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk",
+        "commit": "8f6ec04b5e5209c6a8ac5a521a79f9748115241c",
+        "tree": "deb4bbd0c653d3834189e444f86557e892a282b6",
+        "exit_code": 0,
+        "counts": {
+          "executed": 27,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-28T12:46:24.441116Z",
+        "duration_s": 76.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/deb4bbd0c653-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bba8e8ab45cda783f3dbfb0feaf264070d450540",
+        "tree": "1f157df26a9f67bef0f8477995dbc86d68ba0cc3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T13:00:24.706952Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/1f157df26a9f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk",
+        "commit": "bba8e8ab45cda783f3dbfb0feaf264070d450540",
+        "tree": "1f157df26a9f67bef0f8477995dbc86d68ba0cc3",
+        "exit_code": 0,
+        "counts": {
+          "executed": 27,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-28T13:01:45.271133Z",
+        "duration_s": 80.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/1f157df26a9f-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ff5896b25cec07fe19713f64a766499e9f541f22",
+        "tree": "3d14ddef3ab05f8d829df101166414ab5165b2df",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T13:08:02.838459Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/3d14ddef3ab0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-driver-test-recording test-ccd-sbig-sdk",
+        "commit": "ff5896b25cec07fe19713f64a766499e9f541f22",
+        "tree": "3d14ddef3ab05f8d829df101166414ab5165b2df",
+        "exit_code": 0,
+        "counts": {
+          "executed": 27,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-28T13:09:23.168534Z",
+        "duration_s": 80.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6aa32d90-4fd5-4b7c-bbdf-075dccd0b700/3d14ddef3ab0-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Verdict: changes (round 1). Reviewer ran test-ccd-sbig-sdk 98/98 and test-ccd-sbig-sdk-sanitize 98/98 on tree d088cd4f.\n\nM1 (must fix, confirmed with ASan): USB unplug can free private_data while the imager CCD stays attached. unplug_match (indigo_ccd_sbig.driver:1265-1279) sends one CC_QUERY_USB2 per logical device and keeps a device when its query fails; the generated process_unplug_event_handler frees private_data of any detached device. If the five answers of one removal event disagree (e.g. only the imager's query fails with CE_TX_TIMEOUT), slaves are detached, private_data is freed and the imager keeps a dangling pointer; the next CONNECTION or SHUTDOWN is a heap-use-after-free (imager_ccd_connection_handler). The existing unplug_query_failure case fails every query and cannot catch it. Fix without a generator change: decide once per camera per removal event (cache the decision in private_data keyed on the event's dev, query on the first logical device only, reuse for the others); add a regression case where only one of the queries would fail.\n\nS1 (should fix, regression, confirmed by reading): in the SBIG_WAIT_TRACKER path (driver:683-686) indigo_ccd_suspend_countdown() disables the countdown; abort (1389-1396), a failed sbig_begin or a failed CC_QUERY_COMMAND_STATUS while waiting never resume it, so later imager exposures show no countdown until reconnect. The original always resumed after its wait loop. Resume on every exit from SBIG_WAIT_TRACKER (abort, failure, disconnect) and add a case: abort during the tracker wait, then expose and check that the countdown runs.\n\nNits: N1 on_init failure paths leave eth_device attached and the SDK driver open if queue creation or libusb registration fails afterwards (generated main), a later INIT skips both. N2 (suspected) a WHEEL_SLOT request accepted before the first position report on a wheel without position report sends a second CFWC_GOTO and starts a second wheel_move_finalizer chain. N3 (generic, generated code) a CONNECTION task queued on driver_queue for a network-camera device can run after eth disconnect freed it; during SHUTDOWN network cameras are detached after the driver queue is deleted. Two sprintf deprecation warnings in ccd_sbig_fake_sdk.h:227,231.\n\nVerified OK: SDK mutex/handle discipline and lock order, readout vs disconnect, command sequences vs the original, binning/frame rules, D3 Bayer claim (framework derives XBAYROFF/YBAYROFF), rules compliance, PROPERTIES.md, MIGRATION_STATUS.md, Xcode entries, README only the test record, EthSim suite SKIPs without an address and no address is committed. Not verifiable: gap H10, hardware-only behaviour, EthSim.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "973549831ed3bad5fb8fd555815eee68db7cbbeb",
+        "tree": "d088cd4f20a5a343eaf49b4727382366d8500cdf",
+        "at": "2026-11-28T12:01:25.347724Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2 on tree 80dddfe5: pass. M1 fixed (one unplug decision per camera per removal event; reviewer re-ran the ASan experiment, no report; scheme depends on the generated handler's descending slot order, documented and guarded by case unplug_one_query_fails). S1 fixed (sbig_leave_tracker_wait, no double resume). N2 fixed (WHEEL_SLOT Busy during the initial move, single finalizer chain). N3 fixed (indigo_queue_remove before freeing network-camera devices). N1 accepted as a known limitation (needs a generator change; verification.md). Reviewer observed test-ccd-sbig-sdk 101/101 and test-ccd-sbig-sdk-sanitize 101/101, README diff is only the test record, MIGRATION_STATUS 101 / 0 with Comment untouched. Not verified: real SDK behaviour (H10, hardware gaps) and EthSim2 (unreachable).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "95dff9cc889f0b3742831fcfd2299c9f2babb3bc",
+        "tree": "80dddfe5e9c6c27a230fe8184e4c4306f554218e",
+        "at": "2026-11-28T12:19:59.624009Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3 on final tree 3d14ddef: pass. Changes since round 2 are README.md (owner-approved notes text, every statement checked against the driver; two record lines: fake SDK 101/101, EthSim2 10/10 mac x64), test_ccd_sbig_ethsim.c (wheel slot assertions, AO DEC move, bounded waits, clean disconnect, no address) and TEST_SUMMARY.md; driver, generated files, fake SDK and its suite unchanged. D30 analysis (original driver abort deadlock on the bus lock) is credible; the generated driver is immune on the abort path. Non-blocking nits left as is: the wheel wait loop before the first slot print in test_ccd_sbig_ethsim.c:358-360 is ineffective (prints slot 0; move assertions unaffected); the README statement that AO-8 and later are detected by the SBIG library is not verifiable from the driver or EthSim2.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ff5896b25cec07fe19713f64a766499e9f541f22",
+        "tree": "3d14ddef3ab05f8d829df101166414ab5165b2df",
+        "at": "2026-11-28T13:13:10.825458Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "c676b88df43f4f650762443b084c942ca7fc393c7752e1e5d971f0b75fe54411",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T10:05:09.820308Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-11-28T10:05:09.733733Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions on the design.md open questions (2026-11-28, approved together with the design): Q1 no generator change; on_shutdown disconnects and detaches a connected network camera, SHUTDOWN is not refused for it (record as intentional difference). Q2 keep the CC_QUERY_USB2 index identity (no serial-number matching). Q3 wheel device name 'SBIG <model> (wheel)'. Q4 nothing is sent at AO connect; centring only through AO_RESET. Q5 X_SBIG_WHEEL_MODEL change while the wheel is connected is rejected with ALERT. Q6 yes: wheel move timeout 60 s (ALERT) and a BUSY message for a slot request during a move. Q7 fake-SDK suite builds natively on arm64 (hide the architecture restriction only around the driver source, as the existing test does). Q8 agreed: README record type 'EthSim2', suite test_ccd_sbig_ethsim / target test-ccd-sbig-ethsim, run_driver_test.py architecture change, EthSim paragraph in indigo_drivers/AGENTS.md. Q9 reference traces are a committed test fixture compared automatically. Q10 ticket note listing user-visible changes; do not edit CHANGELOG.md in this ticket. Q11 STILL OPEN: the address of the EthSim2 machine and permission for unattended runs have not been given; do everything that does not need EthSim and stop to ask before the EthSim baseline. Q12 agreed: items X_SBIG_WHEEL_MODEL_AUTO / _CFW6A / _CFW8, driver version 20.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T10:06:16.479325Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner answer to Q11 (2026-11-28): the EthSim2 simulator runs at 10.211.55.3. The owner gave the address in reply to the question about the address and unattended runs and did not state a restriction; the coordinator treats test runs of this ticket against that simulator as permitted. EthSim baseline on the original driver and the repeat after migration are no longer blocked. Do not store the address in committed files; pass it at run time (environment variable or argument).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T10:06:42.173021Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner instruction (2026-11-28): continue non-interactively, the owner is away. Test runs of this ticket, including runs against the EthSim2 simulator, are non-interactive: fix defects found, rerun the full scope, do not wait for approval of fixes. Still reserved for the owner: the text of the README.md notes (proposal in readme_proposal.md), any generator change, and anything the rules require the owner to decide.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T11:42:44.556674Z",
+        "actor": "human/Peter Polakovic",
+        "text": "User-visible changes of indigo_ccd_sbig 3.0.0.20 for the next CHANGELOG entry (owner decision Q10, CHANGELOG.md not edited): migrated to the INDIGO 3.0 code generator with handler queues (no SDK call on the client request thread; one plain lock around every SDK handle selection); SBIG_FREEZE_TEC and SBIG_ABG_STATE renamed X_SBIG_FREEZE_TEC and X_SBIG_ABG_STATE (items X_ prefixed, X_SBIG_ABG_CLK_HI instead of SBIG_ABG_CLK_LOW_HI); SBIG_ADD_WHEEL and SBIG_ADD_AO removed: every camera has a wheel device 'SBIG <model> (wheel)' and an AO device, X_SBIG_WHEEL_MODEL (Auto, CFW-6A, CFW-8) added on the wheel, Auto detects the wheel at wheel connect; fix X_SBIG_ABG_STATE never published on ABG cameras; fix second camera of a model named '#-1' and the removal of the second camera hanging; fix out-of-range camera/wheel type tables; fix Bayer pattern of odd subframes (BAYERPAT of the subframe origin); fix BIAS frames exposed for the requested time; fix exposure that never completes being read out as OK (now ALERT); fix abort leaving the stale readout of the aborted exposure; fix TEC left frozen after a failed readout and failed readout lines published as OK; fix connection with failed CCD info, wheel and AO connect failures left BUSY or OK, a leaked driver handle; fix RA/DEC guide timer mixup, zero guide request leaving the relay on, reversed pulse energising both directions, failed relay command reported BUSY, relays left on at guider disconnect; fix exposure left running in the camera at disconnect; fix WHEEL_SLOT left BUSY after a failed query, add 60 s wheel move timeout and a busy message; fix AO commands reaching another camera; temperature no longer polled in the last 4 s before a readout of either CCD; Ethernet address built without garbage high bits, host names resolved with indigo_resolve_host; SHUTDOWN disconnects a connected network camera instead of refusing; up to four USB cameras (20 logical devices); bounded discovery retries replace the 'hotplug is broken' alert.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T11:43:01.853949Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Configured check 'unit' fails on this ticket's tree in test_agent_scheduler_plan case visibility_kept_only_with_starts (unit/test_agent_scheduler_plan.c:1394, info.compact_value > info.value). Unrelated baseline failure: the ticket changes nothing in indigo_libs, agent_scheduler, agent_platesolver, system_alpaca or that test (git diff master --stat on those paths is empty), and a clean build of 'git archive master' in a scratch directory (2026-11-28 12:45 CET) fails the same case the same way. All other unit cases passed in the flow check run. Not fixed here (out of scope); needs its own ticket.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:38:20.979530Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner (2026-11-28): the EthSim2 simulator at the given address works; coordinator confirmed TCP 5000 reachable. EthSim steps 8 and 18 resumed non-interactively; the ticket is not closed without them. Approved README notes text applied by the coordinator.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T13:15:06.111834Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner (2026-11-28): ignore the scheduler problem - the failing 'unit' check (test_agent_scheduler_plan, fails on master too) is unrelated to this ticket and is not to be fixed or waited for here.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T13:17:24.621605Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner (2026-11-28): close the ticket manually (the 'unit' gate cannot pass because of the unrelated scheduler test). The coordinator merges the reviewed tree 3d14ddef onto master by hand and archives the ticket.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Before closing: (1) approve, change or decline the proposed README.md text for the 'Legacy Filter wheels' and 'AO-7' notes (readme_proposal.md in the ticket directory); (2) the configured 'unit' check fails on master in test_agent_scheduler_plan (unrelated to this ticket) and has not passed for this tree - how should the ticket be closed; (3) EthSim2 at the given address was unreachable (TCP 5000: No route to host; SDK: CE_SERVER_NOT_FOUND) - close without an EthSim2 run or wait for one?",
+        "at": "2026-11-28T12:19:59.717905Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner (2026-11-28): approves the proposed README.md text of readme_proposal.md as written. Questions (2) unit check and (3) EthSim2 are not answered yet.",
+        "answered_at": "2026-11-28T12:37:36.239044Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": "EthSim2 answered one TCP probe on port 5000 at 13:38 and then stopped accepting connections for every process (SDK connect stayed in SYN_SENT, CC_OPEN_DEVICE returned CE_SERVER_NOT_FOUND; nc and python timed out afterwards). Probably the bare nc probes (which connect and close without speaking the SBIG protocol) left it stuck. Please restart EthSim2 and say when it is running; the run will then be started without probing the port first. Still open: how to close given the unrelated failing 'unit' check on master.",
+        "at": "2026-11-28T12:46:52.607736Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner (2026-11-28): EthSim2 has been restarted and is running. The 'unit' check question is still open.",
+        "answered_at": "2026-11-28T12:47:49.662043Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": "EthSim2: the generated driver passed 10/10 in a direct run (13:48). The original-driver baseline deadlocked in its abort case (defect D30 of the original, bus lock vs countdown task) and had to be killed; the unclean end left EthSim2 stuck, so the recorded run_driver_test.py EthSim2 run crashed inside libsbig at the first SDK command and README now holds '2026-11-28 13:58 ... EthSim2 10/0 Failed'. Please restart EthSim2 once more so the recorded run can be repeated (only the generated driver, one process, clean disconnect).",
+        "at": "2026-11-28T13:02:22.055517Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner (2026-11-28): EthSim2 restarted again and running.",
+        "answered_at": "2026-11-28T13:05:01.689375Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T10:02:38.574642Z"
+      }
+    ]
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "full",
+    "at": "2026-11-28T09:35:43.284115Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T09:36:17.608082Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 11704281.028,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 121,
+    "sha256": "1c8f1b21255b783255e5ea9690363b6c00d5d1e9c3034977de3b03d133eca48e"
+  }
+}
