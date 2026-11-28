@@ -209,6 +209,8 @@
 |  | 2026-10-06 23:52 | 3.0.0.46 | linux arm64 | QHY5III178M | 1 / 1 | ✅ OK |
 | ccd_qsi | 2026-09-27 08:05 | 3.0.0.23 | linux x64 | fake SDK | 61 / 61 | ✅ OK |
 | ccd_rising | 2026-09-27 21:49 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
+| ccd_sbig | 2026-11-28 13:10 | 3.0.0.20 | mac arm64 | fake SDK | 101 / 101 | ✅ OK |
+|  | 2026-11-28 14:05 | 3.0.0.20 | mac x64 | EthSim2 | 10 / 10 | ✅ OK |
 | ccd_simulator | 2026-10-25 19:48 | 3.0.0.43 | linux x64 | simulator | 26 / 26 | ✅ OK |
 |  | 2026-11-02 20:55 | 3.0.0.46 | mac arm64 | simulator | 29 / 29 | ✅ OK |
 | ccd_ssag | 2026-09-22 10:13 | 3.0.0.14 | mac arm64 | QHY5 | 1 / 1 | ✅ OK |

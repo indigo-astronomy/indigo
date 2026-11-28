@@ -42,7 +42,10 @@
 # suite prints. A run passes when every test binary or target exits with 0 and
 # every planned case passed.
 #
-# Usage: run_driver_test.py <driver> [--hw | --hot-plug] [--target <target> ...] [--type <type>]
+# The architecture recorded is the host's; --architecture records another one for a suite built
+# for it, for example 'x64' for an x86_64 build run under Rosetta on Apple Silicon.
+#
+# Usage: run_driver_test.py <driver> [--hw | --hot-plug] [--target <target> ...] [--type <type>] [--architecture <arch>]
 #                           [--no-build] [--no-record] [--dry-run] [-- <make arguments>]
 
 import argparse
@@ -369,6 +372,7 @@ def main():
 	parser.add_argument("--port", help="port or URL of the device for a hardware run (sets INDIGO_TEST_PORT)")
 	parser.add_argument("--device", help="name of the device for a hardware run when several are attached (sets INDIGO_TEST_DEVICE)")
 	parser.add_argument("--type", help="type to record instead of the detected one")
+	parser.add_argument("--architecture", help="architecture to record instead of the host's, for a suite built for another one (e.g. x64 under Rosetta)")
 	parser.add_argument("--no-build", action="store_true", help="do not rebuild the driver first")
 	parser.add_argument("--no-record", action="store_true", help="run the tests but leave README.md and TEST_SUMMARY.md alone")
 	parser.add_argument("--dry-run", action="store_true", help="print the record that would be written instead of writing it")
@@ -378,6 +382,9 @@ def main():
 	args = parser.parse_args(arguments)
 
 	driver = args.driver.strip("/")
+	architecture = args.architecture or host_architecture()
+	if not re.match(r"^[A-Za-z0-9_]+$", architecture):
+		fail("invalid architecture '%s'" % architecture)
 	driver_dir = find_driver(driver)
 	hot_plug = args.hot_plug or HOT_PLUG in make_arguments
 	hardware = args.hw or hot_plug
@@ -482,7 +489,7 @@ def main():
 				device_type += HOT_PLUG_SUFFIX
 			device_ok = not failures and device_planned > 0 and device_passed == device_planned
 			print("%s: %s %d/%d %s" % (driver, device_type, device_planned, device_passed, "OK" if device_ok else "Failed"))
-			lines.append("%s %s %s %s %s %d/%d %s" % (timestamp, driver_version(driver_dir, driver), host_os(), host_architecture(), device_type, device_planned, device_passed, "OK" if device_ok else "Failed"))
+			lines.append("%s %s %s %s %s %d/%d %s" % (timestamp, driver_version(driver_dir, driver), host_os(), architecture, device_type, device_planned, device_passed, "OK" if device_ok else "Failed"))
 		for line in lines:
 			if make_test_summary.RECORD.match(line) is None:
 				fail("cannot record '%s', the type does not fit the record format" % line)
@@ -498,7 +505,7 @@ def main():
 			print("run_driver_test: no device of %s was connected, the run cannot be recorded without --type" % driver, file=sys.stderr)
 		record = False
 	elif record or args.dry_run:
-		line = "%s %s %s %s %s %d/%d %s" % (timestamp, driver_version(driver_dir, driver), host_os(), host_architecture(), test_type, planned, passed, "OK" if ok else "Failed")
+		line = "%s %s %s %s %s %d/%d %s" % (timestamp, driver_version(driver_dir, driver), host_os(), architecture, test_type, planned, passed, "OK" if ok else "Failed")
 		if make_test_summary.RECORD.match(line) is None:
 			fail("cannot record '%s', the type does not fit the record format" % line)
 		if args.dry_run:

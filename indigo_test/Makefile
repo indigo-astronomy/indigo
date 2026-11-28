@@ -2916,15 +2916,59 @@ $(INTEGRATION_BUILD)/test_ccd_qsi_sdk: integration/test_ccd_qsi_sdk.c integratio
 test-ccd-qsi-sdk: $(INTEGRATION_BUILD)/test_ccd_qsi_sdk
 	$(INTEGRATION_BUILD)/test_ccd_qsi_sdk
 
-# The SBIG suite compiles the driver source with a fake SBIGUnivDrvCommand, so it needs only the SDK header.
+# The SBIG suite compiles the driver source natively in ccd_sbig_sdk_driver.c against the fake
+# SBIGUnivDrvCommand of ccd_sbig_fake_sdk.h, so it needs only the SDK header. The libusb hot-plug
+# functions and indigo_attach_device() / indigo_detach_device() are routed to the suite's observers.
 SBIG_SDK_TEST_INCLUDE = -I../indigo_drivers/ccd_sbig/bin_externals/sbigudrv/include
+SBIG_SDK_TEST_REPLACEMENTS = -Dindigo_attach_device=sbig_test_attach -Dindigo_detach_device=sbig_test_detach -Dindigo_start_usb_event_handler=sbig_test_usb_start -Dlibusb_hotplug_register_callback_sim=sbig_test_usb_register_sim -Dlibusb_hotplug_deregister_callback_poll=sbig_test_usb_deregister_poll -Dlibusb_hotplug_register_callback=sbig_test_usb_register -Dlibusb_hotplug_deregister_callback=sbig_test_usb_deregister -Dlibusb_ref_device=sbig_test_usb_ref -Dlibusb_unref_device=sbig_test_usb_unref -Dlibusb_get_device_descriptor=sbig_test_usb_descriptor
+# The reference trace of the generated driver; original_reference_trace.txt keeps the one of the
+# hand-written driver it replaced, for comparison.
+SBIG_REFERENCE_TRACE = fixtures/ccd_sbig/generated_reference_trace.txt
+SBIG_SDK_TEST_HEADERS = integration/ccd_sbig_fake_sdk.h integration/ccd_test_noise.h integration/parallel_case_runner.h test_runner.h
 
-$(INTEGRATION_BUILD)/test_ccd_sbig_sdk: integration/test_ccd_sbig_sdk.c ../indigo_drivers/ccd_sbig/indigo_ccd_sbig.c ../indigo_drivers/ccd_sbig/indigo_ccd_sbig.h integration/simulator_test_common.h test_runner.h Makefile | $(INTEGRATION_BUILD)
-	$(CC) $(TEST_CFLAGS) $(SBIG_SDK_TEST_INCLUDE) $< -o $@ $(TEST_LDFLAGS) -lusb-1.0
+$(INTEGRATION_BUILD)/ccd_sbig_sdk_driver.o: integration/ccd_sbig_sdk_driver.c ../indigo_drivers/ccd_sbig/indigo_ccd_sbig.c ../indigo_drivers/ccd_sbig/indigo_ccd_sbig.h Makefile | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) $(SBIG_SDK_TEST_INCLUDE) $(SBIG_SDK_TEST_REPLACEMENTS) -c $< -o $@
+
+$(INTEGRATION_BUILD)/test_ccd_sbig_sdk: integration/test_ccd_sbig_sdk.c $(SBIG_SDK_TEST_HEADERS) $(SBIG_REFERENCE_TRACE) $(INTEGRATION_BUILD)/ccd_sbig_sdk_driver.o | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) $(SBIG_SDK_TEST_INCLUDE) -DSBIG_REFERENCE_TRACE_PATH='"$(abspath $(SBIG_REFERENCE_TRACE))"' $< $(INTEGRATION_BUILD)/ccd_sbig_sdk_driver.o -o $@ $(TEST_LDFLAGS) -lusb-1.0
 
 .PHONY: test-ccd-sbig-sdk
 test-ccd-sbig-sdk: $(INTEGRATION_BUILD)/test_ccd_sbig_sdk
 	$(INTEGRATION_BUILD)/test_ccd_sbig_sdk
+
+# AddressSanitizer/UBSan build of the same suite; tools/run_driver_test.py skips it (kind sanitize).
+SBIG_SANITIZE_CFLAGS = $(filter-out -arch arm64 x86_64,$(TEST_CFLAGS)) $(SANITIZE_ARCH) -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
+SBIG_SANITIZE_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TEST_LDFLAGS)) $(SANITIZE_ARCH) -fsanitize=address,undefined
+
+$(INTEGRATION_BUILD)/ccd_sbig_sdk_driver_sanitize.o: integration/ccd_sbig_sdk_driver.c ../indigo_drivers/ccd_sbig/indigo_ccd_sbig.c ../indigo_drivers/ccd_sbig/indigo_ccd_sbig.h Makefile | $(INTEGRATION_BUILD)
+	$(CC) $(SBIG_SANITIZE_CFLAGS) $(SBIG_SDK_TEST_INCLUDE) $(SBIG_SDK_TEST_REPLACEMENTS) -c $< -o $@
+
+$(INTEGRATION_BUILD)/test_ccd_sbig_sdk_sanitize: integration/test_ccd_sbig_sdk.c $(SBIG_SDK_TEST_HEADERS) $(SBIG_REFERENCE_TRACE) $(INTEGRATION_BUILD)/ccd_sbig_sdk_driver_sanitize.o | $(INTEGRATION_BUILD)
+	$(CC) $(SBIG_SANITIZE_CFLAGS) $(SBIG_SDK_TEST_INCLUDE) -DSBIG_REFERENCE_TRACE_PATH='"$(abspath $(SBIG_REFERENCE_TRACE))"' $< $(INTEGRATION_BUILD)/ccd_sbig_sdk_driver_sanitize.o -o $@ $(SBIG_SANITIZE_LDFLAGS) -lusb-1.0
+
+.PHONY: test-ccd-sbig-sdk-sanitize
+test-ccd-sbig-sdk-sanitize: $(INTEGRATION_BUILD)/test_ccd_sbig_sdk_sanitize
+	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $(INTEGRATION_BUILD)/test_ccd_sbig_sdk_sanitize
+
+# Opt-in acceptance against EthSim2, the SBIG Ethernet camera simulator, through the real SBIG library:
+# a simulator run, recorded as type EthSim2 and never as hardware. The address is given at run time in
+# CCD_SBIG_ETHSIM_HW_PORT or INDIGO_TEST_PORT. The bundled macOS library is x86_64 only, so on macOS the
+# suite links the x86_64 slice of the driver archive and runs under Rosetta.
+SBIG_ETHSIM_CFLAGS = $(TEST_CFLAGS)
+SBIG_ETHSIM_LDFLAGS = $(TEST_LDFLAGS)
+SBIG_ETHSIM_RUN =
+ifeq ($(OS_DETECTED),Darwin)
+SBIG_ETHSIM_CFLAGS = $(filter-out -arch arm64 x86_64,$(TEST_CFLAGS)) -arch x86_64
+SBIG_ETHSIM_LDFLAGS = $(filter-out -arch arm64 x86_64,$(TEST_LDFLAGS)) -arch x86_64
+SBIG_ETHSIM_RUN = arch -x86_64
+endif
+
+$(TEST_BUILD)/hardware/test_ccd_sbig_ethsim: hardware/test_ccd_sbig_ethsim.c hardware/hardware_device_record.h test_runner.h $(BUILD_DRIVERS)/indigo_ccd_sbig.a | $(TEST_BUILD)/hardware
+	$(CC) $(SBIG_ETHSIM_CFLAGS) $< $(BUILD_DRIVERS)/indigo_ccd_sbig.a -o $@ $(SBIG_ETHSIM_LDFLAGS) -L$(BUILD_LIB) -lsbig -lusb-1.0
+
+.PHONY: test-ccd-sbig-ethsim
+test-ccd-sbig-ethsim: check-lib $(TEST_BUILD)/hardware/test_ccd_sbig_ethsim
+	$(SBIG_ETHSIM_RUN) $(TEST_BUILD)/hardware/test_ccd_sbig_ethsim
 
 ATIK_SDK_TEST_INCLUDE = -I../indigo_drivers/ccd_atik/bin_externals/libatikcameras/include
 ATIK_SDK_TEST_REPLACEMENTS = -Dindigo_queue_create=atik_test_queue_create -Dindigo_execute_handler_in=atik_test_execute_in -Dindigo_monotonic_time=atik_test_monotonic_time -Dlibusb_hotplug_register_callback_sim=atik_test_usb_register_sim -Dlibusb_hotplug_deregister_callback_poll=atik_test_usb_deregister_poll -Dindigo_start_usb_event_handler=atik_test_usb_start -Dindigo_attach_device=atik_test_attach -Dindigo_detach_device=atik_test_detach -Dlibusb_hotplug_register_callback=atik_test_usb_register -Dlibusb_hotplug_deregister_callback=atik_test_usb_deregister -Dlibusb_ref_device=atik_test_usb_ref -Dlibusb_unref_device=atik_test_usb_unref -Dlibusb_get_device_descriptor=atik_test_usb_descriptor

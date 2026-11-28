@@ -1132,13 +1132,19 @@ Source: `indigo_drivers/ccd_qsi/indigo_ccd_qsi.driver`.
 
 ### ccd_sbig
 
-Custom properties: `SBIG_ABG_STATE`, `SBIG_ADD_AO`, `SBIG_ADD_WHEEL`, `SBIG_FREEZE_TEC`.
+Custom properties: `X_SBIG_ABG_STATE`, `X_SBIG_FREEZE_TEC`, `X_SBIG_WHEEL_MODEL`.
 
-Driver-specific use of existing properties: `AO_ABS_GUIDE_DEC`, `AO_ABS_GUIDE_RA`, `AO_RESET`, `CCD_COOLER`, `CCD_COOLER_POWER`, `CCD_INFO`, `CCD_MODE`, `CCD_TEMPERATURE`, `GUIDER_GUIDE_DEC`, `GUIDER_GUIDE_RA`, `WHEEL_SLOT_NAME`, `WHEEL_SLOT_OFFSET`, `SBIG_ABG`.
+Driver-specific use of existing properties: `AO_ABS_GUIDE_DEC`, `AO_ABS_GUIDE_RA`, `AO_RESET`, `CCD_ABORT_EXPOSURE`, `CCD_BIN`, `CCD_COOLER`, `CCD_COOLER_POWER`, `CCD_EXPOSURE`, `CCD_FRAME`, `CCD_INFO`, `CCD_MODE`, `CCD_TEMPERATURE`, `DEVICE_PORT`, `GUIDER_GUIDE_DEC`, `GUIDER_GUIDE_RA`, `INFO`, `WHEEL_SLOT`, `WHEEL_SLOT_NAME`, `WHEEL_SLOT_OFFSET`.
 
-The AO device sets an absolute deflection, so it defines `AO_ABS_GUIDE_DEC` (`NORTH`, `SOUTH`) and `AO_ABS_GUIDE_RA` (`EAST`, `WEST`) while connected and hides the base class `AO_GUIDE_DEC` and `AO_GUIDE_RA`. Each item is 0..100, in 1/100 of the half range of `CC_AO_TIP_TILT`, fractional values accepted; `WEST` and `NORTH` deflect towards positive X and Y, `EAST` and `SOUTH` towards negative. The same request repeated keeps the same deflection, an all-zero request centers that axis, the other axis is kept, and the items are cleared after each request. A failed SDK command ends Alert. `AO_RESET` `CENTER` or `UNJAM` centers both axes. The Guider Agent does not drive `AO_ABS_GUIDE_DEC` / `AO_ABS_GUIDE_RA` yet.
+Every camera publishes an imaging CCD device, a guider (relay port), a filter wheel device and an AO device, and a guider CCD device when the camera has a tracking CCD. The imaging CCD publishes all eight `INFO` items (model, firmware, serial number), the guider CCD the basic four. `X_SBIG_FREEZE_TEC` (`X_SBIG_FREEZE_TEC_ENABLED`, `X_SBIG_FREEZE_TEC_DISABLED`, persistent) freezes the TEC regulation during an imaging readout while the cooler runs. `X_SBIG_ABG_STATE` (`X_SBIG_ABG_LOW`, `X_SBIG_ABG_CLK_LOW`, `X_SBIG_ABG_CLK_MED`, `X_SBIG_ABG_CLK_HI`, persistent) selects the anti-blooming clocking of imaging exposures and is published only on cameras with ABG. Both are defined on the imaging CCD while connected. `X_SBIG_WHEEL_MODEL` (`X_SBIG_WHEEL_MODEL_AUTO`, `X_SBIG_WHEEL_MODEL_CFW6A`, `X_SBIG_WHEEL_MODEL_CFW8`, persistent, always defined on the wheel device) selects the wheel opened at connect: with Auto the wheel is detected when the wheel device connects and the connection fails when no wheel answers; the CFW-6A and CFW-8 cannot be detected and are selected here. A change while the wheel is connected is refused with Alert. `WHEEL_SLOT` maximum and the `WHEEL_SLOT_NAME` / `WHEEL_SLOT_OFFSET` counts follow the number of positions of the wheel; a slot request during a move gets a busy message, a move that does not end within 60 s ends Alert.
 
-Source: `indigo_drivers/ccd_sbig/indigo_ccd_sbig.c`.
+`CCD_BIN` keeps horizontal and vertical binning equal (1x1, 2x2, 3x3); `CCD_MODE` lists the `RAW 16` modes the CCD reports. `CCD_FRAME` widths are aligned to 8 and heights to 2 pixels unless they are the full size, with at least 64 binned pixels. `CCD_COOLER` and a new `CCD_TEMPERATURE` setpoint are Busy until the next temperature poll (every 3 s) applies them; the guider CCD's `CCD_TEMPERATURE` is read-only and the guider CCD has no cooler. The temperature is not polled during the last 4 s of an exposure of either CCD. A colour image read without binning carries `BAYERPAT` of the subframe origin.
+
+The AO device sets an absolute deflection, so it defines `AO_ABS_GUIDE_DEC` (`NORTH`, `SOUTH`) and `AO_ABS_GUIDE_RA` (`EAST`, `WEST`) while connected and hides the base class `AO_GUIDE_DEC` and `AO_GUIDE_RA`. Each item is 0..100, in 1/100 of the half range of `CC_AO_TIP_TILT`, fractional values accepted; `WEST` and `NORTH` deflect towards positive X and Y, `EAST` and `SOUTH` towards negative. The same request repeated keeps the same deflection, an all-zero request centers that axis, the other axis is kept, and the items are cleared after each request. A failed SDK command ends Alert. Nothing is sent when the AO connects; `AO_RESET` `CENTER` or `UNJAM` centers both axes. An AO-7 cannot be detected, so the AO device accepts commands whether an AO is attached or not. The Guider Agent does not drive `AO_ABS_GUIDE_DEC` / `AO_ABS_GUIDE_RA` yet.
+
+The "SBIG Ethernet Device" publishes `DEVICE_PORT` (IP address or host name of a network camera, default `192.168.0.100`); connecting it attaches the network camera's devices, disconnecting it or SHUTDOWN detaches them.
+
+Source: `indigo_drivers/ccd_sbig/indigo_ccd_sbig.driver`.
 
 ### ccd_ssag
 

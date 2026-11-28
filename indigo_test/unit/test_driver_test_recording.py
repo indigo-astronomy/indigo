@@ -93,6 +93,17 @@ class DriverRecordingTests(unittest.TestCase):
 		self.assertIn("Model A and Model B 2/2 Failed", readme)
 		self.assertNotIn("✅ OK", summary)
 
+	def test_architecture_override_is_recorded(self):
+		result, readme, summary = self.run_fixture(tagged=False, extra=("--type", "EthSim2", "--architecture", "x64"))
+		self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+		self.assertRegex(readme, r"- \d{4}-\d\d-\d\d \d\d:\d\d 3\.0\.0\.1 \w+ x64 EthSim2 2/2 OK")
+		self.assertIn("x64", summary)
+
+	def test_invalid_architecture_is_refused(self):
+		result, readme, _ = self.run_fixture(tagged=False, extra=("--type", "EthSim2", "--architecture", "x 64"), executes=False)
+		self.assertNotEqual(result.returncode, 0)
+		self.assertEqual(readme, "# Fixture\n")
+
 	def test_dry_run_executes_without_writing_final_records(self):
 		result, readme, summary = self.run_fixture(dry_run=True)
 		self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

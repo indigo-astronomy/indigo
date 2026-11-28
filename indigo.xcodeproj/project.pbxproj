@@ -5749,6 +5749,12 @@
 		C0DE20260920003000000003 /* qsi_fake_sdk.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = qsi_fake_sdk.h; sourceTree = "<group>"; };
 		C0DE20260920003000000004 /* qsi_fake_sdk.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = qsi_fake_sdk.cpp; sourceTree = "<group>"; };
 		C0DE20260920003000000005 /* test_ccd_qsi_sdk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_qsi_sdk.c; sourceTree = "<group>"; };
+		C0DE20261128000000000002 /* indigo_ccd_sbig.driver */ = {isa = PBXFileReference; lastKnownFileType = text; path = indigo_ccd_sbig.driver; sourceTree = "<group>"; };
+		C0DE20261128000000000003 /* ccd_sbig_fake_sdk.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ccd_sbig_fake_sdk.h; sourceTree = "<group>"; };
+		C0DE20261128000000000004 /* ccd_sbig_sdk_driver.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ccd_sbig_sdk_driver.c; sourceTree = "<group>"; };
+		C0DE20261128000000000005 /* test_ccd_sbig_ethsim.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_sbig_ethsim.c; sourceTree = "<group>"; };
+		C0DE20261128000000000007 /* original_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = original_reference_trace.txt; sourceTree = "<group>"; };
+		C0DE20261128000000000008 /* generated_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = generated_reference_trace.txt; sourceTree = "<group>"; };
 		C0DE20261128000000000001 /* test_ccd_sbig_sdk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_sbig_sdk.c; sourceTree = "<group>"; };
 		C0DE20260920003000000006 /* original_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = original_reference_trace.txt; sourceTree = "<group>"; };
 		C0DE20260920003000000007 /* generated_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = generated_reference_trace.txt; sourceTree = "<group>"; };
@@ -14314,6 +14320,7 @@
 				59550A4822F33FFC00C719C4 /* Makefile.inc */,
 				59F4EC711E941D1700CC7772 /* indigo_ccd_sbig.h */,
 				59F4EC701E941D1700CC7772 /* indigo_ccd_sbig.c */,
+				C0DE20261128000000000002 /* indigo_ccd_sbig.driver */,
 				59F4EC721E941D1700CC7772 /* indigo_ccd_sbig_main.c */,
 				59A52D2A21A330FB000B6F27 /* bin_externals */,
 			);
@@ -14531,6 +14538,8 @@
 				C0DE20260911000500000001 /* test_ccd_meade_sdk.c */,
 				C0DE20260914003000000003 /* test_ccd_mi_sdk.c */,
 				C0DE20260920003000000005 /* test_ccd_qsi_sdk.c */,
+				C0DE20261128000000000003 /* ccd_sbig_fake_sdk.h */,
+				C0DE20261128000000000004 /* ccd_sbig_sdk_driver.c */,
 				C0DE20261128000000000001 /* test_ccd_sbig_sdk.c */,
 				C0DE20260911000600000001 /* test_ccd_ogma_sdk.c */,
 				C0DE20260911000700000001 /* test_ccd_omegonpro_sdk.c */,
@@ -14670,6 +14679,7 @@
 			isa = PBXGroup;
 			children = (
 				C0DE20260920003000000008 /* ccd_qsi */,
+				C0DE20261128000000000006 /* ccd_sbig */,
 				C0DE20260916C0C000000005 /* ccd_uvc */,
 				C0DE20260917F0F000000003 /* dome_baader */,
 				C0DE20260917F1F000000003 /* dome_beaver */,
@@ -15159,6 +15169,7 @@
 				C0DE20260921003500000001 /* test_wheel_asi_hw.c */,
 				C0DE20260921000000000001 /* test_ao_sx_hw.c */,
 				59910BF8305C6FAA00FB1C2F /* test_ccd_atik_hw.c */,
+				C0DE20261128000000000005 /* test_ccd_sbig_ethsim.c */,
 				59910BF9305C6FAA00FB1C2F /* test_ccd_sx_hw.c */,
 				C0DE20260911000100000003 /* test_ccd_asi_hw.c */,
 				C0DE20260912000100000005 /* test_ccd_qhy_hw.c */,
@@ -16895,6 +16906,15 @@
 				C0DE20260916B0B000000003 /* original_reference_trace.txt */,
 			);
 			path = gps_gpsd;
+			sourceTree = "<group>";
+		};
+		C0DE20261128000000000006 /* ccd_sbig */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE20261128000000000007 /* original_reference_trace.txt */,
+				C0DE20261128000000000008 /* generated_reference_trace.txt */,
+			);
+			path = ccd_sbig;
 			sourceTree = "<group>";
 		};
 		C0DE20260916C0C000000005 /* ccd_uvc */ = {

@@ -46,14 +46,21 @@ kernel=kernel8.img
 
 ### Legacy Filter wheels
 
-CFW8 and CFW6A are legacy filter wheels and can not be auto detected. In order to use
-them one should choose it from the options in SBIG_ADD_WHEEL proeprty.
-
-This will expose the device even if it is not really present.
+Every camera has a filter wheel device, "SBIG <model> (wheel)". With `X_SBIG_WHEEL_MODEL` set to
+Auto the wheel is detected when the wheel device connects, and the connection fails when no wheel
+answers. CFW-8 and CFW-6A cannot be detected; select them in `X_SBIG_WHEEL_MODEL` before connecting
+the wheel device (the selection is refused while the wheel is connected and is kept in the
+configuration).
 
 ### AO-7
 
-AO-8 and later are auto detected, but AO-7 cannot be auto detected. In order to use it 
-one should should choose it from the options in SBIG_ADD_AO proeprty.
+Every camera has an AO device, "SBIG <model> (AO)". AO-8 and later are detected by the SBIG library;
+AO-7 cannot be detected, so the AO device accepts commands whether an AO is attached or not. Nothing
+is sent when the AO device connects; use AO_RESET to centre it.
 
-This will expose the device even if it is not really present.
+The `SBIG_ADD_WHEEL` and `SBIG_ADD_AO` switches of earlier versions no longer exist.
+
+## Testing
+
+- 2026-11-28 13:10 3.0.0.20 mac arm64 fake SDK 101/101 OK
+- 2026-11-28 14:05 3.0.0.20 mac x64 EthSim2 10/10 OK
