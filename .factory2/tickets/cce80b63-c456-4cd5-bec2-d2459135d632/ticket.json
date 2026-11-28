@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "cce80b63-c456-4cd5-bec2-d2459135d632",
+  "revision": 1,
+  "title": "Guider Agent: decide and size the AO mount offload from a smoothed AO position",
+  "description": "Follow-up to 4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb (AO calibration and guiding in the Guider Agent).\n\nProblem\n\nIn guide_ao() (indigo_drivers/agent_guider/indigo_agent_guider.c, mode OUTPUT_BOTH) the mount offload (\"bump\") is decided from the instantaneous AO position: when the travel used by ao_offset_ra/ao_offset_dec reaches AGENT_GUIDER_SETTINGS AO_BUMP_THRESHOLD, `bumping` is set and stays set until the travel used falls to AO_BUMP_RELEASE_FRACTION of the threshold. The pulse size is computed from the instantaneous AO position as well. A single seeing excursion above the threshold therefore starts a whole series of mount pulses that pulls the AO from the threshold down to half of it, although the AO would have returned on the next frame by itself, and seeing noise is passed on to the mount.\n\nChange\n\n1. Keep an exponentially smoothed AO position next to ao_offset_ra/ao_offset_dec, updated once per accepted AO frame: avg += AO_BUMP_SMOOTHING * (offset - avg), with AO_BUMP_SMOOTHING a constant (0.2) defined next to AO_BUMP_RELEASE_FRACTION.\n2. Use the smoothed position, not the instantaneous one, both for the threshold/release decision and for the size of the offload move (the AO part of move_x/move_y). The mount then takes over only the slow component (drift, flexure, refraction) and the AO keeps the fast one.\n3. Safety override: when the instantaneous travel used reaches AO_BUMP_URGENT (constant, 90 % of travel) on either axis, start the offload immediately regardless of the smoothed value, and size that move from the instantaneous position.\n4. Reset the smoothed position to the actual position (0 after a centre) whenever the AO is centred or reset, whenever the position becomes uncertain (ao_position_known false) and when a dither finishes, so a stale average never drives a pulse against the new position. Initialise it in the guide_ao() prologue.\n5. No new property items and no change of existing ones; the constants are local to the agent source. The dithering branch (mount move from the residual drift) is unchanged.\n\nConstraints\n\n- Change only the AO path. pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() must stay byte-identical; no code shared with them may be extracted or modified.\n- The existing rules stay: a new offload pulse waits for the previous one (bump_active) and for a frame exposed entirely after it (ao_frames >= bump_next_frame); AO corrections continue during a pulse.\n- Increment DRIVER_VERSION of indigo_agent_guider.\n- If AGENT_GUIDER_STATS or the guiding log expose a value affected by this change, keep their meaning (they report the actual AO position, not the smoothed one).\n\nTests (indigo_test/integration/test_agent_guider.c, CCD simulator and the existing AO spy harness only; no hardware test is possible without real sky)\n\n- A one-frame excursion of the AO position above AO_BUMP_THRESHOLD, back below on the next frame, produces no mount pulse.\n- A sustained drift produces a mount pulse once the smoothed travel used reaches the threshold, and the offload stops when the smoothed value falls to the release fraction.\n- A jump of the instantaneous travel used to AO_BUMP_URGENT or more produces a pulse on that frame.\n- After an AO centre, after a position-uncertain event and after a dither the smoothed value is reset: no pulse is issued from the pre-reset average.\n- Existing AO cases keep passing; adapt only those whose expected frame of the first pulse changes because of the smoothing, and say which in the ticket notes.\n\nFinal recorded run: non-interactive simulator, python3 tools/run_driver_test.py agent_guider.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T07:43:01.546092Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "e59f562a-24ce-445e-8080-46034a7b40f8",
+      "event": "ticket/created",
+      "at": "2026-11-28T07:43:01.547605Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T07:43:01.546092Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "e2ca53608162611ce8acc37c134578eef55d1e6cb57e30b51d20d6d730487aef"
+  }
+}
