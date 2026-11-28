@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x0300003C
+#define DRIVER_VERSION 0x0300003D
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -95,6 +95,7 @@
 #define AO_SAFE_RANGE_FRACTION (0.5)          /* part of the measured travel an AO calibration direction uses */
 #define AO_LINEARITY_ABS (0.5)                /* linearity tolerance (px), fixed part */
 #define AO_LINEARITY_REL (0.1)                /* linearity tolerance, part of the displacement at the last calibration point */
+#define AO_MIN_AXIS_SINE (0.1)                /* reject axes within about 5.7 degrees of parallel in either sense */
 #define AO_AGREEMENT_REL (0.2)                /* allowed difference of the per unit responses of opposite AO directions */
 #define AO_MIN_CALIBRATION_MOVE (1.0)         /* smallest displacement (px) at the last calibration point */
 #define AO_BUMP_RELEASE_FRACTION (0.5)        /* mount offload stops when the smoothed travel used falls to this part of AO_BUMP_THRESHOLD */
@@ -2564,6 +2565,14 @@ static bool calibrate_ao(indigo_device *device, bool last_phase) {
 			double *axis_vector = axis == 0 ? v_ra : v_dec;
 			axis_vector[0] = kx / kk;
 			axis_vector[1] = ky / kk;
+		}
+		if (DEVICE_PRIVATE_DATA->phase == INDIGO_GUIDER_PHASE_DONE) {
+			// The normalized determinant is independent of response scale, image rotation and mirroring.
+			double axis_sine = (v_ra[0] * v_dec[1] - v_ra[1] * v_dec[0]) / hypot(v_ra[0], v_ra[1]) / hypot(v_dec[0], v_dec[1]);
+			if (!(fabs(axis_sine) > AO_MIN_AXIS_SINE)) {
+				indigo_send_message(device, ALERT_PROPERTY, "AO axes are nearly parallel");
+				DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
+			}
 		}
 		if (DEVICE_PRIVATE_DATA->phase == INDIGO_GUIDER_PHASE_DONE) {
 			double ra_angle = atan2(-v_ra[1], v_ra[0]);

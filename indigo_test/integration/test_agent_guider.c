@@ -394,6 +394,9 @@ static indigo_timer *synthetic_timer, *failure_timer;
 static indigo_result (*guider_change)(indigo_device *, indigo_client *, indigo_property *);
 static pthread_mutex_t motion_mutex = PTHREAD_MUTEX_INITIALIZER;
 static double offset_x, offset_y;
+// Independent AO image responses for geometry tests; travel and completion still use the real simulator.
+static bool ao_geometry_model;
+static double ao_geometry[2][2], ao_geometry_position[2];
 static _Atomic double motion_scale = 0.01;
 static _Atomic double east_motion_factor = 1;
 static _Atomic double minimum_moving_pulse = 0; // ms; shorter pulses do not move the model, as some mounts ignore them
@@ -409,6 +412,10 @@ static void synthetic_frame(indigo_device *device) {
 	uint16_t *pixels = (uint16_t *)(buffer + FITS_HEADER_SIZE);
 	pthread_mutex_lock(&motion_mutex);
 	double dx = offset_x, dy = offset_y;
+	if (ao_geometry_model) {
+		dx += ao_geometry[0][0] * ao_geometry_position[0] + ao_geometry[1][0] * ao_geometry_position[1];
+		dy += ao_geometry[0][1] * ao_geometry_position[0] + ao_geometry[1][1] * ao_geometry_position[1];
+	}
 	pthread_mutex_unlock(&motion_mutex);
 	bool blank = atomic_load(&blank_image);
 	const double stars[][3] = { { 110, 100, 30000 }, { 210, 170, 23000 }, { 290, 90, 19000 }, { 80, 220, 14000 } };
@@ -790,6 +797,11 @@ static indigo_result ao_spy(indigo_device *device, indigo_client *sender, indigo
 				negative = property->items[i].number.value;
 			}
 		}
+		pthread_mutex_lock(&motion_mutex);
+		if (ao_geometry_model) {
+			ao_geometry_position[ra ? 0 : 1] += positive - negative;
+		}
+		pthread_mutex_unlock(&motion_mutex);
 		int move = atomic_fetch_add(&ao_moves, 1) + 1;
 		record_event(ra ? EVENT_AO_RA : EVENT_AO_DEC, positive - negative);
 		bool timeout = atomic_exchange(&ao_timeout_once, false);
@@ -813,6 +825,9 @@ static indigo_result ao_spy(indigo_device *device, indigo_client *sender, indigo
 		}
 	} else if (!strcmp(property->name, "AO_RESET")) {
 		record_event(EVENT_AO_RESET, 0);
+		pthread_mutex_lock(&motion_mutex);
+		ao_geometry_position[0] = ao_geometry_position[1] = 0;
+		pthread_mutex_unlock(&motion_mutex);
 		if (atomic_exchange(&ao_hold_request, false)) {
 			pthread_mutex_lock(&events_mutex);
 			ao_held = indigo_copy_property(NULL, property);
@@ -4349,6 +4364,83 @@ static bool calibration_pattern(int first) {
 	return true;
 }
 
+// Image coordinates have y down. These independently chosen physical responses are not the agent's fitted basis.
+static bool model_ao_geometry(double angle, double separation, double ra_scale, double dec_scale) {
+	REQUIRE(ao_only());
+	REQUIRE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_WIDTH", 400));
+	REQUIRE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_HEIGHT", 300));
+	pthread_mutex_lock(&motion_mutex);
+	ao_geometry_model = true;
+	ao_geometry[0][0] = ra_scale * cos(angle * M_PI / 180);
+	ao_geometry[0][1] = -ra_scale * sin(angle * M_PI / 180);
+	ao_geometry[1][0] = dec_scale * cos((angle + separation) * M_PI / 180);
+	ao_geometry[1][1] = -dec_scale * sin((angle + separation) * M_PI / 180);
+	pthread_mutex_unlock(&motion_mutex);
+	synthetic = true;
+	return true;
+}
+
+static void reject_ao_geometry(double separation) {
+	ASSERT_TRUE(model_ao_geometry(31, separation, 0.3, 0.8));
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	for (int combined = 0; combined < 2; combined++) {
+		if (combined) {
+			ASSERT_TRUE(ao_both());
+		}
+		clear_messages();
+		int first = events_now();
+		ASSERT_TRUE(run_until(combined ? "CALIBRATION_AND_GUIDING" : "CALIBRATION", INDIGO_ALERT_STATE, AO_CALIBRATION_TIME));
+		ASSERT_TRUE(saw_message("AO axes are nearly parallel"));
+		ASSERT_TRUE(saw_message("AO calibration failed"));
+		ASSERT_TRUE(!saw_message("AO calibration complete"));
+		ASSERT_TRUE(!saw_message("Calibration started"));
+		ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_FAILED, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+		const char *items[] = { "AO_ANGLE", "AO_SCALE_RA", "AO_SCALE_DEC", "AO_TRAVEL_NORTH", "AO_TRAVEL_SOUTH", "AO_TRAVEL_EAST", "AO_TRAVEL_WEST" };
+		for (int i = 0; i < ARRAY_SIZE(items); i++) {
+			ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_SETTINGS", items[i]));
+		}
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION"));
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING"));
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "GUIDING"));
+		ASSERT_EQ_INT(0, count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC));
+		ASSERT_TRUE(calibration_pattern(first));
+	}
+	ASSERT_TRUE(sw(AGENT, "FILTER_GUIDER_LIST", "NONE", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(model_ao_geometry(31, -90, 0.3, 0.8));
+	clear_messages();
+	ASSERT_TRUE(calibrate_ao_only());
+	ASSERT_NEAR(31, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 0.2);
+	ASSERT_NEAR(-0.8, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.01);
+}
+
+static void ao_geometry_parallel(void) {
+	reject_ao_geometry(0);
+}
+
+static void ao_geometry_antiparallel(void) {
+	reject_ao_geometry(180);
+}
+
+static void ao_geometry_nearly_parallel(void) {
+	reject_ao_geometry(4);
+}
+
+static void ao_geometry_nearly_antiparallel(void) {
+	reject_ao_geometry(176);
+}
+
+static void ao_geometry_valid(void) {
+	const double separations[] = { 90, -90, 7 };
+	for (int i = 0; i < ARRAY_SIZE(separations); i++) {
+		ASSERT_TRUE(model_ao_geometry(-57, separations[i], 0.3, 0.8));
+		clear_messages();
+		ASSERT_TRUE(calibrate_ao_only());
+		ASSERT_NEAR(-57 + (separations[i] == 7 ? (7 - 90) / 2.0 : 0), value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 0.2);
+		ASSERT_NEAR(0.3, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.01);
+		ASSERT_NEAR(separations[i] < 0 ? -0.8 : 0.8, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.01);
+	}
+}
+
 static void ao_calibration_repeatability(void) {
 	ASSERT_TRUE(ao_only());
 	double angle[2], ra[2], dec[2], travel[2][4];
@@ -5161,6 +5253,11 @@ static const indigo_test_case tests[] = {
 	{ "AO both abort between phases", ao_both_abort_between_phases },
 	{ "AO travel isolated alert", ao_travel_isolated_alert },
 	{ "AO calibration non-linear response", ao_calibration_nonlinear },
+	{ "AO geometry parallel", ao_geometry_parallel },
+	{ "AO geometry antiparallel", ao_geometry_antiparallel },
+	{ "AO geometry nearly parallel", ao_geometry_nearly_parallel },
+	{ "AO geometry nearly antiparallel", ao_geometry_nearly_antiparallel },
+	{ "AO geometry rotated mirrored and nonparallel", ao_geometry_valid },
 	{ "AO only travel exhausted", ao_only_travel_exhausted },
 	{ "AO position lost after a failed move", ao_position_lost_after_failure },
 	{ "AO disconnect fails guiding", ao_disconnect_fails_guiding },
