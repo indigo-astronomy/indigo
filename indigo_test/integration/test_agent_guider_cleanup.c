@@ -68,12 +68,33 @@ static void reset_property_lifecycle(void) {
 	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
 }
 
+static void ao_axis_angle_boundaries(void) {
+	const struct {
+		double angle;
+		bool accepted;
+	} cases[] = { { 80, true }, { 100, true }, { 80.000001, true }, { 99.999999, true }, { 79.999999, false }, { 100.000001, false }, { 7, false }, { 173, false }, { 0, false }, { 180, false } };
+	for (int i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		for (int mirror = -1; mirror <= 1; mirror += 2) {
+			// Exact fitted-vector inputs avoid centroid error. Power-of-two scales preserve their direction.
+			double v_ra[] = { 2, 0 }, v_dec[] = { 0.5 * cos(cases[i].angle * M_PI / 180), mirror * 0.5 * sin(cases[i].angle * M_PI / 180) };
+			double measured_angle;
+			ASSERT_EQ_INT(cases[i].accepted, ao_axes_are_perpendicular(v_ra, v_dec, &measured_angle));
+			ASSERT_NEAR(cases[i].angle, measured_angle, 1e-12);
+			// A quarter-turn rotates both vectors without trigonometric rounding of their components.
+			double rotated_ra[] = { -v_ra[1], v_ra[0] }, rotated_dec[] = { -v_dec[1], v_dec[0] };
+			ASSERT_EQ_INT(cases[i].accepted, ao_axes_are_perpendicular(rotated_ra, rotated_dec, &measured_angle));
+			ASSERT_NEAR(cases[i].angle, measured_angle, 1e-12);
+		}
+	}
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) return 1;
 	indigo_test_case cases[] = {
-		{ "five attach detach cycles release each MKGP reset allocation", reset_property_lifecycle }
+		{ "five attach detach cycles release each MKGP reset allocation", reset_property_lifecycle },
+		{ "AO fitted axes accept inclusive perpendicular boundaries", ao_axis_angle_boundaries }
 	};
-	int result = indigo_run_tests("Guider Agent reset property lifecycle", cases, 1);
+	int result = indigo_run_tests("Guider Agent lifecycle and calibration", cases, sizeof(cases) / sizeof(cases[0]));
 	indigo_test_remove_private_home();
 	return result;
 }

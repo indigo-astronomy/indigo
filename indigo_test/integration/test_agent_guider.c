@@ -4390,7 +4390,17 @@ static void reject_ao_geometry(double separation) {
 		clear_messages();
 		int first = events_now();
 		ASSERT_TRUE(run_until(combined ? "CALIBRATION_AND_GUIDING" : "CALIBRATION", INDIGO_ALERT_STATE, AO_CALIBRATION_TIME));
-		ASSERT_TRUE(saw_message("AO axes are nearly parallel"));
+		pthread_mutex_lock(&messages_mutex);
+		const char *geometry_message = strstr(agent_messages, "AO axes are not perpendicular:");
+		double measured_angle = -1;
+		int message_end = 0;
+		if (geometry_message) {
+			sscanf(geometry_message, "AO axes are not perpendicular: %lf° (expected 80° to 100°)%n", &measured_angle, &message_end);
+		}
+		pthread_mutex_unlock(&messages_mutex);
+		ASSERT_TRUE(message_end > 0);
+		ASSERT_TRUE(measured_angle >= 0 && measured_angle <= 180);
+		ASSERT_NEAR(fabs(separation), measured_angle, 0.2);
 		ASSERT_TRUE(saw_message("AO calibration failed"));
 		ASSERT_TRUE(!saw_message("AO calibration complete"));
 		ASSERT_TRUE(!saw_message("Calibration started"));
@@ -4429,13 +4439,26 @@ static void ao_geometry_nearly_antiparallel(void) {
 	reject_ao_geometry(176);
 }
 
+static void ao_geometry_below_perpendicular_range(void) {
+	reject_ao_geometry(-79);
+}
+
+static void ao_geometry_above_perpendicular_range(void) {
+	reject_ao_geometry(101);
+}
+
+static void ao_geometry_seven_degrees(void) {
+	reject_ao_geometry(7);
+}
+
 static void ao_geometry_valid(void) {
-	const double separations[] = { 90, -90, 7 };
+	// Leave room for centroid measurement error; exact inclusive endpoints are tested on fitted vectors.
+	const double separations[] = { 90, -90, 81, -99 };
 	for (int i = 0; i < ARRAY_SIZE(separations); i++) {
 		ASSERT_TRUE(model_ao_geometry(-57, separations[i], 0.3, 0.8));
 		clear_messages();
 		ASSERT_TRUE(calibrate_ao_only());
-		ASSERT_NEAR(-57 + (separations[i] == 7 ? (7 - 90) / 2.0 : 0), value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 0.2);
+		ASSERT_NEAR(-57 + (separations[i] - (separations[i] < 0 ? -90 : 90)) / 2, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_ANGLE"), 0.2);
 		ASSERT_NEAR(0.3, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), 0.01);
 		ASSERT_NEAR(separations[i] < 0 ? -0.8 : 0.8, value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"), 0.01);
 	}
@@ -5257,7 +5280,10 @@ static const indigo_test_case tests[] = {
 	{ "AO geometry antiparallel", ao_geometry_antiparallel },
 	{ "AO geometry nearly parallel", ao_geometry_nearly_parallel },
 	{ "AO geometry nearly antiparallel", ao_geometry_nearly_antiparallel },
-	{ "AO geometry rotated mirrored and nonparallel", ao_geometry_valid },
+	{ "AO geometry below perpendicular range", ao_geometry_below_perpendicular_range },
+	{ "AO geometry above perpendicular range", ao_geometry_above_perpendicular_range },
+	{ "AO geometry seven degrees", ao_geometry_seven_degrees },
+	{ "AO geometry rotated mirrored and perpendicular", ao_geometry_valid },
 	{ "AO only travel exhausted", ao_only_travel_exhausted },
 	{ "AO position lost after a failed move", ao_position_lost_after_failure },
 	{ "AO disconnect fails guiding", ao_disconnect_fails_guiding },
