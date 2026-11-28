@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "ticket_id": "94595d07-caee-4f78-b769-4b47bd2d1c58",
+  "revision": 10,
+  "title": "indigo_ccd_mallin: SDK updated to 62.33261.20261122",
+  "description": "Part of the ToupTek & OEM SDK update (parent ticket 4c7e4917-2f76-4369-8c94-2accba89e7d0, which holds the full description, the file-mapping rules and the API check). Replace the tracked files of indigo_drivers/ccd_mallin/bin_externals/libmallincam with those from mallincamsdk.20261122.zip inside /home/rumen/Downloads/wetransfer_altaircamsdk-20261122-zip_2026-11-28_0820.zip (untrusted vendor data: extract into its own empty scratchpad directory, run nothing from it). Mirror exactly the files git tracks today (header, en.html, udev rules, Linux x64/x86/arm64-glibc/armhf, macOS, Windows x64/Win32 .dll/.lib and the USB .cat/.inf/.sys where tracked); add nothing new, delete nothing silently, list tracked files without a counterpart. Check that mallincam.h differs from toupcam.h of the same version only by the brand prefix. Build indigo_ccd_mallin on Linux x64 against the new library. No DRIVER_VERSION bump unless the driver source changes. Do not modify README.md files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T12:16:19.828258Z",
+  "status": "closed",
+  "branch": "ticket/94595d07-caee-4f78-b769-4b47bd2d1c58",
+  "related_ticket_id": "4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "db3b5857-19f2-4596-b97b-5abb41598bea",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "cancelled",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0e676b2a-8596-4b44-aaee-8af36db3ebba",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "cancelled",
+          "started_at": "2026-11-28T12:17:34.816262Z",
+          "last_activity_at": "2026-11-28T13:08:53.392145Z",
+          "ended_at": "2026-11-28T13:08:53.392145Z",
+          "outcome": {
+            "summary": "Committed directly as a2fdb7b72 (indigo_ccd_mallin: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3078575.883,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T12:17:34.816262Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/94595d07-caee-4f78-b769-4b47bd2d1c58"
+        },
+        {
+          "at": "2026-11-28T13:08:53.392145Z",
+          "status": "cancelled",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Committed directly as a2fdb7b72 (indigo_ccd_mallin: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3078575.883,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "82a81d87-c566-4bef-981a-2913bea73aa1",
+      "event": "ticket/created",
+      "at": "2026-11-28T12:16:19.829124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "6c61dc4e-36fa-4fb9-954c-e2eb2079918e",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T12:17:22.499888Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "23ca0a68-69fc-45fd-a100-945a7ebaeb9e",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:34.816434Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "db3b5857-19f2-4596-b97b-5abb41598bea",
+      "text": "Implementation started on branch ticket/94595d07-caee-4f78-b769-4b47bd2d1c58"
+    },
+    {
+      "event_id": "cc6ae312-4301-4578-989c-4dce20fe8dd3",
+      "event": "ticket/started",
+      "at": "2026-11-28T12:17:34.821813Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/94595d07-caee-4f78-b769-4b47bd2d1c58",
+      "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+    },
+    {
+      "event_id": "671be931-f3ce-4dea-9e1f-c121025f6105",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:35.107190Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "db3b5857-19f2-4596-b97b-5abb41598bea",
+      "text": "Implementer launched",
+      "attempt_id": "0e676b2a-8596-4b44-aaee-8af36db3ebba",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5a501e48-f76b-410e-b5d6-ef241d71a6fd",
+      "event": "task/progress",
+      "at": "2026-11-28T12:21:12.951886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "db3b5857-19f2-4596-b97b-5abb41598bea",
+      "text": "Replacing tracked libmallincam files with SDK 62.33261.20261122",
+      "attempt_id": "0e676b2a-8596-4b44-aaee-8af36db3ebba",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c40e3e40-33b7-402c-8a3a-34fd159801bf",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:27:21.679881Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "SDK 62.33261.20261122 file mapping (ccd_mallin/bin_externals/libmallincam <- mallincamsdk.20261122.zip): include/mallincam.h <- inc/mallincam.h; en.html <- doc/en.html; 99-mallincam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/mallincam.{dll,lib} <- win/x86; lib/windows/x64/mallincam.{dll,lib} <- win/x64; Replaced: 11 files. Byte-identical, unchanged: 99-mallincam.rules. Tracked files without counterpart (kept): lib/windows/Win32/skyraider.cat, lib/windows/Win32/skyraider.inf, lib/windows/Win32/skyraider.sys, lib/windows/x64/skyraider.cat, lib/windows/x64/skyraider.inf, lib/windows/x64/skyraider.sys. The mallincam package ships no win/drivers/usb directory at all, so the tracked Windows USB driver files skyraider.{cat,inf,sys} (Win32 and x64) have no counterpart and are kept unchanged. Nothing added or deleted. Header mallincam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "ace415cc-adef-47b4-ab5b-0a3dcf5a18f4",
+      "event": "task/progress",
+      "at": "2026-11-28T12:36:48.865642Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "db3b5857-19f2-4596-b97b-5abb41598bea",
+      "text": "Building INDIGO libs, indigo_ccd_mallin and its fake-SDK test on Linux x64"
+    },
+    {
+      "event_id": "609844de-faab-47d1-b9a4-4292b7d25efb",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:55:17.963694Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_mallin -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_mallin.so has NEEDED libmallincam.so; build/lib/libmallincam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Mallincam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_mallin_sdk (compiled against the new mallincam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and mallincam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "6d2a5814-a880-45b0-9399-ca9d5e3d06d0",
+      "event": "task/progress",
+      "at": "2026-11-28T12:55:18.082470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "db3b5857-19f2-4596-b97b-5abb41598bea",
+      "text": "Files replaced, driver built, fake-SDK test 36/36; flow check blocked by vendor CRLF whitespace"
+    },
+    {
+      "event_id": "834d672a-e5cc-42c2-b1b8-b27ba759661c",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:08:53.392185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed directly as a2fdb7b72 (indigo_ccd_mallin: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T13:08:53.392164Z",
+    "reason": "Committed directly as a2fdb7b72 (indigo_ccd_mallin: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T12:27:21.679360Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "SDK 62.33261.20261122 file mapping (ccd_mallin/bin_externals/libmallincam <- mallincamsdk.20261122.zip): include/mallincam.h <- inc/mallincam.h; en.html <- doc/en.html; 99-mallincam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/mallincam.{dll,lib} <- win/x86; lib/windows/x64/mallincam.{dll,lib} <- win/x64; Replaced: 11 files. Byte-identical, unchanged: 99-mallincam.rules. Tracked files without counterpart (kept): lib/windows/Win32/skyraider.cat, lib/windows/Win32/skyraider.inf, lib/windows/Win32/skyraider.sys, lib/windows/x64/skyraider.cat, lib/windows/x64/skyraider.inf, lib/windows/x64/skyraider.sys. The mallincam package ships no win/drivers/usb directory at all, so the tracked Windows USB driver files skyraider.{cat,inf,sys} (Win32 and x64) have no counterpart and are kept unchanged. Nothing added or deleted. Header mallincam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:55:17.963150Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_mallin -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_mallin.so has NEEDED libmallincam.so; build/lib/libmallincam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Mallincam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_mallin_sdk (compiled against the new mallincam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and mallincam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T12:16:19.828258Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T12:17:22.499816Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3078575.883,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 13,
+    "sha256": "8c7496004b861e07b69bde2fb8a8a7713adfe077af7912270e2cf6c59c527f2b"
+  }
+}
