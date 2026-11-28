@@ -122,4 +122,4 @@ As of INDIGO version 2.0-237 recalibration after GOTO or meridian flip is not re
 ## Testing
 
 - 2026-10-25 17:30 3.0.0.54 linux x64 simulator 95/95 OK
-- 2026-11-28 14:38 3.0.0.59 mac arm64 simulator 144/144 OK
+- 2026-11-28 15:19 3.0.0.60 mac arm64 simulator 146/146 OK

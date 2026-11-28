@@ -384,7 +384,7 @@ static bool txt(const char *device, const char *name, const char *item, const ch
 // The production agent, bus, filter, image analysis and timers remain in use.
 static atomic_bool synthetic, extended_image, blank_image, invalid_image, short_image, pulse_failure, freeze_motion;
 enum { RAW_COMPLETE, RAW_ZERO_WIDTH, RAW_ZERO_HEIGHT, RAW_LARGE_DIMENSION, RAW_PIXEL_OVERFLOW, RAW_SHORT_PIXELS };
-static atomic_bool pulse_timeout;
+static atomic_bool pulse_timeout, pulse_immediate_ok;
 static atomic_int pulse_fault_axes = 3;
 static atomic_bool pulse_fault_once;
 static atomic_uint raw_format;
@@ -517,10 +517,10 @@ static indigo_result guider_spy(indigo_device *device, indigo_client *sender, in
 			}
 		}
 		pthread_mutex_unlock(&motion_mutex);
-		if (fault) {
+		if (fault || pulse_immediate_ok) {
 			indigo_property *reply = indigo_copy_property(NULL, property);
-			reply->state = pulse_timeout ? INDIGO_BUSY_STATE : INDIGO_ALERT_STATE;
-			indigo_update_property(device, reply, "Injected guide pulse failure");
+			reply->state = fault ? (pulse_timeout ? INDIGO_BUSY_STATE : INDIGO_ALERT_STATE) : INDIGO_OK_STATE;
+			indigo_update_property(device, reply, fault ? "Injected guide pulse failure" : "Guide pulse acknowledged");
 			indigo_release_property(reply);
 			return INDIGO_OK;
 		}
@@ -3161,6 +3161,88 @@ static void ao_both_bump_offload(void) {
 	ASSERT_TRUE(pulse);
 }
 
+// A guider may acknowledge a pulse immediately while its output remains active for the requested duration.
+static void ao_bump_immediate_ack(bool fail_dec) {
+	ASSERT_TRUE(offload_case(AO_SIMULATOR_TRAVEL, 5, 1, !fail_dec));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "EXPOSURE", 0.05));
+	pulse_immediate_ok = true;
+	pulse_fault_axes = 2;
+	pulse_failure = fail_dec;
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "CONTINUE_ON_GUIDING_ERROR", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	int first = events_now();
+	const char *offset_names[] = { "IMAGE_RA_OFFSET", "IMAGE_DEC_OFFSET" };
+	double offsets[] = { 12, fail_dec ? 12 : 0 };
+	indigo_change_number_property(&client, CAMERA, "SIMULATION_SETUP", 2, offset_names, offsets);
+	double deadline = indigo_monotonic_time() + 20;
+	while (count_events(first, EVENT_GUIDER_RA) == 0 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_EQ_INT(1, count_events(first, EVENT_GUIDER_RA));
+	// Force another AO correction during the acknowledged mount pulse's requested duration.
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_RA_OFFSET", 17));
+	double failure_seen = 0;
+	if (fail_dec) {
+		ASSERT_TRUE(wait_message("Guide pulse failed or timed out", 2));
+		failure_seen = indigo_monotonic_time();
+	}
+	deadline = indigo_monotonic_time() + 10;
+	while (count_events(first, EVENT_GUIDER_RA) < 2 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(count_events(first, EVENT_GUIDER_RA) >= 2);
+	event previous = { 0 }, next = { 0 };
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type == EVENT_GUIDER_RA) {
+			if (previous.time == 0) {
+				previous = e;
+			} else {
+				next = e;
+				break;
+			}
+		}
+	}
+	double end = previous.time + fabs(previous.value) / 1000;
+	int exposures = 0, corrections = 0;
+	bool post_pulse_frame = false, acknowledged = false;
+	for (int i = first; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.time > previous.time && e.time < end) {
+			exposures += e.type == EVENT_EXPOSURE;
+			corrections += (e.type == EVENT_AO_RA || e.type == EVENT_AO_DEC) && e.value != 0;
+		}
+		post_pulse_frame |= e.type == EVENT_EXPOSURE && e.time >= end && e.time < next.time;
+	}
+	pthread_mutex_lock(&events_mutex);
+	for (int i = 0; i < guider_ok_count; i++) {
+		acknowledged |= guider_ok_times[i] >= previous.time && guider_ok_times[i] < end;
+	}
+	pthread_mutex_unlock(&events_mutex);
+	fprintf(stderr, "Immediate ack%s: pulse %.3f s, next request after %.3f s, %d exposures and %d AO corrections during pulse\n", fail_dec ? " with Dec failure" : "", fabs(previous.value) / 1000, next.time - previous.time, exposures, corrections);
+	ASSERT_TRUE(acknowledged);
+	ASSERT_NEAR(1000, fabs(previous.value), 0.001);
+	ASSERT_TRUE(next.time >= end);
+	ASSERT_TRUE(exposures >= 3);
+	ASSERT_TRUE(corrections > 0);
+	ASSERT_TRUE(fail_dec || post_pulse_frame);
+	if (fail_dec) {
+		ASSERT_TRUE(count_events(first, EVENT_GUIDER_DEC) > 0);
+		ASSERT_TRUE(failure_seen < end);
+	}
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+}
+
+static void ao_both_bump_immediate_ok(void) {
+	ao_bump_immediate_ack(false);
+}
+
+static void ao_both_bump_immediate_failure(void) {
+	ao_bump_immediate_ack(true);
+}
+
 static void ao_both_bump_nonblocking(void) {
 	ASSERT_TRUE(ao_both());
 	ASSERT_TRUE(preset_guider_calibration());
@@ -5052,6 +5134,8 @@ static const indigo_test_case tests[] = {
 	{ "AO calibration rotated and mirrored", ao_calibration_mirrored },
 	{ "AO both mount offload", ao_both_bump_offload },
 	{ "AO both offload pulse does not block", ao_both_bump_nonblocking },
+	{ "AO both offload immediate acknowledgement", ao_both_bump_immediate_ok },
+	{ "AO both offload immediate acknowledgement with Dec failure", ao_both_bump_immediate_failure },
 	{ "AO both offload after a frame counter reset", ao_both_bump_after_frame_reset },
 	{ "AO both offload ignores a one-frame excursion", ao_both_bump_ignores_excursion },
 	{ "AO both offload follows the smoothed AO position", ao_both_bump_smoothed_hysteresis },

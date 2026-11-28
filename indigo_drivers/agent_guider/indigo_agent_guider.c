@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x0300003B
+#define DRIVER_VERSION 0x0300003C
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -432,7 +432,7 @@ typedef struct {
 	bool ao_travel_exhausted;                            /* AO-only travel exhaustion reported for the current episode */
 	bool bump_active, bump_ra, bump_dec, bumping;        /* mount offload pulse in flight / axes sent / hysteresis state */
 	double ao_average_ra, ao_average_dec;                /* exponentially smoothed ao_offset_ra/dec, the AO position the mount offload follows */
-	double bump_deadline;                                /* indigo_monotonic_time() limit of the active offload pulse */
+	double bump_end, bump_deadline;                      /* earliest completion and timeout in indigo_monotonic_time() */
 	unsigned long ao_frames;                             /* frames guide_ao() processed, unlike AGENT_GUIDER_STATS_FRAME never reset by a star loss */
 	unsigned long bump_next_frame;                       /* first ao_frames value a new offload pulse may use */
 	bool bump_offload, bump_judge, bump_warned;          /* pulse in flight is an offload, not a dither move / completed offload pulse awaits its judgement / drift warning sent in this offload episode */
@@ -1457,7 +1457,8 @@ static void ao_bump(indigo_device *device, double ra, double dec) {
 	DEVICE_PRIVATE_DATA->bump_active = true;
 	DEVICE_PRIVATE_DATA->bump_ra = ra != 0;
 	DEVICE_PRIVATE_DATA->bump_dec = dec != 0;
-	DEVICE_PRIVATE_DATA->bump_deadline = indigo_monotonic_time() + fmax(fabs(ra), fabs(dec)) + BUMP_TIMEOUT_MARGIN;
+	DEVICE_PRIVATE_DATA->bump_end = indigo_monotonic_time() + fmax(fabs(ra), fabs(dec));
+	DEVICE_PRIVATE_DATA->bump_deadline = DEVICE_PRIVATE_DATA->bump_end + BUMP_TIMEOUT_MARGIN;
 }
 
 typedef enum {
@@ -1481,6 +1482,9 @@ static bump_state ao_bump_poll(indigo_device *device) {
 		result = BUMP_FAILED;
 	} else if ((ra && DEVICE_PRIVATE_DATA->guide_ra_state != INDIGO_OK_STATE) || (dec && DEVICE_PRIVATE_DATA->guide_dec_state != INDIGO_OK_STATE)) {
 		result = BUMP_FAILED;
+	} else if (indigo_monotonic_time() < DEVICE_PRIVATE_DATA->bump_end) {
+		// Some guiders report OK on command acceptance, before the requested pulse has ended.
+		return BUMP_ACTIVE;
 	} else {
 		result = BUMP_DONE;
 	}
@@ -3357,6 +3361,7 @@ static bool guide_ao(indigo_device *device) {
 	int upload_mode = indigo_save_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, CCD_UPLOAD_MODE_CLIENT_ITEM_NAME);
 	int image_format = indigo_save_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME);
 	DEVICE_PRIVATE_DATA->bump_active = DEVICE_PRIVATE_DATA->bumping = false;
+	DEVICE_PRIVATE_DATA->bump_end = 0;
 	DEVICE_PRIVATE_DATA->bump_next_frame = DEVICE_PRIVATE_DATA->ao_frames = 0;
 	DEVICE_PRIVATE_DATA->ao_average_ra = DEVICE_PRIVATE_DATA->ao_average_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_travel_exhausted = false;
@@ -3585,7 +3590,8 @@ static bool guide_ao(indigo_device *device) {
 					move = true;
 				}
 			}
-			if (move && !DEVICE_PRIVATE_DATA->bump_active && DEVICE_PRIVATE_DATA->ao_frames >= DEVICE_PRIVATE_DATA->bump_next_frame && DEVICE_PRIVATE_DATA->ao_position_known) {
+			// Even after an early failure, another dispatched axis may still be executing its pulse.
+			if (move && !DEVICE_PRIVATE_DATA->bump_active && indigo_monotonic_time() >= DEVICE_PRIVATE_DATA->bump_end && DEVICE_PRIVATE_DATA->ao_frames >= DEVICE_PRIVATE_DATA->bump_next_frame && DEVICE_PRIVATE_DATA->ao_position_known) {
 				double move_ra = move_x * cos_angle + move_y * sin_angle;
 				double move_dec = move_x * sin_angle - move_y * cos_angle;
 				if (selection) {
