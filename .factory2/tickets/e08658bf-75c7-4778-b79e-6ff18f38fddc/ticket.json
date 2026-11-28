@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e08658bf-75c7-4778-b79e-6ff18f38fddc",
+  "revision": 1,
+  "title": "Review AO guiding and document how the three Guider Agent modes differ",
+  "description": "Review the AO guiding implementation delivered on the local base branch, including calibration, correction, mount offload, dithering and failure handling. Record actionable review findings. Write indigo_docs/AO_GUIDING.md in English comparing mount-only, AO-only and combined guiding from the operator perspective. Use delivered behavior and identify hardware or feature limitations. Keep implementation fixes separate.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T13:37:54.745628Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "78a2da90-f237-4f41-a052-03ee91667341",
+      "event": "ticket/created",
+      "at": "2026-11-28T13:37:54.746442Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T13:37:54.745628Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "a110c5bfa2b0dcf35995c0fe336b11476493f04a8fbcda217cfce84e84547bbc"
+  }
+}
