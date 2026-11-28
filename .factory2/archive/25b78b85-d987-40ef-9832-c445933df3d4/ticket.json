@@ -1,0 +1,427 @@
+{
+  "schema_version": 1,
+  "ticket_id": "25b78b85-d987-40ef-9832-c445933df3d4",
+  "revision": 18,
+  "title": "agent_planner 2/8: sky (ephemeris, nights, constraints, reachability)",
+  "description": "Implement the sky module: Sun and Moon ephemeris, nights with offsets, observing constraints with the altitude band, Lorentzian Moon avoidance, nightly windows and reachability. Depends on sub-ticket 1. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 2. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.158346Z",
+  "status": "closed",
+  "branch": "ticket/25b78b85-d987-40ef-9832-c445933df3d4",
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2e0cc595-1ca3-46ba-9f9b-6caf12d791a7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T22:07:47.161764Z",
+          "last_activity_at": "2026-11-28T22:24:58.322087Z",
+          "ended_at": "2026-11-28T22:24:58.322087Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1031160.323,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T22:07:47.161764Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/25b78b85-d987-40ef-9832-c445933df3d4"
+        },
+        {
+          "at": "2026-11-28T22:24:58.322087Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1031160.323,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "895c13e2-f115-47ce-8130-862e879aefa4",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "24a55336-44fe-4b36-8bc5-7a2dc20a6370",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T22:24:58.322261Z",
+          "last_activity_at": "2026-11-28T22:31:12.974023Z",
+          "ended_at": "2026-11-28T22:31:12.974023Z",
+          "outcome": {
+            "summary": "Independent review of the sky module (indigo_agent_planner_sky.c, internal.h block, test_agent_planner_sky.c, Makefile/Xcode/vcxproj). No blocking defect. Verified: frames and units (indigocat Sun/Moon are J2000 in degrees and are precessed to date; a probe at the 2026-03-20 14:46 UTC equinox gives Sun RA 0.00017 h, Dec 0.0017 deg; the 2026-06-21 solstice gives RA 6.00015 h, Dec 23.439; an independent Meeus low-precision Sun/Moon and GMST script agrees within 0.02 deg for the Sun, 0.1 deg for the Moon and 0.03 s for LST at six instants); HA = LST - RA normalized to (-12, 12], east-positive longitude; airmass, Lorentzian, illumination and moon age as in 6.3; scan with bisection returns the first second on the new side, offsets, merging and the current-night case are correct; check_run index arithmetic (first grid point after start, last before end, exact ends), latest_start bisection, quality bounds, no leaks, no static state (indigocat nutation cache is thread-local), no wall clock or time zone use, nothing taken from agent_scheduler. Reason texts match 6.8. Tests use fixed instants with real margins (e.g. Longyearbyen nautical max -11.66 deg vs -12, about 2 h above it), assert what they claim, and pass (14/14; test_agent_planner_task passes). Deviations 1-8 are acceptable readings; ignoring lunar parallax does not need fixing now: geocentric altitude 0 is within about 0.2 deg of the almanac moonrise (parallax and refraction nearly cancel), and the separation/illumination errors (up to about 1 deg / 0.9 %) are small against heuristic Moon limits. Non-blocking notes for later sub-tickets: (a) latest_start from an off-grid start costs about 29 ms for an 8 h run (two exact Sun+Moon evaluations per probe, measured) and can threaten '128 tasks well under 1 s' in sub-ticket 3; (b) with t0 between the end of a night and sunrise the horizon runs to the end of the following night, the literal 6.2 reading; (c) comment at sky.c:104 says 30x, the header says 50x.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 374651.762,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T22:24:58.322261Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T22:31:12.974023Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of the sky module (indigo_agent_planner_sky.c, internal.h block, test_agent_planner_sky.c, Makefile/Xcode/vcxproj). No blocking defect. Verified: frames and units (indigocat Sun/Moon are J2000 in degrees and are precessed to date; a probe at the 2026-03-20 14:46 UTC equinox gives Sun RA 0.00017 h, Dec 0.0017 deg; the 2026-06-21 solstice gives RA 6.00015 h, Dec 23.439; an independent Meeus low-precision Sun/Moon and GMST script agrees within 0.02 deg for the Sun, 0.1 deg for the Moon and 0.03 s for LST at six instants); HA = LST - RA normalized to (-12, 12], east-positive longitude; airmass, Lorentzian, illumination and moon age as in 6.3; scan with bisection returns the first second on the new side, offsets, merging and the current-night case are correct; check_run index arithmetic (first grid point after start, last before end, exact ends), latest_start bisection, quality bounds, no leaks, no static state (indigocat nutation cache is thread-local), no wall clock or time zone use, nothing taken from agent_scheduler. Reason texts match 6.8. Tests use fixed instants with real margins (e.g. Longyearbyen nautical max -11.66 deg vs -12, about 2 h above it), assert what they claim, and pass (14/14; test_agent_planner_task passes). Deviations 1-8 are acceptable readings; ignoring lunar parallax does not need fixing now: geocentric altitude 0 is within about 0.2 deg of the almanac moonrise (parallax and refraction nearly cancel), and the separation/illumination errors (up to about 1 deg / 0.9 %) are small against heuristic Moon limits. Non-blocking notes for later sub-tickets: (a) latest_start from an off-grid start costs about 29 ms for an 8 h run (two exact Sun+Moon evaluations per probe, measured) and can threaten '128 tasks well under 1 s' in sub-ticket 3; (b) with t0 between the end of a night and sunrise the horizon runs to the end of the following night, the literal 6.2 reading; (c) comment at sky.c:104 says 30x, the header says 50x."
+        }
+      ],
+      "result": {
+        "summary": "Independent review of the sky module (indigo_agent_planner_sky.c, internal.h block, test_agent_planner_sky.c, Makefile/Xcode/vcxproj). No blocking defect. Verified: frames and units (indigocat Sun/Moon are J2000 in degrees and are precessed to date; a probe at the 2026-03-20 14:46 UTC equinox gives Sun RA 0.00017 h, Dec 0.0017 deg; the 2026-06-21 solstice gives RA 6.00015 h, Dec 23.439; an independent Meeus low-precision Sun/Moon and GMST script agrees within 0.02 deg for the Sun, 0.1 deg for the Moon and 0.03 s for LST at six instants); HA = LST - RA normalized to (-12, 12], east-positive longitude; airmass, Lorentzian, illumination and moon age as in 6.3; scan with bisection returns the first second on the new side, offsets, merging and the current-night case are correct; check_run index arithmetic (first grid point after start, last before end, exact ends), latest_start bisection, quality bounds, no leaks, no static state (indigocat nutation cache is thread-local), no wall clock or time zone use, nothing taken from agent_scheduler. Reason texts match 6.8. Tests use fixed instants with real margins (e.g. Longyearbyen nautical max -11.66 deg vs -12, about 2 h above it), assert what they claim, and pass (14/14; test_agent_planner_task passes). Deviations 1-8 are acceptable readings; ignoring lunar parallax does not need fixing now: geocentric altitude 0 is within about 0.2 deg of the almanac moonrise (parallax and refraction nearly cancel), and the separation/illumination errors (up to about 1 deg / 0.9 %) are small against heuristic Moon limits. Non-blocking notes for later sub-tickets: (a) latest_start from an off-grid start costs about 29 ms for an 8 h run (two exact Sun+Moon evaluations per probe, measured) and can threaten '128 tasks well under 1 s' in sub-ticket 3; (b) with t0 between the end of a night and sunrise the horizon runs to the end of the following night, the literal 6.2 reading; (c) comment at sky.c:104 says 30x, the header says 50x.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 374651.762,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "065ac597-4e58-40ad-b2a8-200edae1cab4",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.159094Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3bb3a04f-411b-4808-861a-5b1dc2f61aa0",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T19:59:15.148617Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fcdeff8a-3384-49a4-b5f7-5edd4ff3be24",
+      "event": "task/progress",
+      "at": "2026-11-28T22:07:47.161998Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Implementation started on branch ticket/25b78b85-d987-40ef-9832-c445933df3d4"
+    },
+    {
+      "event_id": "0243f7d4-674e-439e-af4b-39aedfdad290",
+      "event": "ticket/started",
+      "at": "2026-11-28T22:07:47.163568Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/25b78b85-d987-40ef-9832-c445933df3d4",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "7ffeb2fe-242a-45bc-a4b4-0a706704387a",
+      "event": "task/progress",
+      "at": "2026-11-28T22:08:11.510267Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Implementer launched",
+      "attempt_id": "2e0cc595-1ca3-46ba-9f9b-6caf12d791a7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "52c1658b-e3b4-40ca-b118-75b5da2617c1",
+      "event": "task/progress",
+      "at": "2026-11-28T22:13:40.133937Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Writing indigo_agent_planner_sky.c (ephemeris, nights, constraints, reachability)"
+    },
+    {
+      "event_id": "b0248155-66ca-4274-baa5-a03aae8e0750",
+      "event": "task/progress",
+      "at": "2026-11-28T22:21:37.666053Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Sky module and test_agent_planner_sky ready; running flow check"
+    },
+    {
+      "event_id": "c8c08c99-48ac-4bc2-ba39-3791901082c0",
+      "event": "task/progress",
+      "at": "2026-11-28T22:21:37.975662Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3bf1e9b6-9636-4ead-ab8b-663604620ff4",
+      "event": "task/progress",
+      "at": "2026-11-28T22:21:38.023930Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2462e69d-a915-40f2-8e6d-dcad7b9e7728",
+      "event": "task/progress",
+      "at": "2026-11-28T22:21:38.025505Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "92bb7792-2dc5-4bf3-b930-c92e6d02c57b",
+      "event": "task/progress",
+      "at": "2026-11-28T22:23:19.970073Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ddc5de39-ec6d-47df-94ee-1c9689c6cfa0",
+      "event": "check/passed",
+      "at": "2026-11-28T22:23:19.972770Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "53ef98c63a3412c2a6395610de6aead49892a703",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "ddd479e6-cabb-4214-b673-968a81422568",
+      "event": "task/progress",
+      "at": "2026-11-28T22:23:29.769587Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a3ad7333-c4f5-4528-b3c7-7df1809646d2",
+      "text": "Running planner integration test: test-agent-planner-config"
+    },
+    {
+      "event_id": "b8651920-79a9-4c8d-8690-1b7e9259bbfc",
+      "event": "task/progress",
+      "at": "2026-11-28T22:24:58.322331Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "895c13e2-f115-47ce-8130-862e879aefa4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "829cc059-c92a-4639-b743-d9e065459b71",
+      "event": "review/started",
+      "at": "2026-11-28T22:24:58.323607Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "586faa0b-c7cc-47fa-953d-5239245e14b9",
+      "event": "task/progress",
+      "at": "2026-11-28T22:25:24.069268Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "895c13e2-f115-47ce-8130-862e879aefa4",
+      "text": "Reviewer launched",
+      "attempt_id": "24a55336-44fe-4b36-8bc5-7a2dc20a6370",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4ad0b85e-8244-457b-9f40-bd1c19ecbd89",
+      "event": "task/progress",
+      "at": "2026-11-28T22:27:38.998642Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "895c13e2-f115-47ce-8130-862e879aefa4",
+      "text": "Building planner archive and running test_agent_planner_sky and _task"
+    },
+    {
+      "event_id": "3fdcc039-3e47-4d11-a44a-609f8810595d",
+      "event": "task/progress",
+      "at": "2026-11-28T22:31:12.974114Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "895c13e2-f115-47ce-8130-862e879aefa4",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a1ac9027-53f4-445e-a31c-2b683105e3fd",
+      "event": "review/passed",
+      "at": "2026-11-28T22:31:12.975352Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "895c13e2-f115-47ce-8130-862e879aefa4",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "53ef98c63a3412c2a6395610de6aead49892a703"
+    },
+    {
+      "event_id": "57ec031d-1d28-4aa5-bb59-c2b95e6599ca",
+      "event": "ticket/closed",
+      "at": "2026-11-28T22:31:41.896803Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T22:31:41.896792Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8ea07c409910d3d496b7efd0bb98c84c0ca3523a"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "53ef98c63a3412c2a6395610de6aead49892a703",
+        "tree": "ea84c2dbb1e7a7249a4fa9d366478454d454c6ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T22:21:38.023243Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/25b78b85-d987-40ef-9832-c445933df3d4/ea84c2dbb1e7-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "53ef98c63a3412c2a6395610de6aead49892a703",
+        "tree": "ea84c2dbb1e7a7249a4fa9d366478454d454c6ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T22:23:19.968538Z",
+        "duration_s": 101.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/25b78b85-d987-40ef-9832-c445933df3d4/ea84c2dbb1e7-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of the sky module (indigo_agent_planner_sky.c, internal.h block, test_agent_planner_sky.c, Makefile/Xcode/vcxproj). No blocking defect. Verified: frames and units (indigocat Sun/Moon are J2000 in degrees and are precessed to date; a probe at the 2026-03-20 14:46 UTC equinox gives Sun RA 0.00017 h, Dec 0.0017 deg; the 2026-06-21 solstice gives RA 6.00015 h, Dec 23.439; an independent Meeus low-precision Sun/Moon and GMST script agrees within 0.02 deg for the Sun, 0.1 deg for the Moon and 0.03 s for LST at six instants); HA = LST - RA normalized to (-12, 12], east-positive longitude; airmass, Lorentzian, illumination and moon age as in 6.3; scan with bisection returns the first second on the new side, offsets, merging and the current-night case are correct; check_run index arithmetic (first grid point after start, last before end, exact ends), latest_start bisection, quality bounds, no leaks, no static state (indigocat nutation cache is thread-local), no wall clock or time zone use, nothing taken from agent_scheduler. Reason texts match 6.8. Tests use fixed instants with real margins (e.g. Longyearbyen nautical max -11.66 deg vs -12, about 2 h above it), assert what they claim, and pass (14/14; test_agent_planner_task passes). Deviations 1-8 are acceptable readings; ignoring lunar parallax does not need fixing now: geocentric altitude 0 is within about 0.2 deg of the almanac moonrise (parallax and refraction nearly cancel), and the separation/illumination errors (up to about 1 deg / 0.9 %) are small against heuristic Moon limits. Non-blocking notes for later sub-tickets: (a) latest_start from an off-grid start costs about 29 ms for an 8 h run (two exact Sun+Moon evaluations per probe, measured) and can threaten '128 tasks well under 1 s' in sub-ticket 3; (b) with t0 between the end of a night and sunrise the horizon runs to the end of the following night, the literal 6.2 reading; (c) comment at sky.c:104 says 30x, the header says 50x.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "53ef98c63a3412c2a6395610de6aead49892a703",
+        "tree": "ea84c2dbb1e7a7249a4fa9d366478454d454c6ba",
+        "at": "2026-11-28T22:31:12.973857Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8ea07c409910d3d496b7efd0bb98c84c0ca3523a",
+      "tree": "ea84c2dbb1e7a7249a4fa9d366478454d454c6ba",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "at": "2026-11-28T22:31:41.802628Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.158346Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T19:59:15.148478Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1405812.085,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "f99f67eb9d6dd36770dbc84802f09d990536da9438d0d85eb7c632cc970c4614"
+  }
+}
