@@ -1,0 +1,419 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f02cc630-78f7-4a74-bd70-4948601f2516",
+  "revision": 17,
+  "title": "indigo_test: disable scheduler plan unit case visibility_kept_only_with_starts",
+  "description": "Take the unit case visibility_kept_only_with_starts out of indigo_test/unit/test_agent_scheduler_plan.c (no longer registered in the test table) and leave a comment there explaining why it does not work. Reason to record in the comment: the case pins one random queue and one instant found by a scan (39th queue, now + 3009 s) at which the COMPACT plan must just overtake the kept VISIBILITY plan. That knife-edge does not hold in every environment: on macOS (arm64 and x86_64, any time zone, -O0/-O3, with and without FP contraction, clean under ASan/UBSan) the planner gives value 433.8 against COMPACT 352.6 for that fixture, so the assertion info.compact_value > info.value at line 1394 fails deterministically, while the other fixture used earlier (67th queue, now + 13183 s; commit 7468290a9) holds there and passes. The fixture was switched 39 -> 67 in 7468290a9 and back 67 -> 39 in 8d231e72e, each time with passing checks where it was made, so the outcome depends on the environment and the case cannot be kept as a fixed fixture. It blocks the configured Factory 'unit' check for every ticket that touches indigo_test/Makefile. Test-only change: no scheduler code and no driver version change. The case should come back only rewritten so that it finds the overtaking instant itself or uses a constructed situation.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-28T20:56:04.831328Z",
+  "status": "closed",
+  "branch": "ticket/f02cc630-78f7-4a74-bd70-4948601f2516",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "24b578eb-5e4e-406d-aa8c-6376d165c0df",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2e4af964-df63-48d0-881e-655a19887bd4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T20:56:52.695931Z",
+          "last_activity_at": "2026-11-28T21:01:12.065738Z",
+          "ended_at": "2026-11-28T21:01:12.065738Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 259369.807,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:56:52.695931Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/f02cc630-78f7-4a74-bd70-4948601f2516"
+        },
+        {
+          "at": "2026-11-28T21:01:12.065738Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 259369.807,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "4b389230-c9c4-478f-8de9-71ddfed61ccd",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "29af1873-5cfb-4dde-bef8-4ff15b1658c9",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T21:01:12.065902Z",
+          "last_activity_at": "2026-11-28T21:03:36.594542Z",
+          "ended_at": "2026-11-28T21:03:36.594542Z",
+          "outcome": {
+            "summary": "Diff master...HEAD (339c67156) changes only indigo_test/unit/test_agent_scheduler_plan.c: one table entry removed (main(), former line 1956) and an 8-line // comment added above the kept function (lines 1369-1376); no scheduler source, other case, version or README touched. Table count 53 -> 52; the recorded unit log for tree d44882ca shows 52 PASS in test_agent_scheduler_plan and no visibility_kept_only_with_starts. The only remaining reference to the case is its definition (git grep). Comment is English, accurate against 7468290a9 (39->67, now+3009->now+13183, together with the precession change) and 8d231e72e (67->39 back); reviewer rebuilt scratch copies with the case re-registered: 39th/now+3009 gives value 433.8 compact 352.6 and fails, 67th/now+13183 gives 267.0 vs 269.7 and passes, matching the comment. Unused static: no warning with the project CFLAGS (no -Wall); with -Wall it adds one -Wunused-function warning next to four pre-existing ones from test_runner.h, not a defect. whitespace and unit checks passed on the current tree d44882ca. No findings.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 144528.64,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T21:01:12.065902Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T21:03:36.594542Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Diff master...HEAD (339c67156) changes only indigo_test/unit/test_agent_scheduler_plan.c: one table entry removed (main(), former line 1956) and an 8-line // comment added above the kept function (lines 1369-1376); no scheduler source, other case, version or README touched. Table count 53 -> 52; the recorded unit log for tree d44882ca shows 52 PASS in test_agent_scheduler_plan and no visibility_kept_only_with_starts. The only remaining reference to the case is its definition (git grep). Comment is English, accurate against 7468290a9 (39->67, now+3009->now+13183, together with the precession change) and 8d231e72e (67->39 back); reviewer rebuilt scratch copies with the case re-registered: 39th/now+3009 gives value 433.8 compact 352.6 and fails, 67th/now+13183 gives 267.0 vs 269.7 and passes, matching the comment. Unused static: no warning with the project CFLAGS (no -Wall); with -Wall it adds one -Wunused-function warning next to four pre-existing ones from test_runner.h, not a defect. whitespace and unit checks passed on the current tree d44882ca. No findings."
+        }
+      ],
+      "result": {
+        "summary": "Diff master...HEAD (339c67156) changes only indigo_test/unit/test_agent_scheduler_plan.c: one table entry removed (main(), former line 1956) and an 8-line // comment added above the kept function (lines 1369-1376); no scheduler source, other case, version or README touched. Table count 53 -> 52; the recorded unit log for tree d44882ca shows 52 PASS in test_agent_scheduler_plan and no visibility_kept_only_with_starts. The only remaining reference to the case is its definition (git grep). Comment is English, accurate against 7468290a9 (39->67, now+3009->now+13183, together with the precession change) and 8d231e72e (67->39 back); reviewer rebuilt scratch copies with the case re-registered: 39th/now+3009 gives value 433.8 compact 352.6 and fails, 67th/now+13183 gives 267.0 vs 269.7 and passes, matching the comment. Unused static: no warning with the project CFLAGS (no -Wall); with -Wall it adds one -Wunused-function warning next to four pre-existing ones from test_runner.h, not a defect. whitespace and unit checks passed on the current tree d44882ca. No findings.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 144528.64,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e8193a1d-ff83-4c6d-bcf3-fdbb9a90ceb9",
+      "event": "ticket/created",
+      "at": "2026-11-28T20:56:04.832084Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1038e76a-6124-44b1-9d9c-cf6f6b262f09",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T20:56:46.835769Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "09ac7f7a-6a85-499a-b86b-9c3f4defbbb1",
+      "event": "task/progress",
+      "at": "2026-11-28T20:56:52.696316Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24b578eb-5e4e-406d-aa8c-6376d165c0df",
+      "text": "Implementation started on branch ticket/f02cc630-78f7-4a74-bd70-4948601f2516"
+    },
+    {
+      "event_id": "dbf8caaf-ef0d-41a1-8c83-5b839540b143",
+      "event": "ticket/started",
+      "at": "2026-11-28T20:56:52.698182Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/f02cc630-78f7-4a74-bd70-4948601f2516",
+      "base": "master"
+    },
+    {
+      "event_id": "0f226959-36f4-4a2a-9ea5-4cc55a58a308",
+      "event": "task/progress",
+      "at": "2026-11-28T20:57:11.200205Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24b578eb-5e4e-406d-aa8c-6376d165c0df",
+      "text": "Implementer launched",
+      "attempt_id": "2e4af964-df63-48d0-881e-655a19887bd4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fcb8b202-d378-40e2-8665-66755e258972",
+      "event": "task/progress",
+      "at": "2026-11-28T20:58:09.111811Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24b578eb-5e4e-406d-aa8c-6376d165c0df",
+      "text": "Case unregistered with comment; running flow check"
+    },
+    {
+      "event_id": "189cbc27-dfe6-4edb-9027-7f1fac701843",
+      "event": "task/progress",
+      "at": "2026-11-28T20:58:09.418076Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24b578eb-5e4e-406d-aa8c-6376d165c0df",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9ac243ce-40fd-4c66-a32e-85ed1224f65d",
+      "event": "task/progress",
+      "at": "2026-11-28T20:58:09.439721Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24b578eb-5e4e-406d-aa8c-6376d165c0df",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5e5b184f-2156-4286-8e3d-3546b1f53515",
+      "event": "task/progress",
+      "at": "2026-11-28T20:58:09.441300Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24b578eb-5e4e-406d-aa8c-6376d165c0df",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "483bbaad-8734-499c-9328-f55a9fe22b99",
+      "event": "task/progress",
+      "at": "2026-11-28T21:00:31.343052Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24b578eb-5e4e-406d-aa8c-6376d165c0df",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "718c27db-e164-4300-b993-86bcd5784616",
+      "event": "check/passed",
+      "at": "2026-11-28T21:00:31.346458Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "339c671561daa1249c56d6f68f9ea35f65a74916",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "43685083-0e9a-47a8-bfee-9b2b019d9ebf",
+      "event": "task/progress",
+      "at": "2026-11-28T21:01:12.065975Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b389230-c9c4-478f-8de9-71ddfed61ccd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "eafbe0d8-01e2-44f3-aec6-0a5439399f3f",
+      "event": "review/started",
+      "at": "2026-11-28T21:01:12.067191Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "298f231c-04d2-4cf7-b0ac-605132e2462d",
+      "event": "task/progress",
+      "at": "2026-11-28T21:01:27.129427Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b389230-c9c4-478f-8de9-71ddfed61ccd",
+      "text": "Reviewer launched",
+      "attempt_id": "29af1873-5cfb-4dde-bef8-4ff15b1658c9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ff49bbe3-067f-40fb-bc7a-6358ed992540",
+      "event": "task/progress",
+      "at": "2026-11-28T21:02:03.453925Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b389230-c9c4-478f-8de9-71ddfed61ccd",
+      "text": "Compiling test_agent_scheduler_plan.c with project flags and -Wall to check warnings"
+    },
+    {
+      "event_id": "ca430f65-1db6-4afd-af92-8c19ca2872c2",
+      "event": "task/progress",
+      "at": "2026-11-28T21:02:42.950832Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b389230-c9c4-478f-8de9-71ddfed61ccd",
+      "text": "Rebuilding a scratch copy of the plan suite with the case registered to confirm the values"
+    },
+    {
+      "event_id": "d69886f5-8811-4d48-a0b7-7092b1055a0a",
+      "event": "task/progress",
+      "at": "2026-11-28T21:03:36.594637Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b389230-c9c4-478f-8de9-71ddfed61ccd",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "406f8de3-5b6b-421d-bc7a-a908cd56179d",
+      "event": "review/passed",
+      "at": "2026-11-28T21:03:36.595917Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4b389230-c9c4-478f-8de9-71ddfed61ccd",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "339c671561daa1249c56d6f68f9ea35f65a74916"
+    },
+    {
+      "event_id": "d8c050d6-ff21-4e18-8688-0bac912f91ae",
+      "event": "ticket/closed",
+      "at": "2026-11-28T21:03:54.836145Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T21:03:54.836117Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ce01cdb6652ab1f443249dd25acabd159171cbde"
+  },
+  "priority": "high",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "339c671561daa1249c56d6f68f9ea35f65a74916",
+        "tree": "d44882cac2b82e23bb2145310a3ee7db72ae5b67",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:58:09.439045Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/f02cc630-78f7-4a74-bd70-4948601f2516/d44882cac2b8-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit",
+        "commit": "339c671561daa1249c56d6f68f9ea35f65a74916",
+        "tree": "d44882cac2b82e23bb2145310a3ee7db72ae5b67",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T21:00:31.340542Z",
+        "duration_s": 141.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/f02cc630-78f7-4a74-bd70-4948601f2516/d44882cac2b8-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff master...HEAD (339c67156) changes only indigo_test/unit/test_agent_scheduler_plan.c: one table entry removed (main(), former line 1956) and an 8-line // comment added above the kept function (lines 1369-1376); no scheduler source, other case, version or README touched. Table count 53 -> 52; the recorded unit log for tree d44882ca shows 52 PASS in test_agent_scheduler_plan and no visibility_kept_only_with_starts. The only remaining reference to the case is its definition (git grep). Comment is English, accurate against 7468290a9 (39->67, now+3009->now+13183, together with the precession change) and 8d231e72e (67->39 back); reviewer rebuilt scratch copies with the case re-registered: 39th/now+3009 gives value 433.8 compact 352.6 and fails, 67th/now+13183 gives 267.0 vs 269.7 and passes, matching the comment. Unused static: no warning with the project CFLAGS (no -Wall); with -Wall it adds one -Wunused-function warning next to four pre-existing ones from test_runner.h, not a defect. whitespace and unit checks passed on the current tree d44882ca. No findings.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "339c671561daa1249c56d6f68f9ea35f65a74916",
+        "tree": "d44882cac2b82e23bb2145310a3ee7db72ae5b67",
+        "at": "2026-11-28T21:03:36.594376Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ce01cdb6652ab1f443249dd25acabd159171cbde",
+      "tree": "d44882cac2b82e23bb2145310a3ee7db72ae5b67",
+      "base": "master",
+      "at": "2026-11-28T21:03:54.763307Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T20:56:04.831328Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T20:56:46.835466Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 403898.447,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 23,
+    "sha256": "b15c9c1aa90436cf31e40197a2479e86cc8386d2e8edd2c0a90f659f8e80e2b0"
+  }
+}
