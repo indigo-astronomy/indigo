@@ -2,7 +2,7 @@
 
 ## Scope and precedence
 
-- These instructions apply to every driver subtree under `indigo_drivers/`, except `ccd_apogee`, `ccd_sbig`, `mount_asi`, `mount_mxhd` and `system_ascol`, which must never be modified (see the root `AGENTS.md` scope rule).
+- These instructions apply to every driver subtree under `indigo_drivers/`, except `ccd_apogee`, `mount_asi`, `mount_mxhd` and `system_ascol`, which must never be modified (see the root `AGENTS.md` scope rule).
 - Follow the repository-root `AGENTS.md` as well. This file specializes its rules for driver refactoring; it does not relax repository-wide requirements, generated-driver rules, testing standards, formatting, or repository hygiene.
 - Read the relevant repository and driver documentation named by the root instructions before changing behavior. For automated tests, also follow `indigo_test/AGENTS.md` and `indigo_test/DRIVER_TESTING_RULES.md`.
 
@@ -88,6 +88,13 @@
 - When a discrepancy appears, preserve a reproducer and wire logs, and cross-check the protocol against multiple independent public sources, preferably manufacturer documentation and established implementations. Determine whether the defect belongs to the driver, MountSim, the harness or another component. Record sources, disagreements, root cause and regression evidence in the task's `verification.md`. Fix the responsible driver or MountSim code within the authorized test mode; never change the emulator merely to agree with an incorrect driver. Add portable regression coverage for driver defects where possible, without introducing a MountSim dependency into that suite.
 - After a production fix, rerun the full requested MountSim scope and the relevant portable regression suite. Preserve useful captures before `make -C indigo_test test-clean`; the default logs under `indigo_test/build/mountsim-results` are removed by that cleanup. Stop only app/test processes owned by the harness and close their transports.
 - Record each run in the driver's `README.md` Testing section using `MountSim <version> (<model>)` as the type, for example `MountSim 2.3 (Temma)`, rather than `simulator`. Follow the existing timestamp, driver-version, platform and result format, and regenerate `TEST_SUMMARY.md`. Keep MountSim case counts separate from portable integration and physical-hardware counts in the task's `verification.md`; do not add macOS-only cases to `MIGRATION_STATUS.md`'s portable integration or hardware counts. Do not claim physical hardware or Linux/Windows validation from a MountSim run.
+
+## Testing SBIG cameras with EthSim2
+
+- EthSim2 (EthSim2.exe of the SBIG development kit) simulates an SBIG Ethernet camera on a Windows machine. `ccd_sbig` reaches it through the real SBIG Universal Driver library and the "SBIG Ethernet Device" (`DEVICE_PORT` = address of the EthSim2 machine). It is a simulator, not hardware: never claim hardware validation from it.
+- The suite is `indigo_test/hardware/test_ccd_sbig_ethsim.c`, opt-in target `make -C indigo_test test-ccd-sbig-ethsim`, outside `INTEGRATION_TESTS` and `OPT_IN_DRIVER_TESTS`. Pass the address at run time only (`CCD_SBIG_ETHSIM_HW_PORT`, or `INDIGO_TEST_PORT` through `--port`); never write it into a committed file. Without it the suite reports SKIP.
+- The bundled macOS library is x86_64 only: on Apple Silicon the suite is built for x86_64 and runs under Rosetta. Record a run with `python3 tools/run_driver_test.py ccd_sbig --hw --target test-ccd-sbig-ethsim --port <address> --type EthSim2 --architecture x64` (on Apple Silicon); each run is requested by the owner with its mode. Keep EthSim cases out of the `Sim / HW` counts of `MIGRATION_STATUS.md`, as MountSim.
+- Capabilities EthSim2 does not simulate are reported as not available; record which ones in the task's `verification.md`.
 
 ## Generated drivers and repository integration
 
