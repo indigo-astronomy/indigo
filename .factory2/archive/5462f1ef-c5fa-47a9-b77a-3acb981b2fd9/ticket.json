@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "ticket_id": "5462f1ef-c5fa-47a9-b77a-3acb981b2fd9",
-  "revision": 20,
+  "revision": 25,
   "title": "Separate Claude and Codex usage in the MCP agent README",
   "description": "Give Claude and Codex separate usage subsections under Use. Preserve shared startup, the existing ChatGPT instructions and historical test results. The live simulator test was canceled by the owner.",
   "type": "check",
   "discovered_at": null,
   "created_at": "2026-11-28T20:11:42.148861Z",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "ticket/5462f1ef-c5fa-47a9-b77a-3acb981b2fd9",
   "related_ticket_id": null,
   "config_overrides": {},
@@ -16,7 +16,7 @@
       "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
       "title": "Implement",
       "type": "implementation",
-      "status": "running",
+      "status": "succeeded",
       "depends_on": [],
       "attempts": [
         {
@@ -28,12 +28,16 @@
             "model": "gpt-6-astra",
             "reasoning": "high"
           },
-          "status": "running",
+          "status": "succeeded",
           "started_at": "2026-11-28T20:14:20.262106Z",
-          "last_activity_at": "2026-11-28T20:14:20.262106Z",
-          "ended_at": null,
-          "outcome": null,
-          "duration_ms": null,
+          "last_activity_at": "2026-11-28T20:30:51.651660Z",
+          "ended_at": "2026-11-28T20:30:51.651660Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 991389.554,
           "tokens": null
         }
       ],
@@ -43,15 +47,89 @@
           "status": "running",
           "actor": "human/Peter Polakovic",
           "reason": "Ticket branch ticket/5462f1ef-c5fa-47a9-b77a-3acb981b2fd9"
+        },
+        {
+          "at": "2026-11-28T20:30:51.651660Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
         }
       ],
       "result": null,
       "paths": [],
       "difficulty": "medium",
       "metrics": {
-        "duration_ms": 0.0,
+        "duration_ms": 991389.554,
         "duration_basis": "sum_of_completed_attempt_wall_times",
-        "running_attempts": 1,
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "721755bb-4bbd-466f-b9e8-6e797ca1d4b8",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7cbff52f-a1b8-4c2f-9b11-6e7e900b4b8c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T20:30:51.651783Z",
+          "last_activity_at": "2026-11-28T20:31:23.537834Z",
+          "ended_at": "2026-11-28T20:31:23.537834Z",
+          "outcome": {
+            "summary": "Independent review passed. The only changed file is agent_mcp/README.md: shared startup remains under Use, Codex and Claude have separate sibling subsections, and existing ChatGPT instructions and historical Testing entries are preserved. The added Codex add/list command syntax matches the installed CLI help; no registration command was executed. The worktree is clean and the final whitespace check is recorded. No concrete defects found. Review is limited to the documentation change; no live simulator, hardware or ChatGPT test was run or claimed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 31886.051,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:30:51.651783Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T20:31:23.537834Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review passed. The only changed file is agent_mcp/README.md: shared startup remains under Use, Codex and Claude have separate sibling subsections, and existing ChatGPT instructions and historical Testing entries are preserved. The added Codex add/list command syntax matches the installed CLI help; no registration command was executed. The worktree is clean and the final whitespace check is recorded. No concrete defects found. Review is limited to the documentation change; no live simulator, hardware or ChatGPT test was run or claimed."
+        }
+      ],
+      "result": {
+        "summary": "Independent review passed. The only changed file is agent_mcp/README.md: shared startup remains under Use, Codex and Claude have separate sibling subsections, and existing ChatGPT instructions and historical Testing entries are preserved. The added Codex add/list command syntax matches the installed CLI help; no registration command was executed. The worktree is clean and the final whitespace check is recorded. No concrete defects found. Review is limited to the documentation change; no live simulator, hardware or ChatGPT test was run or claimed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 31886.051,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
         "unknown_duration_attempts": 0,
         "tokens": {
           "input": null,
@@ -250,9 +328,72 @@
       "actor": "human/Peter Polakovic",
       "previous_description": "Use the documented ChatGPT custom MCP connection to call list_devices against a simulator-only INDIGO instance. Verify the returned device names from the actual ChatGPT tool result. Register the observed run in the MCP agent README Testing section and regenerate the test summary. Limit the live scenario to read-only discovery.",
       "description": "Give Claude and Codex separate usage subsections under Use. Preserve shared startup, the existing ChatGPT instructions and historical test results. The live simulator test was canceled by the owner."
+    },
+    {
+      "event_id": "905430b1-55d6-4f24-8c63-ba853a124b93",
+      "event": "task/progress",
+      "at": "2026-11-28T20:30:51.651859Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "721755bb-4bbd-466f-b9e8-6e797ca1d4b8",
+      "text": "Review started"
+    },
+    {
+      "event_id": "78b9bb79-0f9e-400c-9431-4919fc462013",
+      "event": "review/started",
+      "at": "2026-11-28T20:30:51.653149Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "28e0e642-28cd-408a-90af-bc698dc2f633",
+      "event": "task/progress",
+      "at": "2026-11-28T20:31:10.637679Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "721755bb-4bbd-466f-b9e8-6e797ca1d4b8",
+      "text": "Reviewing the README subsection split and preservation of existing instructions.",
+      "attempt_id": "7cbff52f-a1b8-4c2f-9b11-6e7e900b4b8c",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "230e57cb-ab57-4924-a239-55221d2bd518",
+      "event": "task/progress",
+      "at": "2026-11-28T20:31:23.537932Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "721755bb-4bbd-466f-b9e8-6e797ca1d4b8",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "29a2c151-49e3-4d54-82bd-61137c41978f",
+      "event": "review/passed",
+      "at": "2026-11-28T20:31:23.539357Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "721755bb-4bbd-466f-b9e8-6e797ca1d4b8",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1016fdf847ed59d496dde01165cea5e4ba9024a2"
+    },
+    {
+      "event_id": "83bacc3b-60f9-49e3-a587-cbd5dacab29c",
+      "event": "ticket/closed",
+      "at": "2026-11-28T20:31:34.510840Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
     }
   ],
-  "closure": null,
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T20:31:34.510800Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "723f14a5fa67ffddb50acb0a4480df517fd22015"
+  },
   "priority": "low",
   "severity": "low",
   "difficulty": "medium",
@@ -291,7 +432,17 @@
         ]
       }
     ],
-    "reviews": [],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review passed. The only changed file is agent_mcp/README.md: shared startup remains under Use, Codex and Claude have separate sibling subsections, and existing ChatGPT instructions and historical Testing entries are preserved. The added Codex add/list command syntax matches the installed CLI help; no registration command was executed. The worktree is clean and the final whitespace check is recorded. No concrete defects found. Review is limited to the documentation change; no live simulator, hardware or ChatGPT test was run or claimed.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "1016fdf847ed59d496dde01165cea5e4ba9024a2",
+        "tree": "b2ee54d2cb8cc0388ad3e120bc0d3ed47003ad1c",
+        "at": "2026-11-28T20:31:23.537716Z"
+      }
+    ],
     "approvals": [],
     "notes": [
       {
@@ -335,7 +486,13 @@
         "answered_by": "human/Peter Polakovic"
       }
     ],
-    "presented": []
+    "presented": [],
+    "landing": {
+      "commit": "723f14a5fa67ffddb50acb0a4480df517fd22015",
+      "tree": "b2ee54d2cb8cc0388ad3e120bc0d3ed47003ad1c",
+      "base": "master",
+      "at": "2026-11-28T20:31:34.383624Z"
+    }
   },
   "proposal": {
     "priority": "low",
@@ -347,9 +504,9 @@
     "confirmed_by": "human/Peter Polakovic"
   },
   "metrics": {
-    "duration_ms": 0.0,
+    "duration_ms": 1023275.605,
     "duration_basis": "sum_of_completed_attempt_wall_times",
-    "running_attempts": 1,
+    "running_attempts": 0,
     "unknown_duration_attempts": 0,
     "tokens": {
       "input": null,
@@ -360,11 +517,11 @@
       "known_total": null,
       "complete": false,
       "measured_attempts": 0,
-      "total_attempts": 1
+      "total_attempts": 2
     }
   },
   "journal": {
-    "entries": 23,
-    "sha256": "f1951858ec3d626e0c5ee9e8a7cc9093a252ff72696b6b6e2633f9bdfc92caa2"
+    "entries": 32,
+    "sha256": "045c35512b86b753b89c9457801b275d76c38d340af807f30457db2c5e2985ae"
   }
 }
