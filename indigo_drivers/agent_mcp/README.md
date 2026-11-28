@@ -31,28 +31,6 @@ Adjust the host and port for your installation. The list command confirms the sa
 
 Claude Desktop local Code sessions can use the same HTTP URL through a project `.mcp.json` entry with `"type": "http"`. Desktop Chat local-process integrations require a compatible stdio-to-HTTP bridge; no bridge is provided here. Claude remote connectors originate from Anthropic's cloud and cannot directly reach a localhost server. See [Claude Desktop shared configuration](https://code.claude.com/docs/en/desktop#shared-configuration).
 
-### Using ChatGPT
-
-Connect the agent as a custom MCP server in ChatGPT. The current Plugins interface does not require enabling Developer Mode first; availability depends on your account and workspace permissions. See OpenAI's [custom MCP connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
-
-1. Start INDIGO with `indigo_server indigo_agent_mcp` as described above. Keep it running during setup and use. The local endpoint is `http://127.0.0.1:7624/mcp`; adjust the host and port for your installation.
-2. Provide a route from ChatGPT to that endpoint. ChatGPT's cloud connection cannot directly reach your computer's `localhost` or private LAN address. Choose one of the following routes before adding the server.
-
-   For a private installation, follow OpenAI's [Secure MCP Tunnel setup guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). Create a tunnel with the required Platform permissions and associate it with your ChatGPT workspace. Install `tunnel-client` on the INDIGO host; use `tunnel-client help quickstart` to configure your tunnel ID and the HTTP upstream `--mcp-server-url http://127.0.0.1:7624/mcp`. Supply its runtime API key securely, outside this repository. Check the profile with `tunnel-client doctor --profile <profile> --explain`, then keep `tunnel-client run --profile <profile>` running. This uses outbound HTTPS to OpenAI without opening inbound Internet ports.
-
-   Alternatively, use a public HTTPS reverse proxy with authentication compatible with ChatGPT, forwarding only `/mcp`. Do not publish port 7624 or an unauthenticated forwarding URL: the agent exposes readable values, including tokens, and device-control writes. HTTPS alone does not restrict access.
-
-3. In ChatGPT, open **Plugins** > **+** > **Add custom MCP server** and name it **INDIGO**. Under **Connection**, select **Tunnel** and your tunnel, or enter your protected public HTTPS URL including `/mcp`. Match authentication to the route: the agent has no MCP-server authentication; the private tunnel client authenticates separately to OpenAI. For a public proxy, configure the authentication that the proxy enforces.
-4. Review the warning, acknowledge it, and select **Create as a plugin**. Inspect the discovered tools: `get_help`, `list_devices`, `list_properties`, `get_property` and `set_property`. Install the resulting plugin, start a new chat, type `@`, and select **INDIGO**. These steps follow OpenAI's [connection and testing guide](https://developers.openai.com/plugins/deploy/connect-chatgpt).
-
-For the first request, use:
-
-> Use INDIGO only for read-only discovery. Call get_help with no arguments, then list_devices with no arguments. Summarize the available devices and agents. Do not call set_property, load drivers, connect equipment, or start any operation.
-
-Confirm that the chat shows successful tool results. The prompt limits this request; it does not turn the server into a read-only endpoint.
-
-The endpoint uses Streamable HTTP with JSON responses, not legacy SSE; a browser GET returns HTTP 405. If discovery fails, check tunnel readiness, workspace association, or proxy authentication. The agent requires protocol `2025-11-25` after initialization and rejects requests carrying `Origin`. These instructions follow the agent source and OpenAI documentation; an end-to-end ChatGPT connection has not been verified for this driver.
-
 ## Status
 
 Driver version 3.0.0.5 starts the service on load. The historical client/simulator checks below apply to their recorded versions; they do not claim that a running server has been reloaded with this version.
