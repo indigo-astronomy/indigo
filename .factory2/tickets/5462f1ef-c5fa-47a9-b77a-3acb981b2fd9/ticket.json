@@ -1,17 +1,72 @@
 {
   "schema_version": 1,
   "ticket_id": "5462f1ef-c5fa-47a9-b77a-3acb981b2fd9",
-  "revision": 1,
-  "title": "Verify live ChatGPT discovery of INDIGO simulator devices",
-  "description": "Use the documented ChatGPT custom MCP connection to call list_devices against a simulator-only INDIGO instance. Verify the returned device names from the actual ChatGPT tool result. Register the observed run in the MCP agent README Testing section and regenerate the test summary. Limit the live scenario to read-only discovery.",
+  "revision": 20,
+  "title": "Separate Claude and Codex usage in the MCP agent README",
+  "description": "Give Claude and Codex separate usage subsections under Use. Preserve shared startup, the existing ChatGPT instructions and historical test results. The live simulator test was canceled by the owner.",
   "type": "check",
   "discovered_at": null,
   "created_at": "2026-11-28T20:11:42.148861Z",
-  "status": "open",
-  "branch": null,
+  "status": "in_progress",
+  "branch": "ticket/5462f1ef-c5fa-47a9-b77a-3acb981b2fd9",
   "related_ticket_id": null,
   "config_overrides": {},
-  "tasks": [],
+  "tasks": [
+    {
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "running",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0645a778-32c3-447a-99a7-baabbd9585dc",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "running",
+          "started_at": "2026-11-28T20:14:20.262106Z",
+          "last_activity_at": "2026-11-28T20:14:20.262106Z",
+          "ended_at": null,
+          "outcome": null,
+          "duration_ms": null,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T20:14:20.262106Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/5462f1ef-c5fa-47a9-b77a-3acb981b2fd9"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 0.0,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 1,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
   "history": [
     {
       "event_id": "174a7d7d-1eaa-4786-bdbf-564f4cac64f7",
@@ -21,6 +76,180 @@
       "priority": "low",
       "severity": "low",
       "profile": "simple"
+    },
+    {
+      "event_id": "f123ccf8-4293-4324-a2e6-149bc03ac9fe",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:13:52.448109Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner also requests parallel headings for the Claude and ChatGPT instructions in the MCP agent README. Keep shared startup instructions under Use, preserve the existing Codex guidance, and give Claude and ChatGPT sibling subsections named Using Claude and Using ChatGPT.",
+      "tokens": null
+    },
+    {
+      "event_id": "2ae167c7-b4b1-4e51-af74-2a463cb0b2b7",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T20:14:06.857009Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "87d306d3-73a5-41bb-abc9-9d3a3c9fcfbb",
+      "event": "task/progress",
+      "at": "2026-11-28T20:14:20.262407Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "text": "Implementation started on branch ticket/5462f1ef-c5fa-47a9-b77a-3acb981b2fd9"
+    },
+    {
+      "event_id": "e17eadc2-fcf9-4465-aa1b-98ea54db9d4c",
+      "event": "ticket/started",
+      "at": "2026-11-28T20:14:20.264181Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/5462f1ef-c5fa-47a9-b77a-3acb981b2fd9",
+      "base": "master"
+    },
+    {
+      "event_id": "06c04e6e-7e71-45ac-a90b-e18c3bd2cbbf",
+      "event": "task/progress",
+      "at": "2026-11-28T20:14:41.222570Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "text": "Updating parallel MCP client headings and inspecting interactive test registration",
+      "attempt_id": "0645a778-32c3-447a-99a7-baabbd9585dc",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fb419324-8323-40e7-b3eb-7bfaa09eca6d",
+      "event": "task/progress",
+      "at": "2026-11-28T20:15:34.629904Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "53b1eb01-5269-47a8-b89d-bcc68d689c1c",
+      "event": "task/progress",
+      "at": "2026-11-28T20:15:34.653043Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "015fbe49-dd3d-4009-9979-fb05812292fe",
+      "event": "check/passed",
+      "at": "2026-11-28T20:15:34.654486Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "7ad8cdf3befce700c64f5392d15e67989a4ed485",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1485fdcd-dae3-4878-8436-695b2a2e07db",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:15:48.159414Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Documentation baseline combined Claude guidance with Codex under Use and used a different ChatGPT heading. Updated to sibling Using Claude / Using ChatGPT headings while preserving shared startup and Codex text. Factory whitespace check passed on tree 50be968798961d105ce2dedf214894ac4ac5b584. run_driver_test.py only runs registered automated targets and cannot perform a live ChatGPT session; indigo_test/AGENTS.md explicitly permits manual recording for runs the script cannot perform. No ChatGPT run or test record has been fabricated.",
+      "tokens": null
+    },
+    {
+      "event_id": "23388e18-2b04-4bec-a5b7-519ceb3b94eb",
+      "event": "task/progress",
+      "at": "2026-11-28T20:22:10.738010Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "text": "ChatGPT login verified; INDIGO plugin search empty. Checking private tunnel setup."
+    },
+    {
+      "event_id": "c3c0b7d9-e2b5-4ece-8dc6-80995dcea104",
+      "event": "question/asked",
+      "at": "2026-11-28T20:25:54.728628Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Platform shows no existing tunnels. May I create the temporary INDIGO simulator discovery tunnel in the Personal organization for the single selected ChatGPT workspace, connect it only to an isolated simulator instance for the read-only test, stop it afterwards, and remove the test resources created for this run? The MCP agent advertises write tools as well as discovery. A restricted tunnel runtime credential will be required."
+    },
+    {
+      "event_id": "eb35d4c6-6795-4890-aeb4-22e071ff0373",
+      "event": "question/answered",
+      "at": "2026-11-28T20:26:29.302694Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner approves creating the temporary simulator tunnel, listing devices through ChatGPT, recording the observed result in the README and cleaning up the temporary test resources afterwards."
+    },
+    {
+      "event_id": "692cd20e-c6ea-499f-84e0-1a9beedb850e",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:29:39.172327Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner cancels the live ChatGPT test and narrows the deliverable to separate Claude and Codex README subsections. Preserve existing ChatGPT instructions, shared startup and historical testing records. No live ChatGPT test entry or summary change. Clean up all temporary test resources.",
+      "tokens": null
+    },
+    {
+      "event_id": "0e32608a-6fde-48e2-ab5e-98ce3604cec9",
+      "event": "task/progress",
+      "at": "2026-11-28T20:29:53.200333Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "text": "Adding separate Codex usage instructions after live test cancellation"
+    },
+    {
+      "event_id": "707bbab9-1f47-454f-b7aa-c359f75de1be",
+      "event": "task/progress",
+      "at": "2026-11-28T20:30:08.113669Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d8f6bf4f-234a-4a99-a935-751791630761",
+      "event": "task/progress",
+      "at": "2026-11-28T20:30:08.137455Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d8977e99-1321-44f7-9329-d3d01196e292",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "867bf5c7-d7c8-49a6-b31a-cba48c6d3173",
+      "event": "check/passed",
+      "at": "2026-11-28T20:30:08.139489Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "1016fdf847ed59d496dde01165cea5e4ba9024a2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f1aeff7b-2bd9-48ba-ad7c-9e59489ff89c",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:30:15.767030Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final scope is README organization only: added sibling Using Codex, Using Claude and Using ChatGPT subsections, preserving Claude and ChatGPT details. Codex registration and list examples were verified against installed codex mcp add --help and codex mcp list --help; help exited successfully with a harmless sandbox PATH-alias warning. No MCP registration command was executed. Plain flow check selected whitespace only and passed on final tree b2ee54d2cb8cc0388ad3e120bc0d3ed47003ad1c. No live test or Testing/TEST_SUMMARY record was added.",
+      "tokens": null
+    },
+    {
+      "event_id": "e5d2d66c-f298-4cc8-b178-fb6e13943023",
+      "event": "ticket/note",
+      "at": "2026-11-28T20:30:33.301133Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Canceled before live ChatGPT invocation. Simulator server stopped with exit status 0; tunnel runtime was never started, API key and plugin were not created. Platform showed No tunnels yet after deletion of the test tunnel; local client, profile and temporary helper files removed.",
+      "tokens": null
+    },
+    {
+      "event_id": "0fbd4d37-d0ab-4888-8eab-5c860a0f88fd",
+      "event": "ticket/title_changed",
+      "at": "2026-11-28T20:30:45.920008Z",
+      "actor": "human/Peter Polakovic",
+      "previous_title": "Verify live ChatGPT discovery of INDIGO simulator devices",
+      "title": "Separate Claude and Codex usage in the MCP agent README"
+    },
+    {
+      "event_id": "4ec01757-1856-4a0f-9a1f-9bc266ad8110",
+      "event": "ticket/description_changed",
+      "at": "2026-11-28T20:30:45.920152Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Use the documented ChatGPT custom MCP connection to call list_devices against a simulator-only INDIGO instance. Verify the returned device names from the actual ChatGPT tool result. Register the observed run in the MCP agent README Testing section and regenerate the test summary. Limit the live scenario to read-only discovery.",
+      "description": "Give Claude and Codex separate usage subsections under Use. Preserve shared startup, the existing ChatGPT instructions and historical test results. The live simulator test was canceled by the owner."
     }
   ],
   "closure": null,
@@ -28,7 +257,85 @@
   "severity": "low",
   "difficulty": "medium",
   "flow": {
-    "profile": "simple"
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7ad8cdf3befce700c64f5392d15e67989a4ed485",
+        "tree": "50be968798961d105ce2dedf214894ac4ac5b584",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:15:34.652423Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5462f1ef-c5fa-47a9-b77a-3acb981b2fd9/50be96879896-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1016fdf847ed59d496dde01165cea5e4ba9024a2",
+        "tree": "b2ee54d2cb8cc0388ad3e120bc0d3ed47003ad1c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T20:30:08.136579Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5462f1ef-c5fa-47a9-b77a-3acb981b2fd9/b2ee54d2cb8c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T20:13:52.446478Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The owner also requests parallel headings for the Claude and ChatGPT instructions in the MCP agent README. Keep shared startup instructions under Use, preserve the existing Codex guidance, and give Claude and ChatGPT sibling subsections named Using Claude and Using ChatGPT.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T20:15:48.158333Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Documentation baseline combined Claude guidance with Codex under Use and used a different ChatGPT heading. Updated to sibling Using Claude / Using ChatGPT headings while preserving shared startup and Codex text. Factory whitespace check passed on tree 50be968798961d105ce2dedf214894ac4ac5b584. run_driver_test.py only runs registered automated targets and cannot perform a live ChatGPT session; indigo_test/AGENTS.md explicitly permits manual recording for runs the script cannot perform. No ChatGPT run or test record has been fabricated.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T20:29:39.170506Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner cancels the live ChatGPT test and narrows the deliverable to separate Claude and Codex README subsections. Preserve existing ChatGPT instructions, shared startup and historical testing records. No live ChatGPT test entry or summary change. Clean up all temporary test resources.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T20:30:15.765744Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final scope is README organization only: added sibling Using Codex, Using Claude and Using ChatGPT subsections, preserving Claude and ChatGPT details. Codex registration and list examples were verified against installed codex mcp add --help and codex mcp list --help; help exited successfully with a harmless sandbox PATH-alias warning. No MCP registration command was executed. Plain flow check selected whitespace only and passed on final tree b2ee54d2cb8cc0388ad3e120bc0d3ed47003ad1c. No live test or Testing/TEST_SUMMARY record was added.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T20:30:33.299952Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Canceled before live ChatGPT invocation. Simulator server stopped with exit status 0; tunnel runtime was never started, API key and plugin were not created. Platform showed No tunnels yet after deletion of the test tunnel; local client, profile and temporary helper files removed.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Platform shows no existing tunnels. May I create the temporary INDIGO simulator discovery tunnel in the Personal organization for the single selected ChatGPT workspace, connect it only to an isolated simulator instance for the read-only test, stop it afterwards, and remove the test resources created for this run? The MCP agent advertises write tools as well as discovery. A restricted tunnel runtime credential will be required.",
+        "at": "2026-11-28T20:25:54.727269Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner approves creating the temporary simulator tunnel, listing devices through ChatGPT, recording the observed result in the README and cleaning up the temporary test resources afterwards.",
+        "answered_at": "2026-11-28T20:26:29.301323Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": []
   },
   "proposal": {
     "priority": "low",
@@ -36,13 +343,13 @@
     "profile": "simple",
     "at": "2026-11-28T20:11:42.148861Z",
     "actor": "human/Peter Polakovic",
-    "confirmed_at": null,
-    "confirmed_by": null
+    "confirmed_at": "2026-11-28T20:14:06.856885Z",
+    "confirmed_by": "human/Peter Polakovic"
   },
   "metrics": {
     "duration_ms": 0.0,
     "duration_basis": "sum_of_completed_attempt_wall_times",
-    "running_attempts": 0,
+    "running_attempts": 1,
     "unknown_duration_attempts": 0,
     "tokens": {
       "input": null,
@@ -53,11 +360,11 @@
       "known_total": null,
       "complete": false,
       "measured_attempts": 0,
-      "total_attempts": 0
+      "total_attempts": 1
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "5a66667b40d410e37d1b550daab025ad1d879db00181f0f42cbacf3933cf56db"
+    "entries": 23,
+    "sha256": "f1951858ec3d626e0c5ee9e8a7cc9093a252ff72696b6b6e2633f9bdfc92caa2"
   }
 }
