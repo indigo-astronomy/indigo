@@ -69,3 +69,5 @@ Help links may include a `#section` fragment. `get_help` and `resources/read` re
 - 2026-11-04 15:51 3.0.0.0 mac arm64 Codex CLI 0.166.0-alpha.5.1 (simulators) 8/8 OK
 - 2026-11-04 20:27 3.0.0.0 mac arm64 Claude Desktop Code 4.16336.0 (simulators) 9/9 OK
 - 2026-11-05 12:24 3.0.0.3 mac arm64 simulator 34/34 OK
+- 2026-11-28 21:39 3.0.0.5 mac arm64 Codex CLI 0.171.0-alpha.13.2 (simulators, list_devices) 1/1 OK
+- 2026-11-28 21:40 3.0.0.5 mac arm64 Claude Desktop Code 7.37095.0 (simulators, list_devices) 1/1 OK
