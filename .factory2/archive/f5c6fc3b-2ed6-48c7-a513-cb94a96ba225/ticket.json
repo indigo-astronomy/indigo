@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f5c6fc3b-2ed6-48c7-a513-cb94a96ba225",
+  "revision": 2,
+  "title": "Scheduler: investigate the failing visibility_kept_only_with_starts unit check",
+  "description": "The required native unit check for SBIG ticket 5dbf1056-f8aa-4a1e-9083-c697cd98de7a stops at indigo_test/unit/test_agent_scheduler_plan.c:1394 in test_visibility_kept_only_with_starts. The expected relation info.compact_value > info.value fails. The implementer independently reproduced the same assertion using the unchanged primary test, pre-ticket scheduler archive and libindigo. Determine whether the decision policy or its deterministic fixture is wrong and restore the intended plan retention coverage. Verify against the applicable scheduler tests and configured native unit suite. This is independent of SBIG production changes.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-28T14:31:31.388979Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "e72355b0-949d-42e3-a6cd-0fa6e07952a9",
+      "event": "ticket/created",
+      "at": "2026-11-28T14:31:31.389644Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3d82f9a3-1800-40c8-8d01-0cc34491fafe",
+      "event": "ticket/closed",
+      "at": "2026-11-28T14:32:48.986645Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Withdrawn at owner request: the failing assertion belongs to unfinished Scheduler work. No separate investigation or fix was requested or started.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T14:32:48.986523Z",
+    "reason": "Withdrawn at owner request: the failing assertion belongs to unfinished Scheduler work. No separate investigation or fix was requested or started.",
+    "resolution": "unresolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-28T14:31:31.388979Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 2,
+    "sha256": "42138d99e3229d5559530583ab34b084f22c7671f5c4ceec9339f7363236dc47"
+  }
+}
