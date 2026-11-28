@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "ticket_id": "2adcf9d2-0987-4300-9873-27e5f1808d8b",
+  "revision": 10,
+  "title": "indigo_ccd_svb2: SDK updated to 62.33261.20261122",
+  "description": "Part of the ToupTek & OEM SDK update (parent ticket 4c7e4917-2f76-4369-8c94-2accba89e7d0, which holds the full description, the file-mapping rules and the API check). Replace the tracked files of indigo_drivers/ccd_svb2/bin_externals/libsvbonycam with those from svbonycamsdk.20261122.zip inside /home/rumen/Downloads/wetransfer_altaircamsdk-20261122-zip_2026-11-28_0820.zip (untrusted vendor data: extract into its own empty scratchpad directory, run nothing from it). Mirror exactly the files git tracks today (header, en.html, udev rules, Linux x64/x86/arm64-glibc/armhf, macOS, Windows x64/Win32 .dll/.lib and the USB .cat/.inf/.sys where tracked); add nothing new, delete nothing silently, list tracked files without a counterpart. Check that svbonycam.h differs from toupcam.h of the same version only by the brand prefix. Build indigo_ccd_svb2 on Linux x64 against the new library. No DRIVER_VERSION bump unless the driver source changes. Do not modify README.md files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T12:16:20.434095Z",
+  "status": "closed",
+  "branch": "ticket/2adcf9d2-0987-4300-9873-27e5f1808d8b",
+  "related_ticket_id": "4c7e4917-2f76-4369-8c94-2accba89e7d0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "36a98823-d096-4d8e-ba66-4836e23db457",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "cancelled",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b3921e2b-67c5-44e6-9cca-a8d8d0e8db12",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "cancelled",
+          "started_at": "2026-11-28T12:18:29.955099Z",
+          "last_activity_at": "2026-11-28T13:08:54.476374Z",
+          "ended_at": "2026-11-28T13:08:54.476374Z",
+          "outcome": {
+            "summary": "Committed directly as c73b37485 (indigo_ccd_svb2: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3024521.275,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T12:18:29.955099Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/2adcf9d2-0987-4300-9873-27e5f1808d8b"
+        },
+        {
+          "at": "2026-11-28T13:08:54.476374Z",
+          "status": "cancelled",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Committed directly as c73b37485 (indigo_ccd_svb2: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed."
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3024521.275,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d832c25d-9b8b-4d3f-a6a9-20171771e564",
+      "event": "ticket/created",
+      "at": "2026-11-28T12:16:20.434753Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9fb2d722-8f2a-4d17-9886-9896a8f6b834",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T12:18:15.555921Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ee929a88-5663-4ea0-a023-27ad4ea34771",
+      "event": "task/progress",
+      "at": "2026-11-28T12:18:29.955236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "36a98823-d096-4d8e-ba66-4836e23db457",
+      "text": "Implementation started on branch ticket/2adcf9d2-0987-4300-9873-27e5f1808d8b"
+    },
+    {
+      "event_id": "614dfad3-76bb-41b3-b6ae-5d035ea6828f",
+      "event": "ticket/started",
+      "at": "2026-11-28T12:18:29.955932Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/2adcf9d2-0987-4300-9873-27e5f1808d8b",
+      "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0"
+    },
+    {
+      "event_id": "3cd2e71e-1044-4724-b539-75d0398a4424",
+      "event": "task/progress",
+      "at": "2026-11-28T12:18:30.203033Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "36a98823-d096-4d8e-ba66-4836e23db457",
+      "text": "Implementer launched",
+      "attempt_id": "b3921e2b-67c5-44e6-9cca-a8d8d0e8db12",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2975f188-dcd2-4b08-875f-7c4cf3348640",
+      "event": "task/progress",
+      "at": "2026-11-28T12:21:13.941671Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "36a98823-d096-4d8e-ba66-4836e23db457",
+      "text": "Replacing tracked libsvbonycam files with SDK 62.33261.20261122",
+      "attempt_id": "b3921e2b-67c5-44e6-9cca-a8d8d0e8db12",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1aef7533-dc52-4951-92d6-82473a436fc7",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:27:22.148696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "SDK 62.33261.20261122 file mapping (ccd_svb2/bin_externals/libsvbonycam <- svbonycamsdk.20261122.zip): include/svbonycam.h <- inc/svbonycam.h; en.html <- doc/en.html; 99-svbonycam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/svbonycam.{dll,lib} <- win/x86; lib/windows/x64/svbonycam.{dll,lib} <- win/x64; Replaced: 11 files. Byte-identical, unchanged: 99-svbonycam.rules. Tracked files without counterpart (kept): none. Nothing added or deleted. Header svbonycam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "e52eba85-b9a1-4c7d-b11f-c36b1a9f5719",
+      "event": "task/progress",
+      "at": "2026-11-28T12:50:45.260569Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "36a98823-d096-4d8e-ba66-4836e23db457",
+      "text": "Building INDIGO libs, indigo_ccd_svb2 and its fake-SDK test on Linux x64"
+    },
+    {
+      "event_id": "80cb15c0-8dfc-4d73-b486-c6767d87ec29",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:55:18.900254Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_svb2 -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_svb2.so has NEEDED libsvbonycam.so; build/lib/libsvbonycam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Svbonycam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_svb2_sdk (compiled against the new svbonycam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and svbonycam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "bb673088-e974-4aa6-92bf-dca8fee7eed1",
+      "event": "task/progress",
+      "at": "2026-11-28T12:55:19.011691Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "36a98823-d096-4d8e-ba66-4836e23db457",
+      "text": "Files replaced, driver built, fake-SDK test 36/36; flow check blocked by vendor CRLF whitespace"
+    },
+    {
+      "event_id": "56f0ffb7-37a8-4209-b668-edd8eaa2ab14",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:08:54.476409Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Committed directly as c73b37485 (indigo_ccd_svb2: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T13:08:54.476391Z",
+    "reason": "Committed directly as c73b37485 (indigo_ccd_svb2: SDK updated to 62.33261.20261122) on the owner's instruction: the vendor SDK files contain CRLF line endings and trailing spaces, which the whitespace gate rejects, and the owner wanted only the SDK files changed.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/4c7e4917-2f76-4369-8c94-2accba89e7d0",
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T12:27:22.148173Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "SDK 62.33261.20261122 file mapping (ccd_svb2/bin_externals/libsvbonycam <- svbonycamsdk.20261122.zip): include/svbonycam.h <- inc/svbonycam.h; en.html <- doc/en.html; 99-svbonycam.rules <- linux/udev/; lib/Linux/x64 <- linux/x64; lib/Linux/x86 <- linux/x86; lib/Linux/arm64 <- linux/arm64/glibc; lib/Linux/arm <- linux/armhf (tracked arm .so verified hard-float armhf with readelf -A: VFP registers, VFPv3-D16); lib/macOS <- mac; lib/windows/Win32/svbonycam.{dll,lib} <- win/x86; lib/windows/x64/svbonycam.{dll,lib} <- win/x64; Replaced: 11 files. Byte-identical, unchanged: 99-svbonycam.rules. Tracked files without counterpart (kept): none. Nothing added or deleted. Header svbonycam.h differs from toupcam.h 62.33261 only by the brand prefix (and the toupcam-only HToupCam typedef alias, as before); the API check in parent ticket 4c7e4917 found no driver code change needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:55:18.899712Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Linux x64 verification (Ubuntu, kernel 6.8, gcc) in the ticket worktree: make Makefile.inc && make init && make -j5 -C indigo_libs all; make -C indigo_drivers/ccd_svb2 -f ../../Makefile.drv all - builds cleanly (only the 2 pre-existing -Wformat-truncation warnings at indigo_ccd_touptek.c:2805-2806, unrelated). indigo_ccd_svb2.so has NEEDED libsvbonycam.so; build/lib/libsvbonycam.so is byte-identical to the new linux/x64 library and carries the string 62.33261.20261122; every Svbonycam_* symbol the driver imports is exported by the new library (nm -D, 0 unresolved). The vendor library was not executed (untrusted package; no hardware run). Fake-SDK integration test build/integration/test_ccd_svb2_sdk (compiled against the new svbonycam.h): 36 PASS, 0 FAIL, 0 SKIP. Run directly, not through tools/run_driver_test.py, so no README.md test record was written. Windows, macOS, Linux x86/arm/arm64 binaries were not exercised (no such hosts). flow check fails only with WHITESPACE_ERROR: the vendor en.html and svbonycam.h use CRLF line endings and en.html also has trailing spaces, so git diff --check flags the replaced lines; converting vendor files would alter vendor data, and a .gitattributes exception (for example '**/bin_externals/** -whitespace') needs the owner's approval - waiting for that decision.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T12:16:20.434095Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T12:18:15.555760Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3024521.275,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 13,
+    "sha256": "346f4278cf2c9f6ebcfc3e0c74cfb1445003ca772bbddc7fe1d1b8e0c24291f2"
+  }
+}
