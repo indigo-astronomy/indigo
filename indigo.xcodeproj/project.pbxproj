@@ -5749,6 +5749,7 @@
 		C0DE20260920003000000003 /* qsi_fake_sdk.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = qsi_fake_sdk.h; sourceTree = "<group>"; };
 		C0DE20260920003000000004 /* qsi_fake_sdk.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = qsi_fake_sdk.cpp; sourceTree = "<group>"; };
 		C0DE20260920003000000005 /* test_ccd_qsi_sdk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_qsi_sdk.c; sourceTree = "<group>"; };
+		C0DE20261128000000000001 /* test_ccd_sbig_sdk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_sbig_sdk.c; sourceTree = "<group>"; };
 		C0DE20260920003000000006 /* original_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = original_reference_trace.txt; sourceTree = "<group>"; };
 		C0DE20260920003000000007 /* generated_reference_trace.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = generated_reference_trace.txt; sourceTree = "<group>"; };
 		C0DE20260920190000000001 /* test_focuser_primaluce_hw.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_focuser_primaluce_hw.c; sourceTree = "<group>"; };
@@ -14530,6 +14531,7 @@
 				C0DE20260911000500000001 /* test_ccd_meade_sdk.c */,
 				C0DE20260914003000000003 /* test_ccd_mi_sdk.c */,
 				C0DE20260920003000000005 /* test_ccd_qsi_sdk.c */,
+				C0DE20261128000000000001 /* test_ccd_sbig_sdk.c */,
 				C0DE20260911000600000001 /* test_ccd_ogma_sdk.c */,
 				C0DE20260911000700000001 /* test_ccd_omegonpro_sdk.c */,
 				C0DE20260908000200000002 /* test_ccd_playerone_sdk.c */,

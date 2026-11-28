@@ -87,6 +87,7 @@ INTEGRATION_TESTS = $(INTEGRATION_BUILD)/test_additional_instances \
 	$(INTEGRATION_BUILD)/test_ccd_qhy_sdk \
 	$(INTEGRATION_BUILD)/test_ccd_qhy2_sdk \
 	$(INTEGRATION_BUILD)/test_ccd_qsi_sdk \
+	$(INTEGRATION_BUILD)/test_ccd_sbig_sdk \
 	$(INTEGRATION_BUILD)/test_guider_asi_sdk \
 	$(INTEGRATION_BUILD)/test_guider_cgusbst4_simulator \
 	$(INTEGRATION_BUILD)/test_aux_cloudwatcher_simulator \
@@ -2914,6 +2915,16 @@ $(INTEGRATION_BUILD)/test_ccd_qsi_sdk: integration/test_ccd_qsi_sdk.c integratio
 .PHONY: test-ccd-qsi-sdk
 test-ccd-qsi-sdk: $(INTEGRATION_BUILD)/test_ccd_qsi_sdk
 	$(INTEGRATION_BUILD)/test_ccd_qsi_sdk
+
+# The SBIG suite compiles the driver source with a fake SBIGUnivDrvCommand, so it needs only the SDK header.
+SBIG_SDK_TEST_INCLUDE = -I../indigo_drivers/ccd_sbig/bin_externals/sbigudrv/include
+
+$(INTEGRATION_BUILD)/test_ccd_sbig_sdk: integration/test_ccd_sbig_sdk.c ../indigo_drivers/ccd_sbig/indigo_ccd_sbig.c ../indigo_drivers/ccd_sbig/indigo_ccd_sbig.h integration/simulator_test_common.h test_runner.h Makefile | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) $(SBIG_SDK_TEST_INCLUDE) $< -o $@ $(TEST_LDFLAGS) -lusb-1.0
+
+.PHONY: test-ccd-sbig-sdk
+test-ccd-sbig-sdk: $(INTEGRATION_BUILD)/test_ccd_sbig_sdk
+	$(INTEGRATION_BUILD)/test_ccd_sbig_sdk
 
 ATIK_SDK_TEST_INCLUDE = -I../indigo_drivers/ccd_atik/bin_externals/libatikcameras/include
 ATIK_SDK_TEST_REPLACEMENTS = -Dindigo_queue_create=atik_test_queue_create -Dindigo_execute_handler_in=atik_test_execute_in -Dindigo_monotonic_time=atik_test_monotonic_time -Dlibusb_hotplug_register_callback_sim=atik_test_usb_register_sim -Dlibusb_hotplug_deregister_callback_poll=atik_test_usb_deregister_poll -Dindigo_start_usb_event_handler=atik_test_usb_start -Dindigo_attach_device=atik_test_attach -Dindigo_detach_device=atik_test_detach -Dlibusb_hotplug_register_callback=atik_test_usb_register -Dlibusb_hotplug_deregister_callback=atik_test_usb_deregister -Dlibusb_ref_device=atik_test_usb_ref -Dlibusb_unref_device=atik_test_usb_unref -Dlibusb_get_device_descriptor=atik_test_usb_descriptor

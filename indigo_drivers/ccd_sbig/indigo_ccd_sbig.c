@@ -1,4 +1,4 @@
-// Copyright (c) 2017-2025 Rumen G. Bogdanovski
+// Copyright (c) 2017-2026 Rumen G. Bogdanovski
 // All rights reserved.
 //
 // You can use this software under the terms of 'INDIGO Astronomy
@@ -24,7 +24,7 @@
  */
 
 
-#define DRIVER_VERSION 0x02000012
+#define DRIVER_VERSION 0x02000013
 #define DRIVER_NAME "indigo_ccd_sbig"
 
 #include <stdlib.h>
@@ -95,6 +95,14 @@
 #define SBIG_ADD_AO_PROPERTY            (PRIVATE_DATA->sbig_add_ao_property)
 #define SBIG_ADD_AO_ITEM                (SBIG_ADD_AO_PROPERTY->items + 0)
 
+#define AO_ABS_GUIDE_DEC_PROPERTY       (PRIVATE_DATA->ao_abs_guide_dec_property)
+#define AO_ABS_GUIDE_NORTH_ITEM         (AO_ABS_GUIDE_DEC_PROPERTY->items + 0)
+#define AO_ABS_GUIDE_SOUTH_ITEM         (AO_ABS_GUIDE_DEC_PROPERTY->items + 1)
+
+#define AO_ABS_GUIDE_RA_PROPERTY        (PRIVATE_DATA->ao_abs_guide_ra_property)
+#define AO_ABS_GUIDE_EAST_ITEM          (AO_ABS_GUIDE_RA_PROPERTY->items + 0)
+#define AO_ABS_GUIDE_WEST_ITEM          (AO_ABS_GUIDE_RA_PROPERTY->items + 1)
+
 #define DEVICE_CONNECTED_MASK            0x01
 #define PRIMARY_CCD_MASK                 0x02
 
@@ -159,6 +167,8 @@ typedef struct {
 	bool ao_non_auto;     /* Non auto detected AO -added manyally */
 	double ao_x_deflection;
 	double ao_y_deflection;
+	indigo_property *ao_abs_guide_dec_property;
+	indigo_property *ao_abs_guide_ra_property;
 } sbig_private_data;
 
 static pthread_mutex_t driver_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -2171,10 +2181,35 @@ static indigo_result ao_attach(indigo_device *device) {
 	assert(device != NULL);
 	assert(PRIVATE_DATA != NULL);
 	if (indigo_ao_attach(device, DRIVER_NAME, DRIVER_VERSION) == INDIGO_OK) {
-		AO_GUIDE_NORTH_ITEM->number.max = AO_GUIDE_SOUTH_ITEM->number.max = AO_GUIDE_EAST_ITEM->number.max = AO_GUIDE_WEST_ITEM->number.max = 100;
+		// The AO sets an absolute deflection, so the relative AO_GUIDE_DEC / AO_GUIDE_RA are not offered.
+		AO_GUIDE_DEC_PROPERTY->hidden = true;
+		AO_GUIDE_RA_PROPERTY->hidden = true;
+		// -------------------------------------------------------------------------------- AO_ABS_GUIDE_DEC
+		AO_ABS_GUIDE_DEC_PROPERTY = indigo_init_number_property(NULL, device->name, AO_ABS_GUIDE_DEC_PROPERTY_NAME, AO_MAIN_GROUP, "DEC guiding", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+		if (AO_ABS_GUIDE_DEC_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_number_item(AO_ABS_GUIDE_NORTH_ITEM, AO_ABS_GUIDE_NORTH_ITEM_NAME, "Guide north", 0, 100, 0, 0);
+		indigo_init_number_item(AO_ABS_GUIDE_SOUTH_ITEM, AO_ABS_GUIDE_SOUTH_ITEM_NAME, "Guide south", 0, 100, 0, 0);
+		// -------------------------------------------------------------------------------- AO_ABS_GUIDE_RA
+		AO_ABS_GUIDE_RA_PROPERTY = indigo_init_number_property(NULL, device->name, AO_ABS_GUIDE_RA_PROPERTY_NAME, AO_MAIN_GROUP, "RA guiding", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+		if (AO_ABS_GUIDE_RA_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_number_item(AO_ABS_GUIDE_EAST_ITEM, AO_ABS_GUIDE_EAST_ITEM_NAME, "Guide east", 0, 100, 0, 0);
+		indigo_init_number_item(AO_ABS_GUIDE_WEST_ITEM, AO_ABS_GUIDE_WEST_ITEM_NAME, "Guide west", 0, 100, 0, 0);
+		// --------------------------------------------------------------------------------
 		return indigo_ao_enumerate_properties(device, NULL, NULL);
 	}
 	return INDIGO_FAILED;
+}
+
+static indigo_result ao_enumerate_properties(indigo_device *device, indigo_client *client, indigo_property *property) {
+	if (IS_CONNECTED) {
+		INDIGO_DEFINE_MATCHING_PROPERTY(AO_ABS_GUIDE_DEC_PROPERTY);
+		INDIGO_DEFINE_MATCHING_PROPERTY(AO_ABS_GUIDE_RA_PROPERTY);
+	}
+	return indigo_ao_enumerate_properties(device, client, property);
 }
 
 static void ao_connect_callback(indigo_device *device) {
@@ -2216,6 +2251,15 @@ static void ao_connect_callback(indigo_device *device) {
 			clear_connected_flag(device);
 		}
 	}
+	if (CONNECTION_CONNECTED_ITEM->sw.value) {
+		indigo_define_property(device, AO_ABS_GUIDE_DEC_PROPERTY, NULL);
+		indigo_define_property(device, AO_ABS_GUIDE_RA_PROPERTY, NULL);
+	} else {
+		AO_ABS_GUIDE_DEC_PROPERTY->state = INDIGO_OK_STATE;
+		AO_ABS_GUIDE_RA_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_delete_property(device, AO_ABS_GUIDE_DEC_PROPERTY, NULL);
+		indigo_delete_property(device, AO_ABS_GUIDE_RA_PROPERTY, NULL);
+	}
 	CONNECTION_PROPERTY->state = INDIGO_OK_STATE;
 	indigo_ao_change_property(device, NULL, CONNECTION_PROPERTY);
 	indigo_unlock_master_device(device);
@@ -2235,39 +2279,39 @@ static indigo_result ao_change_property(indigo_device *device, indigo_client *cl
 		indigo_update_property(device, CONNECTION_PROPERTY, NULL);
 		indigo_set_timer(device, 0, ao_connect_callback, NULL);
 		return INDIGO_OK;
-	} else if (indigo_property_match_changeable(AO_GUIDE_DEC_PROPERTY, property)) {
-		// -------------------------------------------------------------------------------- AO_GUIDE_DEC
-		indigo_property_copy_values(AO_GUIDE_DEC_PROPERTY, property, false);
-		if (AO_GUIDE_NORTH_ITEM->number.value > 0) {
-			PRIVATE_DATA->ao_y_deflection = AO_GUIDE_NORTH_ITEM->number.value / 100.0;
+	} else if (indigo_property_match_changeable(AO_ABS_GUIDE_DEC_PROPERTY, property)) {
+		// -------------------------------------------------------------------------------- AO_ABS_GUIDE_DEC
+		indigo_property_copy_values(AO_ABS_GUIDE_DEC_PROPERTY, property, false);
+		if (AO_ABS_GUIDE_NORTH_ITEM->number.value > 0) {
+			PRIVATE_DATA->ao_y_deflection = AO_ABS_GUIDE_NORTH_ITEM->number.value / 100.0;
 			res = sbig_ao_tip_tilt(PRIVATE_DATA->ao_x_deflection, PRIVATE_DATA->ao_y_deflection);
-		} else if (AO_GUIDE_SOUTH_ITEM->number.value > 0) {
-			PRIVATE_DATA->ao_y_deflection = AO_GUIDE_SOUTH_ITEM->number.value / -100.0;
+		} else if (AO_ABS_GUIDE_SOUTH_ITEM->number.value > 0) {
+			PRIVATE_DATA->ao_y_deflection = AO_ABS_GUIDE_SOUTH_ITEM->number.value / -100.0;
 			res = sbig_ao_tip_tilt(PRIVATE_DATA->ao_x_deflection, PRIVATE_DATA->ao_y_deflection);
 		} else if (PRIVATE_DATA->ao_y_deflection != 0) {
 			PRIVATE_DATA->ao_y_deflection = 0;
 			res = sbig_ao_tip_tilt(PRIVATE_DATA->ao_x_deflection, PRIVATE_DATA->ao_y_deflection);
 		}
-		AO_GUIDE_NORTH_ITEM->number.value = AO_GUIDE_SOUTH_ITEM->number.value = 0;
-		AO_GUIDE_DEC_PROPERTY->state = res == CE_NO_ERROR ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
-		indigo_update_property(device, AO_GUIDE_DEC_PROPERTY, NULL);
+		AO_ABS_GUIDE_NORTH_ITEM->number.value = AO_ABS_GUIDE_SOUTH_ITEM->number.value = 0;
+		AO_ABS_GUIDE_DEC_PROPERTY->state = res == CE_NO_ERROR ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+		indigo_update_property(device, AO_ABS_GUIDE_DEC_PROPERTY, NULL);
 		return INDIGO_OK;
-	} else if (indigo_property_match_changeable(AO_GUIDE_RA_PROPERTY, property)) {
-		// -------------------------------------------------------------------------------- AO_GUIDE_RA
-		indigo_property_copy_values(AO_GUIDE_RA_PROPERTY, property, false);
-		if (AO_GUIDE_WEST_ITEM->number.value > 0) {
-			PRIVATE_DATA->ao_x_deflection = AO_GUIDE_WEST_ITEM->number.value / 100.0;
+	} else if (indigo_property_match_changeable(AO_ABS_GUIDE_RA_PROPERTY, property)) {
+		// -------------------------------------------------------------------------------- AO_ABS_GUIDE_RA
+		indigo_property_copy_values(AO_ABS_GUIDE_RA_PROPERTY, property, false);
+		if (AO_ABS_GUIDE_WEST_ITEM->number.value > 0) {
+			PRIVATE_DATA->ao_x_deflection = AO_ABS_GUIDE_WEST_ITEM->number.value / 100.0;
 			res = sbig_ao_tip_tilt(PRIVATE_DATA->ao_x_deflection, PRIVATE_DATA->ao_y_deflection);
-		} else if (AO_GUIDE_EAST_ITEM->number.value > 0) {
-			PRIVATE_DATA->ao_x_deflection = AO_GUIDE_EAST_ITEM->number.value / -100.0;
+		} else if (AO_ABS_GUIDE_EAST_ITEM->number.value > 0) {
+			PRIVATE_DATA->ao_x_deflection = AO_ABS_GUIDE_EAST_ITEM->number.value / -100.0;
 			res = sbig_ao_tip_tilt(PRIVATE_DATA->ao_x_deflection, PRIVATE_DATA->ao_y_deflection);
 		} else if (PRIVATE_DATA->ao_x_deflection != 0) {
 			PRIVATE_DATA->ao_x_deflection = 0;
 			res = sbig_ao_tip_tilt(PRIVATE_DATA->ao_x_deflection, PRIVATE_DATA->ao_y_deflection);
 		}
-		AO_GUIDE_WEST_ITEM->number.value = AO_GUIDE_EAST_ITEM->number.value = 0;
-		AO_GUIDE_RA_PROPERTY->state = res == CE_NO_ERROR ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
-		indigo_update_property(device, AO_GUIDE_RA_PROPERTY, NULL);
+		AO_ABS_GUIDE_WEST_ITEM->number.value = AO_ABS_GUIDE_EAST_ITEM->number.value = 0;
+		AO_ABS_GUIDE_RA_PROPERTY->state = res == CE_NO_ERROR ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+		indigo_update_property(device, AO_ABS_GUIDE_RA_PROPERTY, NULL);
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(AO_RESET_PROPERTY, property)) {
 		// -------------------------------------------------------------------------------- AO_RESET
@@ -2275,10 +2319,10 @@ static indigo_result ao_change_property(indigo_device *device, indigo_client *cl
 		if (AO_CENTER_ITEM->sw.value || AO_UNJAM_ITEM->sw.value) {
 			res = sbig_ao_center();
 			PRIVATE_DATA->ao_x_deflection = PRIVATE_DATA->ao_y_deflection = 0;
-			AO_GUIDE_DEC_PROPERTY->state = INDIGO_OK_STATE;
-			indigo_update_property(device, AO_GUIDE_DEC_PROPERTY, NULL);
-			AO_GUIDE_RA_PROPERTY->state = INDIGO_OK_STATE;
-			indigo_update_property(device, AO_GUIDE_RA_PROPERTY, NULL);
+			AO_ABS_GUIDE_DEC_PROPERTY->state = INDIGO_OK_STATE;
+			indigo_update_property(device, AO_ABS_GUIDE_DEC_PROPERTY, NULL);
+			AO_ABS_GUIDE_RA_PROPERTY->state = INDIGO_OK_STATE;
+			indigo_update_property(device, AO_ABS_GUIDE_RA_PROPERTY, NULL);
 		}
 		AO_CENTER_ITEM->sw.value = AO_UNJAM_ITEM->sw.value = false;
 		AO_RESET_PROPERTY->state = res == CE_NO_ERROR ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
@@ -2296,6 +2340,8 @@ static indigo_result ao_detach(indigo_device *device) {
 		ao_connect_callback(device);
 	}
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
+	indigo_release_property(AO_ABS_GUIDE_DEC_PROPERTY);
+	indigo_release_property(AO_ABS_GUIDE_RA_PROPERTY);
 	return indigo_ao_detach(device);
 }
 
@@ -2426,7 +2472,7 @@ static bool plug_ao(indigo_device *device, bool auto_added) {
 	static indigo_device ao_template = INDIGO_DEVICE_INITIALIZER(
 		"",
 		ao_attach,
-		indigo_ao_enumerate_properties,
+		ao_enumerate_properties,
 		ao_change_property,
 		NULL,
 		ao_detach

@@ -338,6 +338,14 @@ enum {
 #define AO_GUIDE_EAST_ITEM_NAME																				"EAST"
 #define AO_GUIDE_WEST_ITEM_NAME																				"WEST"
 
+#define AO_ABS_GUIDE_DEC_PROPERTY_NAME																"AO_ABS_GUIDE_DEC"
+#define AO_ABS_GUIDE_NORTH_ITEM_NAME																	"NORTH"
+#define AO_ABS_GUIDE_SOUTH_ITEM_NAME																	"SOUTH"
+
+#define AO_ABS_GUIDE_RA_PROPERTY_NAME																	"AO_ABS_GUIDE_RA"
+#define AO_ABS_GUIDE_EAST_ITEM_NAME																		"EAST"
+#define AO_ABS_GUIDE_WEST_ITEM_NAME																		"WEST"
+
 #define AO_RESET_PROPERTY_NAME																				"AO_RESET"
 #define AO_CENTER_ITEM_NAME																						"CENTER"
 #define AO_UNJAM_ITEM_NAME																						"UNJAM"

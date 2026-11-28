@@ -299,14 +299,18 @@ Properties are implemented by guider driver base class in [indigo_guider_driver.
 
 | Property name | Type | RO | Required | Item name | Required | Comments |
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
-| AO_GUIDE_DEC | number | no | yes | NORTH | yes | Guide north |
+| AO_GUIDE_DEC | number | no | no | NORTH | yes | Guide north. Required on an AO that moves relative to the current position; an absolute-deflection AO publishes AO_ABS_GUIDE_DEC instead |
 |  |  |  |  | SOUTH | yes | Guide south |
-| AO_GUIDE_RA | number | no | yes | EAST | yes | Guide east |
+| AO_GUIDE_RA | number | no | no | EAST | yes | Guide east. Required on an AO that moves relative to the current position; an absolute-deflection AO publishes AO_ABS_GUIDE_RA instead |
 |  |  |  |  | WEST | yes | Guide west |
+| AO_ABS_GUIDE_DEC | number | no | no | NORTH | yes | Absolute deflection north, replaces AO_GUIDE_DEC on AO devices that set an absolute deflection |
+|  |  |  |  | SOUTH | yes | Absolute deflection south |
+| AO_ABS_GUIDE_RA | number | no | no | EAST | yes | Absolute deflection east, replaces AO_GUIDE_RA on AO devices that set an absolute deflection |
+|  |  |  |  | WEST | yes | Absolute deflection west |
 | AO_RESET | switch | no | yes | CENTER | yes | Center |
 |  |  |  |  | UNJAM | yes | Unjam |
 
-Properties are implemented by AO driver base class in [indigo_ao_driver.c](https://github.com/indigo-astronomy/indigo/blob/master/indigo_libs/indigo_ao_driver.c).
+`AO_GUIDE_DEC`, `AO_GUIDE_RA` and `AO_RESET` are implemented by AO driver base class in [indigo_ao_driver.c](https://github.com/indigo-astronomy/indigo/blob/master/indigo_libs/indigo_ao_driver.c). `AO_GUIDE_DEC` and `AO_GUIDE_RA` request a correction relative to the current position. `AO_ABS_GUIDE_DEC` and `AO_ABS_GUIDE_RA` are standard names without a base class implementation; a driver whose AO sets an absolute deflection defines them itself and hides `AO_GUIDE_DEC` and `AO_GUIDE_RA`. The item value is the deflection of that axis from the center, and an all-zero request centers the axis.
 
 ## GPS specific properties
 
@@ -1130,7 +1134,9 @@ Source: `indigo_drivers/ccd_qsi/indigo_ccd_qsi.driver`.
 
 Custom properties: `SBIG_ABG_STATE`, `SBIG_ADD_AO`, `SBIG_ADD_WHEEL`, `SBIG_FREEZE_TEC`.
 
-Driver-specific use of existing properties: `CCD_COOLER`, `CCD_COOLER_POWER`, `CCD_INFO`, `CCD_MODE`, `CCD_TEMPERATURE`, `GUIDER_GUIDE_DEC`, `GUIDER_GUIDE_RA`, `WHEEL_SLOT_NAME`, `WHEEL_SLOT_OFFSET`, `SBIG_ABG`.
+Driver-specific use of existing properties: `AO_ABS_GUIDE_DEC`, `AO_ABS_GUIDE_RA`, `AO_RESET`, `CCD_COOLER`, `CCD_COOLER_POWER`, `CCD_INFO`, `CCD_MODE`, `CCD_TEMPERATURE`, `GUIDER_GUIDE_DEC`, `GUIDER_GUIDE_RA`, `WHEEL_SLOT_NAME`, `WHEEL_SLOT_OFFSET`, `SBIG_ABG`.
+
+The AO device sets an absolute deflection, so it defines `AO_ABS_GUIDE_DEC` (`NORTH`, `SOUTH`) and `AO_ABS_GUIDE_RA` (`EAST`, `WEST`) while connected and hides the base class `AO_GUIDE_DEC` and `AO_GUIDE_RA`. Each item is 0..100, in 1/100 of the half range of `CC_AO_TIP_TILT`, fractional values accepted; `WEST` and `NORTH` deflect towards positive X and Y, `EAST` and `SOUTH` towards negative. The same request repeated keeps the same deflection, an all-zero request centers that axis, the other axis is kept, and the items are cleared after each request. A failed SDK command ends Alert. `AO_RESET` `CENTER` or `UNJAM` centers both axes. The Guider Agent does not drive `AO_ABS_GUIDE_DEC` / `AO_ABS_GUIDE_RA` yet.
 
 Source: `indigo_drivers/ccd_sbig/indigo_ccd_sbig.c`.
 
