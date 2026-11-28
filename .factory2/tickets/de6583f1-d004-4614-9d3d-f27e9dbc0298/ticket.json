@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "ticket_id": "de6583f1-d004-4614-9d3d-f27e9dbc0298",
-  "revision": 1,
-  "title": "Introduce AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC for absolute-deflection AO and handle it in the Guider Agent",
-  "description": "Some adaptive optics units are commanded by absolute deflection rather than by relative moves: the SBIG AO handler in indigo_ccd_sbig treats AO_GUIDE_RA and AO_GUIDE_DEC values as absolute axis deflections, while SX AO and the CCD simulator treat them as relative moves. Instead of converting such a driver to relative semantics (ticket 6b684846, cancelled as the wrong approach), give this type of AO its own standard property names and let the Guider Agent deal with it. Owner requirements: (1) add the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC to indigo_libs/indigo/indigo_names.h, following the pattern of the existing AO_GUIDE_RA / AO_GUIDE_DEC entries; (2) an AO with absolute deflection is identified by these names; (3) the Guider Agent resolves the difference, so that AO calibration and guiding work with an absolute-deflection AO as well as with a relative one. To be settled in the design stage and confirmed by the owner before implementation: the item names of the new properties; whether the properties are defined in the shared AO driver base or only by the drivers that use them; whether indigo_ccd_sbig (normally off limits, needs explicit owner authorization) publishes its existing absolute behavior under the new names in place of AO_GUIDE_RA / AO_GUIDE_DEC; and how the Guider Agent tracks the commanded deflection, range limits and AO_RESET for such a device. Update indigo_docs/PROPERTIES.md for the added properties. Note: open tickets cce80b63 and e08dbde3 also change the Guider Agent AO code; coordinate to avoid concurrent edits of the same files.",
+  "revision": 2,
+  "title": "Publish SBIG AO absolute deflection as AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC",
+  "description": "The SBIG AO handler in indigo_ccd_sbig treats AO_GUIDE_RA and AO_GUIDE_DEC values as absolute axis deflections, while SX AO and the CCD simulator treat them as relative moves. Instead of converting the driver to relative semantics (ticket 6b684846, cancelled as the wrong approach), give absolute-deflection AO its own standard property names. Scope of this ticket, as set by the owner: (1) add the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC to indigo_libs/indigo/indigo_names.h, following the pattern of the existing AO_GUIDE_RA / AO_GUIDE_DEC entries; (2) change indigo_ccd_sbig so that its AO device publishes its existing absolute-deflection behavior, with unchanged units, range and semantics, under AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC and no longer offers it as AO_GUIDE_RA / AO_GUIDE_DEC. The owner assigned the SBIG driver to this ticket, which authorizes changing indigo_drivers/ccd_sbig for this ticket only despite the off-limits rule. Unless the owner says otherwise, the new properties keep the existing item names (NORTH/SOUTH and EAST/WEST). Update indigo_docs/PROPERTIES.md for the added and removed properties, bump the driver version and add focused hardware-free verification of the renamed properties. Out of scope: Guider Agent support for absolute-deflection AO, which the owner will handle in a separate ticket; until then the Guider Agent cannot drive the SBIG AO.",
   "type": "change",
   "discovered_at": null,
   "created_at": "2026-11-28T08:26:16.288990Z",
@@ -21,6 +21,22 @@
       "priority": "medium",
       "severity": "low",
       "profile": "full"
+    },
+    {
+      "event_id": "8465cafe-959b-4d33-b48b-ac7e136fe552",
+      "event": "ticket/title_changed",
+      "at": "2026-11-28T08:27:11.673524Z",
+      "actor": "human/Peter Polakovic",
+      "previous_title": "Introduce AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC for absolute-deflection AO and handle it in the Guider Agent",
+      "title": "Publish SBIG AO absolute deflection as AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC"
+    },
+    {
+      "event_id": "72478ddf-7c3f-4b05-b11f-d1f02cb4957d",
+      "event": "ticket/description_changed",
+      "at": "2026-11-28T08:27:11.673970Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Some adaptive optics units are commanded by absolute deflection rather than by relative moves: the SBIG AO handler in indigo_ccd_sbig treats AO_GUIDE_RA and AO_GUIDE_DEC values as absolute axis deflections, while SX AO and the CCD simulator treat them as relative moves. Instead of converting such a driver to relative semantics (ticket 6b684846, cancelled as the wrong approach), give this type of AO its own standard property names and let the Guider Agent deal with it. Owner requirements: (1) add the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC to indigo_libs/indigo/indigo_names.h, following the pattern of the existing AO_GUIDE_RA / AO_GUIDE_DEC entries; (2) an AO with absolute deflection is identified by these names; (3) the Guider Agent resolves the difference, so that AO calibration and guiding work with an absolute-deflection AO as well as with a relative one. To be settled in the design stage and confirmed by the owner before implementation: the item names of the new properties; whether the properties are defined in the shared AO driver base or only by the drivers that use them; whether indigo_ccd_sbig (normally off limits, needs explicit owner authorization) publishes its existing absolute behavior under the new names in place of AO_GUIDE_RA / AO_GUIDE_DEC; and how the Guider Agent tracks the commanded deflection, range limits and AO_RESET for such a device. Update indigo_docs/PROPERTIES.md for the added properties. Note: open tickets cce80b63 and e08dbde3 also change the Guider Agent AO code; coordinate to avoid concurrent edits of the same files.",
+      "description": "The SBIG AO handler in indigo_ccd_sbig treats AO_GUIDE_RA and AO_GUIDE_DEC values as absolute axis deflections, while SX AO and the CCD simulator treat them as relative moves. Instead of converting the driver to relative semantics (ticket 6b684846, cancelled as the wrong approach), give absolute-deflection AO its own standard property names. Scope of this ticket, as set by the owner: (1) add the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC to indigo_libs/indigo/indigo_names.h, following the pattern of the existing AO_GUIDE_RA / AO_GUIDE_DEC entries; (2) change indigo_ccd_sbig so that its AO device publishes its existing absolute-deflection behavior, with unchanged units, range and semantics, under AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC and no longer offers it as AO_GUIDE_RA / AO_GUIDE_DEC. The owner assigned the SBIG driver to this ticket, which authorizes changing indigo_drivers/ccd_sbig for this ticket only despite the off-limits rule. Unless the owner says otherwise, the new properties keep the existing item names (NORTH/SOUTH and EAST/WEST). Update indigo_docs/PROPERTIES.md for the added and removed properties, bump the driver version and add focused hardware-free verification of the renamed properties. Out of scope: Guider Agent support for absolute-deflection AO, which the owner will handle in a separate ticket; until then the Guider Agent cannot drive the SBIG AO."
     }
   ],
   "closure": null,
@@ -57,7 +73,7 @@
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "32ffe64f7e94bba0be4129c3b639fd7fbc555746564d8d4f89793e7ee3f5ebb7"
+    "entries": 3,
+    "sha256": "3ea38c81f715660116214210a641adea1706eaf8d0108fd090018f0818b3c91c"
   }
 }
