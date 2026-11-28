@@ -1,0 +1,487 @@
+{
+  "schema_version": 1,
+  "ticket_id": "24c1fda3-d847-4be7-85ab-30d92296573c",
+  "revision": 24,
+  "title": "agent_planner 3/8: COMPACT planning and RESCHEDULE",
+  "description": "Implement COMPACT planning, RESCHEDULE, the reasons, and the planning results in AGENT_PLANNER_STATUS. Depends on sub-ticket 2. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 3. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.317767Z",
+  "status": "closed",
+  "branch": "ticket/24c1fda3-d847-4be7-85ab-30d92296573c",
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9b6a9347-45f9-42e6-af04-4130b5648bbb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T22:31:46.953938Z",
+          "last_activity_at": "2026-11-28T23:15:52.068826Z",
+          "ended_at": "2026-11-28T23:15:52.068826Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2645114.888,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T22:31:46.953938Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/24c1fda3-d847-4be7-85ab-30d92296573c"
+        },
+        {
+          "at": "2026-11-28T23:15:52.068826Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2645114.888,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "54d39f84-3bf2-4ebf-97b3-969a1533d17e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9f3e4e36-62aa-46b3-b84e-6b2e45ef7b0e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T23:15:52.068985Z",
+          "last_activity_at": "2026-11-28T23:23:38.348538Z",
+          "ended_at": "2026-11-28T23:23:38.348538Z",
+          "outcome": {
+            "summary": "Independent review of the sub-ticket 3 diff against design 4, 5, 6.1-6.9 and 16/3. No blocking defect. COMPACT (plan.c): levels processed highest first over occupied time, so a lower level never displaces a higher one; within a level the instant-based choice uses span end, quality (thousandths), slack, @created, UUID, a total order, so the result is independent of store order and qsort instability. Spacing, retry delay, RUNNING occupancy and NIGHT_START/END reservations feed earliest_start; latest start = span end - duration; commit reuses PLANNED, then required recorded UNPLANNED, then new records; withdrawal deletes no-data records and returns data records with returned timestamp. Snapshot restore covers settle, prepare and placement on ABORT. Bus: AGENT_START/ABORT now queue-owned; abort_generation read/written only under property_mutex, bus side under the bus mutex; no bus call under the lock; planning runs on the queue; estimate wait is a 0.1 s delayed poll; publication order status-without-NEXT, one TASKS update, full status. Sky: probe over 40 days at 48N: linear midpoint error Sun 0.001 mas, Moon RA 0.28 mas, Dec 0.46 mas; RA wrap handled. Tests run: test_agent_planner_plan, _sky, _reschedule all pass (plan 128 tasks 77 ms vs 0.5 s limit). Non-blocking: (1) estimate failures set in await_estimates (indigo_agent_planner.c:384-389) are neither published nor saved when the run is then aborted during a later wait (:438-440); (2) site_handler (:248-253) reuses an invalid slot of another Mount-role agent; (3) unplaced_reason rounds the run end to the grid, so a reason may name a constraint where exact spans only lacked free time (diagnostic). Readings 1-12 accepted; 3 and 8 belong to sub-ticket 6, 4 to sub-ticket 4/6.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 466279.553,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T23:15:52.068985Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T23:23:38.348538Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of the sub-ticket 3 diff against design 4, 5, 6.1-6.9 and 16/3. No blocking defect. COMPACT (plan.c): levels processed highest first over occupied time, so a lower level never displaces a higher one; within a level the instant-based choice uses span end, quality (thousandths), slack, @created, UUID, a total order, so the result is independent of store order and qsort instability. Spacing, retry delay, RUNNING occupancy and NIGHT_START/END reservations feed earliest_start; latest start = span end - duration; commit reuses PLANNED, then required recorded UNPLANNED, then new records; withdrawal deletes no-data records and returns data records with returned timestamp. Snapshot restore covers settle, prepare and placement on ABORT. Bus: AGENT_START/ABORT now queue-owned; abort_generation read/written only under property_mutex, bus side under the bus mutex; no bus call under the lock; planning runs on the queue; estimate wait is a 0.1 s delayed poll; publication order status-without-NEXT, one TASKS update, full status. Sky: probe over 40 days at 48N: linear midpoint error Sun 0.001 mas, Moon RA 0.28 mas, Dec 0.46 mas; RA wrap handled. Tests run: test_agent_planner_plan, _sky, _reschedule all pass (plan 128 tasks 77 ms vs 0.5 s limit). Non-blocking: (1) estimate failures set in await_estimates (indigo_agent_planner.c:384-389) are neither published nor saved when the run is then aborted during a later wait (:438-440); (2) site_handler (:248-253) reuses an invalid slot of another Mount-role agent; (3) unplaced_reason rounds the run end to the grid, so a reason may name a constraint where exact spans only lacked free time (diagnostic). Readings 1-12 accepted; 3 and 8 belong to sub-ticket 6, 4 to sub-ticket 4/6."
+        }
+      ],
+      "result": {
+        "summary": "Independent review of the sub-ticket 3 diff against design 4, 5, 6.1-6.9 and 16/3. No blocking defect. COMPACT (plan.c): levels processed highest first over occupied time, so a lower level never displaces a higher one; within a level the instant-based choice uses span end, quality (thousandths), slack, @created, UUID, a total order, so the result is independent of store order and qsort instability. Spacing, retry delay, RUNNING occupancy and NIGHT_START/END reservations feed earliest_start; latest start = span end - duration; commit reuses PLANNED, then required recorded UNPLANNED, then new records; withdrawal deletes no-data records and returns data records with returned timestamp. Snapshot restore covers settle, prepare and placement on ABORT. Bus: AGENT_START/ABORT now queue-owned; abort_generation read/written only under property_mutex, bus side under the bus mutex; no bus call under the lock; planning runs on the queue; estimate wait is a 0.1 s delayed poll; publication order status-without-NEXT, one TASKS update, full status. Sky: probe over 40 days at 48N: linear midpoint error Sun 0.001 mas, Moon RA 0.28 mas, Dec 0.46 mas; RA wrap handled. Tests run: test_agent_planner_plan, _sky, _reschedule all pass (plan 128 tasks 77 ms vs 0.5 s limit). Non-blocking: (1) estimate failures set in await_estimates (indigo_agent_planner.c:384-389) are neither published nor saved when the run is then aborted during a later wait (:438-440); (2) site_handler (:248-253) reuses an invalid slot of another Mount-role agent; (3) unplaced_reason rounds the run end to the grid, so a reason may name a constraint where exact spans only lacked free time (diagnostic). Readings 1-12 accepted; 3 and 8 belong to sub-ticket 6, 4 to sub-ticket 4/6.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 466279.553,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ea938696-e0c7-41bc-a1ad-8a4a81c8bbec",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.318574Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d4f5934a-2fae-4293-8379-6bc644c25c08",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T19:59:15.241739Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "924ae69a-158a-42e6-8d6c-0700f81f7a3b",
+      "event": "task/progress",
+      "at": "2026-11-28T22:31:46.954169Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Implementation started on branch ticket/24c1fda3-d847-4be7-85ab-30d92296573c"
+    },
+    {
+      "event_id": "902aa4df-cf10-492a-98ed-50f9456accff",
+      "event": "ticket/started",
+      "at": "2026-11-28T22:31:46.955689Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/24c1fda3-d847-4be7-85ab-30d92296573c",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "c1c7a575-87c3-47d0-8645-b5f0069d6f0d",
+      "event": "task/progress",
+      "at": "2026-11-28T22:32:15.849587Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Implementer launched",
+      "attempt_id": "9b6a9347-45f9-42e6-af04-4130b5648bbb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8101c3bb-0478-4ef7-9d6d-3498e1f20e79",
+      "event": "task/progress",
+      "at": "2026-11-28T22:40:33.910254Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Building the library in the worktree while writing the planning module"
+    },
+    {
+      "event_id": "8890b285-9aaf-4b39-935d-6bbfdefcefbf",
+      "event": "task/progress",
+      "at": "2026-11-28T22:48:41.114680Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Running planner sky and task unit tests after the sky module change"
+    },
+    {
+      "event_id": "074b04e6-dd1c-45aa-95a1-cdee40a2d90c",
+      "event": "task/progress",
+      "at": "2026-11-28T23:01:33.503980Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Running test_agent_planner_reschedule integration test"
+    },
+    {
+      "event_id": "09da846d-c0f2-44f7-b982-50d3d422c470",
+      "event": "task/progress",
+      "at": "2026-11-28T23:06:13.821648Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "af15fc37-0ebc-45f1-a804-94609ad1e789",
+      "event": "task/progress",
+      "at": "2026-11-28T23:06:13.872603Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2ce0b762-63a1-43de-b6c1-bb35619bf669",
+      "event": "task/progress",
+      "at": "2026-11-28T23:06:13.874185Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9cab8b0d-c6b3-4d4f-9457-70baa6c06861",
+      "event": "task/progress",
+      "at": "2026-11-28T23:08:07.792191Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "3b299c94-9250-43af-8a87-fe0f9f0eb485",
+      "event": "check/passed",
+      "at": "2026-11-28T23:08:07.796878Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "06f70a6020bd97aaf28ecd72a6250ec73089cf08",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e1994aa6-5b1c-4955-8aaa-3635ef2c6eee",
+      "event": "task/progress",
+      "at": "2026-11-28T23:08:24.611290Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Repeating test_agent_planner_config and test_agent_planner_reschedule 10 times each"
+    },
+    {
+      "event_id": "369f0c3d-40ef-447f-99d2-3b761298a4bc",
+      "event": "task/progress",
+      "at": "2026-11-28T23:14:23.999304Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -j8 -C ind"
+    },
+    {
+      "event_id": "02178d56-2389-4fb9-8794-89683739d3ed",
+      "event": "task/progress",
+      "at": "2026-11-28T23:15:00.660451Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "9133c06e-7524-4d99-b840-28fa0970a38b",
+      "event": "check/passed",
+      "at": "2026-11-28T23:15:00.662596Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "06f70a6020bd97aaf28ecd72a6250ec73089cf08",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "1297d8cf-b192-4220-b7fa-c3024a48ed71",
+      "event": "task/progress",
+      "at": "2026-11-28T23:15:10.021236Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "800bbf79-8912-4482-a8ae-95fdb927cc4e",
+      "text": "Done: unit and integration checks pass on tree 940d2406; 128 tasks planned in about 80 ms; repeats 10/10"
+    },
+    {
+      "event_id": "85b710d3-3787-45d3-a8b5-ea7b55065236",
+      "event": "task/progress",
+      "at": "2026-11-28T23:15:52.069048Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "54d39f84-3bf2-4ebf-97b3-969a1533d17e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "41ef464a-94f6-43bc-a47a-84a8147f5f6f",
+      "event": "review/started",
+      "at": "2026-11-28T23:15:52.070219Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "42d6ab95-455e-49aa-9843-ac5d8ccf5975",
+      "event": "task/progress",
+      "at": "2026-11-28T23:16:19.716242Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "54d39f84-3bf2-4ebf-97b3-969a1533d17e",
+      "text": "Reviewer launched",
+      "attempt_id": "9f3e4e36-62aa-46b3-b84e-6b2e45ef7b0e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "89e52a17-1374-4b01-9ba4-eb118524430c",
+      "event": "task/progress",
+      "at": "2026-11-28T23:16:39.673572Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "54d39f84-3bf2-4ebf-97b3-969a1533d17e",
+      "text": "Reading the plan module and internal header diff"
+    },
+    {
+      "event_id": "1d60f6db-ea44-4c1a-bfee-c41cfc776275",
+      "event": "task/progress",
+      "at": "2026-11-28T23:19:19.666541Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "54d39f84-3bf2-4ebf-97b3-969a1533d17e",
+      "text": "Running planner tests: test_agent_planner_plan, _sky, _reschedule"
+    },
+    {
+      "event_id": "827ca1df-5407-444d-9679-5019d993dfb8",
+      "event": "task/progress",
+      "at": "2026-11-28T23:23:38.348641Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "54d39f84-3bf2-4ebf-97b3-969a1533d17e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ad0d6b9a-910d-4947-bcc2-706adfa79155",
+      "event": "review/passed",
+      "at": "2026-11-28T23:23:38.350207Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "54d39f84-3bf2-4ebf-97b3-969a1533d17e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "06f70a6020bd97aaf28ecd72a6250ec73089cf08"
+    },
+    {
+      "event_id": "44bfbb40-9085-41b4-8ed1-f2d9b16f0d97",
+      "event": "ticket/closed",
+      "at": "2026-11-28T23:24:08.444411Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T23:24:08.444396Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6e55420be469cd13a66a55da8889ac046e9c291b"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "06f70a6020bd97aaf28ecd72a6250ec73089cf08",
+        "tree": "940d24067b7a57693ac2050b5d1ff2fca05a8c38",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T23:06:13.871933Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c1fda3-d847-4be7-85ab-30d92296573c/940d24067b7a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "06f70a6020bd97aaf28ecd72a6250ec73089cf08",
+        "tree": "940d24067b7a57693ac2050b5d1ff2fca05a8c38",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T23:08:07.789542Z",
+        "duration_s": 113.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c1fda3-d847-4be7-85ab-30d92296573c/940d24067b7a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule",
+        "commit": "06f70a6020bd97aaf28ecd72a6250ec73089cf08",
+        "tree": "940d24067b7a57693ac2050b5d1ff2fca05a8c38",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T23:15:00.659409Z",
+        "duration_s": 36.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/24c1fda3-d847-4be7-85ab-30d92296573c/940d24067b7a-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of the sub-ticket 3 diff against design 4, 5, 6.1-6.9 and 16/3. No blocking defect. COMPACT (plan.c): levels processed highest first over occupied time, so a lower level never displaces a higher one; within a level the instant-based choice uses span end, quality (thousandths), slack, @created, UUID, a total order, so the result is independent of store order and qsort instability. Spacing, retry delay, RUNNING occupancy and NIGHT_START/END reservations feed earliest_start; latest start = span end - duration; commit reuses PLANNED, then required recorded UNPLANNED, then new records; withdrawal deletes no-data records and returns data records with returned timestamp. Snapshot restore covers settle, prepare and placement on ABORT. Bus: AGENT_START/ABORT now queue-owned; abort_generation read/written only under property_mutex, bus side under the bus mutex; no bus call under the lock; planning runs on the queue; estimate wait is a 0.1 s delayed poll; publication order status-without-NEXT, one TASKS update, full status. Sky: probe over 40 days at 48N: linear midpoint error Sun 0.001 mas, Moon RA 0.28 mas, Dec 0.46 mas; RA wrap handled. Tests run: test_agent_planner_plan, _sky, _reschedule all pass (plan 128 tasks 77 ms vs 0.5 s limit). Non-blocking: (1) estimate failures set in await_estimates (indigo_agent_planner.c:384-389) are neither published nor saved when the run is then aborted during a later wait (:438-440); (2) site_handler (:248-253) reuses an invalid slot of another Mount-role agent; (3) unplaced_reason rounds the run end to the grid, so a reason may name a constraint where exact spans only lacked free time (diagnostic). Readings 1-12 accepted; 3 and 8 belong to sub-ticket 6, 4 to sub-ticket 4/6.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "06f70a6020bd97aaf28ecd72a6250ec73089cf08",
+        "tree": "940d24067b7a57693ac2050b5d1ff2fca05a8c38",
+        "at": "2026-11-28T23:23:38.348233Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6e55420be469cd13a66a55da8889ac046e9c291b",
+      "tree": "940d24067b7a57693ac2050b5d1ff2fca05a8c38",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "at": "2026-11-28T23:24:08.348082Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.317767Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T19:59:15.241580Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 3111394.441,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 30,
+    "sha256": "df7d36dda1846483ea8292bb516fbcb7de9b67dcdd5c060d3aa4825760460e38"
+  }
+}
