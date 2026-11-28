@@ -1,0 +1,503 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1149461d-a6f1-4117-8de4-25f020eef1f8",
+  "revision": 25,
+  "title": "Prevent overlapping AO mount bumps when a guider acknowledges a pulse before it ends",
+  "description": "In indigo_agent_guider.c, ao_bump_poll treats OK on both axes as BUMP_DONE immediately. ao_bump stores only the timeout deadline. For example SX AO (guider) publishes OK after the M command acknowledgement and has no duration timer. With a 1 s pulse and short frames, the following frame can be treated as fully post-pulse, and another mount request can be issued while the first is still physically active. Preserve nonblocking exposures and AO correction, but wait at least the requested duration and observe successful device completion before judging or issuing the next bump. Cover prompt OK with several short frames within the nominal pulse. Source review finding; hardware was not exercised.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-28T13:40:37.392131Z",
+  "status": "closed",
+  "branch": "ticket/1149461d-a6f1-4117-8de4-25f020eef1f8",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0331086b-f204-4020-89b7-df5fe8deb023",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T14:12:15.614749Z",
+          "last_activity_at": "2026-11-28T14:35:37.855081Z",
+          "ended_at": "2026-11-28T14:35:37.855081Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1402240.332,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T14:12:15.614749Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/1149461d-a6f1-4117-8de4-25f020eef1f8"
+        },
+        {
+          "at": "2026-11-28T14:35:37.855081Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1402240.332,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "079c07f2-9f08-429d-b88c-d57fa1ca7ff8",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ebdeac19-f079-40b5-8acd-0688b324e1e3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T14:35:37.855183Z",
+          "last_activity_at": "2026-11-28T14:37:00.602149Z",
+          "ended_at": "2026-11-28T14:37:00.602149Z",
+          "outcome": {
+            "summary": "Independent review passed on tree 109f67aff12ce7a4cf10d47ca31aa3f4354eba17. The monotonic minimum end uses the maximum absolute dispatched axis duration after both requests; OK cannot finish early, BUSY still waits through completion or the existing timeout, and failed Continue paths cannot redispatch before the nominal end. Successful completion retains the existing fresh-frame gate and offload judgement sequencing. No sleeps or extra blocking work were added; exposures and actual nonzero AO requests continue. The isolated immediate-ACK and RA-OK/Dec-ALERT tests assert acknowledgement, 1-second duration, no early next pulse, short exposures, AO corrections, a fresh successful post-pulse exposure and early failure reporting. Reviewed raw final suite evidence (146/146 simulator tests), exact-tree custom check (2/2) and selected whitespace check; no additional test run needed. Documentation matches behavior and driver version increases from 3.0.0.59 to 3.0.0.60. No concrete defects found. Coverage limits: macOS arm64 execution only; no hardware, Linux or Windows validation.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 82746.966,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T14:35:37.855183Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T14:37:00.602149Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review passed on tree 109f67aff12ce7a4cf10d47ca31aa3f4354eba17. The monotonic minimum end uses the maximum absolute dispatched axis duration after both requests; OK cannot finish early, BUSY still waits through completion or the existing timeout, and failed Continue paths cannot redispatch before the nominal end. Successful completion retains the existing fresh-frame gate and offload judgement sequencing. No sleeps or extra blocking work were added; exposures and actual nonzero AO requests continue. The isolated immediate-ACK and RA-OK/Dec-ALERT tests assert acknowledgement, 1-second duration, no early next pulse, short exposures, AO corrections, a fresh successful post-pulse exposure and early failure reporting. Reviewed raw final suite evidence (146/146 simulator tests), exact-tree custom check (2/2) and selected whitespace check; no additional test run needed. Documentation matches behavior and driver version increases from 3.0.0.59 to 3.0.0.60. No concrete defects found. Coverage limits: macOS arm64 execution only; no hardware, Linux or Windows validation."
+        }
+      ],
+      "result": {
+        "summary": "Independent review passed on tree 109f67aff12ce7a4cf10d47ca31aa3f4354eba17. The monotonic minimum end uses the maximum absolute dispatched axis duration after both requests; OK cannot finish early, BUSY still waits through completion or the existing timeout, and failed Continue paths cannot redispatch before the nominal end. Successful completion retains the existing fresh-frame gate and offload judgement sequencing. No sleeps or extra blocking work were added; exposures and actual nonzero AO requests continue. The isolated immediate-ACK and RA-OK/Dec-ALERT tests assert acknowledgement, 1-second duration, no early next pulse, short exposures, AO corrections, a fresh successful post-pulse exposure and early failure reporting. Reviewed raw final suite evidence (146/146 simulator tests), exact-tree custom check (2/2) and selected whitespace check; no additional test run needed. Documentation matches behavior and driver version increases from 3.0.0.59 to 3.0.0.60. No concrete defects found. Coverage limits: macOS arm64 execution only; no hardware, Linux or Windows validation.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 82746.966,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "5a152d81-44d2-4092-a220-bd81e172ac86",
+      "event": "ticket/created",
+      "at": "2026-11-28T13:40:37.392813Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "097e4f4a-e7d5-4746-ac87-2b4ae399960e",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T14:12:01.039137Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "81155d23-35aa-444b-8671-293d5ac8b83b",
+      "event": "task/progress",
+      "at": "2026-11-28T14:12:15.615331Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Implementation started on branch ticket/1149461d-a6f1-4117-8de4-25f020eef1f8"
+    },
+    {
+      "event_id": "e8044e96-24f0-4f0d-afc4-8a4d5ce066e6",
+      "event": "ticket/started",
+      "at": "2026-11-28T14:12:15.617598Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/1149461d-a6f1-4117-8de4-25f020eef1f8",
+      "base": "master"
+    },
+    {
+      "event_id": "335db04f-7b02-411e-858f-84be0d33a7c0",
+      "event": "task/progress",
+      "at": "2026-11-28T14:12:41.052996Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Inspecting AO bump timing and the synthetic Guider Agent regression harness",
+      "attempt_id": "0331086b-f204-4020-89b7-df5fe8deb023",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fc68f529-9987-4e0d-ba92-112631ec89df",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:13:35.636599Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementation plan: extend the existing Guider Agent boundary spy with opt-in immediate pulse acknowledgement; reproduce overlapping offloads on short camera frames while asserting actual AO commands continue. Add a monotonic minimum pulse-end gate alongside existing completion/timeout/post-pulse-frame checks, including Continue after early axis failure. Bump agent version and update AO_GUIDING.md. Verify targeted AO cases, the recorded hardware-free agent suite, and configured flow checks. No hardware, Linux or Windows validation is planned; no public properties or generator code change.",
+      "tokens": null
+    },
+    {
+      "event_id": "2092e7e3-fd67-4f1e-ad83-66745b55b466",
+      "event": "task/progress",
+      "at": "2026-11-28T14:14:12.806517Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Adding immediate-acknowledgement regression cases before changing production timing"
+    },
+    {
+      "event_id": "7b77dc29-4f16-45c9-9888-7b1ab0846613",
+      "event": "task/progress",
+      "at": "2026-11-28T14:16:39.172548Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Running baseline nonblocking offload and new immediate-acknowledgement reproducers"
+    },
+    {
+      "event_id": "e1ab1133-bd88-4e6c-8638-8d99395903c1",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:16:52.226720Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Baseline on macOS arm64: new immediate-OK and RA-OK/Dec-ALERT Continue reproducers both fail the no-early-next-pulse assertion against unchanged agent 3.0.0.59. Build initially blocked by empty libtool maximum-command-length probe and sandbox hdiutil attach; libusb/hidapi build succeeded with lt_cv_sys_max_cmd_len=262144, and only unchanged FTDI archive/header were copied from primary ignored build outputs. Agent, framework and simulator were built from ticket sources.",
+      "tokens": null
+    },
+    {
+      "event_id": "04689574-0322-4590-8783-418f03f2be41",
+      "event": "task/progress",
+      "at": "2026-11-28T14:17:15.519433Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Adding a monotonic minimum pulse end without blocking AO corrections or error reporting"
+    },
+    {
+      "event_id": "a72ea81b-0fe0-48a5-a37e-a493798e0cd6",
+      "event": "task/progress",
+      "at": "2026-11-28T14:18:36.375664Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Confirming both final timing regressions against original and fixed agent sources"
+    },
+    {
+      "event_id": "7bad562b-7e82-4eb8-b7a3-ca491023550e",
+      "event": "task/progress",
+      "at": "2026-11-28T14:19:04.538057Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Running the final recorded non-interactive simulator Guider Agent suite"
+    },
+    {
+      "event_id": "ac3b5d83-b66b-464c-9035-9e06483071ad",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:19:25.347949Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final regression baseline (same two final tests rebuilt against original 3.0.0.59): 0/2 passed; second 1.000 s RA pulse issued after 0.157 s for immediate OK and 0.170 s with immediate RA OK plus Dec ALERT. Fixed 3.0.0.60 passes both: multiple short exposures and nonzero AO corrections during the nominal pulse, no next RA pulse until elapsed duration, fresh post-pulse exposure on successful completion, and early error message with Continue on Dec failure. Existing nonblocking/timeout case passed baseline. A --dry-run invocation was stopped after discovering that the recorder dry-run suppresses record writes only, not execution; its partial results are not counted. Final recorded full run is separate.",
+      "tokens": null
+    },
+    {
+      "event_id": "0a527ea6-5cc9-4138-9174-e0de6570967c",
+      "event": "task/progress",
+      "at": "2026-11-28T14:31:37.067458Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Full agent run has passed timing regressions; remaining AO recovery cases are running"
+    },
+    {
+      "event_id": "de6fea66-3276-4e76-bdc6-efd2524a1ece",
+      "event": "task/progress",
+      "at": "2026-11-28T14:34:55.552367Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Check command-1 started: make -C indigo_test build/integration/test_agent_guider && indigo_test/build/integration/test_agent_guider 'immediate acknowledgement'"
+    },
+    {
+      "event_id": "33fed270-c053-4027-b9af-fa1adc956b10",
+      "event": "task/progress",
+      "at": "2026-11-28T14:35:04.246295Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "e41b341f-0e7c-406a-86c1-345a30654572",
+      "event": "check/passed",
+      "at": "2026-11-28T14:35:04.253141Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "1f04ce5904a54df5f642be43959b265f346d94d0",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "775e55f9-ca28-40d8-a26b-ef5c51cdfbcd",
+      "event": "task/progress",
+      "at": "2026-11-28T14:35:11.200964Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bf35d576-7470-489d-a471-53cae3e5fadf",
+      "event": "task/progress",
+      "at": "2026-11-28T14:35:11.224287Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bf1cb311-532f-4cb0-b949-9247cd872504",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a259aae4-ef19-4121-9edd-1240911d5ad0",
+      "event": "check/passed",
+      "at": "2026-11-28T14:35:11.225991Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "1f04ce5904a54df5f642be43959b265f346d94d0",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "95063505-bdfa-4eb1-9bdd-363f4913f6cb",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:35:23.226856Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Final verification: python3 tools/run_driver_test.py agent_guider passed 146/146 simulator tests (145 integration cases including both new timing regressions, plus 1 reset-property lifecycle case); README and TEST_SUMMARY record 3.0.0.60 mac arm64. Immediate-ACK full-run measurements: 1.000 s requested, next RA after 1.085 s with 12 exposures/6 nonzero AO commands during pulse; RA-OK/Dec-ALERT Continue after 1.032 s with 13 exposures/6 AO commands, error before nominal end. Successful completion also requires a fresh exposure after nominal end; existing nonblocking timeout, normal completion, frame reset, offload/dither/recovery cases all passed. Final Factory custom regression check passed 2/2 cases and plain flow check selected/passed whitespace on tree 109f67aff12ce7a4cf10d47ca31aa3f4354eba17. Test binaries cleaned with make -C indigo_test test-clean. Hardware tests: 0 run/0 passed; no physical relay timing, Linux or Windows validation claimed. Built universal macOS artifacts, executed arm64. No public properties changed. No generator or simulator source changes.",
+      "tokens": null
+    },
+    {
+      "event_id": "80c78ddb-159d-4825-b8cd-4fd53426ab2a",
+      "event": "task/progress",
+      "at": "2026-11-28T14:35:37.855251Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "079c07f2-9f08-429d-b88c-d57fa1ca7ff8",
+      "text": "Review started"
+    },
+    {
+      "event_id": "68260898-ac3f-49d6-bf44-a261bde5e62a",
+      "event": "review/started",
+      "at": "2026-11-28T14:35:37.856438Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "4e1069f1-586e-4bd9-baa3-ab01b84a3a75",
+      "event": "task/progress",
+      "at": "2026-11-28T14:36:01.938987Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "079c07f2-9f08-429d-b88c-d57fa1ca7ff8",
+      "text": "Reviewing pulse timing, error recovery, test assertions and final check evidence",
+      "attempt_id": "ebdeac19-f079-40b5-8acd-0688b324e1e3",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2bf2e4aa-bc6d-4f8a-bb66-1fe5fa8b1127",
+      "event": "task/progress",
+      "at": "2026-11-28T14:37:00.602246Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "079c07f2-9f08-429d-b88c-d57fa1ca7ff8",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "49fc59ac-4e32-4dd3-8af9-9ec100610af8",
+      "event": "review/passed",
+      "at": "2026-11-28T14:37:00.603735Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "079c07f2-9f08-429d-b88c-d57fa1ca7ff8",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1f04ce5904a54df5f642be43959b265f346d94d0"
+    },
+    {
+      "event_id": "953f04fc-5000-4a25-ac22-c1701357aa19",
+      "event": "ticket/closed",
+      "at": "2026-11-28T14:37:15.785032Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T14:37:15.785004Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4484b1b7de4aff1e6d22e303843164a9c5a2be38"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test build/integration/test_agent_guider && indigo_test/build/integration/test_agent_guider 'immediate acknowledgement'",
+        "commit": "1f04ce5904a54df5f642be43959b265f346d94d0",
+        "tree": "109f67aff12ce7a4cf10d47ca31aa3f4354eba17",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T14:35:04.243098Z",
+        "duration_s": 8.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1149461d-a6f1-4117-8de4-25f020eef1f8/109f67aff12c-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1f04ce5904a54df5f642be43959b265f346d94d0",
+        "tree": "109f67aff12ce7a4cf10d47ca31aa3f4354eba17",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T14:35:11.223490Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1149461d-a6f1-4117-8de4-25f020eef1f8/109f67aff12c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review passed on tree 109f67aff12ce7a4cf10d47ca31aa3f4354eba17. The monotonic minimum end uses the maximum absolute dispatched axis duration after both requests; OK cannot finish early, BUSY still waits through completion or the existing timeout, and failed Continue paths cannot redispatch before the nominal end. Successful completion retains the existing fresh-frame gate and offload judgement sequencing. No sleeps or extra blocking work were added; exposures and actual nonzero AO requests continue. The isolated immediate-ACK and RA-OK/Dec-ALERT tests assert acknowledgement, 1-second duration, no early next pulse, short exposures, AO corrections, a fresh successful post-pulse exposure and early failure reporting. Reviewed raw final suite evidence (146/146 simulator tests), exact-tree custom check (2/2) and selected whitespace check; no additional test run needed. Documentation matches behavior and driver version increases from 3.0.0.59 to 3.0.0.60. No concrete defects found. Coverage limits: macOS arm64 execution only; no hardware, Linux or Windows validation.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "1f04ce5904a54df5f642be43959b265f346d94d0",
+        "tree": "109f67aff12ce7a4cf10d47ca31aa3f4354eba17",
+        "at": "2026-11-28T14:37:00.601855Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T14:13:35.635241Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementation plan: extend the existing Guider Agent boundary spy with opt-in immediate pulse acknowledgement; reproduce overlapping offloads on short camera frames while asserting actual AO commands continue. Add a monotonic minimum pulse-end gate alongside existing completion/timeout/post-pulse-frame checks, including Continue after early axis failure. Bump agent version and update AO_GUIDING.md. Verify targeted AO cases, the recorded hardware-free agent suite, and configured flow checks. No hardware, Linux or Windows validation is planned; no public properties or generator code change.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T14:16:52.225317Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Baseline on macOS arm64: new immediate-OK and RA-OK/Dec-ALERT Continue reproducers both fail the no-early-next-pulse assertion against unchanged agent 3.0.0.59. Build initially blocked by empty libtool maximum-command-length probe and sandbox hdiutil attach; libusb/hidapi build succeeded with lt_cv_sys_max_cmd_len=262144, and only unchanged FTDI archive/header were copied from primary ignored build outputs. Agent, framework and simulator were built from ticket sources.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T14:19:25.346673Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final regression baseline (same two final tests rebuilt against original 3.0.0.59): 0/2 passed; second 1.000 s RA pulse issued after 0.157 s for immediate OK and 0.170 s with immediate RA OK plus Dec ALERT. Fixed 3.0.0.60 passes both: multiple short exposures and nonzero AO corrections during the nominal pulse, no next RA pulse until elapsed duration, fresh post-pulse exposure on successful completion, and early error message with Continue on Dec failure. Existing nonblocking/timeout case passed baseline. A --dry-run invocation was stopped after discovering that the recorder dry-run suppresses record writes only, not execution; its partial results are not counted. Final recorded full run is separate.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T14:35:23.225521Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Final verification: python3 tools/run_driver_test.py agent_guider passed 146/146 simulator tests (145 integration cases including both new timing regressions, plus 1 reset-property lifecycle case); README and TEST_SUMMARY record 3.0.0.60 mac arm64. Immediate-ACK full-run measurements: 1.000 s requested, next RA after 1.085 s with 12 exposures/6 nonzero AO commands during pulse; RA-OK/Dec-ALERT Continue after 1.032 s with 13 exposures/6 AO commands, error before nominal end. Successful completion also requires a fresh exposure after nominal end; existing nonblocking timeout, normal completion, frame reset, offload/dither/recovery cases all passed. Final Factory custom regression check passed 2/2 cases and plain flow check selected/passed whitespace on tree 109f67aff12ce7a4cf10d47ca31aa3f4354eba17. Test binaries cleaned with make -C indigo_test test-clean. Hardware tests: 0 run/0 passed; no physical relay timing, Linux or Windows validation claimed. Built universal macOS artifacts, executed arm64. No public properties changed. No generator or simulator source changes.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "4484b1b7de4aff1e6d22e303843164a9c5a2be38",
+      "tree": "109f67aff12ce7a4cf10d47ca31aa3f4354eba17",
+      "base": "master",
+      "at": "2026-11-28T14:37:15.706854Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-28T13:40:37.392131Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T14:12:01.038990Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1484987.298,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "32c7c84b73db256af18899d1499aaf0f8b0032431c7f81018e6dcd95a91a4034"
+  }
+}
