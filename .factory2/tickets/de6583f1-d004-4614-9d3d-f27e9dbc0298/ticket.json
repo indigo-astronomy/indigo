@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "de6583f1-d004-4614-9d3d-f27e9dbc0298",
+  "revision": 1,
+  "title": "Introduce AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC for absolute-deflection AO and handle it in the Guider Agent",
+  "description": "Some adaptive optics units are commanded by absolute deflection rather than by relative moves: the SBIG AO handler in indigo_ccd_sbig treats AO_GUIDE_RA and AO_GUIDE_DEC values as absolute axis deflections, while SX AO and the CCD simulator treat them as relative moves. Instead of converting such a driver to relative semantics (ticket 6b684846, cancelled as the wrong approach), give this type of AO its own standard property names and let the Guider Agent deal with it. Owner requirements: (1) add the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC to indigo_libs/indigo/indigo_names.h, following the pattern of the existing AO_GUIDE_RA / AO_GUIDE_DEC entries; (2) an AO with absolute deflection is identified by these names; (3) the Guider Agent resolves the difference, so that AO calibration and guiding work with an absolute-deflection AO as well as with a relative one. To be settled in the design stage and confirmed by the owner before implementation: the item names of the new properties; whether the properties are defined in the shared AO driver base or only by the drivers that use them; whether indigo_ccd_sbig (normally off limits, needs explicit owner authorization) publishes its existing absolute behavior under the new names in place of AO_GUIDE_RA / AO_GUIDE_DEC; and how the Guider Agent tracks the commanded deflection, range limits and AO_RESET for such a device. Update indigo_docs/PROPERTIES.md for the added properties. Note: open tickets cce80b63 and e08dbde3 also change the Guider Agent AO code; coordinate to avoid concurrent edits of the same files.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T08:26:16.288990Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "d19e25de-5eee-4447-bc8f-029e49439083",
+      "event": "ticket/created",
+      "at": "2026-11-28T08:26:16.290077Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "full"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-11-28T08:26:16.288990Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "32ffe64f7e94bba0be4129c3b639fd7fbc555746564d8d4f89793e7ee3f5ebb7"
+  }
+}
