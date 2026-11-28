@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1149461d-a6f1-4117-8de4-25f020eef1f8",
+  "revision": 1,
+  "title": "Prevent overlapping AO mount bumps when a guider acknowledges a pulse before it ends",
+  "description": "In indigo_agent_guider.c, ao_bump_poll treats OK on both axes as BUMP_DONE immediately. ao_bump stores only the timeout deadline. For example SX AO (guider) publishes OK after the M command acknowledgement and has no duration timer. With a 1 s pulse and short frames, the following frame can be treated as fully post-pulse, and another mount request can be issued while the first is still physically active. Preserve nonblocking exposures and AO correction, but wait at least the requested duration and observe successful device completion before judging or issuing the next bump. Cover prompt OK with several short frames within the nominal pulse. Source review finding; hardware was not exercised.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-28T13:40:37.392131Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "5a152d81-44d2-4092-a220-bd81e172ac86",
+      "event": "ticket/created",
+      "at": "2026-11-28T13:40:37.392813Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-28T13:40:37.392131Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "8b170e955b9133133ac7522de80a00389d136541ca1c5a7fa646a4772ae9eaf2"
+  }
+}
