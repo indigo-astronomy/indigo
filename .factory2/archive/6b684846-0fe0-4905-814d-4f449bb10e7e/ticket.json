@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "ticket_id": "6b684846-0fe0-4905-814d-4f449bb10e7e",
-  "revision": 3,
+  "revision": 5,
   "title": "Make SBIG AO guide commands move relative to the current deflection",
   "description": "The SBIG AO handler currently treats AO_GUIDE_RA and AO_GUIDE_DEC as absolute axis deflections. Match the relative command semantics of SX AO and the CCD simulator while preserving the existing SBIG units and fractional input precision. Translate each requested delta to the absolute X/Y target required by CC_AO_TIP_TILT, preserving the other axis. From center, EAST=5 twice must reach 10 units east, then WEST=3 must leave 7 units east. An all-zero guide command must leave the position unchanged. CENTER must restore the reference for subsequent moves. If a relative move would put the cumulative target outside the supported range on either axis, the corresponding AO_GUIDE_RA or AO_GUIDE_DEC property must report ALERT. Verify this at both ends of each axis, including a move that reaches the endpoint exactly followed by a further outward step that must report ALERT. Verify both axes, cumulative travel limits and that a failed SDK command is not counted as a successful move. Scope is the SBIG AO behavior and its focused verification.",
   "type": "bug",
   "discovered_at": null,
   "created_at": "2026-11-27T20:21:04.378411Z",
-  "status": "open",
+  "status": "closed",
   "branch": null,
   "related_ticket_id": null,
   "config_overrides": {},
@@ -39,14 +39,51 @@
       "actor": "human/Peter Polakovic",
       "previous_description": "The SBIG AO handler currently treats AO_GUIDE_RA and AO_GUIDE_DEC as absolute axis deflections. Match the relative command semantics of SX AO and the CCD simulator while preserving the existing SBIG units and fractional input precision. Translate each requested delta to the absolute X/Y target required by CC_AO_TIP_TILT, preserving the other axis. From center, EAST=5 twice must reach 10 units east, then WEST=3 must leave 7 units east. An all-zero guide command must leave the position unchanged. CENTER must restore the reference for subsequent moves. Verify both axes, cumulative travel limits and that a failed SDK command is not counted as a successful move. Scope is the SBIG AO behavior and its focused verification.",
       "description": "The SBIG AO handler currently treats AO_GUIDE_RA and AO_GUIDE_DEC as absolute axis deflections. Match the relative command semantics of SX AO and the CCD simulator while preserving the existing SBIG units and fractional input precision. Translate each requested delta to the absolute X/Y target required by CC_AO_TIP_TILT, preserving the other axis. From center, EAST=5 twice must reach 10 units east, then WEST=3 must leave 7 units east. An all-zero guide command must leave the position unchanged. CENTER must restore the reference for subsequent moves. If a relative move would put the cumulative target outside the supported range on either axis, the corresponding AO_GUIDE_RA or AO_GUIDE_DEC property must report ALERT. Verify this at both ends of each axis, including a move that reaches the endpoint exactly followed by a further outward step that must report ALERT. Verify both axes, cumulative travel limits and that a failed SDK command is not counted as a successful move. Scope is the SBIG AO behavior and its focused verification."
+    },
+    {
+      "event_id": "25bd4d44-e646-41e3-b25d-635f2513485e",
+      "event": "ticket/note",
+      "at": "2026-11-28T08:24:19.715164Z",
+      "actor": "human/Peter Polakovic",
+      "text": "History (2026-11-28): this ticket was started, implemented (relative AO_GUIDE_RA/AO_GUIDE_DEC plus driver-local X_AO_GUIDE_ABS_RA/X_AO_GUIDE_ABS_DEC in ccd_sbig, fake-SDK test 7/7, review passed) and closed as change commit adfbbf97a with close commit 6dd9de482, neither pushed. On the owner's explicit instruction master was then reset to 4475b6c9e, dropping both commits, because the approach is wrong: instead of changing the SBIG driver's guide semantics, a new name will be introduced for this type of AO (absolute deflection) and the Guider Agent will handle it. The dropped work remains reachable only as unreferenced commit adfbbf97a.",
+      "tokens": null
+    },
+    {
+      "event_id": "2d00983c-5c4d-4284-857e-2f92f6be8404",
+      "event": "ticket/closed",
+      "at": "2026-11-28T08:24:19.813953Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Cancelled by the owner: wrong approach. The landed change was reset from master; absolute-deflection AO will get its own name and be handled in the Guider Agent instead.",
+      "resolution": "unresolved"
     }
   ],
-  "closure": null,
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T08:24:19.813799Z",
+    "reason": "Cancelled by the owner: wrong approach. The landed change was reset from master; absolute-deflection AO will get its own name and be handled in the Guider Agent instead.",
+    "resolution": "unresolved",
+    "mode": "flow",
+    "verification": "not_claimed"
+  },
   "priority": "medium",
   "severity": "low",
   "difficulty": "medium",
   "flow": {
-    "profile": "simple"
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T08:24:19.713336Z",
+        "actor": "human/Peter Polakovic",
+        "text": "History (2026-11-28): this ticket was started, implemented (relative AO_GUIDE_RA/AO_GUIDE_DEC plus driver-local X_AO_GUIDE_ABS_RA/X_AO_GUIDE_ABS_DEC in ccd_sbig, fake-SDK test 7/7, review passed) and closed as change commit adfbbf97a with close commit 6dd9de482, neither pushed. On the owner's explicit instruction master was then reset to 4475b6c9e, dropping both commits, because the approach is wrong: instead of changing the SBIG driver's guide semantics, a new name will be introduced for this type of AO (absolute deflection) and the Guider Agent will handle it. The dropped work remains reachable only as unreferenced commit adfbbf97a.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
   },
   "proposal": {
     "priority": "medium",
@@ -75,7 +112,7 @@
     }
   },
   "journal": {
-    "entries": 3,
-    "sha256": "0b860f0b3bc55c062b4db9de1dbd1816607f9cb491c9b04e622b15f3b0c6a7c3"
+    "entries": 5,
+    "sha256": "1c6d8db3c2f4c1d141c91a448c21a50f7b43076d271cd5a7a53adcd89b7074dd"
   }
 }
