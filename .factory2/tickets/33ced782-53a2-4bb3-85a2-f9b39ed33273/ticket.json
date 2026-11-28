@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "33ced782-53a2-4bb3-85a2-f9b39ed33273",
+  "revision": 1,
+  "title": "Guider Agent: drive absolute-deflection AO through AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC",
+  "description": "Ticket de6583f1 (commit 5bfeace90) introduced the standard names AO_ABS_GUIDE_RA and AO_ABS_GUIDE_DEC (items EAST/WEST and NORTH/SOUTH) for adaptive optics units commanded by absolute axis deflection, and indigo_ccd_sbig now publishes its AO under these names instead of the relative AO_GUIDE_RA / AO_GUIDE_DEC. The Guider Agent (indigo_drivers/agent_guider) only issues relative AO_GUIDE_RA / AO_GUIDE_DEC requests and reads their item limits, so it cannot calibrate or guide with such a device. Make the Guider Agent recognise an AO device that publishes AO_ABS_GUIDE_RA / AO_ABS_GUIDE_DEC and drive it, so that AO calibration and AO guiding work with an absolute-deflection AO as they do with a relative one, without changing behavior for relative AO devices (SX AO, CCD simulator). The agent has to turn each correction into an absolute target itself: keep the commanded deflection per axis, add the correction, respect the range given by the item limits, and restore its reference on AO_RESET, connection and failed requests. To be settled in the design stage and approved by the owner before implementation: how the two kinds of AO are told apart and what happens when a device publishes both; what the agent does when a correction would leave the range; how a failed or unconfirmed request affects the kept deflection; and how this fits the AO mount offload work, which uses the AO position (open tickets cce80b63 and e08dbde3 change the same agent code, so coordinate to avoid concurrent edits). Add simulator-backed automated tests for calibration and guiding with an absolute-deflection AO and update the agent documentation and indigo_docs/PROPERTIES.md where agent properties change. Out of scope: changes to indigo_ccd_sbig and to the shared AO driver base.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T09:07:41.007888Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "e16ac93b-de12-48f4-afbb-6c47e9596b96",
+      "event": "ticket/created",
+      "at": "2026-11-28T09:07:41.009047Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "full"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-11-28T09:07:41.007888Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "a63860f9caa3c660b502074f5b9b0db7bb9f7fed28dec8609168e5ca999a50a4"
+  }
+}
