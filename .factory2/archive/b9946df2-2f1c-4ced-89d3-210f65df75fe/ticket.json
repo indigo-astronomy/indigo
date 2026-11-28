@@ -1,0 +1,407 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b9946df2-2f1c-4ced-89d3-210f65df75fe",
+  "revision": 16,
+  "title": "Add the standard Guider Agent guide header to AO_GUIDING.md",
+  "description": "Match the header structure of the neighboring Guider Agent guides, including the revision, author, email and Overview heading. Use attribution appropriate to the AO guide. Preserve its technical content. Verify the header against the neighboring guides and inspect the diff.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T14:02:44.266460Z",
+  "status": "closed",
+  "branch": "ticket/b9946df2-2f1c-4ced-89d3-210f65df75fe",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "99f37783-f42d-4e97-ade2-49c8c618bb2b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "33ec9e36-234b-46cc-a179-1d871d6c84db",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T14:03:39.307187Z",
+          "last_activity_at": "2026-11-28T14:04:50.867741Z",
+          "ended_at": "2026-11-28T14:04:50.867741Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 71560.554,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T14:03:39.307187Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/b9946df2-2f1c-4ced-89d3-210f65df75fe"
+        },
+        {
+          "at": "2026-11-28T14:04:50.867741Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 71560.554,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "b0a64551-a7bf-4214-9698-1c9d84fc8be9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b72fa555-eed8-4b4a-aa5f-5052fa98b50f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T14:04:50.867887Z",
+          "last_activity_at": "2026-11-28T14:05:40.891788Z",
+          "ended_at": "2026-11-28T14:05:40.891788Z",
+          "outcome": {
+            "summary": "Independent review passed. The only changed file is indigo_docs/AO_GUIDING.md; its title, Revision, Author, e-mail and Overview structure match the three neighboring Guider Agent guides. Peter Polakovic attribution is owner-confirmed in the ticket and the email matches prior AO guide Git history. Read-only assertions independently verified the exact intended header and byte-for-byte preservation of the original technical body. The recorded whitespace check passed on the current tree. No defects found; runtime tests are not applicable to this header-only documentation change.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 50023.901,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T14:04:50.867887Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T14:05:40.891788Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review passed. The only changed file is indigo_docs/AO_GUIDING.md; its title, Revision, Author, e-mail and Overview structure match the three neighboring Guider Agent guides. Peter Polakovic attribution is owner-confirmed in the ticket and the email matches prior AO guide Git history. Read-only assertions independently verified the exact intended header and byte-for-byte preservation of the original technical body. The recorded whitespace check passed on the current tree. No defects found; runtime tests are not applicable to this header-only documentation change."
+        }
+      ],
+      "result": {
+        "summary": "Independent review passed. The only changed file is indigo_docs/AO_GUIDING.md; its title, Revision, Author, e-mail and Overview structure match the three neighboring Guider Agent guides. Peter Polakovic attribution is owner-confirmed in the ticket and the email matches prior AO guide Git history. Read-only assertions independently verified the exact intended header and byte-for-byte preservation of the original technical body. The recorded whitespace check passed on the current tree. No defects found; runtime tests are not applicable to this header-only documentation change.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 50023.901,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "320d997e-8a77-4a27-9aa3-870ce392e6e8",
+      "event": "ticket/created",
+      "at": "2026-11-28T14:02:44.268217Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bceb5947-708e-4108-89ce-4925dfe89d2d",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T14:03:21.218902Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d69e2f8f-7bd4-4e92-8c8a-709759963195",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:03:25.074682Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The owner confirmed Peter Polakovic as the author and authorized the start.",
+      "tokens": null
+    },
+    {
+      "event_id": "fa8ffc70-c571-4a5a-9501-aea43f241373",
+      "event": "task/progress",
+      "at": "2026-11-28T14:03:39.307628Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "99f37783-f42d-4e97-ade2-49c8c618bb2b",
+      "text": "Implementation started on branch ticket/b9946df2-2f1c-4ced-89d3-210f65df75fe"
+    },
+    {
+      "event_id": "bafb7d51-0802-49ef-a07d-6376114fdb22",
+      "event": "ticket/started",
+      "at": "2026-11-28T14:03:39.309828Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/b9946df2-2f1c-4ced-89d3-210f65df75fe",
+      "base": "master"
+    },
+    {
+      "event_id": "7277902d-112f-46bf-a62e-6d720f85d355",
+      "event": "task/progress",
+      "at": "2026-11-28T14:04:04.760564Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "99f37783-f42d-4e97-ade2-49c8c618bb2b",
+      "text": "Comparing AO guide and neighboring Guider Agent headers before the minimal documentation edit.",
+      "attempt_id": "33ec9e36-234b-46cc-a179-1d871d6c84db",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a9f60cf0-0816-40ff-bd50-7a8f51bafb0d",
+      "event": "task/progress",
+      "at": "2026-11-28T14:04:23.167186Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "99f37783-f42d-4e97-ade2-49c8c618bb2b",
+      "text": "Verifying the standard header and byte-for-byte preservation of the original technical body."
+    },
+    {
+      "event_id": "d39978e1-c951-4f69-9297-d487b9ae96d9",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:04:30.592344Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before editing, AO_GUIDING.md had only a title before the body; the neighboring Correction Modes, Detection Modes and Dithering guides all include Revision, Author, e-mail and Overview. Added that standard structure with revision 28.11.2026 (draft), owner-confirmed Peter Polakovic attribution and peter.polakovic@cloudmakers.eu verified in the AO guide Git history. Verified exact expected header and byte-for-byte preservation of the original technical body using a Python assertion; git diff --check passed and diff inspection showed only the header changed.",
+      "tokens": null
+    },
+    {
+      "event_id": "cc35ae10-768c-4367-9cff-ad8f618f58ef",
+      "event": "task/progress",
+      "at": "2026-11-28T14:04:40.379459Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "99f37783-f42d-4e97-ade2-49c8c618bb2b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "84bf1f3f-d2b7-4ad3-8517-6a18bafc3c02",
+      "event": "task/progress",
+      "at": "2026-11-28T14:04:40.402920Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "99f37783-f42d-4e97-ade2-49c8c618bb2b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "abc09ee3-e364-449b-86a7-3ceae1e4fe4b",
+      "event": "check/passed",
+      "at": "2026-11-28T14:04:40.404728Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "167d0cf2301a2026b2241aad6877e8beeb29f472",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "364e3954-20ae-47fc-9d83-1510405c85be",
+      "event": "task/progress",
+      "at": "2026-11-28T14:04:50.867973Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b0a64551-a7bf-4214-9698-1c9d84fc8be9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d5e36870-a8c7-4597-809e-6063bab34790",
+      "event": "review/started",
+      "at": "2026-11-28T14:04:50.869905Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "abdf30a3-ae21-4d25-a399-39e817c28c2e",
+      "event": "task/progress",
+      "at": "2026-11-28T14:05:17.268986Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b0a64551-a7bf-4214-9698-1c9d84fc8be9",
+      "text": "Reviewing the AO guide header, peer guides, attribution and recorded checks",
+      "attempt_id": "b72fa555-eed8-4b4a-aa5f-5052fa98b50f",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0b601c09-1a86-4ef5-a0af-ec2c6a9b6947",
+      "event": "task/progress",
+      "at": "2026-11-28T14:05:40.571657Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b0a64551-a7bf-4214-9698-1c9d84fc8be9",
+      "text": "Verifying header structure and unchanged technical body with read-only assertions"
+    },
+    {
+      "event_id": "dc7d44bb-e78a-4667-89b5-d9bcb5ea71e8",
+      "event": "task/progress",
+      "at": "2026-11-28T14:05:40.891899Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b0a64551-a7bf-4214-9698-1c9d84fc8be9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "7f1b1aaf-01ca-45af-adc4-b96842719b49",
+      "event": "review/passed",
+      "at": "2026-11-28T14:05:40.893306Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b0a64551-a7bf-4214-9698-1c9d84fc8be9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "167d0cf2301a2026b2241aad6877e8beeb29f472"
+    },
+    {
+      "event_id": "0f0cb513-c4be-46df-9d3a-d37b3d2cc881",
+      "event": "ticket/closed",
+      "at": "2026-11-28T14:05:57.919914Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T14:05:57.919881Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "f5879765e46d2425c8c6c07f0fa09cdb3a24dc97"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "167d0cf2301a2026b2241aad6877e8beeb29f472",
+        "tree": "b30798fa041e9a81e9b360c12d996395a2625f25",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T14:04:40.402200Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b9946df2-2f1c-4ced-89d3-210f65df75fe/b30798fa041e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review passed. The only changed file is indigo_docs/AO_GUIDING.md; its title, Revision, Author, e-mail and Overview structure match the three neighboring Guider Agent guides. Peter Polakovic attribution is owner-confirmed in the ticket and the email matches prior AO guide Git history. Read-only assertions independently verified the exact intended header and byte-for-byte preservation of the original technical body. The recorded whitespace check passed on the current tree. No defects found; runtime tests are not applicable to this header-only documentation change.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "167d0cf2301a2026b2241aad6877e8beeb29f472",
+        "tree": "b30798fa041e9a81e9b360c12d996395a2625f25",
+        "at": "2026-11-28T14:05:40.891658Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T14:03:25.073626Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The owner confirmed Peter Polakovic as the author and authorized the start.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T14:04:30.590899Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Before editing, AO_GUIDING.md had only a title before the body; the neighboring Correction Modes, Detection Modes and Dithering guides all include Revision, Author, e-mail and Overview. Added that standard structure with revision 28.11.2026 (draft), owner-confirmed Peter Polakovic attribution and peter.polakovic@cloudmakers.eu verified in the AO guide Git history. Verified exact expected header and byte-for-byte preservation of the original technical body using a Python assertion; git diff --check passed and diff inspection showed only the header changed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "f5879765e46d2425c8c6c07f0fa09cdb3a24dc97",
+      "tree": "b30798fa041e9a81e9b360c12d996395a2625f25",
+      "base": "master",
+      "at": "2026-11-28T14:05:57.846590Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T14:02:44.266460Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T14:03:21.218808Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 121584.455,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 22,
+    "sha256": "a31a9b3512a0dc19ce26e7576b54199359467beb35021c6c77d7d2a5fc6b5bcb"
+  }
+}
