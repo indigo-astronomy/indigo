@@ -1,0 +1,806 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e08dbde3-a059-4d6c-a159-e79bd763c858",
+  "revision": 44,
+  "title": "Guider Agent: warn when the AO mount offload does not keep up with the drift",
+  "description": "Follow-up to 4cd4ad04-48e6-4bcf-9e62-1eb4a16e3aeb and cce80b63-c456-4cd5-bec2-d2459135d632. Start this ticket only after cce80b63 is closed: both change the offload part of guide_ao() and this one builds on its result (smoothed AO position, AO_BUMP_URGENT).\n\nProblem\n\nIn mode OUTPUT_BOTH the mount offload pulse is limited by AGENT_GUIDER_SETTINGS MAX_PULSE and a new pulse can start only after the previous one finished and one whole frame was exposed. With a fast drift (poor polar alignment, wrong guide rate, wrong mount calibration) the mount does not take the load off the AO fast enough and the AO runs into its travel limit. Today the user learns about it only from \"AO travel exhausted\" when corrections are already being lost.\n\nChange (indigo_drivers/agent_guider/indigo_agent_guider.c, AO path only)\n\n1. While `bumping` is set, detect that the offload does not keep up. Either condition is enough:\n   a. AO_BUMP_STALLED_PULSES (constant, 3) consecutive completed offload pulses (ao_bump_poll() returned BUMP_DONE), after each of which the travel used was not lower than at the start of that pulse;\n   b. the instantaneous travel used reaches AO_BUMP_URGENT (the 90 % constant introduced by cce80b63) on either axis.\n2. On detection send one warning message from the agent, not an ALERT and without changing the state of the guiding process or of any property: \"AO mount offload does not keep up with the drift (%.0f %% of AO travel used), check polar alignment, guide rate and mount calibration\". Guiding continues unchanged.\n3. Send the warning once per offload episode: it is armed again only after `bumping` was cleared. Reset the detection state in the guide_ao() prologue, when the AO is centred or reset and when the AO position becomes uncertain. A failed or timed-out pulse (BUMP_FAILED) keeps its existing message and is not counted as a stalled pulse. Dithering moves are not counted.\n4. No new property items and no change of existing ones; constants local to the agent source. Pulse sizing, thresholds and the decision when to offload are not changed by this ticket.\n\nConstraints\n\n- pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() stay byte-identical; no code shared with them is extracted or modified.\n- Increment DRIVER_VERSION of indigo_agent_guider.\n\nTests (indigo_test/integration/test_agent_guider.c, CCD simulator and the existing AO spy harness only; no hardware test is possible without real sky)\n\n- Drift faster than the offload: the travel used does not fall over three completed pulses -> exactly one warning with the expected text, guiding process stays BUSY, no property goes to ALERT.\n- Travel used reaches AO_BUMP_URGENT while offloading -> exactly one warning on that frame.\n- The warning is not repeated while the same offload episode lasts, and is issued again in a new episode after `bumping` was cleared.\n- An offload that keeps up (travel used falls after each pulse) and a normal run without offload produce no warning.\n- A failed or timed-out pulse produces only the existing \"Guide pulse failed or timed out\" message, not the new warning.\n- After an AO centre and after a position-uncertain event the pulse counter starts from zero.\n\nFinal recorded run: non-interactive simulator, python3 tools/run_driver_test.py agent_guider.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T07:45:28.371045Z",
+  "status": "closed",
+  "branch": "ticket/e08dbde3-a059-4d6c-a159-e79bd763c858",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b43b1e68-dbdf-478c-b9a7-1a5344e3b3f5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T11:05:37.547644Z",
+          "last_activity_at": "2026-11-28T11:45:35.215162Z",
+          "ended_at": "2026-11-28T11:45:35.215162Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2397667.518,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e81c74b3-58c3-401b-b6fb-87dd434f24d1",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T11:59:35.607373Z",
+          "last_activity_at": "2026-11-28T12:16:45.813098Z",
+          "ended_at": "2026-11-28T12:16:45.813098Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1030205.725,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T11:05:37.547644Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/e08dbde3-a059-4d6c-a159-e79bd763c858"
+        },
+        {
+          "at": "2026-11-28T11:45:35.215162Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-28T11:59:35.607373Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-28T12:16:45.813098Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3427873.243,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3840074a-9962-4116-848b-096146ad8cdf",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-28T11:45:35.215302Z",
+          "last_activity_at": "2026-11-28T11:59:35.607260Z",
+          "ended_at": "2026-11-28T11:59:35.607260Z",
+          "outcome": {
+            "summary": "Verdict: changes (one defect, requirement 3 \"once per offload episode, armed again only after 'bumping' was cleared\").\n\nDEFECT (required) - the warning repeats within one urgent offload while 'bumping' is never set. indigo_drivers/agent_guider/indigo_agent_guider.c:3501 ends the episode (ao_bump_reset_check(), re-arming the warning) on any frame where 'bumping' is clear and the actual travel used is below AO_BUMP_URGENT. In the urgent branch without 'bumping' (smoothed travel used below AO_BUMP_THRESHOLD, which may be set up to 95) every dip of the actual travel used below 90 % re-arms the warning and the next frame at >= 90 % sends it again, although 'bumping' was never set or cleared. Reproduced with a scratchpad probe (offload_case(10, 95, 0.1, true); IMAGE_RA_OFFSET 9.8 for 3 frames, 8.0 for 3 frames, three cycles): head sends 3 warnings (frames 7, 12, 18 at 91 %) while the smoothed travel used stays 41-82 %, far above the 47.5 % release level; with the fix below 1 warning. The same can happen at the default threshold on the frames before the smoothed position catches up after a sudden jump to >= 90 %.\nExact change:\n1. indigo_agent_guider.c:3501 replace\n   (!DEVICE_PRIVATE_DATA->bumping && used_now < AO_BUMP_URGENT)\n   with\n   (used <= AO_BUMP_RELEASE_FRACTION * AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value && used_now < AO_BUMP_URGENT)\n   (used <= release implies 'bumping' was just cleared at 3497-3498, so while 'bumping' is set nothing changes; an urgent-only episode now ends at the same release level that clears 'bumping').\n2. Comment at indigo_agent_guider.c:1488-1490: the episode is the frames without a dither from the start of an offload (smoothed travel used at AO_BUMP_THRESHOLD or actual travel used at AO_BUMP_URGENT) until the smoothed travel used has fallen to the release level of 'bumping' (AO_BUMP_RELEASE_FRACTION of AO_BUMP_THRESHOLD) with the actual travel used below AO_BUMP_URGENT.\n3. indigo_docs/PROPERTIES.md:634 replace \"from the sm",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 840391.958,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f9e3098b-b456-4da5-a63e-7549dd509dd9",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T12:16:45.813285Z",
+          "last_activity_at": "2026-11-28T12:19:37.217141Z",
+          "ended_at": "2026-11-28T12:19:37.217141Z",
+          "outcome": {
+            "summary": "Round 2 verdict: pass (head f94ba33e1, tree 30f50316e). The round-1 defect is fixed exactly as specified; no new defect found.\n\n1. indigo_agent_guider.c:3502 is exactly the specified condition: (used <= AO_BUMP_RELEASE_FRACTION * AO_BUMP_THRESHOLD && used_now < AO_BUMP_URGENT). 'used' is the smoothed travel used computed at 3495 from ao_average_ra/dec, the value that drives 'bumping'. Apart from the comment, the driver is byte-identical to my round-1 fixed variant. While 'bumping' is set nothing changes: used <= release clears 'bumping' on the same frame (3497-3498), so 'bumping' set implies used > release and no reset. Probe re-run: the scratchpad copy of the new case against the 760e979d2 driver gives 3 warnings (FAIL, expected 1, got 3); against f94ba33e1 it gives 1 (PASS).\n2. An episode can now stay open: after an urgent-only start (threshold high, 'bumping' never set), the AO can sit in the hysteresis band (release level to threshold) with no offload. The warning is then not re-armed until the smoothed travel falls to the release level, an AO centre, an uncertain position or a new run. This is the intended reading, not a defect. It mirrors the 'bumping' hysteresis, and the ticket's literal re-arm condition (only after 'bumping' was cleared) is even stricter. The stalled count cannot carry over with any effect: the only way into the band without 'bumping' inside an episode is through the urgent level, which has already warned (bump_warned set), and in the band no pulse is sent or judged. An episode started by 'bumping' ends exactly when 'bumping' clears, unless the actual travel is >= 90 %, which warns anyway. Non-blocking.\n3. New case 'AO both offload warning not repeated when the urgent level is left and reached again' (test_agent_guider.c:3801) passed in 6 of 6 runs. Each run reached the urgent level 3 times with 1 warning, and the peak travel values were identical in every run (90.68/90.74/90.99/90.99 %), so it is deterministic on this host; requiring 2 of 3",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 171403.856,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T11:45:35.215302Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T11:59:35.607260Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Verdict: changes (one defect, requirement 3 \"once per offload episode, armed again only after 'bumping' was cleared\").\n\nDEFECT (required) - the warning repeats within one urgent offload while 'bumping' is never set. indigo_drivers/agent_guider/indigo_agent_guider.c:3501 ends the episode (ao_bump_reset_check(), re-arming the warning) on any frame where 'bumping' is clear and the actual travel used is below AO_BUMP_URGENT. In the urgent branch without 'bumping' (smoothed travel used below AO_BUMP_THRESHOLD, which may be set up to 95) every dip of the actual travel used below 90 % re-arms the warning and the next frame at >= 90 % sends it again, although 'bumping' was never set or cleared. Reproduced with a scratchpad probe (offload_case(10, 95, 0.1, true); IMAGE_RA_OFFSET 9.8 for 3 frames, 8.0 for 3 frames, three cycles): head sends 3 warnings (frames 7, 12, 18 at 91 %) while the smoothed travel used stays 41-82 %, far above the 47.5 % release level; with the fix below 1 warning. The same can happen at the default threshold on the frames before the smoothed position catches up after a sudden jump to >= 90 %.\nExact change:\n1. indigo_agent_guider.c:3501 replace\n   (!DEVICE_PRIVATE_DATA->bumping && used_now < AO_BUMP_URGENT)\n   with\n   (used <= AO_BUMP_RELEASE_FRACTION * AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value && used_now < AO_BUMP_URGENT)\n   (used <= release implies 'bumping' was just cleared at 3497-3498, so while 'bumping' is set nothing changes; an urgent-only episode now ends at the same release level that clears 'bumping').\n2. Comment at indigo_agent_guider.c:1488-1490: the episode is the frames without a dither from the start of an offload (smoothed travel used at AO_BUMP_THRESHOLD or actual travel used at AO_BUMP_URGENT) until the smoothed travel used has fallen to the release level of 'bumping' (AO_BUMP_RELEASE_FRACTION of AO_BUMP_THRESHOLD) with the actual travel used below AO_BUMP_URGENT.\n3. indigo_docs/PROPERTIES.md:634 replace \"from the sm"
+        },
+        {
+          "at": "2026-11-28T12:16:45.813285Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T12:19:37.217141Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2 verdict: pass (head f94ba33e1, tree 30f50316e). The round-1 defect is fixed exactly as specified; no new defect found.\n\n1. indigo_agent_guider.c:3502 is exactly the specified condition: (used <= AO_BUMP_RELEASE_FRACTION * AO_BUMP_THRESHOLD && used_now < AO_BUMP_URGENT). 'used' is the smoothed travel used computed at 3495 from ao_average_ra/dec, the value that drives 'bumping'. Apart from the comment, the driver is byte-identical to my round-1 fixed variant. While 'bumping' is set nothing changes: used <= release clears 'bumping' on the same frame (3497-3498), so 'bumping' set implies used > release and no reset. Probe re-run: the scratchpad copy of the new case against the 760e979d2 driver gives 3 warnings (FAIL, expected 1, got 3); against f94ba33e1 it gives 1 (PASS).\n2. An episode can now stay open: after an urgent-only start (threshold high, 'bumping' never set), the AO can sit in the hysteresis band (release level to threshold) with no offload. The warning is then not re-armed until the smoothed travel falls to the release level, an AO centre, an uncertain position or a new run. This is the intended reading, not a defect. It mirrors the 'bumping' hysteresis, and the ticket's literal re-arm condition (only after 'bumping' was cleared) is even stricter. The stalled count cannot carry over with any effect: the only way into the band without 'bumping' inside an episode is through the urgent level, which has already warned (bump_warned set), and in the band no pulse is sent or judged. An episode started by 'bumping' ends exactly when 'bumping' clears, unless the actual travel is >= 90 %, which warns anyway. Non-blocking.\n3. New case 'AO both offload warning not repeated when the urgent level is left and reached again' (test_agent_guider.c:3801) passed in 6 of 6 runs. Each run reached the urgent level 3 times with 1 warning, and the peak travel values were identical in every run (90.68/90.74/90.99/90.99 %), so it is deterministic on this host; requiring 2 of 3"
+        }
+      ],
+      "result": {
+        "summary": "Round 2 verdict: pass (head f94ba33e1, tree 30f50316e). The round-1 defect is fixed exactly as specified; no new defect found.\n\n1. indigo_agent_guider.c:3502 is exactly the specified condition: (used <= AO_BUMP_RELEASE_FRACTION * AO_BUMP_THRESHOLD && used_now < AO_BUMP_URGENT). 'used' is the smoothed travel used computed at 3495 from ao_average_ra/dec, the value that drives 'bumping'. Apart from the comment, the driver is byte-identical to my round-1 fixed variant. While 'bumping' is set nothing changes: used <= release clears 'bumping' on the same frame (3497-3498), so 'bumping' set implies used > release and no reset. Probe re-run: the scratchpad copy of the new case against the 760e979d2 driver gives 3 warnings (FAIL, expected 1, got 3); against f94ba33e1 it gives 1 (PASS).\n2. An episode can now stay open: after an urgent-only start (threshold high, 'bumping' never set), the AO can sit in the hysteresis band (release level to threshold) with no offload. The warning is then not re-armed until the smoothed travel falls to the release level, an AO centre, an uncertain position or a new run. This is the intended reading, not a defect. It mirrors the 'bumping' hysteresis, and the ticket's literal re-arm condition (only after 'bumping' was cleared) is even stricter. The stalled count cannot carry over with any effect: the only way into the band without 'bumping' inside an episode is through the urgent level, which has already warned (bump_warned set), and in the band no pulse is sent or judged. An episode started by 'bumping' ends exactly when 'bumping' clears, unless the actual travel is >= 90 %, which warns anyway. Non-blocking.\n3. New case 'AO both offload warning not repeated when the urgent level is left and reached again' (test_agent_guider.c:3801) passed in 6 of 6 runs. Each run reached the urgent level 3 times with 1 warning, and the peak travel values were identical in every run (90.68/90.74/90.99/90.99 %), so it is deterministic on this host; requiring 2 of 3",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1011795.814,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "1044fe25-2009-4aad-912f-b19ba3bb9957",
+      "event": "ticket/created",
+      "at": "2026-11-28T07:45:28.371876Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3edff8c6-5667-4941-aabc-7f5e7a95f288",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T07:46:04.041785Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5db9a4b6-43b9-420c-a37d-81e342a1430f",
+      "event": "ticket/note",
+      "at": "2026-11-28T07:46:04.140629Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner confirmed priority low, severity low, profile simple, and agreed on 2026-11-28 to start this ticket once cce80b63-c456-4cd5-bec2-d2459135d632 is closed.",
+      "tokens": null
+    },
+    {
+      "event_id": "7a2cb356-0182-4e8e-ad1e-c2b392a43dc2",
+      "event": "ticket/note",
+      "at": "2026-11-28T11:05:32.119568Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner instruction 2026-11-28: continue non-interactively (owner absent). cce80b63 is closed (master da10e337c), so this ticket starts now. The coordinator closes it after a pass review and a clean recorded run and decides review findings itself with the option it would have recommended, recording each decision as a note. Context from cce80b63 as landed: the offload decision uses the smoothed AO position (ao_average_ra/dec, AO_BUMP_SMOOTHING), restarted from the actual position on the first frame after every offload pulse; the smoothed move is the capped smoothed position with no drift term; the urgent branch at AO_BUMP_URGENT (90 %) is evaluated per frame from the instantaneous position, does not set 'bumping' and keeps the drift term. Condition 1a of this ticket (travel used not lower after a completed pulse) must be evaluated on the actual (instantaneous) travel used, and condition 1b must also fire when the urgent branch offloads while 'bumping' is not set, since an urgent offload is by itself evidence that the offload does not keep up.",
+      "tokens": null
+    },
+    {
+      "event_id": "de5b5a67-5520-416a-9709-0c905a3ba812",
+      "event": "task/progress",
+      "at": "2026-11-28T11:05:37.548215Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Implementation started on branch ticket/e08dbde3-a059-4d6c-a159-e79bd763c858"
+    },
+    {
+      "event_id": "b9752b1d-7b95-4b63-9116-0f20ca87dc7a",
+      "event": "ticket/started",
+      "at": "2026-11-28T11:05:37.550330Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/e08dbde3-a059-4d6c-a159-e79bd763c858",
+      "base": "master"
+    },
+    {
+      "event_id": "e1ed1937-c6f0-4a01-88cc-1d97d992f973",
+      "event": "task/progress",
+      "at": "2026-11-28T11:05:37.700437Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Implementer launched",
+      "attempt_id": "b43b1e68-dbdf-478c-b9a7-1a5344e3b3f5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "00748605-0d0d-4054-b039-7c62c0628520",
+      "event": "task/progress",
+      "at": "2026-11-28T11:06:10.197410Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Implementer launched; reading guide_ao() and AO test harness",
+      "attempt_id": "b43b1e68-dbdf-478c-b9a7-1a5344e3b3f5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0953d26d-55a9-4b1e-b6a6-6abd3e699623",
+      "event": "task/progress",
+      "at": "2026-11-28T11:12:22.527088Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Building INDIGO library and drivers in the worktree"
+    },
+    {
+      "event_id": "1306adcc-8fdd-4e03-940a-d14154a4fbd8",
+      "event": "task/progress",
+      "at": "2026-11-28T11:13:23.852815Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Running baseline AO urgent case: test_agent_guider 'AO both urgent'"
+    },
+    {
+      "event_id": "80a81b82-3c5d-40d6-8f76-2fdbb68f8b8c",
+      "event": "task/progress",
+      "at": "2026-11-28T11:14:02.159865Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Implementing the offload drift warning in guide_ao()"
+    },
+    {
+      "event_id": "e4f87b68-ecb3-4f14-a414-1f809248859a",
+      "event": "task/progress",
+      "at": "2026-11-28T11:20:24.445791Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Running new offload warning cases: test_agent_guider 'AO both offload warning when'"
+    },
+    {
+      "event_id": "c48d0c61-8301-4da7-a7f1-a0ce0e0c4dd9",
+      "event": "task/progress",
+      "at": "2026-11-28T11:24:06.216217Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Running the new cases against driver variants built in the scratchpad"
+    },
+    {
+      "event_id": "d831cf7e-f259-4f52-9766-9abb0549a154",
+      "event": "task/progress",
+      "at": "2026-11-28T11:29:59.847156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Recorded run: python3 tools/run_driver_test.py agent_guider (non-interactive simulator)"
+    },
+    {
+      "event_id": "1f15d5cd-c679-4e79-bdfb-afe93b8e6011",
+      "event": "task/progress",
+      "at": "2026-11-28T11:44:17.957016Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2a32001f-2c02-4f13-8e2e-f6f5b2f3317f",
+      "event": "task/progress",
+      "at": "2026-11-28T11:44:17.984154Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8fa14ce0-0a5f-44b9-80b3-d442054f6cd7",
+      "event": "check/passed",
+      "at": "2026-11-28T11:44:17.985754Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "760e979d2e234fa9816638f93ca84cc3a1a049fe",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a8ef445d-a6f6-4ece-bb8b-c56d21583811",
+      "event": "ticket/note",
+      "at": "2026-11-28T11:44:37.584769Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementer notes (commit 760e979d2, tree 220fb3651). Offload episode: the non-dither frames with a known AO position on which 'bumping' is set or the actual travel used (used_now) is >= AO_BUMP_URGENT; it ends on the first such frame where neither holds. The end of an episode, a new guiding run (guide_ao() prologue), a confirmed AO centre (ao_center()) and an uncertain AO position (frame-start branch and the frame on which an AO move failed) all call ao_bump_reset_check(): stalled count 0, pending judgement dropped, an offload pulse in flight not judged, warning re-armed. Condition 1a: an offload pulse (not a dither move) records used_now when sent; on BUMP_DONE it is judged on the first frame exposed entirely after it (ao_frames == bump_next_frame), on the actual travel used after that frame's AO correction: not lower -> stalled+1, lower -> 0; AO_BUMP_STALLED_PULSES (3) stalled pulses warn. Condition 1b: used_now >= AO_BUMP_URGENT on such a frame warns, also while 'bumping' is not set (urgent branch). Warning once per episode. Design choices left open by the ticket, taken conservatively: (1) message sent with BUSY_PROPERTY, the agent's convention for warnings ('AO position is uncertain, centring the AO'), never ALERT_PROPERTY; no property state or process state changes; (2) the stalled count also restarts at the end of an episode, so pulses of two episodes never combine; (3) a failed or timed-out pulse (BUMP_FAILED) keeps its existing message, is not judged and ends the run of stalled pulses (count 0); (4) a dither frame drops any pending judgement and the pulse in flight, so neither dither moves nor offload pulses overlapping a dither are counted. Pulse sizing, thresholds and the offload decision are unchanged; no property items added.",
+      "tokens": null
+    },
+    {
+      "event_id": "6d890aac-b9b4-4ec7-bd60-5f3506ce5a09",
+      "event": "ticket/note",
+      "at": "2026-11-28T11:44:37.667077Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Tests (indigo_test/integration/test_agent_guider.c, CCD simulator + AO spy harness): harness now records the agent's offload warnings (time, message property state, text), the agent's own messages separately, and ALERT updates of agent properties. New cases: 'AO both offload warning when the drift outruns it' (0.3 px/frame sky drift vs 0.1 s pulses: one warning with the exact text and travel value, at a frame below AO_BUMP_URGENT after >= 3 completed pulses, message not ALERT, START BUSY, no agent ALERT; no repeat over 4 more stalled pulses of the same episode; threshold 95 ends the episode with no pulse; new episode warns again after >= 3 own pulses); 'AO both offload warning at the urgent level' (exactly one warning, on the first frame at >= 90 %, smoothed < 47.5 %, no pulse completed yet, none while the AO stays urgent); 'AO both offload no warning without offload or when it keeps up' (static offset without offload, then a 12 px offset taken back by 8 pulses, each with lower travel used: no warning); 'AO both offload no warning from failed pulses' (6 failed pulses during the drift: only 'Guide pulse failed or timed out' from the agent, no warning, no pulse completed, START BUSY); 'AO both offload warning count restarted by an uncertain position' and '... by a centre' (2 stalled pulses, then a failed AO move/centre or a new run: the warning needs >= 3 pulses completed after the event). Variant evidence (driver copies built outside the worktree from the pre-final source; the final tree only adds the dither-frame reset, which none of these cases execute): control passes all 6; V1 no stall condition fails drift/uncertain/centre; V2 no once-per-episode fails drift (2 warnings) and urgent (11); V3 no re-arm fails drift (no second warning); V4 urgent only while bumping fails urgent; V5 no urgent condition fails urgent; V6 every completed pulse counted fails keeps-up; V7 failed pulses judged fails failed-pulses; V9 count never restarted fails drift (2nd episode after 2 p",
+      "tokens": null
+    },
+    {
+      "event_id": "c1158f63-2b53-47b6-91dd-114f04fa69b3",
+      "event": "task/progress",
+      "at": "2026-11-28T11:45:35.215359Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3d28aeed-4f94-41e6-811a-a12821eb10e6",
+      "event": "review/started",
+      "at": "2026-11-28T11:45:35.216504Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "2cdcdd94-0aa5-4c80-b208-593ccac154d3",
+      "event": "task/progress",
+      "at": "2026-11-28T11:45:35.317762Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Reviewer launched",
+      "attempt_id": "3840074a-9962-4116-848b-096146ad8cdf",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "54e414f3-323d-4966-9b79-5b7bcba8b347",
+      "event": "task/progress",
+      "at": "2026-11-28T11:45:51.613585Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Reviewer started: reading diff against master",
+      "attempt_id": "3840074a-9962-4116-848b-096146ad8cdf",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7fb62507-0b8a-47a9-a53b-674bf8d6c7d3",
+      "event": "task/progress",
+      "at": "2026-11-28T11:47:53.564071Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Code read done; checking byte-identity of protected functions and building tests"
+    },
+    {
+      "event_id": "05e4bb86-25d6-4ee9-8348-f82f25517590",
+      "event": "task/progress",
+      "at": "2026-11-28T11:48:20.227492Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Running test_agent_guider filter 'AO both offload' (reviewer check)"
+    },
+    {
+      "event_id": "3ae84df5-98d8-48fe-9fdb-cba5668600d6",
+      "event": "task/progress",
+      "at": "2026-11-28T11:54:00.318846Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Running scratchpad probe: urgent dip with threshold 95 against head and fixed driver"
+    },
+    {
+      "event_id": "8071a84e-b9a5-405e-b17b-36f8b0b39395",
+      "event": "task/progress",
+      "at": "2026-11-28T11:55:05.788668Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Probe confirms repeated warning in one urgent episode (3 vs 1); verifying fix keeps AO both cases green"
+    },
+    {
+      "event_id": "0f43efa2-f4d0-4644-b1c0-d8ba96d879bd",
+      "event": "task/progress",
+      "at": "2026-11-28T11:59:35.607367Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "8d0b6f52-a0ef-444d-ba27-cf7cc1bc452a",
+      "event": "task/progress",
+      "at": "2026-11-28T11:59:35.607395Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "c0228030-c014-4c2a-8991-2d3c9bfda4ea",
+      "event": "review/changes_requested",
+      "at": "2026-11-28T11:59:35.609194Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "760e979d2e234fa9816638f93ca84cc3a1a049fe"
+    },
+    {
+      "event_id": "daeb4689-d6f3-421e-8c6b-43bd10a45e11",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:00:19.993069Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review round 1: changes. Defect: in an urgent-only offload (bumping not set) every dip of the actual travel used below AO_BUMP_URGENT ended the episode and re-armed the warning, so it repeated (3 warnings in the reviewer's probe). Fix applied as the reviewer specified, no owner decision needed because it restores requirement 3 of the ticket: the episode ends only when the smoothed travel used has fallen to AO_BUMP_RELEASE_FRACTION of the threshold and the actual travel used is below AO_BUMP_URGENT; comment and PROPERTIES.md wording updated; regression case added.",
+      "tokens": null
+    },
+    {
+      "event_id": "0e330e72-b26e-464c-87bd-a4f27d3371f7",
+      "event": "task/progress",
+      "at": "2026-11-28T12:00:20.079483Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Implementer resumed with review notes",
+      "attempt_id": "e81c74b3-58c3-401b-b6fb-87dd434f24d1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "662b0cce-f256-47b0-a15b-9e2bd6229a29",
+      "event": "task/progress",
+      "at": "2026-11-28T12:00:32.520964Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Fixing review finding: episode end on the smoothed release level, not on a cleared bumping"
+    },
+    {
+      "event_id": "82669d4b-cce3-46ce-8d23-dd9b1b131d3e",
+      "event": "task/progress",
+      "at": "2026-11-28T12:01:00.620535Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Running the new regression case against the head driver 760e979d2"
+    },
+    {
+      "event_id": "67b66c26-bb96-4846-a046-b65bc0005f8b",
+      "event": "task/progress",
+      "at": "2026-11-28T12:01:33.886848Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Running the offload warning cases with the fix: test_agent_guider 'AO both offload'"
+    },
+    {
+      "event_id": "706d82b2-1464-4c38-b9d7-cc9bd3f33ba8",
+      "event": "task/progress",
+      "at": "2026-11-28T12:02:02.433300Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Recorded run: python3 tools/run_driver_test.py agent_guider (non-interactive simulator)"
+    },
+    {
+      "event_id": "48e1a4a0-2f1e-4e66-accf-7f8c508299fb",
+      "event": "task/progress",
+      "at": "2026-11-28T12:16:18.720534Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ad8ee416-40b1-415d-8dd5-96a6a8d1588d",
+      "event": "task/progress",
+      "at": "2026-11-28T12:16:18.744649Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "1d3b3e3e-18b8-43d6-8113-59de256c8750",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bfe84d81-6b60-43a3-81d2-454628012f56",
+      "event": "check/passed",
+      "at": "2026-11-28T12:16:18.746801Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f94ba33e1a626fa663b685fa8d0459d4c7f7eb6a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "963f8b23-7a59-44e2-bc1c-a1697ac135aa",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:16:18.834212Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review fix (commit f94ba33e1, tree 30f50316e). Defect: the episode ended (warning re-armed) on any frame with 'bumping' clear and used_now < AO_BUMP_URGENT, so an urgent offload without 'bumping' warned on every return to >= 90 %. Fix: indigo_agent_guider.c:3502 ends the episode only when the smoothed travel used ('used', in scope, the same value that drives 'bumping') is <= AO_BUMP_RELEASE_FRACTION * AO_BUMP_THRESHOLD and used_now < AO_BUMP_URGENT; while 'bumping' is set the smoothed value is above the release level, so nothing changes then. New episode definition (comment at 1488, PROPERTIES.md): the non-dither frames from the start of an offload (smoothed travel at AO_BUMP_THRESHOLD or actual travel at AO_BUMP_URGENT) until the smoothed travel has fallen to AO_BUMP_RELEASE_FRACTION of the threshold and the actual travel is below AO_BUMP_URGENT. PROPERTIES.md also now says failed pulses are not counted and restart the count. Regression case 'AO both offload warning not repeated when the urgent level is left and reached again' (offload_case(10, 95, 0.1, true), three cycles of IMAGE_RA_OFFSET 9.8 / 8.0 held for 3 frames each): on head 760e979d2 the actual travel reached the urgent level 3 times (frames 7, 12, 18 at 90.7-91.0 %) and 3 warnings came -> 'expected 1, got 3'; with the fix 3 urgent visits and 1 warning, passed 3 of 3 runs plus the recorded run. Margin: the AO reaches only about 90.7 % in this recipe; the case requires >= 2 visits. Existing case 'AO both offload warning when the drift outruns it' needed no change: raising the threshold to 95 puts its release level at 47.5 %, above the smoothed travel used (about 30 %), so the episode still ends and the new episode warns again (second warning after 3 pulses in the recorded run). DRIVER_VERSION stays 0x0300003A. Protected functions re-verified byte-identical to master. Recorded run 2026-11-28 13:02, 3.0.0.58 mac arm64 simulator 134/134 OK (133 guider cases + cleanup test).",
+      "tokens": null
+    },
+    {
+      "event_id": "1f9afd74-1132-47bf-b22b-ed13519ee850",
+      "event": "task/progress",
+      "at": "2026-11-28T12:16:45.813412Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "9483e4c0-d2d7-43f1-9b3f-c542d9bcfe4e",
+      "event": "review/started",
+      "at": "2026-11-28T12:16:45.815432Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "1865e96f-0c0b-415b-98dc-d639e6ba8b76",
+      "event": "task/progress",
+      "at": "2026-11-28T12:16:45.930288Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Reviewer launched for round 2",
+      "attempt_id": "f9e3098b-b456-4da5-a63e-7549dd509dd9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bbe6e1e7-f7f9-485f-b02e-338c75ceac41",
+      "event": "task/progress",
+      "at": "2026-11-28T12:16:55.755377Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Round 2 review started: diff 760e979d2..f94ba33e1",
+      "attempt_id": "f9e3098b-b456-4da5-a63e-7549dd509dd9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1c36626d-b822-4ac0-8c81-e4fd6640a955",
+      "event": "task/progress",
+      "at": "2026-11-28T12:17:45.188290Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Running new 'reached again' case 6 times and probes against head f94ba33e1"
+    },
+    {
+      "event_id": "c60b2c59-324c-4ce8-94f3-ae864d02b78c",
+      "event": "task/progress",
+      "at": "2026-11-28T12:19:37.217243Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c990fc3d-21d5-4ebb-b282-4a147c7a8f88",
+      "event": "review/passed",
+      "at": "2026-11-28T12:19:37.218902Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a563704-6012-4a55-846a-6d2215ce5e0b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f94ba33e1a626fa663b685fa8d0459d4c7f7eb6a"
+    },
+    {
+      "event_id": "0d3f8b96-77bf-4d48-a57a-eeebfd93b97f",
+      "event": "ticket/note",
+      "at": "2026-11-28T12:20:01.619021Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Round 2 review: pass. Non-blocking, left as they are: after an urgent-only episode the warning stays un-armed while the AO sits between the release level and the threshold (intended reading of once per episode); the regression case 'warning not repeated when the urgent level is left and reached again' peaks at 90.7-91.0 % against the 90 % level, deterministic on mac arm64, optional hardening is IMAGE_RA_OFFSET 10.0 instead of 9.8; the round 1 variant matrix was not re-run. Not verified: hardware, real sky, Linux, Windows. Closed by the coordinator on the owner's non-interactive instruction.",
+      "tokens": null
+    },
+    {
+      "event_id": "85b73e1e-a17a-4d0a-b9ce-e7144ebddbd9",
+      "event": "ticket/closed",
+      "at": "2026-11-28T12:20:01.947174Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T12:20:01.947147Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4d8026218803098292e487df650236a0e84ced88"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "760e979d2e234fa9816638f93ca84cc3a1a049fe",
+        "tree": "220fb3651595d1063e6e6e7a2cb457ec465a44ef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T11:44:17.983487Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e08dbde3-a059-4d6c-a159-e79bd763c858/220fb3651595-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f94ba33e1a626fa663b685fa8d0459d4c7f7eb6a",
+        "tree": "30f50316e757e2a9d9ae0e529c0c2b6433d99937",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T12:16:18.743664Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e08dbde3-a059-4d6c-a159-e79bd763c858/30f50316e757-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Verdict: changes (one defect, requirement 3 \"once per offload episode, armed again only after 'bumping' was cleared\").\n\nDEFECT (required) - the warning repeats within one urgent offload while 'bumping' is never set. indigo_drivers/agent_guider/indigo_agent_guider.c:3501 ends the episode (ao_bump_reset_check(), re-arming the warning) on any frame where 'bumping' is clear and the actual travel used is below AO_BUMP_URGENT. In the urgent branch without 'bumping' (smoothed travel used below AO_BUMP_THRESHOLD, which may be set up to 95) every dip of the actual travel used below 90 % re-arms the warning and the next frame at >= 90 % sends it again, although 'bumping' was never set or cleared. Reproduced with a scratchpad probe (offload_case(10, 95, 0.1, true); IMAGE_RA_OFFSET 9.8 for 3 frames, 8.0 for 3 frames, three cycles): head sends 3 warnings (frames 7, 12, 18 at 91 %) while the smoothed travel used stays 41-82 %, far above the 47.5 % release level; with the fix below 1 warning. The same can happen at the default threshold on the frames before the smoothed position catches up after a sudden jump to >= 90 %.\nExact change:\n1. indigo_agent_guider.c:3501 replace\n   (!DEVICE_PRIVATE_DATA->bumping && used_now < AO_BUMP_URGENT)\n   with\n   (used <= AO_BUMP_RELEASE_FRACTION * AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM->number.value && used_now < AO_BUMP_URGENT)\n   (used <= release implies 'bumping' was just cleared at 3497-3498, so while 'bumping' is set nothing changes; an urgent-only episode now ends at the same release level that clears 'bumping').\n2. Comment at indigo_agent_guider.c:1488-1490: the episode is the frames without a dither from the start of an offload (smoothed travel used at AO_BUMP_THRESHOLD or actual travel used at AO_BUMP_URGENT) until the smoothed travel used has fallen to the release level of 'bumping' (AO_BUMP_RELEASE_FRACTION of AO_BUMP_THRESHOLD) with the actual travel used below AO_BUMP_URGENT.\n3. indigo_docs/PROPERTIES.md:634 replace \"from the smoothed displacement reaching AO_BUMP_THRESHOLD until it fell to half of it, or with the actual displacement at 90 % or more\" with \"from the smoothed displacement reaching AO_BUMP_THRESHOLD or the actual one reaching 90 % until the smoothed displacement fell to half of AO_BUMP_THRESHOLD with the actual one below 90 %\".\n4. indigo_test/integration/test_agent_guider.c: add a case, e.g. \"AO both offload warning not repeated when the urgent level is left and reached again\": offload_case(10, 95, 0.1, true), run GUIDING, guiding_frames(4), clear_messages(); three cycles of IMAGE_RA_OFFSET 9.8 then 8.0, each held for guiding_frames(+3); assert from the records that the actual travel used reached >= 90 % at least twice with a frame below 90 % in between, and exactly 1 warning, START BUSY, no agent ALERT. It fails on head (3 warnings) and passes with the fix.\nVerified in the scratchpad: with change 1 all 21 \"AO both\" cases pass (including the six new ones and \"AO both dithering\"); probe 1 warning.\n\nAnswers / non-blocking observations:\n- Items 1-4 and constraints otherwise met: condition 1a uses the actual travel used after the AO correction of the pulse's frame (bump_start_used at 3556) against the actual travel used after the AO correction of the first frame exposed entirely after the pulse (ao_frames == bump_next_frame, 3504-3507); the smoothed restart does not touch it, retry frames do not advance ao_frames, a dither drops the pending judgement and the pulse in flight (3489), dither pulses carry bump_offload = false (3555). Condition 1b fires also in the urgent branch without 'bumping' (3508). Exact message text, once per episode via bump_warned. Resets: prologue (3301), ao_center() (1599), uncertain frame (3352), failed AO move (3501). BUMP_FAILED: message still sent inside ao_bump_poll(), break on continue-on-error off unchanged (3342-3348); it is not judged and restarts the count.\n- BUSY_PROPERTY is the bus' state-only dummy light property (indigo_bus.c:857), the agent's existing convention for warnings during guiding (e.g. lines 1054, 1178); no property or process state changes; not ALERT. Matches the ticket.\n- Pulse sizing, thresholds and offload decision unchanged; moving used_now above the dither branch is a side-effect-free computation. pulse_guide(), calibrate(), guide(), capture_and_process_frame(), guide_and_capture_frame() byte-identical to master (extracted and compared).\n- Tests: the six cases prove their claims (each forked, counters fresh). V8 passing is acceptable: the explicit centre/uncertain/prologue resets are behaviourally redundant with the episode-end reset (centre sets the smoothed position to 0), and the ticket's test claim (count restarts after centre/uncertain) is verified. Variant matrix not re-run after the dither reset: acceptable, none of the six cases dither and the final tree passes. No dedicated dither test: not in the ticket's test list (scope rule); code reading confirms it. Harness additions do not change existing assertions. Mild timing dependence in 'no warning ... keeps up' (strictly falling travel at every pulse on simulator frames) - non-blocking.\n- PROPERTIES.md otherwise accurate (it says failed pulses are not counted; they also restart the count - minor). DRIVER_VERSION 0x03000039 -> 0x0300003A. Formatting OK. README only the test record; no off-limits driver, generator, Xcode or new-file issue.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "760e979d2e234fa9816638f93ca84cc3a1a049fe",
+        "tree": "220fb3651595d1063e6e6e7a2cb457ec465a44ef",
+        "at": "2026-11-28T11:59:35.606830Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2 verdict: pass (head f94ba33e1, tree 30f50316e). The round-1 defect is fixed exactly as specified; no new defect found.\n\n1. indigo_agent_guider.c:3502 is exactly the specified condition: (used <= AO_BUMP_RELEASE_FRACTION * AO_BUMP_THRESHOLD && used_now < AO_BUMP_URGENT). 'used' is the smoothed travel used computed at 3495 from ao_average_ra/dec, the value that drives 'bumping'. Apart from the comment, the driver is byte-identical to my round-1 fixed variant. While 'bumping' is set nothing changes: used <= release clears 'bumping' on the same frame (3497-3498), so 'bumping' set implies used > release and no reset. Probe re-run: the scratchpad copy of the new case against the 760e979d2 driver gives 3 warnings (FAIL, expected 1, got 3); against f94ba33e1 it gives 1 (PASS).\n2. An episode can now stay open: after an urgent-only start (threshold high, 'bumping' never set), the AO can sit in the hysteresis band (release level to threshold) with no offload. The warning is then not re-armed until the smoothed travel falls to the release level, an AO centre, an uncertain position or a new run. This is the intended reading, not a defect. It mirrors the 'bumping' hysteresis, and the ticket's literal re-arm condition (only after 'bumping' was cleared) is even stricter. The stalled count cannot carry over with any effect: the only way into the band without 'bumping' inside an episode is through the urgent level, which has already warned (bump_warned set), and in the band no pulse is sent or judged. An episode started by 'bumping' ends exactly when 'bumping' clears, unless the actual travel is >= 90 %, which warns anyway. Non-blocking.\n3. New case 'AO both offload warning not repeated when the urgent level is left and reached again' (test_agent_guider.c:3801) passed in 6 of 6 runs. Each run reached the urgent level 3 times with 1 warning, and the peak travel values were identical in every run (90.68/90.74/90.99/90.99 %), so it is deterministic on this host; requiring 2 of 3 visits adds slack. Reliable enough; no change required. Optional hardening (non-blocking): IMAGE_RA_OFFSET 10.0 instead of 9.8 gives peaks of 92.1-93.0 %, still below the 95 % threshold so 'bumping' stays clear. With 10.0 the case still fails on the 760e979d2 driver (3 warnings) and passes on head.\n4. Comment at 1488-1491 and the PROPERTIES.md:634 wording match the code ('failed pulses are not counted and restart the count' is now accurate). Pulse sizing, thresholds and the offload decision are unchanged (the only code change is at 3502). pulse_guide(), calibrate(), guide(), capture_and_process_frame() and guide_and_capture_frame() are re-verified byte-identical to master. Formatting is fine; git diff --check is clean. README and TEST_SUMMARY.md change only by the test record (13:02, 134/134). DRIVER_VERSION is still 0x0300003A, above master.\n5. Not re-running the first-round variant matrix is acceptable. The new condition differs from the old one only on frames with 'bumping' clear, the actual travel below 90 % and the smoothed travel in the hysteresis band. Of the six round-1 cases only the drift case's threshold-95 step ends an episode with 'bumping' clear, and there the smoothed travel (about 30 %) is below the 47.5 % release level, so the episode still ends and the new episode warns again. That re-arm is what V3 relied on, so the V3 sensitivity holds. The new behaviour itself is covered by the new case, which I showed discriminates between the old and new driver.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "f94ba33e1a626fa663b685fa8d0459d4c7f7eb6a",
+        "tree": "30f50316e757e2a9d9ae0e529c0c2b6433d99937",
+        "at": "2026-11-28T12:19:37.216984Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T07:46:04.139393Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner confirmed priority low, severity low, profile simple, and agreed on 2026-11-28 to start this ticket once cce80b63-c456-4cd5-bec2-d2459135d632 is closed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T11:05:32.118357Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner instruction 2026-11-28: continue non-interactively (owner absent). cce80b63 is closed (master da10e337c), so this ticket starts now. The coordinator closes it after a pass review and a clean recorded run and decides review findings itself with the option it would have recommended, recording each decision as a note. Context from cce80b63 as landed: the offload decision uses the smoothed AO position (ao_average_ra/dec, AO_BUMP_SMOOTHING), restarted from the actual position on the first frame after every offload pulse; the smoothed move is the capped smoothed position with no drift term; the urgent branch at AO_BUMP_URGENT (90 %) is evaluated per frame from the instantaneous position, does not set 'bumping' and keeps the drift term. Condition 1a of this ticket (travel used not lower after a completed pulse) must be evaluated on the actual (instantaneous) travel used, and condition 1b must also fire when the urgent branch offloads while 'bumping' is not set, since an urgent offload is by itself evidence that the offload does not keep up.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T11:44:37.583523Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementer notes (commit 760e979d2, tree 220fb3651). Offload episode: the non-dither frames with a known AO position on which 'bumping' is set or the actual travel used (used_now) is >= AO_BUMP_URGENT; it ends on the first such frame where neither holds. The end of an episode, a new guiding run (guide_ao() prologue), a confirmed AO centre (ao_center()) and an uncertain AO position (frame-start branch and the frame on which an AO move failed) all call ao_bump_reset_check(): stalled count 0, pending judgement dropped, an offload pulse in flight not judged, warning re-armed. Condition 1a: an offload pulse (not a dither move) records used_now when sent; on BUMP_DONE it is judged on the first frame exposed entirely after it (ao_frames == bump_next_frame), on the actual travel used after that frame's AO correction: not lower -> stalled+1, lower -> 0; AO_BUMP_STALLED_PULSES (3) stalled pulses warn. Condition 1b: used_now >= AO_BUMP_URGENT on such a frame warns, also while 'bumping' is not set (urgent branch). Warning once per episode. Design choices left open by the ticket, taken conservatively: (1) message sent with BUSY_PROPERTY, the agent's convention for warnings ('AO position is uncertain, centring the AO'), never ALERT_PROPERTY; no property state or process state changes; (2) the stalled count also restarts at the end of an episode, so pulses of two episodes never combine; (3) a failed or timed-out pulse (BUMP_FAILED) keeps its existing message, is not judged and ends the run of stalled pulses (count 0); (4) a dither frame drops any pending judgement and the pulse in flight, so neither dither moves nor offload pulses overlapping a dither are counted. Pulse sizing, thresholds and the offload decision are unchanged; no property items added.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T11:44:37.665899Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Tests (indigo_test/integration/test_agent_guider.c, CCD simulator + AO spy harness): harness now records the agent's offload warnings (time, message property state, text), the agent's own messages separately, and ALERT updates of agent properties. New cases: 'AO both offload warning when the drift outruns it' (0.3 px/frame sky drift vs 0.1 s pulses: one warning with the exact text and travel value, at a frame below AO_BUMP_URGENT after >= 3 completed pulses, message not ALERT, START BUSY, no agent ALERT; no repeat over 4 more stalled pulses of the same episode; threshold 95 ends the episode with no pulse; new episode warns again after >= 3 own pulses); 'AO both offload warning at the urgent level' (exactly one warning, on the first frame at >= 90 %, smoothed < 47.5 %, no pulse completed yet, none while the AO stays urgent); 'AO both offload no warning without offload or when it keeps up' (static offset without offload, then a 12 px offset taken back by 8 pulses, each with lower travel used: no warning); 'AO both offload no warning from failed pulses' (6 failed pulses during the drift: only 'Guide pulse failed or timed out' from the agent, no warning, no pulse completed, START BUSY); 'AO both offload warning count restarted by an uncertain position' and '... by a centre' (2 stalled pulses, then a failed AO move/centre or a new run: the warning needs >= 3 pulses completed after the event). Variant evidence (driver copies built outside the worktree from the pre-final source; the final tree only adds the dither-frame reset, which none of these cases execute): control passes all 6; V1 no stall condition fails drift/uncertain/centre; V2 no once-per-episode fails drift (2 warnings) and urgent (11); V3 no re-arm fails drift (no second warning); V4 urgent only while bumping fails urgent; V5 no urgent condition fails urgent; V6 every completed pulse counted fails keeps-up; V7 failed pulses judged fails failed-pulses; V9 count never restarted fails drift (2nd episode after 2 pulses), uncertain and centre (warning after 2 pulses). V8 (explicit centre/uncertain/prologue resets removed, episode-end reset kept) passes all 6: the episode always ends on the first evaluated frame after a centre (AO and smoothed position at 0), so these explicit resets are not separately observable; they are kept as the ticket requires. No existing case was changed. Dithering exclusion has no dedicated case (not in the ticket's test list); existing 'AO both dithering' passes. Recorded run: python3 tools/run_driver_test.py agent_guider, 2026-11-28 12:30, 3.0.0.58 mac arm64 simulator 133/133 OK. pulse_guide(), calibrate(), guide(), capture_and_process_frame(), guide_and_capture_frame() verified byte-identical to master by extraction and comparison.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:00:19.991541Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review round 1: changes. Defect: in an urgent-only offload (bumping not set) every dip of the actual travel used below AO_BUMP_URGENT ended the episode and re-armed the warning, so it repeated (3 warnings in the reviewer's probe). Fix applied as the reviewer specified, no owner decision needed because it restores requirement 3 of the ticket: the episode ends only when the smoothed travel used has fallen to AO_BUMP_RELEASE_FRACTION of the threshold and the actual travel used is below AO_BUMP_URGENT; comment and PROPERTIES.md wording updated; regression case added.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:16:18.832865Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review fix (commit f94ba33e1, tree 30f50316e). Defect: the episode ended (warning re-armed) on any frame with 'bumping' clear and used_now < AO_BUMP_URGENT, so an urgent offload without 'bumping' warned on every return to >= 90 %. Fix: indigo_agent_guider.c:3502 ends the episode only when the smoothed travel used ('used', in scope, the same value that drives 'bumping') is <= AO_BUMP_RELEASE_FRACTION * AO_BUMP_THRESHOLD and used_now < AO_BUMP_URGENT; while 'bumping' is set the smoothed value is above the release level, so nothing changes then. New episode definition (comment at 1488, PROPERTIES.md): the non-dither frames from the start of an offload (smoothed travel at AO_BUMP_THRESHOLD or actual travel at AO_BUMP_URGENT) until the smoothed travel has fallen to AO_BUMP_RELEASE_FRACTION of the threshold and the actual travel is below AO_BUMP_URGENT. PROPERTIES.md also now says failed pulses are not counted and restart the count. Regression case 'AO both offload warning not repeated when the urgent level is left and reached again' (offload_case(10, 95, 0.1, true), three cycles of IMAGE_RA_OFFSET 9.8 / 8.0 held for 3 frames each): on head 760e979d2 the actual travel reached the urgent level 3 times (frames 7, 12, 18 at 90.7-91.0 %) and 3 warnings came -> 'expected 1, got 3'; with the fix 3 urgent visits and 1 warning, passed 3 of 3 runs plus the recorded run. Margin: the AO reaches only about 90.7 % in this recipe; the case requires >= 2 visits. Existing case 'AO both offload warning when the drift outruns it' needed no change: raising the threshold to 95 puts its release level at 47.5 %, above the smoothed travel used (about 30 %), so the episode still ends and the new episode warns again (second warning after 3 pulses in the recorded run). DRIVER_VERSION stays 0x0300003A. Protected functions re-verified byte-identical to master. Recorded run 2026-11-28 13:02, 3.0.0.58 mac arm64 simulator 134/134 OK (133 guider cases + cleanup test).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T12:20:01.617483Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Round 2 review: pass. Non-blocking, left as they are: after an urgent-only episode the warning stays un-armed while the AO sits between the release level and the threshold (intended reading of once per episode); the regression case 'warning not repeated when the urgent level is left and reached again' peaks at 90.7-91.0 % against the 90 % level, deterministic on mac arm64, optional hardening is IMAGE_RA_OFFSET 10.0 instead of 9.8; the round 1 variant matrix was not re-run. Not verified: hardware, real sky, Linux, Windows. Closed by the coordinator on the owner's non-interactive instruction.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "4d8026218803098292e487df650236a0e84ced88",
+      "tree": "30f50316e757e2a9d9ae0e529c0c2b6433d99937",
+      "base": "master",
+      "at": "2026-11-28T12:20:01.822771Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T07:45:28.371045Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T07:46:04.041638Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 4439669.057,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 57,
+    "sha256": "8ccb6069d6dcd6ddecb81837f27663ad341677c5c72fdcf23641889acbc2e82e"
+  }
+}
