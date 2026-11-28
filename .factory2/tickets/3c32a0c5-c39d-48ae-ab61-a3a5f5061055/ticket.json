@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3c32a0c5-c39d-48ae-ab61-a3a5f5061055",
+  "revision": 1,
+  "title": "agent_planner 7/8: urgent tasks, hooks with @trigger, unsafe hold",
+  "description": "Implement urgent tasks, hooks declared with @trigger, night hooks and standby, and the unsafe hold. Depends on sub-ticket 6. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 7. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.997023Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "a91d6119-ad4a-418a-9c93-467333775e84",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.997781Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.997023Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "815964e7480f0bb22f7c9d935b1fb5614c39a96aa28808f2500150f9df254c05"
+  }
+}
