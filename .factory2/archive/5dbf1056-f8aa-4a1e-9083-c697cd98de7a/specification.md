@@ -1,0 +1,9 @@
+# SBIG defensive corrections
+
+The owner approved design.md, its opt-in SDK generator failure hook, additive CCD image API, and non-interactive fake-SDK plus sanitizer testing. The five acceptance contracts and their concrete implementation are defined by that design.
+
+Baseline: generated SBIG 3.0.0.20 (API 3), SDK USB/Ethernet shared physical handles, imaging/tracking CCD, ST4 guider, wheel and AO. The SDK serializes process-global handle selection under sbig_mutex; camera queues serialize operations and the driver queue owns discovery and connection. The generated detach misses queued disconnect sessions, INIT owns a probing handle and Ethernet pseudo-device before queue/registration can fail, guider replacement cancels its stop obligation too early, exposure expiry precedes status, and image codecs reread mutable live binning. No properties are added or removed. Existing properties, visibility and counts remain unchanged.
+
+Sources audited: .driver/generated C; bundled sbigudrv.h and fake SDK's documented SBIGUDrv.pdf mappings; bus detach/queue ownership; CCD codec implementation; existing 101-case fake-SDK suite and normalized trace. Existing fake profiles model USB/Ethernet, STT/STF/ST8, readout modes/noise, relay edges, wheel/AO and fault gates. Tests need explicit ownership cancellation, initialization rollback, failed pulse replacement, delayed completed-frame and FITS snapshot regressions. Existing suite retains broad capabilities including pulse timing.
+
+Platform: current host macOS arm64; native fake SDK and universal framework builds. Bundled real macOS vendor library supports x86_64 only. Linux/Windows and physical camera accuracy are unavailable and not claimed. No hardware or EthSim2 tests will run. Build/source changes remain in this ticket worktree; copied external build prerequisites are local artifacts.

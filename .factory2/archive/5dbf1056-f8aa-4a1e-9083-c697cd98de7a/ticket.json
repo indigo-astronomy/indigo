@@ -1,0 +1,828 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5dbf1056-f8aa-4a1e-9083-c697cd98de7a",
+  "revision": 46,
+  "title": "ccd_sbig: fix lifecycle, guider and exposure defects found after migration",
+  "description": "Static review of migration 166493c23 (driver 3.0.0.20). Findings have not been reproduced in a new test run. (1) The generated USB removal path detaches and frees a logical device without purging its CONNECTION callbacks on driver_queue. The Ethernet path explicitly purges that queue. A queued callback can access a freed device. Account for a pending disconnect whose public connection state is already BUSY when cleaning up the actual session. (2) INIT attaches the Ethernet pseudo-device and opens the probing handle before driver queue creation and USB callback registration. On either subsequent failure last_action is SHUTDOWN, so indigo_remove_driver can unload the module with the bus still holding its callbacks. Previously noted as N1/R6 in migration verification; a later INIT is not guaranteed. (3) Both guide axes cancel the active pulse finalizer before the replacement relay status/write succeeds. On error the old hardware pulse can continue up to the 50-second SDK limit. (4) ccd_exposure_finalizer discards the frame at the 12-second deadline before querying hardware. A successful exposure delayed by another readout on the shared queue can be misclassified as a timeout. (5) Mid-exposure binning changes leave readout dimensions based on the exposure snapshot but FITS XBINNING, YBINNING, XPIXSZ and YPIXSZ come from the live properties in indigo_process_image. The D21 test only checks RAW geometry. Cover the above paths in the fake SDK and verify both the actual acquisition and client-visible results. Any generator change needs separate owner approval of the proposed diff.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-28T13:26:59.278927Z",
+  "status": "closed",
+  "branch": "ticket/5dbf1056-f8aa-4a1e-9083-c697cd98de7a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7458197b-e624-4496-bff6-b5e26bb7c9c5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T13:31:31.882866Z",
+          "last_activity_at": "2026-11-28T14:30:56.548287Z",
+          "ended_at": "2026-11-28T14:30:56.548287Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3564665.421,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T13:31:31.882866Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/5dbf1056-f8aa-4a1e-9083-c697cd98de7a"
+        },
+        {
+          "at": "2026-11-28T14:30:56.548287Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3564665.421,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "bc1e74a4-9670-4a0c-a50f-a00b183e4d46",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bc418085-386b-46eb-b48e-efb5fc25644f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T13:31:39.865777Z",
+          "last_activity_at": "2026-11-28T14:06:38.954223Z",
+          "ended_at": "2026-11-28T14:06:38.954223Z",
+          "outcome": {
+            "summary": "Owner approved the design, the opt-in generator change, the additive CCD API, and non-interactive fake-SDK and sanitizer testing.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2099088.446,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T13:31:39.865777Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-11-28T14:06:38.954223Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Owner approved the design, the opt-in generator change, the additive CCD API, and non-interactive fake-SDK and sanitizer testing."
+        }
+      ],
+      "result": {
+        "summary": "Owner approved the design, the opt-in generator change, the additive CCD API, and non-interactive fake-SDK and sanitizer testing.",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2099088.446,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "0de2bf9c-3e55-437b-a37e-0f1412bb35a3",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "95582c87-b4d9-4cfd-a205-e6563ecb055b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T14:30:56.548461Z",
+          "last_activity_at": "2026-11-28T14:33:18.038073Z",
+          "ended_at": "2026-11-28T14:33:18.038073Z",
+          "outcome": {
+            "summary": "Independent review of e9ac05d8d0 (tree 8c20e8d2e72e): no concrete in-scope defects found. Reviewed actual master merge-base diff against approved design: per-logical-device post-unregister driver-queue purge and pending-disconnect cleanup; NULL-queue Ethernet cleanup and actual child ownership; SDK-only opt-in INIT-failure hook, omission compatibility and extraction; transactional RA/DEC replacement with retained deadline and ALERT; hardware completion before timeout; acquisition-bin SDK mode and additive FITS/XISF/TIFF API with unchanged legacy wrapper. Reviewed generated state/update ownership, version 20 to 21, documentation and all new regression assertions. Recorded logs confirm 138/138 normal and 138/138 ASan+UBSan; generator 21/21 plus 6/6 and shared image 3/3 evidence checked. Targeted-check commit to reviewed commit differs only in README/TEST_SUMMARY run records. Review used static inspection and existing evidence; no additional test runs or hardware execution. Separate gate limitation: configured unit remains FAILED at unchanged test_agent_scheduler_plan.c:1394 (test_visibility_kept_only_with_starts), documented as reproduced against unmodified primary libraries. This pass is a code verdict, does not waive the configured check or authorize closure. Existing CC_GET_DRIVER_HANDLE acquisition limitation remains outside the approved generated failure exits; platform/hardware and whole-framework sanitizer limitations remain as documented.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 141489.612,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T14:30:56.548461Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T14:33:18.038073Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of e9ac05d8d0 (tree 8c20e8d2e72e): no concrete in-scope defects found. Reviewed actual master merge-base diff against approved design: per-logical-device post-unregister driver-queue purge and pending-disconnect cleanup; NULL-queue Ethernet cleanup and actual child ownership; SDK-only opt-in INIT-failure hook, omission compatibility and extraction; transactional RA/DEC replacement with retained deadline and ALERT; hardware completion before timeout; acquisition-bin SDK mode and additive FITS/XISF/TIFF API with unchanged legacy wrapper. Reviewed generated state/update ownership, version 20 to 21, documentation and all new regression assertions. Recorded logs confirm 138/138 normal and 138/138 ASan+UBSan; generator 21/21 plus 6/6 and shared image 3/3 evidence checked. Targeted-check commit to reviewed commit differs only in README/TEST_SUMMARY run records. Review used static inspection and existing evidence; no additional test runs or hardware execution. Separate gate limitation: configured unit remains FAILED at unchanged test_agent_scheduler_plan.c:1394 (test_visibility_kept_only_with_starts), documented as reproduced against unmodified primary libraries. This pass is a code verdict, does not waive the configured check or authorize closure. Existing CC_GET_DRIVER_HANDLE acquisition limitation remains outside the approved generated failure exits; platform/hardware and whole-framework sanitizer limitations remain as documented."
+        }
+      ],
+      "result": {
+        "summary": "Independent review of e9ac05d8d0 (tree 8c20e8d2e72e): no concrete in-scope defects found. Reviewed actual master merge-base diff against approved design: per-logical-device post-unregister driver-queue purge and pending-disconnect cleanup; NULL-queue Ethernet cleanup and actual child ownership; SDK-only opt-in INIT-failure hook, omission compatibility and extraction; transactional RA/DEC replacement with retained deadline and ALERT; hardware completion before timeout; acquisition-bin SDK mode and additive FITS/XISF/TIFF API with unchanged legacy wrapper. Reviewed generated state/update ownership, version 20 to 21, documentation and all new regression assertions. Recorded logs confirm 138/138 normal and 138/138 ASan+UBSan; generator 21/21 plus 6/6 and shared image 3/3 evidence checked. Targeted-check commit to reviewed commit differs only in README/TEST_SUMMARY run records. Review used static inspection and existing evidence; no additional test runs or hardware execution. Separate gate limitation: configured unit remains FAILED at unchanged test_agent_scheduler_plan.c:1394 (test_visibility_kept_only_with_starts), documented as reproduced against unmodified primary libraries. This pass is a code verdict, does not waive the configured check or authorize closure. Existing CC_GET_DRIVER_HANDLE acquisition limitation remains outside the approved generated failure exits; platform/hardware and whole-framework sanitizer limitations remain as documented.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 141489.612,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4f578bc3-e591-410e-859f-665e016bd415",
+      "event": "ticket/created",
+      "at": "2026-11-28T13:26:59.280449Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ba8b9bd1-d2dd-4a7e-a610-b871f969dd7f",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T13:30:29.953390Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "high",
+      "profile": "full",
+      "corrected": "profile",
+      "previous_profile": "simple"
+    },
+    {
+      "event_id": "b8305629-f7ac-42d4-8412-93013e9651a6",
+      "event": "task/progress",
+      "at": "2026-11-28T13:31:31.883692Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Implementation started on branch ticket/5dbf1056-f8aa-4a1e-9083-c697cd98de7a"
+    },
+    {
+      "event_id": "b98acbc2-3e44-46e9-9c3d-25c412abfb12",
+      "event": "ticket/started",
+      "at": "2026-11-28T13:31:31.886198Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/5dbf1056-f8aa-4a1e-9083-c697cd98de7a",
+      "base": "master"
+    },
+    {
+      "event_id": "80d87874-8f77-4007-8dfb-b80a1a55902c",
+      "event": "task/progress",
+      "at": "2026-11-28T13:31:39.865891Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc1e74a4-9670-4a0c-a50f-a00b183e4d46",
+      "text": "Design started"
+    },
+    {
+      "event_id": "c1ebb39c-86c0-43cb-afa9-40419f6f28c2",
+      "event": "stage/started",
+      "at": "2026-11-28T13:31:39.866870Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "bc1e74a4-9670-4a0c-a50f-a00b183e4d46"
+    },
+    {
+      "event_id": "084dcbf0-f57a-4c24-93d0-f90eef0c5261",
+      "event": "task/progress",
+      "at": "2026-11-28T13:32:05.952709Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc1e74a4-9670-4a0c-a50f-a00b183e4d46",
+      "text": "Inspecting SBIG lifecycle, pulse, exposure and metadata paths for the design",
+      "attempt_id": "bc418085-386b-46eb-b48e-efb5fc25644f",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "47d4c1d3-b8b4-41e4-ab36-d7d658eb621c",
+      "event": "task/progress",
+      "at": "2026-11-28T13:34:06.852888Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc1e74a4-9670-4a0c-a50f-a00b183e4d46",
+      "text": "Writing proposed cleanup boundaries and five defensive regression acceptance cases"
+    },
+    {
+      "event_id": "9c5545b5-edf3-49bc-8fe4-48adfc5da653",
+      "event": "task/progress",
+      "at": "2026-11-28T13:36:34.395809Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc1e74a4-9670-4a0c-a50f-a00b183e4d46",
+      "text": "Completed design.md; product worktree unchanged and no tests executed"
+    },
+    {
+      "event_id": "ab473721-8ee6-4f62-8478-f4b9653939f5",
+      "event": "stage/presented",
+      "at": "2026-11-28T13:36:48.166912Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "64f960a5-04c5-4ec6-ba2b-26bd6e15e121",
+      "event": "task/progress",
+      "at": "2026-11-28T14:06:38.954312Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc1e74a4-9670-4a0c-a50f-a00b183e4d46",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "d0dc1057-8899-4f95-b02f-853927037906",
+      "event": "stage/approved",
+      "at": "2026-11-28T14:06:38.956049Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "bc1e74a4-9670-4a0c-a50f-a00b183e4d46",
+      "file": "design.md"
+    },
+    {
+      "event_id": "2c451f21-2ae4-43ef-a9e0-8ce02101961b",
+      "event": "task/progress",
+      "at": "2026-11-28T14:07:11.331717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Inspecting approved lifecycle, guider, exposure and image-metadata fixes",
+      "attempt_id": "7458197b-e624-4496-bff6-b5e26bb7c9c5",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6857cdb8-d653-4323-8414-5515141e7b69",
+      "event": "task/progress",
+      "at": "2026-11-28T14:07:56.914926Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Building isolated prerequisites and running the version 20 fake-SDK baseline"
+    },
+    {
+      "event_id": "223cd42d-8d20-4186-80cd-71240ee2a1ba",
+      "event": "task/progress",
+      "at": "2026-11-28T14:10:56.398763Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Running safe ownership and functional regressions against version 20"
+    },
+    {
+      "event_id": "b1d2e152-fa87-4805-8282-e0f24799879a",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:11:41.071642Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Version 20 baseline passed 101/101. New safe ownership and functional regressions: 31 expected failures out of 32; no stale callback executed. Details in verification.md.",
+      "tokens": null
+    },
+    {
+      "event_id": "1ca8a9fb-5599-4987-96ad-bf884be60b82",
+      "event": "task/progress",
+      "at": "2026-11-28T14:12:18.205341Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Implementing approved SDK failure hook and SBIG connection retirement"
+    },
+    {
+      "event_id": "a1ea0fe6-9f42-451e-bf40-ab59d45799ab",
+      "event": "task/progress",
+      "at": "2026-11-28T14:13:59.549224Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Fixing transactional guide replacement and late exposure completion"
+    },
+    {
+      "event_id": "205c36ce-13ef-4151-a2c4-37142551a62a",
+      "event": "task/progress",
+      "at": "2026-11-28T14:15:14.646102Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Adding explicit acquisition binning to CCD image processing and SBIG readout"
+    },
+    {
+      "event_id": "e25eee14-db5b-4825-9c84-a560efa5f1ec",
+      "event": "task/progress",
+      "at": "2026-11-28T14:17:03.416760Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Running full SBIG fake-SDK scope and shared image and generator regressions"
+    },
+    {
+      "event_id": "84692033-579c-4281-b56d-a508914a3bc9",
+      "event": "task/progress",
+      "at": "2026-11-28T14:19:08.060066Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Checking full-suite findings and normalised SDK/property trace differences"
+    },
+    {
+      "event_id": "4162b66a-1481-4b9e-b917-44e8f8a4aaa1",
+      "event": "task/progress",
+      "at": "2026-11-28T14:21:53.234788Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Verifying Ethernet shutdown ownership after a rejected late connection request"
+    },
+    {
+      "event_id": "8c234cbb-3116-4066-9e1c-9360cf95b340",
+      "event": "task/progress",
+      "at": "2026-11-28T14:24:01.172048Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check command-1 started: python3 tools/run_driver_test.py ccd_sbig"
+    },
+    {
+      "event_id": "4042f062-59dc-4001-97c5-3e72a3213e7f",
+      "event": "task/progress",
+      "at": "2026-11-28T14:25:27.144781Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "bde23ea5-3996-4a18-8a53-a47f6a5e2c8e",
+      "event": "task/progress",
+      "at": "2026-11-28T14:25:27.146906Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check command-2 started: make -C indigo_test test-ccd-sbig-sdk-sanitize"
+    },
+    {
+      "event_id": "6a2527cc-bbf8-4e53-9b53-f5814093fe9b",
+      "event": "task/progress",
+      "at": "2026-11-28T14:26:55.923463Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "698e99ac-ea85-47c3-a285-5de2f1e2552b",
+      "event": "task/progress",
+      "at": "2026-11-28T14:26:55.925915Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check command-3 started: make -C indigo_test test-generator-architecture && python3 -B indigo_test/unit/test_generator_tokens.py"
+    },
+    {
+      "event_id": "2454b649-91d0-4247-8124-292c819be62c",
+      "event": "task/progress",
+      "at": "2026-11-28T14:26:59.078909Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check command-3 passed: 6 tests"
+    },
+    {
+      "event_id": "9e85b233-bdae-464e-ac1e-763ae9433c73",
+      "event": "check/passed",
+      "at": "2026-11-28T14:26:59.081208Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f9f4d8ea4db7715949d379a9afc59403ba6b73d3",
+      "checks": "command-1 passed, command-2 passed, command-3 passed"
+    },
+    {
+      "event_id": "8561173a-a1d8-463a-b46e-d8c299ce6eef",
+      "event": "task/progress",
+      "at": "2026-11-28T14:27:18.653210Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d4c003ac-b25b-4f23-a97e-a79de35bf5b6",
+      "event": "task/progress",
+      "at": "2026-11-28T14:27:18.677755Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0e2c92fd-42ca-4307-a553-c9134cfb3769",
+      "event": "task/progress",
+      "at": "2026-11-28T14:27:18.679640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "babb2dfd-3703-44b9-a9a7-d8e01d6add93",
+      "event": "task/progress",
+      "at": "2026-11-28T14:28:00.987069Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "All 138 normal and sanitizer cases passed; canonical SBIG generation is byte-identical"
+    },
+    {
+      "event_id": "d29ec5dd-0691-43cd-a2dc-906c2b27638d",
+      "event": "task/progress",
+      "at": "2026-11-28T14:28:02.694880Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "67f83b9e-0a16-4afd-81c4-63518bc427fe",
+      "event": "check/failed",
+      "at": "2026-11-28T14:28:02.696999Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e9ac05d8d0a32e7bd3b231a0b8c78b2aee563e87",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "6a098ce6-39fe-4eb3-95d8-917d3608afe3",
+      "event": "task/progress",
+      "at": "2026-11-28T14:28:47.961711Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Investigating an unrelated scheduler assertion from the configured native unit check"
+    },
+    {
+      "event_id": "3860041a-bfd5-4bce-8d7c-dae0d8fbeffd",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:30:09.859084Z",
+      "actor": "human/Peter Polakovic",
+      "text": "SBIG 3.0.0.21: 138/138 recorded fake-SDK and 138/138 ASan/UBSan passed; generator 21/21 + 6/6 and shared-image 3/3 passed. Configured whitespace passed. Configured unit remains failed at unchanged scheduler test line 1394, reproduced using primary pre-ticket libraries. Details and timing statistics in verification.md. No hardware or EthSim2 run.",
+      "tokens": null
+    },
+    {
+      "event_id": "4c76dae5-4681-4e25-9c94-0c1a1620c2a7",
+      "event": "task/progress",
+      "at": "2026-11-28T14:30:29.948364Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "52080258-bf88-4a65-ba8d-0da07da1e325",
+      "text": "Finishing scoped records and removing worktree test artifacts before review"
+    },
+    {
+      "event_id": "7f85105e-e881-4bba-a3c5-cdc2c71bf208",
+      "event": "task/progress",
+      "at": "2026-11-28T14:30:56.548548Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0de2bf9c-3e55-437b-a37e-0f1412bb35a3",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c7ccef75-ff8b-49b6-8e64-bac9985d7371",
+      "event": "review/started",
+      "at": "2026-11-28T14:30:56.550739Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "fc85bbe8-6eb5-4bf6-9a8d-2ea7990ad63e",
+      "event": "task/progress",
+      "at": "2026-11-28T14:31:24.448546Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0de2bf9c-3e55-437b-a37e-0f1412bb35a3",
+      "text": "Reviewing approved design, final diff, lifecycle ownership and validation evidence",
+      "attempt_id": "95582c87-b4d9-4cfd-a205-e6563ecb055b",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "619cb11f-a899-45d0-8972-d68a0f93c1f7",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:32:37.026366Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner instructed Factory to ignore the independently reproduced, pre-existing Scheduler unit failure for this SBIG ticket and close the SBIG ticket. Normal and sanitizer SBIG checks remain required. Scheduler ticket f5c6fc3b-2ed6-48c7-a513-cb94a96ba225 is separate and was not authorized to start.",
+      "tokens": null
+    },
+    {
+      "event_id": "c9f5708c-77be-47c0-9ffe-9d02f6a8c5dc",
+      "event": "task/progress",
+      "at": "2026-11-28T14:32:41.737421Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0de2bf9c-3e55-437b-a37e-0f1412bb35a3",
+      "text": "Checking final-tree test records, API compatibility and generated cleanup ordering"
+    },
+    {
+      "event_id": "32ed22de-538d-463c-9681-1a6cbcf08ce6",
+      "event": "task/progress",
+      "at": "2026-11-28T14:33:18.038206Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0de2bf9c-3e55-437b-a37e-0f1412bb35a3",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "15d6269d-d7dd-4f5c-951b-2363a79e67ae",
+      "event": "review/passed",
+      "at": "2026-11-28T14:33:18.039900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0de2bf9c-3e55-437b-a37e-0f1412bb35a3",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e9ac05d8d0a32e7bd3b231a0b8c78b2aee563e87"
+    },
+    {
+      "event_id": "efa8f169-ef71-4260-bdb2-7ab552ccc2f8",
+      "event": "ticket/note",
+      "at": "2026-11-28T14:34:22.648701Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Independent review passed. The unfiltered native unit check failed at visibility_kept_only_with_starts (test_agent_scheduler_plan.c:1394); no other FAIL case appeared in that run. Per the explicit owner exception for unfinished Scheduler code, the closing unit invocation uses the Makefile UNIT_TESTS selection: 40 of 41 binaries, excluding only build/unit/test_agent_scheduler_plan. This selection is limited to this invocation; all other configured builds/checks are retained. The original failure remains documented in verification.md. The separate scheduler record was withdrawn without starting work.",
+      "tokens": null
+    },
+    {
+      "event_id": "ed8a0bf7-f590-422f-9512-dbc036c1143a",
+      "event": "task/progress",
+      "at": "2026-11-28T14:34:37.528052Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5a9a3290-7139-4b27-bc2f-f7eef2059ea9",
+      "event": "task/progress",
+      "at": "2026-11-28T14:36:06.429285Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ce25fa78-26a5-4ef1-9b6a-6e2705df4c35",
+      "event": "check/passed",
+      "at": "2026-11-28T14:36:06.434996Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e9ac05d8d0a32e7bd3b231a0b8c78b2aee563e87",
+      "checks": "unit passed"
+    },
+    {
+      "event_id": "486303a6-7eb8-44c8-b550-8119a664a208",
+      "event": "ticket/closed",
+      "at": "2026-11-28T14:36:29.735235Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Owner approved closure with the unfinished Scheduler plan suite excluded from the closing unit run. All remaining 40 unit binaries ran successfully. The original unfiltered failure is recorded. SBIG passed 138/138 with the fake SDK and 138/138 with ASan/UBSan; the independent code review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T14:36:29.735209Z",
+    "reason": "Owner approved closure with the unfinished Scheduler plan suite excluded from the closing unit run. All remaining 40 unit binaries ran successfully. The original unfiltered failure is recorded. SBIG passed 138/138 with the fake SDK and 138/138 with ASan/UBSan; the independent code review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "3def3846d6a67f153b2d470b777ccd8525641aa7"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "python3 tools/run_driver_test.py ccd_sbig",
+        "commit": "f9f4d8ea4db7715949d379a9afc59403ba6b73d3",
+        "tree": "b7205471219d1bd59ab94dc5a5a42b61617de256",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T14:25:27.143801Z",
+        "duration_s": 86.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5dbf1056-f8aa-4a1e-9083-c697cd98de7a/b7205471219d-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-ccd-sbig-sdk-sanitize",
+        "commit": "f9f4d8ea4db7715949d379a9afc59403ba6b73d3",
+        "tree": "b7205471219d1bd59ab94dc5a5a42b61617de256",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T14:26:55.922185Z",
+        "duration_s": 88.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5dbf1056-f8aa-4a1e-9083-c697cd98de7a/b7205471219d-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-generator-architecture && python3 -B indigo_test/unit/test_generator_tokens.py",
+        "commit": "f9f4d8ea4db7715949d379a9afc59403ba6b73d3",
+        "tree": "b7205471219d1bd59ab94dc5a5a42b61617de256",
+        "exit_code": 0,
+        "counts": {
+          "executed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-28T14:26:59.077820Z",
+        "duration_s": 3.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5dbf1056-f8aa-4a1e-9083-c697cd98de7a/b7205471219d-command-3.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e9ac05d8d0a32e7bd3b231a0b8c78b2aee563e87",
+        "tree": "8c20e8d2e72ea96e0c1660e43a0c90f94f4e0575",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T14:27:18.676907Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5dbf1056-f8aa-4a1e-9083-c697cd98de7a/8c20e8d2e72e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -C indigo_test test-unit",
+        "commit": "e9ac05d8d0a32e7bd3b231a0b8c78b2aee563e87",
+        "tree": "8c20e8d2e72ea96e0c1660e43a0c90f94f4e0575",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T14:36:06.426472Z",
+        "duration_s": 88.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/5dbf1056-f8aa-4a1e-9083-c697cd98de7a/8c20e8d2e72e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of e9ac05d8d0 (tree 8c20e8d2e72e): no concrete in-scope defects found. Reviewed actual master merge-base diff against approved design: per-logical-device post-unregister driver-queue purge and pending-disconnect cleanup; NULL-queue Ethernet cleanup and actual child ownership; SDK-only opt-in INIT-failure hook, omission compatibility and extraction; transactional RA/DEC replacement with retained deadline and ALERT; hardware completion before timeout; acquisition-bin SDK mode and additive FITS/XISF/TIFF API with unchanged legacy wrapper. Reviewed generated state/update ownership, version 20 to 21, documentation and all new regression assertions. Recorded logs confirm 138/138 normal and 138/138 ASan+UBSan; generator 21/21 plus 6/6 and shared image 3/3 evidence checked. Targeted-check commit to reviewed commit differs only in README/TEST_SUMMARY run records. Review used static inspection and existing evidence; no additional test runs or hardware execution. Separate gate limitation: configured unit remains FAILED at unchanged test_agent_scheduler_plan.c:1394 (test_visibility_kept_only_with_starts), documented as reproduced against unmodified primary libraries. This pass is a code verdict, does not waive the configured check or authorize closure. Existing CC_GET_DRIVER_HANDLE acquisition limitation remains outside the approved generated failure exits; platform/hardware and whole-framework sanitizer limitations remain as documented.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e9ac05d8d0a32e7bd3b231a0b8c78b2aee563e87",
+        "tree": "8c20e8d2e72ea96e0c1660e43a0c90f94f4e0575",
+        "at": "2026-11-28T14:33:18.037921Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "Owner approved the design, the opt-in generator change, the additive CCD API, and non-interactive fake-SDK and sanitizer testing.",
+        "sha256": "1ae18e703b1958477318e7e542bfee50c3b664bbc9299103567494271bc09c7c",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T14:06:38.952797Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-11-28T14:11:41.070507Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Version 20 baseline passed 101/101. New safe ownership and functional regressions: 31 expected failures out of 32; no stale callback executed. Details in verification.md.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T14:30:09.857742Z",
+        "actor": "human/Peter Polakovic",
+        "text": "SBIG 3.0.0.21: 138/138 recorded fake-SDK and 138/138 ASan/UBSan passed; generator 21/21 + 6/6 and shared-image 3/3 passed. Configured whitespace passed. Configured unit remains failed at unchanged scheduler test line 1394, reproduced using primary pre-ticket libraries. Details and timing statistics in verification.md. No hardware or EthSim2 run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T14:32:37.023547Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner instructed Factory to ignore the independently reproduced, pre-existing Scheduler unit failure for this SBIG ticket and close the SBIG ticket. Normal and sanitizer SBIG checks remain required. Scheduler ticket f5c6fc3b-2ed6-48c7-a513-cb94a96ba225 is separate and was not authorized to start.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T14:34:22.647435Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Independent review passed. The unfiltered native unit check failed at visibility_kept_only_with_starts (test_agent_scheduler_plan.c:1394); no other FAIL case appeared in that run. Per the explicit owner exception for unfinished Scheduler code, the closing unit invocation uses the Makefile UNIT_TESTS selection: 40 of 41 binaries, excluding only build/unit/test_agent_scheduler_plan. This selection is limited to this invocation; all other configured builds/checks are retained. The original failure remains documented in verification.md. The separate scheduler record was withdrawn without starting work.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T13:36:48.165639Z"
+      }
+    ],
+    "landing": {
+      "commit": "3def3846d6a67f153b2d470b777ccd8525641aa7",
+      "tree": "8c20e8d2e72ea96e0c1660e43a0c90f94f4e0575",
+      "base": "master",
+      "at": "2026-11-28T14:36:29.649054Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-11-28T13:26:59.278927Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T13:30:29.953104Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 5805243.479,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 56,
+    "sha256": "4ea15b61643e0a9ed2455f86845e9740ddec5068178612821b8fdbfac2efb250"
+  }
+}
