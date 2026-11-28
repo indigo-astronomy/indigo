@@ -16,9 +16,22 @@ INDIGO Astronomy open-source license. The existing private jsmn tokenizer is MIT
 
 Start `indigo_server indigo_agent_mcp`, or load `indigo_agent_mcp` through server `DRIVERS` using an existing native control path. The service starts immediately when the agent loads and stops when it unloads; no agent `CONNECTION` property or separate connect step is exposed. Its URL is `http://127.0.0.1:7624/mcp` on the default server port.
 
-For Codex, the MCP server entry uses that URL. Claude Desktop local Code sessions can use the same HTTP URL through a project `.mcp.json` entry with `"type": "http"`. Desktop Chat local-process integrations require a compatible stdio-to-HTTP bridge; no bridge is provided here. Claude remote connectors originate from Anthropic's cloud and cannot directly reach a localhost server. See [Claude Desktop shared configuration](https://code.claude.com/docs/en/desktop#shared-configuration).
+### Using Codex
 
-### Using the agent from ChatGPT
+With INDIGO running on the same computer, register its Streamable HTTP endpoint in Codex CLI and list the configured servers:
+
+```sh
+codex mcp add indigo --url http://127.0.0.1:7624/mcp
+codex mcp list
+```
+
+Adjust the host and port for your installation. The list command confirms the saved configuration; use `list_devices` in a Codex session to verify communication with INDIGO.
+
+### Using Claude
+
+Claude Desktop local Code sessions can use the same HTTP URL through a project `.mcp.json` entry with `"type": "http"`. Desktop Chat local-process integrations require a compatible stdio-to-HTTP bridge; no bridge is provided here. Claude remote connectors originate from Anthropic's cloud and cannot directly reach a localhost server. See [Claude Desktop shared configuration](https://code.claude.com/docs/en/desktop#shared-configuration).
+
+### Using ChatGPT
 
 Connect the agent as a custom MCP server in ChatGPT. The current Plugins interface does not require enabling Developer Mode first; availability depends on your account and workspace permissions. See OpenAI's [custom MCP connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
 
