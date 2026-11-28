@@ -1025,14 +1025,14 @@ static bool wait_timeline_composed(int entries, double timeout) {
 	return false;
 }
 
-static bool set_history_window(double hours) {
-	unsigned before = revision(AGENT_SCHEDULER_HISTORY_WINDOW_PROPERTY_NAME);
-	indigo_change_number_property_1(&observer, AGENT, AGENT_SCHEDULER_HISTORY_WINDOW_PROPERTY_NAME, AGENT_SCHEDULER_HISTORY_WINDOW_HOURS_ITEM_NAME, hours);
-	return wait_property_state(AGENT_SCHEDULER_HISTORY_WINDOW_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+static bool set_timeline_history_window(double hours) {
+	unsigned before = revision(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME);
+	indigo_change_number_property_1(&observer, AGENT, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_HOURS_ITEM_NAME, hours);
+	return wait_property_state(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
 }
 
-static double history_window(void) {
-	indigo_property *property = snapshot(AGENT_SCHEDULER_HISTORY_WINDOW_PROPERTY_NAME);
+static double timeline_history_window(void) {
+	indigo_property *property = snapshot(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME);
 	double value = property ? property->items[0].number.value : -1000;
 	indigo_release_property(property);
 	return value;
@@ -4018,7 +4018,7 @@ static void timeline_lists_history_then_plan(void) {
 
 // the window of the timeline: 16 hours by default, all with -1, none with 0, saved; an entry leaves it at the regular check, also while a task runs
 static void history_window_limits_the_timeline(void) {
-	indigo_property *window = snapshot(AGENT_SCHEDULER_HISTORY_WINDOW_PROPERTY_NAME);
+	indigo_property *window = snapshot(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME);
 	REQUIRE(window != NULL);
 	ASSERT_EQ_INT(INDIGO_RW_PERM, window->perm);
 	ASSERT_TRUE(window->items[0].number.value == 16 && window->items[0].number.min == -1 && window->items[0].number.max == 8760);
@@ -4042,15 +4042,15 @@ static void history_window_limits_the_timeline(void) {
 	ASSERT_TRUE(wait_timeline(default_texts, default_lights, 2, 10));
 	// the history always holds everything
 	ASSERT_EQ_INT(3, history_count());
-	REQUIRE(set_history_window(-1));
+	REQUIRE(set_timeline_history_window(-1));
 	const char *all_texts[] = { old_text, mid_text, recent_text };
 	const indigo_property_state all_lights[] = { INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_OK_STATE };
 	ASSERT_TRUE(wait_timeline(all_texts, all_lights, 3, 10));
-	REQUIRE(set_history_window(0));
+	REQUIRE(set_timeline_history_window(0));
 	ASSERT_TRUE(wait_timeline(NULL, NULL, 0, 10));
 	ASSERT_EQ_INT(3, history_count());
 	// one hour: only Recent, until it leaves the window while a task runs
-	REQUIRE(set_history_window(1));
+	REQUIRE(set_timeline_history_window(1));
 	REQUIRE(upload("// @task Runner\n" BODY_WAIT(120)));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Runner", "RUNNING", 20));
@@ -4082,10 +4082,10 @@ static void history_window_limits_the_timeline(void) {
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	// saved with the configuration
-	REQUIRE(set_history_window(5));
+	REQUIRE(set_timeline_history_window(5));
 	stop_scheduler();
 	REQUIRE(start_scheduler());
-	ASSERT_TRUE(history_window() == 5);
+	ASSERT_TRUE(timeline_history_window() == 5);
 }
 
 // entries saved by an older version have no repeat count and priority, "-" in their columns; every entry is saved again with the appended fields

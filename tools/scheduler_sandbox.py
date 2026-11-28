@@ -83,7 +83,7 @@ Scheduler:
   set ITEM=VALUE ...              settings, for example set NIGHT_START_OFFSET=-30 IDLE_HOOK_DELAY=1
 Watching (new scheduler messages are printed after every command):
   status                          scheduler state, current task and the task list
-  plan | timeline | history [N]   the night plan; the history inside AGENT_SCHEDULER_HISTORY_WINDOW
+  plan | timeline | history [N]   the night plan; the history inside AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW
                                   followed by the plan; the last N runs of the history (default 10)
   wait SECONDS                    wait and print messages as they come
   until TEXT [SECONDS]            wait for a message containing TEXT (default 60 s), counting the

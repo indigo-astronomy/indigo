@@ -390,7 +390,7 @@ All properties belong to the device "Scheduler Agent". Task storage follows the 
 | `AGENT_SCHEDULER_PLAN` | light | one per planned run | The forecast of the rest of the night in expected run order, see [Night plan preview](#night-plan-preview) |
 | `AGENT_SCHEDULER_TIMELINE` | light | one per entry | The finished runs inside the history window followed by the night plan, in time order, see [Timeline](#timeline) |
 | `AGENT_SCHEDULER_HISTORY` | text, read-only | `ENTRIES` | The record of all stored finished runs, one line per run, oldest first, newest last, see [Run history](#run-history) |
-| `AGENT_SCHEDULER_HISTORY_WINDOW` | number | `HOURS` | How much of the history the timeline shows: the runs that ended within that many hours before now, −1 to 8760, default 16; −1 shows all stored runs, 0 none. It does not change `AGENT_SCHEDULER_HISTORY`, see [Timeline](#timeline) |
+| `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS` | How much of the history the timeline shows: the runs that ended within that many hours before now, −1 to 8760, default 16; −1 shows all stored runs, 0 none. It does not change `AGENT_SCHEDULER_HISTORY`, see [Timeline](#timeline) |
 | `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Remove all entries from `AGENT_SCHEDULER_HISTORY` and from the timeline |
 | `AGENT_SCHEDULER_RESTORE_HISTORY` | text | `ENTRIES` | Used only to restore the run history from the configuration; published with an empty value, and changes from clients are rejected |
 | `AGENT_SCHEDULER_SETTINGS` | number | see below | Scheduler settings |
@@ -494,7 +494,7 @@ Everything the agent restores therefore goes through a defined, writable text pr
 
 - a task added, edited or deleted;
 - a `TASK_COMMAND`;
-- a change of `SETTINGS`, `HOOKS`, `NIGHT`, `SAFETY_MISSING` or `HISTORY_WINDOW`;
+- a change of `SETTINGS`, `HOOKS`, `NIGHT`, `SAFETY_MISSING` or `TIMELINE_HISTORY_WINDOW`;
 - a task state transition or a new history entry;
 - a change between safe and unsafe conditions, and the start and end of an [unsafe hold](#unsafe-hold);
 - a history clear.
@@ -504,7 +504,7 @@ Changes that come in quick succession are written once, two seconds after the la
 1. one `AGENT_SCHEDULER_ADD_TASK` change per stored task, in list order. The agent saves a temporary copy of the property with two items:
    - `TASK`, the task text;
    - `STATUS`, the runtime status in a compact form, for example `state=DONE runs=2 retries=0 disabled=0 measured=3540`.
-2. `AGENT_SCHEDULER_SETTINGS`, `AGENT_SCHEDULER_DATA`, `AGENT_SCHEDULER_DATA_DIR`, `AGENT_SCHEDULER_HOOKS`, `AGENT_SCHEDULER_NIGHT`, `AGENT_SCHEDULER_STRATEGY`, `AGENT_SCHEDULER_SAFETY_MISSING` and `AGENT_SCHEDULER_HISTORY_WINDOW`;
+2. `AGENT_SCHEDULER_SETTINGS`, `AGENT_SCHEDULER_DATA`, `AGENT_SCHEDULER_DATA_DIR`, `AGENT_SCHEDULER_HOOKS`, `AGENT_SCHEDULER_NIGHT`, `AGENT_SCHEDULER_STRATEGY`, `AGENT_SCHEDULER_SAFETY_MISSING` and `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW`;
 3. one `AGENT_SCHEDULER_RESTORE_HISTORY` change. The agent saves a temporary copy whose `ENTRIES` item holds all history entries, one line per entry, oldest first, preceded by a line `#urgent`, `URGENT_DONE`, `URGENT_FAILED` when either counter is not zero, and by a line `#safety`, `unsafe` or `safe`, time when the conditions have ever been unsafe: `unsafe` when they were unsafe at the save, `safe` with the time of the latest unsafe report otherwise; both lines have too few fields to be read as an entry by a version without them, and `AGENT_SCHEDULER_CLEAR_HISTORY` does not remove the `#safety` line. Each line holds the task name, run number, start, end, result, a mark (`H` for a hook, `U` for an urgent task, `-` for neither), the reason, the repeat count of the task (`0` for a hook) and the priority column of the [plan](#night-plan-preview) (for example `normal 50`, `urgent` or `hook night end`), separated by tabs. The last two fields are appended after the reason, so an entry saved without them, by an earlier version, is still restored, with `-` in the run and priority columns of its label. An earlier version reading a newer file takes the two fields as part of the reason, with the tabs turned into spaces. The configuration reader trims trailing whitespace, so no field is saved as a space, and entries whose trailing empty fields were trimmed are still restored.
 
 With a task text of at most 16 KiB and 128 tasks, the file stays below about 2 MiB.
@@ -855,7 +855,7 @@ Entries are oldest first, the newest is last; the lines are separated by a line 
 `AGENT_SCHEDULER_TIMELINE` shows what happened and what comes next in one list: the history entries whose run ended inside the history window, oldest first, then the running task or hook and the planned runs exactly as in [`AGENT_SCHEDULER_PLAN`](#night-plan-preview). Its labels have the same six columns as the plan and the history.
 
 - A history entry has the light of its result: Ok for `succeeded`, Alert for `failed`, `preempted`, `aborted` and `unsafe`, see [Run history](#run-history). The running entry is the only Busy one, with the state `RUNNING`, and the planned runs are Idle with the state `PLANNED`.
-- `AGENT_SCHEDULER_HISTORY_WINDOW.HOURS` selects the history entries: with a positive value those whose run ended within that many hours before now, with `0` none and with `-1` all stored entries. The default is 16 hours, which covers the previous night; the value is saved with the configuration. `AGENT_SCHEDULER_HISTORY` always holds all stored entries.
+- `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` selects the history entries: with a positive value those whose run ended within that many hours before now, with `0` none and with `-1` all stored entries. The default is 16 hours, which covers the previous night; the value is saved with the configuration. `AGENT_SCHEDULER_HISTORY` always holds all stored entries.
 - The timeline is published again when the history or the plan changes, when the window changes, and at every `IDLE_CHECK_INTERVAL`, also while a task runs, so that an entry leaves it at the latest one check after its run end falls out of the window.
 - Like the plan, it is redefined only when its items or labels change and updated in place when only the lights change.
 

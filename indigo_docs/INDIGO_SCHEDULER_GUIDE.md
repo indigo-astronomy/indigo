@@ -853,7 +853,7 @@ Every run, including a rerun, executes the whole sequence from the beginning. Fr
 
 Each line shows the time, the task, the run, the priority and the result, in the columns of the night plan. A failed run usually ends with the failure message of the step that failed.
 
-**The timeline.** `AGENT_SCHEDULER_TIMELINE` puts the recent history and the night plan into one list: the runs that ended within the last 16 hours, then the running task and the planned runs. A finished run is Ok when it succeeded and Alert otherwise, the running one is Busy and the planned ones are Idle. `AGENT_SCHEDULER_HISTORY_WINDOW.HOURS` sets how many hours of history it shows: `-1` for all of it, `0` for none.
+**The timeline.** `AGENT_SCHEDULER_TIMELINE` puts the recent history and the night plan into one list: the runs that ended within the last 16 hours, then the running task and the planned runs. A finished run is Ok when it succeeded and Alert otherwise, the running one is Busy and the planned ones are Idle. `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` sets how many hours of history it shows: `-1` for all of it, `0` for none.
 
 Details: [The history](#the-history).
 
@@ -1529,10 +1529,10 @@ The history survives restarts. To clear it, together with the urgent counters of
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CLEAR_HISTORY.CLEAR=ON"
 ```
 
-**The timeline.** `AGENT_SCHEDULER_TIMELINE` lists the runs of the history that ended inside the history window, oldest first, followed by the items of the night plan: the running task or hook (Busy) and the planned runs (Idle). Its labels have the six columns of the plan. `AGENT_SCHEDULER_HISTORY_WINDOW.HOURS` is the window: the runs that ended within that many hours, 16 by default, up to 8760; `-1` shows the whole history and `0` none. The window is saved with the configuration. A run leaves the timeline at the next check after its end falls out of the window, within `IDLE_CHECK_INTERVAL` seconds, also while a task runs. To show the last two nights:
+**The timeline.** `AGENT_SCHEDULER_TIMELINE` lists the runs of the history that ended inside the history window, oldest first, followed by the items of the night plan: the running task or hook (Busy) and the planned runs (Idle). Its labels have the six columns of the plan. `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` is the window: the runs that ended within that many hours, 16 by default, up to 8760; `-1` shows the whole history and `0` none. The window is saved with the configuration. A run leaves the timeline at the next check after its end falls out of the window, within `IDLE_CHECK_INTERVAL` seconds, also while a task runs. To show the last two nights:
 
 ```
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HISTORY_WINDOW.HOURS=40"
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS=40"
 ```
 
 See also: [Repeats, retries and the history](#repeats-retries-and-the-history).
@@ -1665,7 +1665,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_PLAN` | light | one per planned run | The night plan |
 | `AGENT_SCHEDULER_TIMELINE` | light | one per entry | The recent history followed by the night plan |
 | `AGENT_SCHEDULER_HISTORY` | text, read-only | `ENTRIES` | The run history, one line per run |
-| `AGENT_SCHEDULER_HISTORY_WINDOW` | number | `HOURS` | How many hours of history the timeline shows, `-1` all, `0` none |
+| `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS` | How many hours of history the timeline shows, `-1` all, `0` none |
 | `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history |
 | `AGENT_SCHEDULER_SETTINGS` | number | see [Settings](#settings) | Settings |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER` | What the scheduler sets on the Imager Agent for a run |
