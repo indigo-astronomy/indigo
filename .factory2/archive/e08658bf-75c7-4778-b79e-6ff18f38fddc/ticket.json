@@ -1,0 +1,594 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e08658bf-75c7-4778-b79e-6ff18f38fddc",
+  "revision": 24,
+  "title": "Review AO guiding and document how the three Guider Agent modes differ",
+  "description": "Review the AO guiding implementation delivered on the local base branch, including calibration, correction, mount offload, dithering and failure handling. Record actionable review findings. Write indigo_docs/AO_GUIDING.md in English comparing mount-only, AO-only and combined guiding from the operator perspective. Use delivered behavior and identify hardware or feature limitations. Keep implementation fixes separate.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T13:37:54.745628Z",
+  "status": "closed",
+  "branch": "ticket/e08658bf-75c7-4778-b79e-6ff18f38fddc",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1d090208-1221-4a21-b555-bcd207eaceb2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T13:38:36.987661Z",
+          "last_activity_at": "2026-11-28T13:43:19.818535Z",
+          "ended_at": "2026-11-28T13:43:19.818535Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 282830.874,
+          "tokens": null
+        },
+        {
+          "attempt_id": "56336824-4cee-4e49-b962-f5285be07716",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-28T13:44:21.795520Z",
+          "last_activity_at": "2026-11-28T13:45:28.677135Z",
+          "ended_at": "2026-11-28T13:45:28.677135Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 66881.615,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T13:38:36.987661Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/e08658bf-75c7-4778-b79e-6ff18f38fddc"
+        },
+        {
+          "at": "2026-11-28T13:43:19.818535Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-28T13:44:21.795520Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-28T13:45:28.677135Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 349712.489,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "77dae954-0478-498a-ad32-3567cfcb2ae2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-28T13:43:19.818669Z",
+          "last_activity_at": "2026-11-28T13:44:21.795430Z",
+          "ended_at": "2026-11-28T13:44:21.795430Z",
+          "outcome": {
+            "summary": "Documentation review found two delivered-behavior inaccuracies in indigo_docs/AO_GUIDING.md. (1) The States paragraph promises AGENT_START_PROCESS is BUSY during calibration or guiding, but calibrate() publishes OK and clears calibration-and-guide before the combined wrapper restores BUSY (indigo_agent_guider.c:2196,2216-2217,3649). Document the transient completion limitation and advise separate Calibrate then Guide, confirming guiding BUSY and phase before exposures. (2) The calibration paragraph says every aborted AO calibration leaves values cleared; abort during the final successful centre preserves the accepted calibration (source:2513-2527,2546-2556). Restrict that statement to unaccepted calibration and describe the final-centre exception. Mode selection, AO settings, relative SX versus absolute SBIG compatibility, dither behavior, offload timing and recovery descriptions otherwise agree with the sampled source. Static independent review only; no driver or hardware tests run.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 61976.761,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8ccd88dd-b941-41d8-8583-b2eedd279baf",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T13:45:28.677232Z",
+          "last_activity_at": "2026-11-28T13:45:49.716565Z",
+          "ended_at": "2026-11-28T13:45:49.716565Z",
+          "outcome": {
+            "summary": "Re-reviewed commit 38214b6e8 against the prior review and delivered source. Both findings are corrected: the guide now explicitly describes intermediate OK during combined Calibrate and guide and requires the guiding switch and phase; the AO calibration abort paragraph accurately distinguishes unaccepted calibration from an abort during successful final centring. The documentation-only candidate accurately separates relative AO operation, absolute SBIG incompatibility, mount offload and dither behavior. Coverage is static source/documentation review; no driver or hardware tests were run.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 21039.333,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T13:43:19.818669Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T13:44:21.795430Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Documentation review found two delivered-behavior inaccuracies in indigo_docs/AO_GUIDING.md. (1) The States paragraph promises AGENT_START_PROCESS is BUSY during calibration or guiding, but calibrate() publishes OK and clears calibration-and-guide before the combined wrapper restores BUSY (indigo_agent_guider.c:2196,2216-2217,3649). Document the transient completion limitation and advise separate Calibrate then Guide, confirming guiding BUSY and phase before exposures. (2) The calibration paragraph says every aborted AO calibration leaves values cleared; abort during the final successful centre preserves the accepted calibration (source:2513-2527,2546-2556). Restrict that statement to unaccepted calibration and describe the final-centre exception. Mode selection, AO settings, relative SX versus absolute SBIG compatibility, dither behavior, offload timing and recovery descriptions otherwise agree with the sampled source. Static independent review only; no driver or hardware tests run."
+        },
+        {
+          "at": "2026-11-28T13:45:28.677232Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T13:45:49.716565Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-reviewed commit 38214b6e8 against the prior review and delivered source. Both findings are corrected: the guide now explicitly describes intermediate OK during combined Calibrate and guide and requires the guiding switch and phase; the AO calibration abort paragraph accurately distinguishes unaccepted calibration from an abort during successful final centring. The documentation-only candidate accurately separates relative AO operation, absolute SBIG incompatibility, mount offload and dither behavior. Coverage is static source/documentation review; no driver or hardware tests were run."
+        }
+      ],
+      "result": {
+        "summary": "Re-reviewed commit 38214b6e8 against the prior review and delivered source. Both findings are corrected: the guide now explicitly describes intermediate OK during combined Calibrate and guide and requires the guiding switch and phase; the AO calibration abort paragraph accurately distinguishes unaccepted calibration from an abort during successful final centring. The documentation-only candidate accurately separates relative AO operation, absolute SBIG incompatibility, mount offload and dither behavior. Coverage is static source/documentation review; no driver or hardware tests were run.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 83016.094,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "78a2da90-f237-4f41-a052-03ee91667341",
+      "event": "ticket/created",
+      "at": "2026-11-28T13:37:54.746442Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "5bbc3746-51e6-45a8-8a7a-728cf6567e4d",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T13:38:22.656120Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "da1b328f-7eb6-46b6-965e-79df44b5f9e1",
+      "event": "task/progress",
+      "at": "2026-11-28T13:38:36.988223Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Implementation started on branch ticket/e08658bf-75c7-4778-b79e-6ff18f38fddc"
+    },
+    {
+      "event_id": "4c46b758-9e64-4db8-9d4b-f8e54fb5b7bd",
+      "event": "ticket/started",
+      "at": "2026-11-28T13:38:36.990393Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/e08658bf-75c7-4778-b79e-6ff18f38fddc",
+      "base": "master"
+    },
+    {
+      "event_id": "a7215e11-5bd2-4506-8615-24d8f1372a59",
+      "event": "task/progress",
+      "at": "2026-11-28T13:39:12.490630Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Reviewing delivered AO behavior and planning documentation checks",
+      "attempt_id": "1d090208-1221-4a21-b555-bcd207eaceb2",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f67edb9e-06c3-4d88-b4d9-f3c7f671a156",
+      "event": "task/progress",
+      "at": "2026-11-28T13:40:16.889035Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Writing AO operator guide and checking source claims, relative links and whitespace"
+    },
+    {
+      "event_id": "48ba6d4d-5f66-4880-ae87-738bb2884772",
+      "event": "ticket/note",
+      "at": "2026-11-28T13:40:52.317442Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Source review of the delivered relative-AO implementation (115f9bbb6, da10e337c, 4d8026218) on the local master checkout. Recorded three defects separately: 1149461d-a6f1-4117-8de4-25f020eef1f8 (early guider OK allows overlapping offload pulses), 3f11b2f9-b904-4d62-a265-48ec31cfa742 (collinear AO responses can be accepted), 389c6fc9-a569-436e-96bb-1d93311a695a (premature completion of combined calibration-and-guiding). The delivered SBIG absolute-guide interface is the subject of separate work 33ced782-53a2-4bb3-85a2-f9b39ed33273. Reviewed simulator coverage and protocol handlers statically. No driver or hardware tests run in this documentation review.",
+      "tokens": null
+    },
+    {
+      "event_id": "d108d564-d73f-4f54-8f45-2e92e90867a6",
+      "event": "task/progress",
+      "at": "2026-11-28T13:42:36.219176Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1089440a-fa81-42cc-b5e4-96c253ba2cdf",
+      "event": "task/progress",
+      "at": "2026-11-28T13:42:36.243085Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4c9e32ce-4eb7-403b-8f03-f1feb24b5997",
+      "event": "check/passed",
+      "at": "2026-11-28T13:42:36.245026Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "010c3d2af0fddb8568e35cfa63991a40716cc649",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2e333652-bbcd-4cd7-a88f-ffb9ea3870df",
+      "event": "ticket/note",
+      "at": "2026-11-28T13:42:49.393723Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Documentation verification: the plain flow check selected only whitespace and passed on tree 0438e9cf87da5803f3e0707a5ebb07705da2b683. A Python static link check verified 75 local Markdown targets in all four edited documents (including URL-decoded targets). Reviewed statements against delivered Guider Agent, SX and SBIG sources. No implementation changes, builds, driver tests or hardware validation were performed. The first link-check script falsely flagged an existing percent-encoded filename; URL decoding corrected the checker without changing repository content. Initial flow check was sandbox-blocked creating the worktree Git index lock; the authorized escalated retry passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "0ebd364e-b0b5-409e-89b6-05a248f8a234",
+      "event": "task/progress",
+      "at": "2026-11-28T13:43:19.818746Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "9b5878a6-584a-4a54-9485-b1864762ca7b",
+      "event": "review/started",
+      "at": "2026-11-28T13:43:19.820251Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "4a3accbf-cad9-4eef-8788-d73ad7f33d93",
+      "event": "task/progress",
+      "at": "2026-11-28T13:43:41.651776Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "text": "Reviewing AO mode documentation against the delivered source.",
+      "attempt_id": "77dae954-0478-498a-ad32-3567cfcb2ae2",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "985cb479-68c8-44e8-b22e-eaf74afe9d79",
+      "event": "task/progress",
+      "at": "2026-11-28T13:44:21.795516Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f2f35b95-e3f6-41c9-9f86-6a09985b52c9",
+      "event": "task/progress",
+      "at": "2026-11-28T13:44:21.795540Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "0709ca8b-4379-4b4c-8146-a78371c0c462",
+      "event": "review/changes_requested",
+      "at": "2026-11-28T13:44:21.796863Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "010c3d2af0fddb8568e35cfa63991a40716cc649"
+    },
+    {
+      "event_id": "8a69c52d-8cd5-4bde-afe3-9ddc52a224e0",
+      "event": "task/progress",
+      "at": "2026-11-28T13:44:40.046288Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Correcting calibration state and final-centre abort wording from review"
+    },
+    {
+      "event_id": "4e94fc1d-ccbc-4124-b622-4e2ee0e7714f",
+      "event": "task/progress",
+      "at": "2026-11-28T13:45:01.442849Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "010789c5-7e72-4bdb-b615-97b7b460bacb",
+      "event": "task/progress",
+      "at": "2026-11-28T13:45:01.466611Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cc98598b-a1b8-4e76-94d9-92d0ba58d7b7",
+      "event": "check/passed",
+      "at": "2026-11-28T13:45:01.468414Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "38214b6e8b2ba6ccb962507a55b83e2bac26cb9c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "052d5d02-5cf0-469e-975b-7ee5d5ea02f4",
+      "event": "task/progress",
+      "at": "2026-11-28T13:45:14.518989Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5e352056-6f41-492b-a9de-6c872596b9c0",
+      "text": "Rechecking local Markdown links after documentation review corrections"
+    },
+    {
+      "event_id": "f1872cbd-ffee-430c-a2c9-2c3fab553915",
+      "event": "ticket/note",
+      "at": "2026-11-28T13:45:14.722624Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review corrections completed: documented intermediate OK between combined mount calibration and guiding, and retained saved AO values when abort arrives during successful final centre; removed generic certification closing sentence. Source reinspection confirms these transitions. Factory whitespace passed on final tree 4f6d6f9e121c56581da51698ede51bc922dabd07; all 75 local Markdown targets passed again. No production edits or driver test runs.",
+      "tokens": null
+    },
+    {
+      "event_id": "38eec5fd-ddcb-4015-b6bc-42dd08376163",
+      "event": "task/progress",
+      "at": "2026-11-28T13:45:28.677316Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c5bf2cb7-3ee2-4dab-ba32-1d8b953ca2c6",
+      "event": "review/started",
+      "at": "2026-11-28T13:45:28.678597Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "9ffe1001-ce28-40f9-8338-2ccaa401cf47",
+      "event": "task/progress",
+      "at": "2026-11-28T13:45:42.045934Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "text": "Rechecking the corrected calibration abort and combined process-state descriptions.",
+      "attempt_id": "8ccd88dd-b941-41d8-8583-b2eedd279baf",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6f8a7647-e18b-470d-bd93-7613f624e21a",
+      "event": "task/progress",
+      "at": "2026-11-28T13:45:49.716646Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "31f8313d-05d3-4f24-b940-b89a25921d4a",
+      "event": "review/passed",
+      "at": "2026-11-28T13:45:49.717913Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b2551a31-ab8a-40bb-9725-e3603431d11a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "38214b6e8b2ba6ccb962507a55b83e2bac26cb9c"
+    },
+    {
+      "event_id": "d51fef22-4cb0-4124-9d97-4587b9892479",
+      "event": "ticket/closed",
+      "at": "2026-11-28T13:46:05.507095Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-28T13:46:05.507067Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e379a0d2f3429e8a5696f10e7425824688b92fdf"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "010c3d2af0fddb8568e35cfa63991a40716cc649",
+        "tree": "0438e9cf87da5803f3e0707a5ebb07705da2b683",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T13:42:36.242287Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e08658bf-75c7-4778-b79e-6ff18f38fddc/0438e9cf87da-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "38214b6e8b2ba6ccb962507a55b83e2bac26cb9c",
+        "tree": "4f6d6f9e121c56581da51698ede51bc922dabd07",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T13:45:01.465842Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/e08658bf-75c7-4778-b79e-6ff18f38fddc/4f6d6f9e121c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Documentation review found two delivered-behavior inaccuracies in indigo_docs/AO_GUIDING.md. (1) The States paragraph promises AGENT_START_PROCESS is BUSY during calibration or guiding, but calibrate() publishes OK and clears calibration-and-guide before the combined wrapper restores BUSY (indigo_agent_guider.c:2196,2216-2217,3649). Document the transient completion limitation and advise separate Calibrate then Guide, confirming guiding BUSY and phase before exposures. (2) The calibration paragraph says every aborted AO calibration leaves values cleared; abort during the final successful centre preserves the accepted calibration (source:2513-2527,2546-2556). Restrict that statement to unaccepted calibration and describe the final-centre exception. Mode selection, AO settings, relative SX versus absolute SBIG compatibility, dither behavior, offload timing and recovery descriptions otherwise agree with the sampled source. Static independent review only; no driver or hardware tests run.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "010c3d2af0fddb8568e35cfa63991a40716cc649",
+        "tree": "0438e9cf87da5803f3e0707a5ebb07705da2b683",
+        "at": "2026-11-28T13:44:21.795316Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-reviewed commit 38214b6e8 against the prior review and delivered source. Both findings are corrected: the guide now explicitly describes intermediate OK during combined Calibrate and guide and requires the guiding switch and phase; the AO calibration abort paragraph accurately distinguishes unaccepted calibration from an abort during successful final centring. The documentation-only candidate accurately separates relative AO operation, absolute SBIG incompatibility, mount offload and dither behavior. Coverage is static source/documentation review; no driver or hardware tests were run.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "38214b6e8b2ba6ccb962507a55b83e2bac26cb9c",
+        "tree": "4f6d6f9e121c56581da51698ede51bc922dabd07",
+        "at": "2026-11-28T13:45:49.716455Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T13:40:52.316084Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Source review of the delivered relative-AO implementation (115f9bbb6, da10e337c, 4d8026218) on the local master checkout. Recorded three defects separately: 1149461d-a6f1-4117-8de4-25f020eef1f8 (early guider OK allows overlapping offload pulses), 3f11b2f9-b904-4d62-a265-48ec31cfa742 (collinear AO responses can be accepted), 389c6fc9-a569-436e-96bb-1d93311a695a (premature completion of combined calibration-and-guiding). The delivered SBIG absolute-guide interface is the subject of separate work 33ced782-53a2-4bb3-85a2-f9b39ed33273. Reviewed simulator coverage and protocol handlers statically. No driver or hardware tests run in this documentation review.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T13:42:49.392418Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Documentation verification: the plain flow check selected only whitespace and passed on tree 0438e9cf87da5803f3e0707a5ebb07705da2b683. A Python static link check verified 75 local Markdown targets in all four edited documents (including URL-decoded targets). Reviewed statements against delivered Guider Agent, SX and SBIG sources. No implementation changes, builds, driver tests or hardware validation were performed. The first link-check script falsely flagged an existing percent-encoded filename; URL decoding corrected the checker without changing repository content. Initial flow check was sandbox-blocked creating the worktree Git index lock; the authorized escalated retry passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T13:45:14.721394Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review corrections completed: documented intermediate OK between combined mount calibration and guiding, and retained saved AO values when abort arrives during successful final centre; removed generic certification closing sentence. Source reinspection confirms these transitions. Factory whitespace passed on final tree 4f6d6f9e121c56581da51698ede51bc922dabd07; all 75 local Markdown targets passed again. No production edits or driver test runs.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e379a0d2f3429e8a5696f10e7425824688b92fdf",
+      "tree": "4f6d6f9e121c56581da51698ede51bc922dabd07",
+      "base": "master",
+      "at": "2026-11-28T13:46:05.426033Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T13:37:54.745628Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T13:38:22.656013Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 432728.583,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 37,
+    "sha256": "fdfbed170684fd2b117e3884f9813d0d402c49f7ea0c92048734f0be9e58781a"
+  }
+}
