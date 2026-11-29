@@ -1,0 +1,705 @@
+{
+  "schema_version": 1,
+  "ticket_id": "952741b9-c891-4b66-8ad5-5ed9d3b214b4",
+  "revision": 47,
+  "title": "agent_planner: small adjustments (interactive)",
+  "description": "Interactive ticket for small adjustments of the Planner Agent (indigo_drivers/agent_planner, its tests and documentation) directed by the owner in the conversation, following the closed ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9. Known candidates left by its final review: the agent_planner row in MIGRATION_STATUS.md states 12 test cases instead of 66; the comment above begin_occurrence still gives the hook order without @priority; INDIGO_AGENTS.md wording of STOP during a start not yet confirmed; an adopted hook failing while a STOP is pending is only reported and does not end ALERT. Further adjustments are added as the owner states them.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T09:06:30.957417Z",
+  "status": "in_progress",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "running",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0fb1499c-7b46-43ea-9219-282160573730",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "running",
+          "started_at": "2026-11-29T09:07:03.434883Z",
+          "last_activity_at": "2026-11-29T09:07:03.434883Z",
+          "ended_at": null,
+          "outcome": null,
+          "duration_ms": null,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T09:07:03.434883Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Owner-directed work in the primary checkout"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 0.0,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 1,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "226a52de-23db-4553-9b7f-a25afb53cbaf",
+      "event": "ticket/created",
+      "at": "2026-11-29T09:06:30.973074Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "interactive"
+    },
+    {
+      "event_id": "2e68b688-b348-44fe-abee-a081b28c71c8",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T09:07:03.339597Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "interactive",
+      "corrected": null
+    },
+    {
+      "event_id": "be245004-4e1e-44a8-ba9b-112a27449288",
+      "event": "ticket/started",
+      "at": "2026-11-29T09:07:03.436295Z",
+      "actor": "human/Peter Polakovic",
+      "base": "master"
+    },
+    {
+      "event_id": "59345af0-6418-4c2a-a5d9-cfbf18e50ea2",
+      "event": "task/progress",
+      "at": "2026-11-29T09:07:07.065381Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Interactive session started; waiting for the owner's adjustments",
+      "attempt_id": "0fb1499c-7b46-43ea-9219-282160573730",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-fable-5-2",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "8cad0d22-b4a6-45cc-b100-bc022e208a5b",
+      "event": "task/progress",
+      "at": "2026-11-29T09:15:24.144183Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Owner switched the session model to claude-opus-5-5",
+      "attempt_id": "0fb1499c-7b46-43ea-9219-282160573730",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "e260a0d4-de9c-477d-91b2-6fd4c89c0dbd",
+      "event": "task/progress",
+      "at": "2026-11-29T09:18:50.113063Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Running planner hooks integration suite with the adopted-hook STOP fix"
+    },
+    {
+      "event_id": "bf2169f7-eae6-4e9f-a6e6-a6fc0498755f",
+      "event": "ticket/note",
+      "at": "2026-11-29T09:24:48.228155Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Item 4 reproduction: new case adopted_hook_failure_during_a_stop_ends_alert failed with the old condition in hook_outcome (adopted hook failure only reported, process ended OK) and passes with the fix (18/18 in the hooks suite). Note: the primary checkout's build/drivers/indigo_agent_mount.a was stale (2026-11-26) and made the planner integration binaries crash with SIGSEGV until agent_mount was rebuilt; the Factory --command checks used in the worktrees always rebuild it.",
+      "tokens": null
+    },
+    {
+      "event_id": "460b5636-b8c3-4ad8-9621-040d5863f12f",
+      "event": "task/progress",
+      "at": "2026-11-29T09:24:56.224806Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f45279d1-cb7a-4df2-957c-4ae754595775",
+      "event": "task/progress",
+      "at": "2026-11-29T09:24:56.248036Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "294a37a0-b14b-4371-b04e-40d4443be81e",
+      "event": "check/passed",
+      "at": "2026-11-29T09:24:56.249502Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6d070783-98bd-4ada-ba23-5fd4e1f319db",
+      "event": "task/progress",
+      "at": "2026-11-29T09:25:12.382996Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Running --command check: planner build, unit suite and all five planner integration suites"
+    },
+    {
+      "event_id": "302f0e24-19d4-4d39-848c-480226401894",
+      "event": "task/progress",
+      "at": "2026-11-29T09:25:13.645800Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "9e64d998-ced9-4e78-88d2-9e09d5d5274b",
+      "event": "task/progress",
+      "at": "2026-11-29T09:32:43.750078Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ad48058d-0b75-4d27-8f40-2da21efd0eb5",
+      "event": "check/passed",
+      "at": "2026-11-29T09:32:43.754453Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "aed37e3e-564a-483d-8e95-3187e16f3f07",
+      "event": "task/progress",
+      "at": "2026-11-29T09:33:03.253760Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "94ae3130-0c96-4e1e-b186-492b36f35500",
+      "event": "task/progress",
+      "at": "2026-11-29T09:33:03.277732Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cc80958d-324c-4a40-8267-224254979ed0",
+      "event": "check/passed",
+      "at": "2026-11-29T09:33:03.279304Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "de611e57-9aa3-46a6-98c7-a613f4558059",
+      "event": "ticket/note",
+      "at": "2026-11-29T09:36:22.585052Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner request 2026-11-29: rename the AGENT_START_PROCESS item RESCHEDULE to RESCHEDULE_PLAN with label 'Reschedule plan', matching EXECUTE_PLAN / 'Execute plan'. Renamed the item name, the C macros (AGENT_PLANNER_RESCHEDULE_PLAN_ITEM[_NAME]), comments, tests and indigo_docs (INDIGO_AGENTS.md, PROPERTIES.md); AUTO_RESCHEDULE is unchanged. The archived README.draft.md of 94dee890 still says RESCHEDULE and must be updated when the README is created.",
+      "tokens": null
+    },
+    {
+      "event_id": "3b780f31-fe89-43c4-bd7a-a13ec869987d",
+      "event": "task/progress",
+      "at": "2026-11-29T09:36:23.957568Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "bc96378f-84b6-408c-a335-b8d9e4804322",
+      "event": "task/progress",
+      "at": "2026-11-29T09:43:18.802433Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "4069126e-cd90-4a70-8c5a-7b8a2c829368",
+      "event": "check/passed",
+      "at": "2026-11-29T09:43:18.806797Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "f88fe818-32c9-4804-8573-1ec83c40b731",
+      "event": "task/progress",
+      "at": "2026-11-29T09:43:21.043508Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "df4f84cd-a61f-4704-bd8c-2c9a5758810c",
+      "event": "task/progress",
+      "at": "2026-11-29T09:43:21.066477Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "52337c76-3680-436b-8ba0-09829cb7c0d0",
+      "event": "check/passed",
+      "at": "2026-11-29T09:43:21.068604Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "384349a6-8841-4ce8-b43e-c6e58d5a50ac",
+      "event": "ticket/note",
+      "at": "2026-11-29T09:46:07.520410Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner request 2026-11-29: remove AGENT_PLANNER_STATUS.SITE (it was write-only, informational). Removed the item from the driver and header, from PROPERTIES.md and from the config test's item list; tests that waited on it for the site now rely on the Mount Agent publishing GEOGRAPHIC_COORDINATES synchronously inside the change call and then pass a planner queue barrier (a refused ADD).",
+      "tokens": null
+    },
+    {
+      "event_id": "0d0b0099-0502-4589-b6e3-e392fad7bcae",
+      "event": "task/progress",
+      "at": "2026-11-29T09:46:09.230343Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "5435956a-7656-4bdb-976d-f45aea6fd926",
+      "event": "task/progress",
+      "at": "2026-11-29T09:53:12.096529Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "22c6078d-754d-40ab-8dab-2e58e7886ba0",
+      "event": "check/passed",
+      "at": "2026-11-29T09:53:12.099683Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "09e28435-9b01-4574-93a4-edc7726e7d39",
+      "event": "task/progress",
+      "at": "2026-11-29T09:53:13.557112Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "175d9de4-c24b-4400-94ce-af17d5a07333",
+      "event": "task/progress",
+      "at": "2026-11-29T09:53:13.579659Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a0488fb8-cba3-4f25-821d-ed1d99c17e60",
+      "event": "check/passed",
+      "at": "2026-11-29T09:53:13.581411Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "0471898b-6826-4a71-a1d3-7e1507e4f544",
+      "event": "ticket/note",
+      "at": "2026-11-29T09:53:58.000639Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner request 2026-11-29 (no duplicates): remove AGENT_PLANNER_STATUS.BINDING, which duplicated FILTER_RELATED_AGENT_LIST. Removed the item, its formatting in binding_handler, the then unused key field of the role table, the header define, the PROPERTIES.md text and the config test's item list.",
+      "tokens": null
+    },
+    {
+      "event_id": "ba3ffa44-5fe2-43c3-af00-c6fa918fb3a2",
+      "event": "task/progress",
+      "at": "2026-11-29T09:53:59.269958Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "bef9ac25-0bba-43c7-827f-8745322775d8",
+      "event": "task/progress",
+      "at": "2026-11-29T10:00:59.621227Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ab4865b2-171d-4901-85a7-b9a078c7f82d",
+      "event": "check/passed",
+      "at": "2026-11-29T10:00:59.625606Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c113329f-c295-4b80-882f-ac077d56eaea",
+      "event": "task/progress",
+      "at": "2026-11-29T10:01:01.875206Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "edb22523-1514-4dc3-aad6-614b3f3237b1",
+      "event": "task/progress",
+      "at": "2026-11-29T10:01:01.898870Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "54c2eb73-7616-493f-8ddc-12769dc193f3",
+      "event": "check/passed",
+      "at": "2026-11-29T10:01:01.900741Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b9b9a252-b1c4-425b-a2b7-b96fc41a6190",
+      "event": "ticket/note",
+      "at": "2026-11-29T10:05:30.296162Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner request 2026-11-29 (no duplicates): remove AGENT_PLANNER_STATUS.EXECUTION, NEXT and SAFETY. EXECUTION and NEXT are derivable from the records in AGENT_PLANNER_TASKS; SAFETY from AGENT_AUX_SAFETY of the related Auxiliary Agent (the planner keeps its safety state internally). Removed the items, the hide_next status variant (it only hid NEXT), planner_safety_text; tests: the STATUS reference check (order_violations) is gone with the items, the NEXT ordering case became deleting_and_editing_planned_tasks, next_start() reads the PLANNED @execution lines, safety_status became last_unsafe_follows_unsafe_reports and STATUS.SAFETY waits became planner queue barriers; docs updated.",
+      "tokens": null
+    },
+    {
+      "event_id": "9a8c1015-2fe3-4613-97ba-087a60bc50e0",
+      "event": "task/progress",
+      "at": "2026-11-29T10:05:31.981743Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C"
+    },
+    {
+      "event_id": "4846b7cf-34cd-4e84-9c3e-abeea1f350fb",
+      "event": "task/progress",
+      "at": "2026-11-29T10:12:26.540566Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "490d7540-25bf-4635-ab3f-cbd4eabf51e2",
+      "event": "check/passed",
+      "at": "2026-11-29T10:12:26.544925Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "1f460e77-fb52-4ce3-baab-c26c32ddd3ff",
+      "event": "task/progress",
+      "at": "2026-11-29T10:12:34.867662Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b02a2070-38e3-42e0-b7bd-75bad596b746",
+      "event": "task/progress",
+      "at": "2026-11-29T10:12:34.891445Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4f9be534-9120-4bf3-a293-f200cdc0a00a",
+      "event": "task/progress",
+      "at": "2026-11-29T10:12:34.893453Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "620fc700-3404-495d-8233-d2e883c0c385",
+      "event": "task/progress",
+      "at": "2026-11-29T10:14:07.592637Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7ab4e355-bae1-4087-b858-b0d59c8d48c0",
+      "event": "check/passed",
+      "at": "2026-11-29T10:14:07.595091Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+      "checks": "whitespace passed, unit passed"
+    }
+  ],
+  "closure": null,
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "interactive",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "4cb2cea7bf5f17847091cfd4a5b142a04a2752d9927de84b04b7e5054f2febad",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T09:24:56.247368Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/4cb2cea7bf5f-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test test-unit && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "4cb2cea7bf5f17847091cfd4a5b142a04a2752d9927de84b04b7e5054f2febad",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T09:32:43.747515Z",
+        "duration_s": 450.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/4cb2cea7bf5f-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "f7fa0220d7f140048340f0ce90323b17de0b1917d43a15c2c38467c18ba3c66c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T09:33:03.277014Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/f7fa0220d7f1-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test test-unit && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "535d2c6d37fb167f878c1709b5fce598a8e26c1af21377ed280d21b2e24f34a0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T09:43:18.799653Z",
+        "duration_s": 414.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/535d2c6d37fb-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "535d2c6d37fb167f878c1709b5fce598a8e26c1af21377ed280d21b2e24f34a0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T09:43:21.065600Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/535d2c6d37fb-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test test-unit && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "6ddb296b8afa070108f99b313843134da00a6a37aedb474152e5b2846f3f8b0c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T09:53:12.094845Z",
+        "duration_s": 422.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/6ddb296b8afa-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "6ddb296b8afa070108f99b313843134da00a6a37aedb474152e5b2846f3f8b0c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T09:53:13.578841Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/6ddb296b8afa-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test test-unit && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "43491706e091bfc30817ca7acfbc0e4a2664004f90dece2ddcbdfdfe00c4d82d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T10:00:59.618538Z",
+        "duration_s": 420.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/43491706e091-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "43491706e091bfc30817ca7acfbc0e4a2664004f90dece2ddcbdfdfe00c4d82d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T10:01:01.898032Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/43491706e091-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test test-unit && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "6facd95de14ff4342f9b4fee70078e415fcb60575c3ed12496bb6e71bd2cb2fe",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T10:12:26.538109Z",
+        "duration_s": 414.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/6facd95de14f-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "6facd95de14ff4342f9b4fee70078e415fcb60575c3ed12496bb6e71bd2cb2fe",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T10:12:34.890562Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/6facd95de14f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
+        "tree": "6facd95de14ff4342f9b4fee70078e415fcb60575c3ed12496bb6e71bd2cb2fe",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T10:14:07.591138Z",
+        "duration_s": 92.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/6facd95de14f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T09:24:48.226511Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Item 4 reproduction: new case adopted_hook_failure_during_a_stop_ends_alert failed with the old condition in hook_outcome (adopted hook failure only reported, process ended OK) and passes with the fix (18/18 in the hooks suite). Note: the primary checkout's build/drivers/indigo_agent_mount.a was stale (2026-11-26) and made the planner integration binaries crash with SIGSEGV until agent_mount was rebuilt; the Factory --command checks used in the worktrees always rebuild it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T09:36:22.583778Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner request 2026-11-29: rename the AGENT_START_PROCESS item RESCHEDULE to RESCHEDULE_PLAN with label 'Reschedule plan', matching EXECUTE_PLAN / 'Execute plan'. Renamed the item name, the C macros (AGENT_PLANNER_RESCHEDULE_PLAN_ITEM[_NAME]), comments, tests and indigo_docs (INDIGO_AGENTS.md, PROPERTIES.md); AUTO_RESCHEDULE is unchanged. The archived README.draft.md of 94dee890 still says RESCHEDULE and must be updated when the README is created.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T09:46:07.519048Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner request 2026-11-29: remove AGENT_PLANNER_STATUS.SITE (it was write-only, informational). Removed the item from the driver and header, from PROPERTIES.md and from the config test's item list; tests that waited on it for the site now rely on the Mount Agent publishing GEOGRAPHIC_COORDINATES synchronously inside the change call and then pass a planner queue barrier (a refused ADD).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T09:53:57.999354Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner request 2026-11-29 (no duplicates): remove AGENT_PLANNER_STATUS.BINDING, which duplicated FILTER_RELATED_AGENT_LIST. Removed the item, its formatting in binding_handler, the then unused key field of the role table, the header define, the PROPERTIES.md text and the config test's item list.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T10:05:30.294777Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner request 2026-11-29 (no duplicates): remove AGENT_PLANNER_STATUS.EXECUTION, NEXT and SAFETY. EXECUTION and NEXT are derivable from the records in AGENT_PLANNER_TASKS; SAFETY from AGENT_AUX_SAFETY of the related Auxiliary Agent (the planner keeps its safety state internally). Removed the items, the hide_next status variant (it only hid NEXT), planner_safety_text; tests: the STATUS reference check (order_violations) is gone with the items, the NEXT ordering case became deleting_and_editing_planned_tasks, next_start() reads the PLANNED @execution lines, safety_status became last_unsafe_follows_unsafe_reports and STATUS.SAFETY waits became planner queue barriers; docs updated.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "interactive",
+    "at": "2026-11-29T09:06:30.957417Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-29T09:07:03.339448Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 1,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 1
+    }
+  },
+  "journal": {
+    "entries": 48,
+    "sha256": "99f14941075e21412f1fcdd9da3567c9b15fce8bebb0e6a259635dc3b1c2b6ca"
+  }
+}
