@@ -1,0 +1,1199 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c8fd7074-6b6c-4ccf-8852-396b8136d9f8",
+  "revision": 66,
+  "title": "agent_planner 6/8: scripting protocol, estimation and executor core",
+  "description": "Implement the scripting protocol, duration estimation, the planner_task values for scripts, and the executor core: ownership with loading of the embedded library, dispatch, outcome, STOP and ABORT in AGENT_ABORT_PROCESS, PAUSE, missed windows, automatic planning, multi-night operation, automatic stop and restart reconciliation. Depends on sub-tickets 3 and 5. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 6. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.846362Z",
+  "status": "closed",
+  "branch": "ticket/c8fd7074-6b6c-4ccf-8852-396b8136d9f8",
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fe4da7a6-25df-4766-b149-3287dd7a630a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T00:28:11.658593Z",
+          "last_activity_at": "2026-11-29T01:42:34.951808Z",
+          "ended_at": "2026-11-29T01:42:34.951808Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 4463293.215,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4e7f57fe-2187-4d43-83ed-57efd4edd1a7",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T01:52:33.252270Z",
+          "last_activity_at": "2026-11-29T02:24:20.422960Z",
+          "ended_at": "2026-11-29T02:24:20.422960Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1907170.69,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f30cd7fa-3eaf-406a-85e0-69ea21cf1afc",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T02:33:10.945650Z",
+          "last_activity_at": "2026-11-29T02:46:41.402349Z",
+          "ended_at": "2026-11-29T02:46:41.402349Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 810456.699,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T00:28:11.658593Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/c8fd7074-6b6c-4ccf-8852-396b8136d9f8"
+        },
+        {
+          "at": "2026-11-29T01:42:34.951808Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-29T01:52:33.252270Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-29T02:24:20.422960Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-29T02:33:10.945650Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-29T02:46:41.402349Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 7180920.604,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5deb2e41-69b1-4450-9e2c-a826c0bb1ad2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-29T01:42:34.951958Z",
+          "last_activity_at": "2026-11-29T01:52:33.252171Z",
+          "ended_at": "2026-11-29T01:52:33.252171Z",
+          "outcome": {
+            "summary": "Review of tree 799b853f. Tests run by the reviewer: unit test_agent_planner_exec 10/10, integration test_agent_planner_scripting 18/18 (run twice), test_agent_planner_config 13/13, test_agent_planner_reschedule 7/7; all exit 0. Locking, the executor state machine, the 7.4 outcome rows, STOP/ABORT/PAUSE, estimation and the script escaping are correct as far as I checked. Two defects, both in restart reconciliation (11.3, 2.5.5):\n1. A monitored orphan is lost when the Scripting Agent is unrelated outside a process. indigo_agent_planner.c:1086 calls scripting_lost() only when process == PROCESS_EXECUTE, but scripting_lost() (:2054-2062) is also the only place, besides orphan_outcome(), that resolves an orphan. Scenario: the planner restarts while its sequence runs; the user relates the Scripting Agent, so the orphan is monitored (:1452-1457); the user unrelates it (related_agents_refused() allows this without a process). sequence_event() then ignores the agent (:2258 'related'), so the end of the orphan's sequence is never seen. reconcile(true) skips the orphan at every RESCHEDULE/EXECUTE_PLAN (:1449), so the record stays RUNNING: the task cannot be deleted and CONFIG.LOAD is refused. Relating the agent again does not help, because reconcile_pending is false and the end event is gone. A later EXECUTE_PLAN adopts the orphan (:2369-2383) and stays RUNNING, waiting for an end that already happened, until the user ABORTs, which records a misleading 'retry pending: aborted by user'. Fix: call scripting_lost() whenever the previous Scripting Agent goes away (drop the process condition at :1086; scripting_lost() already returns after the orphan when no process runs). Optionally also check at adoption that the observed SEQUENCE_STATE is still BUSY.\n2. A stale ownership after a restart is not released when there is no stored RUNNING record. send_release() is called only from orphan_end(), finish_execute() and reconcile(), and reconcile() runs from binding/attach only while reco",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 598300.213,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a1228434-6b0d-4bdb-b12f-3e204d469a2b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-29T02:24:20.423113Z",
+          "last_activity_at": "2026-11-29T02:33:10.945540Z",
+          "ended_at": "2026-11-29T02:33:10.945540Z",
+          "outcome": {
+            "summary": "Round 2 review of tree 00918115 (whole change, fix delta 27ca8a127..HEAD read line by line). Both round-1 defects are fixed: scripting_changed() (indigo_agent_planner.c:1059) now fails a monitored orphan on any unbinding, and adoption at execute_start (:2442) requires SEQUENCE_STATE BUSY; release_stale() releases the stale owner after a restart without a RUNNING record. The new restart_reconciliation steps ('Unrelated', 'Waiting') would fail on the round-1 code. Notes (a)-(d) are resolved. scripting_unbound_handler ordering with binding_handler is FIFO on the device queue and correct; the name copy is bounded and freed; reconcile_timer is cancelled by indigo_cancel_pending_handlers() on detach, and a stale timer is harmless. No new lock or bus-thread violations; formatting and git diff --check are clean; no property changes, so PROPERTIES.md needs nothing.\n\nDEFECT (race, violates 11.3 row 1, 'Ownership is kept until the orphan ends, then released'): release_stale() (indigo_agent_planner.c:1263-1276) relies on !reconcile_pending (:1272). That flag is computed only in config_load_finalizer (:618-619), after the CONFIG restore ends. Until then it is false even when the restored store holds a RUNNING record. Scenario: the planner restarts while its execution runs. indigo_attach_device() queues CONFIG.LOAD, CONFIG stays BUSY and the restore runs asynchronously. The Scripting Agent's SEQUENCER_OWNER (OWNER = planner) fills its observed slot. A client, or a Scripting Agent startup script, relates the Scripting Agent before the restore ends. binding_handler (:1120), or the REMOTE_OWNER branch (:2352), calls release_stale(), which finds process NONE, no orphan and reconcile_pending false, and sends indigo_sequencer_release. Then config_load_finalizer -> try_reconcile -> reconcile() finds the marker and a BUSY SEQUENCE_STATE and monitors an orphan whose ownership is already gone. Another client can take the sequencer meanwhile; an EXECUTE_PLAN that adopts it then gets 'Sequen",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 530522.427,
+          "tokens": null
+        },
+        {
+          "attempt_id": "9564e5fd-2e73-47fb-b8a4-c8762ac888fc",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T02:46:41.402487Z",
+          "last_activity_at": "2026-11-29T02:52:44.840235Z",
+          "ended_at": "2026-11-29T02:52:44.840235Z",
+          "outcome": {
+            "summary": "Round 3 (tree ee4c4845, delta ce0fa47ec..HEAD). Round-2 race closed: release_stale() (indigo_agent_planner.c:1268-1284) returns while !restored or CONFIG BUSY. send_release() has two callers only, release_stale() and finish_execute() (:1638, a process-end release required by 2.5.4, not a stale release). Every stale-release path (binding_handler :1124, REMOTE_OWNER :2360, end_process :1146, orphan_end :1484, reconcile :1522) goes through the gate. restored starts false because indigo_safe_malloc zeroes the private data at INDIGO_DRIVER_INIT. The device is detached only at SHUTDOWN, which frees the private data, so no re-attach reuses a stale flag. The bus always sends CONFIG.LOAD after attach (indigo_bus.c:887-891). agent_change_property sets BUSY plus load_queued, and config_handler then always reaches config_load_finalizer: running is false at attach. With no file, start_config_restore ends synchronously OK; a failed client attach gives ALERT; a timeout ends with ALERT after at most 120 s. So restored is always set and the deferred release is retried at :630. A later user CONFIG.LOAD is deferred by the BUSY check, which is set on the bus thread at the request and kept by start_config_restore on the queue. A refused later load (process or RUNNING task) loses no release, because the same conditions block release_stale and their clearance (end_process, orphan_end, reconcile) calls it again. After the finalizer, a deferred try_reconcile keeps reconcile_pending, so release_stale holds. reconcile() then clears the flag and releases at once (not orphan) or holds while the orphan is monitored; orphan_outcome/orphan_end releases it later. release_sent guarantees one send until the owner changes; a duplicate call from the finalizer after try_reconcile is a no-op. Round-1 fixes intact (scripting_changed/scripting_lost unchanged; stale release without a RUNNING record goes through the finalizer). Locking rule: the delta adds queue-only state, no bus call under property_mutex. ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 363437.748,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T01:42:34.951958Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T01:52:33.252171Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review of tree 799b853f. Tests run by the reviewer: unit test_agent_planner_exec 10/10, integration test_agent_planner_scripting 18/18 (run twice), test_agent_planner_config 13/13, test_agent_planner_reschedule 7/7; all exit 0. Locking, the executor state machine, the 7.4 outcome rows, STOP/ABORT/PAUSE, estimation and the script escaping are correct as far as I checked. Two defects, both in restart reconciliation (11.3, 2.5.5):\n1. A monitored orphan is lost when the Scripting Agent is unrelated outside a process. indigo_agent_planner.c:1086 calls scripting_lost() only when process == PROCESS_EXECUTE, but scripting_lost() (:2054-2062) is also the only place, besides orphan_outcome(), that resolves an orphan. Scenario: the planner restarts while its sequence runs; the user relates the Scripting Agent, so the orphan is monitored (:1452-1457); the user unrelates it (related_agents_refused() allows this without a process). sequence_event() then ignores the agent (:2258 'related'), so the end of the orphan's sequence is never seen. reconcile(true) skips the orphan at every RESCHEDULE/EXECUTE_PLAN (:1449), so the record stays RUNNING: the task cannot be deleted and CONFIG.LOAD is refused. Relating the agent again does not help, because reconcile_pending is false and the end event is gone. A later EXECUTE_PLAN adopts the orphan (:2369-2383) and stays RUNNING, waiting for an end that already happened, until the user ABORTs, which records a misleading 'retry pending: aborted by user'. Fix: call scripting_lost() whenever the previous Scripting Agent goes away (drop the process condition at :1086; scripting_lost() already returns after the orphan when no process runs). Optionally also check at adoption that the observed SEQUENCE_STATE is still BUSY.\n2. A stale ownership after a restart is not released when there is no stored RUNNING record. send_release() is called only from orphan_end(), finish_execute() and reconcile(), and reconcile() runs from binding/attach only while reco"
+        },
+        {
+          "at": "2026-11-29T02:24:20.423113Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T02:33:10.945540Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2 review of tree 00918115 (whole change, fix delta 27ca8a127..HEAD read line by line). Both round-1 defects are fixed: scripting_changed() (indigo_agent_planner.c:1059) now fails a monitored orphan on any unbinding, and adoption at execute_start (:2442) requires SEQUENCE_STATE BUSY; release_stale() releases the stale owner after a restart without a RUNNING record. The new restart_reconciliation steps ('Unrelated', 'Waiting') would fail on the round-1 code. Notes (a)-(d) are resolved. scripting_unbound_handler ordering with binding_handler is FIFO on the device queue and correct; the name copy is bounded and freed; reconcile_timer is cancelled by indigo_cancel_pending_handlers() on detach, and a stale timer is harmless. No new lock or bus-thread violations; formatting and git diff --check are clean; no property changes, so PROPERTIES.md needs nothing.\n\nDEFECT (race, violates 11.3 row 1, 'Ownership is kept until the orphan ends, then released'): release_stale() (indigo_agent_planner.c:1263-1276) relies on !reconcile_pending (:1272). That flag is computed only in config_load_finalizer (:618-619), after the CONFIG restore ends. Until then it is false even when the restored store holds a RUNNING record. Scenario: the planner restarts while its execution runs. indigo_attach_device() queues CONFIG.LOAD, CONFIG stays BUSY and the restore runs asynchronously. The Scripting Agent's SEQUENCER_OWNER (OWNER = planner) fills its observed slot. A client, or a Scripting Agent startup script, relates the Scripting Agent before the restore ends. binding_handler (:1120), or the REMOTE_OWNER branch (:2352), calls release_stale(), which finds process NONE, no orphan and reconcile_pending false, and sends indigo_sequencer_release. Then config_load_finalizer -> try_reconcile -> reconcile() finds the marker and a BUSY SEQUENCE_STATE and monitors an orphan whose ownership is already gone. Another client can take the sequencer meanwhile; an EXECUTE_PLAN that adopts it then gets 'Sequen"
+        },
+        {
+          "at": "2026-11-29T02:46:41.402487Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T02:52:44.840235Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 3 (tree ee4c4845, delta ce0fa47ec..HEAD). Round-2 race closed: release_stale() (indigo_agent_planner.c:1268-1284) returns while !restored or CONFIG BUSY. send_release() has two callers only, release_stale() and finish_execute() (:1638, a process-end release required by 2.5.4, not a stale release). Every stale-release path (binding_handler :1124, REMOTE_OWNER :2360, end_process :1146, orphan_end :1484, reconcile :1522) goes through the gate. restored starts false because indigo_safe_malloc zeroes the private data at INDIGO_DRIVER_INIT. The device is detached only at SHUTDOWN, which frees the private data, so no re-attach reuses a stale flag. The bus always sends CONFIG.LOAD after attach (indigo_bus.c:887-891). agent_change_property sets BUSY plus load_queued, and config_handler then always reaches config_load_finalizer: running is false at attach. With no file, start_config_restore ends synchronously OK; a failed client attach gives ALERT; a timeout ends with ALERT after at most 120 s. So restored is always set and the deferred release is retried at :630. A later user CONFIG.LOAD is deferred by the BUSY check, which is set on the bus thread at the request and kept by start_config_restore on the queue. A refused later load (process or RUNNING task) loses no release, because the same conditions block release_stale and their clearance (end_process, orphan_end, reconcile) calls it again. After the finalizer, a deferred try_reconcile keeps reconcile_pending, so release_stale holds. reconcile() then clears the flag and releases at once (not orphan) or holds while the orphan is monitored; orphan_outcome/orphan_end releases it later. release_sent guarantees one send until the owner changes; a duplicate call from the finalizer after try_reconcile is a no-op. Round-1 fixes intact (scripting_changed/scripting_lost unchanged; stale release without a RUNNING record goes through the finalizer). Locking rule: the delta adds queue-only state, no bus call under property_mutex. "
+        }
+      ],
+      "result": {
+        "summary": "Round 3 (tree ee4c4845, delta ce0fa47ec..HEAD). Round-2 race closed: release_stale() (indigo_agent_planner.c:1268-1284) returns while !restored or CONFIG BUSY. send_release() has two callers only, release_stale() and finish_execute() (:1638, a process-end release required by 2.5.4, not a stale release). Every stale-release path (binding_handler :1124, REMOTE_OWNER :2360, end_process :1146, orphan_end :1484, reconcile :1522) goes through the gate. restored starts false because indigo_safe_malloc zeroes the private data at INDIGO_DRIVER_INIT. The device is detached only at SHUTDOWN, which frees the private data, so no re-attach reuses a stale flag. The bus always sends CONFIG.LOAD after attach (indigo_bus.c:887-891). agent_change_property sets BUSY plus load_queued, and config_handler then always reaches config_load_finalizer: running is false at attach. With no file, start_config_restore ends synchronously OK; a failed client attach gives ALERT; a timeout ends with ALERT after at most 120 s. So restored is always set and the deferred release is retried at :630. A later user CONFIG.LOAD is deferred by the BUSY check, which is set on the bus thread at the request and kept by start_config_restore on the queue. A refused later load (process or RUNNING task) loses no release, because the same conditions block release_stale and their clearance (end_process, orphan_end, reconcile) calls it again. After the finalizer, a deferred try_reconcile keeps reconcile_pending, so release_stale holds. reconcile() then clears the flag and releases at once (not orphan) or holds while the orphan is monitored; orphan_outcome/orphan_end releases it later. release_sent guarantees one send until the owner changes; a duplicate call from the finalizer after try_reconcile is a no-op. Round-1 fixes intact (scripting_changed/scripting_lost unchanged; stale release without a RUNNING record goes through the finalizer). Locking rule: the delta adds queue-only state, no bus call under property_mutex. ",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1492260.388,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c827ab09-8675-4304-a8e6-370b192ed458",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.847099Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "71b8b440-768f-447a-aad2-d0a0387a471c",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T19:59:15.506550Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a0d694d8-2f75-4a02-9742-422d3f7a0687",
+      "event": "task/progress",
+      "at": "2026-11-29T00:28:11.658880Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Implementation started on branch ticket/c8fd7074-6b6c-4ccf-8852-396b8136d9f8"
+    },
+    {
+      "event_id": "805b9235-7acc-4087-a274-d4524dd8c67b",
+      "event": "ticket/started",
+      "at": "2026-11-29T00:28:11.660522Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/c8fd7074-6b6c-4ccf-8852-396b8136d9f8",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "bc74b6f8-8642-439c-aeab-62aac126ead6",
+      "event": "task/progress",
+      "at": "2026-11-29T00:28:48.875101Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Implementer launched",
+      "attempt_id": "fe4da7a6-25df-4766-b149-3287dd7a630a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6902426d-9c48-460c-ab2d-ad597dfc9ff7",
+      "event": "task/progress",
+      "at": "2026-11-29T00:39:56.217372Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Building libindigo and agent archives in the worktree"
+    },
+    {
+      "event_id": "e890025a-68e8-42be-a655-381342ee208c",
+      "event": "task/progress",
+      "at": "2026-11-29T00:50:42.825392Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Executor and estimator compile; running existing planner integration tests"
+    },
+    {
+      "event_id": "eca13ed5-f8fe-4f20-96ef-77a9706a0a60",
+      "event": "task/progress",
+      "at": "2026-11-29T01:01:24.391749Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Running new test_agent_planner_scripting integration test"
+    },
+    {
+      "event_id": "5c3b0b5f-92c8-4dca-a805-77ce54f5d243",
+      "event": "task/progress",
+      "at": "2026-11-29T01:12:14.162654Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Running full test_agent_planner_scripting suite"
+    },
+    {
+      "event_id": "d28af5e6-0476-4f94-9a25-f5ad3a63ba62",
+      "event": "task/progress",
+      "at": "2026-11-29T01:15:50.662714Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "36fe50f3-0598-42f0-8d7a-888a7dc411ee",
+      "event": "task/progress",
+      "at": "2026-11-29T01:15:50.713605Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bd5bec00-f62a-4f27-8ab8-3e01b120a223",
+      "event": "task/progress",
+      "at": "2026-11-29T01:15:50.715206Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "49a4e147-6e9c-40b6-b20c-22f83d13ede2",
+      "event": "task/progress",
+      "at": "2026-11-29T01:17:55.728328Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "458f564b-a251-41dd-b1a5-2a0e1d3ee61c",
+      "event": "check/passed",
+      "at": "2026-11-29T01:17:55.732339Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "51f946b175b913831139c607e50be61f707b2504",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2130eb6b-50cb-4332-835d-92134d8b359e",
+      "event": "task/progress",
+      "at": "2026-11-29T01:18:11.402557Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Repeating planner integration tests 10 times each"
+    },
+    {
+      "event_id": "bcdf5ebf-7d7b-4b62-a6f2-2d81549222b7",
+      "event": "task/progress",
+      "at": "2026-11-29T01:35:49.887443Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Running planner integration tests under a parallel make -j8 load"
+    },
+    {
+      "event_id": "766f78cc-f431-4461-bf81-c2bef5707b99",
+      "event": "task/progress",
+      "at": "2026-11-29T01:38:00.867394Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8b1106eb-2df9-44ca-b5c6-4805dde5f615",
+      "event": "task/progress",
+      "at": "2026-11-29T01:38:00.919005Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "61cf3010-6875-4ec6-bdde-9f3d86db5f0f",
+      "event": "task/progress",
+      "at": "2026-11-29T01:38:00.920655Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9143a84b-eebd-4fa2-b47b-de21ba6166aa",
+      "event": "task/progress",
+      "at": "2026-11-29T01:39:40.122307Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5ffe7395-a925-4b4d-9c86-565c1bfdc119",
+      "event": "check/passed",
+      "at": "2026-11-29T01:39:40.124490Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "27ca8a12790690b108efae96f8e85ff42d162828",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3bc00e7e-ba98-4998-bac4-6a0c2a988533",
+      "event": "task/progress",
+      "at": "2026-11-29T01:39:54.262593Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "4c70ea55-6965-4246-a188-79071d251d43",
+      "event": "task/progress",
+      "at": "2026-11-29T01:41:39.483175Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "99022a31-dafe-435b-87a0-ef9f0f2d4102",
+      "event": "check/passed",
+      "at": "2026-11-29T01:41:39.487305Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "27ca8a12790690b108efae96f8e85ff42d162828",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "200fc8e6-610d-4334-88b1-fc98db84b8a4",
+      "event": "task/progress",
+      "at": "2026-11-29T01:41:46.292335Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Implementation done; plain and integration command checks passed on the final tree"
+    },
+    {
+      "event_id": "fe5aa962-88c5-4195-af9c-308c5ca68af5",
+      "event": "task/progress",
+      "at": "2026-11-29T01:42:34.952021Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "79c923cd-66d5-448c-9119-86018e9dfb2c",
+      "event": "review/started",
+      "at": "2026-11-29T01:42:34.953156Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "2d7b5aaf-e2b2-4102-99f7-95a5aea9a255",
+      "event": "task/progress",
+      "at": "2026-11-29T01:43:06.946098Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Reviewer launched",
+      "attempt_id": "5deb2e41-69b1-4450-9e2c-a826c0bb1ad2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2b50902a-eddc-48fe-8a8b-b91144ada384",
+      "event": "task/progress",
+      "at": "2026-11-29T01:43:33.732860Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Building planner and running exec unit and planner integration tests"
+    },
+    {
+      "event_id": "a5eea5da-14a0-4e4b-81f7-e932d881ec45",
+      "event": "task/progress",
+      "at": "2026-11-29T01:52:33.252265Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "bdf45097-f156-4a45-902e-ac8a82d0bc16",
+      "event": "task/progress",
+      "at": "2026-11-29T01:52:33.252289Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "a0be1cff-309f-41be-a2f8-f26812897597",
+      "event": "review/changes_requested",
+      "at": "2026-11-29T01:52:33.253600Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "27ca8a12790690b108efae96f8e85ff42d162828"
+    },
+    {
+      "event_id": "78f9b71c-7383-4ad1-8350-e63db2cae570",
+      "event": "task/progress",
+      "at": "2026-11-29T02:00:24.726820Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Review round 1 fixes done; running plain and command checks"
+    },
+    {
+      "event_id": "17122a7a-771f-434d-b362-b1eb236fc7e9",
+      "event": "task/progress",
+      "at": "2026-11-29T02:00:25.081453Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "574697e6-584a-4f1e-bfe3-29eacdbf17c5",
+      "event": "task/progress",
+      "at": "2026-11-29T02:00:25.132825Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "66f20e38-eb0c-45b6-a6dd-f1d09cee7ffd",
+      "event": "task/progress",
+      "at": "2026-11-29T02:00:25.135265Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0f168581-9d3d-4365-afa1-e36745767c7c",
+      "event": "task/progress",
+      "at": "2026-11-29T02:01:57.780854Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "dff5ad59-dfb1-4100-884c-92b3019dda8e",
+      "event": "check/passed",
+      "at": "2026-11-29T02:01:57.783193Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b7093b479007620ad3b226b44fa029dcf07ad4de",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "95b4b94e-28b2-4a2e-867d-e693aea059d5",
+      "event": "task/progress",
+      "at": "2026-11-29T02:01:57.958757Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "c4860dd6-1edf-43b2-b8ef-4342de5d2c65",
+      "event": "task/progress",
+      "at": "2026-11-29T02:04:20.288625Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "93a2f750-5fb8-401c-b922-73f1dbb32483",
+      "event": "check/failed",
+      "at": "2026-11-29T02:04:20.292982Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b7093b479007620ad3b226b44fa029dcf07ad4de",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "cdc8866f-959c-48bc-9d75-34625e2ed2b1",
+      "event": "task/progress",
+      "at": "2026-11-29T02:05:18.791393Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "851f3d0e-7529-43b3-b4e1-9709c2b46013",
+      "event": "task/progress",
+      "at": "2026-11-29T02:05:18.842855Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "02e56384-2973-4262-aa14-9179cbdeab69",
+      "event": "task/progress",
+      "at": "2026-11-29T02:05:18.845010Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a796c9ff-8815-48f4-bfda-c7edc9ddca1e",
+      "event": "task/progress",
+      "at": "2026-11-29T02:06:53.250261Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5ad7fe49-526a-4f7a-8a81-fffac4eb5ab6",
+      "event": "check/passed",
+      "at": "2026-11-29T02:06:53.252900Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ce0fa47ec024bdfb2e32e87692a933573b8de7d2",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "44d69ca1-7550-4e8c-8cea-43f8e494cceb",
+      "event": "task/progress",
+      "at": "2026-11-29T02:06:53.428215Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "6c1d23e2-d45a-4c97-8125-00536a811956",
+      "event": "task/progress",
+      "at": "2026-11-29T02:08:58.336669Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ca216bfe-b341-422d-a58e-569f5917bc92",
+      "event": "check/passed",
+      "at": "2026-11-29T02:08:58.341726Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ce0fa47ec024bdfb2e32e87692a933573b8de7d2",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "6819ce2d-dd46-4d8d-9a8d-b7605e206199",
+      "event": "task/progress",
+      "at": "2026-11-29T02:09:12.170777Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Repeating test_agent_planner_scripting 10 times on the fixed tree"
+    },
+    {
+      "event_id": "ee767f4f-a561-4615-8ea8-3bf414fdef56",
+      "event": "task/progress",
+      "at": "2026-11-29T02:24:20.423202Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "51dcd5b2-90cb-40b5-a6c2-84d89402ce7c",
+      "event": "review/started",
+      "at": "2026-11-29T02:24:20.424712Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "a676a21d-86ed-4be7-a27c-5b29147646e4",
+      "event": "task/progress",
+      "at": "2026-11-29T02:24:50.719767Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "a1228434-6b0d-4bdb-b12f-3e204d469a2b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d58a314d-4634-4ae9-8615-e447c1e68bf2",
+      "event": "task/progress",
+      "at": "2026-11-29T02:29:33.225671Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Reviewer building and running planner exec unit and config/reschedule/scripting integration tests"
+    },
+    {
+      "event_id": "83f4c1ec-6993-422d-8ada-54f9d37ddbbe",
+      "event": "task/progress",
+      "at": "2026-11-29T02:33:10.945645Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "7ddb3639-f7f1-4192-be79-b1197d68cb23",
+      "event": "task/progress",
+      "at": "2026-11-29T02:33:10.945672Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "972fe1d5-d3d0-440f-b382-4bbfbcd9fd62",
+      "event": "review/changes_requested",
+      "at": "2026-11-29T02:33:10.947136Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ce0fa47ec024bdfb2e32e87692a933573b8de7d2"
+    },
+    {
+      "event_id": "636da7b1-f3d4-4936-91d4-378d274240dc",
+      "event": "question/answered",
+      "at": "2026-11-29T02:33:40.425227Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Recorded by the coordinating agent, not typed by the owner: the owner is away and instructed on 2026-11-28 to continue non-interactively to the end. Decision under that standing instruction: apply the single narrow fix asked for by review round 2 (release_stale must not release while CONFIG is BUSY; call it at the end of config_load_finalizer), recheck and review a third time. If the third review asks for changes again, work on this ticket stops until the owner returns."
+    },
+    {
+      "event_id": "7f5e332f-7816-4f4f-b771-f924bd0fc2bd",
+      "event": "task/progress",
+      "at": "2026-11-29T02:35:33.755047Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Review round 2 fix done; running checks and 5 repeats"
+    },
+    {
+      "event_id": "afc7c7f4-29c8-42eb-869f-a3a8a161a1cb",
+      "event": "task/progress",
+      "at": "2026-11-29T02:35:34.043474Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "076bf77a-51c8-422d-a6ed-b43691d3d536",
+      "event": "task/progress",
+      "at": "2026-11-29T02:35:34.095962Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f470ff3b-cb3c-455a-97a9-50482edf5e45",
+      "event": "task/progress",
+      "at": "2026-11-29T02:35:34.098787Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "087af836-8b46-4dc9-88f1-1dea886e451f",
+      "event": "task/progress",
+      "at": "2026-11-29T02:37:06.149642Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5e55d54c-e80c-4c43-94a9-d77141dea7d6",
+      "event": "check/passed",
+      "at": "2026-11-29T02:37:06.152586Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e7caf016604d420911b88a09a7b8a9d3cc35ea3d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "37ffa7f2-51ac-4797-9cac-c0b5021f7ea3",
+      "event": "task/progress",
+      "at": "2026-11-29T02:37:06.329913Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "40b91320-89b7-414c-a649-3ee82233aae8",
+      "event": "task/progress",
+      "at": "2026-11-29T02:39:10.381443Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3e7ed236-4695-4358-9e83-9f09f29b29fb",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "f1fa4361-0fd6-4f57-b20e-de8d645ab3a6",
+      "event": "check/passed",
+      "at": "2026-11-29T02:39:10.387368Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e7caf016604d420911b88a09a7b8a9d3cc35ea3d",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "58074fdb-9eeb-43cc-adff-e617a1f9b24a",
+      "event": "task/progress",
+      "at": "2026-11-29T02:46:41.402562Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8470fe40-263e-4dd8-9a4d-8782c77d6877",
+      "event": "review/started",
+      "at": "2026-11-29T02:46:41.403910Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "2952e80b-2589-4ca9-894b-2033bf8478bd",
+      "event": "task/progress",
+      "at": "2026-11-29T02:47:06.621162Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Reviewer (round 3) launched",
+      "attempt_id": "9564e5fd-2e73-47fb-b8a4-c8762ac888fc",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a57cd015-9502-4507-9830-99d75fbaf079",
+      "event": "task/progress",
+      "at": "2026-11-29T02:49:51.693173Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Running test_agent_planner_exec and planner config, reschedule, scripting integration"
+    },
+    {
+      "event_id": "c72ca3cb-9819-46a4-9c35-e00e02d69fde",
+      "event": "task/progress",
+      "at": "2026-11-29T02:52:44.840328Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ae5b95cb-6d99-45a0-a055-e87d03386354",
+      "event": "review/passed",
+      "at": "2026-11-29T02:52:44.841777Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "74e5c9fc-5ba2-4352-b82e-9149420be91a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e7caf016604d420911b88a09a7b8a9d3cc35ea3d"
+    },
+    {
+      "event_id": "bd2c5e2a-da95-4e32-9d7a-8122ca4d578c",
+      "event": "ticket/closed",
+      "at": "2026-11-29T02:53:06.535141Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T02:53:06.535131Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "1eea36e920e84259a14417d082345a7bcb811cf1"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "51f946b175b913831139c607e50be61f707b2504",
+        "tree": "6337c6f3e3ab17867f154aa80da551d3d9810229",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T01:15:50.712891Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/6337c6f3e3ab-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "51f946b175b913831139c607e50be61f707b2504",
+        "tree": "6337c6f3e3ab17867f154aa80da551d3d9810229",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T01:17:55.726072Z",
+        "duration_s": 125.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/6337c6f3e3ab-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "27ca8a12790690b108efae96f8e85ff42d162828",
+        "tree": "799b853f052a1f10a7470e4e82a357ba8735622c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T01:38:00.918278Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/799b853f052a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "27ca8a12790690b108efae96f8e85ff42d162828",
+        "tree": "799b853f052a1f10a7470e4e82a357ba8735622c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T01:39:40.121222Z",
+        "duration_s": 99.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/799b853f052a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_exec && indigo_test/build/unit/test_agent_planner_exec && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting",
+        "commit": "27ca8a12790690b108efae96f8e85ff42d162828",
+        "tree": "799b853f052a1f10a7470e4e82a357ba8735622c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T01:41:39.480796Z",
+        "duration_s": 105.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/799b853f052a-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b7093b479007620ad3b226b44fa029dcf07ad4de",
+        "tree": "1074ab19222467487c2575a015ffebb962885610",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:00:25.131812Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/1074ab192224-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b7093b479007620ad3b226b44fa029dcf07ad4de",
+        "tree": "1074ab19222467487c2575a015ffebb962885610",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:01:57.779602Z",
+        "duration_s": 92.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/1074ab192224-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_exec && indigo_test/build/unit/test_agent_planner_exec && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting",
+        "commit": "b7093b479007620ad3b226b44fa029dcf07ad4de",
+        "tree": "1074ab19222467487c2575a015ffebb962885610",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-29T02:04:20.286137Z",
+        "duration_s": 142.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/1074ab192224-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ce0fa47ec024bdfb2e32e87692a933573b8de7d2",
+        "tree": "00918115262ae9c58b6ce69e9265f84446b8bbbc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:05:18.841852Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/00918115262a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ce0fa47ec024bdfb2e32e87692a933573b8de7d2",
+        "tree": "00918115262ae9c58b6ce69e9265f84446b8bbbc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:06:53.248968Z",
+        "duration_s": 94.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/00918115262a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_exec && indigo_test/build/unit/test_agent_planner_exec && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting",
+        "commit": "ce0fa47ec024bdfb2e32e87692a933573b8de7d2",
+        "tree": "00918115262ae9c58b6ce69e9265f84446b8bbbc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:08:58.334004Z",
+        "duration_s": 124.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/00918115262a-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e7caf016604d420911b88a09a7b8a9d3cc35ea3d",
+        "tree": "ee4c4845b9dac74cfeef9b40aa4126c621c1e952",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:35:34.094719Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/ee4c4845b9da-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e7caf016604d420911b88a09a7b8a9d3cc35ea3d",
+        "tree": "ee4c4845b9dac74cfeef9b40aa4126c621c1e952",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:37:06.148072Z",
+        "duration_s": 92.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/ee4c4845b9da-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_exec && indigo_test/build/unit/test_agent_planner_exec && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting",
+        "commit": "e7caf016604d420911b88a09a7b8a9d3cc35ea3d",
+        "tree": "ee4c4845b9dac74cfeef9b40aa4126c621c1e952",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:39:10.377905Z",
+        "duration_s": 124.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/c8fd7074-6b6c-4ccf-8852-396b8136d9f8/ee4c4845b9da-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Review of tree 799b853f. Tests run by the reviewer: unit test_agent_planner_exec 10/10, integration test_agent_planner_scripting 18/18 (run twice), test_agent_planner_config 13/13, test_agent_planner_reschedule 7/7; all exit 0. Locking, the executor state machine, the 7.4 outcome rows, STOP/ABORT/PAUSE, estimation and the script escaping are correct as far as I checked. Two defects, both in restart reconciliation (11.3, 2.5.5):\n1. A monitored orphan is lost when the Scripting Agent is unrelated outside a process. indigo_agent_planner.c:1086 calls scripting_lost() only when process == PROCESS_EXECUTE, but scripting_lost() (:2054-2062) is also the only place, besides orphan_outcome(), that resolves an orphan. Scenario: the planner restarts while its sequence runs; the user relates the Scripting Agent, so the orphan is monitored (:1452-1457); the user unrelates it (related_agents_refused() allows this without a process). sequence_event() then ignores the agent (:2258 'related'), so the end of the orphan's sequence is never seen. reconcile(true) skips the orphan at every RESCHEDULE/EXECUTE_PLAN (:1449), so the record stays RUNNING: the task cannot be deleted and CONFIG.LOAD is refused. Relating the agent again does not help, because reconcile_pending is false and the end event is gone. A later EXECUTE_PLAN adopts the orphan (:2369-2383) and stays RUNNING, waiting for an end that already happened, until the user ABORTs, which records a misleading 'retry pending: aborted by user'. Fix: call scripting_lost() whenever the previous Scripting Agent goes away (drop the process condition at :1086; scripting_lost() already returns after the orphan when no process runs). Optionally also check at adoption that the observed SEQUENCE_STATE is still BUSY.\n2. A stale ownership after a restart is not released when there is no stored RUNNING record. send_release() is called only from orphan_end(), finish_execute() and reconcile(), and reconcile() runs from binding/attach only while reconcile_pending (:622, :1093). Scenario: the planner restarts while EXECUTE_PLAN waits between executions and the Scripting Agent survives (remote, or only the planner driver reloaded). SEQUENCER_OWNER stays 'Planner Agent' until somebody starts a RESCHEDULE or an EXECUTE_PLAN. Well-behaved clients that refuse a foreign owner are blocked meanwhile. 2.5.5 says the stale ownership is released when no process runs and no orphan is monitored. Fix: when the related Scripting Agent's SEQUENCER_OWNER names this planner while process == NONE, no orphan is monitored and no reconcile is pending, send the release (for example in the REMOTE_OWNER branch, :2267-2285, or at the end of binding_handler). Add a case to restart_reconciliation.\nDeviations: 1-10 and the late-dispatch overlap are all acceptable; the design should be amended. 4 follows 7.7, which is explicit. For 6, design 2.3 contradicts itself (the bound Mount Agent is also the site source), and the stricter reading is reasonable. The -Dduk_def_prop test build is confined to indigo_test/Makefile and does not leak into the product build.\nNon-blocking notes: (a) with deviation 1, an estimate wrapper sent while a planner sequence runs overwrites the global planner_task with estimate values (execution empty, estimate true), so a step such as s.evaluate('...planner_task.execution...') that reads it at run time sees the wrong identity; saving and restoring the previous global around the estimate evaluation would avoid it. (b) Reconcile at binding (:1093) assumes the Scripting Agent's DISPATCH and SEQUENCE_STATE were already observed; for a remote agent selected inside its enumeration burst, the record would fail as 'outcome unknown' instead of being monitored. (c) An estimate whose answer is ignored because the Scripting Agent was unrelated meanwhile ends as an environment failure and is retried only at the next appearance. (d) indigo_agent_planner.c:270-271 leaves two consecutive blank lines where the role defines were moved.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "27ca8a12790690b108efae96f8e85ff42d162828",
+        "tree": "799b853f052a1f10a7470e4e82a357ba8735622c",
+        "at": "2026-11-29T01:52:33.252022Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Round 2 review of tree 00918115 (whole change, fix delta 27ca8a127..HEAD read line by line). Both round-1 defects are fixed: scripting_changed() (indigo_agent_planner.c:1059) now fails a monitored orphan on any unbinding, and adoption at execute_start (:2442) requires SEQUENCE_STATE BUSY; release_stale() releases the stale owner after a restart without a RUNNING record. The new restart_reconciliation steps ('Unrelated', 'Waiting') would fail on the round-1 code. Notes (a)-(d) are resolved. scripting_unbound_handler ordering with binding_handler is FIFO on the device queue and correct; the name copy is bounded and freed; reconcile_timer is cancelled by indigo_cancel_pending_handlers() on detach, and a stale timer is harmless. No new lock or bus-thread violations; formatting and git diff --check are clean; no property changes, so PROPERTIES.md needs nothing.\n\nDEFECT (race, violates 11.3 row 1, 'Ownership is kept until the orphan ends, then released'): release_stale() (indigo_agent_planner.c:1263-1276) relies on !reconcile_pending (:1272). That flag is computed only in config_load_finalizer (:618-619), after the CONFIG restore ends. Until then it is false even when the restored store holds a RUNNING record. Scenario: the planner restarts while its execution runs. indigo_attach_device() queues CONFIG.LOAD, CONFIG stays BUSY and the restore runs asynchronously. The Scripting Agent's SEQUENCER_OWNER (OWNER = planner) fills its observed slot. A client, or a Scripting Agent startup script, relates the Scripting Agent before the restore ends. binding_handler (:1120), or the REMOTE_OWNER branch (:2352), calls release_stale(), which finds process NONE, no orphan and reconcile_pending false, and sends indigo_sequencer_release. Then config_load_finalizer -> try_reconcile -> reconcile() finds the marker and a BUSY SEQUENCE_STATE and monitors an orphan whose ownership is already gone. Another client can take the sequencer meanwhile; an EXECUTE_PLAN that adopts it then gets 'Sequencer ownership lost' when it re-prepares. The round-1 code never released during the restore (reconcile was gated on CONFIG not BUSY), so the fix round introduced this. Expected fix: in release_stale() also return while CONFIG_PROPERTY->state == INDIGO_BUSY_STATE (as try_reconcile :1525 and estimator_kick :1294 already do), and call release_stale() at the end of config_load_finalizer, after try_reconcile(). That covers a restore without RUNNING records, where try_reconcile returns early and nothing else would trigger the deferred release. A deterministic test is optional if the restore window cannot be held open in the harness.\n\nNon-blocking notes: (1) estimate_during_a_run_keeps_planner_task can pass without the fix if the Reader's evaluate step runs before the Intruder estimate; it cannot fail falsely. (2) scripting_lost() clears orphan but not orphan_abort_observed; this is harmless because it is reset when the next orphan is set. (3) The malloc'd name for scripting_unbound_handler leaks if detach cancels pending handlers; other queued data does the same.\n\nTests run in the worktree (arm64): unit test_agent_planner_exec 10 passed, 0 failed; integration test-agent-planner-config 13 passed; test-agent-planner-reschedule 7 passed; test-agent-planner-scripting 20 passed, all suites 'all tests passed'. Not verified: the restore-window race by a probe (reasoned from code), and Linux/Windows builds.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ce0fa47ec024bdfb2e32e87692a933573b8de7d2",
+        "tree": "00918115262ae9c58b6ce69e9265f84446b8bbbc",
+        "at": "2026-11-29T02:33:10.945376Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3 (tree ee4c4845, delta ce0fa47ec..HEAD). Round-2 race closed: release_stale() (indigo_agent_planner.c:1268-1284) returns while !restored or CONFIG BUSY. send_release() has two callers only, release_stale() and finish_execute() (:1638, a process-end release required by 2.5.4, not a stale release). Every stale-release path (binding_handler :1124, REMOTE_OWNER :2360, end_process :1146, orphan_end :1484, reconcile :1522) goes through the gate. restored starts false because indigo_safe_malloc zeroes the private data at INDIGO_DRIVER_INIT. The device is detached only at SHUTDOWN, which frees the private data, so no re-attach reuses a stale flag. The bus always sends CONFIG.LOAD after attach (indigo_bus.c:887-891). agent_change_property sets BUSY plus load_queued, and config_handler then always reaches config_load_finalizer: running is false at attach. With no file, start_config_restore ends synchronously OK; a failed client attach gives ALERT; a timeout ends with ALERT after at most 120 s. So restored is always set and the deferred release is retried at :630. A later user CONFIG.LOAD is deferred by the BUSY check, which is set on the bus thread at the request and kept by start_config_restore on the queue. A refused later load (process or RUNNING task) loses no release, because the same conditions block release_stale and their clearance (end_process, orphan_end, reconcile) calls it again. After the finalizer, a deferred try_reconcile keeps reconcile_pending, so release_stale holds. reconcile() then clears the flag and releases at once (not orphan) or holds while the orphan is monitored; orphan_outcome/orphan_end releases it later. release_sent guarantees one send until the owner changes; a duplicate call from the finalizer after try_reconcile is a no-op. Round-1 fixes intact (scripting_changed/scripting_lost unchanged; stale release without a RUNNING record goes through the finalizer). Locking rule: the delta adds queue-only state, no bus call under property_mutex. Test estimate_during_a_run_keeps_planner_task is deterministic: @twilight none, a 30 s Reader against bounded waits (5/10/5 s), ABORT then wait_process_end(20), no dependence on wall time. Formatting of the delta is correct. Non-blocking note: start_handler does not refuse RESCHEDULE/EXECUTE_PLAN while the attach restore keeps CONFIG BUSY (pre-existing, outside this delta). A release from such a process end is still correct, finish_execute directly or end_process deferred to the finalizer. Tests: unit test_agent_planner_exec 10 PASS/0 FAIL; integration test-agent-planner-config 13/0, test-agent-planner-reschedule 7/0, test-agent-planner-scripting 20/0 (macOS arm64). Not verified: Linux/Windows; the restore-window race has no dedicated test (accepted).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e7caf016604d420911b88a09a7b8a9d3cc35ea3d",
+        "tree": "ee4c4845b9dac74cfeef9b40aa4126c621c1e952",
+        "at": "2026-11-29T02:52:44.840077Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [
+      {
+        "text": null,
+        "at": "2026-11-29T02:33:40.423865Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Recorded by the coordinating agent, not typed by the owner: the owner is away and instructed on 2026-11-28 to continue non-interactively to the end. Decision under that standing instruction: apply the single narrow fix asked for by review round 2 (release_stale must not release while CONFIG is BUSY; call it at the end of config_load_finalizer), recheck and review a third time. If the third review asks for changes again, work on this ticket stops until the owner returns.",
+        "answered_at": "2026-11-29T02:33:40.423865Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "1eea36e920e84259a14417d082345a7bcb811cf1",
+      "tree": "ee4c4845b9dac74cfeef9b40aa4126c621c1e952",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "at": "2026-11-29T02:53:06.436363Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.846362Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T19:59:15.506412Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 8673180.992,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 86,
+    "sha256": "7737515791521b990e243d6d4f5bd785b2f33abc4a6719d6521e95d6bf01b88c"
+  }
+}
