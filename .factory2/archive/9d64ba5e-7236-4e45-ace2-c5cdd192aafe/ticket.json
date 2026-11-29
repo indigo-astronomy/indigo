@@ -1,0 +1,703 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9d64ba5e-7236-4e45-ace2-c5cdd192aafe",
+  "revision": 34,
+  "title": "agent_planner 4/8: ALTITUDE strategy and meridian flip",
+  "description": "Implement the ALTITUDE strategy (item OPTIMIZE_ALTITUDE) and the meridian flip handling in planning. Depends on sub-ticket 3. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 4. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.495888Z",
+  "status": "closed",
+  "branch": "ticket/9d64ba5e-7236-4e45-ace2-c5cdd192aafe",
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "af404f63-cbb0-4789-9426-ac1178e8ffaa",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T23:24:13.368504Z",
+          "last_activity_at": "2026-11-29T00:02:48.843967Z",
+          "ended_at": "2026-11-29T00:02:48.843967Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2315475.463,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cb09a62d-40a6-41a6-855e-f69883153722",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T00:18:11.064626Z",
+          "last_activity_at": "2026-11-29T00:27:46.915654Z",
+          "ended_at": "2026-11-29T00:27:46.915654Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 575851.028,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T23:24:13.368504Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/9d64ba5e-7236-4e45-ace2-c5cdd192aafe"
+        },
+        {
+          "at": "2026-11-29T00:02:48.843967Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-29T00:18:11.064626Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-29T00:27:46.915654Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2891326.491,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "7546ac19-2f20-4bd5-ba73-0126b566fb80",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7d23e295-8fb6-4f95-a040-eaecedc40cc8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-29T00:02:48.844120Z",
+          "last_activity_at": "2026-11-29T00:18:11.064523Z",
+          "ended_at": "2026-11-29T00:18:11.064523Z",
+          "outcome": {
+            "summary": "Review of tree 6a4a159d4dff (diff ticket/94dee890...HEAD). ALTITUDE, the flip rule, the agent wiring and the tests match design 6.3/6.5/6.9/Q6 except one defect.\n\nBLOCKING\nB1 Stability rule changes record times when only time passed. seed_kept() (indigo_agent_planner_plan.c:922-947) keeps PLANNED times but drops which record held each time. write_back() (:961-972) sorts the starts by time, and commit() (:1034-1062) gives them to PLANNED records in array order. When a task's array order differs from its time order, a kept replan swaps the times between records. That order arises from the design's own rule: a dirty replan after a record returned to UNPLANNED gives the PLANNED record the earlier slot. Reproduced with a probe: one task, @executions 2 every 90, @duration 45, Bratislava, t0 2026-11-28T15:00Z. First plan: [0] 7e74 23:39, [1] 2a25 01:09. Record 0 set UNPLANNED, then a dirty replan: [0] 7e74 01:09, [1] 2a25 23:39. Then keep_planned=true at 15:20, result.kept=1: [0] 7e74 23:39, [1] 2a25 01:09. Both records moved although only time passed. This breaks 6.5 'existing PLANNED times are kept' and acceptance 'the plan is unchanged when only time passes'. plan_unchanged_when_only_time_passes (test_agent_planner_altitude.c:507) covers only array order equal to time order. Fix: in the kept path, write each kept item back to its own record, for example by carrying the record UUID in plan_item or kept_record and assigning those first in commit(). Also add a test case with [UNPLANNED, PLANNED] order, as above.\n\nNON-BLOCKING\nN1 A kept search skips the J-above-COMPACT check even when no kept item survived (plan.c:988-1001). Example: a manual RESCHEDULE on the next night while the plan is not DIRTY. The committed plan is then a search from empty. It is feasible and holds COMPACT's counts, but it can have lower J than COMPACT. This goes away once sub-ticket 6 makes 'a new night begins' set the plan dirty (6.9); record it for sub-ticket 6.\nN2 The ABORT latency assertion (test",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 922220.403,
+          "tokens": null
+        },
+        {
+          "attempt_id": "7d0689a7-9a83-4783-aceb-beacbcc9cea5",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T00:27:46.915664Z",
+          "last_activity_at": "2026-11-29T00:27:46.915693Z",
+          "ended_at": "2026-11-29T00:27:46.915693Z",
+          "outcome": {
+            "summary": "Second round, tree 914518f0d934 (commit 4ae037fc1). B1 is fixed.\n\nFIX\n- plan.c:72: each candidate carries int *record, parallel to its starts. It is -1 for COMPACT placements (:374) and for every move, exchange and insertion (:764, :789-790, :844). Only seed_kept() sets an index (:938, :948), and write_back() copies it (:974).\n- commit() (:1051) first gives each kept slot back to its own record. It then fills the remaining slots in time order, using next_slot() (:1040), for unkept PLANNED records, then required UNPLANNED records, then new derived records.\n\nINDEX VALIDITY\n- seed_kept() runs after settle() and prepare(). Only non-candidate tasks lose records there.\n- Nothing changes a candidate's records between seeding and commit.\n- In commit(), every kept assignment happens before planner_task_add_execution() (which appends) and before the reverse-order withdrawals. Indices therefore stay valid.\n- An index appears at most once, because kept items never move. A kept record is PLANNED by construction.\n- A record that is no longer feasible is never kept, so it receives an ordinary slot.\n\nNON-KEPT PATHS\nWith no kept slots, next_slot() reduces to slot++, the same as before.\n\nPROBE\n- My B1 reproduction now keeps every record's time across two kept replans.\n- Extra cases: with 3 executions and one record made infeasible, that record is replanned while the others keep their times. With @executions reduced, the surplus record is withdrawn by settle before seeding and the indices stay correct.\n\nTESTS\n- kept_times_stay_with_their_records (test:601) and the per-UUID check in plan_unchanged_when_only_time_passes assert per record.\n- running_execution_occupies_its_time (test:644) covers N3 with margins of 15 minutes.\n- verify_plan (test:233): the hook-reservation check is unchanged when a reservation exists. It no longer flags a zero-length reservation, which was a false positive. constraints_and_spacing_held still exercises the 45-minute hooks.\n- test_agent_planner_altitude, tes",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.029,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T00:02:48.844120Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T00:18:11.064523Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review of tree 6a4a159d4dff (diff ticket/94dee890...HEAD). ALTITUDE, the flip rule, the agent wiring and the tests match design 6.3/6.5/6.9/Q6 except one defect.\n\nBLOCKING\nB1 Stability rule changes record times when only time passed. seed_kept() (indigo_agent_planner_plan.c:922-947) keeps PLANNED times but drops which record held each time. write_back() (:961-972) sorts the starts by time, and commit() (:1034-1062) gives them to PLANNED records in array order. When a task's array order differs from its time order, a kept replan swaps the times between records. That order arises from the design's own rule: a dirty replan after a record returned to UNPLANNED gives the PLANNED record the earlier slot. Reproduced with a probe: one task, @executions 2 every 90, @duration 45, Bratislava, t0 2026-11-28T15:00Z. First plan: [0] 7e74 23:39, [1] 2a25 01:09. Record 0 set UNPLANNED, then a dirty replan: [0] 7e74 01:09, [1] 2a25 23:39. Then keep_planned=true at 15:20, result.kept=1: [0] 7e74 23:39, [1] 2a25 01:09. Both records moved although only time passed. This breaks 6.5 'existing PLANNED times are kept' and acceptance 'the plan is unchanged when only time passes'. plan_unchanged_when_only_time_passes (test_agent_planner_altitude.c:507) covers only array order equal to time order. Fix: in the kept path, write each kept item back to its own record, for example by carrying the record UUID in plan_item or kept_record and assigning those first in commit(). Also add a test case with [UNPLANNED, PLANNED] order, as above.\n\nNON-BLOCKING\nN1 A kept search skips the J-above-COMPACT check even when no kept item survived (plan.c:988-1001). Example: a manual RESCHEDULE on the next night while the plan is not DIRTY. The committed plan is then a search from empty. It is feasible and holds COMPACT's counts, but it can have lower J than COMPACT. This goes away once sub-ticket 6 makes 'a new night begins' set the plan dirty (6.9); record it for sub-ticket 6.\nN2 The ABORT latency assertion (test"
+        },
+        {
+          "at": "2026-11-29T00:27:46.915664Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T00:27:46.915693Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Second round, tree 914518f0d934 (commit 4ae037fc1). B1 is fixed.\n\nFIX\n- plan.c:72: each candidate carries int *record, parallel to its starts. It is -1 for COMPACT placements (:374) and for every move, exchange and insertion (:764, :789-790, :844). Only seed_kept() sets an index (:938, :948), and write_back() copies it (:974).\n- commit() (:1051) first gives each kept slot back to its own record. It then fills the remaining slots in time order, using next_slot() (:1040), for unkept PLANNED records, then required UNPLANNED records, then new derived records.\n\nINDEX VALIDITY\n- seed_kept() runs after settle() and prepare(). Only non-candidate tasks lose records there.\n- Nothing changes a candidate's records between seeding and commit.\n- In commit(), every kept assignment happens before planner_task_add_execution() (which appends) and before the reverse-order withdrawals. Indices therefore stay valid.\n- An index appears at most once, because kept items never move. A kept record is PLANNED by construction.\n- A record that is no longer feasible is never kept, so it receives an ordinary slot.\n\nNON-KEPT PATHS\nWith no kept slots, next_slot() reduces to slot++, the same as before.\n\nPROBE\n- My B1 reproduction now keeps every record's time across two kept replans.\n- Extra cases: with 3 executions and one record made infeasible, that record is replanned while the others keep their times. With @executions reduced, the surplus record is withdrawn by settle before seeding and the indices stay correct.\n\nTESTS\n- kept_times_stay_with_their_records (test:601) and the per-UUID check in plan_unchanged_when_only_time_passes assert per record.\n- running_execution_occupies_its_time (test:644) covers N3 with margins of 15 minutes.\n- verify_plan (test:233): the hook-reservation check is unchanged when a reservation exists. It no longer flags a zero-length reservation, which was a false positive. constraints_and_spacing_held still exercises the 45-minute hooks.\n- test_agent_planner_altitude, tes"
+        }
+      ],
+      "result": {
+        "summary": "Second round, tree 914518f0d934 (commit 4ae037fc1). B1 is fixed.\n\nFIX\n- plan.c:72: each candidate carries int *record, parallel to its starts. It is -1 for COMPACT placements (:374) and for every move, exchange and insertion (:764, :789-790, :844). Only seed_kept() sets an index (:938, :948), and write_back() copies it (:974).\n- commit() (:1051) first gives each kept slot back to its own record. It then fills the remaining slots in time order, using next_slot() (:1040), for unkept PLANNED records, then required UNPLANNED records, then new derived records.\n\nINDEX VALIDITY\n- seed_kept() runs after settle() and prepare(). Only non-candidate tasks lose records there.\n- Nothing changes a candidate's records between seeding and commit.\n- In commit(), every kept assignment happens before planner_task_add_execution() (which appends) and before the reverse-order withdrawals. Indices therefore stay valid.\n- An index appears at most once, because kept items never move. A kept record is PLANNED by construction.\n- A record that is no longer feasible is never kept, so it receives an ordinary slot.\n\nNON-KEPT PATHS\nWith no kept slots, next_slot() reduces to slot++, the same as before.\n\nPROBE\n- My B1 reproduction now keeps every record's time across two kept replans.\n- Extra cases: with 3 executions and one record made infeasible, that record is replanned while the others keep their times. With @executions reduced, the surplus record is withdrawn by settle before seeding and the indices stay correct.\n\nTESTS\n- kept_times_stay_with_their_records (test:601) and the per-UUID check in plan_unchanged_when_only_time_passes assert per record.\n- running_execution_occupies_its_time (test:644) covers N3 with margins of 15 minutes.\n- verify_plan (test:233): the hook-reservation check is unchanged when a reservation exists. It no longer flags a zero-length reservation, which was a false positive. constraints_and_spacing_held still exercises the 45-minute hooks.\n- test_agent_planner_altitude, tes",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 922220.432,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "df0dce27-804f-4375-aed5-b616261eab62",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.496670Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a5db1b3d-3ae9-4b5b-b3ea-b480187c9ff1",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T19:59:15.333358Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a03fbffa-4320-4818-853f-868b8dcb6e65",
+      "event": "task/progress",
+      "at": "2026-11-28T23:24:13.368756Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Implementation started on branch ticket/9d64ba5e-7236-4e45-ace2-c5cdd192aafe"
+    },
+    {
+      "event_id": "ca549a2b-e997-4415-aea6-c736db431987",
+      "event": "ticket/started",
+      "at": "2026-11-28T23:24:13.370290Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/9d64ba5e-7236-4e45-ace2-c5cdd192aafe",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "ee0a47ef-c62b-4051-8f53-847337484d97",
+      "event": "task/progress",
+      "at": "2026-11-28T23:24:42.103740Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Implementer launched",
+      "attempt_id": "af404f63-cbb0-4789-9426-ac1178e8ffaa",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ceee37a9-27b2-4be2-a508-17936072e283",
+      "event": "task/progress",
+      "at": "2026-11-28T23:30:23.588614Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Implementing the ALTITUDE search and flip in indigo_agent_planner_plan.c"
+    },
+    {
+      "event_id": "a342ee6b-26ac-4661-94ef-803344e62249",
+      "event": "task/progress",
+      "at": "2026-11-28T23:38:18.610411Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Running own unit test: test_agent_planner_altitude"
+    },
+    {
+      "event_id": "bb3869b7-959c-46c5-9ebc-eb9bdb5ac139",
+      "event": "task/progress",
+      "at": "2026-11-28T23:51:57.171297Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Running own integration test: test_agent_planner_reschedule"
+    },
+    {
+      "event_id": "c0e7acbb-5515-414f-ad55-36b19f3f6112",
+      "event": "ticket/note",
+      "at": "2026-11-28T23:53:25.916933Z",
+      "actor": "human/Peter Polakovic",
+      "text": "ALTITUDE measurements (test_agent_planner_altitude, macOS arm64, -O3). 1000 seeded synthetic nights (12 tasks each, Bratislava, every day from 2026-01-01 at 12:00 UTC; INDIGO_TEST_PLANNER_NIGHTS=1000, 140 s): mean quality (J / planned hours) COMPACT 70.49 over 7577 executions (6636.0 h), ALTITUDE 76.27 over 7741 executions (6746.1 h); the ALTITUDE plan was committed on 902 nights, COMPACT kept on the other 98 (no gain). 128 tasks: full night (15-104 min runs) COMPACT 14 of 244 in 85 ms, ALTITUDE 14 in 85 ms with 110 evaluated starts (J 571.315 vs 564.047); sparse night (1-2 min runs) COMPACT 201 of 246 in 79 ms, ALTITUDE 205 in 147 ms with 1,643,420 evaluated starts (J 446.068 vs 288.131). The search costs about 40 ns per evaluated start, so the full budget of 20,000,000 is estimated at about 1 s (extrapolated, not measured). ABORT during the sparse search returned 0.018 ms after the abort callback first reported it; records restored byte for byte.",
+      "tokens": null
+    },
+    {
+      "event_id": "b59ad48d-f103-484f-9060-628e0284f723",
+      "event": "task/progress",
+      "at": "2026-11-28T23:53:31.440947Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "341ec6cf-044a-47bd-bfc5-ddebeae4d154",
+      "event": "task/progress",
+      "at": "2026-11-28T23:53:31.492156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "17109b60-c000-4f26-bcd4-ef652616361b",
+      "event": "task/progress",
+      "at": "2026-11-28T23:53:31.493798Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "458d1d9c-c416-4e79-9858-9c3a85c3f420",
+      "event": "task/progress",
+      "at": "2026-11-28T23:55:36.202697Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8eff2ecd-7bc9-45e8-b3ab-45637172de37",
+      "event": "check/passed",
+      "at": "2026-11-28T23:55:36.207231Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "bbe055c518267ba248a3bc55df7b3bbe6f856a3c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3340a18a-53de-462d-b7ba-361f86cb18a1",
+      "event": "task/progress",
+      "at": "2026-11-28T23:55:52.825989Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "7048b7df-5e71-4d67-a154-eafbe8ba4f2b",
+      "event": "task/progress",
+      "at": "2026-11-29T00:01:53.795354Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "07690e14-ad5d-4a87-8534-1ec2ceb96d78",
+      "event": "check/passed",
+      "at": "2026-11-29T00:01:53.797753Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "bbe055c518267ba248a3bc55df7b3bbe6f856a3c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "7dc31759-0df1-4e73-b787-c180137debe4",
+      "event": "task/progress",
+      "at": "2026-11-29T00:02:11.106049Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Implementation done; unit and planner integration checks (10x) passed on tree 6a4a159d"
+    },
+    {
+      "event_id": "d9f98679-3c43-4489-ba8c-980b86b8897e",
+      "event": "task/progress",
+      "at": "2026-11-29T00:02:48.844183Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7546ac19-2f20-4bd5-ba73-0126b566fb80",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f8d864d5-4047-451b-a1a0-5cd247bf5364",
+      "event": "review/started",
+      "at": "2026-11-29T00:02:48.845283Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "8ce9b7db-a603-4fd4-b019-ed8726b99a66",
+      "event": "task/progress",
+      "at": "2026-11-29T00:03:16.981127Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7546ac19-2f20-4bd5-ba73-0126b566fb80",
+      "text": "Reviewer launched",
+      "attempt_id": "7d23e295-8fb6-4f95-a040-eaecedc40cc8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "332e1fd9-16ad-45e1-8131-d0d4d24dee2d",
+      "event": "task/progress",
+      "at": "2026-11-29T00:06:26.761673Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7546ac19-2f20-4bd5-ba73-0126b566fb80",
+      "text": "Running planner tests: test_agent_planner_altitude, _plan, _reschedule"
+    },
+    {
+      "event_id": "e0280c9b-f48e-44ce-a656-33b9457fc48e",
+      "event": "task/progress",
+      "at": "2026-11-29T00:18:11.064621Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7546ac19-2f20-4bd5-ba73-0126b566fb80",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f33df431-8a86-4d08-9714-4d65cbe71bec",
+      "event": "task/progress",
+      "at": "2026-11-29T00:18:11.064645Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "f6f5cf0e-9ce9-4999-8cc2-255145288acf",
+      "event": "review/changes_requested",
+      "at": "2026-11-29T00:18:11.065913Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7546ac19-2f20-4bd5-ba73-0126b566fb80",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "bbe055c518267ba248a3bc55df7b3bbe6f856a3c"
+    },
+    {
+      "event_id": "a7c10c40-09a2-4905-9c8b-4a2d4b7e47cf",
+      "event": "task/progress",
+      "at": "2026-11-29T00:21:21.467542Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Fixed B1: kept starts return to their own records; running flow checks"
+    },
+    {
+      "event_id": "6dac6f36-7ffc-45be-ba32-aa71cbd77694",
+      "event": "task/progress",
+      "at": "2026-11-29T00:21:28.906718Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "930706e7-4780-4860-94e8-a813620c7937",
+      "event": "task/progress",
+      "at": "2026-11-29T00:21:28.958126Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a6a07f66-1498-4566-b689-587fe8d56220",
+      "event": "task/progress",
+      "at": "2026-11-29T00:21:28.960210Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d78c476b-9a88-4d89-af94-cde3c89fd0c7",
+      "event": "task/progress",
+      "at": "2026-11-29T00:23:31.348849Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d102bd6e-40b3-455f-9d1d-f8e02e7ddc66",
+      "event": "check/passed",
+      "at": "2026-11-29T00:23:31.354185Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4ae037fc182d5bbb137987f7bb172efae71fa96d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e684134b-0ebc-4535-8c9a-d145532b2d8c",
+      "event": "task/progress",
+      "at": "2026-11-29T00:23:31.548351Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "baccc56d-da58-4b16-a50e-81ca564af40e",
+      "event": "task/progress",
+      "at": "2026-11-29T00:25:22.103961Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "1cb62674-5eac-4fcb-8bce-b24af9b72856",
+      "event": "check/passed",
+      "at": "2026-11-29T00:25:22.106466Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4ae037fc182d5bbb137987f7bb172efae71fa96d",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "f5f0ad38-099f-4a44-aa53-545ae30e7747",
+      "event": "task/progress",
+      "at": "2026-11-29T00:26:13.042461Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "251b6e8d-337b-4fc2-a3f2-596041c7cf23",
+      "text": "Second review round: checking the B1 fix on tree 914518f0d934"
+    },
+    {
+      "event_id": "81f35d8a-397e-4ab8-871d-d7a3a283ba63",
+      "event": "task/progress",
+      "at": "2026-11-29T00:27:46.915761Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7546ac19-2f20-4bd5-ba73-0126b566fb80",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0d28771a-51fe-48d5-a90e-4bb94e43e99a",
+      "event": "review/passed",
+      "at": "2026-11-29T00:27:46.917183Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7546ac19-2f20-4bd5-ba73-0126b566fb80",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4ae037fc182d5bbb137987f7bb172efae71fa96d"
+    },
+    {
+      "event_id": "deb7e375-7d86-47c3-8af4-a594de6ef801",
+      "event": "ticket/closed",
+      "at": "2026-11-29T00:28:05.448407Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T00:28:05.448396Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5732a4881c14aad8290654490d17329058087b6b"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bbe055c518267ba248a3bc55df7b3bbe6f856a3c",
+        "tree": "6a4a159d4dff987a9c9dd3607dea96409e568380",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T23:53:31.491487Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9d64ba5e-7236-4e45-ace2-c5cdd192aafe/6a4a159d4dff-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "bbe055c518267ba248a3bc55df7b3bbe6f856a3c",
+        "tree": "6a4a159d4dff987a9c9dd3607dea96409e568380",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T23:55:36.199604Z",
+        "duration_s": 124.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9d64ba5e-7236-4e45-ace2-c5cdd192aafe/6a4a159d4dff-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && passed=0 && for i in 1 2 3 4 5 6 7 8 9 10; do echo \"=== repetition $i\"; make -C indigo_test test-agent-planner-config test-agent-planner-reschedule || exit 1; passed=$((passed + 1)); done && echo \"=== $passed of 10 repetitions passed\"",
+        "commit": "bbe055c518267ba248a3bc55df7b3bbe6f856a3c",
+        "tree": "6a4a159d4dff987a9c9dd3607dea96409e568380",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T00:01:53.794104Z",
+        "duration_s": 361.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9d64ba5e-7236-4e45-ace2-c5cdd192aafe/6a4a159d4dff-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4ae037fc182d5bbb137987f7bb172efae71fa96d",
+        "tree": "914518f0d934b85cb0c13a9f38fdfaef96f0feed",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T00:21:28.957207Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9d64ba5e-7236-4e45-ace2-c5cdd192aafe/914518f0d934-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4ae037fc182d5bbb137987f7bb172efae71fa96d",
+        "tree": "914518f0d934b85cb0c13a9f38fdfaef96f0feed",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T00:23:31.345820Z",
+        "duration_s": 122.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9d64ba5e-7236-4e45-ace2-c5cdd192aafe/914518f0d934-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && passed=0 && for i in 1 2 3; do echo \"=== repetition $i\"; make -C indigo_test test-agent-planner-config test-agent-planner-reschedule || exit 1; passed=$((passed + 1)); done && echo \"=== $passed of 3 repetitions passed\"",
+        "commit": "4ae037fc182d5bbb137987f7bb172efae71fa96d",
+        "tree": "914518f0d934b85cb0c13a9f38fdfaef96f0feed",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T00:25:22.102536Z",
+        "duration_s": 110.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9d64ba5e-7236-4e45-ace2-c5cdd192aafe/914518f0d934-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Review of tree 6a4a159d4dff (diff ticket/94dee890...HEAD). ALTITUDE, the flip rule, the agent wiring and the tests match design 6.3/6.5/6.9/Q6 except one defect.\n\nBLOCKING\nB1 Stability rule changes record times when only time passed. seed_kept() (indigo_agent_planner_plan.c:922-947) keeps PLANNED times but drops which record held each time. write_back() (:961-972) sorts the starts by time, and commit() (:1034-1062) gives them to PLANNED records in array order. When a task's array order differs from its time order, a kept replan swaps the times between records. That order arises from the design's own rule: a dirty replan after a record returned to UNPLANNED gives the PLANNED record the earlier slot. Reproduced with a probe: one task, @executions 2 every 90, @duration 45, Bratislava, t0 2026-11-28T15:00Z. First plan: [0] 7e74 23:39, [1] 2a25 01:09. Record 0 set UNPLANNED, then a dirty replan: [0] 7e74 01:09, [1] 2a25 23:39. Then keep_planned=true at 15:20, result.kept=1: [0] 7e74 23:39, [1] 2a25 01:09. Both records moved although only time passed. This breaks 6.5 'existing PLANNED times are kept' and acceptance 'the plan is unchanged when only time passes'. plan_unchanged_when_only_time_passes (test_agent_planner_altitude.c:507) covers only array order equal to time order. Fix: in the kept path, write each kept item back to its own record, for example by carrying the record UUID in plan_item or kept_record and assigning those first in commit(). Also add a test case with [UNPLANNED, PLANNED] order, as above.\n\nNON-BLOCKING\nN1 A kept search skips the J-above-COMPACT check even when no kept item survived (plan.c:988-1001). Example: a manual RESCHEDULE on the next night while the plan is not DIRTY. The committed plan is then a search from empty. It is feasible and holds COMPACT's counts, but it can have lower J than COMPACT. This goes away once sub-ticket 6 makes 'a new night begins' set the plan dirty (6.9); record it for sub-ticket 6.\nN2 The ABORT latency assertion (test:653, below 50 ms; measured 0.026 ms) has a wide margin but can still fail if the process is preempted under heavy load. Acceptable.\nN3 No ALTITUDE case has a RUNNING execution. Correct by reading: overlap_free and collect_busy use run->fixed.\nN4 Seeded assertions: gains >= 15 (test:388) measured 20 of 20, and altitude_used in measure_128 has J margins of 7 and 158. Both robust.\n\nCHECKED, CORRECT\n- J in millionths: no overflow (q*d at most about 8.6e9, exact in double), half-away rounding on positive values.\n- Flip condition, loss, sidereal factor and both offset signs; RA of date; flip flag set under both strategies.\n- Moves, fixed scan order, EPSILON, feasibility (span, spacing, retry delay via first_earliest, fixed RUNNING and hook time, other items); holds_compact; fallback.\n- Budget counted, shared between kept and fresh search. A partial round is discarded when the budget runs out, so the result does not depend on store order (the reversed-store test passes, budget 5000 exact). Termination.\n- TZ independence (same output under TZ=Pacific/Kiritimati).\n- observe_flip copies only and enqueues; flip_handler and site slots: bounds, free on delete, no reuse of another agent's slot. Dirty only on ENABLED, or OFFSET while enabled.\n- ABORT every 1024 evaluations with records restored; no agent_scheduler dependency; Makefile, Xcode and PROPERTIES.md updated; DRIVER_VERSION 0x03000002.\n\nREADINGS\n1 acceptable (2.3, 2.4, Sequencer.js:1029).\n2 acceptable, no change now. A zero-value insertion cannot raise J, and with only such insertions the fallback restores COMPACT anyway. 'Never fewer than COMPACT' holds. Report to the owner as a design limitation.\n3-8 acceptable. Executor-side slip and new-night detection are left for sub-ticket 6, together with N1. The opt-in 1000-night run with 20 nights in the routine suite is acceptable.\n\nRUN\ntest_agent_planner_altitude, test_agent_planner_plan and test_agent_planner_reschedule all pass on macOS arm64. The x86_64 run under Rosetta stalled and could not be evaluated.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "bbe055c518267ba248a3bc55df7b3bbe6f856a3c",
+        "tree": "6a4a159d4dff987a9c9dd3607dea96409e568380",
+        "at": "2026-11-29T00:18:11.064365Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Second round, tree 914518f0d934 (commit 4ae037fc1). B1 is fixed.\n\nFIX\n- plan.c:72: each candidate carries int *record, parallel to its starts. It is -1 for COMPACT placements (:374) and for every move, exchange and insertion (:764, :789-790, :844). Only seed_kept() sets an index (:938, :948), and write_back() copies it (:974).\n- commit() (:1051) first gives each kept slot back to its own record. It then fills the remaining slots in time order, using next_slot() (:1040), for unkept PLANNED records, then required UNPLANNED records, then new derived records.\n\nINDEX VALIDITY\n- seed_kept() runs after settle() and prepare(). Only non-candidate tasks lose records there.\n- Nothing changes a candidate's records between seeding and commit.\n- In commit(), every kept assignment happens before planner_task_add_execution() (which appends) and before the reverse-order withdrawals. Indices therefore stay valid.\n- An index appears at most once, because kept items never move. A kept record is PLANNED by construction.\n- A record that is no longer feasible is never kept, so it receives an ordinary slot.\n\nNON-KEPT PATHS\nWith no kept slots, next_slot() reduces to slot++, the same as before.\n\nPROBE\n- My B1 reproduction now keeps every record's time across two kept replans.\n- Extra cases: with 3 executions and one record made infeasible, that record is replanned while the others keep their times. With @executions reduced, the surplus record is withdrawn by settle before seeding and the indices stay correct.\n\nTESTS\n- kept_times_stay_with_their_records (test:601) and the per-UUID check in plan_unchanged_when_only_time_passes assert per record.\n- running_execution_occupies_its_time (test:644) covers N3 with margins of 15 minutes.\n- verify_plan (test:233): the hook-reservation check is unchanged when a reservation exists. It no longer flags a zero-length reservation, which was a false positive. constraints_and_spacing_held still exercises the 45-minute hooks.\n- test_agent_planner_altitude, test_agent_planner_plan and test_agent_planner_reschedule pass on macOS arm64.\n\nN1 is documented at :993 for sub-ticket 6. N2 and N4 remain non-blocking.\n\nWORKTREE\nClean. git stash list holds only two unrelated older entries, dated 2026-01-20 and 2026-11-05. Nothing was left from the implementer's stash test.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4ae037fc182d5bbb137987f7bb172efae71fa96d",
+        "tree": "914518f0d934b85cb0c13a9f38fdfaef96f0feed",
+        "at": "2026-11-29T00:27:46.915507Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T23:53:25.915727Z",
+        "actor": "human/Peter Polakovic",
+        "text": "ALTITUDE measurements (test_agent_planner_altitude, macOS arm64, -O3). 1000 seeded synthetic nights (12 tasks each, Bratislava, every day from 2026-01-01 at 12:00 UTC; INDIGO_TEST_PLANNER_NIGHTS=1000, 140 s): mean quality (J / planned hours) COMPACT 70.49 over 7577 executions (6636.0 h), ALTITUDE 76.27 over 7741 executions (6746.1 h); the ALTITUDE plan was committed on 902 nights, COMPACT kept on the other 98 (no gain). 128 tasks: full night (15-104 min runs) COMPACT 14 of 244 in 85 ms, ALTITUDE 14 in 85 ms with 110 evaluated starts (J 571.315 vs 564.047); sparse night (1-2 min runs) COMPACT 201 of 246 in 79 ms, ALTITUDE 205 in 147 ms with 1,643,420 evaluated starts (J 446.068 vs 288.131). The search costs about 40 ns per evaluated start, so the full budget of 20,000,000 is estimated at about 1 s (extrapolated, not measured). ABORT during the sparse search returned 0.018 ms after the abort callback first reported it; records restored byte for byte.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5732a4881c14aad8290654490d17329058087b6b",
+      "tree": "914518f0d934b85cb0c13a9f38fdfaef96f0feed",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "at": "2026-11-29T00:28:05.350334Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.495888Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T19:59:15.333220Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 3813546.923,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 45,
+    "sha256": "e323caa9ebf6b5664668d8c8ff05494c40fe85a162a620e42408b8eac78a7f82"
+  }
+}
