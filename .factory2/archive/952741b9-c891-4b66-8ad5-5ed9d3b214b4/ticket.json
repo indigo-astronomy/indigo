@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "ticket_id": "952741b9-c891-4b66-8ad5-5ed9d3b214b4",
-  "revision": 47,
+  "revision": 51,
   "title": "agent_planner: small adjustments (interactive)",
   "description": "Interactive ticket for small adjustments of the Planner Agent (indigo_drivers/agent_planner, its tests and documentation) directed by the owner in the conversation, following the closed ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9. Known candidates left by its final review: the agent_planner row in MIGRATION_STATUS.md states 12 test cases instead of 66; the comment above begin_occurrence still gives the hook order without @priority; INDIGO_AGENTS.md wording of STOP during a start not yet confirmed; an adopted hook failing while a STOP is pending is only reported and does not end ALERT. Further adjustments are added as the owner states them.",
   "type": "change",
   "discovered_at": null,
   "created_at": "2026-11-29T09:06:30.957417Z",
-  "status": "in_progress",
+  "status": "closed",
   "branch": null,
   "related_ticket_id": null,
   "config_overrides": {},
@@ -16,7 +16,7 @@
       "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
       "title": "Implement",
       "type": "implementation",
-      "status": "running",
+      "status": "succeeded",
       "depends_on": [],
       "attempts": [
         {
@@ -28,12 +28,16 @@
             "model": "claude-opus-5-5",
             "reasoning": null
           },
-          "status": "running",
+          "status": "succeeded",
           "started_at": "2026-11-29T09:07:03.434883Z",
-          "last_activity_at": "2026-11-29T09:07:03.434883Z",
-          "ended_at": null,
-          "outcome": null,
-          "duration_ms": null,
+          "last_activity_at": "2026-11-29T10:55:03.478706Z",
+          "ended_at": "2026-11-29T10:55:03.478706Z",
+          "outcome": {
+            "summary": "Owner-directed closure after checks.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 6480043.823,
           "tokens": null
         }
       ],
@@ -43,15 +47,21 @@
           "status": "running",
           "actor": "human/Peter Polakovic",
           "reason": "Owner-directed work in the primary checkout"
+        },
+        {
+          "at": "2026-11-29T10:55:03.478706Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Owner-directed closure after checks."
         }
       ],
       "result": null,
       "paths": [],
       "difficulty": "low",
       "metrics": {
-        "duration_ms": 0.0,
+        "duration_ms": 6480043.823,
         "duration_basis": "sum_of_completed_attempt_wall_times",
-        "running_attempts": 1,
+        "running_attempts": 0,
         "unknown_duration_attempts": 0,
         "tokens": {
           "input": null,
@@ -457,9 +467,48 @@
       "actor": "human/Peter Polakovic",
       "commit": "f5b533ad1148e00cc103f2dfd954cbaa92703017",
       "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "88013748-8ef5-4a8d-9ced-284b78962591",
+      "event": "task/progress",
+      "at": "2026-11-29T10:55:00.632573Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8e4928a0-2484-4613-be0c-b7b0864446d2",
+      "event": "task/progress",
+      "at": "2026-11-29T10:55:00.656173Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0f95cd16-a829-4605-a3d5-182d17199439",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f9b3870d-ffee-4e99-829e-281e4382ed37",
+      "event": "check/passed",
+      "at": "2026-11-29T10:55:00.658313Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "efae1af31c4d21d703cb3884763c4c3ce3a7a78f",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e2f874d3-0047-4194-965e-0dc24242e42a",
+      "event": "ticket/closed",
+      "at": "2026-11-29T10:55:03.478847Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Owner-directed closure after checks.",
+      "resolution": "resolved"
     }
   ],
-  "closure": null,
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T10:55:03.478828Z",
+    "reason": "Owner-directed closure after checks.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_owner"
+  },
   "priority": "low",
   "severity": "low",
   "difficulty": "low",
@@ -633,6 +682,21 @@
           "whitespace",
           "unit"
         ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "efae1af31c4d21d703cb3884763c4c3ce3a7a78f",
+        "tree": "916f0a6374dcebdcade4345a701bce84e9c083dae5657801f70c7383db45961c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T10:55:00.655210Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/952741b9-c891-4b66-8ad5-5ed9d3b214b4/916f0a6374dc-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
       }
     ],
     "reviews": [],
@@ -682,9 +746,9 @@
     "confirmed_by": "human/Peter Polakovic"
   },
   "metrics": {
-    "duration_ms": 0.0,
+    "duration_ms": 6480043.823,
     "duration_basis": "sum_of_completed_attempt_wall_times",
-    "running_attempts": 1,
+    "running_attempts": 0,
     "unknown_duration_attempts": 0,
     "tokens": {
       "input": null,
@@ -699,7 +763,7 @@
     }
   },
   "journal": {
-    "entries": 48,
-    "sha256": "99f14941075e21412f1fcdd9da3567c9b15fce8bebb0e6a259635dc3b1c2b6ca"
+    "entries": 53,
+    "sha256": "a6344af6d8292b4c39716a8d47b86ea8b8c6fdb1a5e90d5542c3734e8635386d"
   }
 }
