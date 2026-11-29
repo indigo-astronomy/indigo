@@ -1,17 +1,183 @@
 {
   "schema_version": 1,
   "ticket_id": "3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6",
-  "revision": 1,
+  "revision": 31,
   "title": "indigo_agent_guider: remove the unreachable zero Dec speed condition from the guide() backlash block",
-  "description": "Owner request (2026-11-29), follow-up of 80cab478. In classic guide() (indigo_drivers/agent_guider/indigo_agent_guider.c ~line 2997) the backlash block skips backlash when 'AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0 || AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value == 0'. Since 80cab478, a zero Dec speed makes correction_dec 0 (the Dec computation runs only under 'if (correction_dec != 0)' and sets it to 0 for SPEED_DEC 0), so the opposite-sign branch is never reached with SPEED_DEC 0 and the SPEED_DEC == 0 condition is dead. Remove that condition only; keep the reachable BACKLASH == 0 skip, its debug line (adapted so it no longer prints speed as the reason) and the comment updated to state why SPEED_DEC cannot be 0 there. No behaviour change: no DRIVER_VERSION bump. guide_ao() is not changed (its SPEED_DEC check sits on a different path; leave it). Existing tests backlash_zero_dec_speed, zero_dec_speed_no_dec_pulses and the backlash cases must still pass. Build the agent and run the targeted guider tests.",
+  "description": "Owner request (2026-11-29), follow-up of 80cab478. In classic guide() (indigo_drivers/agent_guider/indigo_agent_guider.c ~line 2997) the backlash block skips backlash when 'AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0 || AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value == 0'. Since 80cab478, a zero Dec speed makes correction_dec 0 (the Dec computation runs only under 'if (correction_dec != 0)' and sets it to 0 for SPEED_DEC 0), so the opposite-sign branch is never reached with SPEED_DEC 0 and the SPEED_DEC == 0 condition is dead. Remove that condition only; keep the reachable BACKLASH == 0 skip, its debug line (adapted so it no longer prints speed as the reason) and the comment updated to state why SPEED_DEC cannot be 0 there. Extended by owner decisions recorded in the ticket notes: guide() reads the Dec speed once into a local used for the zero check, the correction and the backlash division; nearby typos and blank lines inside guide() are fixed; guide_ao() logs a skipped backlash like guide(); the agent_guider test count in MIGRATION_STATUS.md is updated. Log output changes, so DRIVER_VERSION is bumped once. Existing tests backlash_zero_dec_speed, zero_dec_speed_no_dec_pulses and the backlash cases must still pass. Build the agent and run the targeted guider tests.",
   "type": "change",
   "discovered_at": null,
   "created_at": "2026-11-29T20:41:08.411012Z",
-  "status": "open",
-  "branch": null,
+  "status": "in_progress",
+  "branch": "ticket/3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6",
   "related_ticket_id": null,
   "config_overrides": {},
-  "tasks": [],
+  "tasks": [
+    {
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "777170cd-456b-43a9-bcc1-91cc5d71bf65",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T20:41:14.181974Z",
+          "last_activity_at": "2026-11-29T20:53:40.827873Z",
+          "ended_at": "2026-11-29T20:53:40.827873Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 746645.899,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T20:41:14.181974Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6"
+        },
+        {
+          "at": "2026-11-29T20:53:40.827873Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 746645.899,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3b3cfb68-ec3b-4956-87bd-b3508afddb31",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T20:53:40.828043Z",
+          "last_activity_at": "2026-11-29T20:55:17.270207Z",
+          "ended_at": "2026-11-29T20:55:17.270207Z",
+          "outcome": {
+            "summary": "Diff (378e180f1) changes only the guide() backlash else-if, its comment and debug line. Traced correction_dec: initialised 0; every Dec mode response (PI, hysteresis, resist switch, linear trend, PI fallback) feeds the 'if (correction_dec != 0)' block, which for SPEED_DEC 0 sets it to +0 (NaN also enters and becomes +0); the max/min pulse limits keep 0 (max_pulse range 0..5, min_pulse 0..1); a +0/-0 response skips the block; Dec mode filters only set 0; dithering runs after pulse_guide. So with SPEED_DEC 0 correction_dec is always +/-0, which satisfies the first branch (prev_correction_dec is never NaN since it is only stored when fabs > 0). Removed condition is unreachable; comment is accurate; formatting OK, git diff --check clean; no behaviour change so no DRIVER_VERSION bump is correct; guide_ao() and indigo_test untouched. Reran test_agent_guider 'zero Dec speed' (2/2) and 'backlash' (4/4): pass. Minor non-blocking notes: the debug line now always prints backlash = 0.000px (redundant but harmless); SPEED_DEC is re-read from the property in the backlash division, so a concurrent change of SPEED_DEC to 0 between the Dec computation and this block would now divide by zero - a theoretical race of the existing unlocked reads, out of scope.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 96442.164,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8555a37d-e145-47fe-bf38-f90f2b3a8fb7",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T21:19:30.009548Z",
+          "last_activity_at": "2026-11-29T21:21:52.435393Z",
+          "ended_at": "2026-11-29T21:21:52.435393Z",
+          "outcome": {
+            "summary": "Round 2: all owner points verified. (2) BACKLASH==0 line now 'Dec backlash is 0'. (3)+(4) speed_dec = get_dec_speed() read once before the Dec correction; zero check (-0 == 0), division (same reversed sign as before) and backlash (fabs, so sign-independent) are behaviour-equivalent to the previous code; with speed_dec 0 correction_dec ends 0 through clamps and DEC mode filter, so the first backlash branch is always taken: the comment's claim now holds structurally. Side effect: 'Declination speed reversed' debug line now logs every guiding cycle after a flip with reversal enabled instead of only on cycles with non-zero Dec correction; debug-only, acceptable. (5) slection/appled/apllied/asignment fixed. (7) MIGRATION_STATUS.md only agent_guider sim/HW cell 89/0 -> 166/0, Comment untouched; 164 cases in test_agent_guider.c + 2 in test_agent_guider_cleanup.c = 166. (8) guide_ao(): new else-if logs the zero BACKLASH/SPEED_DEC skip; bump_dec and bump_prev_dec unchanged in every branch (only extra debug output, also for same-sign pulses when speed/backlash is 0). DRIVER_VERSION 0x03000041 -> 0x03000042 justified by changed log output. git diff --check clean, no README/test changes. Ran test_agent_guider 'zero Dec speed' (2/2) and 'backlash' (4/4): pass. Minor, non-blocking: SPEED_DEC==0 in the guide_ao else-if is unreachable (pulse_dec is 0 for SPEED_DEC 0, so bump_dec != 0 excludes it); the guide_ao line prints 'backlash = 0.000px' in the numeric style point 2 removed from guide(); ticket description still says no DRIVER_VERSION bump and guide_ao unchanged (superseded by the owner note); duplicated 'complete complete' remains in the two fixed comments.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 142425.845,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T20:53:40.828043Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T20:55:17.270207Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Diff (378e180f1) changes only the guide() backlash else-if, its comment and debug line. Traced correction_dec: initialised 0; every Dec mode response (PI, hysteresis, resist switch, linear trend, PI fallback) feeds the 'if (correction_dec != 0)' block, which for SPEED_DEC 0 sets it to +0 (NaN also enters and becomes +0); the max/min pulse limits keep 0 (max_pulse range 0..5, min_pulse 0..1); a +0/-0 response skips the block; Dec mode filters only set 0; dithering runs after pulse_guide. So with SPEED_DEC 0 correction_dec is always +/-0, which satisfies the first branch (prev_correction_dec is never NaN since it is only stored when fabs > 0). Removed condition is unreachable; comment is accurate; formatting OK, git diff --check clean; no behaviour change so no DRIVER_VERSION bump is correct; guide_ao() and indigo_test untouched. Reran test_agent_guider 'zero Dec speed' (2/2) and 'backlash' (4/4): pass. Minor non-blocking notes: the debug line now always prints backlash = 0.000px (redundant but harmless); SPEED_DEC is re-read from the property in the backlash division, so a concurrent change of SPEED_DEC to 0 between the Dec computation and this block would now divide by zero - a theoretical race of the existing unlocked reads, out of scope."
+        },
+        {
+          "at": "2026-11-29T21:19:30.009548Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T21:21:52.435393Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2: all owner points verified. (2) BACKLASH==0 line now 'Dec backlash is 0'. (3)+(4) speed_dec = get_dec_speed() read once before the Dec correction; zero check (-0 == 0), division (same reversed sign as before) and backlash (fabs, so sign-independent) are behaviour-equivalent to the previous code; with speed_dec 0 correction_dec ends 0 through clamps and DEC mode filter, so the first backlash branch is always taken: the comment's claim now holds structurally. Side effect: 'Declination speed reversed' debug line now logs every guiding cycle after a flip with reversal enabled instead of only on cycles with non-zero Dec correction; debug-only, acceptable. (5) slection/appled/apllied/asignment fixed. (7) MIGRATION_STATUS.md only agent_guider sim/HW cell 89/0 -> 166/0, Comment untouched; 164 cases in test_agent_guider.c + 2 in test_agent_guider_cleanup.c = 166. (8) guide_ao(): new else-if logs the zero BACKLASH/SPEED_DEC skip; bump_dec and bump_prev_dec unchanged in every branch (only extra debug output, also for same-sign pulses when speed/backlash is 0). DRIVER_VERSION 0x03000041 -> 0x03000042 justified by changed log output. git diff --check clean, no README/test changes. Ran test_agent_guider 'zero Dec speed' (2/2) and 'backlash' (4/4): pass. Minor, non-blocking: SPEED_DEC==0 in the guide_ao else-if is unreachable (pulse_dec is 0 for SPEED_DEC 0, so bump_dec != 0 excludes it); the guide_ao line prints 'backlash = 0.000px' in the numeric style point 2 removed from guide(); ticket description still says no DRIVER_VERSION bump and guide_ao unchanged (superseded by the owner note); duplicated 'complete complete' remains in the two fixed comments."
+        }
+      ],
+      "result": {
+        "summary": "Round 2: all owner points verified. (2) BACKLASH==0 line now 'Dec backlash is 0'. (3)+(4) speed_dec = get_dec_speed() read once before the Dec correction; zero check (-0 == 0), division (same reversed sign as before) and backlash (fabs, so sign-independent) are behaviour-equivalent to the previous code; with speed_dec 0 correction_dec ends 0 through clamps and DEC mode filter, so the first backlash branch is always taken: the comment's claim now holds structurally. Side effect: 'Declination speed reversed' debug line now logs every guiding cycle after a flip with reversal enabled instead of only on cycles with non-zero Dec correction; debug-only, acceptable. (5) slection/appled/apllied/asignment fixed. (7) MIGRATION_STATUS.md only agent_guider sim/HW cell 89/0 -> 166/0, Comment untouched; 164 cases in test_agent_guider.c + 2 in test_agent_guider_cleanup.c = 166. (8) guide_ao(): new else-if logs the zero BACKLASH/SPEED_DEC skip; bump_dec and bump_prev_dec unchanged in every branch (only extra debug output, also for same-sign pulses when speed/backlash is 0). DRIVER_VERSION 0x03000041 -> 0x03000042 justified by changed log output. git diff --check clean, no README/test changes. Ran test_agent_guider 'zero Dec speed' (2/2) and 'backlash' (4/4): pass. Minor, non-blocking: SPEED_DEC==0 in the guide_ao else-if is unreachable (pulse_dec is 0 for SPEED_DEC 0, so bump_dec != 0 excludes it); the guide_ao line prints 'backlash = 0.000px' in the numeric style point 2 removed from guide(); ticket description still says no DRIVER_VERSION bump and guide_ao unchanged (superseded by the owner note); duplicated 'complete complete' remains in the two fixed comments.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 238868.009,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
   "history": [
     {
       "event_id": "30469e24-950a-478a-8d61-1e169bf818a2",
@@ -21,6 +187,308 @@
       "priority": "low",
       "severity": "low",
       "profile": "simple"
+    },
+    {
+      "event_id": "032f607a-d6cf-44de-8678-8d60e3f4508d",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T20:41:08.575688Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "980f0e85-36e3-4a51-b6aa-ed89dc5bbc98",
+      "event": "task/progress",
+      "at": "2026-11-29T20:41:14.182330Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "text": "Implementation started on branch ticket/3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6"
+    },
+    {
+      "event_id": "71c69121-83aa-44bf-93a0-e00a9cb8e66f",
+      "event": "ticket/started",
+      "at": "2026-11-29T20:41:14.184400Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6",
+      "base": "master"
+    },
+    {
+      "event_id": "7c9aac0f-6696-47a3-8768-a9ee7eb37dff",
+      "event": "task/progress",
+      "at": "2026-11-29T20:41:28.876597Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "text": "Implementer started",
+      "attempt_id": "777170cd-456b-43a9-bcc1-91cc5d71bf65",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0d0c6d1d-121e-480a-a15c-1ee13b0baf7f",
+      "event": "task/progress",
+      "at": "2026-11-29T20:41:41.237359Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "text": "Editing guide() backlash skip"
+    },
+    {
+      "event_id": "e74d1b11-269d-482e-8635-bf77ef5c7ee1",
+      "event": "task/progress",
+      "at": "2026-11-29T20:41:51.130396Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "text": "Building agent_guider and running targeted guider tests"
+    },
+    {
+      "event_id": "fdcf9edd-458a-48dc-8faa-5e9e6abcd732",
+      "event": "task/progress",
+      "at": "2026-11-29T20:47:55.818417Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2735cc2a-8253-4780-bda8-e8822b68f819",
+      "event": "task/progress",
+      "at": "2026-11-29T20:47:55.841875Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "dc06ed2f-12ac-4c75-af8f-759276e48426",
+      "event": "check/passed",
+      "at": "2026-11-29T20:47:55.843416Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "378e180f1777d2256ce76181bacb7d3f749a7c2c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8e9a72c0-5eb3-41af-b06e-2634bd5f2f97",
+      "event": "task/progress",
+      "at": "2026-11-29T20:48:00.867245Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indi"
+    },
+    {
+      "event_id": "03759a74-87f8-4ff2-b49c-76f55fb24ceb",
+      "event": "task/progress",
+      "at": "2026-11-29T20:53:02.719127Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a69feaed-ae24-4f1b-94f9-28a0f2e52b71",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "671d62ab-70d7-41a7-bc1b-0b4e14f739a3",
+      "event": "check/passed",
+      "at": "2026-11-29T20:53:02.725292Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "378e180f1777d2256ce76181bacb7d3f749a7c2c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "1b761373-44bd-48a6-a9dd-baa6e36c8adb",
+      "event": "task/progress",
+      "at": "2026-11-29T20:53:40.828105Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8649caba-f19f-47d9-a541-d67d327a3f39",
+      "event": "review/started",
+      "at": "2026-11-29T20:53:40.829186Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "baa02d4c-ba9f-42ca-91c9-06a62befc072",
+      "event": "task/progress",
+      "at": "2026-11-29T20:53:46.588407Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "text": "Reviewer started",
+      "attempt_id": "3b3cfb68-ec3b-4956-87bd-b3508afddb31",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "14c535ad-3a8a-435e-bb32-9c0257301113",
+      "event": "task/progress",
+      "at": "2026-11-29T20:54:08.125924Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "text": "Running test_agent_guider 'zero Dec speed' and 'backlash'"
+    },
+    {
+      "event_id": "c5dce8f2-d8cf-48ce-844f-68c618e22c5c",
+      "event": "task/progress",
+      "at": "2026-11-29T20:55:17.270348Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "41eb95eb-056e-4f13-90a6-0535578820ef",
+      "event": "review/passed",
+      "at": "2026-11-29T20:55:17.271924Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "378e180f1777d2256ce76181bacb7d3f749a7c2c"
+    },
+    {
+      "event_id": "7aa8e32e-9a8d-4ae5-9464-fb2dc3c86086",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:02:49.732980Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29): fix all open points in this ticket: (2) the BACKLASH == 0 debug line prints 'backlash = 0.000px', reword it to say backlash is 0; (3)+(4) the comment's claim that SPEED_DEC cannot be 0 is unenforced and SPEED_DEC is re-read from the property for the backlash division (theoretical race): read SPEED_DEC once into a local in guide() and use that local both for the zero check of the Dec correction and for the backlash division, so the claim holds structurally; (5) fix the nearby typos 'appled', 'apllied', 'asignment', 'slection' in guide(); (7) update the agent_guider automated-test count in MIGRATION_STATUS.md (status column only, Comment column untouched) to the current registered case count; (8) guide_ao(): add an INDIGO_DRIVER_DEBUG line when Dec backlash is skipped because BACKLASH or SPEED_DEC is 0.",
+      "tokens": null
+    },
+    {
+      "event_id": "35f82a6b-cc02-4819-a7dc-0d67d3c5b944",
+      "event": "task/progress",
+      "at": "2026-11-29T21:03:32.231532Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Applying owner follow-up points to guide(), guide_ao() and MIGRATION_STATUS.md"
+    },
+    {
+      "event_id": "eaff7bc2-1813-4198-a6fe-99fbd8f4463a",
+      "event": "task/progress",
+      "at": "2026-11-29T21:08:03.781732Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Rebuilding and running zero Dec speed, backlash, AO both offload guider tests"
+    },
+    {
+      "event_id": "68f874ef-b5b8-4afb-aff0-e463e39ca6cc",
+      "event": "task/progress",
+      "at": "2026-11-29T21:13:40.786748Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9a778310-302a-49f2-9448-7a6b5c9caa18",
+      "event": "task/progress",
+      "at": "2026-11-29T21:13:40.810234Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3f14c1af-9f9d-4cb8-be68-a0daec07cc6d",
+      "event": "check/passed",
+      "at": "2026-11-29T21:13:40.812122Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "31aa162dee03e07b9eb864b650e95da93b3467a4",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "bea915a2-08c1-43bd-98c1-e56ea489c8c0",
+      "event": "task/progress",
+      "at": "2026-11-29T21:13:40.989880Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indi"
+    },
+    {
+      "event_id": "787396b3-3dc3-4d27-a8b8-4d57f671482e",
+      "event": "task/progress",
+      "at": "2026-11-29T21:18:41.660899Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "42e35c7b-86b8-4935-8d31-c8debf87fafa",
+      "event": "check/passed",
+      "at": "2026-11-29T21:18:41.663716Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "31aa162dee03e07b9eb864b650e95da93b3467a4",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "bcfdecee-a336-476c-9888-eeab51f3f178",
+      "event": "task/progress",
+      "at": "2026-11-29T21:19:30.009757Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "57814c14-f1f4-4900-b74a-ee3f10a6af4c",
+      "event": "review/started",
+      "at": "2026-11-29T21:19:30.010991Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "8d602869-92ff-440a-8212-61122cbc109b",
+      "event": "task/progress",
+      "at": "2026-11-29T21:19:30.111656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "text": "Second-round reviewer started",
+      "attempt_id": "8555a37d-e145-47fe-bf38-f90f2b3a8fb7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fb534684-055b-44db-bf6b-56f1e4805fe8",
+      "event": "task/progress",
+      "at": "2026-11-29T21:20:28.007404Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "text": "Running test_agent_guider 'zero Dec speed' and 'backlash' filters"
+    },
+    {
+      "event_id": "3c76f8a5-fb95-4cd0-a956-41874d92b144",
+      "event": "task/progress",
+      "at": "2026-11-29T21:21:52.435494Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fdaac6e9-2306-47d8-8458-b82a18c19c8f",
+      "event": "review/passed",
+      "at": "2026-11-29T21:21:52.436946Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "035c11db-b50f-4ff8-af8d-62eb7f8c529f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "31aa162dee03e07b9eb864b650e95da93b3467a4"
+    },
+    {
+      "event_id": "87be881a-1edd-412c-a584-e0cfe5ed9e11",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:24:48.052500Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29), round-2 open points: fix (1) guide_ao() backlash-skip debug line to match guide() ('Dec backlash is 0', no values), (2) remove the unreachable SPEED_DEC == 0 condition from that guide_ao() else-if (keep BACKLASH == 0), (3) the duplicated 'complete complete' in the two selection-limit comments, (4) the blank lines inside guide()'s function body only; recorded, no change: (5) 'Declination speed reversed' logged every cycle after a flip, (6) debug lines are not tested, (7) guide_ao() reads SPEED_DEC from the property more than once (harmless once (2) is done).",
+      "tokens": null
+    },
+    {
+      "event_id": "3decae34-1393-4639-9d48-10a6457860a6",
+      "event": "ticket/description_changed",
+      "at": "2026-11-29T21:24:56.092522Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Owner request (2026-11-29), follow-up of 80cab478. In classic guide() (indigo_drivers/agent_guider/indigo_agent_guider.c ~line 2997) the backlash block skips backlash when 'AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0 || AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value == 0'. Since 80cab478, a zero Dec speed makes correction_dec 0 (the Dec computation runs only under 'if (correction_dec != 0)' and sets it to 0 for SPEED_DEC 0), so the opposite-sign branch is never reached with SPEED_DEC 0 and the SPEED_DEC == 0 condition is dead. Remove that condition only; keep the reachable BACKLASH == 0 skip, its debug line (adapted so it no longer prints speed as the reason) and the comment updated to state why SPEED_DEC cannot be 0 there. No behaviour change: no DRIVER_VERSION bump. guide_ao() is not changed (its SPEED_DEC check sits on a different path; leave it). Existing tests backlash_zero_dec_speed, zero_dec_speed_no_dec_pulses and the backlash cases must still pass. Build the agent and run the targeted guider tests.",
+      "description": "Owner request (2026-11-29), follow-up of 80cab478. In classic guide() (indigo_drivers/agent_guider/indigo_agent_guider.c ~line 2997) the backlash block skips backlash when 'AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0 || AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value == 0'. Since 80cab478, a zero Dec speed makes correction_dec 0 (the Dec computation runs only under 'if (correction_dec != 0)' and sets it to 0 for SPEED_DEC 0), so the opposite-sign branch is never reached with SPEED_DEC 0 and the SPEED_DEC == 0 condition is dead. Remove that condition only; keep the reachable BACKLASH == 0 skip, its debug line (adapted so it no longer prints speed as the reason) and the comment updated to state why SPEED_DEC cannot be 0 there. Extended by owner decisions recorded in the ticket notes: guide() reads the Dec speed once into a local used for the zero check, the correction and the backlash division; nearby typos and blank lines inside guide() are fixed; guide_ao() logs a skipped backlash like guide(); the agent_guider test count in MIGRATION_STATUS.md is updated. Log output changes, so DRIVER_VERSION is bumped once. Existing tests backlash_zero_dec_speed, zero_dec_speed_no_dec_pulses and the backlash cases must still pass. Build the agent and run the targeted guider tests."
     }
   ],
   "closure": null,
@@ -28,7 +496,101 @@
   "severity": "low",
   "difficulty": "low",
   "flow": {
-    "profile": "simple"
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "378e180f1777d2256ce76181bacb7d3f749a7c2c",
+        "tree": "3618c41cc6d712f1d03f442b73d4740b25b983bc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T20:47:55.841255Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6/3618c41cc6d7-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_guider && indigo_test/build/integration/test_agent_guider 'zero Dec speed' && indigo_test/build/integration/test_agent_guider 'backlash' && indigo_test/build/integration/test_agent_guider 'AO both offload'",
+        "commit": "378e180f1777d2256ce76181bacb7d3f749a7c2c",
+        "tree": "3618c41cc6d712f1d03f442b73d4740b25b983bc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T20:53:02.716008Z",
+        "duration_s": 301.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6/3618c41cc6d7-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "31aa162dee03e07b9eb864b650e95da93b3467a4",
+        "tree": "bb1edf628a5a5d56d25c24c571dd99494c1e51ae",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:13:40.809404Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6/bb1edf628a5a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_guider && indigo_test/build/integration/test_agent_guider 'zero Dec speed' && indigo_test/build/integration/test_agent_guider 'backlash' && indigo_test/build/integration/test_agent_guider 'AO both offload'",
+        "commit": "31aa162dee03e07b9eb864b650e95da93b3467a4",
+        "tree": "bb1edf628a5a5d56d25c24c571dd99494c1e51ae",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:18:41.659363Z",
+        "duration_s": 300.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3bfe1a83-a1c4-4f3d-98ce-b9e0ab2a9dd6/bb1edf628a5a-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff (378e180f1) changes only the guide() backlash else-if, its comment and debug line. Traced correction_dec: initialised 0; every Dec mode response (PI, hysteresis, resist switch, linear trend, PI fallback) feeds the 'if (correction_dec != 0)' block, which for SPEED_DEC 0 sets it to +0 (NaN also enters and becomes +0); the max/min pulse limits keep 0 (max_pulse range 0..5, min_pulse 0..1); a +0/-0 response skips the block; Dec mode filters only set 0; dithering runs after pulse_guide. So with SPEED_DEC 0 correction_dec is always +/-0, which satisfies the first branch (prev_correction_dec is never NaN since it is only stored when fabs > 0). Removed condition is unreachable; comment is accurate; formatting OK, git diff --check clean; no behaviour change so no DRIVER_VERSION bump is correct; guide_ao() and indigo_test untouched. Reran test_agent_guider 'zero Dec speed' (2/2) and 'backlash' (4/4): pass. Minor non-blocking notes: the debug line now always prints backlash = 0.000px (redundant but harmless); SPEED_DEC is re-read from the property in the backlash division, so a concurrent change of SPEED_DEC to 0 between the Dec computation and this block would now divide by zero - a theoretical race of the existing unlocked reads, out of scope.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "378e180f1777d2256ce76181bacb7d3f749a7c2c",
+        "tree": "3618c41cc6d712f1d03f442b73d4740b25b983bc",
+        "at": "2026-11-29T20:55:17.269989Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2: all owner points verified. (2) BACKLASH==0 line now 'Dec backlash is 0'. (3)+(4) speed_dec = get_dec_speed() read once before the Dec correction; zero check (-0 == 0), division (same reversed sign as before) and backlash (fabs, so sign-independent) are behaviour-equivalent to the previous code; with speed_dec 0 correction_dec ends 0 through clamps and DEC mode filter, so the first backlash branch is always taken: the comment's claim now holds structurally. Side effect: 'Declination speed reversed' debug line now logs every guiding cycle after a flip with reversal enabled instead of only on cycles with non-zero Dec correction; debug-only, acceptable. (5) slection/appled/apllied/asignment fixed. (7) MIGRATION_STATUS.md only agent_guider sim/HW cell 89/0 -> 166/0, Comment untouched; 164 cases in test_agent_guider.c + 2 in test_agent_guider_cleanup.c = 166. (8) guide_ao(): new else-if logs the zero BACKLASH/SPEED_DEC skip; bump_dec and bump_prev_dec unchanged in every branch (only extra debug output, also for same-sign pulses when speed/backlash is 0). DRIVER_VERSION 0x03000041 -> 0x03000042 justified by changed log output. git diff --check clean, no README/test changes. Ran test_agent_guider 'zero Dec speed' (2/2) and 'backlash' (4/4): pass. Minor, non-blocking: SPEED_DEC==0 in the guide_ao else-if is unreachable (pulse_dec is 0 for SPEED_DEC 0, so bump_dec != 0 excludes it); the guide_ao line prints 'backlash = 0.000px' in the numeric style point 2 removed from guide(); ticket description still says no DRIVER_VERSION bump and guide_ao unchanged (superseded by the owner note); duplicated 'complete complete' remains in the two fixed comments.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "31aa162dee03e07b9eb864b650e95da93b3467a4",
+        "tree": "bb1edf628a5a5d56d25c24c571dd99494c1e51ae",
+        "at": "2026-11-29T21:21:52.435229Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T21:02:49.730195Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29): fix all open points in this ticket: (2) the BACKLASH == 0 debug line prints 'backlash = 0.000px', reword it to say backlash is 0; (3)+(4) the comment's claim that SPEED_DEC cannot be 0 is unenforced and SPEED_DEC is re-read from the property for the backlash division (theoretical race): read SPEED_DEC once into a local in guide() and use that local both for the zero check of the Dec correction and for the backlash division, so the claim holds structurally; (5) fix the nearby typos 'appled', 'apllied', 'asignment', 'slection' in guide(); (7) update the agent_guider automated-test count in MIGRATION_STATUS.md (status column only, Comment column untouched) to the current registered case count; (8) guide_ao(): add an INDIGO_DRIVER_DEBUG line when Dec backlash is skipped because BACKLASH or SPEED_DEC is 0.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T21:24:48.051097Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29), round-2 open points: fix (1) guide_ao() backlash-skip debug line to match guide() ('Dec backlash is 0', no values), (2) remove the unreachable SPEED_DEC == 0 condition from that guide_ao() else-if (keep BACKLASH == 0), (3) the duplicated 'complete complete' in the two selection-limit comments, (4) the blank lines inside guide()'s function body only; recorded, no change: (5) 'Declination speed reversed' logged every cycle after a flip, (6) debug lines are not tested, (7) guide_ao() reads SPEED_DEC from the property more than once (harmless once (2) is done).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
   },
   "proposal": {
     "priority": "low",
@@ -36,11 +598,11 @@
     "profile": "simple",
     "at": "2026-11-29T20:41:08.411012Z",
     "actor": "human/Peter Polakovic",
-    "confirmed_at": null,
-    "confirmed_by": null
+    "confirmed_at": "2026-11-29T20:41:08.575569Z",
+    "confirmed_by": "human/Peter Polakovic"
   },
   "metrics": {
-    "duration_ms": 0.0,
+    "duration_ms": 985513.908,
     "duration_basis": "sum_of_completed_attempt_wall_times",
     "running_attempts": 0,
     "unknown_duration_attempts": 0,
@@ -53,11 +615,11 @@
       "known_total": null,
       "complete": false,
       "measured_attempts": 0,
-      "total_attempts": 0
+      "total_attempts": 3
     }
   },
   "journal": {
-    "entries": 1,
-    "sha256": "b998d37505fef7f989d72921a038a8dd93b963c7c1afecaed443027214c08406"
+    "entries": 42,
+    "sha256": "a35ce41a81169ec593baa1454a16943c82d5985ce71be6b52ebade963b488de3"
   }
 }
