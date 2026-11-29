@@ -1,0 +1,589 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9074ec5c-2054-49c2-aba2-bce5d3fb38c5",
+  "revision": 31,
+  "title": "agent_planner: adopted hook failure outside STOP, ALTITUDE stability path without the COMPACT comparison, NIGHT_END without a NIGHT_START hook; stale AGENT_PLANNER_STATUS text in INDIGO_AGENTS.md",
+  "description": "Found while documenting the planner in ticket 961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc (see its note and indigo_drivers/agent_planner/doc/DESIGN.md section 16). Reproduce each item with a unit or integration test first; fix what is confirmed as a defect, keep the test, and bump DRIVER_VERSION of indigo_agent_planner.c once.\n\n1. indigo_agent_planner.c hook_outcome(): a hook record adopted after a restart (no occurrence) whose trigger stops its occurrence (STARTUP, SHUTDOWN, NIGHT_START, RESUME, UNSAFE, SAFE) and that fails while no STOP is pending is only reported ('The <triggers> hook <uuid> failed: ...') and the process continues. Expected, as for a freshly dispatched hook (design 9.2): SHUTDOWN runs (unless the failed hook is SHUTDOWN) and the process ends Alert with that failure. Ticket 952741b9 fixed only the case with a pending STOP.\n2. indigo_agent_planner_plan.c place_altitude(): on the stability path (plan not dirty) a kept plan is committed when holds_compact() is true without comparing its value J with the COMPACT value; design 6.5 says the result never loses against COMPACT (when J is not above COMPACT's, COMPACT is used). Decide with a test whether a kept plan can have lower J than COMPACT and whether the comparison must apply there too (stability vs. fallback); if the current behaviour is intended, document it in DESIGN.md 7.8 and close the item without a code change.\n3. indigo_agent_planner.c begin_occurrence(): night_end_due is set when a NIGHT_START occurrence begins, also when no enabled hook declares NIGHT_START or the NIGHT_START hook is aborted by the unsafe hold, so NIGHT_END hooks run at the end of such a night. Design 9.2: NIGHT_END runs only if NIGHT_START ran in that night. Decide the intended rule with the owner if unclear; fix or document accordingly.\n4. indigo_docs/INDIGO_AGENTS.md, Planner Agent, 'Features and settings': the sentence 'AGENT_PLANNER_STATUS shows the phase, the running and the next execution, why nothing runs, the state of the plan, the night, the site, the safety and the related agent of every role' is stale since 952741b9 removed EXECUTION, NEXT, SITE, SAFETY and BINDING. Rewrite it to the remaining items PHASE, REASON, PLAN, PLANNED_AT, NIGHT, LAST_UNSAFE.\n\nUpdate INDIGO_PLANNER_GUIDE.md and DESIGN.md (section 16 table) where behaviour changes. Tests: run only the affected planner unit and integration tests; final recorded run with python3 tools/run_driver_test.py agent_planner (non-interactive simulator mode).",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-29T11:35:06.890613Z",
+  "status": "closed",
+  "branch": "ticket/9074ec5c-2054-49c2-aba2-bce5d3fb38c5",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1baae695-c888-40f5-984a-b947676d2f06",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T11:35:32.448449Z",
+          "last_activity_at": "2026-11-29T12:21:22.249836Z",
+          "ended_at": "2026-11-29T12:21:22.249836Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2749801.387,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T11:35:32.448449Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/9074ec5c-2054-49c2-aba2-bce5d3fb38c5"
+        },
+        {
+          "at": "2026-11-29T12:21:22.249836Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2749801.387,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "a710c0a1-a338-415e-9659-4d4aa296106c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "de446078-d81d-4abf-ac53-a9c8a044702f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T12:21:22.250005Z",
+          "last_activity_at": "2026-11-29T12:30:15.185849Z",
+          "ended_at": "2026-11-29T12:30:15.185849Z",
+          "outcome": {
+            "summary": "Independent review of master...ea5aeb759 (worktree clean). Item 1 fix is correct: hook_outcome() now records the stopping failure for an adopted hook (adopt_start); after_execution() ends ALERT at once for an adopted SHUTDOWN hook (triggers captured before hook_triggers is cleared), otherwise keeps it in adopted_failure, which survives reset_hooks() in execute_started() and turns STARTUP into request_end(ALERT) so SHUTDOWN runs and the end carries the failure; STOP pending still goes through finish_stop() (occurrence_failed -> ALERT), ownership loss still wins, finish_execute() clears adopted_failure on every end (prepare refusal, ABORT, ownership loss), the hold path still queues SHUTDOWN via hook_step before the hold step, and request_end starts a fresh end after reset_hooks so Alert-over-Ok is not involved. Tests pin it: I linked test_agent_planner_hooks against the master indigo_agent_planner.c (0x03000006) and exactly the two new cases failed (adopted_hook_failure_runs_shutdown_and_ends_alert, adopted_shutdown_hook_failure_ends_alert), 18 others passed; on the candidate hooks 20/20 and test_agent_planner_altitude all passed. Item 2 unit case documents the kept-plan-below-COMPACT behaviour (no code change, consistent with DESIGN 7.8/16). Items 3/4 documented per owner decision; INDIGO_AGENTS.md sentence matches the remaining STATUS items. DRIVER_VERSION 0x03000006 -> 0x03000007. Formatting OK. Xcode README.md reference added to the agent_planner group, unique id. MIGRATION_STATUS count 69 matches 13+7+20+20+9; Comment untouched. Minor, non-blocking: MIGRATION_STATUS Retested column for agent_planner stays 'No' although a simulator run is now recorded (other agents with recorded sim runs show 'Sim'); owner may want it updated. Not covered: adopted failure combined with a hold at execute_started or a postponed prepare (reasoned from code only); config/reschedule/scripting/safety suites not rerun by me (recorded run 69/69).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 532935.844,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T12:21:22.250005Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T12:30:15.185849Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of master...ea5aeb759 (worktree clean). Item 1 fix is correct: hook_outcome() now records the stopping failure for an adopted hook (adopt_start); after_execution() ends ALERT at once for an adopted SHUTDOWN hook (triggers captured before hook_triggers is cleared), otherwise keeps it in adopted_failure, which survives reset_hooks() in execute_started() and turns STARTUP into request_end(ALERT) so SHUTDOWN runs and the end carries the failure; STOP pending still goes through finish_stop() (occurrence_failed -> ALERT), ownership loss still wins, finish_execute() clears adopted_failure on every end (prepare refusal, ABORT, ownership loss), the hold path still queues SHUTDOWN via hook_step before the hold step, and request_end starts a fresh end after reset_hooks so Alert-over-Ok is not involved. Tests pin it: I linked test_agent_planner_hooks against the master indigo_agent_planner.c (0x03000006) and exactly the two new cases failed (adopted_hook_failure_runs_shutdown_and_ends_alert, adopted_shutdown_hook_failure_ends_alert), 18 others passed; on the candidate hooks 20/20 and test_agent_planner_altitude all passed. Item 2 unit case documents the kept-plan-below-COMPACT behaviour (no code change, consistent with DESIGN 7.8/16). Items 3/4 documented per owner decision; INDIGO_AGENTS.md sentence matches the remaining STATUS items. DRIVER_VERSION 0x03000006 -> 0x03000007. Formatting OK. Xcode README.md reference added to the agent_planner group, unique id. MIGRATION_STATUS count 69 matches 13+7+20+20+9; Comment untouched. Minor, non-blocking: MIGRATION_STATUS Retested column for agent_planner stays 'No' although a simulator run is now recorded (other agents with recorded sim runs show 'Sim'); owner may want it updated. Not covered: adopted failure combined with a hold at execute_started or a postponed prepare (reasoned from code only); config/reschedule/scripting/safety suites not rerun by me (recorded run 69/69)."
+        }
+      ],
+      "result": {
+        "summary": "Independent review of master...ea5aeb759 (worktree clean). Item 1 fix is correct: hook_outcome() now records the stopping failure for an adopted hook (adopt_start); after_execution() ends ALERT at once for an adopted SHUTDOWN hook (triggers captured before hook_triggers is cleared), otherwise keeps it in adopted_failure, which survives reset_hooks() in execute_started() and turns STARTUP into request_end(ALERT) so SHUTDOWN runs and the end carries the failure; STOP pending still goes through finish_stop() (occurrence_failed -> ALERT), ownership loss still wins, finish_execute() clears adopted_failure on every end (prepare refusal, ABORT, ownership loss), the hold path still queues SHUTDOWN via hook_step before the hold step, and request_end starts a fresh end after reset_hooks so Alert-over-Ok is not involved. Tests pin it: I linked test_agent_planner_hooks against the master indigo_agent_planner.c (0x03000006) and exactly the two new cases failed (adopted_hook_failure_runs_shutdown_and_ends_alert, adopted_shutdown_hook_failure_ends_alert), 18 others passed; on the candidate hooks 20/20 and test_agent_planner_altitude all passed. Item 2 unit case documents the kept-plan-below-COMPACT behaviour (no code change, consistent with DESIGN 7.8/16). Items 3/4 documented per owner decision; INDIGO_AGENTS.md sentence matches the remaining STATUS items. DRIVER_VERSION 0x03000006 -> 0x03000007. Formatting OK. Xcode README.md reference added to the agent_planner group, unique id. MIGRATION_STATUS count 69 matches 13+7+20+20+9; Comment untouched. Minor, non-blocking: MIGRATION_STATUS Retested column for agent_planner stays 'No' although a simulator run is now recorded (other agents with recorded sim runs show 'Sim'); owner may want it updated. Not covered: adopted failure combined with a hold at execute_started or a postponed prepare (reasoned from code only); config/reschedule/scripting/safety suites not rerun by me (recorded run 69/69).",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 532935.844,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "9af8f61f-1834-4bcf-a86f-408cdeceee7d",
+      "event": "ticket/created",
+      "at": "2026-11-29T11:35:06.891510Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "77f33ad3-f026-4e03-b7bd-8224e9698c66",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T11:35:28.262250Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "077fadd1-152b-4ce5-898a-083bf81e5159",
+      "event": "task/progress",
+      "at": "2026-11-29T11:35:32.448789Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Implementation started on branch ticket/9074ec5c-2054-49c2-aba2-bce5d3fb38c5"
+    },
+    {
+      "event_id": "aad7d90d-e150-4b44-babf-f560bf1d4a73",
+      "event": "ticket/started",
+      "at": "2026-11-29T11:35:32.450624Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/9074ec5c-2054-49c2-aba2-bce5d3fb38c5",
+      "base": "master"
+    },
+    {
+      "event_id": "467b0b10-f3f5-4dca-9736-2bd50a55c75f",
+      "event": "task/progress",
+      "at": "2026-11-29T11:35:57.580039Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Implementer started",
+      "attempt_id": "1baae695-c888-40f5-984a-b947676d2f06",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d7276dfb-0ba1-415a-a3e1-32d584af9acd",
+      "event": "task/progress",
+      "at": "2026-11-29T11:38:49.426454Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Writing reproducer tests for the adopted hook failure and the kept ALTITUDE plan"
+    },
+    {
+      "event_id": "f8702ceb-4549-424c-8da2-a1291bdecadf",
+      "event": "task/progress",
+      "at": "2026-11-29T11:39:31.016113Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Building and running the new reproducers against the unchanged driver"
+    },
+    {
+      "event_id": "a35b7316-e9f8-45d3-87af-d68f6c7b6a8b",
+      "event": "task/progress",
+      "at": "2026-11-29T11:44:56.317887Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Running planner hooks integration suite and altitude unit suite"
+    },
+    {
+      "event_id": "7a55bfd6-d468-4ece-ac14-aefe290b3914",
+      "event": "task/progress",
+      "at": "2026-11-29T11:47:55.321546Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Running planner scripting integration suite (adoption paths)"
+    },
+    {
+      "event_id": "a2c0eca8-8fc9-49c3-a698-e64d65ec182a",
+      "event": "ticket/note",
+      "at": "2026-11-29T11:49:30.631384Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction and result (implementer). Item 1 reproduced: new integration cases adopted_hook_failure_runs_shutdown_and_ends_alert and adopted_shutdown_hook_failure_ends_alert (test_agent_planner_hooks.c) failed on the unchanged driver (0x03000006): after an adopted STARTUP hook failed outside a STOP the start continued and STARTUP ran the hook again (records(Bad) 2, line 550); after an adopted SHUTDOWN hook failed the start continued and STARTUP ran again (records(Up) 2, line 583). Root cause: hook_outcome() only reported the failure when occurrence == 0 and no STOP was pending, and execute_started() reset_hooks() would have dropped any end requested meanwhile. Fix (0x03000007): hook_outcome() records the stopping failure also for an adopted hook (adopt_start); after_execution() ends the process ALERT at once for an adopted SHUTDOWN hook, otherwise keeps the failure in adopted_failure, and execute_started() then calls request_end(ALERT) instead of queueing STARTUP, so SHUTDOWN runs and the process ends ALERT with the failure. After the fix the whole hooks suite (20 cases) and the scripting suite pass. Item 2 confirmed, no code change: new unit case kept_plan_used_below_compact_value (test_agent_planner_altitude.c) shows that on the stability path a kept plan is committed with J below COMPACT's J (record moved to a feasible but lower start), and that the dirty path never loses against COMPACT. Decided as intended: design 6.5 Stability (a plan does not drift while the executor waits) takes precedence over the Fallback, consistent with the existing assertion in plan_unchanged_when_only_time_passes that a feasible but suboptimal PLANNED time is kept; documented in DESIGN.md 7.8 and section 16. Item 3 not changed: the intended rule is open for the owner (reported to the coordinator). Item 4: INDIGO_AGENTS.md sentence rewritten to PHASE, REASON, PLAN, PLANNED_AT, NIGHT, LAST_UNSAFE. MIGRATION_STATUS.md planner integration count 67 -> 69.",
+      "tokens": null
+    },
+    {
+      "event_id": "d3944a0c-7a5a-46b7-b2f6-d6b2324c14f2",
+      "event": "task/progress",
+      "at": "2026-11-29T11:49:37.261084Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1072309f-cecf-4737-9320-9fb961d28ae7",
+      "event": "task/progress",
+      "at": "2026-11-29T11:49:37.283324Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a4238a25-0cc2-4289-b3db-51dd64af0a57",
+      "event": "task/progress",
+      "at": "2026-11-29T11:49:37.285209Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f7b01144-2d82-4d87-bad8-e32aef4f71e3",
+      "event": "task/progress",
+      "at": "2026-11-29T11:51:50.682605Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "3be58548-45cf-4652-a49e-6916ab75fd55",
+      "event": "check/passed",
+      "at": "2026-11-29T11:51:50.685475Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4b8b2251514182a90279a470e73d0de264992d49",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "91eda1e7-79f3-486c-a0c9-487e517f9a92",
+      "event": "task/progress",
+      "at": "2026-11-29T11:52:05.343127Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "run_driver_test.py refuses agent_planner (no README.md); running the planner safety suite by hand"
+    },
+    {
+      "event_id": "b2672df6-164b-4b46-86be-43c400afbb78",
+      "event": "ticket/note",
+      "at": "2026-11-29T11:52:58.010675Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Recorded run not made: python3 tools/run_driver_test.py agent_planner (also with --dry-run or --no-record) stops with 'indigo_drivers/agent_planner has no README.md' (tools/run_driver_test.py, check before any test runs). No README.md was created (owner approval required). Evidence instead: flow check (whitespace, unit incl. all planner unit suites) passed on tree d82bcd6b; planner integration suites test_agent_planner_hooks (20/20), test_agent_planner_scripting (20/20) and test_agent_planner_safety (9/9) passed by hand on the same source; config and reschedule suites were not run (code paths unchanged).",
+      "tokens": null
+    },
+    {
+      "event_id": "539f1597-662c-4278-812f-f8389fb2424e",
+      "event": "question/asked",
+      "at": "2026-11-29T11:53:29.720075Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions needed: (1) NIGHT_END rule: keep current (runs once a NIGHT_START occurrence began, also without a NIGHT_START hook or with one aborted by the hold), strict (only after a NIGHT_START hook succeeded), or middle (no NIGHT_START hook declared, or one dispatched); (2) ALTITUDE stability path: keep kept PLANNED times even when their J is below COMPACT (current, documented), or apply the COMPACT comparison there too; (3) recorded run: tools/run_driver_test.py refuses agent_planner without README.md; create indigo_drivers/agent_planner/README.md (from the archived README.draft.md of 94dee890) or skip the recorded run."
+    },
+    {
+      "event_id": "55dd7b33-91ea-4771-9aa8-100d1dd858c1",
+      "event": "question/answered",
+      "at": "2026-11-29T12:11:50.695897Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: (1) keep the current NIGHT_END rule and document it as intended; (2) keep ALTITUDE stability (kept PLANNED times win over the COMPACT comparison); (3) create indigo_drivers/agent_planner/README.md from the archived README.draft.md, updated to the current state, then make the recorded run."
+    },
+    {
+      "event_id": "05c18246-2a3f-4015-ab2f-b92637938900",
+      "event": "task/progress",
+      "at": "2026-11-29T12:12:58.227416Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Recorded run: python3 tools/run_driver_test.py agent_planner"
+    },
+    {
+      "event_id": "f86cf8a4-108c-4d50-9f04-4583470c4262",
+      "event": "task/progress",
+      "at": "2026-11-29T12:19:08.404550Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "363bd55d-d235-4981-a0aa-e09c108ff8cf",
+      "event": "task/progress",
+      "at": "2026-11-29T12:19:08.431909Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6f778a96-546e-4044-8358-014374d979a7",
+      "event": "task/progress",
+      "at": "2026-11-29T12:19:08.433715Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b1965fa4-0834-44de-9190-5e6fc5e4ad59",
+      "event": "task/progress",
+      "at": "2026-11-29T12:20:46.413058Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "0127f442-eccf-4190-99ea-e7126a2a3953",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e6e762eb-ff5f-483e-b88e-38f5bd709bda",
+      "event": "check/passed",
+      "at": "2026-11-29T12:20:46.414813Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ea5aeb759bc8f73605f40c8615f40a0b6503248e",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5c05ee93-6a3e-4419-b7b9-523b72b298ce",
+      "event": "ticket/note",
+      "at": "2026-11-29T12:20:57.956125Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Recorded run (non-interactive simulator) after the owner decisions: python3 tools/run_driver_test.py agent_planner exit 0, recorded in indigo_drivers/agent_planner/README.md '## Testing' as '- 2026-11-29 13:12 3.0.0.7 mac arm64 simulator 69/69 OK' and in TEST_SUMMARY.md (agent_planner 69 / 69 OK). The script runs the integration suites test_agent_planner_config, _reschedule, _scripting, _hooks and _safety (INTEGRATION_TESTS, as for every driver); the planner unit suites run in the flow check unit. NIGHT_END kept as is (owner decision), DESIGN.md 11.2 table and section 16 row, the guide's hook table and the night_end_due comment reworded to the intended rule. Final flow check (whitespace, unit) passed on tree 293a69ae (commit ea5aeb75).",
+      "tokens": null
+    },
+    {
+      "event_id": "8b331e6e-355f-47b1-9986-34ecf99ec132",
+      "event": "task/progress",
+      "at": "2026-11-29T12:21:22.250070Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a710c0a1-a338-415e-9659-4d4aa296106c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "13c03779-1af3-4db3-a0cb-c08fe19f8727",
+      "event": "review/started",
+      "at": "2026-11-29T12:21:22.251305Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f6f8a963-b251-4501-b3ac-af30a8290482",
+      "event": "task/progress",
+      "at": "2026-11-29T12:21:27.727792Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a710c0a1-a338-415e-9659-4d4aa296106c",
+      "text": "Reviewer started",
+      "attempt_id": "de446078-d81d-4abf-ac53-a9c8a044702f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4eeb1247-561d-4250-aac2-bbe3e168012c",
+      "event": "task/progress",
+      "at": "2026-11-29T12:23:01.877615Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a710c0a1-a338-415e-9659-4d4aa296106c",
+      "text": "Running planner hooks integration and altitude unit suites on candidate"
+    },
+    {
+      "event_id": "7fff773d-0936-4106-aef3-2c206a4c0188",
+      "event": "task/progress",
+      "at": "2026-11-29T12:30:15.185966Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a710c0a1-a338-415e-9659-4d4aa296106c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a0be5e19-2018-4aff-a5e6-6c83458ff79b",
+      "event": "review/passed",
+      "at": "2026-11-29T12:30:15.188013Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a710c0a1-a338-415e-9659-4d4aa296106c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ea5aeb759bc8f73605f40c8615f40a0b6503248e"
+    },
+    {
+      "event_id": "6af68807-e62d-44c3-a878-276141be1e45",
+      "event": "ticket/closed",
+      "at": "2026-11-29T12:30:38.809594Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T12:30:38.809567Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "15e8462191066258279216f5f37d88b1948307ee"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4b8b2251514182a90279a470e73d0de264992d49",
+        "tree": "d82bcd6b1b976438755958669f48b406cb256339",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T11:49:37.282495Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9074ec5c-2054-49c2-aba2-bce5d3fb38c5/d82bcd6b1b97-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4b8b2251514182a90279a470e73d0de264992d49",
+        "tree": "d82bcd6b1b976438755958669f48b406cb256339",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T11:51:50.680839Z",
+        "duration_s": 133.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9074ec5c-2054-49c2-aba2-bce5d3fb38c5/d82bcd6b1b97-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ea5aeb759bc8f73605f40c8615f40a0b6503248e",
+        "tree": "293a69ae02569138a057e57c3884593441970419",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T12:19:08.431043Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9074ec5c-2054-49c2-aba2-bce5d3fb38c5/293a69ae0256-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ea5aeb759bc8f73605f40c8615f40a0b6503248e",
+        "tree": "293a69ae02569138a057e57c3884593441970419",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T12:20:46.412134Z",
+        "duration_s": 98.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/9074ec5c-2054-49c2-aba2-bce5d3fb38c5/293a69ae0256-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of master...ea5aeb759 (worktree clean). Item 1 fix is correct: hook_outcome() now records the stopping failure for an adopted hook (adopt_start); after_execution() ends ALERT at once for an adopted SHUTDOWN hook (triggers captured before hook_triggers is cleared), otherwise keeps it in adopted_failure, which survives reset_hooks() in execute_started() and turns STARTUP into request_end(ALERT) so SHUTDOWN runs and the end carries the failure; STOP pending still goes through finish_stop() (occurrence_failed -> ALERT), ownership loss still wins, finish_execute() clears adopted_failure on every end (prepare refusal, ABORT, ownership loss), the hold path still queues SHUTDOWN via hook_step before the hold step, and request_end starts a fresh end after reset_hooks so Alert-over-Ok is not involved. Tests pin it: I linked test_agent_planner_hooks against the master indigo_agent_planner.c (0x03000006) and exactly the two new cases failed (adopted_hook_failure_runs_shutdown_and_ends_alert, adopted_shutdown_hook_failure_ends_alert), 18 others passed; on the candidate hooks 20/20 and test_agent_planner_altitude all passed. Item 2 unit case documents the kept-plan-below-COMPACT behaviour (no code change, consistent with DESIGN 7.8/16). Items 3/4 documented per owner decision; INDIGO_AGENTS.md sentence matches the remaining STATUS items. DRIVER_VERSION 0x03000006 -> 0x03000007. Formatting OK. Xcode README.md reference added to the agent_planner group, unique id. MIGRATION_STATUS count 69 matches 13+7+20+20+9; Comment untouched. Minor, non-blocking: MIGRATION_STATUS Retested column for agent_planner stays 'No' although a simulator run is now recorded (other agents with recorded sim runs show 'Sim'); owner may want it updated. Not covered: adopted failure combined with a hold at execute_started or a postponed prepare (reasoned from code only); config/reschedule/scripting/safety suites not rerun by me (recorded run 69/69).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ea5aeb759bc8f73605f40c8615f40a0b6503248e",
+        "tree": "293a69ae02569138a057e57c3884593441970419",
+        "at": "2026-11-29T12:30:15.185508Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T11:49:30.629814Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction and result (implementer). Item 1 reproduced: new integration cases adopted_hook_failure_runs_shutdown_and_ends_alert and adopted_shutdown_hook_failure_ends_alert (test_agent_planner_hooks.c) failed on the unchanged driver (0x03000006): after an adopted STARTUP hook failed outside a STOP the start continued and STARTUP ran the hook again (records(Bad) 2, line 550); after an adopted SHUTDOWN hook failed the start continued and STARTUP ran again (records(Up) 2, line 583). Root cause: hook_outcome() only reported the failure when occurrence == 0 and no STOP was pending, and execute_started() reset_hooks() would have dropped any end requested meanwhile. Fix (0x03000007): hook_outcome() records the stopping failure also for an adopted hook (adopt_start); after_execution() ends the process ALERT at once for an adopted SHUTDOWN hook, otherwise keeps the failure in adopted_failure, and execute_started() then calls request_end(ALERT) instead of queueing STARTUP, so SHUTDOWN runs and the process ends ALERT with the failure. After the fix the whole hooks suite (20 cases) and the scripting suite pass. Item 2 confirmed, no code change: new unit case kept_plan_used_below_compact_value (test_agent_planner_altitude.c) shows that on the stability path a kept plan is committed with J below COMPACT's J (record moved to a feasible but lower start), and that the dirty path never loses against COMPACT. Decided as intended: design 6.5 Stability (a plan does not drift while the executor waits) takes precedence over the Fallback, consistent with the existing assertion in plan_unchanged_when_only_time_passes that a feasible but suboptimal PLANNED time is kept; documented in DESIGN.md 7.8 and section 16. Item 3 not changed: the intended rule is open for the owner (reported to the coordinator). Item 4: INDIGO_AGENTS.md sentence rewritten to PHASE, REASON, PLAN, PLANNED_AT, NIGHT, LAST_UNSAFE. MIGRATION_STATUS.md planner integration count 67 -> 69.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T11:52:58.009402Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Recorded run not made: python3 tools/run_driver_test.py agent_planner (also with --dry-run or --no-record) stops with 'indigo_drivers/agent_planner has no README.md' (tools/run_driver_test.py, check before any test runs). No README.md was created (owner approval required). Evidence instead: flow check (whitespace, unit incl. all planner unit suites) passed on tree d82bcd6b; planner integration suites test_agent_planner_hooks (20/20), test_agent_planner_scripting (20/20) and test_agent_planner_safety (9/9) passed by hand on the same source; config and reschedule suites were not run (code paths unchanged).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T12:20:57.954724Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Recorded run (non-interactive simulator) after the owner decisions: python3 tools/run_driver_test.py agent_planner exit 0, recorded in indigo_drivers/agent_planner/README.md '## Testing' as '- 2026-11-29 13:12 3.0.0.7 mac arm64 simulator 69/69 OK' and in TEST_SUMMARY.md (agent_planner 69 / 69 OK). The script runs the integration suites test_agent_planner_config, _reschedule, _scripting, _hooks and _safety (INTEGRATION_TESTS, as for every driver); the planner unit suites run in the flow check unit. NIGHT_END kept as is (owner decision), DESIGN.md 11.2 table and section 16 row, the guide's hook table and the night_end_due comment reworded to the intended rule. Final flow check (whitespace, unit) passed on tree 293a69ae (commit ea5aeb75).",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Owner decisions needed: (1) NIGHT_END rule: keep current (runs once a NIGHT_START occurrence began, also without a NIGHT_START hook or with one aborted by the hold), strict (only after a NIGHT_START hook succeeded), or middle (no NIGHT_START hook declared, or one dispatched); (2) ALTITUDE stability path: keep kept PLANNED times even when their J is below COMPACT (current, documented), or apply the COMPACT comparison there too; (3) recorded run: tools/run_driver_test.py refuses agent_planner without README.md; create indigo_drivers/agent_planner/README.md (from the archived README.draft.md of 94dee890) or skip the recorded run.",
+        "at": "2026-11-29T11:53:29.718770Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: (1) keep the current NIGHT_END rule and document it as intended; (2) keep ALTITUDE stability (kept PLANNED times win over the COMPACT comparison); (3) create indigo_drivers/agent_planner/README.md from the archived README.draft.md, updated to the current state, then make the recorded run.",
+        "answered_at": "2026-11-29T12:11:50.694586Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "15e8462191066258279216f5f37d88b1948307ee",
+      "tree": "293a69ae02569138a057e57c3884593441970419",
+      "base": "master",
+      "at": "2026-11-29T12:30:38.713350Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-29T11:35:06.890613Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-29T11:35:28.262055Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 3282737.231,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 37,
+    "sha256": "94f291cc057a5d56ad5f2a0dd9e728444ebe083acdae42b3233a510cb674f7b9"
+  }
+}
