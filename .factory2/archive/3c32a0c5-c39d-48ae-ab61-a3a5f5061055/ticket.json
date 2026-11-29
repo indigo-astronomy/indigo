@@ -1,0 +1,952 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3c32a0c5-c39d-48ae-ab61-a3a5f5061055",
+  "revision": 56,
+  "title": "agent_planner 7/8: urgent tasks, hooks with @trigger, unsafe hold",
+  "description": "Implement urgent tasks, hooks declared with @trigger, night hooks and standby, and the unsafe hold. Depends on sub-ticket 6. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 7. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:57:59.997023Z",
+  "status": "closed",
+  "branch": "ticket/3c32a0c5-c39d-48ae-ab61-a3a5f5061055",
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c07fb229-6c4f-43b6-948e-cd94fd864b3b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T02:53:11.288057Z",
+          "last_activity_at": "2026-11-29T04:50:07.496956Z",
+          "ended_at": "2026-11-29T04:50:07.496956Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 7016208.899,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ff926575-65b3-4898-9f47-aac93da5d8b7",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T05:01:07.675032Z",
+          "last_activity_at": "2026-11-29T06:34:42.029681Z",
+          "ended_at": "2026-11-29T06:34:42.029681Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 5614354.649,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T02:53:11.288057Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/3c32a0c5-c39d-48ae-ab61-a3a5f5061055"
+        },
+        {
+          "at": "2026-11-29T04:50:07.496956Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-29T05:01:07.675032Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-29T06:34:42.029681Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 12630563.548,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ceee6419-4485-4a35-b946-2bea232daec6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-29T04:50:07.497115Z",
+          "last_activity_at": "2026-11-29T05:01:07.674929Z",
+          "ended_at": "2026-11-29T05:01:07.674929Z",
+          "outcome": {
+            "summary": "Review of tree 99e26f77 (diff ticket/94dee890...HEAD). One blocking defect.\n\nDEFECT 1 (blocking, safety path): hooks that decision 3 lets start while the plan execution is user-paused (UNSAFE, NIGHT_END, SHUTDOWN) are paused by the planner itself right after their dispatch is confirmed. hook_step (indigo_agent_planner.c:2451-2453) allows them while DEVICE_PRIVATE_DATA->paused, then dispatch_answer (indigo_agent_planner.c:2200-2202) calls forward_pause(device, true) because paused is set, so the Scripting Agent pauses the hook's sequence and it never finishes until the user resumes. Consequences: (a) unsafe conditions during a user pause start the UNSAFE hook (roof closing) but it stays paused, contradicting design 7.6 'An unsafe transition is handled even while paused (10)'; (b) STOP during a pause hangs in SHUTDOWN (AGENT_START_PROCESS BUSY) until the pause is turned off; NIGHT_END likewise. Reproduced with a scratch case built against the worktree harness (planner_test_common.h, not committed): STOP while paused -> Down record 'RUNNING ... SHUTDOWN, paused', process still BUSY after 15 s; unsafe while paused -> Storm record 'UNSAFE, paused', not SUCCEEDED within 15 s. Expected fix: do not forward the planner's pause to a hook dispatched while paused (forward only for ordinary/urgent records, which can be dispatched while paused only through the STARTING race), keep the record text and PHASE as HOOK, and add an integration case for STOP-while-paused (SHUTDOWN completes, process ends OK) and unsafe-while-paused (UNSAFE completes). Whether a pause requested while such a hook already runs should be forwarded is the owner's call; state the chosen rule.\n\nChecked and fine: locking rule (no property_mutex across bus calls in new code; observe_safety only copies and queues; all model/hook/safety state on the queue; no sleeps; waits tick-driven; ABORT/STOP/PAUSE serviceable during run, hook and hold); decide() 32-pass loop terminates (every STEP_AGAIN/continue path changes ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 660177.814,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fa5ed827-ce5b-4f37-a143-a3c0315aa940",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T06:34:42.029801Z",
+          "last_activity_at": "2026-11-29T06:41:26.088316Z",
+          "ended_at": "2026-11-29T06:41:26.088316Z",
+          "outcome": {
+            "summary": "Round 2 review of tree 67993ed9 (delta fc53af828..HEAD plus its interaction with the rest). Blocking defect fixed on every path: hook_triggers is fixed per record at dispatch (indigo_agent_planner.c:2512) and reset in after_execution, so pause_exempt() cannot change while a hook runs; dispatch while paused (dispatch_answer 2233-2236), PAUSE during a running exempt hook and resume (pause_handler 3392-3395) forward nothing and PHASE stays HOOK; while paused only UNSAFE/NIGHT_END (and SHUTDOWN while ending) can be dispatched, all exempt, so no non-exempt record is dispatched after an exempt one while paused; the Sequencer resets its pause at every sequence start and rejects a pause without a sequence, so no stale pause carries over. Notes 1-5 correct: running_phase gives HOOK after resume and STOPPING only for work dispatched before the end; the stop branch of hook_step (2496-2501) applies a stopping failure and ends ALERT after SHUTDOWN; request_end's ALERT override (1924-1931) only affects ends routed through request_end, whose only ALERT caller is a hook failure, so user ABORT (execute_abort -> finish_execute directly) and 'both items = ABORT' are unaffected; the automatic stop in the hold follows decision 9; safety_handler eviction is bounded (4 slots, at most two protected names), never evicts the safety/related agent, and keeps no slot pointer or index across calls. Locking: delta mutates only on the handler queue, no property_mutex across bus calls, callbacks unchanged. Formatting OK (git diff --check clean, tabs, one-line calls, braces). PROPERTIES.md rows match behaviour. Tests (this review, arm64): exec unit 16 passed; config 13, reschedule 7, scripting 20, hooks 14, safety 9 passed, 0 failed. Mutation check: the 4 new cases and pause_stop_and_abort_during_a_hook built against the round-1 planner (fc53af828) all fail. Non-blocking notes: (a) pre-existing, outside the delta: a STOP during a multi-hook UNSAFE or NIGHT_END occurrence drops its remaining hooks (h",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 404058.515,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T04:50:07.497115Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T05:01:07.674929Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review of tree 99e26f77 (diff ticket/94dee890...HEAD). One blocking defect.\n\nDEFECT 1 (blocking, safety path): hooks that decision 3 lets start while the plan execution is user-paused (UNSAFE, NIGHT_END, SHUTDOWN) are paused by the planner itself right after their dispatch is confirmed. hook_step (indigo_agent_planner.c:2451-2453) allows them while DEVICE_PRIVATE_DATA->paused, then dispatch_answer (indigo_agent_planner.c:2200-2202) calls forward_pause(device, true) because paused is set, so the Scripting Agent pauses the hook's sequence and it never finishes until the user resumes. Consequences: (a) unsafe conditions during a user pause start the UNSAFE hook (roof closing) but it stays paused, contradicting design 7.6 'An unsafe transition is handled even while paused (10)'; (b) STOP during a pause hangs in SHUTDOWN (AGENT_START_PROCESS BUSY) until the pause is turned off; NIGHT_END likewise. Reproduced with a scratch case built against the worktree harness (planner_test_common.h, not committed): STOP while paused -> Down record 'RUNNING ... SHUTDOWN, paused', process still BUSY after 15 s; unsafe while paused -> Storm record 'UNSAFE, paused', not SUCCEEDED within 15 s. Expected fix: do not forward the planner's pause to a hook dispatched while paused (forward only for ordinary/urgent records, which can be dispatched while paused only through the STARTING race), keep the record text and PHASE as HOOK, and add an integration case for STOP-while-paused (SHUTDOWN completes, process ends OK) and unsafe-while-paused (UNSAFE completes). Whether a pause requested while such a hook already runs should be forwarded is the owner's call; state the chosen rule.\n\nChecked and fine: locking rule (no property_mutex across bus calls in new code; observe_safety only copies and queues; all model/hook/safety state on the queue; no sleeps; waits tick-driven; ABORT/STOP/PAUSE serviceable during run, hook and hold); decide() 32-pass loop terminates (every STEP_AGAIN/continue path changes "
+        },
+        {
+          "at": "2026-11-29T06:34:42.029801Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T06:41:26.088316Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2 review of tree 67993ed9 (delta fc53af828..HEAD plus its interaction with the rest). Blocking defect fixed on every path: hook_triggers is fixed per record at dispatch (indigo_agent_planner.c:2512) and reset in after_execution, so pause_exempt() cannot change while a hook runs; dispatch while paused (dispatch_answer 2233-2236), PAUSE during a running exempt hook and resume (pause_handler 3392-3395) forward nothing and PHASE stays HOOK; while paused only UNSAFE/NIGHT_END (and SHUTDOWN while ending) can be dispatched, all exempt, so no non-exempt record is dispatched after an exempt one while paused; the Sequencer resets its pause at every sequence start and rejects a pause without a sequence, so no stale pause carries over. Notes 1-5 correct: running_phase gives HOOK after resume and STOPPING only for work dispatched before the end; the stop branch of hook_step (2496-2501) applies a stopping failure and ends ALERT after SHUTDOWN; request_end's ALERT override (1924-1931) only affects ends routed through request_end, whose only ALERT caller is a hook failure, so user ABORT (execute_abort -> finish_execute directly) and 'both items = ABORT' are unaffected; the automatic stop in the hold follows decision 9; safety_handler eviction is bounded (4 slots, at most two protected names), never evicts the safety/related agent, and keeps no slot pointer or index across calls. Locking: delta mutates only on the handler queue, no property_mutex across bus calls, callbacks unchanged. Formatting OK (git diff --check clean, tabs, one-line calls, braces). PROPERTIES.md rows match behaviour. Tests (this review, arm64): exec unit 16 passed; config 13, reschedule 7, scripting 20, hooks 14, safety 9 passed, 0 failed. Mutation check: the 4 new cases and pause_stop_and_abort_during_a_hook built against the round-1 planner (fc53af828) all fail. Non-blocking notes: (a) pre-existing, outside the delta: a STOP during a multi-hook UNSAFE or NIGHT_END occurrence drops its remaining hooks (h"
+        }
+      ],
+      "result": {
+        "summary": "Round 2 review of tree 67993ed9 (delta fc53af828..HEAD plus its interaction with the rest). Blocking defect fixed on every path: hook_triggers is fixed per record at dispatch (indigo_agent_planner.c:2512) and reset in after_execution, so pause_exempt() cannot change while a hook runs; dispatch while paused (dispatch_answer 2233-2236), PAUSE during a running exempt hook and resume (pause_handler 3392-3395) forward nothing and PHASE stays HOOK; while paused only UNSAFE/NIGHT_END (and SHUTDOWN while ending) can be dispatched, all exempt, so no non-exempt record is dispatched after an exempt one while paused; the Sequencer resets its pause at every sequence start and rejects a pause without a sequence, so no stale pause carries over. Notes 1-5 correct: running_phase gives HOOK after resume and STOPPING only for work dispatched before the end; the stop branch of hook_step (2496-2501) applies a stopping failure and ends ALERT after SHUTDOWN; request_end's ALERT override (1924-1931) only affects ends routed through request_end, whose only ALERT caller is a hook failure, so user ABORT (execute_abort -> finish_execute directly) and 'both items = ABORT' are unaffected; the automatic stop in the hold follows decision 9; safety_handler eviction is bounded (4 slots, at most two protected names), never evicts the safety/related agent, and keeps no slot pointer or index across calls. Locking: delta mutates only on the handler queue, no property_mutex across bus calls, callbacks unchanged. Formatting OK (git diff --check clean, tabs, one-line calls, braces). PROPERTIES.md rows match behaviour. Tests (this review, arm64): exec unit 16 passed; config 13, reschedule 7, scripting 20, hooks 14, safety 9 passed, 0 failed. Mutation check: the 4 new cases and pause_stop_and_abort_during_a_hook built against the round-1 planner (fc53af828) all fail. Non-blocking notes: (a) pre-existing, outside the delta: a STOP during a multi-hook UNSAFE or NIGHT_END occurrence drops its remaining hooks (h",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1064236.329,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a91d6119-ad4a-418a-9c93-467333775e84",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:57:59.997781Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "c31c8bfc-b1fb-4c2e-8890-c84468a2a9b0",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T19:59:15.587847Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "c8b2d181-ae1f-446d-90a6-e55b3954717f",
+      "event": "task/progress",
+      "at": "2026-11-29T02:53:11.288354Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Implementation started on branch ticket/3c32a0c5-c39d-48ae-ab61-a3a5f5061055"
+    },
+    {
+      "event_id": "a047e3c7-2745-4ad0-88e3-5577a4bfd538",
+      "event": "ticket/started",
+      "at": "2026-11-29T02:53:11.290103Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/3c32a0c5-c39d-48ae-ab61-a3a5f5061055",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "c0bb8fb0-e9a3-445c-9bb1-2faaf7aca326",
+      "event": "task/progress",
+      "at": "2026-11-29T02:53:55.532585Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Implementer launched",
+      "attempt_id": "c07fb229-6c4f-43b6-948e-cd94fd864b3b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e974b25f-8738-4cd5-92de-e1a33ddc4dcc",
+      "event": "task/progress",
+      "at": "2026-11-29T03:02:16.013437Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Writing pure hook, urgent and safety functions in _exec.c"
+    },
+    {
+      "event_id": "09c669fd-4b74-4904-987d-f2cd584ef46f",
+      "event": "task/progress",
+      "at": "2026-11-29T03:15:39.596909Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Running existing planner scripting integration suite for regressions"
+    },
+    {
+      "event_id": "484f83e8-0750-4852-927f-adb505d136d1",
+      "event": "task/progress",
+      "at": "2026-11-29T03:19:05.665449Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Writing integration suites test_agent_planner_hooks and test_agent_planner_safety"
+    },
+    {
+      "event_id": "a01bd5de-5490-4d10-86e1-e1adeb6343e2",
+      "event": "task/progress",
+      "at": "2026-11-29T03:46:40.588249Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Updating PROPERTIES.md, project files and version"
+    },
+    {
+      "event_id": "e9154275-f1f0-41c3-b27d-17a4e3a074d0",
+      "event": "task/progress",
+      "at": "2026-11-29T03:47:40.035215Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Running all planner suites once (unit and integration)"
+    },
+    {
+      "event_id": "c9a0b04a-5ed4-4b9f-9719-2cafd721f70d",
+      "event": "task/progress",
+      "at": "2026-11-29T03:52:21.077112Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Repeating hooks and safety integration suites 10 times"
+    },
+    {
+      "event_id": "480f005b-d21c-4cce-a4a0-e98c2704f0ea",
+      "event": "ticket/note",
+      "at": "2026-11-29T03:52:34.400961Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementer findings. (1) Race fixed in the executor (latent since sub-ticket 6, reproduced by test_agent_planner_safety the_hold_spares_hooks_and_stops_a_manual_sequence, about 1 run in 2): the Scripting Agent's SEQUENCE_STATE of a dispatched run can reach the planner after the AGENT_PLANNER_DISPATCH confirmation (observed order: dispatch, then the BUSY define and update), so a stop check or an outcome evaluated in between read the idle sequencer's Ok and recorded SUCCEEDED for an interrupted run. Fix: run_busy; the outcome of a run and the idle check of an urgent or unsafe interruption wait until the run's BUSY was seen. After the fix 0 failures in the repeats. (2) Sequencer/Scripting Agent observation, not fixed (out of scope, agent_scripting not modified): after a sequence is aborted and a following one ends, the wait(60) of the next sequence ends after about 1 s ('Suspended for 60s' then 'Sequence finished'); reproduced without the planner by three scripts on the Scripting Agent alone. The safety test does not depend on it. (3) The integration suites use a stand-in Auxiliary Agent (AGENT_AUX_SAFETY only) instead of the Auxiliary Agent with the aux simulator, as test_agent_scheduler does, to set short reports and missing information exactly.",
+      "tokens": null
+    },
+    {
+      "event_id": "a651bc22-a358-4395-8b37-061fd59f0697",
+      "event": "task/progress",
+      "at": "2026-11-29T04:12:24.467626Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Running hooks and safety suites under CPU load (12 busy loops)"
+    },
+    {
+      "event_id": "0f8ca5f3-72f8-4a04-a8e0-9c0d3519a406",
+      "event": "task/progress",
+      "at": "2026-11-29T04:14:39.637524Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e6cd76ac-3a11-4acf-ab94-d244929a309c",
+      "event": "task/progress",
+      "at": "2026-11-29T04:14:39.688487Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2773b6f9-a78f-4293-b9ca-58957b5ffc10",
+      "event": "task/progress",
+      "at": "2026-11-29T04:14:39.690157Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b38754eb-7218-4fad-9c20-d5fc6206155a",
+      "event": "task/progress",
+      "at": "2026-11-29T04:16:41.655991Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "96662ee6-847c-4de3-a3bc-54c4ee8a6a83",
+      "event": "check/passed",
+      "at": "2026-11-29T04:16:41.660453Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "258acfb042b2c183f8de5ab2b31ac3d5b746d875",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5d94c8b1-ab98-4d78-94f0-c832a17a5674",
+      "event": "task/progress",
+      "at": "2026-11-29T04:16:49.334218Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "9cd02c3c-cf59-4d87-9c5b-3ca26e52a8ef",
+      "event": "task/progress",
+      "at": "2026-11-29T04:20:04.032668Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "998f1e68-6db9-4e12-9d83-682fe16216cd",
+      "event": "check/failed",
+      "at": "2026-11-29T04:20:04.034808Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "258acfb042b2c183f8de5ab2b31ac3d5b746d875",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "75ecdfa9-a080-4576-a2d4-aa91f91000bf",
+      "event": "task/progress",
+      "at": "2026-11-29T04:21:08.926625Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Fixed time-of-day dependence of idle_standby_and_resume; repeating both suites 10 times again"
+    },
+    {
+      "event_id": "bbf01069-87cb-4dd5-8969-7512a03289a8",
+      "event": "task/progress",
+      "at": "2026-11-29T04:43:32.111254Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "277eb2dc-3d6f-4a7e-b110-074ae25bdfc1",
+      "event": "task/progress",
+      "at": "2026-11-29T04:43:32.162364Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "dbf6478d-7f2e-4a09-b972-d92a44aa94f6",
+      "event": "task/progress",
+      "at": "2026-11-29T04:43:32.164402Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a70af54c-8af0-4bb7-9b78-790b2c852f1f",
+      "event": "task/progress",
+      "at": "2026-11-29T04:45:04.298806Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "71b4b1db-1380-45e9-b86b-547aa631f35e",
+      "event": "check/passed",
+      "at": "2026-11-29T04:45:04.300533Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "fc53af82823e7b1fa9d16a55faab5e6d3894b727",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1631e598-0e72-4aab-b791-9b98427c26d2",
+      "event": "task/progress",
+      "at": "2026-11-29T04:45:11.821956Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "2789d298-9aa3-4713-b28b-dbe173fcc92b",
+      "event": "task/progress",
+      "at": "2026-11-29T04:49:14.984438Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "907ef561-97e1-486e-a342-2a7d12915162",
+      "event": "check/passed",
+      "at": "2026-11-29T04:49:14.990165Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "fc53af82823e7b1fa9d16a55faab5e6d3894b727",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ea8b0032-4aa4-4bda-b735-9935de886f22",
+      "event": "ticket/note",
+      "at": "2026-11-29T04:49:28.262051Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Verification: a first --command check (tree a5e66adc) failed in idle_standby_and_resume because the case depended on the time of day (a task 2 h ahead fell outside a short plan horizon near the end of a night); the case now runs 10 min into a computed night with the task at most halfway to the night end. Afterwards: hooks and safety suites 10 times each without failure (twice, before and after the fix), once each under 12 busy loops on 12 cores, and the existing planner suites once. Final tree 99e26f77: flow check whitespace+unit passed; --command check (agent builds, exec unit, config, reschedule, scripting, hooks, safety) passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "a95edea1-e588-4c97-bd2d-e298585fd91c",
+      "event": "task/progress",
+      "at": "2026-11-29T04:50:07.497178Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "de5ca984-eb25-4dd8-bfed-801ab53161b5",
+      "event": "review/started",
+      "at": "2026-11-29T04:50:07.498414Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "a6198981-db92-416a-8a66-7007343af34f",
+      "event": "task/progress",
+      "at": "2026-11-29T04:50:41.584259Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Reviewer launched",
+      "attempt_id": "ceee6419-4485-4a35-b946-2bea232daec6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a33022b2-21d5-4a5b-9864-e6ecb4165488",
+      "event": "task/progress",
+      "at": "2026-11-29T04:51:22.900461Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Building planner and running exec unit, config, reschedule, scripting, hooks, safety once"
+    },
+    {
+      "event_id": "afde5302-01e2-4950-b9ef-06f13a14cf04",
+      "event": "task/progress",
+      "at": "2026-11-29T04:58:54.024728Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Running a scratch reproduction: hooks started while user-paused"
+    },
+    {
+      "event_id": "93c5dad6-5d31-4c94-b417-e5a6fa8e1250",
+      "event": "task/progress",
+      "at": "2026-11-29T05:01:07.675027Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "2e73aaf4-6d88-445f-aebe-1d145165e5fc",
+      "event": "task/progress",
+      "at": "2026-11-29T05:01:07.675052Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "ffb42098-080d-4156-9ef8-960a081755a1",
+      "event": "review/changes_requested",
+      "at": "2026-11-29T05:01:07.676372Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "fc53af82823e7b1fa9d16a55faab5e6d3894b727"
+    },
+    {
+      "event_id": "adbf1391-c52c-4e01-a7fc-e10381a6d418",
+      "event": "task/progress",
+      "at": "2026-11-29T05:02:08.573069Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Review round 1: fixing pause of spared hooks and notes 1-5"
+    },
+    {
+      "event_id": "6919d58f-66a1-4d92-96fe-3b95df053b74",
+      "event": "task/progress",
+      "at": "2026-11-29T05:05:59.686276Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Round 1 fixes done; running planner suites once and new suites 10 times"
+    },
+    {
+      "event_id": "17f32c45-d208-44c6-b190-ea92faf49e41",
+      "event": "task/progress",
+      "at": "2026-11-29T05:32:17.587564Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Phase STOPPING kept after a confirmation during STOP; rerunning suites once and 10 repeats"
+    },
+    {
+      "event_id": "81df1749-f57a-466b-bf9b-b7ec2d316cf6",
+      "event": "task/progress",
+      "at": "2026-11-29T06:01:38.001422Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "STOPPING phase only for work dispatched before the end; final suite runs and repeats"
+    },
+    {
+      "event_id": "63c14d32-a317-402c-9d6d-138581a50e2c",
+      "event": "task/progress",
+      "at": "2026-11-29T06:27:31.646304Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0a3788f9-2b28-4433-a2a3-770226bd71e7",
+      "event": "task/progress",
+      "at": "2026-11-29T06:27:31.698698Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4a6e40ee-818f-4f9f-8013-a1e9558e602a",
+      "event": "task/progress",
+      "at": "2026-11-29T06:27:31.701645Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5d2c747b-4071-407f-b3e2-0145bfe99838",
+      "event": "task/progress",
+      "at": "2026-11-29T06:29:30.428679Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "36a1cf52-391a-4538-b1d9-4ceeb20cc8c7",
+      "event": "check/passed",
+      "at": "2026-11-29T06:29:30.435591Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "91a67b5fe50eba5fc372541de766dbba81f56f2c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "913ba69c-7dd1-4ebe-bd05-d0558114be09",
+      "event": "task/progress",
+      "at": "2026-11-29T06:29:30.636509Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "db5d8cc1-269e-427a-8123-9efbc33e17b5",
+      "event": "task/progress",
+      "at": "2026-11-29T06:33:52.804082Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "3d8b0ee9-0956-4a85-92a4-efc263fee1cd",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "3006d398-1d61-4af9-8da1-ef8a0597bcc0",
+      "event": "check/passed",
+      "at": "2026-11-29T06:33:52.813381Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "91a67b5fe50eba5fc372541de766dbba81f56f2c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "149f2463-3d48-47cf-bfa0-b63b567eb78f",
+      "event": "ticket/note",
+      "at": "2026-11-29T06:34:20.405597Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review round 1 addressed. The hooks of UNSAFE, NIGHT_END and SHUTDOWN are never paused by the planner (pause_exempt; also for a hook record that serves one of them), PHASE after a resume is HOOK for a hook, STOPPING while a STOP lets work dispatched before the end finish. A stopping hook failure during a pending STOP ends ALERT after SHUTDOWN, and an ALERT end overrides a pending OK end. The safety slots never evict the Auxiliary Agent in use. The STOP and automatic-stop rule of decision 9 is commented, and the automatic stop in the hold now also applies to a postponed start. 4 new integration cases fail on tree 99e26f77 and pass now. Final tree 67993ed9: plain flow check and the --command check passed; hooks and safety 10/10 each; the other planner suites once.",
+      "tokens": null
+    },
+    {
+      "event_id": "7b9c95c6-5f0b-4e90-9480-1fbefc1926c2",
+      "event": "task/progress",
+      "at": "2026-11-29T06:34:42.029877Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f9844982-81f8-47da-9032-6b21470c9a0b",
+      "event": "review/started",
+      "at": "2026-11-29T06:34:42.031153Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "035cdfae-170b-4f6c-a10a-d9b02534bb59",
+      "event": "task/progress",
+      "at": "2026-11-29T06:35:13.227644Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "fa5ed827-ce5b-4f37-a143-a3c0315aa940",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8488b82e-226b-417d-8498-46c1f4b41807",
+      "event": "task/progress",
+      "at": "2026-11-29T06:35:26.430721Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Reading the fix-round delta and planner code"
+    },
+    {
+      "event_id": "1cd1b63b-e907-4950-a7df-2f43dd9111ec",
+      "event": "task/progress",
+      "at": "2026-11-29T06:35:33.713653Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Running exec unit and planner config/reschedule/scripting/hooks/safety suites"
+    },
+    {
+      "event_id": "ed6fa540-26ef-4562-8c09-4614cc15f74c",
+      "event": "task/progress",
+      "at": "2026-11-29T06:40:27.763756Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Running the new cases against the round-1 planner (fc53af828) to confirm they fail"
+    },
+    {
+      "event_id": "e9097436-7248-47f3-8d63-bbb8c8b850f6",
+      "event": "task/progress",
+      "at": "2026-11-29T06:41:26.088404Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "721ca5fa-a67a-4536-a20d-6dd7b3438bab",
+      "event": "review/passed",
+      "at": "2026-11-29T06:41:26.089804Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "630fa804-ec33-477f-8304-83bd041e8b3b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "91a67b5fe50eba5fc372541de766dbba81f56f2c"
+    },
+    {
+      "event_id": "77a9dea9-dc4e-4b40-842a-150715f713c8",
+      "event": "ticket/closed",
+      "at": "2026-11-29T06:41:55.443039Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T06:41:55.443029Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "b099e9e5b0ff891f70129e3508b0fa7dc99332cb"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "258acfb042b2c183f8de5ab2b31ac3d5b746d875",
+        "tree": "a5e66adc1b8c398340d1371ac31fd46c86f67aa9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T04:14:39.687806Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/a5e66adc1b8c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "258acfb042b2c183f8de5ab2b31ac3d5b746d875",
+        "tree": "a5e66adc1b8c398340d1371ac31fd46c86f67aa9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T04:16:41.653201Z",
+        "duration_s": 122.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/a5e66adc1b8c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_exec && indigo_test/build/unit/test_agent_planner_exec && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "258acfb042b2c183f8de5ab2b31ac3d5b746d875",
+        "tree": "a5e66adc1b8c398340d1371ac31fd46c86f67aa9",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-29T04:20:04.031436Z",
+        "duration_s": 194.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/a5e66adc1b8c-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fc53af82823e7b1fa9d16a55faab5e6d3894b727",
+        "tree": "99e26f7752acc378d2b015afb77463a59c29a6db",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T04:43:32.161525Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/99e26f7752ac-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "fc53af82823e7b1fa9d16a55faab5e6d3894b727",
+        "tree": "99e26f7752acc378d2b015afb77463a59c29a6db",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T04:45:04.297933Z",
+        "duration_s": 92.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/99e26f7752ac-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_exec && indigo_test/build/unit/test_agent_planner_exec && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "fc53af82823e7b1fa9d16a55faab5e6d3894b727",
+        "tree": "99e26f7752acc378d2b015afb77463a59c29a6db",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T04:49:14.981189Z",
+        "duration_s": 243.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/99e26f7752ac-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "91a67b5fe50eba5fc372541de766dbba81f56f2c",
+        "tree": "67993ed9c04438d6ab6434530c429ab8bc034385",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T06:27:31.697679Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/67993ed9c044-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "91a67b5fe50eba5fc372541de766dbba81f56f2c",
+        "tree": "67993ed9c04438d6ab6434530c429ab8bc034385",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T06:29:30.424865Z",
+        "duration_s": 118.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/67993ed9c044-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_exec && indigo_test/build/unit/test_agent_planner_exec && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "91a67b5fe50eba5fc372541de766dbba81f56f2c",
+        "tree": "67993ed9c04438d6ab6434530c429ab8bc034385",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T06:33:52.799457Z",
+        "duration_s": 262.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/3c32a0c5-c39d-48ae-ab61-a3a5f5061055/67993ed9c044-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Review of tree 99e26f77 (diff ticket/94dee890...HEAD). One blocking defect.\n\nDEFECT 1 (blocking, safety path): hooks that decision 3 lets start while the plan execution is user-paused (UNSAFE, NIGHT_END, SHUTDOWN) are paused by the planner itself right after their dispatch is confirmed. hook_step (indigo_agent_planner.c:2451-2453) allows them while DEVICE_PRIVATE_DATA->paused, then dispatch_answer (indigo_agent_planner.c:2200-2202) calls forward_pause(device, true) because paused is set, so the Scripting Agent pauses the hook's sequence and it never finishes until the user resumes. Consequences: (a) unsafe conditions during a user pause start the UNSAFE hook (roof closing) but it stays paused, contradicting design 7.6 'An unsafe transition is handled even while paused (10)'; (b) STOP during a pause hangs in SHUTDOWN (AGENT_START_PROCESS BUSY) until the pause is turned off; NIGHT_END likewise. Reproduced with a scratch case built against the worktree harness (planner_test_common.h, not committed): STOP while paused -> Down record 'RUNNING ... SHUTDOWN, paused', process still BUSY after 15 s; unsafe while paused -> Storm record 'UNSAFE, paused', not SUCCEEDED within 15 s. Expected fix: do not forward the planner's pause to a hook dispatched while paused (forward only for ordinary/urgent records, which can be dispatched while paused only through the STARTING race), keep the record text and PHASE as HOOK, and add an integration case for STOP-while-paused (SHUTDOWN completes, process ends OK) and unsafe-while-paused (UNSAFE completes). Whether a pause requested while such a hook already runs should be forwarded is the owner's call; state the chosen rule.\n\nChecked and fine: locking rule (no property_mutex across bus calls in new code; observe_safety only copies and queues; all model/hook/safety state on the queue; no sleeps; waits tick-driven; ABORT/STOP/PAUSE serviceable during run, hook and hold); decide() 32-pass loop terminates (every STEP_AGAIN/continue path changes state: ending, hold, idle_ran, pending bits, plan_dirty cleared by run_planning) and ends with schedule_tick(0), no re-entrancy with executor_tick; run_busy fix: interruption idle check still bounded by STOP_TIMEOUT, Sequencer.start() emits BUSY before OK/ALERT so the outcome always arrives, user ABORT and start timeout unaffected, orphan adoption sets run_busy, reconciliation untouched; urgent eligibility/order, after_current vs abort_current, no interruption of urgent tasks or hooks; URGENT/UNSAFE returns keep UUID with returns+1 and no retry; outcomes applied once (stop_check re-check guarded by RUNNING state); precedence, coalescing, UNSAFE cancellation, same task twice; failure rules; SHUTDOWN not after ABORT, stop timeout or with a foreign sequence; standby, IDLE_DELAY, RESUME lead; hold: postponed start without UNSAFE, abort of run and manual sequence, one UNSAFE per hold, SAFE_DELAY restarted by short reports, MISSING first-seen rule, Q8 attach time; sequencer release only via finish_execute/release_stale. Formatting rules, PROPERTIES.md, Xcode entries, DRIVER_VERSION 0x03000004, no README change: OK.\n\nTests (run once each, all passed): unit test_agent_planner_exec 16/16; integration config 13/13, reschedule 7/7, scripting 20/20, hooks 12/12, safety 7/7. The time-of-day fix in idle_standby_and_resume is sound; the other cases use offset 0 only with @twilight none tasks and windows hours ahead, and decision 2 keeps hookless night occurrences inert, so I found no remaining time-of-day dependence.\n\nDecisions 1-12: all acceptable as design amendments (3 only once DEFECT 1 is fixed). Note on 9: STOP during a postponed (unsafe) start after the take runs SHUTDOWN although STARTUP never ran (stop_abort_and_pause_during_the_hold asserts it), while the automatic stop in the hold requires startup_done; record the intended rule in the design.\n\nNon-blocking notes: (1) pause_handler resume sets PHASE RUNNING during a hook (indigo_agent_planner.c:3354), should be HOOK. (2) A STARTUP (or other stopping-rule) hook that fails while a STOP is pending ends OK 'Plan execution stopped': hook_step cancels the occurrence (2461-2463) before complete_occurrence sees occurrence_failed. (3) request_end first-end-wins: an UNSAFE hook failing after an OK end was requested still ends OK. (4) SAFETY_SLOTS 4 slots are taken by every Auxiliary-role agent seen, so with more than four the related one can stay MISSING. (5) Integration coverage of the failure rules exists for STARTUP, SHUTDOWN and IDLE; NIGHT_START, NIGHT_END, RESUME, UNSAFE, SAFE and coalescing are covered only by the unit classification tests.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "fc53af82823e7b1fa9d16a55faab5e6d3894b727",
+        "tree": "99e26f7752acc378d2b015afb77463a59c29a6db",
+        "at": "2026-11-29T05:01:07.674777Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2 review of tree 67993ed9 (delta fc53af828..HEAD plus its interaction with the rest). Blocking defect fixed on every path: hook_triggers is fixed per record at dispatch (indigo_agent_planner.c:2512) and reset in after_execution, so pause_exempt() cannot change while a hook runs; dispatch while paused (dispatch_answer 2233-2236), PAUSE during a running exempt hook and resume (pause_handler 3392-3395) forward nothing and PHASE stays HOOK; while paused only UNSAFE/NIGHT_END (and SHUTDOWN while ending) can be dispatched, all exempt, so no non-exempt record is dispatched after an exempt one while paused; the Sequencer resets its pause at every sequence start and rejects a pause without a sequence, so no stale pause carries over. Notes 1-5 correct: running_phase gives HOOK after resume and STOPPING only for work dispatched before the end; the stop branch of hook_step (2496-2501) applies a stopping failure and ends ALERT after SHUTDOWN; request_end's ALERT override (1924-1931) only affects ends routed through request_end, whose only ALERT caller is a hook failure, so user ABORT (execute_abort -> finish_execute directly) and 'both items = ABORT' are unaffected; the automatic stop in the hold follows decision 9; safety_handler eviction is bounded (4 slots, at most two protected names), never evicts the safety/related agent, and keeps no slot pointer or index across calls. Locking: delta mutates only on the handler queue, no property_mutex across bus calls, callbacks unchanged. Formatting OK (git diff --check clean, tabs, one-line calls, braces). PROPERTIES.md rows match behaviour. Tests (this review, arm64): exec unit 16 passed; config 13, reschedule 7, scripting 20, hooks 14, safety 9 passed, 0 failed. Mutation check: the 4 new cases and pause_stop_and_abort_during_a_hook built against the round-1 planner (fc53af828) all fail. Non-blocking notes: (a) pre-existing, outside the delta: a STOP during a multi-hook UNSAFE or NIGHT_END occurrence drops its remaining hooks (hook_step 2496-2501, allowed=0 before ending) whereas request_end (1932-1939) keeps UNSAFE/NIGHT_END occurrences; documented as 'drops the rest of a hook occurrence', the owner may prefer keeping them. (b) an adopted orphan hook record (execute_start 3227-3242) has hook_triggers 0, so a pause would be forwarded to an adopted SHUTDOWN/UNSAFE hook and PHASE shows RUNNING; rare restart edge case. (c) test_agent_planner_hooks.c:321 wait_phase(HOOK, 5) passes on round-1 code by catching the next hook After; the case still fails there at :325, but a direct status_is check would pin note 1 on its own. (d) timing margins: shutdown_hooks_are_not_paused checks PHASE 300 ms into a 2 s SHUTDOWN hook, and unsafe_hook_failure_after_a_stop_ends_alert relies on the 8 s run; fine unloaded, may flake under heavy load. (e) cosmetic: the request_end comment (1920-1922) is reflowed mid-sentence; SLOW_FAIL_BODY alignment uses one tab while neighbours use three. Not verified: Linux/Windows builds; load runs; repeated runs of the suites (each run once).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "91a67b5fe50eba5fc372541de766dbba81f56f2c",
+        "tree": "67993ed9c04438d6ab6434530c429ab8bc034385",
+        "at": "2026-11-29T06:41:26.088146Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T03:52:34.399764Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementer findings. (1) Race fixed in the executor (latent since sub-ticket 6, reproduced by test_agent_planner_safety the_hold_spares_hooks_and_stops_a_manual_sequence, about 1 run in 2): the Scripting Agent's SEQUENCE_STATE of a dispatched run can reach the planner after the AGENT_PLANNER_DISPATCH confirmation (observed order: dispatch, then the BUSY define and update), so a stop check or an outcome evaluated in between read the idle sequencer's Ok and recorded SUCCEEDED for an interrupted run. Fix: run_busy; the outcome of a run and the idle check of an urgent or unsafe interruption wait until the run's BUSY was seen. After the fix 0 failures in the repeats. (2) Sequencer/Scripting Agent observation, not fixed (out of scope, agent_scripting not modified): after a sequence is aborted and a following one ends, the wait(60) of the next sequence ends after about 1 s ('Suspended for 60s' then 'Sequence finished'); reproduced without the planner by three scripts on the Scripting Agent alone. The safety test does not depend on it. (3) The integration suites use a stand-in Auxiliary Agent (AGENT_AUX_SAFETY only) instead of the Auxiliary Agent with the aux simulator, as test_agent_scheduler does, to set short reports and missing information exactly.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T04:49:28.260755Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Verification: a first --command check (tree a5e66adc) failed in idle_standby_and_resume because the case depended on the time of day (a task 2 h ahead fell outside a short plan horizon near the end of a night); the case now runs 10 min into a computed night with the task at most halfway to the night end. Afterwards: hooks and safety suites 10 times each without failure (twice, before and after the fix), once each under 12 busy loops on 12 cores, and the existing planner suites once. Final tree 99e26f77: flow check whitespace+unit passed; --command check (agent builds, exec unit, config, reschedule, scripting, hooks, safety) passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T06:34:20.404069Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review round 1 addressed. The hooks of UNSAFE, NIGHT_END and SHUTDOWN are never paused by the planner (pause_exempt; also for a hook record that serves one of them), PHASE after a resume is HOOK for a hook, STOPPING while a STOP lets work dispatched before the end finish. A stopping hook failure during a pending STOP ends ALERT after SHUTDOWN, and an ALERT end overrides a pending OK end. The safety slots never evict the Auxiliary Agent in use. The STOP and automatic-stop rule of decision 9 is commented, and the automatic stop in the hold now also applies to a postponed start. 4 new integration cases fail on tree 99e26f77 and pass now. Final tree 67993ed9: plain flow check and the --command check passed; hooks and safety 10/10 each; the other planner suites once.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "b099e9e5b0ff891f70129e3508b0fa7dc99332cb",
+      "tree": "67993ed9c04438d6ab6434530c429ab8bc034385",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "at": "2026-11-29T06:41:55.351344Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:57:59.997023Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T19:59:15.587722Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 13694799.877,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 69,
+    "sha256": "678e7a7978b75e887b6ff4b56fb85c5ffa6f435798875c5332e4f056f5a451b0"
+  }
+}
