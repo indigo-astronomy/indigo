@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9074ec5c-2054-49c2-aba2-bce5d3fb38c5",
+  "revision": 1,
+  "title": "agent_planner: adopted hook failure outside STOP, ALTITUDE stability path without the COMPACT comparison, NIGHT_END without a NIGHT_START hook; stale AGENT_PLANNER_STATUS text in INDIGO_AGENTS.md",
+  "description": "Found while documenting the planner in ticket 961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc (see its note and indigo_drivers/agent_planner/doc/DESIGN.md section 16). Reproduce each item with a unit or integration test first; fix what is confirmed as a defect, keep the test, and bump DRIVER_VERSION of indigo_agent_planner.c once.\n\n1. indigo_agent_planner.c hook_outcome(): a hook record adopted after a restart (no occurrence) whose trigger stops its occurrence (STARTUP, SHUTDOWN, NIGHT_START, RESUME, UNSAFE, SAFE) and that fails while no STOP is pending is only reported ('The <triggers> hook <uuid> failed: ...') and the process continues. Expected, as for a freshly dispatched hook (design 9.2): SHUTDOWN runs (unless the failed hook is SHUTDOWN) and the process ends Alert with that failure. Ticket 952741b9 fixed only the case with a pending STOP.\n2. indigo_agent_planner_plan.c place_altitude(): on the stability path (plan not dirty) a kept plan is committed when holds_compact() is true without comparing its value J with the COMPACT value; design 6.5 says the result never loses against COMPACT (when J is not above COMPACT's, COMPACT is used). Decide with a test whether a kept plan can have lower J than COMPACT and whether the comparison must apply there too (stability vs. fallback); if the current behaviour is intended, document it in DESIGN.md 7.8 and close the item without a code change.\n3. indigo_agent_planner.c begin_occurrence(): night_end_due is set when a NIGHT_START occurrence begins, also when no enabled hook declares NIGHT_START or the NIGHT_START hook is aborted by the unsafe hold, so NIGHT_END hooks run at the end of such a night. Design 9.2: NIGHT_END runs only if NIGHT_START ran in that night. Decide the intended rule with the owner if unclear; fix or document accordingly.\n4. indigo_docs/INDIGO_AGENTS.md, Planner Agent, 'Features and settings': the sentence 'AGENT_PLANNER_STATUS shows the phase, the running and the next execution, why nothing runs, the state of the plan, the night, the site, the safety and the related agent of every role' is stale since 952741b9 removed EXECUTION, NEXT, SITE, SAFETY and BINDING. Rewrite it to the remaining items PHASE, REASON, PLAN, PLANNED_AT, NIGHT, LAST_UNSAFE.\n\nUpdate INDIGO_PLANNER_GUIDE.md and DESIGN.md (section 16 table) where behaviour changes. Tests: run only the affected planner unit and integration tests; final recorded run with python3 tools/run_driver_test.py agent_planner (non-interactive simulator mode).",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-29T11:35:06.890613Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "9af8f61f-1834-4bcf-a86f-408cdeceee7d",
+      "event": "ticket/created",
+      "at": "2026-11-29T11:35:06.891510Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-29T11:35:06.890613Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "7c12ed985ae2f1838c371eb94a2625ced05fc56181cf6e0f8c39583db25696c7"
+  }
+}
