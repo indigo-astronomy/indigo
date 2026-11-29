@@ -59,14 +59,15 @@ as `:SgDDD*MM#` (0 to 359, positive to the west) unless the cell says otherwise.
 * `TeenAstro Command Index.webloc`: TeenAstro LX200 command list.
 * `aGotino Command Index.webloc`: the LX200 command parser of the aGotino sketch.
 * Avalon Instruments StarGO user manual, version 4.1.4.
-* ToupTek SH20: the ATLAS SH20 Developer Protocol V1.3 (`ATLAS_Command_Protocol_V1.3_EN.pdf`,
-  2026-10-30, firmware 0.5.2.20261029). Commands it does not describe come from the INDI driver
+* ToupTek SH20: the ATLAS SH20 Developer Protocol V1.4 (`ATLAS_CmdProtocol_V1.4_EN_Styled.pdf`,
+  2026-11-27, firmware 0.5.2.20261029), which adds the home search `:MFH#` to V1.3
+  (`ATLAS_Command_Protocol_V1.3_EN.pdf`, 2026-10-30, the same firmware). Commands it does not describe come from the INDI driver
   ToupTek contributed (`drivers/telescope/toup_sh20.cpp`, INDI commit
   `64096c8d107f9fa9792860df74556a1b29b2176d`), the ToupTek ASCOM server TMount from
   `ToupTekASCOMSetup.exe` (download list of 2026-09-16, SHA-256
   `a7489d850e17a44e077d8229dd460a122c018334cc5a17700ea143c3ee687642`), read statically for
   interoperability, and the ATLAS SH20 user manual (`ATLAS_SH20_en.pdf`). Where they disagree with
-  V1.3, the table follows V1.3.
+  V1.4, the table follows V1.4.
 * `indigo_mount_lx200.driver` (driver source) and the archived refactoring notes `3dedba4cb:.factory/tasks/archive/20261027203747-a8d5-archive-refactor-notes/refactor/mount_lx200.md`: what the driver
   sends, and the replies recorded from the controllers the driver was run against. StarGO2 and
   ESP32Go have no protocol document here and are described from these alone.
@@ -668,7 +669,7 @@ passes such a code to the client. ✓ marks the commands the driver sends.
 | Guide rate | `:Sgr0.n#` ✓ → ∅; `:Ggr#` ✓ → `0.n#` | 0.1 … 0.9, n 1 … 9, one rate for both axes. The ZWO AM uses `:Rg`. |
 | Park | `:MP1#` ✓ park, `:MP0#` ✓ unpark → ∅; `:GPS#` ✓ → `0#` not parked, `1#` parking, `2#` parked | The driver sends `:MP0#` only at `2#` and confirms the unpark with `0#`; at `1#` the park has to be aborted first. |
 | Park position | `:SPc#` ✓ → `1#` | Stores the current position. |
-| Home | `:MH#` ✓ goto home → ∅; `:GHS#` ✓ → `0#` not at home, `2#` at home, `1#` `3#` `4#` `5#` busy | The home slew ends at `2#`; `0#` after a busy state is a failure. `:MFH#` (home search) is not in V1.3 and is not sent. |
+| Home | `:MH#` ✓ goto home → ∅; `:MFH#` ✓ search for home with the home sensors → `1#` started, `0#` refused; `:GHS#` ✓ → `0#` not at home, `2#` at home, `1#` `3#` `4#` returning home, `5#` searching | `MOUNT_HOME.HOME` sends `:MH#`, which uses the position reference the mount keeps in FRAM across power cycles; the slew ends at `2#`, and `0#` after a busy state is a failure. `MOUNT_HOME.SEARCH`, defined in equatorial mode only (V1.4 section 6.4), re-establishes the reference with the sensors, also at home: the driver checks `:GEM#` → `1#` and `:GPS#` → `0#`, sends `:Q#`, then `:Td#` when `:GTS#` still reports tracking, confirms `:GTS#` → `0#` and sends `:MFH#`. `0#` ends the request ALERT without a retry. After `:GPS#` and before `:Q#` it refuses the search when the position the mount reports (`:GR#`, `:GD#`, `:Gm#` and the local sidereal time) puts an axis more than 20° from its mechanical home, 10° inside the 30° V1.4 requires, for a reported position up to 10° off. Measured on the mount (firmware 1.0.0.20261101): at home it reports declination +90° and the hour angle −6 h, with `:Gm#` → `-1#`, neither east nor west; the declination axis is as far from home as the declination from the pole, and the hour angle of the right ascension axis is the hour angle + 6 h while `:Gm#` reports west (`1#`) and − 6 h while it reports east (`0#`). An unanswered or empty `:Gm#` is an unreadable position and refuses the search too. In the southern hemisphere only the declination axis is checked, from −90°; the home hour angle there was not observed. The check cannot catch a reported position that is wrong by more than the margin, which is the case the search exists for. The search ends at `2#` only after `:GHS#` reported it busy, because a search started at home reports `2#` before it moves; `0#` after a busy state is a failure, as is a search not reported busy within 5 s. Tracking stays off afterwards. Each axis has to start within 30° of its mechanical home, which neither the mount nor the driver can verify; the driver says so when the search starts. An abort sends `:Q#`, which cancels it. |
 | Status | `:GU#` ✓ → five characters: `n`/`0` tracking off/on, `N`/`0` no slew/slew, `H` at home, `G` equatorial, `Z` alt-az | TMount reads a missing `N` as a slew. |
 | Detailed status | `:GES#` ✓ → ten digits: brake 0/1, altitude limits 0/1, motor error 0/1, protection 0 clear / 1 acting / 2 ended but locked, initialization 0 incomplete / 1 complete, automatic flip 0 standby / 1 waiting / 2 ready / 3 moving / 4 disabled, system code `0000` none, `0003` parking or parked, `0004` home, `0005` goto, `0006` guiding, `0020` fault | Read with every status poll and before every guide pulse. A motor error, an acting or locked protection and an incomplete initialization are a fault, which refuses goto, manual motion, park, home and guiding until it is resolved; any other reply is an unknown state, not a fault. |
 | Side of pier | `:Gm#` ✓ → `0#` east, `1#` west | Equatorial mode only. |

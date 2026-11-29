@@ -1,0 +1,417 @@
+{
+  "schema_version": 1,
+  "ticket_id": "acd376b7-9bfd-4374-ae64-091e3d05d538",
+  "revision": 18,
+  "title": "indigo_mount_lx200: ToupTek SH20 sensor home search (MOUNT_HOME.SEARCH, :MFH#) per ATLAS protocol V1.4",
+  "description": "ATLAS SH20 Developer Protocol V1.4 (2026-11-27, firmware 0.5.2.20261029, ~/Downloads/ATLAS_CmdProtocol_V1.4_EN_Styled.pdf, sections 6.3, 6.4, 10.5 table) documents :MFH#, the home search with the home sensors, which commit a9b9e3533 removed because V1.3 did not document it. Restore it following the iOptron pattern (standard MOUNT_HOME.SEARCH item, no new property).\n\nPlan:\n1. ToupTek dialect: MOUNT_HOME count 3 (HOME, AWAY, SEARCH) in EQ mode only (:GEM# -> 1#), count 2 in AZ mode; re-evaluate when the mode changes.\n2. mount_home_handler: HOME -> existing :MH# path; SEARCH -> new touptek_find_home().\n3. touptek_find_home() per section 6.4: refuse on fault, when parked (:GPS# not 0#) or outside EQ mode; stop motion and tracking (:Q#, :Td# if :GTS# reports tracking, confirm :GTS# 0#); send :MFH#; 0# -> ALERT, no automatic retry; 1# -> pending with start deadline. Send an informational message that each axis must start within +-30 deg of its mechanical home (the driver cannot verify it).\n4. Status poll: :GHS# 5# busy (searching), 2# done, 0# after busy -> failure with a message naming search vs home slew; leave tracking off afterwards.\n5. Abort: :Q# clears the pending search without a false failure.\n6. Simulator: :MFH# 1#/0#, :GHS# 5# then 2#, :Q# cancel, :GEM# EQ/AZ.\n7. Tests in test_mount_lx200_simulator.c: search sequence and success, MFH 0# refusal without resend, GHS 0 after 5 -> ALERT, start timeout, abort during search, SEARCH absent in AZ mode, refused when parked or faulted, HOME still sends :MH# only.\n8. Bump DRIVER_VERSION, update PROTOCOL.md ToupTek home row to V1.4, update README.md line 44 (owner approved) to mention EQ mode and the +-30 deg starting condition, PROPERTIES.md source note if needed.\n9. Final run: python3 tools/run_driver_test.py mount_lx200 (non-interactive simulator).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T21:24:37.872500Z",
+  "status": "closed",
+  "branch": "ticket/acd376b7-9bfd-4374-ae64-091e3d05d538",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "f7de59a1-ba98-48ed-87d6-ad220acb5dbd",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2ed25acc-b4bc-4d12-83ce-78f7001c06f5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T21:31:30.891532Z",
+          "last_activity_at": "2026-11-28T22:33:41.394325Z",
+          "ended_at": "2026-11-28T22:33:41.394325Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3730502.793,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T21:31:30.891532Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/acd376b7-9bfd-4374-ae64-091e3d05d538"
+        },
+        {
+          "at": "2026-11-28T22:33:41.394325Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3730502.793,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "b3b9cd34-ff3d-47b4-93a5-29649edecfd1",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9c5c841f-afaa-41ef-be7e-c0219b9f4fb6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T22:33:41.394367Z",
+          "last_activity_at": "2026-11-28T22:42:23.746602Z",
+          "ended_at": "2026-11-28T22:42:23.746602Z",
+          "outcome": {
+            "summary": "Independent review (claude-opus-5-5). Diff master..56d5eacb8 checked against ticket plan and ATLAS V1.4 sections 6.3/6.4/command table. Generator reproducibility verified: the edited .driver regenerated in a clean directory gives byte-identical .c/.h/_main.c. Version 95->96. touptek_find_home follows 6.4: fault refusal, :GEM# 1#, :GPS# 0#, :Q#, :Td# only while :GTS# reports tracking, :GTS# 0# confirmed, :MFH# 0# ends ALERT without retry, 1# starts pending with 5 s start deadline and the +-30 deg message. Poll: 5# busy, 2# only after busy, 0# after busy -> ALERT naming search; abort clears touptek_home_pending so no false failure; tracking left off. MOUNT_HOME count 3 only for ToupTek EQ (meade_init_mount resets to 1 for other dialects). Simulator :GEM# fix and :MFH#/:GHS# 5#/:Q# modelling are consistent. Tests cover every scenario in plan item 7; I reran INDIGO_TEST_CASE_FILTER=touptek on the worktree build: all passed. Docs (PROTOCOL.md, PROPERTIES.md, README approved line) match behaviour. Minor non-blocking note: PROTOCOL.md Home row and the driver comments state as mount behaviour that 'a search started at home reports 2# before it moves'; V1.4 does not say this (it says 1# means accepted and started and 2# means complete), so this is an unverified assumption (hardware not tested) and could be worded as such. Hardware behaviour of :MFH# remains unverified, as the ticket notes state.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 522352.235,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T22:33:41.394367Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-28T22:42:23.746602Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independent review (claude-opus-5-5). Diff master..56d5eacb8 checked against ticket plan and ATLAS V1.4 sections 6.3/6.4/command table. Generator reproducibility verified: the edited .driver regenerated in a clean directory gives byte-identical .c/.h/_main.c. Version 95->96. touptek_find_home follows 6.4: fault refusal, :GEM# 1#, :GPS# 0#, :Q#, :Td# only while :GTS# reports tracking, :GTS# 0# confirmed, :MFH# 0# ends ALERT without retry, 1# starts pending with 5 s start deadline and the +-30 deg message. Poll: 5# busy, 2# only after busy, 0# after busy -> ALERT naming search; abort clears touptek_home_pending so no false failure; tracking left off. MOUNT_HOME count 3 only for ToupTek EQ (meade_init_mount resets to 1 for other dialects). Simulator :GEM# fix and :MFH#/:GHS# 5#/:Q# modelling are consistent. Tests cover every scenario in plan item 7; I reran INDIGO_TEST_CASE_FILTER=touptek on the worktree build: all passed. Docs (PROTOCOL.md, PROPERTIES.md, README approved line) match behaviour. Minor non-blocking note: PROTOCOL.md Home row and the driver comments state as mount behaviour that 'a search started at home reports 2# before it moves'; V1.4 does not say this (it says 1# means accepted and started and 2# means complete), so this is an unverified assumption (hardware not tested) and could be worded as such. Hardware behaviour of :MFH# remains unverified, as the ticket notes state."
+        }
+      ],
+      "result": {
+        "summary": "Independent review (claude-opus-5-5). Diff master..56d5eacb8 checked against ticket plan and ATLAS V1.4 sections 6.3/6.4/command table. Generator reproducibility verified: the edited .driver regenerated in a clean directory gives byte-identical .c/.h/_main.c. Version 95->96. touptek_find_home follows 6.4: fault refusal, :GEM# 1#, :GPS# 0#, :Q#, :Td# only while :GTS# reports tracking, :GTS# 0# confirmed, :MFH# 0# ends ALERT without retry, 1# starts pending with 5 s start deadline and the +-30 deg message. Poll: 5# busy, 2# only after busy, 0# after busy -> ALERT naming search; abort clears touptek_home_pending so no false failure; tracking left off. MOUNT_HOME count 3 only for ToupTek EQ (meade_init_mount resets to 1 for other dialects). Simulator :GEM# fix and :MFH#/:GHS# 5#/:Q# modelling are consistent. Tests cover every scenario in plan item 7; I reran INDIGO_TEST_CASE_FILTER=touptek on the worktree build: all passed. Docs (PROTOCOL.md, PROPERTIES.md, README approved line) match behaviour. Minor non-blocking note: PROTOCOL.md Home row and the driver comments state as mount behaviour that 'a search started at home reports 2# before it moves'; V1.4 does not say this (it says 1# means accepted and started and 2# means complete), so this is an unverified assumption (hardware not tested) and could be worded as such. Hardware behaviour of :MFH# remains unverified, as the ticket notes state.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 522352.235,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "57b015d1-db95-4f36-8def-2cdd295295f8",
+      "event": "ticket/created",
+      "at": "2026-11-28T21:24:37.873322Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e4fa8e8f-2cb3-4968-afff-6b85ffecb15e",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T21:24:52.497640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "6076f063-8bc2-4781-b80d-0d0a6d1c6968",
+      "event": "task/progress",
+      "at": "2026-11-28T21:31:30.891654Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7de59a1-ba98-48ed-87d6-ad220acb5dbd",
+      "text": "Implementation started on branch ticket/acd376b7-9bfd-4374-ae64-091e3d05d538"
+    },
+    {
+      "event_id": "d9408086-390c-461e-8102-82792f5129c2",
+      "event": "ticket/started",
+      "at": "2026-11-28T21:31:30.893196Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/acd376b7-9bfd-4374-ae64-091e3d05d538",
+      "base": "master"
+    },
+    {
+      "event_id": "fb9c34da-0c2b-479d-b17d-4e407d4f88b3",
+      "event": "task/progress",
+      "at": "2026-11-28T21:31:46.724060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7de59a1-ba98-48ed-87d6-ad220acb5dbd",
+      "text": "Implementer started: reading lx200 ToupTek home code and simulator",
+      "attempt_id": "2ed25acc-b4bc-4d12-83ce-78f7001c06f5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "72d762db-6f19-4751-b095-9fbb942571ff",
+      "event": "task/progress",
+      "at": "2026-11-28T21:37:35.931446Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7de59a1-ba98-48ed-87d6-ad220acb5dbd",
+      "text": "Building libindigo in the worktree for the mount_lx200 simulator tests"
+    },
+    {
+      "event_id": "e80624f1-c3cf-4204-a9d2-3482faf452a4",
+      "event": "task/progress",
+      "at": "2026-11-28T21:39:39.020171Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7de59a1-ba98-48ed-87d6-ad220acb5dbd",
+      "text": "Running ToupTek home cases of test_mount_lx200_simulator directly"
+    },
+    {
+      "event_id": "86bb5a0e-07b1-4c97-8040-79c0a053289b",
+      "event": "task/progress",
+      "at": "2026-11-28T22:02:54.531781Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7de59a1-ba98-48ed-87d6-ad220acb5dbd",
+      "text": "Recorded run: tools/run_driver_test.py mount_lx200 (non-interactive simulator)"
+    },
+    {
+      "event_id": "0771e921-12a7-48cb-b53a-331b486e4d41",
+      "event": "task/progress",
+      "at": "2026-11-28T22:33:26.602112Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7de59a1-ba98-48ed-87d6-ad220acb5dbd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6578293c-2b46-4d1a-b36e-8332098a587e",
+      "event": "task/progress",
+      "at": "2026-11-28T22:33:26.645362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f7de59a1-ba98-48ed-87d6-ad220acb5dbd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ee194932-b975-488a-b729-ab1a3bb5c9ec",
+      "event": "check/passed",
+      "at": "2026-11-28T22:33:26.660237Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "56d5eacb8665258faa55382cfbd71b20e840d5ab",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "9f41ecff-9a58-4ad7-b4ae-cc6697250f07",
+      "event": "ticket/note",
+      "at": "2026-11-28T22:33:41.262684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementation evidence (implementer, claude-opus-5-5). Source: ATLAS SH20 Developer Protocol V1.4 sections 6.3, 6.4 and the command table; only command difference to V1.3 is :MFH# (same firmware 0.5.2.20261029). Generator reproducibility: unchanged .driver regenerated byte-identical output before the change; .c/.h/_main.c regenerated from the edited .driver (.h and _main.c unchanged). Driver version 95 -> 96. Simulator fix found while implementing: :GEM# answered SH# instead of 1#/0# required by V1.3/V1.4. Scenario-to-test mapping: search at home with tracking on (Q before Td before MFH, ends OK only after GHS 5, >=1.5 s, tracking OFF, no MH), search from away, MFH 0# refusal without resend, MFH 1# without start ends ALERT 'did not start to search' while GHS keeps 2, GHS 0 after 5 ends ALERT and item falls back to HOME, abort during search ends OK/AWAY, parked mount sends no MFH -> lx200_touptek_home_search; SEARCH refused during each fault without MFH -> lx200_touptek_status_and_fault_refusals; count 3 in EQ -> lx200_touptek_home, lx200_touptek_connect_publishes_the_device_state; count 2 in alt-az -> lx200_touptek_side_of_pier_and_altaz_mode; HOME never sends MFH -> lx200_touptek_home. Runs: 3 consecutive INDIGO_TEST_CASE_FILTER=touptek runs, 26/26 each; recorded run python3 tools/run_driver_test.py mount_lx200 (non-interactive simulator, linux x64): 192/192 OK, recorded in README Testing and TEST_SUMMARY.md. flow check: whitespace passed (unit check not selected for these paths). Hardware: not tested; the +-30 degree starting condition and the real :GHS# sequence of :MFH# are hardware-only. Totals: simulated 192 run / 192 passed; hardware 0 run / 0 passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "11575f74-07ef-4b3d-80e4-700c4f0d9cac",
+      "event": "task/progress",
+      "at": "2026-11-28T22:33:41.394436Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b3b9cd34-ff3d-47b4-93a5-29649edecfd1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e8a8df8a-f0c7-4306-92f5-cc14f97c97b0",
+      "event": "review/started",
+      "at": "2026-11-28T22:33:41.395030Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "1aa2ea70-5f23-4db7-95ad-bc94f07375b7",
+      "event": "task/progress",
+      "at": "2026-11-28T22:34:05.430880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b3b9cd34-ff3d-47b4-93a5-29649edecfd1",
+      "text": "Reviewing diff of ToupTek home search",
+      "attempt_id": "9c5c841f-afaa-41ef-be7e-c0219b9f4fb6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "898bd373-43de-42f5-ab8c-03e2f98b99b9",
+      "event": "task/progress",
+      "at": "2026-11-28T22:35:28.329892Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b3b9cd34-ff3d-47b4-93a5-29649edecfd1",
+      "text": "Checking generator reproducibility of indigo_mount_lx200.c"
+    },
+    {
+      "event_id": "45ffe44e-1dc4-4de5-9890-f171ffb16545",
+      "event": "task/progress",
+      "at": "2026-11-28T22:35:48.508040Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b3b9cd34-ff3d-47b4-93a5-29649edecfd1",
+      "text": "Running touptek cases of test_mount_lx200_simulator (filtered)"
+    },
+    {
+      "event_id": "4b75a683-7261-41ad-93a2-8f77df194157",
+      "event": "task/progress",
+      "at": "2026-11-28T22:42:23.746679Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b3b9cd34-ff3d-47b4-93a5-29649edecfd1",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "eb40dcf8-553d-4e16-9cc5-c146a97125b7",
+      "event": "review/passed",
+      "at": "2026-11-28T22:42:23.747476Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b3b9cd34-ff3d-47b4-93a5-29649edecfd1",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "56d5eacb8665258faa55382cfbd71b20e840d5ab"
+    },
+    {
+      "event_id": "6f105a8d-800d-4b11-9e70-38781b7a3ab4",
+      "event": "ticket/closed",
+      "at": "2026-11-28T22:48:52.382554Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-28T22:48:52.382529Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8c64f748c5a9a3e9b0a32b199edb0d73c831167e"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "56d5eacb8665258faa55382cfbd71b20e840d5ab",
+        "tree": "641a2d8133e2886de74ba165d75aa4fef24a0c61",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-28T22:33:26.642038Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/acd376b7-9bfd-4374-ae64-091e3d05d538/641a2d8133e2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review (claude-opus-5-5). Diff master..56d5eacb8 checked against ticket plan and ATLAS V1.4 sections 6.3/6.4/command table. Generator reproducibility verified: the edited .driver regenerated in a clean directory gives byte-identical .c/.h/_main.c. Version 95->96. touptek_find_home follows 6.4: fault refusal, :GEM# 1#, :GPS# 0#, :Q#, :Td# only while :GTS# reports tracking, :GTS# 0# confirmed, :MFH# 0# ends ALERT without retry, 1# starts pending with 5 s start deadline and the +-30 deg message. Poll: 5# busy, 2# only after busy, 0# after busy -> ALERT naming search; abort clears touptek_home_pending so no false failure; tracking left off. MOUNT_HOME count 3 only for ToupTek EQ (meade_init_mount resets to 1 for other dialects). Simulator :GEM# fix and :MFH#/:GHS# 5#/:Q# modelling are consistent. Tests cover every scenario in plan item 7; I reran INDIGO_TEST_CASE_FILTER=touptek on the worktree build: all passed. Docs (PROTOCOL.md, PROPERTIES.md, README approved line) match behaviour. Minor non-blocking note: PROTOCOL.md Home row and the driver comments state as mount behaviour that 'a search started at home reports 2# before it moves'; V1.4 does not say this (it says 1# means accepted and started and 2# means complete), so this is an unverified assumption (hardware not tested) and could be worded as such. Hardware behaviour of :MFH# remains unverified, as the ticket notes state.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "56d5eacb8665258faa55382cfbd71b20e840d5ab",
+        "tree": "641a2d8133e2886de74ba165d75aa4fef24a0c61",
+        "at": "2026-11-28T22:42:23.746576Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-28T22:33:41.262130Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementation evidence (implementer, claude-opus-5-5). Source: ATLAS SH20 Developer Protocol V1.4 sections 6.3, 6.4 and the command table; only command difference to V1.3 is :MFH# (same firmware 0.5.2.20261029). Generator reproducibility: unchanged .driver regenerated byte-identical output before the change; .c/.h/_main.c regenerated from the edited .driver (.h and _main.c unchanged). Driver version 95 -> 96. Simulator fix found while implementing: :GEM# answered SH# instead of 1#/0# required by V1.3/V1.4. Scenario-to-test mapping: search at home with tracking on (Q before Td before MFH, ends OK only after GHS 5, >=1.5 s, tracking OFF, no MH), search from away, MFH 0# refusal without resend, MFH 1# without start ends ALERT 'did not start to search' while GHS keeps 2, GHS 0 after 5 ends ALERT and item falls back to HOME, abort during search ends OK/AWAY, parked mount sends no MFH -> lx200_touptek_home_search; SEARCH refused during each fault without MFH -> lx200_touptek_status_and_fault_refusals; count 3 in EQ -> lx200_touptek_home, lx200_touptek_connect_publishes_the_device_state; count 2 in alt-az -> lx200_touptek_side_of_pier_and_altaz_mode; HOME never sends MFH -> lx200_touptek_home. Runs: 3 consecutive INDIGO_TEST_CASE_FILTER=touptek runs, 26/26 each; recorded run python3 tools/run_driver_test.py mount_lx200 (non-interactive simulator, linux x64): 192/192 OK, recorded in README Testing and TEST_SUMMARY.md. flow check: whitespace passed (unit check not selected for these paths). Hardware: not tested; the +-30 degree starting condition and the real :GHS# sequence of :MFH# are hardware-only. Totals: simulated 192 run / 192 passed; hardware 0 run / 0 passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8c64f748c5a9a3e9b0a32b199edb0d73c831167e",
+      "tree": "641a2d8133e2886de74ba165d75aa4fef24a0c61",
+      "base": "master",
+      "at": "2026-11-28T22:48:52.236443Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T21:24:37.872500Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T21:24:52.497610Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4252855.028,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "6bf516c57668cefaab574efe0a67783ed0d8fd9587c17fbd9b547ffd6b4bb605"
+  }
+}

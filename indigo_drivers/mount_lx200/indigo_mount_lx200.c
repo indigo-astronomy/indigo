@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300005F
+#define DRIVER_VERSION       0x03000062
 #define DRIVER_NAME          "indigo_mount_lx200"
 #define DRIVER_LABEL         "LX200 Mount"
 #define MOUNT_DEVICE_NAME    "Mount LX200"
@@ -66,6 +66,10 @@
 #define ZWO_PARK_START_TIMEOUT 5.0
 #define TOUPTEK_PARK_START_TIMEOUT 5.0
 #define TOUPTEK_HOME_START_TIMEOUT 5.0
+// The farthest from its mechanical home, in degrees, that an axis of a ToupTek SH20 may be by the position the mount
+// reports for the driver to start a search for home: 10 degrees inside the 30 the protocol requires, for a reported
+// position that is up to 10 degrees off.
+#define TOUPTEK_HOME_SEARCH_LIMIT 20.0
 #define TOUPTEK_UNPARK_CONFIRMATION_READS 10
 // The meridian and buzzer settings of a ToupTek SH20 are read on every this many status polls, about every 5 s at rest.
 #define TOUPTEK_SETTINGS_POLLS 5
@@ -466,9 +470,10 @@ typedef struct {
 	// done, and when a park that never started is given up.
 	bool touptek_park_pending, touptek_park_moved;
 	double touptek_park_deadline;
-	// The same for a slew to the home position, which ends when :GHS# reports 2; 0 after the
-	// slew was seen busy is a failure.
-	bool touptek_home_pending, touptek_home_moved;
+	// The same for a slew to the home position (:MH#) or a search for it with the home sensors (:MFH#), which ends
+	// when :GHS# reports 2; 0 after the operation was seen busy is a failure. A search started at home reports 2 before
+	// it moves, so a search ends at 2 only once :GHS# reported it busy.
+	bool touptek_home_pending, touptek_home_moved, touptek_home_search;
 	double touptek_home_deadline;
 	// The fault :GES# reported at the last poll, which refuses new motion; false while the status cannot be read, which
 	// is not a fault. The fault the client was last told about, and whether X_TOUPTEK_STATUS changed since it was published.
@@ -488,7 +493,7 @@ typedef struct {
 	// The parked, parking, homing and homed flags as SETTLED_* bits, written in one store once a poll or a handler has
 	// decided them, for the requests that are judged on the bus thread while a poll clears and decodes the flags.
 	int settled_state;
-	bool park_allowed, unpark_allowed, home_allowed;
+	bool park_allowed, unpark_allowed, home_allowed, home_search_allowed;
 	double timeout;
 	char response[128];
 	bool use_dst_commands;
@@ -2215,7 +2220,7 @@ static bool meade_home(indigo_device *device) {
 		// The slew to the home position has no reply and ends when :GHS# reports 2. See
 		// meade_update_touptek_state().
 		PRIVATE_DATA->touptek_home_pending = true;
-		PRIVATE_DATA->touptek_home_moved = false;
+		PRIVATE_DATA->touptek_home_moved = PRIVATE_DATA->touptek_home_search = false;
 		PRIVATE_DATA->touptek_home_deadline = indigo_monotonic_time() + TOUPTEK_HOME_START_TIMEOUT;
 		if (!meade_no_reply_command(device, ":MH#")) {
 			PRIVATE_DATA->touptek_home_pending = false;
@@ -2224,6 +2229,90 @@ static bool meade_home(indigo_device *device) {
 		return true;
 	}
 	return false;
+}
+
+// How far, in degrees, each axis of a ToupTek SH20 is from its mechanical home by the position the mount reports. At
+// home the mount points at the pole with the hour angle -6 h, the counterweight down; the declination axis is as far
+// from home as the declination is from the pole, and the hour angle of the right ascension axis is 6 h behind the hour
+// angle while :Gm# reports west (1) and 6 h ahead of it while it reports east (0), measured on the mount. At the pole
+// :Gm# answers -1 and the nearer of the two counts. In the southern hemisphere the declination axis counts from the
+// south pole and the right ascension axis is not checked, its home hour angle there was not observed. Answers false
+// when the position cannot be read.
+static bool touptek_home_distance(indigo_device *device, double *ra_axis, double *dec_axis) {
+	double ra, dec;
+	if (!meade_get_coordinates(device, &ra, &dec)) {
+		return false;
+	}
+	// An unanswered :Gm#, an empty reply included, is an unreadable position: the nearer of the two would let the right
+	// ascension axis pass 12 h from home.
+	if (!meade_command(device, ":Gm#") || *PRIVATE_DATA->response == 0) {
+		return false;
+	}
+	char side = *PRIVATE_DATA->response;
+	bool north = MOUNT_GEOGRAPHIC_COORDINATES_LATITUDE_ITEM->number.value >= 0;
+	*dec_axis = 90 - (north ? dec : -dec);
+	*ra_axis = 0;
+	if (north) {
+		time_t utc = indigo_get_mount_utc(device);
+		double ha = indigo_lst(&utc, MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value) - ra;
+		double west = fabs(fmod(ha + 6 + 36, 24) - 12), east = fabs(fmod(ha - 6 + 36, 24) - 12);
+		*ra_axis = 15 * (side == '1' ? west : side == '0' ? east : fmin(west, east));
+	}
+	return true;
+}
+
+// The search for the home position with the home sensors of a ToupTek SH20 (ATLAS SH20 Developer Protocol V1.4,
+// section 6.4): equatorial mode only, unparked, with motion and tracking stopped. :MFH# answers 1# when the search
+// started and 0# when the mount refused it, which is not retried. The search ends when :GHS# reports 2 after 5, see
+// meade_update_touptek_state(). Each axis has to start within 30 degrees of its mechanical home, which the mount does
+// not check; the driver refuses a search when the position the mount reports puts an axis more than
+// TOUPTEK_HOME_SEARCH_LIMIT from home, which cannot catch a reported position that is wrong by more than the margin.
+static bool touptek_find_home(indigo_device *device) {
+	if (touptek_motion_refused(device)) {
+		return false;
+	}
+	if (!meade_command(device, ":GEM#")) {
+		return false;
+	}
+	if (*PRIVATE_DATA->response != '1') {
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, it is available in equatorial mode only");
+		return false;
+	}
+	if (!meade_command(device, ":GPS#")) {
+		return false;
+	}
+	if (*PRIVATE_DATA->response != '0') {
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, the mount is parked");
+		return false;
+	}
+	double ra_axis, dec_axis;
+	if (!touptek_home_distance(device, &ra_axis, &dec_axis)) {
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, mount position unknown");
+		return false;
+	}
+	if (dec_axis > TOUPTEK_HOME_SEARCH_LIMIT || ra_axis > TOUPTEK_HOME_SEARCH_LIMIT) {
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, %s is more than %.0f° from home", dec_axis > TOUPTEK_HOME_SEARCH_LIMIT ? "Dec" : "RA", TOUPTEK_HOME_SEARCH_LIMIT);
+		return false;
+	}
+	// :Q# may restore the tracking, so the tracking is read after it.
+	if (!meade_no_reply_command(device, ":Q#") || !meade_command(device, ":GTS#")) {
+		return false;
+	}
+	if (*PRIVATE_DATA->response != '0' && !(meade_set_tracking(device, false) && meade_command(device, ":GTS#") && *PRIVATE_DATA->response == '0')) {
+		indigo_send_message(device, ALERT_PROPERTY, "Home search failed, the tracking could not be stopped");
+		return false;
+	}
+	PRIVATE_DATA->tracking = false;
+	PRIVATE_DATA->touptek_home_pending = PRIVATE_DATA->touptek_home_search = true;
+	PRIVATE_DATA->touptek_home_moved = false;
+	PRIVATE_DATA->touptek_home_deadline = indigo_monotonic_time() + TOUPTEK_HOME_START_TIMEOUT;
+	if (!meade_command(device, ":MFH#") || *PRIVATE_DATA->response != '1') {
+		PRIVATE_DATA->touptek_home_pending = PRIVATE_DATA->touptek_home_search = false;
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused by the mount");
+		return false;
+	}
+	indigo_send_message(device, OK_PROPERTY, "Home search started, each axis has to start within 30 degrees of its mechanical home position");
+	return true;
 }
 
 static bool meade_home_set(indigo_device *device) {
@@ -3541,13 +3630,14 @@ static void meade_update_zwo_state(indigo_device *device) {
 	}
 }
 
-// ToupTek SH20. The protocol is the ATLAS SH20 Developer Protocol V1.3 (firmware 0.5.2.20261029),
+// ToupTek SH20. The protocol is the ATLAS SH20 Developer Protocol V1.4 (firmware 0.5.2.20261029),
 // see indigo_drivers/mount_lx200/PROTOCOL.md.
 static void meade_init_touptek_mount(indigo_device *device) {
 	MOUNT_MODE_PROPERTY->hidden = false;
 	MOUNT_SET_HOST_TIME_PROPERTY->hidden = false;
 	MOUNT_UTC_TIME_PROPERTY->hidden = false;
-	// HOME slews to the home position with :MH#, AWAY is the status alone.
+	// HOME slews to the home position with :MH#, AWAY is the status alone. SEARCH, the search for the home position
+	// with the home sensors (:MFH#), is added below in equatorial mode, the only mode it works in.
 	MOUNT_HOME_PROPERTY->hidden = false;
 	MOUNT_HOME_PROPERTY->count = 2;
 	MOUNT_HOME_PROPERTY->rule = INDIGO_ONE_OF_MANY_RULE;
@@ -3584,6 +3674,7 @@ static void meade_init_touptek_mount(indigo_device *device) {
 		}
 	}
 	MOUNT_SIDE_OF_PIER_PROPERTY->hidden = !equatorial;
+	MOUNT_HOME_PROPERTY->count = equatorial ? 3 : 2;
 	if (equatorial) {
 		// :GTa# answers ab±DD#, a the automatic flip, b the tracking resumed after it and DD the offset, shown as
 		// read also outside the -15 to 15 a client can set.
@@ -3663,13 +3754,17 @@ static void meade_update_touptek_state(indigo_device *device) {
 			PRIVATE_DATA->tracking = strchr(PRIVATE_DATA->response, 'n') == NULL;
 		}
 	}
-	// The home state is the one :GHS# reports: 2 at home, 1, 3, 4 and 5 busy, 0 not at home, which
-	// ends a home slew the driver started as a failure once the slew was seen busy.
+	// The home state is the one :GHS# reports: 2 at home, 1, 3 and 4 returning home, 5 searching for home, 0 not at
+	// home, which ends a home slew or search the driver started as a failure once it was seen busy. A search started at
+	// home reports 2 until it moves, so it is over at 2 only once it was seen busy.
 	if (meade_command(device, ":GHS#")) {
 		char home_status = *PRIVATE_DATA->response;
 		if (home_status == '2') {
-			PRIVATE_DATA->homed = true;
-			PRIVATE_DATA->touptek_home_pending = false;
+			// A search that was not seen busy yet has not started, the mount is still at its old home.
+			if (!(PRIVATE_DATA->touptek_home_pending && PRIVATE_DATA->touptek_home_search && !PRIVATE_DATA->touptek_home_moved)) {
+				PRIVATE_DATA->homed = true;
+				PRIVATE_DATA->touptek_home_pending = false;
+			}
 		} else if (home_status == '1' || (home_status >= '3' && home_status <= '5')) {
 			PRIVATE_DATA->homing = true;
 			if (PRIVATE_DATA->touptek_home_pending) {
@@ -3678,7 +3773,7 @@ static void meade_update_touptek_state(indigo_device *device) {
 		} else if (home_status == '0' && PRIVATE_DATA->touptek_home_pending && PRIVATE_DATA->touptek_home_moved) {
 			PRIVATE_DATA->touptek_home_pending = false;
 			MOUNT_HOME_PROPERTY->state = INDIGO_ALERT_STATE;
-			indigo_send_message(device, ALERT_PROPERTY, "Home failed, the mount stopped before it reached home");
+			indigo_send_message(device, ALERT_PROPERTY, PRIVATE_DATA->touptek_home_search ? "Home search failed, the mount stopped before it found home" : "Home failed, the mount stopped before it reached home");
 		}
 	}
 	if (PRIVATE_DATA->touptek_home_pending && MOUNT_HOME_PROPERTY->state == INDIGO_BUSY_STATE) {
@@ -3688,7 +3783,7 @@ static void meade_update_touptek_state(indigo_device *device) {
 		PRIVATE_DATA->touptek_home_pending = false;
 		PRIVATE_DATA->homing = false;
 		MOUNT_HOME_PROPERTY->state = INDIGO_ALERT_STATE;
-		indigo_send_message(device, ALERT_PROPERTY, "Home failed, the mount did not start to move");
+		indigo_send_message(device, ALERT_PROPERTY, PRIVATE_DATA->touptek_home_search ? "Home search failed, the mount did not start to search" : "Home failed, the mount did not start to move");
 	}
 	// The park state is the one :GPS# reports: 0 not parked, 1 parking, 2 parked, e and a code an error.
 	if (meade_command(device, ":GPS#")) {
@@ -4449,7 +4544,11 @@ static void meade_update_mount_state(indigo_device *device) {
 			MOUNT_HOME_PROPERTY->state = MOUNT_STATE_HOME_ITEM->light.value = INDIGO_OK_STATE;
 		}
 	} else { // otherwise mirror state reported by mount
-		if (MOUNT_HOME_ITEM->sw.value && !PRIVATE_DATA->homed) {
+		if (MOUNT_HOME_PROPERTY->count == 3 && MOUNT_HOME_SEARCH_ITEM->sw.value && !PRIVATE_DATA->homing) {
+			// A search that ended with a failure leaves the home state the mount reports.
+			indigo_set_switch(MOUNT_HOME_PROPERTY, PRIVATE_DATA->homed ? MOUNT_HOME_ITEM : MOUNT_AWAY_ITEM, true);
+			MOUNT_STATE_HOME_ITEM->light.value = PRIVATE_DATA->homed ? INDIGO_OK_STATE : INDIGO_IDLE_STATE;
+		} else if (MOUNT_HOME_ITEM->sw.value && !PRIVATE_DATA->homed) {
 			if (MOUNT_HOME_PROPERTY->count >= 2) {
 				indigo_set_switch(MOUNT_HOME_PROPERTY, MOUNT_AWAY_ITEM, true);
 			} else {
@@ -5213,7 +5312,8 @@ static void mount_home_handler(indigo_device *device) {
 	//+ mount.MOUNT_HOME.on_change
 	// The status poll mirrors the home state the mount reports and may clear the item between the copy of the
 	// request and this handler, the target keeps the request.
-	if (!(PRIVATE_DATA->home_allowed && indigo_get_switch_target(MOUNT_HOME_PROPERTY, MOUNT_HOME_ITEM_NAME))) {
+	bool search = MOUNT_HOME_PROPERTY->count == 3 && indigo_get_switch_target(MOUNT_HOME_PROPERTY, MOUNT_HOME_SEARCH_ITEM_NAME);
+	if (!(search ? PRIVATE_DATA->home_search_allowed : (PRIVATE_DATA->home_allowed && indigo_get_switch_target(MOUNT_HOME_PROPERTY, MOUNT_HOME_ITEM_NAME)))) {
 		indigo_update_property(device, MOUNT_HOME_PROPERTY, NULL);
 		return;
 	}
@@ -5222,9 +5322,13 @@ static void mount_home_handler(indigo_device *device) {
 	if (MOUNT_HOME_PROPERTY->count == 1) {
 		indigo_set_switch(MOUNT_HOME_PROPERTY, MOUNT_HOME_ITEM, false);
 	}
-	if (meade_home(device)) {
+	if (search ? touptek_find_home(device) : meade_home(device)) {
 		PRIVATE_DATA->stopping = false;
 	} else {
+		// A search that did not start leaves the home state the mount last reported.
+		if (search) {
+			indigo_set_switch(MOUNT_HOME_PROPERTY, PRIVATE_DATA->homed ? MOUNT_HOME_ITEM : MOUNT_AWAY_ITEM, true);
+		}
 		MOUNT_HOME_PROPERTY->state = INDIGO_ALERT_STATE;
 	}
 	MOUNT_STATE_HOME_ITEM->light.value = MOUNT_HOME_PROPERTY->state;
@@ -5924,6 +6028,8 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client 
 		// Judged by the settled state, see MOUNT_PARK.
 		int settled = PRIVATE_DATA->settled_state;
 		PRIVATE_DATA->home_allowed = !(settled & (SETTLED_PARKED | SETTLED_PARKING | SETTLED_HOMING | SETTLED_HOMED));
+		// A search for the home position, which only the ToupTek SH20 offers, also re-establishes the home at home.
+		PRIVATE_DATA->home_search_allowed = !(settled & (SETTLED_PARKED | SETTLED_PARKING | SETTLED_HOMING));
 		//- mount.MOUNT_HOME.on_change_request
 		INDIGO_COPY_VALUES_PROCESS_CHANGE(MOUNT_HOME_PROPERTY, mount_home_handler);
 		return INDIGO_OK;

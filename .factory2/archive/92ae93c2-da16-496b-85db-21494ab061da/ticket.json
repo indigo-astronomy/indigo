@@ -1,0 +1,596 @@
+{
+  "schema_version": 1,
+  "ticket_id": "92ae93c2-da16-496b-85db-21494ab061da",
+  "revision": 25,
+  "title": "indigo_mount_lx200: refuse the ToupTek SH20 home search when the mount reports more than 20 degrees from home",
+  "description": "Owner observation on the real SH20 (firmware 1.0.0.20261101, 2026-11-29): MOUNT_HOME.SEARCH (:MFH#) started at Dec 45 deg almost reached home and then moved in the other direction. ATLAS SH20 Developer Protocol V1.4 section 6.4 requires each axis to be within +-30 deg of its mechanical home before :MFH#, and the mount does not check it. Owner decision: the driver refuses SEARCH when the position the mount reports is more than 20 deg from home on either axis, a 10 deg margin for a reported position that is up to 10 deg off.\n\nScope:\n1. Before :MFH#, read the position (:GR#, :GD#, local sidereal time, :Gm# side of pier as needed) and compute the distance of each axis from the mechanical home: declination axis from the pole (Dec 90 deg in the northern hemisphere), RA axis from the home hour angle. Establish the home hour angle and the pier-side mapping on the real mount first (at home it reports Dec 90 and HA about -6 h, see the 2026-11-29 session); do not guess. If an axis is more than 20 deg from home, or the position cannot be read, refuse with ALERT and a message naming the axis and its distance (e.g. 'Home search refused, the declination axis is 45 deg from home, more than 20 deg; move the mount closer first'), send no :MFH#.\n2. Keep the 20 deg limit a named constant. Southern hemisphere: apply the mirrored rule only if it can be verified; otherwise document it as unverified.\n3. Simulator: report positions far from and near home; tests: refusal beyond 20 deg on each axis without :MFH#, acceptance within 20 deg, unreadable position refused, existing home search cases still pass.\n4. Update PROTOCOL.md, PROPERTIES.md and the README line (owner approval needed for README), bump the driver version, MIGRATION_STATUS test count.\n5. Verify on the real SH20 (owner-attended): search refused from Dec 45 deg, accepted and completed from within 20 deg. Final recorded run python3 tools/run_driver_test.py mount_lx200 (non-interactive simulator).\n\nLimitation to document: V1.4 says readbacks alone cannot prove the +-30 deg condition when the position reference is uncertain; the check guards against requests the mount itself reports as too far, it does not prove the condition.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T23:26:27.452920Z",
+  "status": "closed",
+  "branch": "ticket/92ae93c2-da16-496b-85db-21494ab061da",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "19d45eb7-527c-4bf0-887c-832f0d8d5a3d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T23:29:45.805645Z",
+          "last_activity_at": "2026-11-29T00:36:29.431536Z",
+          "ended_at": "2026-11-29T00:36:29.431536Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4003625.891,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fee925fa-8fda-4185-8721-952b05002fe7",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T00:51:51.043889Z",
+          "last_activity_at": "2026-11-29T02:02:41.588668Z",
+          "ended_at": "2026-11-29T02:02:41.588668Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4250544.779,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T23:29:45.805645Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/92ae93c2-da16-496b-85db-21494ab061da"
+        },
+        {
+          "at": "2026-11-29T00:36:29.431536Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-29T00:51:51.043889Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-29T02:02:41.588668Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 8254170.67,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "894ad2b2-eb25-4a33-89c0-04edb7790661",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-29T00:36:29.431574Z",
+          "last_activity_at": "2026-11-29T00:51:51.043791Z",
+          "ended_at": "2026-11-29T00:51:51.043791Z",
+          "outcome": {
+            "summary": "Reviewed diff master..ticket (claude-opus-5-5). Verified: generator output reproducible from the .driver in a fresh dir (.c/.h/_main.c identical); HA wrap fabs(fmod(x+36,24)-12) is correct for ha in (-24,24); west/east mapping matches the measured geometry (home HA -6 h pier West -> |HA+6|, through-pole HA +6 h pier East -> |HA-6|); limit is strict '>' so exactly 20 deg is accepted; refusal happens after :GEM#/:GPS# and before :Q#, no :MFH#; plain HOME path and other dialects untouched (simulator home_ra_cs/home_follows_lst/Mn-Ms-Me-Mw clearing are all gated on MODEL_TOUPTEK or touptek_dispatch; pier_side refactor is equivalent mod 24); the GEM-then-GR DROP fault rules make the unreadable case deterministic; tests target from published LST. INDIGO_TEST_CASE_FILTER=touptek run twice: all passed. FINDING (must fix): indigo_mount_lx200.driver:1931 (generated .c:2246) 'char side = meade_command(device, \":Gm#\") ? *PRIVATE_DATA->response : 0;' treats a failed :Gm# read as side unknown and uses fmin(west, east). This contradicts the ticket ('or the position cannot be read, refuse') and silently weakens the guard: with the RA axis 180 deg from home (pier West at HA about +6 h, counterweight up, exactly the 'moved while off' case) fmin gives ~0 deg and :MFH# is sent. Correction: return false (refuse, 'position cannot be read') when meade_command(\":Gm#\") fails; keep fmin only for a received reply that is neither 0 nor 1 (the pole case); add a fault-rule test (e.g. GEM 1#, Gm DROP) asserting refusal without :Q#/:MFH#. Minor/non-blocking: (a) the southern hemisphere applies an unverified dec-axis check from -90 while the ticket says to apply the mirrored rule only if verified; it is documented as partly unobserved; owner may accept. (b) message uses %.0f, so 20.3 deg prints '20 deg from home, more than 20 deg'; consider %.1f.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 921612.217,
+          "tokens": null
+        },
+        {
+          "attempt_id": "07ce5325-954a-4d24-8b67-98d828090d3b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T02:02:41.588686Z",
+          "last_activity_at": "2026-11-29T02:04:36.929474Z",
+          "ended_at": "2026-11-29T02:04:36.929474Z",
+          "outcome": {
+            "summary": "Re-review (claude-opus-5-5). Blocking finding resolved: touptek_home_distance() now returns false when :Gm# fails or returns an empty reply (meade_command returns result >= 0, so a timeout can give an empty buffer; the extra *response == 0 check covers it); a received non-0/1 reply such as the -1# measured at home still uses the min() fallback, so a search from home is accepted. Message uses %.1f. Southern hemisphere kept per owner decision (dec axis from -90, RA not checked) and now tested (Dec -45 refused, Dec -75 at HA -2 h accepted). New test step 'GEM 1#' then 'Gm DROP' asserts refusal with no :Q#/:MFH#. PROTOCOL.md documents -1# at home and the unanswered :Gm# refusal. Verified: generator output reproducible from the .driver in a fresh directory (.c/.h/_main.c identical); test binary up to date (make -q); INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search: lx200_touptek_home_search and lx200_touptek_home_search_distance PASS. Not run by me: full suite / run_driver_test.py (implementer reports 193/193 at 03:31); hardware not verifiable. No remaining findings.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 115340.788,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T00:36:29.431574Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T00:51:51.043791Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed diff master..ticket (claude-opus-5-5). Verified: generator output reproducible from the .driver in a fresh dir (.c/.h/_main.c identical); HA wrap fabs(fmod(x+36,24)-12) is correct for ha in (-24,24); west/east mapping matches the measured geometry (home HA -6 h pier West -> |HA+6|, through-pole HA +6 h pier East -> |HA-6|); limit is strict '>' so exactly 20 deg is accepted; refusal happens after :GEM#/:GPS# and before :Q#, no :MFH#; plain HOME path and other dialects untouched (simulator home_ra_cs/home_follows_lst/Mn-Ms-Me-Mw clearing are all gated on MODEL_TOUPTEK or touptek_dispatch; pier_side refactor is equivalent mod 24); the GEM-then-GR DROP fault rules make the unreadable case deterministic; tests target from published LST. INDIGO_TEST_CASE_FILTER=touptek run twice: all passed. FINDING (must fix): indigo_mount_lx200.driver:1931 (generated .c:2246) 'char side = meade_command(device, \":Gm#\") ? *PRIVATE_DATA->response : 0;' treats a failed :Gm# read as side unknown and uses fmin(west, east). This contradicts the ticket ('or the position cannot be read, refuse') and silently weakens the guard: with the RA axis 180 deg from home (pier West at HA about +6 h, counterweight up, exactly the 'moved while off' case) fmin gives ~0 deg and :MFH# is sent. Correction: return false (refuse, 'position cannot be read') when meade_command(\":Gm#\") fails; keep fmin only for a received reply that is neither 0 nor 1 (the pole case); add a fault-rule test (e.g. GEM 1#, Gm DROP) asserting refusal without :Q#/:MFH#. Minor/non-blocking: (a) the southern hemisphere applies an unverified dec-axis check from -90 while the ticket says to apply the mirrored rule only if verified; it is documented as partly unobserved; owner may accept. (b) message uses %.0f, so 20.3 deg prints '20 deg from home, more than 20 deg'; consider %.1f."
+        },
+        {
+          "at": "2026-11-29T02:02:41.588686Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T02:04:36.929474Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review (claude-opus-5-5). Blocking finding resolved: touptek_home_distance() now returns false when :Gm# fails or returns an empty reply (meade_command returns result >= 0, so a timeout can give an empty buffer; the extra *response == 0 check covers it); a received non-0/1 reply such as the -1# measured at home still uses the min() fallback, so a search from home is accepted. Message uses %.1f. Southern hemisphere kept per owner decision (dec axis from -90, RA not checked) and now tested (Dec -45 refused, Dec -75 at HA -2 h accepted). New test step 'GEM 1#' then 'Gm DROP' asserts refusal with no :Q#/:MFH#. PROTOCOL.md documents -1# at home and the unanswered :Gm# refusal. Verified: generator output reproducible from the .driver in a fresh directory (.c/.h/_main.c identical); test binary up to date (make -q); INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search: lx200_touptek_home_search and lx200_touptek_home_search_distance PASS. Not run by me: full suite / run_driver_test.py (implementer reports 193/193 at 03:31); hardware not verifiable. No remaining findings."
+        }
+      ],
+      "result": {
+        "summary": "Re-review (claude-opus-5-5). Blocking finding resolved: touptek_home_distance() now returns false when :Gm# fails or returns an empty reply (meade_command returns result >= 0, so a timeout can give an empty buffer; the extra *response == 0 check covers it); a received non-0/1 reply such as the -1# measured at home still uses the min() fallback, so a search from home is accepted. Message uses %.1f. Southern hemisphere kept per owner decision (dec axis from -90, RA not checked) and now tested (Dec -45 refused, Dec -75 at HA -2 h accepted). New test step 'GEM 1#' then 'Gm DROP' asserts refusal with no :Q#/:MFH#. PROTOCOL.md documents -1# at home and the unanswered :Gm# refusal. Verified: generator output reproducible from the .driver in a fresh directory (.c/.h/_main.c identical); test binary up to date (make -q); INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search: lx200_touptek_home_search and lx200_touptek_home_search_distance PASS. Not run by me: full suite / run_driver_test.py (implementer reports 193/193 at 03:31); hardware not verifiable. No remaining findings.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1036953.005,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "814e0736-9626-4389-8375-d8e32c878daa",
+      "event": "ticket/created",
+      "at": "2026-11-28T23:26:27.453784Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a8bcee52-0dc7-4010-9077-42591149cfc7",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T23:29:36.149377Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2f79557a-c0cb-42ec-8ea0-de3e9cc1f408",
+      "event": "task/progress",
+      "at": "2026-11-28T23:29:45.805778Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Implementation started on branch ticket/92ae93c2-da16-496b-85db-21494ab061da"
+    },
+    {
+      "event_id": "58cfc005-5213-4663-b040-aede5e4e83f9",
+      "event": "ticket/started",
+      "at": "2026-11-28T23:29:45.807153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/92ae93c2-da16-496b-85db-21494ab061da",
+      "base": "master"
+    },
+    {
+      "event_id": "54d887d6-21a2-407a-be2e-6f2d3a77b6c8",
+      "event": "task/progress",
+      "at": "2026-11-28T23:29:46.061044Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Implementer started: measuring SH20 home geometry on the real mount",
+      "attempt_id": "19d45eb7-527c-4bf0-887c-832f0d8d5a3d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2d1fbb28-b24f-435f-bdfa-3ab24bc07349",
+      "event": "task/progress",
+      "at": "2026-11-28T23:39:06.683917Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Running ToupTek cases of test_mount_lx200_simulator directly"
+    },
+    {
+      "event_id": "3e1ef6f2-129f-4d01-bbab-ac385dff93cc",
+      "event": "task/progress",
+      "at": "2026-11-29T00:05:34.576415Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Recorded run: tools/run_driver_test.py mount_lx200 (non-interactive simulator)"
+    },
+    {
+      "event_id": "3814bfdd-81a1-47a9-a361-34336030de1e",
+      "event": "task/progress",
+      "at": "2026-11-29T00:36:29.093905Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4c16949a-57ed-46b7-8867-eed3f39d2efe",
+      "event": "task/progress",
+      "at": "2026-11-29T00:36:29.135433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "803f89f0-495b-4c7e-963b-1151c5b6d6d7",
+      "event": "check/passed",
+      "at": "2026-11-29T00:36:29.142084Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "893f4c9ddaf3aa21cd812d2c5554ef4e1b1034ad",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f145fe7e-0dfd-4079-93d1-b98cc5365876",
+      "event": "ticket/note",
+      "at": "2026-11-29T00:36:29.294367Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementation evidence (implementer, claude-opus-5-5). Geometry measured on the real SH20 (firmware 1.0.0.20261101, 2026-11-29 01:20) by 60x manual moves from home through the owner's server: home Dec 90.000, HA -6.000 h, :Gm# neither; Dec axis one way -> Dec 89.4, HA ~ -6 h, pier West; other way -> Dec 89.6, HA ~ +6 h, pier East; RA axis west/east -> HA -5.97/-6.03 h. Model: dec axis = 90 - Dec; RA axis = 15 * |wrap(HA + 6 h)| for West, |wrap(HA - 6 h)| for East, min of both when unknown; southern hemisphere: dec axis from -90 only (unverified RA). Limit TOUPTEK_HOME_SEARCH_LIMIT 20 deg; unreadable position refused. Driver version 96 -> 97; generator output regenerated from the .driver. Simulator: ToupTek starts at the real home (Dec 90, HA -6 h) and its RA follows LST while resting at home until a motion or sync; manual motion leaves home. Tests: lx200_touptek_home_search_distance (Dec 45 refused 'declination axis is 45', HA -2 h Dec 80 refused 'right ascension axis is 60', unreadable :GR# via GEM+GR DROP rules refused without :Q#/:MFH#, within 20 deg accepted and completed); lx200_touptek_home_search moved to near-home targets. Hardware check (owner-attended, worktree indigo_server on port 7625 with LD_LIBRARY_PATH to the worktree build, driver 3.0.0.97): HA -5.5 h Dec 45 -> ALERT, no :MFH#; HA -2 h Dec 80 -> ALERT, no :MFH#; HA -5.5 h Dec 75 -> :GR#/:GD#/:Gm# read, :Q#, :GTS#, :MFH#, search OK at home (Dec 89.85). A first attempt accidentally loaded master's 3.0.0.96 (dlopen found the primary build): all three searches started; from Dec 45 it reached home, from HA -2 h Dec 80 it ended ALERT at Dec 88.1 and the following goto stayed BUSY until aborted; this is the unprotected behaviour the ticket addresses. Recorded run python3 tools/run_driver_test.py mount_lx200 (non-interactive simulator, linux x64): 193/193 OK. Totals: simulated 193 run / 193 passed; hardware 3 driver-level scenarios run / 3 behaved as specified (not a run_driver_test.py hardware run).",
+      "tokens": null
+    },
+    {
+      "event_id": "8e3a6f70-d591-43eb-90a8-47f3cee37e50",
+      "event": "task/progress",
+      "at": "2026-11-29T00:36:29.431639Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f336c032-1f12-467f-97d0-786b49c2236d",
+      "event": "review/started",
+      "at": "2026-11-29T00:36:29.432213Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b36a3c98-fbf4-4046-8008-65797232bd31",
+      "event": "task/progress",
+      "at": "2026-11-29T00:37:51.767327Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "text": "Reviewer: checking generator reproducibility and running ToupTek home search tests",
+      "attempt_id": "894ad2b2-eb25-4a33-89c0-04edb7790661",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "236d2f5a-828b-4f5f-9174-b78425486e92",
+      "event": "task/progress",
+      "at": "2026-11-29T00:51:51.043880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a9d52c59-cc16-4a4f-8912-b6ef1d894511",
+      "event": "task/progress",
+      "at": "2026-11-29T00:51:51.043919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "f1d783e8-6f9a-4390-8c43-266d13e243a4",
+      "event": "review/changes_requested",
+      "at": "2026-11-29T00:51:51.044577Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "893f4c9ddaf3aa21cd812d2c5554ef4e1b1034ad"
+    },
+    {
+      "event_id": "eb57e4df-cab1-471c-921c-2a70b84673bd",
+      "event": "task/progress",
+      "at": "2026-11-29T00:55:53.946805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Review fix: unanswered or empty :Gm# refuses the search; recorded run again"
+    },
+    {
+      "event_id": "38042bf5-cb5e-4d90-848b-81bff1e6e537",
+      "event": "task/progress",
+      "at": "2026-11-29T01:01:57.466416Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Owner: no distance check in the southern hemisphere; recorded run"
+    },
+    {
+      "event_id": "2ca62088-dc2d-499a-bcce-1240a45ab78f",
+      "event": "task/progress",
+      "at": "2026-11-29T01:31:42.758310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Owner: southern declination check restored with tests; recorded run"
+    },
+    {
+      "event_id": "58f5ff50-02ca-41b0-8d36-3c287a128717",
+      "event": "task/progress",
+      "at": "2026-11-29T02:02:41.228849Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "40b77a19-28f1-424c-bb94-7cecfe8a4c63",
+      "event": "task/progress",
+      "at": "2026-11-29T02:02:41.268069Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b988b145-0948-4786-9c3b-7011382f2ec0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d3392ed6-6d35-44bc-a063-dd53b13c56f0",
+      "event": "check/passed",
+      "at": "2026-11-29T02:02:41.273234Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "159837e02278a13652956f8f97986b63aaba1cc9",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "edecc75f-61c2-4b1b-bf97-85961a7dc327",
+      "event": "ticket/note",
+      "at": "2026-11-29T02:02:41.421313Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 1 fixes (implementer): an unanswered or empty :Gm# (meade_command returns true with an empty reply on timeout) now refuses the search as an unreadable position; verified on the real mount that :Gm# answers -1# at home (never empty), 0#/1# elsewhere. Refusal message prints %.1f. Owner decision 2026-11-29: keep the southern hemisphere check (declination axis from -90, RA axis not checked, unverified on hardware) and test it. Tests added to lx200_touptek_home_search_distance: unanswered :Gm# refused without :Q#/:MFH#; southern site: Dec -45 refused, Dec -75 at HA -2 h accepted. Recorded run python3 tools/run_driver_test.py mount_lx200 (non-interactive simulator, linux x64): see README record. flow check whitespace passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "5b70879b-75f6-4cc1-ab5f-ef48bc75580c",
+      "event": "task/progress",
+      "at": "2026-11-29T02:02:41.588754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a8030b56-f265-47fe-9da1-b78fdf412081",
+      "event": "review/started",
+      "at": "2026-11-29T02:02:41.589409Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2c3bc0ef-bb53-4d76-bfb4-5690e7e613fe",
+      "event": "task/progress",
+      "at": "2026-11-29T02:03:15.301049Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "text": "Re-review: generator reproducibility and lx200_touptek_home_search tests",
+      "attempt_id": "07ce5325-954a-4d24-8b67-98d828090d3b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "761d3bda-d619-4f59-ba30-93a6b566f96f",
+      "event": "task/progress",
+      "at": "2026-11-29T02:04:36.929552Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e1f2d9e8-34e9-4fa1-ac68-a6cee6801d58",
+      "event": "review/passed",
+      "at": "2026-11-29T02:04:36.930249Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f05dd02b-ffb0-412a-a9fc-ccbaec4b4a27",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "159837e02278a13652956f8f97986b63aaba1cc9"
+    },
+    {
+      "event_id": "a557bff4-07ba-4026-9112-66a194af207c",
+      "event": "ticket/closed",
+      "at": "2026-11-29T07:24:33.952014Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-29T07:24:33.951975Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "d8a7ae1709a222f8c4f100a79da11a84006dd73a"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "893f4c9ddaf3aa21cd812d2c5554ef4e1b1034ad",
+        "tree": "94aa810d8d0ec4472fa4bebbb653a23d83890a8f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T00:36:29.133622Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/92ae93c2-da16-496b-85db-21494ab061da/94aa810d8d0e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "159837e02278a13652956f8f97986b63aaba1cc9",
+        "tree": "66cf60e26c308536768584c853f13c52cc3bc952",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T02:02:41.267165Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/92ae93c2-da16-496b-85db-21494ab061da/66cf60e26c30-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Reviewed diff master..ticket (claude-opus-5-5). Verified: generator output reproducible from the .driver in a fresh dir (.c/.h/_main.c identical); HA wrap fabs(fmod(x+36,24)-12) is correct for ha in (-24,24); west/east mapping matches the measured geometry (home HA -6 h pier West -> |HA+6|, through-pole HA +6 h pier East -> |HA-6|); limit is strict '>' so exactly 20 deg is accepted; refusal happens after :GEM#/:GPS# and before :Q#, no :MFH#; plain HOME path and other dialects untouched (simulator home_ra_cs/home_follows_lst/Mn-Ms-Me-Mw clearing are all gated on MODEL_TOUPTEK or touptek_dispatch; pier_side refactor is equivalent mod 24); the GEM-then-GR DROP fault rules make the unreadable case deterministic; tests target from published LST. INDIGO_TEST_CASE_FILTER=touptek run twice: all passed. FINDING (must fix): indigo_mount_lx200.driver:1931 (generated .c:2246) 'char side = meade_command(device, \":Gm#\") ? *PRIVATE_DATA->response : 0;' treats a failed :Gm# read as side unknown and uses fmin(west, east). This contradicts the ticket ('or the position cannot be read, refuse') and silently weakens the guard: with the RA axis 180 deg from home (pier West at HA about +6 h, counterweight up, exactly the 'moved while off' case) fmin gives ~0 deg and :MFH# is sent. Correction: return false (refuse, 'position cannot be read') when meade_command(\":Gm#\") fails; keep fmin only for a received reply that is neither 0 nor 1 (the pole case); add a fault-rule test (e.g. GEM 1#, Gm DROP) asserting refusal without :Q#/:MFH#. Minor/non-blocking: (a) the southern hemisphere applies an unverified dec-axis check from -90 while the ticket says to apply the mirrored rule only if verified; it is documented as partly unobserved; owner may accept. (b) message uses %.0f, so 20.3 deg prints '20 deg from home, more than 20 deg'; consider %.1f.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "893f4c9ddaf3aa21cd812d2c5554ef4e1b1034ad",
+        "tree": "94aa810d8d0ec4472fa4bebbb653a23d83890a8f",
+        "at": "2026-11-29T00:51:51.043755Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review (claude-opus-5-5). Blocking finding resolved: touptek_home_distance() now returns false when :Gm# fails or returns an empty reply (meade_command returns result >= 0, so a timeout can give an empty buffer; the extra *response == 0 check covers it); a received non-0/1 reply such as the -1# measured at home still uses the min() fallback, so a search from home is accepted. Message uses %.1f. Southern hemisphere kept per owner decision (dec axis from -90, RA not checked) and now tested (Dec -45 refused, Dec -75 at HA -2 h accepted). New test step 'GEM 1#' then 'Gm DROP' asserts refusal with no :Q#/:MFH#. PROTOCOL.md documents -1# at home and the unanswered :Gm# refusal. Verified: generator output reproducible from the .driver in a fresh directory (.c/.h/_main.c identical); test binary up to date (make -q); INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search: lx200_touptek_home_search and lx200_touptek_home_search_distance PASS. Not run by me: full suite / run_driver_test.py (implementer reports 193/193 at 03:31); hardware not verifiable. No remaining findings.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "159837e02278a13652956f8f97986b63aaba1cc9",
+        "tree": "66cf60e26c308536768584c853f13c52cc3bc952",
+        "at": "2026-11-29T02:04:36.929448Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T00:36:29.293811Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementation evidence (implementer, claude-opus-5-5). Geometry measured on the real SH20 (firmware 1.0.0.20261101, 2026-11-29 01:20) by 60x manual moves from home through the owner's server: home Dec 90.000, HA -6.000 h, :Gm# neither; Dec axis one way -> Dec 89.4, HA ~ -6 h, pier West; other way -> Dec 89.6, HA ~ +6 h, pier East; RA axis west/east -> HA -5.97/-6.03 h. Model: dec axis = 90 - Dec; RA axis = 15 * |wrap(HA + 6 h)| for West, |wrap(HA - 6 h)| for East, min of both when unknown; southern hemisphere: dec axis from -90 only (unverified RA). Limit TOUPTEK_HOME_SEARCH_LIMIT 20 deg; unreadable position refused. Driver version 96 -> 97; generator output regenerated from the .driver. Simulator: ToupTek starts at the real home (Dec 90, HA -6 h) and its RA follows LST while resting at home until a motion or sync; manual motion leaves home. Tests: lx200_touptek_home_search_distance (Dec 45 refused 'declination axis is 45', HA -2 h Dec 80 refused 'right ascension axis is 60', unreadable :GR# via GEM+GR DROP rules refused without :Q#/:MFH#, within 20 deg accepted and completed); lx200_touptek_home_search moved to near-home targets. Hardware check (owner-attended, worktree indigo_server on port 7625 with LD_LIBRARY_PATH to the worktree build, driver 3.0.0.97): HA -5.5 h Dec 45 -> ALERT, no :MFH#; HA -2 h Dec 80 -> ALERT, no :MFH#; HA -5.5 h Dec 75 -> :GR#/:GD#/:Gm# read, :Q#, :GTS#, :MFH#, search OK at home (Dec 89.85). A first attempt accidentally loaded master's 3.0.0.96 (dlopen found the primary build): all three searches started; from Dec 45 it reached home, from HA -2 h Dec 80 it ended ALERT at Dec 88.1 and the following goto stayed BUSY until aborted; this is the unprotected behaviour the ticket addresses. Recorded run python3 tools/run_driver_test.py mount_lx200 (non-interactive simulator, linux x64): 193/193 OK. Totals: simulated 193 run / 193 passed; hardware 3 driver-level scenarios run / 3 behaved as specified (not a run_driver_test.py hardware run).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T02:02:41.420604Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 1 fixes (implementer): an unanswered or empty :Gm# (meade_command returns true with an empty reply on timeout) now refuses the search as an unreadable position; verified on the real mount that :Gm# answers -1# at home (never empty), 0#/1# elsewhere. Refusal message prints %.1f. Owner decision 2026-11-29: keep the southern hemisphere check (declination axis from -90, RA axis not checked, unverified on hardware) and test it. Tests added to lx200_touptek_home_search_distance: unanswered :Gm# refused without :Q#/:MFH#; southern site: Dec -45 refused, Dec -75 at HA -2 h accepted. Recorded run python3 tools/run_driver_test.py mount_lx200 (non-interactive simulator, linux x64): see README record. flow check whitespace passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "d8a7ae1709a222f8c4f100a79da11a84006dd73a",
+      "tree": "66cf60e26c308536768584c853f13c52cc3bc952",
+      "base": "master",
+      "at": "2026-11-29T07:24:33.711457Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-28T23:26:27.452920Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-28T23:29:36.149321Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 9291123.675,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 38,
+    "sha256": "5ab4ddfea564186bac8eb0981d6e4d69705bb8c3ad828e4f600e5cafb9e40203"
+  }
+}

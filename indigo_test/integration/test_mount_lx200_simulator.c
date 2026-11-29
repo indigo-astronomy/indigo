@@ -5713,7 +5713,7 @@ static void lx200_touptek_connect_publishes_the_device_state(void) {
 	SERIAL_CHECK_TRUE(cached_switch_value("X_TOUPTEK_MERIDIAN", "RESUME_TRACKING"));
 	SERIAL_CHECK_TRUE(has_defined_property("X_TOUPTEK_MERIDIAN_OFFSET"));
 	SERIAL_CHECK_TRUE(fabs(cached_number_value("X_TOUPTEK_MERIDIAN_OFFSET", "OFFSET") + 5) < 0.001);
-	SERIAL_CHECK_EQ_INT(2, find_cached_property(MOUNT_HOME_PROPERTY_NAME)->count);
+	SERIAL_CHECK_EQ_INT(3, find_cached_property(MOUNT_HOME_PROPERTY_NAME)->count);
 	SERIAL_CHECK_TRUE(has_defined_property(MOUNT_PARK_SET_PROPERTY_NAME));
 	SERIAL_CHECK_TRUE(has_defined_property(MOUNT_SIDE_OF_PIER_PROPERTY_NAME));
 	// The site the mount keeps, with the longitude positive to the east.
@@ -5961,9 +5961,9 @@ cleanup:
 	stop_external_serial_simulator(&simulator);
 }
 
-// HOME slews to the home position with :MH# and ends when :GHS# reports 2; there is no home search.
-// An abort ends a running one with the mount away from home, and :GHS# 0 after the slew was busy
-// ends it ALERT.
+// HOME slews to the home position with :MH# and ends when :GHS# reports 2; SEARCH is the separate
+// search with the home sensors, see lx200_touptek_home_search. An abort ends a running home slew with
+// the mount away from home, and :GHS# 0 after the slew was busy ends it ALERT.
 static void lx200_touptek_home(void) {
 	external_serial_simulator simulator = { 0 };
 	bool online = false;
@@ -5979,7 +5979,8 @@ static void lx200_touptek_home(void) {
 	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_HOME_PROPERTY_NAME, INDIGO_OK_STATE));
 	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true);
 	SERIAL_CHECK_TRUE(event_count(&simulator, "GHS", NULL) > 0);
-	SERIAL_CHECK_EQ_INT(2, find_cached_property(MOUNT_HOME_PROPERTY_NAME)->count);
+	SERIAL_CHECK_EQ_INT(3, find_cached_property(MOUNT_HOME_PROPERTY_NAME)->count);
+	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "MFH", NULL));
 	// At home H in :GU# without GHS 2 is not home.
 	SERIAL_CHECK_TRUE(inject_reply(&simulator, "GHS", "0#"));
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true));
@@ -6014,6 +6015,181 @@ static void lx200_touptek_home(void) {
 	SERIAL_CHECK_TRUE(inject_reply(&simulator, "GHS", "0#"));
 	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_HOME_PROPERTY_NAME, INDIGO_ALERT_STATE, revision));
 	SERIAL_CHECK_TRUE(strstr(lx_last_message, "stopped before") != NULL);
+	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "MFH", NULL));
+cleanup:
+	if (online) { stop_serial_driver(&lx200_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// Requests MOUNT_HOME.SEARCH and waits for the update that follows the request.
+static bool lx_touptek_search(indigo_property_state state) {
+	return lx_switch(&lx200_mount, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, true, state);
+}
+
+// A goto to the hour angle (hours) and declination (degrees, J2000) given, from the local sidereal time the driver
+// publishes, waited for until it ends OK.
+static bool lx_touptek_goto_hour_angle(double hour_angle, double dec) {
+	double lst = cached_number_value(MOUNT_LST_TIME_PROPERTY_NAME, MOUNT_LST_TIME_ITEM_NAME);
+	return lx_coordinates(fmod(lst - hour_angle + 48, 24), dec, INDIGO_BUSY_STATE) && wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE);
+}
+
+// The driver refuses SEARCH when the position the mount reports puts an axis more than 20 degrees from its mechanical
+// home (the pole, hour angle -6 h): the declination axis at declination 45, the right ascension axis at the hour angle
+// -2 h, and a position it cannot read (:GR# or :Gm# unanswered). No :MFH# is sent then, and the home state the mount reports stays.
+// In the southern hemisphere the declination axis is checked from the south pole and the right ascension axis is not.
+static void lx200_touptek_home_search_distance(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_touptek(&simulator, NULL));
+	online = true;
+	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 1));
+	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	// The declination axis 45 degrees from home.
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 45));
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "Dec is more than") != NULL);
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "more than 20") != NULL);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
+	// The right ascension axis 4 h, 60 degrees, from home, the declination axis 10 degrees.
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-2, 80));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "RA is more than") != NULL);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
+	// Within 20 degrees, a position that cannot be read refuses the search. The :GEM# rule only the search sends puts the
+	// unanswered :GR# on the search, not on a status poll.
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
+	SERIAL_CHECK_TRUE(send_control(&simulator, "GEM\t1#\nGR\tDROP"));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "position unknown") != NULL);
+	SERIAL_CHECK_EQ_INT(0, settled_event_count(&simulator, "MFH"));
+	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "Q", NULL));
+	// So does an unanswered :Gm#, which would otherwise leave the side of the pier open.
+	SERIAL_CHECK_TRUE(send_control(&simulator, "GEM\t1#\nGm\tDROP"));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "position unknown") != NULL);
+	SERIAL_CHECK_EQ_INT(0, settled_event_count(&simulator, "MFH"));
+	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "Q", NULL));
+	// Within 20 degrees the search is taken.
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", 0));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_HOME_PROPERTY_NAME, INDIGO_OK_STATE));
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true);
+	// In the southern hemisphere the declination axis counts from the south pole and the right ascension axis is not
+	// checked: declination -45 is refused, -75 is taken also 4 h from the home hour angle.
+	const char *site_items[] = { GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME };
+	double south[] = { -33.75, 17.1 };
+	unsigned int revision = property_revision(GEOGRAPHIC_COORDINATES_PROPERTY_NAME);
+	SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_number_property(&simulator_test_client, lx200_mount.device_name, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, 2, site_items, south));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(GEOGRAPHIC_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision));
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, -45));
+	int searches = event_count(&simulator, "MFH", NULL);
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "Dec is more than") != NULL);
+	SERIAL_CHECK_EQ_INT(searches, settled_event_count(&simulator, "MFH"));
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-2, -75));
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true, INDIGO_OK_STATE));
+cleanup:
+	if (online) { stop_serial_driver(&lx200_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
+// SEARCH (ATLAS SH20 Developer Protocol V1.4, section 6.4) stops the motion with :Q# and the tracking with :Td#, sends
+// :MFH# and ends when :GHS# reports 2 after 5, with the tracking off. A search started at home is not over at the 2 the
+// mount reports before it moves. :MFH# 0# is refused once without a retry, a search that never starts and one that
+// reports 0 after 5 end ALERT, an abort ends a running one away from home, and a parked mount takes no search.
+static void lx200_touptek_home_search(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_touptek(&simulator, NULL));
+	online = true;
+	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 1));
+	SERIAL_CHECK_EQ_INT(3, find_cached_property(MOUNT_HOME_PROPERTY_NAME)->count);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true);
+	// At home and tracking: the search stops the tracking first and takes at least as long as the search the simulator runs.
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_ON_ITEM_NAME, true, INDIGO_OK_STATE));
+	double started = indigo_monotonic_time();
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, true);
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", 0));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_HOME_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "30 degrees") != NULL);
+	SERIAL_CHECK_TRUE(indigo_monotonic_time() - started >= 1.5);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true);
+	double stop_time = 0, tracking_off_time = 0, search_time = 0;
+	SERIAL_CHECK_TRUE(event_count(&simulator, "Q", &stop_time) > 0);
+	SERIAL_CHECK_TRUE(event_count(&simulator, "Td", &tracking_off_time) > 0);
+	SERIAL_CHECK_EQ_INT(1, event_count(&simulator, "MFH", &search_time));
+	SERIAL_CHECK_TRUE(stop_time < tracking_off_time && tracking_off_time < search_time);
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true));
+	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "MH", NULL));
+	// Away from home, within the 20 degrees the driver accepts (about 7.5 degrees on the right ascension axis and 15 on the
+	// declination axis), the search goes home.
+	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true));
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", 1));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_HOME_PROPERTY_NAME, INDIGO_OK_STATE));
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true);
+	// A search the mount refuses with 0# ends ALERT with the home state the mount reports and is not sent again.
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "MFH", "0#"));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "refused by the mount") != NULL);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true);
+	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(3, event_count(&simulator, "MFH", NULL));
+	// A search the mount accepts and never starts ends ALERT, also at home, where :GHS# keeps reporting 2.
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "MFH", "1#"));
+	*lx_last_message = 0;
+	unsigned int revision = property_revision(MOUNT_HOME_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_HOME_PROPERTY_NAME, INDIGO_ALERT_STATE, revision));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "did not start to search") != NULL);
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true));
+	// A search the mount reports searching and then not at home, :GHS# 0, ends ALERT.
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-6.5, 72));
+	int searches = event_count(&simulator, "MFH", NULL);
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "GHS", event_count(&simulator, "GHS", NULL)));
+	*lx_last_message = 0;
+	revision = property_revision(MOUNT_HOME_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(inject_reply(&simulator, "GHS", "0#"));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(MOUNT_HOME_PROPERTY_NAME, INDIGO_ALERT_STATE, revision));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "stopped before it found home") != NULL);
+	// The failed search leaves the home state the mount reports: the simulator, which the injected reply did not stop,
+	// ends its search at home.
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true));
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, false);
+	// An abort ends a running search away from home.
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
+	searches = event_count(&simulator, "MFH", NULL);
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_HOME_PROPERTY_NAME, INDIGO_OK_STATE));
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
+	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 2));
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
+	// A parked mount takes no search.
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_PARK_PROPERTY_NAME, INDIGO_OK_STATE));
+	searches = event_count(&simulator, "MFH", NULL);
+	SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, lx200_mount.device_name, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, true));
+	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 2));
+	SERIAL_CHECK_EQ_INT(searches, event_count(&simulator, "MFH", NULL));
+	SERIAL_CHECK_TRUE(find_cached_property(MOUNT_HOME_PROPERTY_NAME)->state != INDIGO_BUSY_STATE);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, false);
 cleanup:
 	if (online) { stop_serial_driver(&lx200_mount); }
 	stop_external_serial_simulator(&simulator);
@@ -6090,6 +6266,8 @@ static void lx200_touptek_side_of_pier_and_altaz_mode(void) {
 	SERIAL_CHECK_TRUE(start_touptek(&simulator, options));
 	online = true;
 	assert_switch_item_value(MOUNT_MODE_PROPERTY_NAME, "ALTAZ", true);
+	// The search with the home sensors works in equatorial mode only.
+	SERIAL_CHECK_EQ_INT(2, find_cached_property(MOUNT_HOME_PROPERTY_NAME)->count);
 	SERIAL_CHECK_TRUE(!has_defined_property(MOUNT_SIDE_OF_PIER_PROPERTY_NAME));
 	SERIAL_CHECK_TRUE(!has_defined_property("X_TOUPTEK_MERIDIAN"));
 	SERIAL_CHECK_TRUE(!has_defined_property("X_TOUPTEK_MERIDIAN_OFFSET"));
@@ -6190,7 +6368,7 @@ cleanup:
 
 // X_TOUPTEK_STATUS shows the fields of :GES#. One fault for each field the protocol names (a motor error, a protection
 // that acts or keeps the mount locked, an incomplete initialization) turns it ALERT with an alert message, and its end
-// turns it OK with a message. While the fault is present goto, manual motion, park and home are refused without a motion
+// turns it OK with a message. While the fault is present goto, manual motion, park, home and the home search are refused without a motion
 // command, and an unreadable :GES# is unknown: no message, neither the end of the fault nor a new one.
 static void lx200_touptek_status_and_fault_refusals(void) {
 	external_serial_simulator simulator = { 0 };
@@ -6222,7 +6400,7 @@ static void lx200_touptek_status_and_fault_refusals(void) {
 		SERIAL_CHECK_TRUE(!strcmp(find_cached_item("X_TOUPTEK_STATUS", items[i])->text.value, values[i]));
 		SERIAL_CHECK_TRUE(strstr(lx_last_message, "reports a fault") != NULL);
 		int motions = motion_command_count(&simulator);
-		int parks = event_count(&simulator, "MP1", NULL), homes = event_count(&simulator, "MH", NULL);
+		int parks = event_count(&simulator, "MP1", NULL), homes = event_count(&simulator, "MH", NULL), searches = event_count(&simulator, "MFH", NULL);
 		*lx_last_message = 0;
 		SERIAL_CHECK_TRUE(lx_coordinates(9, 10, INDIGO_ALERT_STATE));
 		SERIAL_CHECK_TRUE(strstr(lx_last_message, "Motion refused") != NULL);
@@ -6232,6 +6410,9 @@ static void lx200_touptek_status_and_fault_refusals(void) {
 		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_PARKED_ITEM_NAME, true, INDIGO_ALERT_STATE));
 		assert_switch_item_value(MOUNT_PARK_PROPERTY_NAME, MOUNT_PARK_UNPARKED_ITEM_NAME, true);
 		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true, INDIGO_ALERT_STATE));
+		SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, true, INDIGO_ALERT_STATE));
+		assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, false);
+		SERIAL_CHECK_EQ_INT(searches, settled_event_count(&simulator, "MFH"));
 		SERIAL_CHECK_EQ_INT(motions, motion_command_count(&simulator));
 		SERIAL_CHECK_EQ_INT(parks, settled_event_count(&simulator, "MP1"));
 		SERIAL_CHECK_EQ_INT(homes, settled_event_count(&simulator, "MH"));
@@ -6785,6 +6966,8 @@ int main(int argc, char **argv) {
 		{ "lx200_touptek_park_unpark_and_park_position", lx200_touptek_park_unpark_and_park_position },
 		{ "lx200_touptek_park_that_never_starts_ends_alert", lx200_touptek_park_that_never_starts_ends_alert },
 		{ "lx200_touptek_home", lx200_touptek_home },
+		{ "lx200_touptek_home_search", lx200_touptek_home_search },
+		{ "lx200_touptek_home_search_distance", lx200_touptek_home_search_distance },
 		{ "lx200_touptek_site_and_time_signs", lx200_touptek_site_and_time_signs },
 		{ "lx200_touptek_side_of_pier_and_altaz_mode", lx200_touptek_side_of_pier_and_altaz_mode },
 		{ "lx200_touptek_bootloader_is_refused", lx200_touptek_bootloader_is_refused },
