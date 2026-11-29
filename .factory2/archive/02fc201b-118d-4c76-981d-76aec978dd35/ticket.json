@@ -1,0 +1,1005 @@
+{
+  "schema_version": 1,
+  "ticket_id": "02fc201b-118d-4c76-981d-76aec978dd35",
+  "revision": 46,
+  "title": "factory: project rule - do not close a ticket with open points, ask the owner first",
+  "description": "Owner request (2026-11-29). Add a project rule to .factory2/project-rules.json: when a ticket still has open points after its change is resolved (unfinished questions, leftovers in the changed code such as guards made unreachable by the fix, related defects found during the work, out-of-scope observations of the implementer or reviewer), the coordinator does not run flow close. It lists the open points to the owner in one question and asks whether to resolve them in the same ticket, record them, or drop them, and closes only after the owner's answer. Motivation: tickets ce9b294e and 80cab478 were closed with leftovers reported only afterwards, each costing a new ticket. English text, no other rule or file changes.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T20:42:11.766955Z",
+  "status": "closed",
+  "branch": "ticket/02fc201b-118d-4c76-981d-76aec978dd35",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "23898742-4e69-4ed9-a9b1-ddfdd4f0da59",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2e26064e-7842-46c9-bc9d-f95802fb7f5c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T20:42:16.418047Z",
+          "last_activity_at": "2026-11-29T20:42:41.998506Z",
+          "ended_at": "2026-11-29T20:42:41.998506Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 25580.459,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T20:42:16.418047Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/02fc201b-118d-4c76-981d-76aec978dd35"
+        },
+        {
+          "at": "2026-11-29T20:42:41.998506Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 25580.459,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "56436b3c-2a45-4bdf-8497-7124854aec56",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T20:42:41.998671Z",
+          "last_activity_at": "2026-11-29T20:43:01.249984Z",
+          "ended_at": "2026-11-29T20:43:01.249984Z",
+          "outcome": {
+            "summary": "Diff touches only .factory2/project-rules.json: adds project/ticket-closure (plus the required comma after project/documentation). Text matches the owner's request: lists the kinds of open points (unanswered questions, leftovers such as unreachable guards, related defects, out-of-scope observations), requires collecting them before flow close, one question to the owner with resolve/record/drop per point, closing only after the answer, and re-running checks and review when a point is resolved in the ticket. It is English and actionable. JSON is valid; config show in the worktree lists the rule from .factory2/project-rules.json; git diff --check is clean; worktree has no uncommitted changes. No conflict found with tickets (owner chooses drop, so nothing is dropped silently), scope-approval (in-ticket resolution needs the owner's answer), simple/interactive (interactive already closes only on owner instruction), reporting or rule-sources (AGENTS.md unchanged). Minor observations, no change required: the rule does not say whether it also covers flow close --unresolved or ticket close, and record it does not say whether as a note or a new ticket; both are left to the owner's answer.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 19251.313,
+          "tokens": null
+        },
+        {
+          "attempt_id": "35af95a4-7bf2-4150-acd9-8a85f412ae65",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T20:52:28.100448Z",
+          "last_activity_at": "2026-11-29T20:52:40.775997Z",
+          "ended_at": "2026-11-29T20:52:40.775997Z",
+          "outcome": {
+            "summary": "Round 2: only change is the new key project/ticket-closure in .factory2/project-rules.json (git diff master...HEAD, no uncommitted changes). Rule forbids closing with open points and requires asking the owner first in one question; explicitly names flow close, flow close --unresolved and ticket close; 'record' is defined as a note in the ticket (flow note). Consistent with rules.json (tickets: no silent drop - dropping here is an owner decision; reporting; review/scope-approval; checks: re-run after changes) and other project rules. JSON valid, config show in the worktree lists the rule. Minor wording observation, not a defect: the trigger 'after its change is resolved' reads oddly for flow close --unresolved/ticket close, where no change is resolved; the explicit list of commands makes the intent clear.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 12675.549,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ac4fa4ba-1122-4049-9a23-45e0198e7c70",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T21:03:30.436010Z",
+          "last_activity_at": "2026-11-29T21:03:45.044188Z",
+          "ended_at": "2026-11-29T21:03:45.044188Z",
+          "outcome": {
+            "summary": "Third round. Diff master...HEAD changes only .factory2/project-rules.json: adds project/ticket-closure (plus the required comma on project/documentation); no uncommitted changes. JSON valid; config show in the worktree lists the rule. The rule covers flow close, flow close --unresolved and ticket close, requires presenting the open points to the owner in one question before closing, defines record as a ticket note (flow note), and requires repeating checks and review when a point is resolved in the ticket. 'once its work is done' fits all three paths better than 'after its change is resolved'. Consistent with rules.json tickets (never silently drop: here dropping is the owner's explicit choice), reporting (manual closure needs the human's instruction) and simple (interactive closes only on owner instruction). Minor, non-blocking: (1) for flow close --unresolved 'work is done' reads as 'work has ended' rather than 'completed'; acceptable. (2) In interactive tickets and plain ticket close there are no implementer/reviewer reports; the sentence naming those reports still works since the coordinator's own observations are covered by the listed categories, but it does not mention them explicitly.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 14608.178,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5b6e387c-1c6c-47b3-84df-152a28a80175",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T21:18:37.424403Z",
+          "last_activity_at": "2026-11-29T21:19:05.375799Z",
+          "ended_at": "2026-11-29T21:19:05.375799Z",
+          "outcome": {
+            "summary": "Round 4. (a) project/ticket-closure: wording now collects open points from the implementer's and reviewer's reports and from the coordinator's own observations; reads correctly, consistent with the owner notes; project-rules.json parses as valid JSON; no other rule changed. (b) indigo_test/AGENTS.md Parallel Case Runners bullet checked against 1fb22c77 integration/parallel_case_runner.h and test_runner.h: parallel_case_selected() applies runner->selected then strstr on INDIGO_TEST_CASE_FILTER; rejected cases are skipped before fork and not counted in run/passed/failed; indigo_test_plan(label, selected, filter) records the filter line with the plan; parallel_case_exit_status() returns 1 on failure or run==0, INDIGO_TEST_SKIP (77) when run==0 and the filter is set, matching indigo_run_tests(). Placement and style consistent with the section. Only the two intended files changed; whitespace check recorded. Minor, non-blocking: (1) 'selects cases by name' does not say the match is a substring match ('whose name contains it'), and the variable is not described elsewhere in indigo_test/AGENTS.md; (2) the implementation returns 77 whenever no case ran while the filter is set, not strictly only when the filter selected nothing (e.g. the runner's own selected callback rejecting all, or a waitpid failure) - the doc phrasing is a fair simplification. (3) The bullet describes code not yet on master; per owner note this ticket closes after 1fb22c77.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 27951.396,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e650b3fd-0d38-412d-8d56-b82d3f3a98e1",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T21:25:30.743518Z",
+          "last_activity_at": "2026-11-29T21:25:52.152211Z",
+          "ended_at": "2026-11-29T21:25:52.152211Z",
+          "outcome": {
+            "summary": "Fifth round. Diff master...HEAD touches only .factory2/project-rules.json (adds project/ticket-closure, comma added to project/documentation) and indigo_test/AGENTS.md (one bullet); no uncommitted changes. JSON valid. Since b11917703 only the AGENTS.md bullet changed (rewrap); rule text unchanged. Bullet checked against master parallel_case_runner.h and test_runner.h: parallel_case_selected() applies strstr substring match after the runner's selected callback; rejected cases are marked finished without fork or run/count increment; indigo_test_plan() records the filter; parallel_case_exit_status() returns 1 on failure or run==0, INDIGO_TEST_SKIP (77) when run==0 with the filter set, matching indigo_run_tests(). Wrap is two-space continuation, lines within 80 columns, consistent with neighbouring bullets. No open points.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 21408.693,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T20:42:41.998671Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T20:43:01.249984Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Diff touches only .factory2/project-rules.json: adds project/ticket-closure (plus the required comma after project/documentation). Text matches the owner's request: lists the kinds of open points (unanswered questions, leftovers such as unreachable guards, related defects, out-of-scope observations), requires collecting them before flow close, one question to the owner with resolve/record/drop per point, closing only after the answer, and re-running checks and review when a point is resolved in the ticket. It is English and actionable. JSON is valid; config show in the worktree lists the rule from .factory2/project-rules.json; git diff --check is clean; worktree has no uncommitted changes. No conflict found with tickets (owner chooses drop, so nothing is dropped silently), scope-approval (in-ticket resolution needs the owner's answer), simple/interactive (interactive already closes only on owner instruction), reporting or rule-sources (AGENTS.md unchanged). Minor observations, no change required: the rule does not say whether it also covers flow close --unresolved or ticket close, and record it does not say whether as a note or a new ticket; both are left to the owner's answer."
+        },
+        {
+          "at": "2026-11-29T20:52:28.100448Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T20:52:40.775997Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2: only change is the new key project/ticket-closure in .factory2/project-rules.json (git diff master...HEAD, no uncommitted changes). Rule forbids closing with open points and requires asking the owner first in one question; explicitly names flow close, flow close --unresolved and ticket close; 'record' is defined as a note in the ticket (flow note). Consistent with rules.json (tickets: no silent drop - dropping here is an owner decision; reporting; review/scope-approval; checks: re-run after changes) and other project rules. JSON valid, config show in the worktree lists the rule. Minor wording observation, not a defect: the trigger 'after its change is resolved' reads oddly for flow close --unresolved/ticket close, where no change is resolved; the explicit list of commands makes the intent clear."
+        },
+        {
+          "at": "2026-11-29T21:03:30.436010Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T21:03:45.044188Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Third round. Diff master...HEAD changes only .factory2/project-rules.json: adds project/ticket-closure (plus the required comma on project/documentation); no uncommitted changes. JSON valid; config show in the worktree lists the rule. The rule covers flow close, flow close --unresolved and ticket close, requires presenting the open points to the owner in one question before closing, defines record as a ticket note (flow note), and requires repeating checks and review when a point is resolved in the ticket. 'once its work is done' fits all three paths better than 'after its change is resolved'. Consistent with rules.json tickets (never silently drop: here dropping is the owner's explicit choice), reporting (manual closure needs the human's instruction) and simple (interactive closes only on owner instruction). Minor, non-blocking: (1) for flow close --unresolved 'work is done' reads as 'work has ended' rather than 'completed'; acceptable. (2) In interactive tickets and plain ticket close there are no implementer/reviewer reports; the sentence naming those reports still works since the coordinator's own observations are covered by the listed categories, but it does not mention them explicitly."
+        },
+        {
+          "at": "2026-11-29T21:18:37.424403Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T21:19:05.375799Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 4. (a) project/ticket-closure: wording now collects open points from the implementer's and reviewer's reports and from the coordinator's own observations; reads correctly, consistent with the owner notes; project-rules.json parses as valid JSON; no other rule changed. (b) indigo_test/AGENTS.md Parallel Case Runners bullet checked against 1fb22c77 integration/parallel_case_runner.h and test_runner.h: parallel_case_selected() applies runner->selected then strstr on INDIGO_TEST_CASE_FILTER; rejected cases are skipped before fork and not counted in run/passed/failed; indigo_test_plan(label, selected, filter) records the filter line with the plan; parallel_case_exit_status() returns 1 on failure or run==0, INDIGO_TEST_SKIP (77) when run==0 and the filter is set, matching indigo_run_tests(). Placement and style consistent with the section. Only the two intended files changed; whitespace check recorded. Minor, non-blocking: (1) 'selects cases by name' does not say the match is a substring match ('whose name contains it'), and the variable is not described elsewhere in indigo_test/AGENTS.md; (2) the implementation returns 77 whenever no case ran while the filter is set, not strictly only when the filter selected nothing (e.g. the runner's own selected callback rejecting all, or a waitpid failure) - the doc phrasing is a fair simplification. (3) The bullet describes code not yet on master; per owner note this ticket closes after 1fb22c77."
+        },
+        {
+          "at": "2026-11-29T21:25:30.743518Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T21:25:52.152211Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Fifth round. Diff master...HEAD touches only .factory2/project-rules.json (adds project/ticket-closure, comma added to project/documentation) and indigo_test/AGENTS.md (one bullet); no uncommitted changes. JSON valid. Since b11917703 only the AGENTS.md bullet changed (rewrap); rule text unchanged. Bullet checked against master parallel_case_runner.h and test_runner.h: parallel_case_selected() applies strstr substring match after the runner's selected callback; rejected cases are marked finished without fork or run/count increment; indigo_test_plan() records the filter; parallel_case_exit_status() returns 1 on failure or run==0, INDIGO_TEST_SKIP (77) when run==0 with the filter set, matching indigo_run_tests(). Wrap is two-space continuation, lines within 80 columns, consistent with neighbouring bullets. No open points."
+        }
+      ],
+      "result": {
+        "summary": "Fifth round. Diff master...HEAD touches only .factory2/project-rules.json (adds project/ticket-closure, comma added to project/documentation) and indigo_test/AGENTS.md (one bullet); no uncommitted changes. JSON valid. Since b11917703 only the AGENTS.md bullet changed (rewrap); rule text unchanged. Bullet checked against master parallel_case_runner.h and test_runner.h: parallel_case_selected() applies strstr substring match after the runner's selected callback; rejected cases are marked finished without fork or run/count increment; indigo_test_plan() records the filter; parallel_case_exit_status() returns 1 on failure or run==0, INDIGO_TEST_SKIP (77) when run==0 with the filter set, matching indigo_run_tests(). Wrap is two-space continuation, lines within 80 columns, consistent with neighbouring bullets. No open points.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 95895.129,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 5
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "fcb978c4-8eb3-4126-ae64-621ebdcce80e",
+      "event": "ticket/created",
+      "at": "2026-11-29T20:42:11.768147Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1fdb0fca-2490-47d7-9d7c-00879f15d736",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T20:42:11.941341Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "6f61cf78-d2f9-4aaf-beb0-ffc484bf9067",
+      "event": "task/progress",
+      "at": "2026-11-29T20:42:16.418354Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "23898742-4e69-4ed9-a9b1-ddfdd4f0da59",
+      "text": "Implementation started on branch ticket/02fc201b-118d-4c76-981d-76aec978dd35"
+    },
+    {
+      "event_id": "10ced320-9c52-4393-a0da-6a6a392d2c49",
+      "event": "ticket/started",
+      "at": "2026-11-29T20:42:16.420881Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/02fc201b-118d-4c76-981d-76aec978dd35",
+      "base": "master"
+    },
+    {
+      "event_id": "00b17281-efad-45da-92e0-2810d7b07cdf",
+      "event": "task/progress",
+      "at": "2026-11-29T20:42:23.331310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "23898742-4e69-4ed9-a9b1-ddfdd4f0da59",
+      "text": "Coordinator implementing the project rule",
+      "attempt_id": "2e26064e-7842-46c9-bc9d-f95802fb7f5c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "92ce4cc8-bbae-4c5f-9df3-4b401b70684a",
+      "event": "task/progress",
+      "at": "2026-11-29T20:42:29.002815Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "23898742-4e69-4ed9-a9b1-ddfdd4f0da59",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "956c6802-1148-4bb2-8e44-cdf0c78d6896",
+      "event": "task/progress",
+      "at": "2026-11-29T20:42:29.026005Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "23898742-4e69-4ed9-a9b1-ddfdd4f0da59",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "55ebde05-2a90-4781-a66b-e235573f6e81",
+      "event": "check/passed",
+      "at": "2026-11-29T20:42:29.027809Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "1b02dbfc6efceb6b30af68959726b5c81e6ab428",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "79612d5f-fe1c-45de-9117-c27897ef1f67",
+      "event": "task/progress",
+      "at": "2026-11-29T20:42:41.903640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "23898742-4e69-4ed9-a9b1-ddfdd4f0da59",
+      "text": "Reviewer started",
+      "attempt_id": "2e26064e-7842-46c9-bc9d-f95802fb7f5c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "71cddb6c-0671-4216-aeaa-caf16bbc0e1e",
+      "event": "task/progress",
+      "at": "2026-11-29T20:42:41.998737Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8ad359c1-3904-4fcc-b2c4-3d1f3c064889",
+      "event": "review/started",
+      "at": "2026-11-29T20:42:41.999885Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "45d8d484-ca8c-4fb3-8c65-3000951415e7",
+      "event": "task/progress",
+      "at": "2026-11-29T20:43:01.250077Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "278ed6cb-d20f-4e57-b74d-1882709b5963",
+      "event": "review/passed",
+      "at": "2026-11-29T20:43:01.251313Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1b02dbfc6efceb6b30af68959726b5c81e6ab428"
+    },
+    {
+      "event_id": "14c7b9b5-3ccb-499a-b8ec-a7dce5558d40",
+      "event": "ticket/note",
+      "at": "2026-11-29T20:52:10.032203Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29) on the review's open points: (1) the rule also covers flow close --unresolved and ticket close; (2) 'record' means a note in the ticket (flow note). Both added to the rule text.",
+      "tokens": null
+    },
+    {
+      "event_id": "e2df47eb-83ef-42b6-a35b-f44c2cda8fb5",
+      "event": "task/progress",
+      "at": "2026-11-29T20:52:10.385119Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e69f6a88-7e9b-416c-9b44-64681e96cc92",
+      "event": "task/progress",
+      "at": "2026-11-29T20:52:10.408022Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9625c9bc-6d87-40af-ad43-c8672e21a6e3",
+      "event": "check/passed",
+      "at": "2026-11-29T20:52:10.409788Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "3e580938e85b562564fd3f64541401749df86c99",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c5a8cf35-db54-4ad5-802c-1d29e2ee2ca3",
+      "event": "task/progress",
+      "at": "2026-11-29T20:52:15.784081Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4633431b-f5de-4ecb-b2df-a79eef8df14d",
+      "event": "task/progress",
+      "at": "2026-11-29T20:52:15.806923Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b413b40a-432a-4e65-8607-8fa4760bb7f1",
+      "event": "check/passed",
+      "at": "2026-11-29T20:52:15.808746Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4783987776bd0d5ef632ce3d7b9941fb331df98d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "075fcdd3-fdb8-4764-bbb6-c248ef7c4f7c",
+      "event": "task/progress",
+      "at": "2026-11-29T20:52:28.100677Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5eb529cf-1fdf-4487-ba1f-407421faef8c",
+      "event": "review/started",
+      "at": "2026-11-29T20:52:28.102214Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "e15ec5f8-c69d-4c91-a96d-9fb40b980d0a",
+      "event": "task/progress",
+      "at": "2026-11-29T20:52:33.084191Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Second-round reviewer started",
+      "attempt_id": "35af95a4-7bf2-4150-acd9-8a85f412ae65",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8baa9d4b-a577-42a1-9a09-5f4ef5ecf7a0",
+      "event": "task/progress",
+      "at": "2026-11-29T20:52:40.776144Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "30b64c9d-0e29-439d-a6f5-b99559645331",
+      "event": "review/passed",
+      "at": "2026-11-29T20:52:40.777682Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4783987776bd0d5ef632ce3d7b9941fb331df98d"
+    },
+    {
+      "event_id": "e8acd8dd-8695-48eb-bdf1-78cbd4f69cba",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:02:49.830962Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29): reword 'after its change is resolved' so it also fits flow close --unresolved and ticket close.",
+      "tokens": null
+    },
+    {
+      "event_id": "8a713a17-db25-4076-bd77-2a3ca3af7808",
+      "event": "task/progress",
+      "at": "2026-11-29T21:02:50.233675Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6b42a23b-140e-4a17-bd21-29e03c0f0bdd",
+      "event": "task/progress",
+      "at": "2026-11-29T21:02:50.259549Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c153a6e9-41e0-4306-8bed-3a9f738d0d14",
+      "event": "check/passed",
+      "at": "2026-11-29T21:02:50.264277Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "393f5047da6fc3e78573b8a472d3ad0ae071cc64",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "28b6e685-a7c6-4b88-a868-c4c4939fab27",
+      "event": "task/progress",
+      "at": "2026-11-29T21:03:30.436254Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "35f36c88-a63d-41cf-8943-3c6da856b1dd",
+      "event": "review/started",
+      "at": "2026-11-29T21:03:30.437627Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "582d94a4-e348-47ef-a158-5b810c85f367",
+      "event": "task/progress",
+      "at": "2026-11-29T21:03:30.548097Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Third-round reviewer started",
+      "attempt_id": "ac4fa4ba-1122-4049-9a23-45e0198e7c70",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a48ae25e-1215-408e-b870-ad860ec7ef82",
+      "event": "task/progress",
+      "at": "2026-11-29T21:03:45.044274Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bbd5a6c3-e40d-4d30-8055-728e42d69d19",
+      "event": "review/passed",
+      "at": "2026-11-29T21:03:45.045612Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "393f5047da6fc3e78573b8a472d3ad0ae071cc64"
+    },
+    {
+      "event_id": "cbd11f5e-cc0f-4e8a-8094-cceb81ecb7c3",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:18:22.140170Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29): (1) 'once its work is done' wording kept; (2) open points are also collected from the coordinator's own observations (added); (3) the indigo_test/AGENTS.md documentation of INDIGO_TEST_CASE_FILTER / parallel_case_exit_status() moves here from ticket 1fb22c77 so that Factory artifacts land in their own commit; close this ticket after 1fb22c77.",
+      "tokens": null
+    },
+    {
+      "event_id": "532fd816-167f-4d46-8614-684ab68a93ad",
+      "event": "task/progress",
+      "at": "2026-11-29T21:18:22.512331Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6a67dab1-d78c-48fb-ab63-7f5aecf1fd03",
+      "event": "task/progress",
+      "at": "2026-11-29T21:18:22.535789Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "348a2bdd-3a49-44f8-9bb5-c410d7f34005",
+      "event": "check/passed",
+      "at": "2026-11-29T21:18:22.537829Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c0a1b3e2fb6b5bb047a7da8f56687b217aea917a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "550d2784-ca78-4ebd-b4c1-792e1763f570",
+      "event": "task/progress",
+      "at": "2026-11-29T21:18:37.424605Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5eecd157-a69f-45af-b958-5ac79c48dfc5",
+      "event": "review/started",
+      "at": "2026-11-29T21:18:37.425918Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "1ebc345f-4c67-46ea-8bb4-e170db2aa87e",
+      "event": "task/progress",
+      "at": "2026-11-29T21:18:37.531722Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Fourth-round reviewer started",
+      "attempt_id": "5b6e387c-1c6c-47b3-84df-152a28a80175",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4776c6a1-cf69-47fd-9ba4-4fdebe6c5e13",
+      "event": "task/progress",
+      "at": "2026-11-29T21:19:05.375905Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b8318120-5edc-4a9d-80a4-7928c84c52ca",
+      "event": "review/passed",
+      "at": "2026-11-29T21:19:05.377330Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c0a1b3e2fb6b5bb047a7da8f56687b217aea917a"
+    },
+    {
+      "event_id": "a34f0f4b-a5cf-4e6f-92d4-800c1cafe1d1",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:24:48.141716Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29): (11) AGENTS.md bullet says the filter matches cases whose name contains it; (12) the simplified 77 description is kept.",
+      "tokens": null
+    },
+    {
+      "event_id": "09400e3f-a476-4019-b317-4f0fd0f9858e",
+      "event": "task/progress",
+      "at": "2026-11-29T21:25:11.692072Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cb54349c-6f51-406b-9fec-d35218fa525b",
+      "event": "task/progress",
+      "at": "2026-11-29T21:25:11.715933Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0467723f-4efa-42fe-af75-f1deee87ab60",
+      "event": "check/passed",
+      "at": "2026-11-29T21:25:11.718169Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b11917703990fa7462533db1f2ea8b85c08b1abb",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "79c9e30f-98a0-4ef0-8fec-0c345da12134",
+      "event": "task/progress",
+      "at": "2026-11-29T21:25:18.479090Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ffe9852f-596c-452b-9b42-de4c5dbaa7c1",
+      "event": "task/progress",
+      "at": "2026-11-29T21:25:18.503872Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f9375991-2194-456f-b6cb-89bee0b41925",
+      "event": "check/passed",
+      "at": "2026-11-29T21:25:18.506265Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "999bb98ebe9214a92d9878706cb0c5bcf0c1ef52",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "532f4a32-30e1-46b3-806b-b9e5666ed857",
+      "event": "task/progress",
+      "at": "2026-11-29T21:25:30.743732Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c0ba356e-e18c-4190-b3a4-4244a7f7a006",
+      "event": "review/started",
+      "at": "2026-11-29T21:25:30.745039Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "b5ca455e-2b0b-4b6e-b660-ab44775dffcf",
+      "event": "task/progress",
+      "at": "2026-11-29T21:25:30.847800Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Fifth-round reviewer started",
+      "attempt_id": "e650b3fd-0d38-412d-8d56-b82d3f3a98e1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "89a6aebe-886d-44e3-8f79-6de558361045",
+      "event": "task/progress",
+      "at": "2026-11-29T21:25:52.152312Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b9ddbc8e-eeb7-4c5f-9efc-40f8e273e7e5",
+      "event": "review/passed",
+      "at": "2026-11-29T21:25:52.153835Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "cb98d4c1-df2d-40ba-ba7d-88472becbd4e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "999bb98ebe9214a92d9878706cb0c5bcf0c1ef52"
+    },
+    {
+      "event_id": "ee1954c1-e155-4510-862c-d12c8f787761",
+      "event": "ticket/closed",
+      "at": "2026-11-29T21:26:05.174986Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T21:26:05.174959Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "bdfc1038dab53cf56fd52936fbbb814b7f314e3a"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1b02dbfc6efceb6b30af68959726b5c81e6ab428",
+        "tree": "3737511aea07ad38dbb4e5fc2a31dd673ba7804d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T20:42:29.025229Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/02fc201b-118d-4c76-981d-76aec978dd35/3737511aea07-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3e580938e85b562564fd3f64541401749df86c99",
+        "tree": "8548a1f362466d6872a086e79173aa0c3e196a39",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T20:52:10.407303Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/02fc201b-118d-4c76-981d-76aec978dd35/8548a1f36246-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4783987776bd0d5ef632ce3d7b9941fb331df98d",
+        "tree": "4b21fd03d3335c8f47b57df8a79a2a8670aa1a64",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T20:52:15.806182Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/02fc201b-118d-4c76-981d-76aec978dd35/4b21fd03d333-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "393f5047da6fc3e78573b8a472d3ad0ae071cc64",
+        "tree": "cdc5c174e59a755147ea35a7838e4251322ca07e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:02:50.257486Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/02fc201b-118d-4c76-981d-76aec978dd35/cdc5c174e59a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c0a1b3e2fb6b5bb047a7da8f56687b217aea917a",
+        "tree": "1c620860fd2a37f335070f89540a14b475c0d200",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:18:22.534862Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/02fc201b-118d-4c76-981d-76aec978dd35/1c620860fd2a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b11917703990fa7462533db1f2ea8b85c08b1abb",
+        "tree": "8d3c08e9f1307fb93a5a0d1eebb65afb01972f0a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:25:11.714921Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/02fc201b-118d-4c76-981d-76aec978dd35/8d3c08e9f130-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "999bb98ebe9214a92d9878706cb0c5bcf0c1ef52",
+        "tree": "ed4cafcc775a23dabd50838ed4fead8bc356e22b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:25:18.502819Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/02fc201b-118d-4c76-981d-76aec978dd35/ed4cafcc775a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff touches only .factory2/project-rules.json: adds project/ticket-closure (plus the required comma after project/documentation). Text matches the owner's request: lists the kinds of open points (unanswered questions, leftovers such as unreachable guards, related defects, out-of-scope observations), requires collecting them before flow close, one question to the owner with resolve/record/drop per point, closing only after the answer, and re-running checks and review when a point is resolved in the ticket. It is English and actionable. JSON is valid; config show in the worktree lists the rule from .factory2/project-rules.json; git diff --check is clean; worktree has no uncommitted changes. No conflict found with tickets (owner chooses drop, so nothing is dropped silently), scope-approval (in-ticket resolution needs the owner's answer), simple/interactive (interactive already closes only on owner instruction), reporting or rule-sources (AGENTS.md unchanged). Minor observations, no change required: the rule does not say whether it also covers flow close --unresolved or ticket close, and record it does not say whether as a note or a new ticket; both are left to the owner's answer.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "1b02dbfc6efceb6b30af68959726b5c81e6ab428",
+        "tree": "3737511aea07ad38dbb4e5fc2a31dd673ba7804d",
+        "at": "2026-11-29T20:43:01.249833Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2: only change is the new key project/ticket-closure in .factory2/project-rules.json (git diff master...HEAD, no uncommitted changes). Rule forbids closing with open points and requires asking the owner first in one question; explicitly names flow close, flow close --unresolved and ticket close; 'record' is defined as a note in the ticket (flow note). Consistent with rules.json (tickets: no silent drop - dropping here is an owner decision; reporting; review/scope-approval; checks: re-run after changes) and other project rules. JSON valid, config show in the worktree lists the rule. Minor wording observation, not a defect: the trigger 'after its change is resolved' reads oddly for flow close --unresolved/ticket close, where no change is resolved; the explicit list of commands makes the intent clear.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4783987776bd0d5ef632ce3d7b9941fb331df98d",
+        "tree": "4b21fd03d3335c8f47b57df8a79a2a8670aa1a64",
+        "at": "2026-11-29T20:52:40.775822Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Third round. Diff master...HEAD changes only .factory2/project-rules.json: adds project/ticket-closure (plus the required comma on project/documentation); no uncommitted changes. JSON valid; config show in the worktree lists the rule. The rule covers flow close, flow close --unresolved and ticket close, requires presenting the open points to the owner in one question before closing, defines record as a ticket note (flow note), and requires repeating checks and review when a point is resolved in the ticket. 'once its work is done' fits all three paths better than 'after its change is resolved'. Consistent with rules.json tickets (never silently drop: here dropping is the owner's explicit choice), reporting (manual closure needs the human's instruction) and simple (interactive closes only on owner instruction). Minor, non-blocking: (1) for flow close --unresolved 'work is done' reads as 'work has ended' rather than 'completed'; acceptable. (2) In interactive tickets and plain ticket close there are no implementer/reviewer reports; the sentence naming those reports still works since the coordinator's own observations are covered by the listed categories, but it does not mention them explicitly.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "393f5047da6fc3e78573b8a472d3ad0ae071cc64",
+        "tree": "cdc5c174e59a755147ea35a7838e4251322ca07e",
+        "at": "2026-11-29T21:03:45.044027Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 4. (a) project/ticket-closure: wording now collects open points from the implementer's and reviewer's reports and from the coordinator's own observations; reads correctly, consistent with the owner notes; project-rules.json parses as valid JSON; no other rule changed. (b) indigo_test/AGENTS.md Parallel Case Runners bullet checked against 1fb22c77 integration/parallel_case_runner.h and test_runner.h: parallel_case_selected() applies runner->selected then strstr on INDIGO_TEST_CASE_FILTER; rejected cases are skipped before fork and not counted in run/passed/failed; indigo_test_plan(label, selected, filter) records the filter line with the plan; parallel_case_exit_status() returns 1 on failure or run==0, INDIGO_TEST_SKIP (77) when run==0 and the filter is set, matching indigo_run_tests(). Placement and style consistent with the section. Only the two intended files changed; whitespace check recorded. Minor, non-blocking: (1) 'selects cases by name' does not say the match is a substring match ('whose name contains it'), and the variable is not described elsewhere in indigo_test/AGENTS.md; (2) the implementation returns 77 whenever no case ran while the filter is set, not strictly only when the filter selected nothing (e.g. the runner's own selected callback rejecting all, or a waitpid failure) - the doc phrasing is a fair simplification. (3) The bullet describes code not yet on master; per owner note this ticket closes after 1fb22c77.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c0a1b3e2fb6b5bb047a7da8f56687b217aea917a",
+        "tree": "1c620860fd2a37f335070f89540a14b475c0d200",
+        "at": "2026-11-29T21:19:05.375636Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Fifth round. Diff master...HEAD touches only .factory2/project-rules.json (adds project/ticket-closure, comma added to project/documentation) and indigo_test/AGENTS.md (one bullet); no uncommitted changes. JSON valid. Since b11917703 only the AGENTS.md bullet changed (rewrap); rule text unchanged. Bullet checked against master parallel_case_runner.h and test_runner.h: parallel_case_selected() applies strstr substring match after the runner's selected callback; rejected cases are marked finished without fork or run/count increment; indigo_test_plan() records the filter; parallel_case_exit_status() returns 1 on failure or run==0, INDIGO_TEST_SKIP (77) when run==0 with the filter set, matching indigo_run_tests(). Wrap is two-space continuation, lines within 80 columns, consistent with neighbouring bullets. No open points.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "999bb98ebe9214a92d9878706cb0c5bcf0c1ef52",
+        "tree": "ed4cafcc775a23dabd50838ed4fead8bc356e22b",
+        "at": "2026-11-29T21:25:52.152070Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T20:52:10.030690Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29) on the review's open points: (1) the rule also covers flow close --unresolved and ticket close; (2) 'record' means a note in the ticket (flow note). Both added to the rule text.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T21:02:49.829697Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29): reword 'after its change is resolved' so it also fits flow close --unresolved and ticket close.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T21:18:22.138175Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29): (1) 'once its work is done' wording kept; (2) open points are also collected from the coordinator's own observations (added); (3) the indigo_test/AGENTS.md documentation of INDIGO_TEST_CASE_FILTER / parallel_case_exit_status() moves here from ticket 1fb22c77 so that Factory artifacts land in their own commit; close this ticket after 1fb22c77.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T21:24:48.140337Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29): (11) AGENTS.md bullet says the filter matches cases whose name contains it; (12) the simplified 77 description is kept.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "bdfc1038dab53cf56fd52936fbbb814b7f314e3a",
+      "tree": "ed4cafcc775a23dabd50838ed4fead8bc356e22b",
+      "base": "master",
+      "at": "2026-11-29T21:26:05.089461Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T20:42:11.766955Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-29T20:42:11.941205Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 121475.588,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 68,
+    "sha256": "ccaa12f7590475f4e15b61b7f5a989bbaf8589beadf0696f130b1789d2a95ced"
+  }
+}
