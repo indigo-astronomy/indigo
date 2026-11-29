@@ -38,14 +38,14 @@ def parser():
     create.add_argument("--difficulty", choices=["low", "medium", "high", "unknown"],
                         help="Expected difficulty of the work; the recommended model tier depends on it (default unknown)")
     create.add_argument("--overrides", type=Path, help="JSON file containing ticket config overrides")
-    create.add_argument("--profile", help="Proposed flow profile: simple, full, full-ui or one from config.json")
+    create.add_argument("--profile", help="Proposed flow profile: simple, full, full-ui, interactive (creation only) or one from config.json")
     confirm = ticket.add_parser("confirm", help="Record the owner's confirmation or correction of the proposed "
                                                 "priority, severity and flow profile")
     confirm.add_argument("ticket_id")
     confirm.add_argument("--expected-revision", type=int)
     confirm.add_argument("--priority", choices=TICKET_PRIORITIES)
     confirm.add_argument("--severity", choices=TICKET_SEVERITIES)
-    confirm.add_argument("--profile", help="simple, full, full-ui or a profile from config.json")
+    confirm.add_argument("--profile", help="Existing profile; interactive cannot be changed after creation, otherwise simple, full, full-ui or a profile from config.json")
     listing = ticket.add_parser("list")
     listing.add_argument("--archive", action="store_true", help="Include closed tickets")
     for field, values in (("priority", TICKET_PRIORITIES), ("severity", ["low", "medium", "high", "critical"])):

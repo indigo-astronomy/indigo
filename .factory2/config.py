@@ -62,6 +62,7 @@ def validate(layer):
         and all(isinstance(flow.get(key, []), list) and all(isinstance(item, str) and item for item in flow.get(key, []))
                 for key in ("approvals", "reviews"))
         and set(flow.get("approvals", [])) <= {"analysis", "design", "mockup"}
+        and (name != "interactive" or not any(flow.get(key) for key in ("approvals", "reviews")))
         for name, flow in flows.items()),
         "INVALID_CONFIG", "A flow profile lists approvals (analysis, design, mockup) and review kinds.")
     git = layer.get("git", {})

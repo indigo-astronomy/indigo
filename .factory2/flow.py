@@ -108,7 +108,8 @@ def check_outcome(name, code, counts, passed, timed_out=None):
 
 
 # What 'close' requires per profile; config.json may add or replace profiles under "flows".
-DEFAULT_FLOWS = {"simple": {"approvals": [], "reviews": ["code"]},
+DEFAULT_FLOWS = {"interactive": {"approvals": [], "reviews": []},
+                 "simple": {"approvals": [], "reviews": ["code"]},
                  "full": {"approvals": ["design"], "reviews": ["code"]},
                  "full-ui": {"approvals": ["design", "mockup"], "reviews": ["code"]}}
 STAGES = ("analysis", "design", "mockup")
@@ -152,12 +153,54 @@ class Flow:
 
     def profile(self, document):
         """The ticket's profile name and what it requires before closing."""
-        profiles = {**DEFAULT_FLOWS, **self.config(document).get("flows", {})}
+        profiles = {**DEFAULT_FLOWS, **self.config(document).get("flows", {}),
+                    "interactive": DEFAULT_FLOWS["interactive"]}
         name = document["flow"]["profile"] or "simple"
         if name not in profiles:
             fail("UNKNOWN_FLOW", "Unknown flow profile '" + name + "'. Available: " + ", ".join(sorted(profiles)) + ".")
         return name, {"approvals": list(profiles[name].get("approvals", [])),
                       "reviews": list(profiles[name].get("reviews", []))}
+
+    @staticmethod
+    def interactive(document):
+        return (document.get("flow") or {}).get("profile") == "interactive"
+
+    def interactive_base(self, document):
+        current = git(self.primary, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+        base = (document["flow"].get("base") or self.config(document)["git"].get("target_branch")
+                or (current.stdout.strip() if not current.returncode else None))
+        if current.returncode or current.stdout.strip() != base:
+            fail("BASE_BRANCH_REQUIRED", "Interactive work requires the primary checkout on the project base branch "
+                 + str(base) + "; switch it yourself without discarding existing work.")
+        return base
+
+    @staticmethod
+    def source_path(name):
+        return not name.startswith((".factory2/tickets/", ".factory2/archive/", ".factory2/local/"))
+
+    def working_snapshot(self, document):
+        """Fingerprint visible source without updating Git's index or creating objects/commits."""
+        if document["status"] != "in_progress":
+            fail("NOT_STARTED", "Run 'flow start " + document["ticket_id"] + "' first.")
+        self.interactive_base(document)
+        names = git(self.primary, "ls-files", "-z", "--cached", "--others", "--exclude-standard", text=False)
+        digest = hashlib.sha256()
+        for raw in sorted(set(names.split(b"\0")) - {b""}):
+            name = os.fsdecode(raw)
+            if not self.source_path(name):
+                continue
+            path = self.primary / name
+            if path.is_symlink():
+                mode, content = b"symlink", os.fsencode(os.readlink(path))
+            elif path.is_file():
+                mode, content = str(path.stat().st_mode & 0o111).encode(), path.read_bytes()
+            elif path.is_dir():
+                continue
+            else:
+                mode, content = b"deleted", b""
+            for part in (raw, mode, content):
+                digest.update(str(len(part)).encode() + b":" + part)
+        return git(self.primary, "rev-parse", "HEAD"), digest.hexdigest()
 
     def parent(self, document):
         """The started parent ticket whose branch collects this sub-ticket, if any."""
@@ -320,6 +363,8 @@ class Flow:
         A worktree that an earlier version created beside the project in PROJECT.worktrees/ID is
         moved here first; when Git cannot move it, it is used where it is and the result says so.
         """
+        if self.interactive(document):
+            return self.primary
         tree, old = core.worktree_locations(self.primary, document["ticket_id"])
         if not tree.is_dir() and old.is_dir() and str(old) not in self.unmoved:
             tree.parent.mkdir(parents=True, exist_ok=True)
@@ -377,6 +422,8 @@ class Flow:
 
     def snapshot(self, document, check_whitespace=False):
         """Commit pending work on the ticket branch and return (commit, tree)."""
+        if self.interactive(document):
+            return self.working_snapshot(document)
         tree = self.worktree(document)
         if not tree.is_dir():
             fail("NOT_STARTED", "Run 'flow start " + document["ticket_id"] + "' first.")
@@ -399,6 +446,10 @@ class Flow:
         return git(tree, "rev-parse", "HEAD"), git(tree, "rev-parse", "HEAD^{tree}")
 
     def changed(self, document):
+        if self.interactive(document):
+            names = git(self.primary, "diff", "--name-only", "-z", "HEAD", text=False)
+            names += git(self.primary, "ls-files", "--others", "--exclude-standard", "-z", text=False)
+            return sorted({os.fsdecode(n) for n in names.split(b"\0") if n and self.source_path(os.fsdecode(n))})
         tree = self.worktree(document)
         base = git(tree, "merge-base", document["flow"]["base"], "HEAD")
         # Binary NUL-delimited output preserves Git paths without display quoting,
@@ -420,6 +471,18 @@ class Flow:
         document = self.load(ticket_id)
         if document["status"] == "closed":
             fail("CLOSED", "The ticket is closed; create a new one for further work.")
+        if self.interactive(document):
+            base = self.interactive_base(document)
+            if document["status"] != "in_progress" or not document["flow"]["base"]:
+                document.update(status="in_progress", branch=None)
+                document["flow"]["base"] = base
+                task = self.worker_task(document, "Implement", "implementation")
+                if task["status"] != "running":
+                    core.start_task(task, actor, "Owner-directed work in the primary checkout")
+                self.save(document, "ticket/started", actor, {"base": base})
+            brief = self.brief(ticket_id, "implement", provider=provider)
+            return {**self.summary(document), "worktree": str(self.primary), "brief": brief["brief"],
+                    "recommendation": brief["recommendation"]}
         branch = "ticket/" + ticket_id
         tree = self.worktree(document)
         parent = self.parent(document)
@@ -523,6 +586,8 @@ class Flow:
 
     def review(self, ticket_id, verdict, notes="", reviewer=None, actor="human/owner", kind="code"):
         document = self.load(ticket_id)
+        if self.interactive(document):
+            fail("INTERACTIVE_PROFILE", "Interactive work is directed and inspected by the owner; no worker handoff.")
         if verdict not in ("pass", "changes"):
             fail("INVALID_ARGUMENT", "Verdict must be pass or changes.")
         commit, tree_hash = self.snapshot(document)
@@ -688,6 +753,8 @@ class Flow:
 
     def consent(self, document):
         """The 'flow close' options for the owner's consent that the effective configuration does not give."""
+        if self.interactive(document):
+            return ""
         settings = self.config(document)["git"]
         return (("" if settings["auto_commit"] else " --commit")
                 + ("" if settings["auto_merge_and_cleanup"] else " --merge"))
@@ -757,6 +824,9 @@ class Flow:
                     if receipt["arguments"] != fingerprint:
                         fail("IDEMPOTENCY_CONFLICT", "The profile mutation ID belongs to a different edit.")
                     return copy.deepcopy(receipt["result"])
+            if name and name != (document["flow"]["profile"] or "simple") and (
+                    name == "interactive" or self.interactive(document)):
+                fail("IMMUTABLE_PROFILE", "Interactive must be explicitly chosen at creation and cannot be changed later.")
             if name:
                 if document["status"] == "closed":
                     fail("CLOSED", "A closed ticket cannot change profile.")
@@ -771,6 +841,8 @@ class Flow:
                 core.event(document, "flow/profile_changed", actor, previous=previous or "simple", profile=name)
             current, required = self.profile(document)
             profiles = {**DEFAULT_FLOWS, **self.config(document).get("flows", {})}
+            profiles = ({"interactive": DEFAULT_FLOWS["interactive"]} if self.interactive(document)
+                        else {k: v for k, v in profiles.items() if k != "interactive"})
             result = {"ticket_id": ticket_id, "profile": current, "requires": required,
                       "available": sorted(profiles),
                       "profiles": {key: {"approvals": list(profiles[key].get("approvals", [])),
@@ -786,6 +858,8 @@ class Flow:
     def stage(self, ticket_id, stage, actor="human/owner", provider=None):
         """Start the analysis, design or mockup task and print its brief."""
         document = self.load(ticket_id)
+        if self.interactive(document):
+            fail("INTERACTIVE_PROFILE", "Interactive work is directed and inspected by the owner; no worker handoff.")
         if document["status"] == "closed":
             fail("CLOSED", "The ticket is closed; create a new one for further work.")
         import policy
@@ -864,14 +938,18 @@ class Flow:
             tree = self.worktree(document)
             tree_hash, dirty = None, False
             if tree.is_dir():
-                tree_hash = git(tree, "rev-parse", "HEAD^{tree}")
-                dirty = bool(git(tree, "status", "--porcelain"))
+                tree_hash = (self.working_snapshot(document)[1] if self.interactive(document)
+                             else git(tree, "rev-parse", "HEAD^{tree}"))
+                dirty = bool(git(tree, "--no-optional-locks", "status", "--porcelain"))
                 response.update(worktree=str(tree), tree=tree_hash, uncommitted_changes=dirty,
                                 base=document["flow"]["base"], changed_files=self.changed(document),
                                 commit=("automatic" if self.config(document)["git"]["auto_commit"]
                                         else "needs 'flow close --commit' on the owner's instruction"),
                                 merge=("automatic" if self.config(document)["git"]["auto_merge_and_cleanup"]
                                        else "needs 'flow close --merge' on the owner's instruction"))
+            if self.interactive(document):
+                response.update(commit="disabled", merge="disabled")
+                dirty = False
             response["missing"] = ((["Uncommitted changes: run 'flow check' to record them."] if dirty else [])
                                    + self.gates(document, tree_hash))
         response["sub_tickets"] = [{"ticket_id": d["ticket_id"], "title": d["title"], "status": d["status"]}
@@ -885,6 +963,8 @@ class Flow:
     def brief(self, ticket_id, role="implement", actor="human/owner", kind="code", provider=None):
         document = self.load(ticket_id)
         tree = self.worktree(document)
+        if self.interactive(document) and role == "review":
+            fail("INTERACTIVE_PROFILE", "The owner inspects interactive work; do not delegate a review.")
         review = next((t for t in document["tasks"] if t["title"] == review_title(kind)), None)
         if role == "review" and document["status"] == "in_progress" and not (review and review["status"] == "running"):
             # Asking for the reviewer brief is the handoff: it stops the implementer's clock and starts the reviewer's.
@@ -897,7 +977,13 @@ class Flow:
             # Additions and corrections made after the ticket was written reach the worker with the brief.
             lines += ["Notes added to the ticket, oldest first; they add to or correct the text above:"]
             lines += ["- " + note["at"] + " " + note["actor"] + ": " + note["text"].strip() for note in notes] + [""]
-        lines.append("Workspace (ticket branch " + str(document["branch"]) + "): " + str(tree))
+        if self.interactive(document):
+            lines += ["Interactive profile: the coordinator works directly in the primary checkout on the base branch.",
+                      "The owner directs each change and inspects the result. Do not delegate implementation or review.",
+                      "Run checks without progress commits. Preserve staged and unstaged work; never stage, commit, merge or push.",
+                      "Continue only with owner-directed edits and close only on the owner's explicit instruction."]
+        lines.append(("Workspace (primary checkout): " if self.interactive(document) else
+                      "Workspace (ticket branch " + str(document["branch"]) + "): ") + str(tree))
         configured = [c["name"] + ": " + c["command"] for c in self.config(document).get("checks", [])]
         if role == "review":
             base = document["flow"]["base"]
@@ -915,7 +1001,7 @@ class Flow:
                     "- " + c["name"] + " " + ("passed" if c["passed"] else "FAILED") + " at " + c["commit"][:10]
                     + (" " + json.dumps(c["counts"]) if c["counts"] else "") for c in recent]
             lines += ["", "To rerun one configured check: " + cli + " check " + ticket_id + " --check NAME"]
-        else:
+        elif not self.interactive(document):
             lines += ["", "Implement the change in the workspace, including tests and documentation for the "
                           "changed behavior. Keep the change minimal.",
                       "Verify: " + cli + " check " + ticket_id + " [--check NAME ... | --command \"...\"]",
@@ -989,6 +1075,21 @@ class Flow:
 
     def close(self, ticket_id, unresolved=False, reason="", merge=False, actor="human/owner", commit=False):
         document = self.load(ticket_id)
+        if self.interactive(document):
+            if not actor.startswith("human/"):
+                fail("INVALID_ACTOR", "Close interactive work only on the owner's explicit instruction.")
+            if document["status"] == "closed":
+                return {**self.summary(document), "already_closed": True, "pushed": False}
+            if unresolved:
+                if not reason.strip():
+                    fail("INVALID_ARGUMENT", "An unresolved closure needs --reason.")
+            else:
+                _, tree_hash = self.working_snapshot(document)
+                missing = self.gates(document, tree_hash)
+                if missing:
+                    fail("NOT_READY", "\n".join(missing))
+            return self.archive(document, actor, "unresolved" if unresolved else "resolved",
+                                reason or "Owner-directed closure after checks.", landed=None, commit=False)
         # Committing the archived ticket needs git/auto_commit or the owner's consent, given with --commit
         # or, for a landed change, when that change was committed.
         consented = commit or self.config(document)["git"]["auto_commit"]
@@ -1098,9 +1199,12 @@ class Flow:
         with self.tickets.lock():
             before = self.current(document)
             self.tickets.finish(document, actor, resolution, reason, mode="flow",
-                                verification="checks_and_review" if resolution == "resolved" else "not_claimed",
+                                verification=(("checks_and_owner" if self.interactive(document) else "checks_and_review")
+                                              if resolution == "resolved" else "not_claimed"),
                                 **({"change_commit": landed} if landed else {}))
             self.tickets.save(before, document, actor, "flow/close")
+        if self.interactive(document):
+            return {**self.summary(document), "pushed": False}
         if commit:
             self.commit_closed(document)
         response = {**self.summary(document), **(self.cleanup(document) if resolution == "resolved" else {})}
@@ -1189,7 +1293,8 @@ class Flow:
         return {"ticket_id": document["ticket_id"], "title": document["title"], "status": document["status"],
                 "type": document["type"], "priority": document.get("priority", "low"),
                 "severity": document.get("severity", "low"), "branch": document.get("branch"),
-                "created_at": document["created_at"], "closure": document.get("closure")}
+                "created_at": document["created_at"], "closure": document.get("closure"),
+                "profile": (document.get("flow") or {}).get("profile") or "simple"}
 
 
 def add_arguments(groups):
@@ -1202,7 +1307,7 @@ def add_arguments(groups):
     new.add_argument("--priority", choices=["high", "medium", "low"])
     new.add_argument("--severity", choices=["low", "medium", "high", "critical"])
     new.add_argument("--overrides", type=Path, help="JSON file containing ticket config overrides")
-    new.add_argument("--profile", help="Proposed flow profile: simple, full, full-ui or one from config.json")
+    new.add_argument("--profile", help="Proposed flow profile: simple, full, full-ui, interactive (creation only) or one from config.json")
     for name, text in (("start", "Create the branch and worktree and print the implementer brief"),
                        ("profile", "Show or change what closing this ticket requires"),
                        ("stage", "Start analysis, design or mockup and print its brief"),
@@ -1226,7 +1331,7 @@ def add_arguments(groups):
             command.add_argument("--role", choices=["implement", "review"], default="implement")
             command.add_argument("--kind", default="code", help="Review kind for --role review, for example security")
         if name == "profile":
-            command.add_argument("name", nargs="?", help="simple, full, full-ui or a profile from config.json")
+            command.add_argument("name", nargs="?", help="simple, full, full-ui, interactive (creation only) or a profile from config.json")
             command.add_argument("--expected-revision", type=int)
             command.add_argument("--mutation-id", help="UUID identifying this profile edit for exact retry")
         if name in ("stage", "present", "approve"):

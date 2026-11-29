@@ -5,7 +5,8 @@ takes the project lock, checks the optional expected revision, writes both
 files and returns. There are no receipts, replays or recovery states: a
 command that did not finish is simply run again.
 
-In a Git project with git/auto_commit enabled, creating a ticket, changing its
+Interactive ticket lifecycle operations never commit. For other tickets,
+in a Git project with git/auto_commit enabled, creating a ticket, changing its
 assignment and closing it also commit that ticket's files; reads and every other
 mutation never call Git. Without git/auto_commit these commands commit nothing.
 """
@@ -329,6 +330,8 @@ class Tickets:
         not called outside a Git repository, and nothing is committed when the ticket's
         files hold no change. Other staged or modified files of the checkout stay as they are.
         """
+        if (self.load(ticket_id)[1].get("flow") or {}).get("profile") == "interactive":
+            return None
         if not (self.project / ".git").exists():
             return None
         areas = [".factory2/" + area + "/" + ticket_id for area in ("tickets", "archive")]
@@ -549,7 +552,8 @@ class Tickets:
             if operation in COMMITS and (changed or operation == "ticket/close"):
                 try:
                     # Without git/auto_commit the ticket's files stay uncommitted local files.
-                    permitted = self._git_settings(document)["auto_commit"]
+                    permitted = (self._git_settings(document)["auto_commit"]
+                                 and (document.get("flow") or {}).get("profile") != "interactive")
                     error = self.commit(document["ticket_id"], COMMITS[operation]) if permitted else None
                 except FactoryError as problem:
                     error = problem.message
@@ -585,14 +589,26 @@ class Tickets:
         require(isinstance(document["description"], str), "INVALID_ARGUMENT", "Description must be text.")
         # An omitted difficulty is not stored and reads as unknown.
         document.update({key: arguments[key] for key in ("priority", "severity", "difficulty") if key in arguments})
+        if arguments.get("profile") == "interactive":
+            require(actor.startswith("human/"), "INVALID_ACTOR", "Only the owner may explicitly choose interactive at creation.")
         if arguments.get("profile") is not None:
             require(isinstance(arguments["profile"], str), "INVALID_ARGUMENT", "Profile must be a name.")
             document["flow"] = {"profile": arguments["profile"]}
+            if arguments["profile"] == "interactive" and (self.project / ".git").exists():
+                primary = primary_checkout(self.project)
+                base = self._git_settings(document).get("target_branch")
+                if not base:
+                    default = run_git(primary, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+                    current = run_git(primary, "symbolic-ref", "--quiet", "--short", "HEAD")
+                    base = (default.stdout.strip().removeprefix("origin/") if not default.returncode
+                            else current.stdout.strip() if not current.returncode else None)
+                require(bool(base), "BASE_BRANCH_REQUIRED", "Interactive creation needs a project base branch.")
+                document["flow"]["base"] = base
         # Priority, severity and profile are proposals until the owner confirms them with ticket/confirm.
         document["proposal"] = dict(effective_metadata(document), profile=self.profile(document),
                                     at=document["created_at"], actor=actor, confirmed_at=None, confirmed_by=None)
         event(document, "ticket/created", actor, **effective_metadata(document), profile=document["proposal"]["profile"])
-        return document, {"ticket_id": document["ticket_id"], "status": "open"}
+        return document, {"ticket_id": document["ticket_id"], "status": "open", "profile": document["proposal"]["profile"]}
 
     def ticket_command(self, operation, document, arguments, actor):
         result = {"ticket_id": document["ticket_id"], "status": document["status"], "revision": document["revision"]}
@@ -630,6 +646,9 @@ class Tickets:
             for field in ("priority", "severity"):
                 if arguments.get(field) is not None:
                     document[field] = arguments[field]
+            if (arguments.get("profile") is not None and arguments["profile"] != previous["profile"]
+                    and "interactive" in (arguments["profile"], previous["profile"])):
+                raise FactoryError("IMMUTABLE_PROFILE", "Interactive must be explicitly chosen at creation and cannot be changed later.")
             if arguments.get("profile") is not None:
                 document["flow"] = dict(document.get("flow") or {}, profile=arguments["profile"])
             confirmed = dict(effective_metadata(document), profile=self.profile(document))
@@ -670,6 +689,8 @@ class Tickets:
                           difficulty=document.get("difficulty", "unknown"), saved=True)
             return result, bool(changed)
         if operation == "ticket/start":
+            if (document.get("flow") or {}).get("profile") == "interactive" and (self.project / ".git").exists():
+                raise FactoryError("FLOW_REQUIRED", "Use 'flow start " + document["ticket_id"] + "' for interactive Git work.")
             require(document["status"] != "closed", "INVALID_TRANSITION",
                     "A closed ticket cannot be restarted; create a related ticket.")
             if document["status"] == "in_progress":
@@ -687,6 +708,8 @@ class Tickets:
             document["status"] = "paused"
             event(document, "ticket/paused", actor, reason=reason)
         elif operation == "ticket/close":
+            if (document.get("flow") or {}).get("profile") == "interactive":
+                require(actor.startswith("human/"), "INVALID_ACTOR", "Only the owner closes interactive work.")
             reason = text(arguments.get("reason"), "Closure reason")
             resolution = arguments.get("resolution", "unresolved")
             require(resolution in ("resolved", "unresolved"), "INVALID_ARGUMENT", "Invalid closure resolution.")
