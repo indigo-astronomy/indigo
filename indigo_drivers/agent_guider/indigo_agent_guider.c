@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000040
+#define DRIVER_VERSION 0x03000041
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -2971,7 +2971,13 @@ static bool guide(indigo_device *device) {
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dec correction = %.4fpx will lose stars with radius = %.2fpx, reduced Dec correction = %.4fpx", correction_dec, AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value, copysign(1.0, correction_dec) * max_safe_correction);
 				correction_dec = copysign(1.0, correction_dec) * max_safe_correction;
 			}
-			correction_dec = correction_dec / get_dec_speed(device);
+			if (AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0) {
+				/* Dec correction / Dec speed would be infinite, as in guide_ao() no Dec pulse is sent */
+				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dec speed is 0px/s, no Dec correction applied: correction_dec = %.4fpx", correction_dec);
+				correction_dec = 0;
+			} else {
+				correction_dec = correction_dec / get_dec_speed(device);
+			}
 			if (correction_dec > max_pulse) {
 				correction_dec = max_pulse;
 			} else if (correction_dec < -max_pulse) {

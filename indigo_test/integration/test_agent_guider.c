@@ -2542,7 +2542,7 @@ static void backlash_reversal(void) {
 	ASSERT_NEAR(300, maximum, 1);
 }
 
-// Backlash / Dec speed is infinite with a zero Dec speed: Dec reversals get no backlash and every pulse stays finite
+// Backlash / Dec speed is infinite with a zero Dec speed: Dec reversals get no backlash, no Dec pulse is sent and every pulse stays finite
 static void backlash_zero_dec_speed(void) {
 	ASSERT_TRUE(configured_guiding());
 	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_DEC", 0));
@@ -2560,8 +2560,26 @@ static void backlash_zero_dec_speed(void) {
 	double maximum = maximum_pulse;
 	int dec = dec_commands;
 	pthread_mutex_unlock(&motion_mutex);
-	ASSERT_TRUE(dec > 0);
+	ASSERT_EQ_INT(0, dec);
 	ASSERT_TRUE(isfinite(maximum) && maximum <= 100 + 1);
+}
+
+// A zero Dec speed gives no Dec pulse at all, while RA keeps guiding: the Dec correction is not divided by zero into Max pulse
+static void zero_dec_speed_no_dec_pulses(void) {
+	ASSERT_TRUE(configured_guiding());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_DEC", 0));
+	freeze_motion = true;
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(3));
+	move_image(2, 2);
+	ASSERT_TRUE(frames(8));
+	ASSERT_NEAR(0, value(AGENT, "AGENT_GUIDER_STATS", "CORR_DEC"), 0.0005);
+	ASSERT_TRUE(abort_running());
+	pthread_mutex_lock(&motion_mutex);
+	unsigned ra = ra_commands, dec = dec_commands;
+	pthread_mutex_unlock(&motion_mutex);
+	ASSERT_TRUE(ra > 0);
+	ASSERT_EQ_INT(0, dec);
 }
 
 static void pi_integral_history(void) {
@@ -5421,6 +5439,7 @@ static const indigo_test_case tests[] = {
 	{ "donuts include region", donuts_include_region },
 	{ "backlash reversal", backlash_reversal },
 	{ "backlash with zero Dec speed", backlash_zero_dec_speed },
+	{ "zero Dec speed sends no Dec pulses", zero_dec_speed_no_dec_pulses },
 	{ "pi integral history", pi_integral_history },
 	{ "logging algorithms", logging_algorithms },
 	{ "calibration reset recovery", calibration_reset_recovery },
