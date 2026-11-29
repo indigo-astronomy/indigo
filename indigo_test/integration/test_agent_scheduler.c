@@ -7113,5 +7113,5 @@ int main(int argc, char **argv) {
 		nftw(fixture_dir, remove_entry, 16, FTW_DEPTH | FTW_PHYS);
 	}
 	printf("Scheduler Agent: %d run, %d passed, %d failed\n", run, passed, failed);
-	return failed || run == 0 ? 1 : 0;
+	return parallel_case_exit_status(run, failed);
 }

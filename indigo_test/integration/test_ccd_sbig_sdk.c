@@ -4207,5 +4207,5 @@ int main(int argc, char **argv) {
 	indigo_test_plan_recorded = false;
 	indigo_test_remove_tree(root);
 	printf("%s: %d run, %d passed, %d failed\n", suite_label, run, passed, failed);
-	return failed || run == 0 ? 1 : 0;
+	return parallel_case_exit_status(run, failed);
 }

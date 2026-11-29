@@ -2854,5 +2854,5 @@ int main(int argc, char **argv) {
 		return 0;
 	}
 	printf("NexDome3: %d run, %d passed, %d failed\n", run, passed, failed);
-	return failed ? 1 : 0;
+	return parallel_case_exit_status(run, failed);
 }

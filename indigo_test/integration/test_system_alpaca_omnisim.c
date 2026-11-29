@@ -1244,15 +1244,12 @@ int main(void) {
 			// what tools/run_driver_test.py records as the type of the run
 			indigo_test_record("device\tindigo_system_alpaca\t0\tOmniSim\tOmniSim %s", omni_version);
 			case_filter = getenv("INDIGO_TEST_CASE_FILTER");
-			if (case_filter != NULL) {
-				indigo_test_record("filter\t%s", case_filter);
-			}
 			const parallel_case_runner runner = {
 				SUITE_NAME, fixture_root, ARRAY_SIZE(cases), 1, case_name, case_selected, case_timeout, case_child, NULL
 			};
 			run_parallel_cases(&runner, &run, &passed, &failed);
 			printf("%s: %d run, %d passed, %d failed against OmniSim %s\n", SUITE_NAME, run, passed, failed, omni_version);
-			result = failed != 0 || run == 0 ? 1 : 0;
+			result = parallel_case_exit_status(run, failed);
 		} else {
 			fprintf(stderr, "%s: OmniSim could not be started, no case was run\n", SUITE_NAME);
 		}

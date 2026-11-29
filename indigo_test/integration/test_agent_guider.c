@@ -5600,8 +5600,12 @@ static const indigo_test_case tests[] = {
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	int result = 0, executed = 0, passed = 0;
+	// The argument and INDIGO_TEST_CASE_FILTER both select by a part of the case name. The child's
+	// indigo_run_tests() applies the variable again and skips a case it rejects with INDIGO_TEST_SKIP,
+	// which the loop below would count as a failure, so a case the variable rejects is not forked.
+	const char *filter = getenv("INDIGO_TEST_CASE_FILTER");
 	for (int i = 0; i < ARRAY_SIZE(tests); i++) {
-		if (argc > 1 && !strstr(tests[i].name, argv[1])) {
+		if ((argc > 1 && !strstr(tests[i].name, argv[1])) || (filter != NULL && !strstr(tests[i].name, filter))) {
 			continue;
 		}
 		executed++;
@@ -5629,5 +5633,9 @@ int main(int argc, char **argv) {
 		remove_test_files();
 	}
 	printf("Guider Agent: %d/%d cases passed (including cleanup)\n", passed, executed);
+	if (executed == 0 && filter != NULL) {
+		printf("SKIP Guider Agent integration: no test cases matched the filter\n");
+		return INDIGO_TEST_SKIP;
+	}
 	return executed ? result : 2;
 }

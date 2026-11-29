@@ -50,6 +50,45 @@ int main(int argc, char **argv) {
 }
 """
 
+# Two cases in forked children, as test_agent_scheduler.c runs them: the argument selects by name
+# through the runner's own callback, INDIGO_TEST_CASE_FILTER through the runner itself.
+PARALLEL = r"""
+#include "indigo_test/integration/parallel_case_runner.h"
+static void chosen(void) { }
+
+static void other(void) { ASSERT_TRUE(false); }
+
+static const indigo_test_case cases[] = { { "chosen", chosen }, { "other", other } };
+static const char *argument = NULL;
+
+static const char *case_name(int index) {
+	return cases[index].name;
+}
+
+static bool case_selected(int index) {
+	return argument == NULL || strstr(cases[index].name, argument) != NULL;
+}
+
+static int case_child(int index, const char *fixture) {
+	(void)fixture;
+	return indigo_run_tests("Parallel probe", cases + index, 1);
+}
+
+int main(int argc, char **argv) {
+	char root[] = "/tmp/indigo-parallel-probe.XXXXXX";
+	argument = argc > 1 ? argv[1] : NULL;
+	if (mkdtemp(root) == NULL) {
+		return 2;
+	}
+	const parallel_case_runner runner = { "Parallel probe", root, 2, 0, case_name, case_selected, NULL, case_child, NULL };
+	int run = 0, passed = 0, failed = 0;
+	run_parallel_cases(&runner, &run, &passed, &failed);
+	indigo_test_remove_tree(root);
+	printf("Parallel probe: %d run, %d passed, %d failed\n", run, passed, failed);
+	return parallel_case_exit_status(run, failed);
+}
+"""
+
 DOME = r"""
 #include "indigo_test/hardware/dome_hw_common.h"
 int main(int argc, char **argv) {
@@ -75,7 +114,7 @@ class HelperVerdicts(unittest.TestCase):
 		flags = ["-std=gnu11", "-O1", "-g", "-I" + str(ROOT), "-I" + str(ROOT / "indigo_libs")]
 		if os.environ.get("SANITIZERS"):
 			flags += ["-fsanitize=" + os.environ["SANITIZERS"], "-fno-omit-frame-pointer"]
-		for name, source in [("runner", RUNNER), ("dome", DOME)]:
+		for name, source in [("runner", RUNNER), ("parallel", PARALLEL), ("dome", DOME)]:
 			path = cls.directory / (name + ".c")
 			path.write_text(source)
 			command = compiler + flags + [str(path), "-o", str(cls.directory / name)]
@@ -87,12 +126,14 @@ class HelperVerdicts(unittest.TestCase):
 	def tearDownClass(cls):
 		cls.temporary.cleanup()
 
-	def run_helper(self, name, *arguments, case_filter=None):
+	def run_helper(self, name, *arguments, case_filter=None, results=None):
 		environment = dict(os.environ)
 		environment.pop("INDIGO_TEST_RESULTS", None)
 		environment.pop("INDIGO_TEST_CASE_FILTER", None)
 		if case_filter is not None:
 			environment["INDIGO_TEST_CASE_FILTER"] = case_filter
+		if results is not None:
+			environment["INDIGO_TEST_RESULTS"] = str(results)
 		result = subprocess.run([str(self.directory / name), *arguments], env=environment, capture_output=True, timeout=10)
 		self.assertNotIn(b"Sanitizer", result.stderr)
 		return result
@@ -112,6 +153,46 @@ class HelperVerdicts(unittest.TestCase):
 		self.assertEqual(1, result.returncode, result.stdout)
 		self.assertNotIn(b"all tests passed", result.stdout)
 		self.assertIn(b"no test cases registered", result.stderr)
+
+	def run_parallel(self, *arguments, case_filter=None):
+		with tempfile.TemporaryDirectory(prefix="indigo-parallel-results-") as directory:
+			results = Path(directory) / "results.txt"
+			result = self.run_helper("parallel", *arguments, case_filter=case_filter, results=results)
+			records = [line.split("\t") for line in results.read_text().splitlines()] if results.exists() else []
+		return result, records
+
+	def test_parallel_runner_filter_runs_only_matching_cases(self):
+		result, records = self.run_parallel(case_filter="chosen")
+		self.assertEqual(0, result.returncode, result.stdout)
+		self.assertIn(b"1 run, 1 passed, 0 failed", result.stdout)
+		self.assertNotIn(b"other", result.stdout)
+		self.assertNotIn(b"SKIP", result.stdout)
+		self.assertIn(["filter", "chosen"], records)
+		self.assertEqual([["plan", "1", "Parallel probe"]], [record for record in records if record[0] == "plan"])
+		self.assertEqual([["pass", "Parallel probe", "chosen"]], [record for record in records if record[0] in ("pass", "fail")])
+
+	def test_parallel_runner_failure_control(self):
+		result, records = self.run_parallel()
+		self.assertEqual(1, result.returncode, result.stdout)
+		self.assertIn(b"FAIL other", result.stdout)
+		self.assertNotIn("filter", [record[0] for record in records])
+		self.assertIn(["plan", "2", "Parallel probe"], records)
+		self.assertIn(["fail", "Parallel probe", "other"], records)
+
+	def test_parallel_runner_unmatched_filter_is_skip_not_success(self):
+		for arguments, case_filter in [((), "misspelled-case"), (("other",), "chosen")]:
+			with self.subTest(arguments=arguments, case_filter=case_filter):
+				result, records = self.run_parallel(*arguments, case_filter=case_filter)
+				self.assertEqual(77, result.returncode, result.stdout)
+				self.assertIn(b"0 run, 0 passed, 0 failed", result.stdout)
+				self.assertIn(["plan", "0", "Parallel probe"], records)
+
+	def test_parallel_runner_argument_selection_without_filter(self):
+		result, _ = self.run_parallel("chosen")
+		self.assertEqual(0, result.returncode, result.stdout)
+		self.assertIn(b"1 run, 1 passed, 0 failed", result.stdout)
+		result, _ = self.run_parallel("misspelled-case")
+		self.assertEqual(1, result.returncode, result.stdout)
 
 	def test_make_aggregates_skips_but_rejects_no_execution(self):
 		with tempfile.TemporaryDirectory(prefix="indigo-suite-status-") as directory:
