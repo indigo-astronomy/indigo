@@ -23,7 +23,7 @@ driver lx200 {
 	label = "LX200 Mount";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 97;
+	version = 98;
 	serial {
 		configurable_speed = true;
 		// NYX_TEMPLATE_INDEX - Pegasus Astro NYX mount
@@ -1972,12 +1972,11 @@ driver lx200 {
 		}
 		double ra_axis, dec_axis;
 		if (!touptek_home_distance(device, &ra_axis, &dec_axis)) {
-			indigo_send_message(device, ALERT_PROPERTY, "Home search refused, the position of the mount cannot be read");
+			indigo_send_message(device, ALERT_PROPERTY, "Home search refused, mount position unknown");
 			return false;
 		}
 		if (dec_axis > TOUPTEK_HOME_SEARCH_LIMIT || ra_axis > TOUPTEK_HOME_SEARCH_LIMIT) {
-			bool dec_far = dec_axis > TOUPTEK_HOME_SEARCH_LIMIT;
-			indigo_send_message(device, ALERT_PROPERTY, "Home search refused, the %s axis is %.1f° from home, more than %.0f°; move the mount closer to home first", dec_far ? "declination" : "right ascension", dec_far ? dec_axis : ra_axis, TOUPTEK_HOME_SEARCH_LIMIT);
+			indigo_send_message(device, ALERT_PROPERTY, "Home search refused, %s is more than %.0f° from home", dec_axis > TOUPTEK_HOME_SEARCH_LIMIT ? "Dec" : "RA", TOUPTEK_HOME_SEARCH_LIMIT);
 			return false;
 		}
 		// :Q# may restore the tracking, so the tracking is read after it.

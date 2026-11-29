@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000061
+#define DRIVER_VERSION       0x03000062
 #define DRIVER_NAME          "indigo_mount_lx200"
 #define DRIVER_LABEL         "LX200 Mount"
 #define MOUNT_DEVICE_NAME    "Mount LX200"
@@ -2287,12 +2287,11 @@ static bool touptek_find_home(indigo_device *device) {
 	}
 	double ra_axis, dec_axis;
 	if (!touptek_home_distance(device, &ra_axis, &dec_axis)) {
-		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, the position of the mount cannot be read");
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, mount position unknown");
 		return false;
 	}
 	if (dec_axis > TOUPTEK_HOME_SEARCH_LIMIT || ra_axis > TOUPTEK_HOME_SEARCH_LIMIT) {
-		bool dec_far = dec_axis > TOUPTEK_HOME_SEARCH_LIMIT;
-		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, the %s axis is %.1f° from home, more than %.0f°; move the mount closer to home first", dec_far ? "declination" : "right ascension", dec_far ? dec_axis : ra_axis, TOUPTEK_HOME_SEARCH_LIMIT);
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, %s is more than %.0f° from home", dec_axis > TOUPTEK_HOME_SEARCH_LIMIT ? "Dec" : "RA", TOUPTEK_HOME_SEARCH_LIMIT);
 		return false;
 	}
 	// :Q# may restore the tracking, so the tracking is read after it.

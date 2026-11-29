@@ -6049,14 +6049,14 @@ static void lx200_touptek_home_search_distance(void) {
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true));
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
-	SERIAL_CHECK_TRUE(strstr(lx_last_message, "declination axis is") != NULL);
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "Dec is more than") != NULL);
 	SERIAL_CHECK_TRUE(strstr(lx_last_message, "more than 20") != NULL);
 	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
 	// The right ascension axis 4 h, 60 degrees, from home, the declination axis 10 degrees.
 	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-2, 80));
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
-	SERIAL_CHECK_TRUE(strstr(lx_last_message, "right ascension axis is") != NULL);
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "RA is more than") != NULL);
 	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
 	// Within 20 degrees, a position that cannot be read refuses the search. The :GEM# rule only the search sends puts the
 	// unanswered :GR# on the search, not on a status poll.
@@ -6064,14 +6064,14 @@ static void lx200_touptek_home_search_distance(void) {
 	SERIAL_CHECK_TRUE(send_control(&simulator, "GEM\t1#\nGR\tDROP"));
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
-	SERIAL_CHECK_TRUE(strstr(lx_last_message, "cannot be read") != NULL);
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "position unknown") != NULL);
 	SERIAL_CHECK_EQ_INT(0, settled_event_count(&simulator, "MFH"));
 	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "Q", NULL));
 	// So does an unanswered :Gm#, which would otherwise leave the side of the pier open.
 	SERIAL_CHECK_TRUE(send_control(&simulator, "GEM\t1#\nGm\tDROP"));
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
-	SERIAL_CHECK_TRUE(strstr(lx_last_message, "cannot be read") != NULL);
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "position unknown") != NULL);
 	SERIAL_CHECK_EQ_INT(0, settled_event_count(&simulator, "MFH"));
 	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "Q", NULL));
 	// Within 20 degrees the search is taken.
@@ -6090,7 +6090,7 @@ static void lx200_touptek_home_search_distance(void) {
 	int searches = event_count(&simulator, "MFH", NULL);
 	*lx_last_message = 0;
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
-	SERIAL_CHECK_TRUE(strstr(lx_last_message, "declination axis is") != NULL);
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "Dec is more than") != NULL);
 	SERIAL_CHECK_EQ_INT(searches, settled_event_count(&simulator, "MFH"));
 	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-2, -75));
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
