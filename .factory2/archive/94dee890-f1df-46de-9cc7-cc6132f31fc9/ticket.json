@@ -1,0 +1,1256 @@
+{
+  "schema_version": 1,
+  "ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "revision": 82,
+  "title": "Implement agent_planner as an INDIGO filter agent",
+  "description": "Implement agent_planner, a new self-contained INDIGO agent. Implement all header parsing, ephemeris, observing-constraint, planning and execution code anew within this agent; do not share, copy or depend on the code of any other agent. A task contains a Sequencer.js program and owns its execution records. RESCHEDULE builds an ordered plan of specific executions. EXECUTE_PLAN follows that plan and handles hooks and urgent tasks. Use the full-profile design stage to settle the open questions below with the owner.\n\nTask identity, storage and state\nEvery serialized task, including an urgent task or hook, has a mandatory @task <uuid>. Use the same UUID as the INDIGO task-list item name and deletion reference. @name is a separate human-readable name. In memory, each task is a structure containing its attributes, sequence source and an embedded array of execution structures. Each execution has a stable UUID, state, timestamp and description. Task metadata covers priority, target, altitude, airmass, hour angle, Moon separation and illumination, twilight, observing window, duration, repeat spacing, retry settings, enabled status, folder, observer, PI and project. Define the header keys and their syntax for these attributes in the design stage, consistent with the semantics below.\n\n@executions N is the required number of successful executions. A new ordinary task starts with N UNPLANNED executions. Increasing the target adds the extra executions at the next RESCHEDULE. A decrease can remove only original executions that have never started. Preserve the records of started and finished executions.\nExecution states are UNPLANNED, PLANNED, RUNNING, SUCCEEDED and FAILED. A task succeeds as soon as N executions have succeeded. For N=2, SUCCEEDED, FAILED, SUCCEEDED is a successful task with all three records visible. Until then, derive RUNNING from an active execution, PLANNED from scheduled remaining work and UNPLANNED from remaining work awaiting a slot. A task fails when the remaining executions and permitted retries can no longer reach its target. Explicit ABORT immediately marks the active execution and task FAILED. A later successful retry may repair the task outcome. The enabled flag is independent of task state.\n\nPlanning and execution\nExpose mutually exclusive RESCHEDULE and EXECUTE_PLAN items on standard AGENT_START_PROCESS. RESCHEDULE runs to completion without interruption and prevents mutations to tasks and executions during calculation. Consider active tasks, priority, duration, observing constraints, time windows and other task parameters. Assign, move or remove future start times by switching eligible executions between UNPLANNED and PLANNED. Skip inactive tasks and completed executions. Produce a time-ordered list of references to specific executions. Only RESCHEDULE can assign a new time to an ordinary execution.\nEXECUTE_PLAN waits for each slot, starts the sequence on the related Scripting Agent, records its actual outcome and advances through the plan. Pausing retains the process. Rescheduling requires its natural completion, STOP or ABORT.\n- STOP lets the current execution finish and records its result, then ends the process. While waiting between executions it stops immediately.\n- PAUSE/RESUME holds dispatch between executions and forwards a pause/resume during a sequence. Resume continues the same execution.\n- ABORT immediately prevents further dispatch and requests abort of the current sequence. Mark the interrupted execution and task FAILED and end the process. An abort between executions fails no execution.\n- A sequence error leaves a FAILED execution with its reason. An allowed retry automatically adds a new UNPLANNED execution with a new UUID. The next RESCHEDULE may assign it a slot. Preserve the failed execution.\n- A missed observing window returns the same execution UUID to UNPLANNED, records the reason and consumes no retry. Continue with the next plan item. A late start is still possible if the full execution fits in its permissible window and its constraints still hold.\n\nUrgent tasks and hooks\nAn eligible urgent task can run out of order during EXECUTE_PLAN. The incoming task chooses its interruption policy. The proposed @interrupt after_current mode finishes the active execution, then dispatches the urgent task ahead of ordinary work. In abort_current mode, request abort of the active ordinary execution once the urgent task can run. On confirmed interruption, return the original execution to UNPLANNED with the same UUID and no retry consumed. A future execution of that sequence starts at the beginning. If the sequence finished before the abort took effect, retain its actual result. When the executor is waiting it can dispatch an eligible urgent task immediately. Afterwards resume the original plan and apply the missed-window rule where necessary.\nA hook is a task with its own UUID and sequence that executes on an event. The triggers are STARTUP, SHUTDOWN, NIGHT_START, NIGHT_END, IDLE, RESUME, UNSAFE and SAFE. The RESUME hook concerns return from standby before work resumes. User PAUSE/RESUME controls the executing process separately. The proposed design binds each trigger to a task UUID in agent settings and creates a distinct execution record for each occurrence.\n\nFilter agent and related agents\nUse the standard INDIGO filter-agent related-agent list. Consume weather and safety events from the selected Auxiliary Agent, including AGENT_AUX_SAFETY.SAFE. Execute ordinary tasks, urgent tasks and hooks on the related Scripting Agent. Read the final sequence outcome from SEQUENCE_STATE and the failure reason from SEQUENCE_FAILURE.MESSAGE.\nInvestigate using the existing indigo_sequencer_take/release ownership API during EXECUTE_PLAN to bind the related Mount, Imager, Guider and Solver Agents. The intended behavior is for Sequence.start() and select_*_agent() steps to respect the owner's agent selection throughout the process, including pause.\n\nPublic properties and serialization\nIn addition to settings and standard process controls, expose a text property listing tasks, a single-item text property for adding a serialized task and a single-item text property for deleting by task UUID. A successful add appears in the list. Each list item is named by UUID and contains the full serialized task. Emit task attributes first as // @key value lines, followed by one // @execution <uuid> <timestamp> <state> <description> per execution, then a blank line and the sequence source. Proposed timestamp meanings are planned start for PLANNED, actual start for RUNNING, completion for a terminal state and '-' for UNPLANNED.\nWhenever the internal task or one of its executions changes, reserialize and publish its item. On a client edit, validate the addressed task UUID and editable attributes and sequence body. Ignore all incoming @execution lines. Saving an older client copy must preserve execution history and state changes made since that copy was read.\n\nOpen design decisions\n1. Retry budget per task or per original execution, timing of retry creation after explicit ABORT, and transition from FAILED to pending work.\n2. Minimum accepted @executions after failures, interruptions and replacement executions.\n3. Planning horizon, tie-breaking, duration estimates and calculation of the latest admissible start.\n4. Permitted edits, deletions and enable/disable changes during EXECUTE_PLAN or pause, including what happens to a planned execution when its body, duration or window changes. Support incoming urgent work during execution.\n5. Confirm the default urgent interruption policy, ordering among multiple eligible urgent tasks and arrivals during a hook, another urgent task or pause.\n6. Confirm hook bindings, recurring hook task state, failed hooks and simultaneous trigger ordering. Define unsafe transitions during a pause or active sequence, missing safety information and delay before SAFE recovery.\n7. Required related-agent roles, selection when multiple agents qualify, unselected solver behavior, disconnection and loss of sequencer ownership.\n8. UUID allocation on add, duplicate rejection, timestamp format, multiline errors and the history to retain for multiple interruptions of the same execution.\n9. Persistence and restart reconciliation, especially a stored RUNNING execution whose sequence may still be active on the Scripting Agent.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T15:45:18.196954Z",
+  "status": "closed",
+  "branch": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "92540aaf-a0df-416e-b92e-d5902ac2afc0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T15:56:23.085568Z",
+          "last_activity_at": "2026-11-28T19:57:04.715049Z",
+          "ended_at": "2026-11-28T19:57:04.715049Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 14441629.481,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T15:56:23.085568Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-11-28T19:57:04.715049Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 14441629.481,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e0bd2a19-49bb-45fc-ae9a-f559675430f0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-28T19:57:40.489671Z",
+          "last_activity_at": "2026-11-29T08:17:44.500111Z",
+          "ended_at": "2026-11-29T08:17:44.500111Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 44404010.44,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-28T19:57:40.489671Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+        },
+        {
+          "at": "2026-11-29T08:17:44.500111Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 44404010.44,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "22974428-887a-490a-801e-ef8926f2ae55",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7f48b3b4-439d-458c-bf9d-596fd8b77097",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T08:17:44.500276Z",
+          "last_activity_at": "2026-11-29T08:27:13.915059Z",
+          "ended_at": "2026-11-29T08:27:13.915059Z",
+          "outcome": {
+            "summary": "Parent review at tree ea8c80e1: (A) final delta ff2f844c7..HEAD in depth and (B) integration pass over master...HEAD. No blocking defect.\n\n(A) 1. planner_trigger_parse() (exec.c:741) reads back every text planner_trigger_text() writes, including ', paused' and ': reason', and gives 0 otherwise. The unit test round-trips all 256 masks. execute_start (planner.c:3239-3254) restores hook_triggers for an adopted hook, falls back to trigger_mask, and publishes running_phase(), so pause_exempt, hold_spares and PHASE HOOK apply. 2. STOP: decide() only runs in EXEC_WAITING. WAITING is reached only through after_execution (which now ends by finish_stop when stop_requested) or execute_started (PREPARING, where STOP ends at once). So nothing can dispatch after a STOP. Every end goes through finish_execute, which releases the sequencer when exec != NONE and no orphan is monitored. STARTING waits for the confirmation; a refusal or an outcome ends through after_execution, and a start timeout ends ALERT through stop_check. PREPARING and POSTPONED end at once with a release. A STOP while a forwarded pause holds the record waits until PAUSE is off or ABORT; there is no deadlock. ABORT clears stop_requested; stop timeout, both items = ABORT, Q4 (finish_execute clears the pause) and lost Scripting Agent are unchanged. The automatic stop and the horizon end still go through request_end -> SHUTDOWN; a SHUTDOWN failure ends ALERT (complete_occurrence). A STOP during the SHUTDOWN of the automatic stop keeps end_state/end_message, and a stopping hook failure overrides with ALERT. The removed STOP branches leave no dead flags. 3. @priority is KIND_ALL, the range is checked the same way, and it is serialized after @enabled for every kind. Ordinary/urgent byte order is unchanged, and a stored hook without the line round-trips unchanged (default 0 is omitted). same_plan_attributes ignores the priority only when both are hooks. compare_hooks uses higher-first, as plan.c:382/797 and the urgent se",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 569414.783,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T08:17:44.500276Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T08:27:13.915059Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Parent review at tree ea8c80e1: (A) final delta ff2f844c7..HEAD in depth and (B) integration pass over master...HEAD. No blocking defect.\n\n(A) 1. planner_trigger_parse() (exec.c:741) reads back every text planner_trigger_text() writes, including ', paused' and ': reason', and gives 0 otherwise. The unit test round-trips all 256 masks. execute_start (planner.c:3239-3254) restores hook_triggers for an adopted hook, falls back to trigger_mask, and publishes running_phase(), so pause_exempt, hold_spares and PHASE HOOK apply. 2. STOP: decide() only runs in EXEC_WAITING. WAITING is reached only through after_execution (which now ends by finish_stop when stop_requested) or execute_started (PREPARING, where STOP ends at once). So nothing can dispatch after a STOP. Every end goes through finish_execute, which releases the sequencer when exec != NONE and no orphan is monitored. STARTING waits for the confirmation; a refusal or an outcome ends through after_execution, and a start timeout ends ALERT through stop_check. PREPARING and POSTPONED end at once with a release. A STOP while a forwarded pause holds the record waits until PAUSE is off or ABORT; there is no deadlock. ABORT clears stop_requested; stop timeout, both items = ABORT, Q4 (finish_execute clears the pause) and lost Scripting Agent are unchanged. The automatic stop and the horizon end still go through request_end -> SHUTDOWN; a SHUTDOWN failure ends ALERT (complete_occurrence). A STOP during the SHUTDOWN of the automatic stop keeps end_state/end_message, and a stopping hook failure overrides with ALERT. The removed STOP branches leave no dead flags. 3. @priority is KIND_ALL, the range is checked the same way, and it is serialized after @enabled for every kind. Ordinary/urgent byte order is unchanged, and a stored hook without the line round-trips unchanged (default 0 is omitted). same_plan_attributes ignores the priority only when both are hooks. compare_hooks uses higher-first, as plan.c:382/797 and the urgent se"
+        }
+      ],
+      "result": {
+        "summary": "Parent review at tree ea8c80e1: (A) final delta ff2f844c7..HEAD in depth and (B) integration pass over master...HEAD. No blocking defect.\n\n(A) 1. planner_trigger_parse() (exec.c:741) reads back every text planner_trigger_text() writes, including ', paused' and ': reason', and gives 0 otherwise. The unit test round-trips all 256 masks. execute_start (planner.c:3239-3254) restores hook_triggers for an adopted hook, falls back to trigger_mask, and publishes running_phase(), so pause_exempt, hold_spares and PHASE HOOK apply. 2. STOP: decide() only runs in EXEC_WAITING. WAITING is reached only through after_execution (which now ends by finish_stop when stop_requested) or execute_started (PREPARING, where STOP ends at once). So nothing can dispatch after a STOP. Every end goes through finish_execute, which releases the sequencer when exec != NONE and no orphan is monitored. STARTING waits for the confirmation; a refusal or an outcome ends through after_execution, and a start timeout ends ALERT through stop_check. PREPARING and POSTPONED end at once with a release. A STOP while a forwarded pause holds the record waits until PAUSE is off or ABORT; there is no deadlock. ABORT clears stop_requested; stop timeout, both items = ABORT, Q4 (finish_execute clears the pause) and lost Scripting Agent are unchanged. The automatic stop and the horizon end still go through request_end -> SHUTDOWN; a SHUTDOWN failure ends ALERT (complete_occurrence). A STOP during the SHUTDOWN of the automatic stop keeps end_state/end_message, and a stopping hook failure overrides with ALERT. The removed STOP branches leave no dead flags. 3. @priority is KIND_ALL, the range is checked the same way, and it is serialized after @enabled for every kind. Ordinary/urgent byte order is unchanged, and a stored hook without the line round-trips unchanged (default 0 is omitted). same_plan_attributes ignores the priority only when both are hooks. compare_hooks uses higher-first, as plan.c:382/797 and the urgent se",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 569414.783,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3523e223-3835-4069-84cb-a94a741d6dec",
+      "event": "ticket/created",
+      "at": "2026-11-28T15:45:18.197875Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "5b0c4a2d-91c1-44c1-bb7c-89a368a4b60a",
+      "event": "ticket/description_changed",
+      "at": "2026-11-28T15:54:55.797252Z",
+      "actor": "human/Peter Polakovic",
+      "previous_description": "Implement agent_planner as an alternative to agent_scheduler. A task contains a Sequencer.js program and owns its execution records. RESCHEDULE builds an ordered plan of specific executions. EXECUTE_PLAN follows that plan and handles hooks and urgent tasks. Use the full-profile design stage to settle the open questions below with the owner.\n\nTask identity, storage and state\nEvery serialized task, including an urgent task or hook, has a mandatory @task <uuid>. Use the same UUID as the INDIGO task-list item name and deletion reference. @name is a separate human-readable name. In memory, each task is a structure containing its attributes, sequence source and an embedded array of execution structures. Each execution has a stable UUID, state, timestamp and description. Preserve the scheduler's task metadata for priority, target, altitude, airmass, hour angle, Moon separation and illumination, twilight, observing window, duration, repeat spacing, retry settings, enabled status, folder, observer, PI and project. Reconcile the old @repeat and @preempted syntax with the semantics below.\n\n@executions N is the required number of successful executions. A new ordinary task starts with N UNPLANNED executions. Increasing the target adds the extra executions at the next RESCHEDULE. A decrease can remove only original executions that have never started. Preserve the records of started and finished executions.\nExecution states are UNPLANNED, PLANNED, RUNNING, SUCCEEDED and FAILED. A task succeeds as soon as N executions have succeeded. For N=2, SUCCEEDED, FAILED, SUCCEEDED is a successful task with all three records visible. Until then, derive RUNNING from an active execution, PLANNED from scheduled remaining work and UNPLANNED from remaining work awaiting a slot. A task fails when the remaining executions and permitted retries can no longer reach its target. Explicit ABORT immediately marks the active execution and task FAILED. A later successful retry may repair the task outcome. The enabled flag is independent of task state.\n\nPlanning and execution\nExpose mutually exclusive RESCHEDULE and EXECUTE_PLAN items on standard AGENT_START_PROCESS. RESCHEDULE runs to completion without interruption and prevents mutations to tasks and executions during calculation. Consider active tasks, priority, duration, observing constraints, time windows and other task parameters. Assign, move or remove future start times by switching eligible executions between UNPLANNED and PLANNED. Skip inactive tasks and completed executions. Produce a time-ordered list of references to specific executions. Only RESCHEDULE can assign a new time to an ordinary execution.\nEXECUTE_PLAN waits for each slot, starts the sequence on the related Scripting Agent, records its actual outcome and advances through the plan. Pausing retains the process. Rescheduling requires its natural completion, STOP or ABORT.\n- STOP lets the current execution finish and records its result, then ends the process. While waiting between executions it stops immediately.\n- PAUSE/RESUME holds dispatch between executions and forwards a pause/resume during a sequence. Resume continues the same execution.\n- ABORT immediately prevents further dispatch and requests abort of the current sequence. Mark the interrupted execution and task FAILED and end the process. An abort between executions fails no execution.\n- A sequence error leaves a FAILED execution with its reason. An allowed retry automatically adds a new UNPLANNED execution with a new UUID. The next RESCHEDULE may assign it a slot. Preserve the failed execution.\n- A missed observing window returns the same execution UUID to UNPLANNED, records the reason and consumes no retry. Continue with the next plan item. A late start is still possible if the full execution fits in its permissible window and its constraints still hold.\n\nUrgent tasks and hooks\nAn eligible urgent task can run out of order during EXECUTE_PLAN. The incoming task chooses its interruption policy. The proposed @interrupt after_current mode finishes the active execution, then dispatches the urgent task ahead of ordinary work. In abort_current mode, request abort of the active ordinary execution once the urgent task can run. On confirmed interruption, return the original execution to UNPLANNED with the same UUID and no retry consumed. A future execution of that sequence starts at the beginning. If the sequence finished before the abort took effect, retain its actual result. When the executor is waiting it can dispatch an eligible urgent task immediately. Afterwards resume the original plan and apply the missed-window rule where necessary.\nA hook is a task with its own UUID and sequence that executes on an event. Include the existing scheduler triggers STARTUP, SHUTDOWN, NIGHT_START, NIGHT_END, IDLE, RESUME, UNSAFE and SAFE. The RESUME hook concerns return from standby before work resumes. User PAUSE/RESUME controls the executing process separately. The proposed design binds each trigger to a task UUID in agent settings and creates a distinct execution record for each occurrence.\n\nFilter agent and related agents\nUse the standard INDIGO filter-agent related-agent list. Consume weather and safety events from the selected Auxiliary Agent, including AGENT_AUX_SAFETY.SAFE. Execute ordinary tasks, urgent tasks and hooks on the related Scripting Agent. Read the final sequence outcome from SEQUENCE_STATE and the failure reason from SEQUENCE_FAILURE.MESSAGE.\nInvestigate using the existing indigo_sequencer_take/release ownership API during EXECUTE_PLAN to bind the related Mount, Imager, Guider and Solver Agents. The intended behavior is for Sequence.start() and select_*_agent() steps to respect the owner's agent selection throughout the process, including pause.\n\nPublic properties and serialization\nIn addition to settings and standard process controls, expose a text property listing tasks, a single-item text property for adding a serialized task and a single-item text property for deleting by task UUID. A successful add appears in the list. Each list item is named by UUID and contains the full serialized task. Emit task attributes first as // @key value lines, followed by one // @execution <uuid> <timestamp> <state> <description> per execution, then a blank line and the sequence source. Proposed timestamp meanings are planned start for PLANNED, actual start for RUNNING, completion for a terminal state and '-' for UNPLANNED.\nWhenever the internal task or one of its executions changes, reserialize and publish its item. On a client edit, validate the addressed task UUID and editable attributes and sequence body. Ignore all incoming @execution lines. Saving an older client copy must preserve execution history and state changes made since that copy was read.\n\nOpen design decisions\n1. Retry budget per task or per original execution, timing of retry creation after explicit ABORT, and transition from FAILED to pending work.\n2. Minimum accepted @executions after failures, interruptions and replacement executions.\n3. Planning horizon, tie-breaking, duration estimates and calculation of the latest admissible start.\n4. Permitted edits, deletions and enable/disable changes during EXECUTE_PLAN or pause, including what happens to a planned execution when its body, duration or window changes. Support incoming urgent work during execution.\n5. Confirm the default urgent interruption policy, ordering among multiple eligible urgent tasks and arrivals during a hook, another urgent task or pause.\n6. Confirm hook bindings, recurring hook task state, failed hooks and simultaneous trigger ordering. Define unsafe transitions during a pause or active sequence, missing safety information and delay before SAFE recovery.\n7. Required related-agent roles, selection when multiple agents qualify, unselected solver behavior, disconnection and loss of sequencer ownership.\n8. UUID allocation on add, duplicate rejection, timestamp format, multiline errors and the history to retain for multiple interruptions of the same execution.\n9. Persistence and restart reconciliation, especially a stored RUNNING execution whose sequence may still be active on the Scripting Agent.",
+      "description": "Implement agent_planner, a new self-contained INDIGO agent. Implement all header parsing, ephemeris, observing-constraint, planning and execution code anew within this agent; do not share, copy or depend on the code of any other agent. A task contains a Sequencer.js program and owns its execution records. RESCHEDULE builds an ordered plan of specific executions. EXECUTE_PLAN follows that plan and handles hooks and urgent tasks. Use the full-profile design stage to settle the open questions below with the owner.\n\nTask identity, storage and state\nEvery serialized task, including an urgent task or hook, has a mandatory @task <uuid>. Use the same UUID as the INDIGO task-list item name and deletion reference. @name is a separate human-readable name. In memory, each task is a structure containing its attributes, sequence source and an embedded array of execution structures. Each execution has a stable UUID, state, timestamp and description. Task metadata covers priority, target, altitude, airmass, hour angle, Moon separation and illumination, twilight, observing window, duration, repeat spacing, retry settings, enabled status, folder, observer, PI and project. Define the header keys and their syntax for these attributes in the design stage, consistent with the semantics below.\n\n@executions N is the required number of successful executions. A new ordinary task starts with N UNPLANNED executions. Increasing the target adds the extra executions at the next RESCHEDULE. A decrease can remove only original executions that have never started. Preserve the records of started and finished executions.\nExecution states are UNPLANNED, PLANNED, RUNNING, SUCCEEDED and FAILED. A task succeeds as soon as N executions have succeeded. For N=2, SUCCEEDED, FAILED, SUCCEEDED is a successful task with all three records visible. Until then, derive RUNNING from an active execution, PLANNED from scheduled remaining work and UNPLANNED from remaining work awaiting a slot. A task fails when the remaining executions and permitted retries can no longer reach its target. Explicit ABORT immediately marks the active execution and task FAILED. A later successful retry may repair the task outcome. The enabled flag is independent of task state.\n\nPlanning and execution\nExpose mutually exclusive RESCHEDULE and EXECUTE_PLAN items on standard AGENT_START_PROCESS. RESCHEDULE runs to completion without interruption and prevents mutations to tasks and executions during calculation. Consider active tasks, priority, duration, observing constraints, time windows and other task parameters. Assign, move or remove future start times by switching eligible executions between UNPLANNED and PLANNED. Skip inactive tasks and completed executions. Produce a time-ordered list of references to specific executions. Only RESCHEDULE can assign a new time to an ordinary execution.\nEXECUTE_PLAN waits for each slot, starts the sequence on the related Scripting Agent, records its actual outcome and advances through the plan. Pausing retains the process. Rescheduling requires its natural completion, STOP or ABORT.\n- STOP lets the current execution finish and records its result, then ends the process. While waiting between executions it stops immediately.\n- PAUSE/RESUME holds dispatch between executions and forwards a pause/resume during a sequence. Resume continues the same execution.\n- ABORT immediately prevents further dispatch and requests abort of the current sequence. Mark the interrupted execution and task FAILED and end the process. An abort between executions fails no execution.\n- A sequence error leaves a FAILED execution with its reason. An allowed retry automatically adds a new UNPLANNED execution with a new UUID. The next RESCHEDULE may assign it a slot. Preserve the failed execution.\n- A missed observing window returns the same execution UUID to UNPLANNED, records the reason and consumes no retry. Continue with the next plan item. A late start is still possible if the full execution fits in its permissible window and its constraints still hold.\n\nUrgent tasks and hooks\nAn eligible urgent task can run out of order during EXECUTE_PLAN. The incoming task chooses its interruption policy. The proposed @interrupt after_current mode finishes the active execution, then dispatches the urgent task ahead of ordinary work. In abort_current mode, request abort of the active ordinary execution once the urgent task can run. On confirmed interruption, return the original execution to UNPLANNED with the same UUID and no retry consumed. A future execution of that sequence starts at the beginning. If the sequence finished before the abort took effect, retain its actual result. When the executor is waiting it can dispatch an eligible urgent task immediately. Afterwards resume the original plan and apply the missed-window rule where necessary.\nA hook is a task with its own UUID and sequence that executes on an event. The triggers are STARTUP, SHUTDOWN, NIGHT_START, NIGHT_END, IDLE, RESUME, UNSAFE and SAFE. The RESUME hook concerns return from standby before work resumes. User PAUSE/RESUME controls the executing process separately. The proposed design binds each trigger to a task UUID in agent settings and creates a distinct execution record for each occurrence.\n\nFilter agent and related agents\nUse the standard INDIGO filter-agent related-agent list. Consume weather and safety events from the selected Auxiliary Agent, including AGENT_AUX_SAFETY.SAFE. Execute ordinary tasks, urgent tasks and hooks on the related Scripting Agent. Read the final sequence outcome from SEQUENCE_STATE and the failure reason from SEQUENCE_FAILURE.MESSAGE.\nInvestigate using the existing indigo_sequencer_take/release ownership API during EXECUTE_PLAN to bind the related Mount, Imager, Guider and Solver Agents. The intended behavior is for Sequence.start() and select_*_agent() steps to respect the owner's agent selection throughout the process, including pause.\n\nPublic properties and serialization\nIn addition to settings and standard process controls, expose a text property listing tasks, a single-item text property for adding a serialized task and a single-item text property for deleting by task UUID. A successful add appears in the list. Each list item is named by UUID and contains the full serialized task. Emit task attributes first as // @key value lines, followed by one // @execution <uuid> <timestamp> <state> <description> per execution, then a blank line and the sequence source. Proposed timestamp meanings are planned start for PLANNED, actual start for RUNNING, completion for a terminal state and '-' for UNPLANNED.\nWhenever the internal task or one of its executions changes, reserialize and publish its item. On a client edit, validate the addressed task UUID and editable attributes and sequence body. Ignore all incoming @execution lines. Saving an older client copy must preserve execution history and state changes made since that copy was read.\n\nOpen design decisions\n1. Retry budget per task or per original execution, timing of retry creation after explicit ABORT, and transition from FAILED to pending work.\n2. Minimum accepted @executions after failures, interruptions and replacement executions.\n3. Planning horizon, tie-breaking, duration estimates and calculation of the latest admissible start.\n4. Permitted edits, deletions and enable/disable changes during EXECUTE_PLAN or pause, including what happens to a planned execution when its body, duration or window changes. Support incoming urgent work during execution.\n5. Confirm the default urgent interruption policy, ordering among multiple eligible urgent tasks and arrivals during a hook, another urgent task or pause.\n6. Confirm hook bindings, recurring hook task state, failed hooks and simultaneous trigger ordering. Define unsafe transitions during a pause or active sequence, missing safety information and delay before SAFE recovery.\n7. Required related-agent roles, selection when multiple agents qualify, unselected solver behavior, disconnection and loss of sequencer ownership.\n8. UUID allocation on add, duplicate rejection, timestamp format, multiline errors and the history to retain for multiple interruptions of the same execution.\n9. Persistence and restart reconciliation, especially a stored RUNNING execution whose sequence may still be active on the Scripting Agent."
+    },
+    {
+      "event_id": "7b15536d-d3a8-4e28-bf65-f482d5bec358",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T15:55:28.486658Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "e4a3ed43-2d76-48e0-aa67-43f72dadbbe2",
+      "event": "ticket/note",
+      "at": "2026-11-28T15:56:22.994507Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Input for the design stage: findings of a review of the ticket description, each with the coordinator's proposed resolution. The proposals are NOT approved by the owner; the design must settle each one explicitly (adopt, change or reject, with a reason) together with open design decisions 1-9. Owner decisions already made: implement everything anew inside agent_planner; share, copy or depend on no code of another agent; the design document and all planner documentation must stand alone and must not refer to any other scheduling agent.\n\n1. The plan never repairs itself during a night: retries, missed windows, urgent interruptions and increased @executions all end in UNPLANNED and wait for a RESCHEDULE, which requires the end of EXECUTE_PLAN. Proposal: EXECUTE_PLAN may run the planning algorithm itself between executions (never during a sequence) when the plan is dirty (an execution returned or added to UNPLANNED, a task changed, an urgent task ended, slip beyond a tolerance); setting AUTO_RESCHEDULE, default on; manual RESCHEDULE stays for the idle agent.\n2. Task state FAILED is both derived and forced by ABORT. Proposal: task state is always derived, never stored; precedence RUNNING > SUCCEEDED (succeeded >= N) > FAILED (succeeded + non-terminal executions < N) > PLANNED > UNPLANNED. A sequence error creates the replacement execution at once; a user ABORT creates it only at the next planning run, so the task is FAILED immediately and a later planning run repairs it. Retry budget per task: @retry count is the total number of replacement executions.\n3. Abort causes cannot be told apart on the bus: Sequencer.js ends both an abort and a failure with SEQUENCE_STATE Alert and leaves SEQUENCE_FAILURE.MESSAGE empty after an abort (Sequencer.js:943, 1159). Proposal: the planner records the reason (USER, URGENT, UNSAFE) before it sends the abort. Outcome: Ok -> SUCCEEDED even when an abort was requested; Alert with a message -> FAILED with that message; Alert without message ",
+      "tokens": null
+    },
+    {
+      "event_id": "b9acdf93-6209-4b17-acdc-780a02db4cab",
+      "event": "task/progress",
+      "at": "2026-11-28T15:56:23.085745Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Design started"
+    },
+    {
+      "event_id": "1debc23a-adbe-427a-bce3-1b0638badbaf",
+      "event": "stage/started",
+      "at": "2026-11-28T15:56:23.086799Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198"
+    },
+    {
+      "event_id": "adc0dc58-5f85-49e7-82b1-884ae12e49ad",
+      "event": "task/progress",
+      "at": "2026-11-28T15:57:09.251326Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Design worker launched",
+      "attempt_id": "92540aaf-a0df-416e-b92e-d5902ac2afc0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a1783c74-6e3e-4fe1-a5ce-009617c7e464",
+      "event": "task/progress",
+      "at": "2026-11-28T15:57:33.357982Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Reading framework sources: filter agent, scripting agent, Sequencer.js"
+    },
+    {
+      "event_id": "5bf1638a-3e7f-4c03-bc35-3449855385f6",
+      "event": "task/progress",
+      "at": "2026-11-28T16:00:21.687954Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Checking build registration, config persistence and test harness"
+    },
+    {
+      "event_id": "5881e42e-af4f-40be-be8b-4602bc943ec9",
+      "event": "task/progress",
+      "at": "2026-11-28T16:10:40.076294Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Writing design.md: architecture, format, state machine, planning, execution"
+    },
+    {
+      "event_id": "ceaf30f7-1003-433c-aef5-bece8e819e69",
+      "event": "task/progress",
+      "at": "2026-11-28T16:15:51.390159Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Design document written: design.md in the ticket directory"
+    },
+    {
+      "event_id": "d44224fa-1a15-439f-bb91-74a43f8a57a9",
+      "event": "stage/presented",
+      "at": "2026-11-28T16:16:30.309881Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "6a02a118-40ec-43a1-a7d1-264248879a6c",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:20:01.606034Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner request after the first presentation of design.md: add a chapter to the design that compares the proposed architecture and functions of agent_planner with agent_scheduler and with comparable scheduling systems: EKOS Scheduler, N.I.N.A., Rubin Observatory scheduler, LCO, ZTF, ESO VLT, Gemini, RTS2, ALMA, ACP Scheduler, Voyager RoboTarget, Sequence Generator Pro and APT SessionCraft. This chapter is the one place where the design may refer to agent_scheduler; the rest of the design stays self-contained and the decision to implement everything anew without sharing code is unchanged.",
+      "tokens": null
+    },
+    {
+      "event_id": "cdca4951-7a18-40d6-99cd-530355127660",
+      "event": "task/progress",
+      "at": "2026-11-28T16:20:29.929590Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Writing comparison chapter: agent_scheduler and 13 external schedulers"
+    },
+    {
+      "event_id": "45b562c7-e2f2-4a39-ab36-915594763c1e",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:28:05.010165Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner's rules for the derived task state, given after the first presentation of design.md; they take precedence over the task-state wording of the description and of the design: (a) when all required executions have ended successfully, the task has ended successfully (SUCCEEDED); (b) when all required executions have ended but not all of them successfully, the task has ended unsuccessfully (FAILED); (c) when at least one execution is planned, the task is PLANNED; (d) when the task has ended executions and at least one required execution that is not planned, the task is UNPLANNED.",
+      "tokens": null
+    },
+    {
+      "event_id": "e2a3572e-496b-4b6c-adaa-b0c8e40bf701",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:28:33.041154Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner's clarification on unplanned executions, given after the first presentation of design.md: unplanned executions need no representation in the serialized task. They are simply the executions that still have to be planned to reach the required number of executions.",
+      "tokens": null
+    },
+    {
+      "event_id": "6f8e0100-070d-4190-87f5-51b729d87587",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:30:19.400725Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner's refinement of the previous note on unplanned executions: an execution that already exists, in the sense that some data exists for it, is serialized; executions that have not run yet and have no data are derived. So an execution returned to UNPLANNED after a missed window or an interruption keeps its record, UUID and reason and is serialized, while the executions still to be created to reach the required number are not represented.",
+      "tokens": null
+    },
+    {
+      "event_id": "3aea0aa5-7550-49e0-b0ba-bdb7af23aafe",
+      "event": "task/progress",
+      "at": "2026-11-28T16:31:50.961196Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Rewriting task-state model (implicit unplanned executions) and adding comparison chapter"
+    },
+    {
+      "event_id": "6e312d2c-ce88-4687-b9b4-733c55cbad2b",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:32:37.719718Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner on the comparison chapter of the design: indigo_drivers/agent_scheduler/doc/SCHEDULER_COMPARISON.md may be used as inspiration, but its pattern need not be followed. The owner wants an honest and detailed comparison.",
+      "tokens": null
+    },
+    {
+      "event_id": "40625d63-90bd-4caa-bd1c-4691af57c682",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:36:35.325407Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner's correction after the first presentation of design.md: everything useful in agent_scheduler is to be taken over into agent_planner as functionality (implemented anew, no shared or copied code). Named as certainly useful: (1) task duration estimated by running the body in estimation mode and replaced by the measured duration; (2) a whole-night planning strategy that optimizes run quality by target altitude and penalizes meridian flips; (3) global altitude band, Lorentzian Moon avoidance, run history and timeline, FITS headers and data folder per task. Priorities of two tasks may be equal, so planning cannot be strictly by priority alone: among equal priorities the planner must follow the next criterion in a defined order.",
+      "tokens": null
+    },
+    {
+      "event_id": "eacf14a1-2c01-4b32-9929-8e3211a1d836",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:38:23.689165Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner on what 'take over what is useful' excludes: the task model of agent_scheduler and its referencing of tasks by name are not to be taken over; the owner considers them unsound. That is why agent_planner has a clear task - execution hierarchy and identifies tasks and executions by UUID. Functions taken over must be expressed in that model.",
+      "tokens": null
+    },
+    {
+      "event_id": "857c3c81-a751-4b37-b15f-7798a4bb355d",
+      "event": "task/progress",
+      "at": "2026-11-28T16:38:43.117438Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Adopting Scheduler Agent functionality into planner design; verifying in sources"
+    },
+    {
+      "event_id": "799fe985-6264-4039-8a14-c1afeff62973",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:39:15.329148Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner on the property API: the API of agent_scheduler is not to be taken over either. There must not be several properties, updated independently of one another, that reference a task by its name in another property.",
+      "tokens": null
+    },
+    {
+      "event_id": "41ef85a2-4423-482e-8d4e-4e631bf38eb2",
+      "event": "task/progress",
+      "at": "2026-11-28T16:42:40.770664Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Writing revised design.md: single-source task item API, adopted functions, comparison"
+    },
+    {
+      "event_id": "32c3f366-8ce0-4b07-b6da-d2d179986a2e",
+      "event": "ticket/note",
+      "at": "2026-11-28T16:43:10.644215Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision on the plan property: there is no separate plan property. Tasks and executions number in the tens, so a client orders the planned executions by their execution time itself. The plan is the set of PLANNED executions recorded in the task items. This replaces the description's wording that RESCHEDULE produces a time-ordered list of references to specific executions as a published property.",
+      "tokens": null
+    },
+    {
+      "event_id": "c9e68263-0c01-4381-9a78-973c0515db4a",
+      "event": "task/progress",
+      "at": "2026-11-28T16:52:05.592789Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "design.md revised: owner rules, adopted functions, no plan property, comparison chapter"
+    },
+    {
+      "event_id": "0db1e415-b846-4d6c-9c1a-c515f34ddcae",
+      "event": "stage/presented",
+      "at": "2026-11-28T16:52:56.155840Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "77d7ea1a-0103-4abd-8a1b-e9b8ba1e9df9",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:06:18.784131Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28): drop the AGENT_PLANNER_HOOKS property. A separate binding property contradicts the single source of truth. The trigger or triggers a hook reacts to are declared in the hook task's own header (for example '@trigger NIGHT_START' or a list of triggers), the same way executions are carried by the task item. The hook task item in AGENT_PLANNER_TASKS is then the only place that says which triggers it serves. Consequences to work out in the design: header key syntax and validation, editing triggers by editing the task, several hooks declaring the same trigger (rule and order), removal of the 'bound to a hook' restrictions on DELETE and of the dangling-binding handling at load, the update-order guarantee in 5.1, the comparison chapter rows and the test plan.",
+      "tokens": null
+    },
+    {
+      "event_id": "b1e4fb98-4b97-4b8a-8e29-20609e252c3a",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:08:42.377827Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28): drop the AGENT_PLANNER_DATA and AGENT_PLANNER_DATA_DIR properties; both are needless. The planner sets nothing on the Imager Agent: no OBJECT, no FITS keywords, no data folder, and therefore nothing to restore. The script of the task or of a hook sets this information itself with Sequencer steps (for example the base folder in the STARTUP hook, OBJECT and FITS keywords in the task body). The whole data-labelling function (7.11) and the header keys @folder, @observer, @pi and @project are removed. The planner only makes the task UUID, the execution UUID and the task name available to the running script so that the body can use them.",
+      "tokens": null
+    },
+    {
+      "event_id": "b843ba15-fa60-402e-ba76-5d5262703ae7",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:09:25.226281Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28): drop the AGENT_PLANNER_STOP_PROCESS property. The STOP item moves into AGENT_ABORT_PROCESS, next to the standard ABORT item; the semantics of STOP (graceful stop) and ABORT (immediate abort) stay as designed.",
+      "tokens": null
+    },
+    {
+      "event_id": "1216cda7-4641-4c62-b523-8bdd1553ab72",
+      "event": "task/progress",
+      "at": "2026-11-28T19:11:21.034458Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "design.md: hooks via @trigger, no data labelling, STOP in AGENT_ABORT_PROCESS"
+    },
+    {
+      "event_id": "220f6f1a-3d63-4451-bf8f-b93c24ebfaa9",
+      "event": "stage/presented",
+      "at": "2026-11-28T19:11:49.362327Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "8d0f449b-f836-4881-aef9-1077867421a8",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:14:56.077361Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28): drop the AGENT_PLANNER_TASK_COMMAND property. ENABLE and DISABLE duplicate an edit of @enabled in the task item. RESET is needless. DELETE is done by writing an empty string into the task's item of AGENT_PLANNER_TASKS. RESET_ALL and DELETE_ALL go with the property.",
+      "tokens": null
+    },
+    {
+      "event_id": "4b029d4e-de0f-4026-8ce4-1d155ee554ee",
+      "event": "task/progress",
+      "at": "2026-11-28T19:17:32.003900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "design.md: command property removed, delete by empty item, no RESET or archived records"
+    },
+    {
+      "event_id": "4c178c35-26cc-4f44-add3-698720477592",
+      "event": "stage/presented",
+      "at": "2026-11-28T19:17:54.446319Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "5e56a5f9-09c2-46a7-baba-44125b89df24",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:22:17.894173Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28): add the standard AGENT_PROCESS_FEATURES property, as the other agents have, and use it instead of separate switch properties: for the two-state properties such as AGENT_PLANNER_STRATEGY and AGENT_PLANNER_SAFETY_MISSING, for the single-state options of AGENT_PLANNER_OPTIONS, and for the multi-state AGENT_PLANNER_NIGHT. The one-of-many behaviour of the three night items is enforced on the server side.",
+      "tokens": null
+    },
+    {
+      "event_id": "0c151ee6-ed91-45b8-ae39-8a5e4d1808d4",
+      "event": "task/progress",
+      "at": "2026-11-28T19:24:15.624640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "design.md: switch settings folded into AGENT_PROCESS_FEATURES"
+    },
+    {
+      "event_id": "1a4e5ac9-26f3-411f-b021-7c68f9b3bf8c",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:24:33.203740Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28): drop the KIND item of AGENT_PLANNER_ADD_TASK; the property keeps only the TASK item. The kind of a task is given only by @kind in its header; an urgent task is submitted with '@kind urgent' in its text.",
+      "tokens": null
+    },
+    {
+      "event_id": "6ac7a088-937e-4847-bceb-db62791af3c3",
+      "event": "task/progress",
+      "at": "2026-11-28T19:25:00.270649Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "design.md: KIND item of ADD_TASK removed"
+    },
+    {
+      "event_id": "0ce6004a-9670-4d74-84d6-18376ec13fc4",
+      "event": "stage/presented",
+      "at": "2026-11-28T19:25:14.577215Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "91cd880c-3b6f-4bd6-b7d0-67050b5cabca",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:29:48.578685Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28): rename the AGENT_PROCESS_FEATURES item VISIBILITY_STRATEGY to OPTIMIZE_ALTITUDE, and rename the strategy itself accordingly (VISIBILITY becomes ALTITUDE; COMPACT keeps its name), because visibility is a constraint every plan must meet, while the strategy optimises the altitude quality of the runs.",
+      "tokens": null
+    },
+    {
+      "event_id": "7c49f144-728b-4c5e-b884-dbc7bd3ce2e8",
+      "event": "task/progress",
+      "at": "2026-11-28T19:30:41.579963Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "design.md: VISIBILITY strategy renamed ALTITUDE, item OPTIMIZE_ALTITUDE"
+    },
+    {
+      "event_id": "9f1cc019-748d-48ac-8991-90e0437bc74b",
+      "event": "stage/presented",
+      "at": "2026-11-28T19:30:58.338128Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "4f4a476b-794f-4923-8ac8-7ab77f7ea650",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:37:17.527435Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28): persist the planner's model the standard way, through the device .config, instead of the planner's own two-slot store files; follow the Scripting Agent, which saves each user script as a replayed ADD request (indigo_agent_scripting.c save_config). The source file that was to hold the store is dropped from the module layout.",
+      "tokens": null
+    },
+    {
+      "event_id": "31c0c93a-6e59-4467-8846-ac77edcab95c",
+      "event": "task/progress",
+      "at": "2026-11-28T19:42:08.621656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "design.md: persistence through standard .config replay"
+    },
+    {
+      "event_id": "9d154411-626a-40b4-9e04-80f07cb5016f",
+      "event": "stage/presented",
+      "at": "2026-11-28T19:42:35.848434Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "76431df9-612d-4ba6-9fb3-95c03271299e",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:49:52.500518Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision on open question Q2 (2026-11-28): Sequencer.js is embedded into agent_scripting and available there as a static variable. The planner always loads it before it starts the plan. This extends the ticket's scope to a change in agent_scripting.",
+      "tokens": null
+    },
+    {
+      "event_id": "95248550-b93d-4e0d-aae6-929a5b968cca",
+      "event": "ticket/note",
+      "at": "2026-11-28T19:52:23.079982Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-28) on the design's open questions: Q1 and Q3-Q8 are approved as recommended in design.md section 17. Q1: automatic rescheduling between executions, default on. Q3: property names AGENT_PLANNER_*. Q4: after an external abort record FAILED and pause. Q5: default @interrupt after_current. Q6: priority levels are absolute, equal priorities compete by the ordered criteria, and under the ALTITUDE strategy a lower priority may run earlier when that raises quality. Q7: a task whose window ended with outstanding executions becomes FAILED 'window expired', reversible by an edit that reopens the window. Q8: after a restart with monitored safety, count the conditions as unsafe from attach until safe for SAFE_DELAY; no new persisted property. Q2 was decided separately (Sequencer.js embedded in agent_scripting).",
+      "tokens": null
+    },
+    {
+      "event_id": "204de5d6-bc9b-459a-92f5-a7d73332e0b2",
+      "event": "task/progress",
+      "at": "2026-11-28T19:54:59.091804Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "design.md: Q2 embedded library, all questions decided"
+    },
+    {
+      "event_id": "e9a563a9-c5ac-4324-a642-f5a9f2268e9c",
+      "event": "stage/presented",
+      "at": "2026-11-28T19:55:29.911598Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "3c5e9930-9cf5-47f9-a122-af5944d12fc4",
+      "event": "task/progress",
+      "at": "2026-11-28T19:57:04.715123Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "62b6c93f-7227-40b6-9884-b3f764307d20",
+      "event": "stage/approved",
+      "at": "2026-11-28T19:57:04.716511Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "ad937f6a-66e5-443c-a9bf-4bc9cb64f198",
+      "file": "design.md"
+    },
+    {
+      "event_id": "18583c32-b4fa-4e5d-b438-92b758498d5f",
+      "event": "task/progress",
+      "at": "2026-11-28T19:57:40.489975Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Implementation started on branch ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "e3558e64-82ea-4f2c-b753-12ac3388cd65",
+      "event": "ticket/started",
+      "at": "2026-11-28T19:57:40.491760Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "base": "master"
+    },
+    {
+      "event_id": "441db522-8837-4823-96b5-a81da98412a0",
+      "event": "sub_ticket/merged",
+      "at": "2026-11-28T21:07:27.141805Z",
+      "actor": "human/Peter Polakovic",
+      "sub_ticket_id": "2295bd7b-0701-4749-82d0-50bcaafcc722",
+      "commit": "b57b1a9e1e4f4b98632a190e98de551a4dcc3231"
+    },
+    {
+      "event_id": "dab226ca-24c5-4dd8-ac4b-28b4c8b07145",
+      "event": "sub_ticket/merged",
+      "at": "2026-11-28T22:07:42.034567Z",
+      "actor": "human/Peter Polakovic",
+      "sub_ticket_id": "ef23b241-872f-4cc6-9d84-ebf3cb5b02e6",
+      "commit": "9fea82fe33063b74d0d6882e6410a2eb3dc0b978"
+    },
+    {
+      "event_id": "bd1bdc12-5099-4b2f-8c03-a95902ef7d83",
+      "event": "sub_ticket/merged",
+      "at": "2026-11-28T22:31:41.893884Z",
+      "actor": "human/Peter Polakovic",
+      "sub_ticket_id": "25b78b85-d987-40ef-9832-c445933df3d4",
+      "commit": "8ea07c409910d3d496b7efd0bb98c84c0ca3523a"
+    },
+    {
+      "event_id": "b0193784-d0f9-4273-ba04-fc4e5af9a1ee",
+      "event": "sub_ticket/merged",
+      "at": "2026-11-28T23:24:08.442242Z",
+      "actor": "human/Peter Polakovic",
+      "sub_ticket_id": "24c1fda3-d847-4be7-85ab-30d92296573c",
+      "commit": "6e55420be469cd13a66a55da8889ac046e9c291b"
+    },
+    {
+      "event_id": "8d1f5e49-faea-4f2e-a5ba-a2ab67e9dbee",
+      "event": "sub_ticket/merged",
+      "at": "2026-11-29T00:28:05.445759Z",
+      "actor": "human/Peter Polakovic",
+      "sub_ticket_id": "9d64ba5e-7236-4e45-ace2-c5cdd192aafe",
+      "commit": "5732a4881c14aad8290654490d17329058087b6b"
+    },
+    {
+      "event_id": "6a94f018-3d65-44c8-bfc7-6267e2a89ac4",
+      "event": "sub_ticket/merged",
+      "at": "2026-11-29T02:53:06.532766Z",
+      "actor": "human/Peter Polakovic",
+      "sub_ticket_id": "c8fd7074-6b6c-4ccf-8852-396b8136d9f8",
+      "commit": "1eea36e920e84259a14417d082345a7bcb811cf1"
+    },
+    {
+      "event_id": "82692b7b-c575-41f1-9157-c484e42c1a29",
+      "event": "sub_ticket/merged",
+      "at": "2026-11-29T06:41:55.440637Z",
+      "actor": "human/Peter Polakovic",
+      "sub_ticket_id": "3c32a0c5-c39d-48ae-ab61-a3a5f5061055",
+      "commit": "b099e9e5b0ff891f70129e3508b0fa7dc99332cb"
+    },
+    {
+      "event_id": "3d2e72ce-7fa3-45fc-967b-d39a74ae1a80",
+      "event": "ticket/note",
+      "at": "2026-11-29T06:41:56.463718Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Carry-over from sub-ticket 7 review (non-blocking, to settle before closing the parent or report to the owner): (a) a STOP during a multi-hook UNSAFE or NIGHT_END occurrence drops its remaining hooks (documented in PROPERTIES.md; owner may want them to finish); (b) a hook record adopted after a restart has hook_triggers 0, so a pause would be forwarded to an adopted SHUTDOWN/UNSAFE hook and PHASE shows RUNNING; (c) test_agent_planner_hooks.c:321 wait_phase(HOOK) can be satisfied by the next hook, use a direct status check; (d) shutdown_hooks_are_not_paused and unsafe_hook_failure_after_a_stop_ends_alert have tight timing under heavy load; (e) request_end comment broken mid-sentence, SLOW_FAIL_BODY define alignment. Outside the planner: after an aborted sequence a later sequence's wait(60) ends after about 1 s (Scripting Agent / Sequencer), needs its own ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "9173e5ac-0793-48dd-a212-1ab28181df26",
+      "event": "sub_ticket/merged",
+      "at": "2026-11-29T07:08:15.306991Z",
+      "actor": "human/Peter Polakovic",
+      "sub_ticket_id": "b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d",
+      "commit": "ff2f844c78eff7bdd7f30c78ac674139579e0e05"
+    },
+    {
+      "event_id": "12304e71-1675-4a80-8e6e-e87a3c39344e",
+      "event": "task/progress",
+      "at": "2026-11-29T07:08:46.967880Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Implementer launched for carry-over fixes",
+      "attempt_id": "e0bd2a19-49bb-45fc-ae9a-f559675430f0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c8667672-7280-4e30-a57d-b0923532ff3d",
+      "event": "ticket/note",
+      "at": "2026-11-29T07:10:03.830325Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-11-29 on carry-over (a): STOP stops after the current task finishes; the remaining hooks of an UNSAFE or NIGHT_END occurrence are not run. The implemented behaviour stays. SHUTDOWN on STOP stays as in the approved design (coordinator's reading; the owner was told).",
+      "tokens": null
+    },
+    {
+      "event_id": "de050b3f-5276-460c-a580-be7962164022",
+      "event": "ticket/note",
+      "at": "2026-11-29T07:11:24.088067Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-11-29 (supersedes the previous note and design 7.7/9 on STOP): STOP stops the executor after the current task (the running record) finishes and starts no hook any more, not even SHUTDOWN; everything after a STOP is the operator's responsibility. SHUTDOWN keeps running at the automatic stop (all tasks finished) and at the horizon end without AUTO_RESCHEDULE.",
+      "tokens": null
+    },
+    {
+      "event_id": "1e4d35cc-ba85-4629-a85d-f70eac474c6e",
+      "event": "ticket/note",
+      "at": "2026-11-29T07:13:59.697498Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision 2026-11-29: hooks accept @priority. The hooks of one trigger occurrence run in order of @priority (same direction and default as for ordinary tasks), then @created, then UUID.",
+      "tokens": null
+    },
+    {
+      "event_id": "3ae3c577-f5eb-488d-bc4b-85d0bb3f5552",
+      "event": "task/progress",
+      "at": "2026-11-29T07:24:06.399008Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Running hooks and safety planner suites after fixes 1-7"
+    },
+    {
+      "event_id": "528e9dfb-64e7-44da-b3ea-c3d9f2f18e3c",
+      "event": "task/progress",
+      "at": "2026-11-29T07:29:46.969621Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Running planner scripting, config and reschedule suites and agent_mcp build"
+    },
+    {
+      "event_id": "05b8516a-289d-4271-938c-a2a81a2d7680",
+      "event": "ticket/note",
+      "at": "2026-11-29T08:08:47.218641Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Carry-over fix 1 (adopted hook not pause-exempt): reproduced with the new integration case adopted_shutdown_hook_is_not_paused (hooks suite) against the driver with the trigger restore removed: it failed at the PHASE HOOK assertion after PAUSE (PHASE PAUSED, pause forwarded). With the fix (triggers read back from the record description by planner_trigger_parse(), fallback to the task's declared triggers; adoption publishes running_phase()) the case passes. Fixes 6 (STOP runs no hook) and 7 (hooks accept @priority) implemented per the owner decisions of 2026-11-29. Repeats: hooks suite 10x (17/17 each), safety suite 10x (9/9 each), scripting suite 3x (20/20 each), hooks and safety once under 12 busy loops (17/17, 9/9). unsafe_hooks_are_not_paused (safety suite) still checks PHASE 300 ms into a 3 s UNSAFE hook; it was not in scope and passed in all runs.",
+      "tokens": null
+    },
+    {
+      "event_id": "d8ba87af-0049-4573-9742-e6d02a2b86cf",
+      "event": "task/progress",
+      "at": "2026-11-29T08:08:47.669964Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "870d2e1f-086c-4ac7-8d59-62f0b7db8e9f",
+      "event": "task/progress",
+      "at": "2026-11-29T08:08:47.722217Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "11dca81d-2453-4ea9-8c63-ddc21e397382",
+      "event": "task/progress",
+      "at": "2026-11-29T08:08:47.725204Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7f121cca-ea60-4347-a549-0006f7d43643",
+      "event": "task/progress",
+      "at": "2026-11-29T08:10:59.233128Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fda19603-a711-4341-bd68-d09f0b61cae8",
+      "event": "check/passed",
+      "at": "2026-11-29T08:10:59.237448Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "02be46782d21da84438964fa02aedc1209ae67de",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "94c4c3b6-c685-4eb2-a69a-38ecd62f3545",
+      "event": "task/progress",
+      "at": "2026-11-29T08:11:14.675930Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indig"
+    },
+    {
+      "event_id": "4b6b274b-b43f-4a5e-8c0b-923cea273d0a",
+      "event": "task/progress",
+      "at": "2026-11-29T08:16:38.658990Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "503711e9-10fa-4cf4-8684-ff2d85d58c1d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "73015c1f-9f1e-4bd8-844a-c7328e643ce8",
+      "event": "check/passed",
+      "at": "2026-11-29T08:16:38.668842Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "02be46782d21da84438964fa02aedc1209ae67de",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "05a284ed-1e66-43e9-a0b3-14b3dc81604e",
+      "event": "task/progress",
+      "at": "2026-11-29T08:17:44.500343Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22974428-887a-490a-801e-ef8926f2ae55",
+      "text": "Review started"
+    },
+    {
+      "event_id": "02c14e1a-340c-4b23-9d6d-43058d9bd257",
+      "event": "review/started",
+      "at": "2026-11-29T08:17:44.501836Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "45d5c948-659d-4f07-9001-e9c9351a7686",
+      "event": "task/progress",
+      "at": "2026-11-29T08:18:27.203290Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22974428-887a-490a-801e-ef8926f2ae55",
+      "text": "Reviewer launched",
+      "attempt_id": "7f48b3b4-439d-458c-bf9d-596fd8b77097",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c3345766-e21a-4d86-8378-da25cea296e1",
+      "event": "task/progress",
+      "at": "2026-11-29T08:18:45.013566Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22974428-887a-490a-801e-ef8926f2ae55",
+      "text": "Building and running the unit suite while reading the final delta"
+    },
+    {
+      "event_id": "126bda21-6287-4f5b-88a9-423cf9d2b50c",
+      "event": "task/progress",
+      "at": "2026-11-29T08:21:24.309432Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22974428-887a-490a-801e-ef8926f2ae55",
+      "text": "Running planner integration targets: config, reschedule, scripting, hooks, safety"
+    },
+    {
+      "event_id": "591155d1-4229-4804-9bee-ffb769b6a7e5",
+      "event": "task/progress",
+      "at": "2026-11-29T08:27:13.915157Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22974428-887a-490a-801e-ef8926f2ae55",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bc8d483c-40d2-4130-9606-c43115654e55",
+      "event": "review/passed",
+      "at": "2026-11-29T08:27:13.916692Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "22974428-887a-490a-801e-ef8926f2ae55",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "02be46782d21da84438964fa02aedc1209ae67de"
+    },
+    {
+      "event_id": "9e05061c-99da-480c-957c-3131b91b4e53",
+      "event": "ticket/closed",
+      "at": "2026-11-29T08:27:40.767792Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T08:27:40.767763Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8ce603b31c5d2217d67bd4b783187e8185db699f"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "02be46782d21da84438964fa02aedc1209ae67de",
+        "tree": "ea8c80e150d0a34d33651697e530128ef9060230",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T08:08:47.720917Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/94dee890-f1df-46de-9cc7-cc6132f31fc9/ea8c80e150d0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "02be46782d21da84438964fa02aedc1209ae67de",
+        "tree": "ea8c80e150d0a34d33651697e530128ef9060230",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T08:10:59.231054Z",
+        "duration_s": 131.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/94dee890-f1df-46de-9cc7-cc6132f31fc9/ea8c80e150d0-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_mcp -f ../../Makefile.drv all && python3 indigo_drivers/agent_mcp/generate_help.py --check && make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all && make -C indigo_test build/unit/test_agent_planner_exec build/unit/test_agent_planner_task build/unit/test_agent_planner_plan build/unit/test_agent_planner_sky build/unit/test_agent_planner_altitude && indigo_test/build/unit/test_agent_planner_exec && indigo_test/build/unit/test_agent_planner_task && indigo_test/build/unit/test_agent_planner_plan && indigo_test/build/unit/test_agent_planner_sky && indigo_test/build/unit/test_agent_planner_altitude && make -C indigo_test test-agent-planner-config test-agent-planner-reschedule test-agent-planner-scripting test-agent-planner-hooks test-agent-planner-safety",
+        "commit": "02be46782d21da84438964fa02aedc1209ae67de",
+        "tree": "ea8c80e150d0a34d33651697e530128ef9060230",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T08:16:38.653848Z",
+        "duration_s": 324.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/94dee890-f1df-46de-9cc7-cc6132f31fc9/ea8c80e150d0-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Parent review at tree ea8c80e1: (A) final delta ff2f844c7..HEAD in depth and (B) integration pass over master...HEAD. No blocking defect.\n\n(A) 1. planner_trigger_parse() (exec.c:741) reads back every text planner_trigger_text() writes, including ', paused' and ': reason', and gives 0 otherwise. The unit test round-trips all 256 masks. execute_start (planner.c:3239-3254) restores hook_triggers for an adopted hook, falls back to trigger_mask, and publishes running_phase(), so pause_exempt, hold_spares and PHASE HOOK apply. 2. STOP: decide() only runs in EXEC_WAITING. WAITING is reached only through after_execution (which now ends by finish_stop when stop_requested) or execute_started (PREPARING, where STOP ends at once). So nothing can dispatch after a STOP. Every end goes through finish_execute, which releases the sequencer when exec != NONE and no orphan is monitored. STARTING waits for the confirmation; a refusal or an outcome ends through after_execution, and a start timeout ends ALERT through stop_check. PREPARING and POSTPONED end at once with a release. A STOP while a forwarded pause holds the record waits until PAUSE is off or ABORT; there is no deadlock. ABORT clears stop_requested; stop timeout, both items = ABORT, Q4 (finish_execute clears the pause) and lost Scripting Agent are unchanged. The automatic stop and the horizon end still go through request_end -> SHUTDOWN; a SHUTDOWN failure ends ALERT (complete_occurrence). A STOP during the SHUTDOWN of the automatic stop keeps end_state/end_message, and a stopping hook failure overrides with ALERT. The removed STOP branches leave no dead flags. 3. @priority is KIND_ALL, the range is checked the same way, and it is serialized after @enabled for every kind. Ordinary/urgent byte order is unchanged, and a stored hook without the line round-trips unchanged (default 0 is omitted). same_plan_attributes ignores the priority only when both are hooks. compare_hooks uses higher-first, as plan.c:382/797 and the urgent selection do. 4. The new and changed tests can fail (priority order Late;Early;Last is not the @created order; records(Down)==0 checks; the adopted case reproduced the defect per the note). They are bounded (wait_* timeouts), use @twilight none or clock offsets, and the 300 ms sleep was replaced by planner_barrier. 5. The INDIGO_AGENTS.md and PROPERTIES.md planner text (grepped for STOP/SHUTDOWN/order) matches the code. The Sequencer.md typo fix is fine, and generate_help.py --check is current (18 documents). 6. The delta is queue-only and pure; there are no new bus calls under property_mutex. Formatting is ok (git diff --check clean; blank lines only between functions). DRIVER_VERSION is 0x03000005.\n\n(B) The inventory is sane: no off-limits driver, generator or build-product change, and no absolute path. The agent_scripting README change is only the ## Testing line (3.0.0.23 mac arm64 272/272 OK), matching TEST_SUMMARY.md, and the agent_scripting DRIVER_VERSION was raised 0x16 -> 0x17. All new files are in project.pbxproj (vcxproj files excluded, no .factory2). The vcxproj compiles the five sources, and the planner is in indigo_windows.sln and indigo_server.vcxproj. The planner is in UNTESTED_DRIVERS like agent_scheduler, statically in indigo_server.c, and the test Makefile has unit (in test-unit) and five integration targets. New sources carry license headers, and the PROPERTIES.md planner section has source notes.\n\nTests run: the unit check command (libs and the platesolver, scheduler, alpaca and planner archives, then make -C indigo_test test-unit) exited 0: 46 binaries, 695 PASS, 0 FAIL. The planner unit suites were task 26, sky 15, plan 17, altitude 13, exec 16. Integration: config 13/13, reschedule 7/7, scripting 20/20, hooks 17/17, safety 9/9 (66 cases).\n\nNon-blocking notes: (a) indigo_agent_planner.c:1962 begin_occurrence comment still says '@created, UUID order' (priority now first). (b) MIGRATION_STATUS.md agent_planner row says 12 / 0 hardware-free cases while there are 66 integration cases. (c) execute_stop sets PHASE STOPPING while a forwarded pause still holds the record (running_phase would say PAUSED); RESUME corrects it; cosmetic, pre-existing. (d) INDIGO_AGENTS.md:127 'a start not yet confirmed' could be read as a dispatched execution awaiting confirmation, which waits (EXEC_STARTING); the guide also does not say that a STOP during the automatic-stop SHUTDOWN keeps 'All tasks finished' (PROPERTIES.md does). (e) A failure of an adopted hook (no occurrence) is reported only and does not end ALERT on STOP; this is consistent with the pre-delta adoption rule.\n\nNot verified: Linux/Windows builds, Xcode build, repeated or under-load runs (one run of each suite).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "02be46782d21da84438964fa02aedc1209ae67de",
+        "tree": "ea8c80e150d0a34d33651697e530128ef9060230",
+        "at": "2026-11-29T08:27:13.914903Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "a3858dd8ba018042b701b152ea39a0592d3223994a1e92560b805a6931095118",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T19:57:04.713591Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-11-28T15:56:22.992861Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Input for the design stage: findings of a review of the ticket description, each with the coordinator's proposed resolution. The proposals are NOT approved by the owner; the design must settle each one explicitly (adopt, change or reject, with a reason) together with open design decisions 1-9. Owner decisions already made: implement everything anew inside agent_planner; share, copy or depend on no code of another agent; the design document and all planner documentation must stand alone and must not refer to any other scheduling agent.\n\n1. The plan never repairs itself during a night: retries, missed windows, urgent interruptions and increased @executions all end in UNPLANNED and wait for a RESCHEDULE, which requires the end of EXECUTE_PLAN. Proposal: EXECUTE_PLAN may run the planning algorithm itself between executions (never during a sequence) when the plan is dirty (an execution returned or added to UNPLANNED, a task changed, an urgent task ended, slip beyond a tolerance); setting AUTO_RESCHEDULE, default on; manual RESCHEDULE stays for the idle agent.\n2. Task state FAILED is both derived and forced by ABORT. Proposal: task state is always derived, never stored; precedence RUNNING > SUCCEEDED (succeeded >= N) > FAILED (succeeded + non-terminal executions < N) > PLANNED > UNPLANNED. A sequence error creates the replacement execution at once; a user ABORT creates it only at the next planning run, so the task is FAILED immediately and a later planning run repairs it. Retry budget per task: @retry count is the total number of replacement executions.\n3. Abort causes cannot be told apart on the bus: Sequencer.js ends both an abort and a failure with SEQUENCE_STATE Alert and leaves SEQUENCE_FAILURE.MESSAGE empty after an abort (Sequencer.js:943, 1159). Proposal: the planner records the reason (USER, URGENT, UNSAFE) before it sends the abort. Outcome: Ok -> SUCCEEDED even when an abort was requested; Alert with a message -> FAILED with that message; Alert without message and USER -> FAILED \"aborted by user\"; URGENT or UNSAFE -> same execution UUID back to UNPLANNED, no retry consumed; no recorded reason (abort by a third party) -> FAILED \"aborted externally\", retry consumed, plan continues (alternative for the owner: pause the executor).\n4. @task is a UUID and @name the display name. Proposal: ADD rejects a @task that is not a valid UUID, allocates a UUID when @task is missing and rejects an existing UUID as a duplicate; an edit goes through the task's own property. This also settles the contradiction between \"mandatory @task\" and \"UUID allocation on add\" in decision 8.\n5. Repeat spacing and retry delay have no syntax. Proposal: @executions N [every minutes]; @retry count [after minutes], where \"after\" is the earliest start of the replacement execution. No interruption-policy key on the interrupted task: an urgent or UNSAFE interruption always returns the execution to UNPLANNED.\n6. One text property listing all tasks is expensive: an update sends every item, so each execution state change resends all task sources, and adding or deleting an item needs delete/define of the property. Proposal: one RW text property per task, AGENT_PLANNER_TASK_<uuid>, with one item holding the serialized task (writing it is the edit), plus a light property AGENT_PLANNER_TASK_STATE with items named by UUID, label from @name and the task state; limit 128 tasks, ALERT with a message at the limit.\n7. STOP is not a standard process control: indigo_names.h has only AGENT_START_PROCESS, AGENT_PAUSE_PROCESS and AGENT_ABORT_PROCESS. Proposal: AGENT_PLANNER_STOP_PROCESS with item STOP; pause through AGENT_PAUSE_PROCESS with the single item PAUSE_WAIT, forwarded as PAUSE_WAIT to the Scripting Agent.\n8. Life cycle of urgent tasks and hooks is undefined. Proposal: key @kind ordinary|urgent|hook; @priority is only a number for planning; @interrupt is valid only with @kind urgent, default after_current. Executions of an urgent task wait in UNPLANNED and the executor checks them at every decision point, ordered by time of addition; an urgent task interrupts neither another urgent task nor a hook; it is stored like any task and is done after N successes (default 1). A hook takes no @executions and keeps only its last 16 terminal execution records.\n9. A client cannot act on executions. Proposal: text property AGENT_PLANNER_SELECTED_TASK (UUID) and switch AGENT_PLANNER_TASK_COMMAND with ENABLE, DISABLE and RESET; RESET drops the records and creates N new UNPLANNED executions and is refused while the task is RUNNING.\n10. Sequencer ownership: indigo_sequencer_take/release exist (Sequencer.js:715, 728; Sequencer.md \"Agents of an owner\"), so use them rather than investigate. Proposal: take at the start of EXECUTE_PLAN, hold through pause, release at its end; if SEQUENCER_OWNER names another owner the start fails with ALERT, the planner never steals; if ownership is lost during the run, finish the current execution and end with ALERT; RESCHEDULE needs no ownership.\n11. Slip and stale plans. Proposal: a plan item carries the planned start and the latest admissible start; the executor runs an item until its latest start has passed, otherwise returns it to UNPLANNED as a missed window; planning horizon is the end of the coming night; at the start of EXECUTE_PLAN expired items return to UNPLANNED and, with AUTO_RESCHEDULE on, planning runs first.\n12. The source of site coordinates and time for the constraints is not specified. Proposal: read the site from the selected Mount Agent; without it RESCHEDULE ends with ALERT and a message.\n13. Scope and acceptance. Proposal: after design approval split into sub-tickets (task format and store; ephemeris and constraints; planning; executor; urgent tasks, hooks and safety; documentation), each with its own tests: unit tests for the parser, serialization, state derivation, ephemeris and planning, integration tests with the Scripting Agent. The design lists the files to add (sources, Makefile, vcxproj, Xcode project entries, indigo_docs/PROPERTIES.md, CHANGELOG entry for a new driver).\n14. Minor. Decreasing @executions removes executions without run history whatever their origin, newest first; the minimum is SUCCEEDED + RUNNING. Mutations during planning are rejected with ALERT \"planning in progress\". Planning runs on the agent's handler queue, not in a bus callback.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:20:01.604696Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner request after the first presentation of design.md: add a chapter to the design that compares the proposed architecture and functions of agent_planner with agent_scheduler and with comparable scheduling systems: EKOS Scheduler, N.I.N.A., Rubin Observatory scheduler, LCO, ZTF, ESO VLT, Gemini, RTS2, ALMA, ACP Scheduler, Voyager RoboTarget, Sequence Generator Pro and APT SessionCraft. This chapter is the one place where the design may refer to agent_scheduler; the rest of the design stays self-contained and the decision to implement everything anew without sharing code is unchanged.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:28:05.008797Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner's rules for the derived task state, given after the first presentation of design.md; they take precedence over the task-state wording of the description and of the design: (a) when all required executions have ended successfully, the task has ended successfully (SUCCEEDED); (b) when all required executions have ended but not all of them successfully, the task has ended unsuccessfully (FAILED); (c) when at least one execution is planned, the task is PLANNED; (d) when the task has ended executions and at least one required execution that is not planned, the task is UNPLANNED.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:28:33.039884Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner's clarification on unplanned executions, given after the first presentation of design.md: unplanned executions need no representation in the serialized task. They are simply the executions that still have to be planned to reach the required number of executions.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:30:19.399236Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner's refinement of the previous note on unplanned executions: an execution that already exists, in the sense that some data exists for it, is serialized; executions that have not run yet and have no data are derived. So an execution returned to UNPLANNED after a missed window or an interruption keeps its record, UUID and reason and is serialized, while the executions still to be created to reach the required number are not represented.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:32:37.718348Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner on the comparison chapter of the design: indigo_drivers/agent_scheduler/doc/SCHEDULER_COMPARISON.md may be used as inspiration, but its pattern need not be followed. The owner wants an honest and detailed comparison.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:36:35.324180Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner's correction after the first presentation of design.md: everything useful in agent_scheduler is to be taken over into agent_planner as functionality (implemented anew, no shared or copied code). Named as certainly useful: (1) task duration estimated by running the body in estimation mode and replaced by the measured duration; (2) a whole-night planning strategy that optimizes run quality by target altitude and penalizes meridian flips; (3) global altitude band, Lorentzian Moon avoidance, run history and timeline, FITS headers and data folder per task. Priorities of two tasks may be equal, so planning cannot be strictly by priority alone: among equal priorities the planner must follow the next criterion in a defined order.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:38:23.687801Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner on what 'take over what is useful' excludes: the task model of agent_scheduler and its referencing of tasks by name are not to be taken over; the owner considers them unsound. That is why agent_planner has a clear task - execution hierarchy and identifies tasks and executions by UUID. Functions taken over must be expressed in that model.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:39:15.327879Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner on the property API: the API of agent_scheduler is not to be taken over either. There must not be several properties, updated independently of one another, that reference a task by its name in another property.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T16:43:10.642805Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision on the plan property: there is no separate plan property. Tasks and executions number in the tens, so a client orders the planned executions by their execution time itself. The plan is the set of PLANNED executions recorded in the task items. This replaces the description's wording that RESCHEDULE produces a time-ordered list of references to specific executions as a published property.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:06:18.782194Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28): drop the AGENT_PLANNER_HOOKS property. A separate binding property contradicts the single source of truth. The trigger or triggers a hook reacts to are declared in the hook task's own header (for example '@trigger NIGHT_START' or a list of triggers), the same way executions are carried by the task item. The hook task item in AGENT_PLANNER_TASKS is then the only place that says which triggers it serves. Consequences to work out in the design: header key syntax and validation, editing triggers by editing the task, several hooks declaring the same trigger (rule and order), removal of the 'bound to a hook' restrictions on DELETE and of the dangling-binding handling at load, the update-order guarantee in 5.1, the comparison chapter rows and the test plan.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:08:42.376487Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28): drop the AGENT_PLANNER_DATA and AGENT_PLANNER_DATA_DIR properties; both are needless. The planner sets nothing on the Imager Agent: no OBJECT, no FITS keywords, no data folder, and therefore nothing to restore. The script of the task or of a hook sets this information itself with Sequencer steps (for example the base folder in the STARTUP hook, OBJECT and FITS keywords in the task body). The whole data-labelling function (7.11) and the header keys @folder, @observer, @pi and @project are removed. The planner only makes the task UUID, the execution UUID and the task name available to the running script so that the body can use them.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:09:25.224895Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28): drop the AGENT_PLANNER_STOP_PROCESS property. The STOP item moves into AGENT_ABORT_PROCESS, next to the standard ABORT item; the semantics of STOP (graceful stop) and ABORT (immediate abort) stay as designed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:14:56.075949Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28): drop the AGENT_PLANNER_TASK_COMMAND property. ENABLE and DISABLE duplicate an edit of @enabled in the task item. RESET is needless. DELETE is done by writing an empty string into the task's item of AGENT_PLANNER_TASKS. RESET_ALL and DELETE_ALL go with the property.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:22:17.892434Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28): add the standard AGENT_PROCESS_FEATURES property, as the other agents have, and use it instead of separate switch properties: for the two-state properties such as AGENT_PLANNER_STRATEGY and AGENT_PLANNER_SAFETY_MISSING, for the single-state options of AGENT_PLANNER_OPTIONS, and for the multi-state AGENT_PLANNER_NIGHT. The one-of-many behaviour of the three night items is enforced on the server side.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:24:33.202438Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28): drop the KIND item of AGENT_PLANNER_ADD_TASK; the property keeps only the TASK item. The kind of a task is given only by @kind in its header; an urgent task is submitted with '@kind urgent' in its text.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:29:48.577120Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28): rename the AGENT_PROCESS_FEATURES item VISIBILITY_STRATEGY to OPTIMIZE_ALTITUDE, and rename the strategy itself accordingly (VISIBILITY becomes ALTITUDE; COMPACT keeps its name), because visibility is a constraint every plan must meet, while the strategy optimises the altitude quality of the runs.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:37:17.525942Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28): persist the planner's model the standard way, through the device .config, instead of the planner's own two-slot store files; follow the Scripting Agent, which saves each user script as a replayed ADD request (indigo_agent_scripting.c save_config). The source file that was to hold the store is dropped from the module layout.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:49:52.499064Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision on open question Q2 (2026-11-28): Sequencer.js is embedded into agent_scripting and available there as a static variable. The planner always loads it before it starts the plan. This extends the ticket's scope to a change in agent_scripting.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-28T19:52:23.078075Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-28) on the design's open questions: Q1 and Q3-Q8 are approved as recommended in design.md section 17. Q1: automatic rescheduling between executions, default on. Q3: property names AGENT_PLANNER_*. Q4: after an external abort record FAILED and pause. Q5: default @interrupt after_current. Q6: priority levels are absolute, equal priorities compete by the ordered criteria, and under the ALTITUDE strategy a lower priority may run earlier when that raises quality. Q7: a task whose window ended with outstanding executions becomes FAILED 'window expired', reversible by an edit that reopens the window. Q8: after a restart with monitored safety, count the conditions as unsafe from attach until safe for SAFE_DELAY; no new persisted property. Q2 was decided separately (Sequencer.js embedded in agent_scripting).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T06:41:56.462182Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Carry-over from sub-ticket 7 review (non-blocking, to settle before closing the parent or report to the owner): (a) a STOP during a multi-hook UNSAFE or NIGHT_END occurrence drops its remaining hooks (documented in PROPERTIES.md; owner may want them to finish); (b) a hook record adopted after a restart has hook_triggers 0, so a pause would be forwarded to an adopted SHUTDOWN/UNSAFE hook and PHASE shows RUNNING; (c) test_agent_planner_hooks.c:321 wait_phase(HOOK) can be satisfied by the next hook, use a direct status check; (d) shutdown_hooks_are_not_paused and unsafe_hook_failure_after_a_stop_ends_alert have tight timing under heavy load; (e) request_end comment broken mid-sentence, SLOW_FAIL_BODY define alignment. Outside the planner: after an aborted sequence a later sequence's wait(60) ends after about 1 s (Scripting Agent / Sequencer), needs its own ticket.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T07:10:03.828819Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-11-29 on carry-over (a): STOP stops after the current task finishes; the remaining hooks of an UNSAFE or NIGHT_END occurrence are not run. The implemented behaviour stays. SHUTDOWN on STOP stays as in the approved design (coordinator's reading; the owner was told).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T07:11:24.086580Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-11-29 (supersedes the previous note and design 7.7/9 on STOP): STOP stops the executor after the current task (the running record) finishes and starts no hook any more, not even SHUTDOWN; everything after a STOP is the operator's responsibility. SHUTDOWN keeps running at the automatic stop (all tasks finished) and at the horizon end without AUTO_RESCHEDULE.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T07:13:59.695042Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision 2026-11-29: hooks accept @priority. The hooks of one trigger occurrence run in order of @priority (same direction and default as for ordinary tasks), then @created, then UUID.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T08:08:47.216995Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Carry-over fix 1 (adopted hook not pause-exempt): reproduced with the new integration case adopted_shutdown_hook_is_not_paused (hooks suite) against the driver with the trigger restore removed: it failed at the PHASE HOOK assertion after PAUSE (PHASE PAUSED, pause forwarded). With the fix (triggers read back from the record description by planner_trigger_parse(), fallback to the task's declared triggers; adoption publishes running_phase()) the case passes. Fixes 6 (STOP runs no hook) and 7 (hooks accept @priority) implemented per the owner decisions of 2026-11-29. Repeats: hooks suite 10x (17/17 each), safety suite 10x (9/9 each), scripting suite 3x (20/20 each), hooks and safety once under 12 busy loops (17/17, 9/9). unsafe_hooks_are_not_paused (safety suite) still checks PHASE 300 ms into a 3 s UNSAFE hook; it was not in scope and passed in all runs.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T16:16:30.308577Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T16:52:56.154575Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T19:11:49.361077Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T19:17:54.444357Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T19:25:14.575352Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T19:30:58.336473Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T19:42:35.846620Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-11-28T19:55:29.910181Z"
+      }
+    ],
+    "sub_ticket_merged_at": "2026-11-29T07:08:15.306384Z",
+    "landing": {
+      "commit": "8ce603b31c5d2217d67bd4b783187e8185db699f",
+      "tree": "ea8c80e150d0a34d33651697e530128ef9060230",
+      "base": "master",
+      "at": "2026-11-29T08:27:40.660740Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-11-28T15:45:18.196954Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T15:55:28.486532Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 59415054.704,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 92,
+    "sha256": "7a91c617e780c997d8c6dd9e574edbedd76e3f881a96c12c993c49406c9f94f0"
+  }
+}
