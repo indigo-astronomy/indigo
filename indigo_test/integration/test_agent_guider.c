@@ -2542,6 +2542,28 @@ static void backlash_reversal(void) {
 	ASSERT_NEAR(300, maximum, 1);
 }
 
+// Backlash / Dec speed is infinite with a zero Dec speed: Dec reversals get no backlash and every pulse stays finite
+static void backlash_zero_dec_speed(void) {
+	ASSERT_TRUE(configured_guiding());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_DEC", 0));
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_APPLY_DEC_BACKLASH", "ENABLED", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "BACKLASH", 2));
+	freeze_motion = true;
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(3));
+	move_image(0, 2);
+	ASSERT_TRUE(frames(6));
+	move_image(0, -2);
+	ASSERT_TRUE(frames(9));
+	ASSERT_TRUE(abort_running());
+	pthread_mutex_lock(&motion_mutex);
+	double maximum = maximum_pulse;
+	int dec = dec_commands;
+	pthread_mutex_unlock(&motion_mutex);
+	ASSERT_TRUE(dec > 0);
+	ASSERT_TRUE(isfinite(maximum) && maximum <= 100 + 1);
+}
+
 static void pi_integral_history(void) {
 	ASSERT_TRUE(configured_guiding());
 	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "STACK", 5));
@@ -3659,6 +3681,70 @@ static void ao_both_bump_urgent(void) {
 	ASSERT_TRUE(smoothed[urgent] < 95);
 	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
 	ASSERT_TRUE(abort_running());
+}
+
+// With Apply Dec backlash, an offload Dec pulse opposite to the previous one is extended by Backlash / Dec speed, 1 s here,
+// beyond Max pulse; the other pulses and "Dec Corr" stay within Max pulse, and the next offload waits for the whole pulse
+static void ao_both_bump_dec_backlash(void) {
+	double max_pulse = 1, backlash = 1;
+	ASSERT_TRUE(offload_case(AO_SIMULATOR_TRAVEL, 5, max_pulse, false));
+	ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_APPLY_DEC_BACKLASH", "ENABLED", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "BACKLASH", backlash * PRESET_GUIDER_SPEED));
+	// IMAGE_DEC_OFFSET cannot go below 0 and the offload pulses move it, so the sky moves relative to a start at 30 px
+	ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_DEC_OFFSET", 30));
+	int first = stats_now(), pulses = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	// the sky moves by 8 px in Dec and, once the mount has taken that over, by 8 px back, so the offload reverses in Dec
+	const double offsets[] = { 8, -8 };
+	for (int i = 0; i < ARRAY_SIZE(offsets); i++) {
+		int before = events_now();
+		ASSERT_TRUE(num(CAMERA, "SIMULATION_SETUP", "IMAGE_DEC_OFFSET", value(CAMERA, "SIMULATION_SETUP", "IMAGE_DEC_OFFSET") + offsets[i]));
+		double deadline = indigo_monotonic_time() + 40;
+		while ((count_events(before, EVENT_GUIDER_DEC) < 2 || ao_travel_used_now() >= 2.5) && indigo_monotonic_time() < deadline) {
+			indigo_usleep(10000);
+		}
+		fprintf(stderr, "IMAGE_DEC_OFFSET %g: %d RA and %d Dec offload pulses, AO travel used %.1f %% RA, %.1f %% Dec\n", offsets[i], count_events(before, EVENT_GUIDER_RA), count_events(before, EVENT_GUIDER_DEC), value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_RA"), value(AGENT, "AGENT_GUIDER_STATS", "AO_TRAVEL_DEC"));
+		ASSERT_TRUE(count_events(before, EVENT_GUIDER_DEC) >= 2);
+	}
+	ASSERT_TRUE(guiding_frames(value(AGENT, "AGENT_GUIDER_STATS", "FRAME") + 1, 20));
+	ASSERT_TRUE(abort_running());
+	double previous = 0, bump_time = -1, bump_length = 0;
+	int reversals = 0, same = 0;
+	for (int i = pulses; i < events_now(); i++) {
+		event e = event_at(i);
+		if (e.type != EVENT_GUIDER_RA && e.type != EVENT_GUIDER_DEC) {
+			continue;
+		}
+		double length = fabs(e.value) / 1000;
+		if (bump_time >= 0 && e.time - bump_time < 0.05) {
+			// the other axis of the same offload pulse
+			bump_length = fmax(bump_length, length);
+		} else {
+			ASSERT_TRUE(bump_time < 0 || e.time >= bump_time + bump_length - 0.01);
+			bump_time = e.time;
+			bump_length = length;
+		}
+		if (e.type != EVENT_GUIDER_DEC || e.value == 0) {
+			continue;
+		}
+		bool reversal = previous * e.value < 0;
+		if (reversal) {
+			fprintf(stderr, "Dec offload reversal: pulse %.3f s after %.3f s\n", e.value / 1000, previous / 1000);
+			ASSERT_TRUE(length > backlash && length <= backlash + max_pulse + 0.001);
+			reversals++;
+		} else {
+			ASSERT_TRUE(length <= max_pulse + 0.001);
+			same++;
+		}
+		previous = e.value;
+	}
+	ASSERT_TRUE(reversals >= 1);
+	ASSERT_TRUE(same >= 1);
+	int count = guiding_records(first, records, ARRAY_SIZE(records));
+	for (int i = 0; i < count; i++) {
+		ASSERT_TRUE(fabs(records[i].corr_dec) <= max_pulse + 0.001);
+	}
 }
 
 // A threshold for a reset case that the stale average exceeds even after one more frame at the actual position
@@ -5334,6 +5420,7 @@ static const indigo_test_case tests[] = {
 	{ "logging open failure recovery", logging_open_failure_recovery },
 	{ "donuts include region", donuts_include_region },
 	{ "backlash reversal", backlash_reversal },
+	{ "backlash with zero Dec speed", backlash_zero_dec_speed },
 	{ "pi integral history", pi_integral_history },
 	{ "logging algorithms", logging_algorithms },
 	{ "calibration reset recovery", calibration_reset_recovery },
@@ -5435,6 +5522,7 @@ static const indigo_test_case tests[] = {
 	{ "AO both offload ignores a one-frame excursion", ao_both_bump_ignores_excursion },
 	{ "AO both offload follows the smoothed AO position", ao_both_bump_smoothed_hysteresis },
 	{ "AO both urgent offload near the end of the travel", ao_both_bump_urgent },
+	{ "AO both offload applies Dec backlash on reversal", ao_both_bump_dec_backlash },
 	{ "AO both offload pulse size", ao_both_bump_pulse_size },
 	{ "AO both offload never drives the AO past its centre", ao_both_bump_never_past_centre },
 	{ "AO both offload capped at the actual AO position", ao_both_bump_capped_at_actual },

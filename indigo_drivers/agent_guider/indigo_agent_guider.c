@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x0300003F
+#define DRIVER_VERSION 0x03000040
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -440,6 +440,7 @@ typedef struct {
 	bool bump_active, bump_ra, bump_dec, bumping;        /* mount offload pulse in flight / axes sent / hysteresis state */
 	double ao_average_ra, ao_average_dec;                /* exponentially smoothed ao_offset_ra/dec, the AO position the mount offload follows */
 	double bump_end, bump_deadline;                      /* earliest completion and timeout in indigo_monotonic_time() */
+	double bump_prev_dec;                                /* last non-zero Dec mount pulse of guide_ao() including backlash (s), for the Dec backlash compensation */
 	unsigned long ao_frames;                             /* frames guide_ao() processed, unlike AGENT_GUIDER_STATS_FRAME never reset by a star loss */
 	unsigned long bump_next_frame;                       /* first ao_frames value a new offload pulse may use */
 	bool bump_offload, bump_judge, bump_warned;          /* pulse in flight is an offload, not a dither move / completed offload pulse awaits its judgement / drift warning sent in this offload episode */
@@ -2993,6 +2994,9 @@ static bool guide(indigo_device *device) {
 		if (AGENT_GUIDER_APPLY_DEC_BACKLASH_ENABLED_ITEM->sw.value) {
 			if ((prev_correction_dec <= 0 && correction_dec <= 0) || (prev_correction_dec >= 0 && correction_dec >= 0)) {
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(-) No Dec backlash applied: prev_correction_dec = %.3fs, correction_dec = %.3fs", prev_correction_dec, correction_dec);
+			} else if (AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0 || AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value == 0) {
+				/* Backlash / Dec speed would be infinite or zero */
+				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(-) No Dec backlash applied: speed_dec = %.3fpx/s, backlash = %.3fpx", AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value, AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value);
 			} else {
 				double backlash = fabs(AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value / AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value);
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(+) Dec backlash appled: prev_correction_dec = %.3fs, correction_dec = %.3fs, backlash = %.3fs", prev_correction_dec, correction_dec, backlash);
@@ -3413,6 +3417,7 @@ static bool guide_ao(indigo_device *device) {
 	int image_format = indigo_save_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, CCD_IMAGE_FORMAT_RAW_ITEM_NAME);
 	DEVICE_PRIVATE_DATA->bump_active = DEVICE_PRIVATE_DATA->bumping = false;
 	DEVICE_PRIVATE_DATA->bump_end = 0;
+	DEVICE_PRIVATE_DATA->bump_prev_dec = 0;
 	DEVICE_PRIVATE_DATA->bump_next_frame = DEVICE_PRIVATE_DATA->ao_frames = 0;
 	DEVICE_PRIVATE_DATA->ao_average_ra = DEVICE_PRIVATE_DATA->ao_average_dec = 0;
 	DEVICE_PRIVATE_DATA->ao_travel_exhausted = false;
@@ -3669,8 +3674,27 @@ static bool guide_ao(indigo_device *device) {
 				}
 				pulse_ra = round(1000 * pulse_ra) / 1000;
 				pulse_dec = round(1000 * pulse_dec) / 1000;
-				if (pulse_ra != 0 || pulse_dec != 0) {
-					ao_bump(device, pulse_ra, pulse_dec);
+				/* Dec backlash as in guide(): a Dec pulse opposite to the previous non-zero one is extended by Backlash / Dec speed.
+				   It is added after the Dec guiding mode filter and only to the pulse sent, so AGENT_GUIDER_STATS_CORR_DEC shows the
+				   pulse without it. Like guide(), the extended pulse is not clamped to Max pulse: the gear backlash has to be taken up
+				   in full before the mount moves, and ao_bump() derives bump_end and bump_deadline from the pulse actually sent, so the
+				   next offload pulse and the stall check of the offload episode wait for the whole extended pulse. */
+				double bump_dec = pulse_dec;
+				if (AGENT_GUIDER_APPLY_DEC_BACKLASH_ENABLED_ITEM->sw.value && bump_dec != 0 && AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value != 0 && AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value != 0) {
+					if ((DEVICE_PRIVATE_DATA->bump_prev_dec <= 0 && bump_dec < 0) || (DEVICE_PRIVATE_DATA->bump_prev_dec >= 0 && bump_dec > 0)) {
+						INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(-) No Dec backlash applied to AO offload: prev_pulse_dec = %.3fs, pulse_dec = %.3fs", DEVICE_PRIVATE_DATA->bump_prev_dec, bump_dec);
+					} else {
+						double backlash = fabs(AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value / AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value);
+						bump_dec += bump_dec > 0 ? backlash : -backlash;
+						INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(+) Dec backlash applied to AO offload: prev_pulse_dec = %.3fs, pulse_dec = %.3fs, backlash = %.3fs, pulse_dec + backlash = %.3fs", DEVICE_PRIVATE_DATA->bump_prev_dec, pulse_dec, backlash, bump_dec);
+					}
+				}
+				// saved whether or not backlash is applied, so that it can be switched on and off at any time
+				if (bump_dec != 0) {
+					DEVICE_PRIVATE_DATA->bump_prev_dec = bump_dec;
+				}
+				if (pulse_ra != 0 || bump_dec != 0) {
+					ao_bump(device, pulse_ra, bump_dec);
 					DEVICE_PRIVATE_DATA->bump_offload = !dithering_active;
 					DEVICE_PRIVATE_DATA->bump_start_used = used_now;
 				}
