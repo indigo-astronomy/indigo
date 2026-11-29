@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "80cab478-68f8-48f2-9888-02ebc89b4608",
+  "revision": 1,
+  "title": "indigo_agent_guider: classic guide() divides the Dec correction by a zero Dec speed and sends full Max-pulse Dec pulses",
+  "description": "Found in ticket ce9b294e (2026-11-29). In classic guide() (indigo_drivers/agent_guider/indigo_agent_guider.c, ~line 2974) correction_dec = correction_dec / get_dec_speed(device). When AGENT_GUIDER_SETTINGS_SPEED_DEC is 0 the result is +-infinity; the min/max pulse limits then clamp it to +-MAX_PULSE, so the agent sends full-length Dec pulses instead of none. Calibration already fails with 'DEC speed is 0 px/s' (~line 2154), so this happens only with manually set or restored calibration values.\n\nRequired change: when SPEED_DEC is 0, set correction_dec = 0 (no Dec pulse), as the AO offload path in guide_ao() already does (~line 3661), with an INDIGO_DRIVER_DEBUG line. RA and the rest of guide() unchanged. Bump the guider agent DRIVER_VERSION. Add an integration case in indigo_test/integration/test_agent_guider.c that fails on the current code (classic guiding with SPEED_DEC 0 sends Dec pulses) and passes with the fix; check that the existing 'backlash with zero Dec speed' case (backlash_zero_dec_speed) still holds and adjust its expectations only if they relied on the old behaviour, with justification. Build the agent and run the targeted guider tests.\n\nDone when: reviewed, the guider agent builds, the targeted tests pass.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-29T20:13:08.538337Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "35c7d9f8-993d-4abb-882a-8d35ae7fbdca",
+      "event": "ticket/created",
+      "at": "2026-11-29T20:13:08.539619Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T20:13:08.538337Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "4e567142b629ae7e9cd38251dc49357bad08613e79d45ee6fb794b2098304c42"
+  }
+}
