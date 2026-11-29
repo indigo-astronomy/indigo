@@ -1,0 +1,804 @@
+# INDIGO Planner Agent - User Guide
+
+Revision: 29.11.2026 (draft)
+
+Author: **Peter Polakovic**
+
+e-mail: *peter.polakovic@cloudmakers.eu*
+
+## Quick start
+
+### Introduction
+
+The INDIGO Planner Agent runs your observing tasks unattended. You give it a list of tasks. Each task says what to do, how many times, and under which sky conditions it may run. The planner turns the work that is still to be done into a plan of timed executions, and then executes that plan night after night until every task is done.
+
+A task is a short text. A few `// @key value` header lines tell the planner when and how often the task may run. An ordinary `Sequencer.js` program follows and does the work. The planner runs that program in the Scripting Agent.
+
+What makes the planner different from a simple queue:
+
+- **It plans ahead.** The plan is visible before the night starts: every planned execution has a start, an end and a latest admissible start.
+- **Every execution has an identity.** Each run of a task gets its own UUID and its own line in the task, with its state, times and outcome. The history of a task is kept in the task itself.
+- **One item, one task.** Everything about a task, its settings, state, plan and history, is in one text item of one property. A client shows a task from that item alone.
+
+You control the planner through the INDIGO properties of the device **Planner Agent**. This guide has three parts: a quick start, the concepts with examples, and a reference with the exact rules.
+
+See also: [Sequencer.md](../indigo_drivers/agent_scripting/library/Sequencer.md) for the sequence steps, [DESIGN.md](../indigo_drivers/agent_planner/doc/DESIGN.md) for the technical description, [PROPERTIES.md](PROPERTIES.md#planner-agent) for the property reference and [INDIGO_AGENTS.md](INDIGO_AGENTS.md#planner-agent) for the agent overview.
+
+### Features
+
+**Tasks**
+
+- A task is a `Sequencer.js` program with a header of `// @key value` lines. See [Tasks](#tasks).
+- Three kinds: ordinary tasks are planned, urgent tasks run ahead of the plan, hooks run at events of the night. See [Task kinds](#task-kinds).
+- Tasks are added, edited, disabled and deleted by writing text, no command property is needed. See [Managing tasks](#managing-tasks).
+- A task may need several successful executions, spaced in time, with a retry budget for failures. See [Executions, repeats and retries](#executions-repeats-and-retries).
+
+**When a task runs**
+
+- Constraints on altitude, airmass, hour angle, Moon separation (also one that relaxes away from the full Moon), Moon illumination, twilight and time windows, all checked for the whole run. See [Constraints](#constraints).
+- A global altitude band for every target, and a choice of the night: civil, nautical or astronomical, with offsets. See [The night](#the-night).
+- Priorities that are absolute: higher priority work is planned first. See [Priorities and strategies](#priorities-and-strategies).
+- Two planning strategies: COMPACT (as early as possible) and ALTITUDE (as high in the sky as possible, with a cost for meridian flips). See [Priorities and strategies](#priorities-and-strategies).
+
+**Running the plan**
+
+- Plans ahead and re-plans automatically between executions, over as many nights as needed. See [Executing the plan](#executing-the-plan).
+- Pause, a graceful stop and an immediate abort. See [Pause, stop and abort](#pause-stop-and-abort).
+- Urgent tasks that wait for the running execution or interrupt it. See [Urgent tasks](#urgent-tasks).
+- Hooks for the observatory routine: start-up, shut-down, night start and end, idle, resume, unsafe and safe. See [Hooks](#hooks).
+- An unsafe hold driven by the Auxiliary Agent, with a delay before work resumes. See [Unsafe conditions](#unsafe-conditions).
+- Durations taken from the header, from the last successful run or from an estimate of the program. See [Durations](#durations).
+
+**Reliability**
+
+- Everything is saved in the agent's standard configuration file after every change. See [What happens when the server restarts](#what-happens-when-the-server-restarts).
+- An execution that was running when the server restarted is followed until it ends.
+
+### What you need
+
+- **The Scripting Agent.** It runs every task and estimates durations. It must come from an INDIGO version that embeds `Sequencer.js` (the global `indigo_sequencer_source`). The planner loads that copy itself, so no client has to load the library.
+- **The Mount Agent.** Its `GEOGRAPHIC_COORDINATES` are the site. Planning needs a site, also for tasks without a target. 0° N, 0° E counts as no site.
+- **The Auxiliary Agent, for weather and safety** (optional). Its `AGENT_AUX_SAFETY` drives the unsafe hold. Without it, safety is not monitored.
+- **The agents your tasks use**, such as the Imager and Guider Agents and a plate solver agent, set up as for any sequence.
+- **All these agents related** to the planner in its `FILTER_RELATED_AGENT_LIST`, at most one per role. See [Related agents](#related-agents).
+- **The site, set in the Mount Agent.** For example:
+
+  ```
+  indigo_prop_tool set "Mount Agent.GEOGRAPHIC_COORDINATES.LATITUDE=48.1;LONGITUDE=17.1;ELEVATION=150"
+  ```
+
+> **Note:** All times that the planner accepts or shows are in UTC, in the form `YYYY-MM-DDTHH:MM:SSZ`. Nightly windows (`@window HH:MM HH:MM`) are in UTC as well.
+
+### Loading the agents
+
+Name the agents when you start the server:
+
+```
+indigo_server indigo_agent_scripting indigo_agent_mount indigo_agent_imager indigo_agent_guider indigo_agent_astrometry indigo_agent_auxiliary indigo_agent_planner
+```
+
+Add the device drivers your equipment needs. Or load the agents into a running server, one driver per command:
+
+```
+indigo_prop_tool set "Server.LOAD.DRIVER=indigo_agent_planner"
+```
+
+Then relate the agents. Each item of `FILTER_RELATED_AGENT_LIST` is the name of an agent on the bus:
+
+```
+indigo_prop_tool set "Planner Agent.FILTER_RELATED_AGENT_LIST.Scripting Agent=ON;Mount Agent=ON;Imager Agent=ON;Guider Agent=ON;Astrometry Agent=ON;Auxiliary Agent=ON"
+```
+
+The selection is not saved, as for every filter agent. Relate the agents again after a server restart, or let your client do it.
+
+### How to talk to the planner
+
+The examples in this guide use `indigo_prop_tool`:
+
+- **Add a task from a file** with `set_script`. It sends the content of the file as the `TASK` item:
+
+  ```
+  indigo_prop_tool set_script -s "Planner Agent.AGENT_PLANNER_ADD_TASK.TASK=m42.task"
+  ```
+
+- **Read the tasks** with `list -f`. Each task is one item of `AGENT_PLANNER_TASKS`, named by its UUID and labelled with its `@name`. `-f` prints the whole text:
+
+  ```
+  indigo_prop_tool list -f "Planner Agent.AGENT_PLANNER_TASKS"
+  ```
+
+- **Read the state of the planner:**
+
+  ```
+  indigo_prop_tool list "Planner Agent.AGENT_PLANNER_STATUS"
+  ```
+
+- **Start, pause, stop** with `set`, for example `indigo_prop_tool set "Planner Agent.AGENT_START_PROCESS.EXECUTE_PLAN=ON"`.
+- **Delete a task** by writing its item empty: `indigo_prop_tool set "Planner Agent.AGENT_PLANNER_TASKS.<uuid>="`.
+- **Reach a remote server** with `-r host` after the command word.
+
+> **Note:** `indigo_prop_tool set_script` loads a file only into items named `TASK` or `SCRIPT`. It can't load a file into a task item of `AGENT_PLANNER_TASKS`, which is named by a UUID, and `set` sends at most one line of 511 bytes. Edit a task with a client that can write a long text item. Without such a client, delete the task and add its changed text again, which starts it without history.
+
+`indigo_prop_tool` also prints the messages of the planner that answer your change, such as the reason of a rejection.
+
+### A first task in five minutes
+
+This walk-through needs the Planner, Scripting and Mount Agents and a site. The test task waits ten seconds and uses no equipment.
+
+1. Relate the agents:
+
+   ```
+   indigo_prop_tool set "Planner Agent.FILTER_RELATED_AGENT_LIST.Scripting Agent=ON;Mount Agent=ON"
+   ```
+
+2. Save this task as `test.task`:
+
+   ```js
+   // @name Test
+   // @duration 1
+
+   var sequence = new Sequence(planner_task.name);
+   sequence.wait(10);
+   sequence.start();
+   ```
+
+   It has no `@target`, so it has no twilight limit and can run at any time.
+
+3. Add it:
+
+   ```
+   indigo_prop_tool set_script -s "Planner Agent.AGENT_PLANNER_ADD_TASK.TASK=test.task"
+   ```
+
+   An accepted text ends with `[OK]` and the message `Task <uuid> added`. A rejected one ends with `[ALERT]` and the first error, for example `line 2: @bogus: unknown key`. The task is now an item of `AGENT_PLANNER_TASKS`, and its text shows the lines the planner added:
+
+   ```text
+   // @task 6f1c0a52-8d0e-4b8e-9a1f-3c2d4e5f6a7b
+   // @name Test
+   // @kind ordinary
+   // @enabled yes
+   // @executions 1
+   // @duration 00:01:00
+   // @created 2026-11-29T18:02:11Z
+   // @state UNPLANNED succeeded 0/1 planned 0 outstanding 1
+   // @effective_duration 00:01:00 set
+   // @reason -
+   // @last_event -
+
+   var sequence = new Sequence(planner_task.name);
+   ...
+   ```
+
+4. Plan it, and look at the plan:
+
+   ```
+   indigo_prop_tool set "Planner Agent.AGENT_START_PROCESS.RESCHEDULE_PLAN=ON"
+   ```
+
+   The planner answers `Planned 1 of 1 outstanding executions until <horizon end>`. The task now has a planned execution, with its own UUID, planned start, planned end and latest admissible start:
+
+   ```text
+   // @state PLANNED succeeded 0/1 planned 1 outstanding 0
+   // @execution 0c4e...-... 2026-11-29T18:02:30Z PLANNED 2026-11-29T18:02:30Z 2026-11-29T18:03:30Z 2026-11-30T05:58:00Z -
+   ```
+
+5. Execute the plan:
+
+   ```
+   indigo_prop_tool set "Planner Agent.AGENT_START_PROCESS.EXECUTE_PLAN=ON"
+   ```
+
+   By now the planned start of step 4 has passed. That does not matter: an execution may start late, up to its latest admissible start, while its constraints hold, and this task has no constraints, so its latest start is near the end of the horizon, hours away. Only an execution whose latest start has passed is a missed window. Step 4 is optional, too: `EXECUTE_PLAN` plans by itself when there is no plan.
+
+   The planner takes the sequencer of the Scripting Agent, dispatches the execution and follows it. Ten seconds later the execution is `SUCCEEDED` with its measured run length. Nothing is left, so the process ends by itself with `All tasks finished`.
+
+6. Delete the task:
+
+   ```
+   indigo_prop_tool set "Planner Agent.AGENT_PLANNER_TASKS.6f1c0a52-8d0e-4b8e-9a1f-3c2d4e5f6a7b="
+   ```
+
+## Concepts
+
+### Tasks
+
+A task is one text:
+
+```js
+// @name M42 LRGB
+// @priority 10
+// @executions 3 every 60
+// @retry 1 after 30
+// @target 05:35:17.3 -05:23:28
+// @altitude 30
+// @moon_separation 40 width 7
+
+var sequence = new Sequence(planner_task.name);
+sequence.set_object_name("M42");
+sequence.precise_goto(5, planner_task.ra, planner_task.dec);
+sequence.capture_batch(20, 120);
+sequence.start();
+```
+
+- **The header** is the run of `// @key value` lines at the top. Empty `//` lines may be mixed in. Keys are case-insensitive.
+- **One empty line** separates the header from the body.
+- **The body** is a `Sequencer.js` program that builds a `Sequence` and calls `start()`. It is kept as written, except that line ends become LF and trailing white space is dropped.
+- **Limits:** header and body together at most 16 KiB, not counting the lines the planner adds, a body that is not empty, and at most 128 tasks.
+
+The planner identifies a task by its UUID, `@task`. A text without `@task` gets a new one when it is added. `@name` is only a label: two tasks may have the same name, and nothing is looked up by it.
+
+The planner adds read-only lines to every task it publishes: `@created`, `@state`, `@effective_duration`, `@reason`, `@last_event` and one `@execution` line per execution record. It ignores these lines when you send the text back, so you can edit the published text and write it back as it is. See [The published task](#the-published-task).
+
+### Task kinds
+
+`@kind` decides what the task is. It is set when the task is added and can't change later.
+
+| Kind | Planned | Runs | Typical use |
+| --- | --- | --- | --- |
+| `ordinary` (default) | yes | at its planned time | the imaging work |
+| `urgent` | never | ahead of the plan, as soon as it may run | a transient, a target of opportunity |
+| `hook` | never | at the events named in its `@trigger` | opening, cooling, parking, closing |
+
+Not every key fits every kind. A key that does not fit is rejected, for example `line 3: @trigger: not allowed for an ordinary task`. See [Header keys](#header-keys).
+
+### Executions, repeats and retries
+
+`@executions N` asks for N successful executions. `every M` keeps at least M minutes between the starts of two of them:
+
+```js
+// @executions 3 every 60
+```
+
+Each execution that has any data gets a record, a line `// @execution ...` in the task. An execution that is only still owed, because nothing has happened to it yet, has no line; its number is shown in `@state` as `outstanding`.
+
+`@retry count after M` allows `count` failures of the task to be retried. A retried failure raises the number of outstanding executions by one, and the next execution waits at least M minutes after that failure:
+
+```js
+// @retry 2 after 30
+```
+
+The budget belongs to the task, not to one execution. These do not use the budget: a missed window, a dispatch that was refused because another sequence ran, and an interruption by an urgent task or by unsafe conditions. They return the execution to `UNPLANNED` with its UUID, and it is planned again.
+
+A failure after a user `ABORT` is `retry pending` until the next planning run decides it: `retried` while the budget allows, otherwise `final`.
+
+**An example.** A task with `@executions 2` and `@retry 1`. The first execution succeeds, the second fails and is retried, the third succeeds. The task is `SUCCEEDED`, and all three records stay visible:
+
+```text
+// @state SUCCEEDED succeeded 2/2 planned 0 outstanding 0
+// @execution 7b1e... 2026-11-28T22:28:10Z SUCCEEDED 2026-11-28T21:04:00Z 2026-11-28T22:28:10Z - -
+// @execution 91aa... 2026-11-28T23:40:12Z FAILED 2026-11-28T22:31:05Z 2026-11-28T23:40:12Z - - retried: Step failed: guiding did not settle
+// @execution c3f0... 2026-11-29T21:00:40Z SUCCEEDED 2026-11-29T19:20:00Z 2026-11-29T21:00:40Z - -
+```
+
+### Task state
+
+The state of a task is never stored; it follows from its records. It is the first that applies:
+
+| State | When |
+| --- | --- |
+| `RUNNING` | an execution of the task runs |
+| `SUCCEEDED` | N executions succeeded |
+| `FAILED` | every required execution has ended and not all succeeded: the retry budget is used up, or the window has ended |
+| `PLANNED` | at least one execution is planned |
+| `UNPLANNED` | executions are outstanding and none is planned |
+
+A hook has no N. It is `RUNNING` while it runs, otherwise it has the state of its last run, or `UNPLANNED` before the first one.
+
+Whether a task is enabled, unreachable or has a script error is not a state. It is shown in `@reason`.
+
+### Constraints
+
+A constraint must hold for the **whole run** of an execution, not only at its start. The planner checks it every minute of the run and at both ends.
+
+| Key | Example | Meaning |
+| --- | --- | --- |
+| `@altitude` | `@altitude 30` or `@altitude 30 70` | the target at least 30° high, and at most 70° |
+| `@airmass` | `@airmass 2` | airmass at most 2 |
+| `@hour_angle` | `@hour_angle -3 3` | hour angle between −3 h and +3 h; `@hour_angle 3 -3` wraps through 12 h |
+| `@moon_separation` | `@moon_separation 40 width 7` | at least 40° from the Moon while it is up; see below |
+| `@moon_illumination` | `@moon_illumination 50` | Moon at most 50 % illuminated while it is up |
+| `@twilight` | `@twilight nautical` | the Sun below −6° (`civil`), −12° (`nautical`), −18° (`astronomical`), a given altitude, or `none` |
+| `@window` | `@window 2026-12-01T18:00:00Z 2026-12-08T06:00:00Z` | only within this time; `-` leaves an end open |
+| `@window` | `@window 20:00 02:30` | only between 20:00 and 02:30 UTC, every day |
+
+- **Targets.** `@target` is the J2000 position, RA in hours and Dec in degrees, sexagesimal (`05:35:17.3 -05:23:28`) or decimal. The planner precesses it to the date. `@altitude`, `@airmass`, `@hour_angle` and `@moon_separation` need `@target`.
+- **The altitude band.** Every task with `@target` must also stay above the horizon and within the global band `MIN_ALTITUDE`..`MAX_ALTITUDE` of `AGENT_PLANNER_SETTINGS` (20° and 90° by default). `@altitude` narrows the band for one task; it never widens it.
+- **Twilight.** A task with `@target` has `astronomical` twilight by default, a task without one `none`.
+- **The Moon** counts only while it is above the horizon. With `width W`, the separation limit falls off with the days A from full Moon as `D / (1 + (A / W)²)`: `@moon_separation 40 width 7` asks for 40° at full Moon, 20° seven days from it, and 8° fourteen days from it.
+- **Unreachable targets.** A target that can never stand within the altitude band at the site is not planned. Its `@reason` gives the numbers, for example `unreachable: culminates at 15.3°, below the minimum altitude 20°`. A change of the band, the site or the task can make it reachable again.
+- **An absolute window that ends** before the outstanding executions can run makes them `FAILED` with `window expired`, and the task ends `FAILED`. An edit that moves the end into the future undoes this. A nightly window never expires.
+
+> **Tip:** The duration matters for constraints. A two-hour task with `@altitude 40` needs two hours in a row above 40°. Split long work into several executions (`@executions`) when the target is high for a short time only.
+
+### Durations
+
+Planning needs to know how long an execution runs. The duration in use is shown in `@effective_duration` with its source:
+
+1. `set`: `@duration` in the header, in minutes or `HH:MM[:SS]`;
+2. `measured`: the run length of the last successful execution of the same body;
+3. `estimated`: an estimate of the body;
+4. `default`: 60 minutes.
+
+**The estimate.** When a task is added or its body changes, the planner runs the body on the Scripting Agent with `start()` replaced. The `Sequencer.js` library counts what the sequence would do, and the planner adds its overheads:
+
+```text
+duration = exposure time + frames × FRAME_OVERHEAD + operations × OPERATION_OVERHEAD + waits
+```
+
+`FRAME_OVERHEAD` (10 s) and `OPERATION_OVERHEAD` (120 s per slew, focus, guiding start and similar step) are settings. A body with steps of unknown length, an estimate that gets no answer within 10 s, or a Scripting Agent without the embedded library give the default, with a message that asks for `@duration`.
+
+> **Important:** The body runs for the estimate too. It must only build its sequence before `start()`: no property changes, no timers, no messages. The planner can't check this.
+
+A body that throws during the estimate, or that never calls `start()`, is a **script error**. The task shows `script error: ...` in `@reason` and is not planned until you edit it. Any edit, even one that writes the same text back, estimates it again.
+
+The duration is a planning value only. It does not limit a run. A run that should stop at a limit uses its own steps, such as `break_if_target_altitude_below()`.
+
+Hooks get no estimate. Give a hook `@duration` when its time matters: only a hook with `@duration` reserves time at the ends of the night or starts `RESUME` ahead of the planned start. Without it the hook reserves nothing, and its `@effective_duration` shows the default of 60 minutes, or the measured length of its last successful run.
+
+### The night
+
+The planner's night is the time the Sun is below the altitude of the selected night item of `AGENT_PROCESS_FEATURES`:
+
+| Item | The Sun below | Default |
+| --- | --- | --- |
+| `NIGHT_CIVIL` | −6° | |
+| `NIGHT_NAUTICAL` | −12° | on |
+| `NIGHT_ASTRONOMICAL` | −18° | |
+
+Exactly one item is on. Turning one on turns the others off.
+
+`NIGHT_START_OFFSET` and `NIGHT_END_OFFSET` shift the ends of the night, in minutes; negative is earlier. The night is shown in `AGENT_PLANNER_STATUS.NIGHT`.
+
+The night is the frame for the hooks: `NIGHT_START`, `NIGHT_END` and the time they reserve. It is not a constraint of the tasks. When a task runs is decided by its own `@twilight`, which is `astronomical` by default for a task with a target. With the default nautical night, the hooks therefore prepare the observatory at nautical dusk, and targets start at astronomical dusk.
+
+**The horizon.** A planning run plans from now to the later of the next sunrise and the end of the coming night. Without a night within 24 hours (a polar summer) it plans 24 hours and reports that the night hooks do not run.
+
+### Priorities and strategies
+
+`@priority` runs from −1000 to 1000, default 0. Priorities are absolute: every execution of a higher priority is planned before any of a lower one. Among equal priorities the planner prefers, in this order:
+
+1. the task whose current feasible time ends soonest, the one that sets first;
+2. the higher altitude quality of the run;
+3. the task with fewer feasible start minutes left;
+4. the older task (`@created`);
+5. the UUID, so the plan is always the same for the same input.
+
+The strategy is chosen with the item `OPTIMIZE_ALTITUDE` of `AGENT_PROCESS_FEATURES`:
+
+- **COMPACT** (off, the default) places executions as early as they fit, priority level by priority level. The night is filled from dusk, and nothing is left idle while some work could run.
+- **ALTITUDE** (on) starts from the COMPACT plan and moves executions to where their targets stand higher. It maximises the sum of altitude quality × hours, where quality is the altitude in percent of the target's culmination altitude. Every expected meridian flip costs `FLIP_PENALTY` minutes of full-quality imaging. ALTITUDE never plans fewer executions than COMPACT, and it keeps the COMPACT plan when it can't improve it. A lower priority may then run before a higher one, when that raises the quality; a higher priority still decides which executions get into the plan.
+
+When nothing but time has passed since the last plan, ALTITUDE keeps the planned times that are still feasible, so the plan does not drift while the planner waits.
+
+### Meridian flips
+
+The planner reads the flip settings of the Scripting Agent's sequencer (`MERIDIAN_FLIP`). With the flip enabled, an execution whose target crosses the meridian (shifted by the flip offset) during the run is expected to flip, and its `@execution` line gets the flag `flip`. ALTITUDE counts the flip as a loss.
+
+Set the meridian flip once, in a `STARTUP` hook (`sequence.enable_meridian_flip(true, 0)`), so planning uses the same settings as the runs. A change of the flip settings makes the plan dirty.
+
+### Executing the plan
+
+`AGENT_START_PROCESS.RESCHEDULE_PLAN` only plans. `AGENT_START_PROCESS.EXECUTE_PLAN` plans when needed and runs the plan:
+
+1. It takes the sequencer of the Scripting Agent for the planner and its related agents. A sequencer that another client owns refuses the start with `The sequencer is owned by <owner>`. A sequence that someone runs by hand postpones the start until it ends.
+2. It runs the `STARTUP` hooks, and the `NIGHT_START` hooks when it starts during a night with work.
+3. It waits for the planned start of the next execution. At that time it checks that the execution can still finish within its constraints, and dispatches it.
+4. It follows the sequence until it ends, and records `SUCCEEDED` with the run length or `FAILED` with the reason.
+5. With `AUTO_RESCHEDULE` on (the default), it plans again between executions whenever something changed, and at the end of each horizon it plans the next night. It never plans during a running sequence.
+6. When every ordinary and urgent task has succeeded, failed or is disabled, it runs the `SHUTDOWN` hooks and ends with `All tasks finished`. With no task at all it keeps running, ready for urgent tasks.
+
+With `AUTO_RESCHEDULE` off, only `RESCHEDULE_PLAN` assigns times. The process then ends at the end of the planned horizon, after the `SHUTDOWN` hooks.
+
+**Late starts.** An execution may start late, up to its latest admissible start, while its constraints hold. A start that slips beyond `SLIP_TOLERANCE` (5 min), or a run that ends 10 s or more away from its planned end, makes the plan dirty, so the rest is planned again. An execution whose latest start has passed returns to `UNPLANNED` as a missed window and is planned again; this uses no retry.
+
+**What is visible while it runs.** `AGENT_PLANNER_STATUS.PHASE` is `RUNNING`, the task is `RUNNING` and its record carries the start. `AGENT_PLANNER_STATUS.REASON` says why nothing runs while the planner waits, for example `<execution uuid> starts at 21:05 UTC, as planned`.
+
+**Abort by another client.** When someone aborts the sequence of the planner in the Scripting Agent, the execution fails with `aborted externally`, and the planner pauses itself with `Execution <uuid> was aborted by another client, the planner is paused`. It continues when you turn the pause off.
+
+### Pause, stop and abort
+
+| Action | Property | Effect |
+| --- | --- | --- |
+| Pause | `AGENT_PAUSE_PROCESS.PAUSE_WAIT=ON` | nothing new starts; a running sequence is paused; turning it off resumes the same execution |
+| Stop | `AGENT_ABORT_PROCESS.STOP=ON` | the running execution or hook finishes and is recorded, then the process ends with `Plan execution stopped` |
+| Abort | `AGENT_ABORT_PROCESS.ABORT=ON` | the running sequence and the Guider Agent are aborted at once, and the process ends with Alert |
+
+- **Pause.** The hooks of `UNSAFE`, `NIGHT_END` and `SHUTDOWN` still run during a pause and are never paused, so a roof still closes. Windows can pass while paused; the executions then become missed windows and are planned again.
+- **Stop** runs no hook afterwards, not even `SHUTDOWN`. After a `STOP` parking and closing is up to you. With nothing running the process ends at once.
+- **Abort** fails a running execution as `retry pending: aborted by user`; the next planning run decides about the retry. The planner then waits up to `STOP_TIMEOUT` (60 s) for the Scripting, Imager, Mount, Guider and solver agents to become idle. No hook runs after an abort.
+- `ABORT` during a `STOP` escalates it. Both items in one request are an `ABORT`.
+- `ABORT` during `RESCHEDULE_PLAN` ends it with `Planning aborted` and leaves every record as it was. Without a process `ABORT` changes nothing, and `STOP` is refused with `No process is running`.
+
+### Urgent tasks
+
+An urgent task is a task with `@kind urgent`. It is stored like any other task, but it is never planned. While `EXECUTE_PLAN` runs, the first urgent task that may run starts ahead of the plan, by `@priority`:
+
+```js
+// @name SN 2026abc
+// @kind urgent
+// @priority 100
+// @interrupt abort_current
+// @target 12:30:41.2 +12:23:58
+// @altitude 25
+// @duration 20
+
+var sequence = new Sequence(planner_task.name);
+sequence.set_object_name("SN 2026abc");
+sequence.precise_goto(5, planner_task.ra, planner_task.dec);
+sequence.capture_batch(10, 60);
+sequence.start();
+```
+
+- **It may run** when it is enabled, has outstanding executions, its retry delay and `every` spacing have passed, its duration is known, and its window and constraints hold for the whole run. An urgent task never bypasses its own constraints.
+- **`@interrupt after_current`** (default) lets the running execution or hook finish first.
+- **`@interrupt abort_current`** aborts a running ordinary execution. That execution returns to `UNPLANNED` with its UUID and no retry used, and is planned again; it starts again from the beginning. A sequence started by hand is aborted too.
+- **Never interrupted.** An urgent task never interrupts another urgent task or a hook.
+- **Not while** the planner is paused, in the unsafe hold, or during the execution a `STOP` lets finish.
+- Added while `EXECUTE_PLAN` does not run, it waits, with the message `Urgent task queued, but EXECUTE_PLAN is not running`.
+
+An urgent task is not deleted when it ends. Delete it, or raise `@executions` to run it again.
+
+### Hooks
+
+A hook is a task with `@kind hook` that runs at the events listed in its `@trigger` line, only while `EXECUTE_PLAN` runs:
+
+```js
+// @name Open the observatory
+// @kind hook
+// @trigger STARTUP NIGHT_START RESUME
+// @duration 10
+
+var sequence = new Sequence(planner_task.name);
+sequence.set_directory("/data/planner/");
+sequence.enable_cooler(-10);
+sequence.dome_open();
+sequence.unpark();
+sequence.enable_meridian_flip(true, 0);
+sequence.start();
+```
+
+```js
+// @name Close the observatory
+// @kind hook
+// @trigger SHUTDOWN NIGHT_END IDLE UNSAFE
+// @duration 5
+
+var sequence = new Sequence(planner_task.name);
+sequence.park();
+sequence.dome_close();
+sequence.disable_cooler();
+sequence.start();
+```
+
+| Trigger | Runs | When it fails |
+| --- | --- | --- |
+| `STARTUP` | at the start of `EXECUTE_PLAN`, before any work | `SHUTDOWN` runs, the process ends Alert |
+| `SHUTDOWN` | before the automatic stop and at the end of the planned horizon; never after `STOP` or `ABORT` | the process ends Alert |
+| `NIGHT_START` | once per night that has planned work, at its start, or right after `STARTUP` during such a night | `SHUTDOWN` runs, the process ends Alert |
+| `NIGHT_END` | at the end of a night in which a `NIGHT_START` occurrence began | reported only |
+| `IDLE` | once when nothing has started for `IDLE_DELAY` (30 min) and the next planned start is further away | reported only |
+| `RESUME` | before the next ordinary or urgent execution after `IDLE` or `NIGHT_END` | `SHUTDOWN` runs, the process ends Alert |
+| `UNSAFE` | once per unsafe hold, after the work was stopped | `SHUTDOWN` runs, the process ends Alert |
+| `SAFE` | when the unsafe hold ends during a night with work | `SHUTDOWN` runs, the process ends Alert |
+
+- **Several hooks per event** all run, one after the other, by `@priority` (higher first), then the oldest first. Keep independent preparations, such as the roof and the camera cooling, in separate hooks.
+- **One hook, two events.** A hook that serves two events due one after the other, such as `STARTUP` and `NIGHT_START` at a start during the night, runs once for both.
+- **Hooks never interrupt** a running execution. A hook that becomes due during a run runs after it.
+- **Records.** Each run of a hook is a new record that names its triggers. Hooks have no retries, and the last 16 records are kept.
+- **Inert hooks.** A hook without `@trigger` never runs; its `@reason` is `no trigger`. Upload a hook this way, check it, and then add its triggers by an edit. A disabled hook is skipped with `<TRIGGER> hook <uuid> is disabled`.
+- **Reserved time.** The `@duration` of the enabled `NIGHT_START` and `NIGHT_END` hooks is kept free at the ends of the night, and `RESUME` hooks start their summed `@duration` ahead of the planned start. A hook without `@duration` reserves nothing.
+- **Standby.** After `IDLE` or `NIGHT_END` hooks ran, the planner is in standby (`PHASE` `STANDBY`): it assumes the equipment is put away, and runs `RESUME` before the next work. Standby ends when `NIGHT_START`, `RESUME` or `SAFE` hooks succeed, or work starts.
+
+When several events are due at the same time they run in this order: `UNSAFE`, `NIGHT_END`, `SHUTDOWN`, `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME`, `IDLE`.
+
+### Unsafe conditions
+
+With an Auxiliary Agent related, its `AGENT_AUX_SAFETY.SAFE` light is the safety source. `AGENT_PLANNER_STATUS.LAST_UNSAFE` shows when the conditions last changed.
+
+- **Missing information** (no property, an Idle or Busy light, or the property in Alert) counts as unsafe, unless the feature `MISSING_SAFETY_IS_SAFE` is on.
+- **Without an Auxiliary Agent** safety is not monitored, and nothing waits for it.
+
+During `EXECUTE_PLAN` every unsafe report, even a short one, starts or prolongs the **unsafe hold** at once:
+
+1. a running execution is aborted and returns to `UNPLANNED` with no retry used (`interrupted: unsafe`);
+2. a running hook other than `SHUTDOWN`, `NIGHT_END` and `UNSAFE` is aborted (`aborted: unsafe`, not a failure);
+3. a sequence started by hand at that moment is aborted; one started during the hold is left alone, as it may be you closing the roof;
+4. the `UNSAFE` hooks run.
+
+In the hold only the `UNSAFE`, `NIGHT_END` and `SHUTDOWN` hooks start. `STOP`, `ABORT` and the pause work as usual. `AGENT_PLANNER_STATUS.REASON` shows `unsafe conditions` and, once it is safe again, `unsafe hold ends in <n> min`.
+
+The hold ends when the conditions have been safe for `SAFE_DELAY` (10 min) without interruption. Then:
+
+- during a night with work the `SAFE` hooks run (or `STARTUP`, when it has not run yet);
+- otherwise the planner continues in standby, and `RESUME` runs before the next work.
+
+A start of `EXECUTE_PLAN` in unsafe conditions waits for safe conditions, with `Unsafe conditions, the start waits for safe conditions`. After a server restart the conditions while the server was down are unknown, so a monitored safety counts as unsafe from the restart until it has been safe for `SAFE_DELAY`.
+
+### Where the data goes
+
+The planner sets nothing on the Imager Agent: no object name, no FITS keyword, no folder, and it restores nothing after a run. Every body labels its own data with `Sequencer.js` steps. The global object `planner_task` tells it which task and execution it is:
+
+| Field | Value |
+| --- | --- |
+| `planner_task.task` | the task UUID |
+| `planner_task.execution` | the execution UUID; empty during an estimate |
+| `planner_task.name` | `@name`, or the task UUID when it is empty |
+| `planner_task.run` | the number of the execution among the task's records, from 1 |
+| `planner_task.estimate` | `true` during an estimate |
+| `planner_task.ra`, `planner_task.dec` | the `@target` coordinates (J2000, hours and degrees), only with `@target` |
+
+For example:
+
+```js
+var sequence = new Sequence(planner_task.name);
+sequence.set_object_name("M42");
+sequence.set_directory("/data/M42/" + planner_task.execution + "/");
+sequence.set_fits_header("PLTASK", "'" + planner_task.task + "'");
+sequence.set_fits_header("PLEXEC", "'" + planner_task.execution + "'");
+sequence.precise_goto(5, planner_task.ra, planner_task.dec);
+sequence.capture_batch(20, 120);
+sequence.remove_fits_header("PLEXEC");
+sequence.start();
+```
+
+- FITS string values carry their own quotes, as above.
+- **State carries over.** What one body changes, the folder, the object name, a keyword, the filter, the binning, the cooling, stays for the next execution. Every body sets up the state it relies on.
+- **Set once in `STARTUP`** what all tasks share, such as a base folder or the meridian flip.
+
+### Managing tasks
+
+There is no command property. Every action is a write of text:
+
+| To | Write |
+| --- | --- |
+| add a task | its text into `AGENT_PLANNER_ADD_TASK.TASK` |
+| edit a task | the changed text into its item of `AGENT_PLANNER_TASKS` |
+| delete a task | its item empty, or blanks only |
+| delete several tasks | their items empty, in one write |
+| disable or enable | an edit of `@enabled no` or `@enabled yes` |
+| run more of the same | an edit that raises `@executions`; the earlier records still count |
+| start clean, without history | delete the task, then add its text again without `@task` |
+
+**Editing.** The editable keys and the body are replaced, and a key you leave out returns to its default. That includes `@kind`: an edit of an urgent task or a hook must repeat its `@kind` line, otherwise it is read as an ordinary task and refused with `@kind: cannot change after ADD`. Editing the published text keeps every line it needs. The planner keeps the records and the read-only lines, so an older copy of the text can't remove history. `@task`, when present, must name the edited item, and `@kind` can't change.
+
+- An edit of `@name` alone, and of `@priority` of a hook, keeps the plan.
+- Any other edit withdraws the task's planned executions; the next planning run plans them again.
+- A running execution keeps the body it started with. A changed body is estimated again, and its old measured duration no longer applies.
+
+**Deleting** a task that is running is refused with `task <uuid> is running`. A write that changes several items is applied as a whole or not at all: one refused item refuses the write, with the first error, for example `task <uuid>: line 4: @priority: expected an integer -1000..1000`.
+
+**While the plan runs** every add, edit and delete is allowed except deleting a running task. The planner takes the change into account at its next decision.
+
+**How to leave a state:**
+
+| Situation | What to do |
+| --- | --- |
+| `SUCCEEDED`, the work should run again | raise `@executions` |
+| `FAILED`, retry budget used up | raise `@executions` (raising `@retry` does not revise failures already `final`) |
+| `FAILED`, `window expired` | move the window end into the future |
+| `script error` in `@reason` | fix the body and write the task back |
+| `default` duration | set `@duration`, or let a successful run measure it |
+| `unreachable` in `@reason` | change `@target` or `@altitude`, the altitude band or the site |
+
+### What happens when the server restarts
+
+Features, settings and all tasks with their records are saved in the planner's configuration file after every change, and restored when the agent starts. The selected `PROFILE` chooses the file. Related agents are not saved.
+
+- `EXECUTE_PLAN` does not resume by itself. Relate the agents and start it again.
+- Planned executions stay. Those whose latest start has passed become missed windows at the next start and are planned again.
+- An execution that was running when the server stopped is followed until its sequence ends, when it still runs. Otherwise it fails with `interrupted by planner restart, outcome unknown`, and the retry rules apply.
+- When the configuration could not be restored completely, the planner suspends automatic saving, so the incomplete state does not overwrite the file, and says so in a message and in `AGENT_PLANNER_STATUS.REASON`. `CONFIG.SAVE` resumes saving.
+
+## Reference
+
+### Related agents
+
+The roles are taken from the names of the related agents. At most one agent per role; a second one is refused with `Only one <role> agent can be related`. The list can't be changed while a process runs.
+
+| Role | Agent | Needed for |
+| --- | --- | --- |
+| Scripting | `Scripting Agent` | `EXECUTE_PLAN` and estimates |
+| Mount | `Mount Agent` | the site, for `RESCHEDULE_PLAN` and `EXECUTE_PLAN`; the mount of the sequencer |
+| Auxiliary | `Auxiliary Agent` | safety (optional) |
+| Imager | `Imager Agent` | the imager of the sequencer; waiting for it to stop |
+| Guider | `Guider Agent` | the guider of the sequencer; aborted when an execution is interrupted |
+| Solver | `Astrometry Agent`, `ASTAP Agent`, `Platesolver Agent` | the solver of the sequencer; without one the sequencer chooses |
+
+- A remote agent `<name> @ <host>` can be related. The related Imager, Guider, Solver and Mount agents must be on the host of the related Scripting Agent, otherwise `EXECUTE_PLAN` is refused with `Agents must be on the host of the Scripting Agent`. The Auxiliary Agent may be on any host.
+- An unrelated Imager, Guider or Mount role uses the agent of the default name on the host of the Scripting Agent.
+
+### Header keys
+
+Kinds: O ordinary, U urgent, H hook.
+
+| Key | Syntax | Default | Meaning | Kinds |
+| --- | --- | --- | --- | --- |
+| `@task` | UUID | new at ADD | identity of the task; names its item | O U H |
+| `@name` | text | empty | label only, at most 127 bytes, no control characters | O U H |
+| `@kind` | `ordinary`, `urgent`, `hook` | `ordinary` | can't change after ADD | O U H |
+| `@enabled` | `yes`, `no` | `yes` | a disabled task is neither planned nor run | O U H |
+| `@priority` | −1000..1000 | `0` | higher first | O U H |
+| `@executions` | `<N> [every <minutes>]` | `1` | N 1..1000 successful executions; minimum time between starts | O U |
+| `@retry` | `<count> [after <minutes>]` | `0` | count 0..100 retried failures; delay after a retried failure | O U |
+| `@duration` | `<minutes>` or `HH:MM[:SS]` | measured, estimated or 60 min | above 0, at most 24 h | O U H |
+| `@target` | `<ra> <dec>` | none | J2000; RA in hours 0..24, Dec in degrees | O U |
+| `@altitude` | `<min> [<max>]` | none | degrees 0..90; needs `@target` | O U |
+| `@airmass` | `<max>` | none | at least 1; needs `@target` | O U |
+| `@hour_angle` | `<from> <to>` | none | hours −12..12, `from` above `to` wraps; needs `@target` | O U |
+| `@moon_separation` | `<degrees> [width <days>]` | none | 0..180; width 0.5..30; needs `@target` | O U |
+| `@moon_illumination` | `<percent>` | none | 0..100 | O U |
+| `@twilight` | `civil`, `nautical`, `astronomical`, `none` or degrees | `astronomical` with `@target`, else `none` | the Sun below −6°, −12°, −18° or the altitude given (−90..90) | O U |
+| `@window` | `<start> <end>` | open | absolute times or `-`; or `HH:MM HH:MM` daily in UTC | O U |
+| `@interrupt` | `after_current`, `abort_current` | `after_current` | what an urgent task does to the running execution | U |
+| `@trigger` | trigger names | none | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | H |
+
+**Errors.** An unknown key, a repeated key, a key that is not allowed for the kind, a key that needs `@target` without one, a malformed or out-of-range value (an absolute window whose end is not after its start, a nightly window with equal ends, ends of different forms), an empty body, or a text over 16 KiB. Only the first error is reported, as `line <n>: @<key>: <problem>`; an error of an edit starts with `task <uuid>: `.
+
+### The published task
+
+The item of a task in `AGENT_PLANNER_TASKS` lists, in this order: `@task`, `@name`, `@kind`, `@enabled`; the other keys that differ from their default (`@executions` always, `@duration` when set); the read-only lines; the `@execution` lines; an empty line; the body. Keys are written in lowercase, RA as `HH:MM:SS.s`, Dec as `±DD:MM:SS`, durations as `HH:MM:SS`.
+
+| Read-only line | Content |
+| --- | --- |
+| `@created <time>` | when the task was added |
+| `@state <STATE> succeeded <S>/<N> planned <P> outstanding <O>` | derived state and counts; a hook shows `@state <STATE>` only |
+| `@effective_duration <HH:MM:SS> <source>` | the duration planning uses; source `set`, `measured`, `estimated` or `default` |
+| `@reason <text>` | why outstanding executions are not planned, or `-` |
+| `@last_event <time> <text>` | the latest event that concerns no record, such as `retry budget exhausted`; `-` when there is none |
+
+### Execution lines
+
+```text
+// @execution <uuid> <time> <STATE> <start> <end> <latest> <flags> <description>
+```
+
+| Field | Meaning |
+| --- | --- |
+| `uuid` | the execution's UUID |
+| `time` | the planned start for `PLANNED`, the start for `RUNNING`, the end for `SUCCEEDED` and `FAILED`, the time of the last return for `UNPLANNED` |
+| `STATE` | `PLANNED`, `RUNNING`, `SUCCEEDED`, `FAILED` or `UNPLANNED` |
+| `start` | planned or actual start, `-` when it never ran |
+| `end` | planned or actual end; the run length is `end − start` |
+| `latest` | the latest admissible start of a `PLANNED` execution, `-` otherwise |
+| `flags` | `flip` when a meridian flip is expected, otherwise `-` |
+| `description` | as below |
+
+| State | Description |
+| --- | --- |
+| `PLANNED` | empty, or the reason of its last return |
+| `RUNNING` | empty, or `paused` |
+| `SUCCEEDED` | empty; for a hook, its triggers |
+| `FAILED` | `<disposition>: <reason>`, disposition `final`, `retried`, `retry pending` or `window expired`; for a hook `<triggers>: <reason>` |
+| `UNPLANNED` | the reason and the number of returns, for example `missed window, latest start 21:30 (1 return)`, `interrupted by urgent task <uuid> (2 returns)`, `interrupted: unsafe (1 return)`, `dispatch refused: Another sequence is running (1 return)`; `not required` after `@executions` was lowered |
+
+Failure reasons include the message of the failed sequence step, `aborted by user`, `aborted externally`, `Script error: ...`, `Sequence failed`, `Sequence start not confirmed`, `Scripting Agent lost`, `did not stop in time`, `interrupted by planner restart, outcome unknown` and `window ended`.
+
+**The plan** is the set of `PLANNED` lines of all tasks, ordered by their start. A client that shows a plan or a timeline builds it from the task items.
+
+### Reasons a task is not planned
+
+`@reason` names the first check that keeps an outstanding execution out of the plan:
+
+- `window not open yet`, `window ends before the run can finish`, `outside of the nightly window`;
+- `sun above <limit>`, `target below the horizon`, `target below the altitude limit`, `target above the altitude limit`, `airmass too high`;
+- `hour angle out of range`, `too close to the moon`, `moon too bright`;
+- the same with ` before the end of the run` when the check holds at the start but fails later in the run;
+- `no time left before <horizon end>`;
+- `unreachable: ...` (the target culminates below the minimum altitude, its lower culmination is above the maximum altitude, or the band is empty), `script error: ...`, `disabled`, and `no trigger` for a hook.
+
+### Features
+
+`AGENT_PROCESS_FEATURES`, saved with the configuration:
+
+| Item | On | Default |
+| --- | --- | --- |
+| `OPTIMIZE_ALTITUDE` | ALTITUDE strategy instead of COMPACT | off |
+| `MISSING_SAFETY_IS_SAFE` | missing safety information counts as safe | off |
+| `AUTO_RESCHEDULE` | plan automatically between executions and across nights | on |
+| `NIGHT_CIVIL`, `NIGHT_NAUTICAL`, `NIGHT_ASTRONOMICAL` | the night is the Sun below −6°, −12° or −18°; exactly one is on | `NIGHT_NAUTICAL` |
+
+A change of the strategy or the night makes the plan dirty. It never stops a running execution.
+
+### Settings
+
+`AGENT_PLANNER_SETTINGS`, saved with the configuration:
+
+| Item | Unit | Default | Range | Meaning |
+| --- | --- | --- | --- | --- |
+| `MIN_ALTITUDE` | ° | 20 | 0..90 | minimum altitude of every target |
+| `MAX_ALTITUDE` | ° | 90 | 0..90 | maximum altitude of every target; must stay above the minimum |
+| `NIGHT_START_OFFSET` | min | 0 | −240..240 | shift of the night start, negative is earlier |
+| `NIGHT_END_OFFSET` | min | 0 | −240..240 | shift of the night end, negative is earlier |
+| `FLIP_PENALTY` | min | 10 | 0..120 | cost of one expected meridian flip under ALTITUDE |
+| `FRAME_OVERHEAD` | s | 10 | 0..600 | added per frame to an estimate |
+| `OPERATION_OVERHEAD` | s | 120 | 0..3600 | added per equipment operation to an estimate |
+| `SAFE_DELAY` | min | 10 | 0..1440 | safe time before the unsafe hold ends |
+| `IDLE_DELAY` | min | 30 | 0..1440 | time without a start before `IDLE` runs |
+| `SLIP_TOLERANCE` | min | 5 | 0..120 | a later start makes the plan dirty |
+| `CHECK_INTERVAL` | s | 30 | 1..3600 | periodic check while waiting |
+| `START_TIMEOUT` | s | 30 | 5..600 | time for the Scripting Agent to confirm a start or the ownership |
+| `STOP_TIMEOUT` | s | 60 | 1..3600 | time for an aborted sequence and the agents to stop |
+
+### Planner state
+
+`AGENT_PLANNER_STATUS` (read-only):
+
+| Item | Content |
+| --- | --- |
+| `PHASE` | `IDLE`, `PLANNING`, `ESTIMATING`, `STARTING`, `WAITING`, `STANDBY`, `RUNNING`, `HOOK`, `PAUSED`, `UNSAFE_HOLD`, `STOPPING` (a `STOP` lets the running work finish), `STOPPING_SEQUENCE` (waiting for an aborted sequence and the agents to stop) |
+| `REASON` | why nothing runs now, see below |
+| `PLAN` | `VALID`; `DIRTY` after a change since the last planning run; `STALE` when a planned execution's latest start has passed while no process runs; `FAILED: <reason>` after a failed planning run |
+| `PLANNED_AT` | time of the last successful planning run |
+| `NIGHT` | `<start> <end>` of the night of that run |
+| `LAST_UNSAFE` | when an unsafe report last began or ended, empty before the first |
+
+`REASON` texts: `no tasks`, `estimating duration`, `another sequence is running`, `<execution uuid> starts at HH:MM UTC, as planned`, `nothing can run before <horizon end>`, `paused`, `stopping the running sequence`, `unsafe conditions`, `no safety information, treated as unsafe`, `unsafe hold ends in <n> min`, and the notice that automatic saving is suspended.
+
+The running execution is the `RUNNING` record of the running task, and the next one is the earliest `PLANNED` record; both are in `AGENT_PLANNER_TASKS`.
+
+### Messages
+
+| Message | Meaning |
+| --- | --- |
+| `Task <uuid> added` | the task was accepted |
+| `Urgent task queued, but EXECUTE_PLAN is not running` | the urgent task waits for the plan execution |
+| `Planned <p> of <q> outstanding executions until <time>` | a planning run ended |
+| `No site: relate a Mount Agent with a valid site` | planning has no site |
+| `Planning aborted` | `ABORT` ended a planning run |
+| `Plan execution started` | `EXECUTE_PLAN` started |
+| `The sequencer is taken, the plan is executed` | the ownership of the sequencer was confirmed |
+| `The sequencer is owned by <owner>` | another client owns the sequencer |
+| `The Scripting Agent <name> has no embedded Sequencer library; update INDIGO on its host` | the Scripting Agent is too old |
+| `Agents must be on the host of the Scripting Agent` | the related agents are on different servers |
+| `No Scripting Agent is related` | `EXECUTE_PLAN` needs one |
+| `Execution <uuid> of task <uuid> succeeded`, `... failed: <reason>`, `... missed its window` | an execution ended or was missed |
+| `Execution <uuid> was aborted by another client, the planner is paused` | someone aborted the planner's sequence |
+| `No task can run tonight, the night start hook is skipped` | a night without planned work |
+| `No night starts within 24 h, the night hooks do not run` | polar summer |
+| `<TRIGGER> hook <uuid> is disabled` | a disabled hook was skipped |
+| `The <triggers> hook <uuid> failed` | a hook failed |
+| `Unsafe conditions, the unsafe hold starts` | the hold started |
+| `The conditions are safe, the unsafe hold ends` | the hold ended |
+| `Unsafe conditions, the start waits for safe conditions` | `EXECUTE_PLAN` waits for safety |
+| `A sequence started by hand was aborted by unsafe conditions` | unsafe conditions aborted a foreign sequence |
+| `Sequencer ownership lost` | another client took or released the sequencer |
+| `The running sequence did not stop in time` | an abort did not finish within `STOP_TIMEOUT` |
+| `Plan execution stopped` | the end after `STOP` |
+| `Plan execution aborted` | the end after `ABORT` |
+| `The plan ended at <time>; with AUTO_RESCHEDULE off only RESCHEDULE_PLAN assigns new times` | the end of the horizon without `AUTO_RESCHEDULE` |
+| `The SHUTDOWN hooks are not run: another sequence is running` | a sequence started by hand blocks `SHUTDOWN` |
+| `Stored task <uuid> was not restored: <error>` | a task of the configuration file was refused; its text is kept and saved again |
+| `All tasks finished` | the automatic stop |
+| `Task <uuid>: ... the default of 60 min is used; set @duration in its header` | no usable estimate |
+| `Task <uuid>: script error: <message>; the task is not planned until an edit` | the body throws or starts no sequence |
+
+### Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| `RESCHEDULE_PLAN` ends with `No site` | a Mount Agent is related and its `GEOGRAPHIC_COORDINATES` are not 0° N, 0° E |
+| `EXECUTE_PLAN` is refused at once | the message: no Scripting Agent related, agents on different hosts, an old Scripting Agent, or another owner of the sequencer |
+| `EXECUTE_PLAN` stays in `STARTING` | someone runs a sequence by hand (`REASON` `another sequence is running`), or the conditions are unsafe |
+| a task stays `UNPLANNED` | its `@reason` |
+| a task is planned later than expected | its constraints for the whole run, `@twilight` (astronomical by default with a target), the priority of other tasks |
+| the duration is 60 min | `@effective_duration ... default`: set `@duration` |
+| the planner paused itself | another client aborted its sequence; turn `PAUSE_WAIT` off |
+| nothing runs and `PHASE` is `UNSAFE_HOLD` | the Auxiliary Agent's `AGENT_AUX_SAFETY`; missing information counts as unsafe unless `MISSING_SAFETY_IS_SAFE` is on |
+| changes are not saved after a restart | a message that automatic saving is suspended: check the configuration file, then `CONFIG.SAVE` |
+| the edit of a task does not work with `indigo_prop_tool` | see the note in [How to talk to the planner](#how-to-talk-to-the-planner) |
+
+### Property reference
+
+| Property | Items | Use |
+| --- | --- | --- |
+| `FILTER_RELATED_AGENT_LIST` | agent names | relate agents, one per role |
+| `AGENT_START_PROCESS` | `RESCHEDULE_PLAN`, `EXECUTE_PLAN` | plan, or plan and execute |
+| `AGENT_PAUSE_PROCESS` | `PAUSE_WAIT` | pause the plan execution |
+| `AGENT_ABORT_PROCESS` | `ABORT`, `STOP` | abort at once, or stop gracefully |
+| `AGENT_PROCESS_FEATURES` | see [Features](#features) | strategy, safety, automatic planning, night |
+| `AGENT_PLANNER_ADD_TASK` | `TASK` | add a task |
+| `AGENT_PLANNER_TASKS` | one item per task UUID | the tasks; write to edit or delete |
+| `AGENT_PLANNER_STATUS` | see [Planner state](#planner-state) | state of the planner |
+| `AGENT_PLANNER_SETTINGS` | see [Settings](#settings) | numbers |
+
+The complete description is in [PROPERTIES.md](PROPERTIES.md#planner-agent).
