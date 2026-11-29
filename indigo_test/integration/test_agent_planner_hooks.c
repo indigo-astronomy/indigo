@@ -68,14 +68,23 @@ static bool stop_and_wait(indigo_property_state expected) {
 	return true;
 }
 
-// The planned start of the earliest planned record, from STATUS.NEXT.
+// The planned start of the earliest PLANNED record, from the @execution lines of AGENT_PLANNER_TASKS.
 static time_t next_start(void) {
-	char value[INDIGO_VALUE_SIZE] = "", start[32] = "";
-	status_value(AGENT_PLANNER_STATUS_NEXT_ITEM_NAME, value, sizeof(value));
-	sscanf(value, "%31s", start);
-	time_t time = 0;
-	planner_parse_timestamp(start, &time);
-	return time;
+	time_t earliest = 0;
+	indigo_property *tasks = snapshot(AGENT, TASKS);
+	for (int i = 0; tasks != NULL && i < tasks->count; i++) {
+		const char *line = indigo_get_text_item_value(tasks->items + i);
+		while ((line = strstr(line, "// @execution ")) != NULL) {
+			char uuid[64], event[32], state[16], start[32];
+			time_t time = 0;
+			if (sscanf(line, "// @execution %63s %31s %15s %31s", uuid, event, state, start) == 4 && !strcmp(state, "PLANNED") && planner_parse_timestamp(start, &time) && (earliest == 0 || time < earliest)) {
+				earliest = time;
+			}
+			line++;
+		}
+	}
+	indigo_release_property(tasks);
+	return earliest;
 }
 
 // -------------------------------------------------------------------------------- Urgent tasks (8)
@@ -106,7 +115,6 @@ static void urgent_tasks_queued_and_after_current(void) {
 	ASSERT_TRUE(task_contains("A", "// @state SUCCEEDED succeeded 1/1 planned 0 outstanding 0\n"));
 	ASSERT_EQ_INT(1, records("U1"));
 	ASSERT_TRUE(task_contains("U3", "// @state SUCCEEDED succeeded 1/1 planned 0 outstanding 0\n"));
-	ASSERT_EQ_INT(0, order_violations);
 	stop_agents();
 }
 
@@ -141,7 +149,6 @@ static void urgent_abort_current_interrupts_and_the_task_runs_again(void) {
 	ASSERT_EQ_INT(1, records("Now"));
 	ASSERT_TRUE(record_of("Now", 0, &again));
 	ASSERT_STREQ("SUCCEEDED", again.state);
-	ASSERT_EQ_INT(0, order_violations);
 	stop_agents();
 }
 
@@ -238,7 +245,6 @@ static void startup_and_shutdown_hooks(void) {
 	ASSERT_TRUE(end_message_is("Plan execution stopped"));
 	ASSERT_TRUE(hook_log_is("S1;S2;T;D1;S1;S2;"));
 	ASSERT_EQ_INT(1, records("D1"));
-	ASSERT_EQ_INT(0, order_violations);
 	stop_agents();
 }
 
@@ -256,7 +262,6 @@ static void hooks_of_a_trigger_run_by_priority(void) {
 	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
 	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(60));
 	ASSERT_TRUE(hook_log_is("Late;Early;Last;T;"));
-	ASSERT_EQ_INT(0, order_violations);
 	stop_agents();
 }
 
@@ -378,7 +383,6 @@ static void pause_stop_and_abort_during_a_hook(void) {
 	request_abort();
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(30));
 	ASSERT_TRUE(record_description_is("Down", 0, "SHUTDOWN: aborted by user"));
-	ASSERT_EQ_INT(0, order_violations);
 	stop_agents();
 }
 
@@ -481,6 +485,41 @@ static void adopted_shutdown_hook_is_not_paused(void) {
 	stop_agents();
 }
 
+// 9.2, 11.3: a hook adopted after a restart that fails with a stopping failure while a STOP is pending ends the process
+// ALERT with its failure, as a freshly dispatched hook does; no further hook runs.
+static void adopted_hook_failure_during_a_stop_ends_alert(void) {
+	ASSERT_TRUE(start_agents_at(0, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_slow_failing_hook("Bad", "STARTUP", 20));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_future_task("W", 3 * 3600));
+	ASSERT_TRUE(estimated("W", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Bad", " RUNNING ", 20));
+	ASSERT_TRUE(wait_phase("HOOK", 5));
+	indigo_agent_planner(INDIGO_DRIVER_SHUTDOWN, NULL);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_planner(INDIGO_DRIVER_INIT, NULL));
+	ASSERT_TRUE(wait_planner_idle());
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_CHECK_INTERVAL_ITEM_NAME, 1));
+	ASSERT_TRUE(relate(MOUNT_AGENT));
+	ASSERT_TRUE(relate(SCRIPTING));
+	ASSERT_TRUE(wait_message("still runs after the restart and is monitored", 10));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_message("the running execution", 5));
+	ASSERT_TRUE(wait_phase("HOOK", 5));
+	ASSERT_TRUE(task_contains("Bad", " RUNNING "));
+	request_stop();
+	ASSERT_TRUE(wait_phase("STOPPING", 5));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(40));
+	char bad[64], expected[256];
+	uuid_of("Bad", bad);
+	snprintf(expected, sizeof(expected), "The STARTUP hook %s failed", bad);
+	ASSERT_TRUE(end_message_is(expected));
+	ASSERT_TRUE(record_description_is("Bad", 0, "STARTUP: Step failed: boom"));
+	ASSERT_EQ_INT(0, records("Down"));
+	ASSERT_TRUE(hook_log_is("Bad;"));
+	stop_agents();
+}
+
 // 4.3, 9.1: a hook keeps its last 16 terminal records; deleting a hook task deletes its triggers.
 static void hook_records_kept_and_deleted_hooks(void) {
 	ASSERT_TRUE(start_agents_at(0, false));
@@ -554,7 +593,6 @@ static void night_start_after_startup_and_night_end(void) {
 	ASSERT_TRUE(end_message_is("Plan execution stopped"));
 	ASSERT_EQ_INT(0, records("Down"));
 	ASSERT_TRUE(hook_log_is("Both;Boot;Dusk;T;Dawn;"));
-	ASSERT_EQ_INT(0, order_violations);
 	stop_agents();
 }
 
@@ -706,6 +744,7 @@ int main(void) {
 		{ "shutdown_hooks_are_not_paused", shutdown_hooks_are_not_paused },
 		{ "hook_failure_during_a_stop_ends_alert", hook_failure_during_a_stop_ends_alert },
 		{ "adopted_shutdown_hook_is_not_paused", adopted_shutdown_hook_is_not_paused },
+		{ "adopted_hook_failure_during_a_stop_ends_alert", adopted_hook_failure_during_a_stop_ends_alert },
 		{ "hook_records_kept_and_deleted_hooks", hook_records_kept_and_deleted_hooks },
 		{ "night_start_after_startup_and_night_end", night_start_after_startup_and_night_end },
 		{ "night_start_skipped_without_work", night_start_skipped_without_work },

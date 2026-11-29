@@ -666,8 +666,6 @@ static void safety_states_and_hold(void) {
 	ASSERT_EQ_INT(PLANNER_SAFETY_MISSING, planner_safety_state(true, true, INDIGO_OK_STATE, INDIGO_IDLE_STATE));
 	ASSERT_EQ_INT(PLANNER_SAFETY_MISSING, planner_safety_state(true, true, INDIGO_OK_STATE, INDIGO_BUSY_STATE));
 	ASSERT_EQ_INT(PLANNER_SAFETY_MISSING, planner_safety_state(true, true, INDIGO_ALERT_STATE, INDIGO_OK_STATE));
-	ASSERT_STREQ("NOT_MONITORED", planner_safety_text(PLANNER_SAFETY_NOT_MONITORED));
-	ASSERT_STREQ("MISSING", planner_safety_text(PLANNER_SAFETY_MISSING));
 	// MISSING counts as unsafe unless MISSING_SAFETY_IS_SAFE; it is a report only once the light was OK or ALERT.
 	ASSERT_TRUE(planner_safety_unsafe(PLANNER_SAFETY_UNSAFE, true));
 	ASSERT_TRUE(planner_safety_unsafe(PLANNER_SAFETY_MISSING, false));

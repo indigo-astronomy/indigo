@@ -42,44 +42,24 @@ static bool last_unsafe(char *value, size_t size) {
 	return status_value(AGENT_PLANNER_STATUS_LAST_UNSAFE_ITEM_NAME, value, size);
 }
 
-// 10: STATUS.SAFETY follows AGENT_AUX_SAFETY of the related Auxiliary Agent; outside EXECUTE_PLAN it is only published.
-static void safety_status(void) {
-	ASSERT_TRUE(start_agents_at(0, false));
-	ASSERT_TRUE(wait_safety("NOT_MONITORED", 5));
-	stop_agents();
+// 10: LAST_UNSAFE records unsafe reports of the related Auxiliary Agent: no report while the information is missing before
+// the light was OK or ALERT once, the time of an ALERT light, and nothing outside EXECUTE_PLAN besides it.
+static void last_unsafe_follows_unsafe_reports(void) {
 	ASSERT_TRUE(start_agents_at(0, true));
-	// Related without the property: missing information, not an unsafe report before the light was OK or ALERT once.
-	ASSERT_TRUE(wait_safety("MISSING", 5));
+	planner_barrier();
 	char value[INDIGO_VALUE_SIZE] = "x";
 	ASSERT_TRUE(last_unsafe(value, sizeof(value)));
 	ASSERT_STREQ("", value);
 	set_safety(INDIGO_IDLE_STATE, INDIGO_OK_STATE);
-	indigo_usleep(500000);
-	ASSERT_TRUE(wait_safety("MISSING", 5));
 	ASSERT_TRUE(last_unsafe(value, sizeof(value)));
 	ASSERT_STREQ("", value);
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
 	ASSERT_TRUE(last_unsafe(value, sizeof(value)));
 	ASSERT_STREQ("", value);
 	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("UNSAFE", 5));
 	ASSERT_TRUE(last_unsafe(value, sizeof(value)));
 	ASSERT_EQ_INT(20, (int)strlen(value));
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
-	// Every source lost: the property in ALERT is missing information; so are an IDLE light and a deleted property.
-	set_safety(INDIGO_OK_STATE, INDIGO_ALERT_STATE);
-	ASSERT_TRUE(wait_safety("MISSING", 5));
-	set_safety(INDIGO_BUSY_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("MISSING", 5));
-	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
-	delete_safety();
-	ASSERT_TRUE(wait_safety("MISSING", 5));
-	// Without a related Auxiliary Agent nothing is monitored.
-	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, RELATED, AUX_AGENT, false));
-	ASSERT_TRUE(wait_safety("NOT_MONITORED", 5));
 	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "IDLE"));
 	stop_agents();
 }
@@ -90,7 +70,7 @@ static void unsafe_before_the_start_postpones_it(void) {
 	ASSERT_TRUE(start_agents_at(0, true));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 1));
 	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("UNSAFE", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Boot", "STARTUP", 1, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Storm", "UNSAFE", 1, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, NULL));
@@ -109,7 +89,7 @@ static void unsafe_before_the_start_postpones_it(void) {
 	// A short report restarts the delay.
 	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
+	planner_barrier();
 	advance_clock(40);
 	indigo_usleep(2000000);
 	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "UNSAFE_HOLD"));
@@ -126,7 +106,7 @@ static void unsafe_before_the_start_postpones_it(void) {
 static void restart_counts_as_an_unsafe_report(void) {
 	ASSERT_TRUE(start_agents_at(0, true));
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, NULL));
 	ASSERT_TRUE(estimated("T", "00:00:01"));
 	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
@@ -157,7 +137,7 @@ static void unsafe_during_a_run_holds_and_resumes(void) {
 	ASSERT_TRUE(start_agents_at(offset, true));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Storm", "UNSAFE", 1, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Clear", "SAFE", 1, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Long", 6, NULL));
@@ -204,7 +184,6 @@ static void unsafe_during_a_run_holds_and_resumes(void) {
 	ASSERT_EQ_INT(1, records("Clear"));
 	request_stop();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
-	ASSERT_EQ_INT(0, order_violations);
 	stop_agents();
 }
 
@@ -215,7 +194,7 @@ static void the_hold_spares_hooks_and_stops_a_manual_sequence(void) {
 	ASSERT_TRUE(start_agents_at(0, true));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Boot", "STARTUP", 4, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Storm", "UNSAFE", 1, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 8, NULL));
@@ -276,7 +255,7 @@ static void the_hold_spares_hooks_and_stops_a_manual_sequence(void) {
 static void missing_safety_information(void) {
 	ASSERT_TRUE(start_agents_at(0, true));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
-	ASSERT_TRUE(wait_safety("MISSING", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_future_task("Later", 3 * 3600));
 	ASSERT_TRUE(estimated("T", "00:00:01"));
@@ -298,10 +277,10 @@ static void missing_safety_information(void) {
 	ASSERT_STREQ("", value);
 	// After the light was OK once, missing information is an unsafe report.
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
+	planner_barrier();
 	ASSERT_TRUE(wait_message_count("The conditions are safe, the unsafe hold ends", 2, 10));
 	delete_safety();
-	ASSERT_TRUE(wait_safety("MISSING", 5));
+	planner_barrier();
 	ASSERT_TRUE(wait_phase("UNSAFE_HOLD", 5));
 	ASSERT_TRUE(last_unsafe(value, sizeof(value)));
 	ASSERT_EQ_INT(20, (int)strlen(value));
@@ -318,7 +297,7 @@ static void unsafe_hooks_are_not_paused(void) {
 	ASSERT_TRUE(start_agents_at(0, true));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Storm", "UNSAFE", 3, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_future_task("Later", 3 * 3600));
 	ASSERT_TRUE(estimated("Later", "00:00:01"));
@@ -358,7 +337,7 @@ static void unsafe_hook_failure_during_a_stop_ends_alert(void) {
 	ASSERT_TRUE(start_agents_at(0, true));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_slow_failing_hook("Storm", "UNSAFE", 6));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 1, NULL));
 	// The run lasts far longer than the case: only the unsafe transition ends it.
@@ -378,7 +357,7 @@ static void unsafe_hook_failure_during_a_stop_ends_alert(void) {
 	ASSERT_TRUE(hook_log_is("Long;"));
 	// The UNSAFE hook runs, then STOP arrives and the hook fails.
 	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("SAFE", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
 	ASSERT_TRUE(wait_task("Long", " RUNNING ", 20));
 	ASSERT_TRUE(wait_phase("RUNNING", 5));
@@ -404,7 +383,7 @@ static void stop_abort_and_pause_during_the_hold(void) {
 	ASSERT_TRUE(start_agents_at(0, true));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_safety("UNSAFE", 5));
+	planner_barrier();
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 1, NULL));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, NULL));
 	ASSERT_TRUE(estimated("T", "00:00:01"));
@@ -445,7 +424,7 @@ int main(void) {
 	planner_test_clock = test_clock;
 	alarm(1200);
 	const indigo_test_case tests[] = {
-		{ "safety_status", safety_status },
+		{ "last_unsafe_follows_unsafe_reports", last_unsafe_follows_unsafe_reports },
 		{ "unsafe_before_the_start_postpones_it", unsafe_before_the_start_postpones_it },
 		{ "restart_counts_as_an_unsafe_report", restart_counts_as_an_unsafe_report },
 		{ "unsafe_during_a_run_holds_and_resumes", unsafe_during_a_run_holds_and_resumes },

@@ -862,11 +862,6 @@ planner_safety planner_safety_state(bool monitored, bool defined, indigo_propert
 	return PLANNER_SAFETY_MISSING;
 }
 
-const char *planner_safety_text(planner_safety safety) {
-	static const char *texts[] = { "NOT_MONITORED", "SAFE", "UNSAFE", "MISSING" };
-	return texts[safety];
-}
-
 // Whether the conditions count as unsafe now: UNSAFE, and MISSING unless MISSING_SAFETY_IS_SAFE is on.
 bool planner_safety_unsafe(planner_safety safety, bool missing_is_safe) {
 	return safety == PLANNER_SAFETY_UNSAFE || (safety == PLANNER_SAFETY_MISSING && !missing_is_safe);

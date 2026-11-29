@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000005
+#define DRIVER_VERSION 0x03000006
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -47,7 +47,7 @@
 #define SETTINGS_GROUP												"Settings"
 
 #define AGENT_START_PROCESS_PROPERTY					(DEVICE_PRIVATE_DATA->start_process_property)
-#define AGENT_PLANNER_RESCHEDULE_ITEM					(AGENT_START_PROCESS_PROPERTY->items + 0)
+#define AGENT_PLANNER_RESCHEDULE_PLAN_ITEM		(AGENT_START_PROCESS_PROPERTY->items + 0)
 #define AGENT_PLANNER_EXECUTE_PLAN_ITEM				(AGENT_START_PROCESS_PROPERTY->items + 1)
 
 #define AGENT_PAUSE_PROCESS_PROPERTY					(DEVICE_PRIVATE_DATA->pause_process_property)
@@ -95,16 +95,11 @@ typedef enum {
 
 typedef enum {
 	STATUS_PHASE = 0,
-	STATUS_EXECUTION,
-	STATUS_NEXT,
 	STATUS_REASON,
 	STATUS_PLAN,
 	STATUS_PLANNED_AT,
 	STATUS_NIGHT,
-	STATUS_SITE,
-	STATUS_SAFETY,
 	STATUS_LAST_UNSAFE,
-	STATUS_BINDING,
 	STATUS_COUNT
 } status_item;
 
@@ -321,15 +316,14 @@ struct planner_request {
 
 static const struct {
 	const char *role;
-	const char *key;
 	const char *base[3];
 } roles[ROLE_COUNT] = {
-	{ "Scripting", "scripting", { "Scripting Agent", NULL, NULL } },
-	{ "Mount", "mount", { "Mount Agent", NULL, NULL } },
-	{ "Auxiliary", "auxiliary", { "Auxiliary Agent", NULL, NULL } },
-	{ "Imager", "imager", { "Imager Agent", NULL, NULL } },
-	{ "Guider", "guider", { "Guider Agent", NULL, NULL } },
-	{ "Solver", "solver", { "Astrometry Agent", "ASTAP Agent", "Platesolver Agent" } }
+	{ "Scripting", { "Scripting Agent", NULL, NULL } },
+	{ "Mount", { "Mount Agent", NULL, NULL } },
+	{ "Auxiliary", { "Auxiliary Agent", NULL, NULL } },
+	{ "Imager", { "Imager Agent", NULL, NULL } },
+	{ "Guider", { "Guider Agent", NULL, NULL } },
+	{ "Solver", { "Astrometry Agent", "ASTAP Agent", "Platesolver Agent" } }
 };
 
 static int agent_role(const char *name) {
@@ -470,38 +464,20 @@ static void set_status(indigo_device *device, status_item index, const char *val
 	indigo_set_text_item_value(AGENT_PLANNER_STATUS_PROPERTY->items + index, value);
 }
 
-// With hide_next the earliest PLANNED record is not named: a planning run that removes records publishes such a status
-// before the tasks and the full one after them, so NEXT never names a record that is deleted or not yet received (5.1).
-static void compute_status(indigo_device *device, bool hide_next) {
+static void compute_status(indigo_device *device) {
 	planner_store *store = &DEVICE_PRIVATE_DATA->store;
-	const char *running = "";
-	const planner_execution *next = NULL;
 	bool stale = false;
 	time_t now = planner_time();
 	for (int i = 0; i < store->count; i++) {
 		planner_task *task = store->task[i];
 		for (int j = 0; j < task->execution_count; j++) {
 			planner_execution *execution = task->execution + j;
-			if (execution->state == PLANNER_RUNNING && !*running) {
-				running = execution->uuid;
-			} else if (execution->state == PLANNER_PLANNED) {
-				if (next == NULL || execution->start < next->start) {
-					next = execution;
-				}
+			if (execution->state == PLANNER_PLANNED) {
 				stale = stale || execution->latest < now;
 			}
 		}
 	}
 	set_status(device, STATUS_PHASE, DEVICE_PRIVATE_DATA->phase);
-	set_status(device, STATUS_EXECUTION, running);
-	if (next != NULL && !hide_next) {
-		char start[32], value[INDIGO_VALUE_SIZE];
-		planner_format_timestamp(next->start, start, sizeof(start));
-		snprintf(value, sizeof(value), "%s %s", start, next->uuid);
-		set_status(device, STATUS_NEXT, value);
-	} else {
-		set_status(device, STATUS_NEXT, "");
-	}
 	if (DEVICE_PRIVATE_DATA->save_suspended) {
 		set_status(device, STATUS_REASON, "automatic saving suspended after an incomplete configuration restore, CONFIG.SAVE resumes it");
 	} else if (DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE) {
@@ -535,27 +511,16 @@ static void compute_status(indigo_device *device, bool hide_next) {
 	} else {
 		set_status(device, STATUS_NIGHT, "");
 	}
-	if (DEVICE_PRIVATE_DATA->site_valid) {
-		snprintf(value, sizeof(value), "%.6f %.6f %.0f", DEVICE_PRIVATE_DATA->site.latitude, DEVICE_PRIVATE_DATA->site.longitude, DEVICE_PRIVATE_DATA->site.elevation);
-		set_status(device, STATUS_SITE, value);
-	} else {
-		set_status(device, STATUS_SITE, "");
-	}
-	set_status(device, STATUS_SAFETY, planner_safety_text(DEVICE_PRIVATE_DATA->safety));
 	planner_format_timestamp(DEVICE_PRIVATE_DATA->last_unsafe_published, value, sizeof(value));
 	set_status(device, STATUS_LAST_UNSAFE, DEVICE_PRIVATE_DATA->last_unsafe_published ? value : "");
 }
 
-static void publish_status_of(indigo_device *device, bool hide_next) {
+static void publish_status(indigo_device *device) {
 	PROPERTY_LOCK;
-	compute_status(device, hide_next);
+	compute_status(device);
 	AGENT_PLANNER_STATUS_PROPERTY->state = INDIGO_OK_STATE;
 	PROPERTY_UNLOCK;
 	indigo_update_property(device, AGENT_PLANNER_STATUS_PROPERTY, NULL);
-}
-
-static void publish_status(indigo_device *device) {
-	publish_status_of(device, false);
 }
 
 // Additions and changes publish the tasks first, removals the status first, so the status never names a record
@@ -570,11 +535,11 @@ static void publish(indigo_device *device, bool removal) {
 	}
 }
 
-// A planning run may remove some records and add others in one handler: the status without NEXT goes first, then all
-// task changes in one update, then the full status (5.1).
+// A planning run may remove some records and add others in one handler: on a removal the status goes first, then all
+// task changes in one update, then the status again (5.1).
 static void publish_plan(indigo_device *device, bool removal) {
 	if (removal) {
-		publish_status_of(device, true);
+		publish_status(device);
 	}
 	publish_tasks(device);
 	publish_status(device);
@@ -1151,7 +1116,6 @@ static void scripting_unbound_handler(indigo_device *device, void *data) {
 }
 
 static void binding_handler(indigo_device *device) {
-	char binding[INDIGO_VALUE_SIZE] = "";
 	char previous[INDIGO_NAME_SIZE];
 	INDIGO_COPY_NAME(previous, DEVICE_PRIVATE_DATA->scripting_agent);
 	indigo_property *list = FILTER_RELATED_AGENT_LIST_PROPERTY;
@@ -1160,8 +1124,6 @@ static void binding_handler(indigo_device *device) {
 		DEVICE_PRIVATE_DATA->role_agent[role][0] = 0;
 		for (int i = 0; i < list->count; i++) {
 			if (list->items[i].sw.value && agent_role(list->items[i].name) == role) {
-				size_t length = strlen(binding);
-				snprintf(binding + length, sizeof(binding) - length, "%s%s=%s", length ? "; " : "", roles[role].key, list->items[i].name);
 				INDIGO_COPY_NAME(DEVICE_PRIVATE_DATA->role_agent[role], list->items[i].name);
 				if (role == ROLE_SCRIPTING) {
 					INDIGO_COPY_NAME(DEVICE_PRIVATE_DATA->scripting_agent, list->items[i].name);
@@ -1174,9 +1136,6 @@ static void binding_handler(indigo_device *device) {
 	}
 	update_site(device);
 	update_flip(device);
-	PROPERTY_LOCK;
-	set_status(device, STATUS_BINDING, binding);
-	PROPERTY_UNLOCK;
 	publish_status(device);
 	update_safety_agent(device);
 	if (strcmp(previous, DEVICE_PRIVATE_DATA->scripting_agent)) {
@@ -1188,7 +1147,7 @@ static void binding_handler(indigo_device *device) {
 
 // -------------------------------------------------------------------------------- Processes (5.2)
 
-// Ends RESCHEDULE or EXECUTE_PLAN. Only a planning run that failed sets STATUS.PLAN to FAILED.
+// Ends RESCHEDULE_PLAN or EXECUTE_PLAN. Only a planning run that failed sets STATUS.PLAN to FAILED.
 static void end_process(indigo_device *device, indigo_property_state state, const char *message, bool plan_failed) {
 	DEVICE_PRIVATE_DATA->process = PROCESS_NONE;
 	DEVICE_PRIVATE_DATA->phase = "IDLE";
@@ -1203,7 +1162,7 @@ static void end_process(indigo_device *device, indigo_property_state state, cons
 	update_safety_agent(device);
 	publish_status(device);
 	PROPERTY_LOCK;
-	AGENT_PLANNER_RESCHEDULE_ITEM->sw.value = AGENT_PLANNER_EXECUTE_PLAN_ITEM->sw.value = false;
+	AGENT_PLANNER_RESCHEDULE_PLAN_ITEM->sw.value = AGENT_PLANNER_EXECUTE_PLAN_ITEM->sw.value = false;
 	PROPERTY_UNLOCK;
 	publish_property(device, AGENT_START_PROCESS_PROPERTY, state, false, "%s", message);
 	release_stale(device);
@@ -1619,7 +1578,7 @@ static void try_reconcile(indigo_device *device) {
 	reconcile(device, false);
 }
 
-// Resolves the stored RUNNING records before a RESCHEDULE or an EXECUTE_PLAN: with the Scripting Agent first by the
+// Resolves the stored RUNNING records before a RESCHEDULE_PLAN or an EXECUTE_PLAN: with the Scripting Agent first by the
 // dispatch marker, then the last row of 11.3 for every one still unresolved.
 static void reconcile_at_start(indigo_device *device) {
 	if (DEVICE_PRIVATE_DATA->reconcile_pending && *DEVICE_PRIVATE_DATA->scripting_agent) {
@@ -1629,9 +1588,9 @@ static void reconcile_at_start(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->reconcile_pending = false;
 }
 
-// -------------------------------------------------------------------------------- RESCHEDULE (5.2, 6)
+// -------------------------------------------------------------------------------- RESCHEDULE_PLAN (5.2, 6)
 
-// Polls the waits of a RESCHEDULE on the queue and then runs the planning computation.
+// Polls the waits of a RESCHEDULE_PLAN on the queue and then runs the planning computation.
 static void reschedule_finalizer(indigo_device *device) {
 	if (DEVICE_PRIVATE_DATA->process != PROCESS_RESCHEDULE) {
 		return;
@@ -1959,7 +1918,7 @@ static void request_end(indigo_device *device, indigo_property_state state, cons
 	DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN);
 }
 
-// The start of an occurrence: the enabled hooks that declare the trigger, in @created, UUID order, each once; a hook that
+// The start of an occurrence: the enabled hooks that declare the trigger, in @priority (higher first), @created, UUID order, each once; a hook that
 // also declares another pending occurrence runs once for both, and its record names both (9.1).
 static void begin_occurrence(indigo_device *device, planner_trigger trigger, time_t now) {
 	planner_store *store = &DEVICE_PRIVATE_DATA->store;
@@ -2048,7 +2007,9 @@ static bool complete_occurrence(indigo_device *device, time_t now) {
 }
 
 // The outcome of a hook record: a failure is reported, and under a rule that stops the occurrence its remaining hooks
-// are not started (9.2). A hook stopped by the unsafe hold is not a failure.
+// are not started (9.2). A hook adopted after a restart has no occurrence; its stopping failure is only reported, except
+// while a STOP is pending, when the process ends ALERT with it as after a fresh hook. A hook stopped by the unsafe hold
+// is not a failure.
 static void hook_outcome(indigo_device *device, planner_task *task, int index, planner_outcome outcome) {
 	if (outcome != PLANNER_OUTCOME_FAILED && outcome != PLANNER_OUTCOME_EXTERNAL) {
 		return;
@@ -2056,12 +2017,14 @@ static void hook_outcome(indigo_device *device, planner_task *task, int index, p
 	char triggers[INDIGO_VALUE_SIZE], message[INDIGO_VALUE_SIZE];
 	planner_trigger_text(DEVICE_PRIVATE_DATA->hook_triggers, triggers, sizeof(triggers));
 	snprintf(message, sizeof(message), "The %s hook %s failed", triggers, task->uuid);
-	if (DEVICE_PRIVATE_DATA->occurrence == 0 || !planner_trigger_stops(DEVICE_PRIVATE_DATA->hook_triggers)) {
+	if (!planner_trigger_stops(DEVICE_PRIVATE_DATA->hook_triggers) || (DEVICE_PRIVATE_DATA->occurrence == 0 && !DEVICE_PRIVATE_DATA->stop_requested)) {
 		indigo_send_message(device, NULL, "%s: %s", message, task->execution[index].description);
 		return;
 	}
 	DEVICE_PRIVATE_DATA->occurrence_failed = true;
-	DEVICE_PRIVATE_DATA->occurrence_next = DEVICE_PRIVATE_DATA->occurrence_count;
+	if (DEVICE_PRIVATE_DATA->occurrence != 0) {
+		DEVICE_PRIVATE_DATA->occurrence_next = DEVICE_PRIVATE_DATA->occurrence_count;
+	}
 	INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->hook_failure, message);
 }
 
@@ -2729,7 +2692,7 @@ static void decide(indigo_device *device) {
 		planner_format_timestamp(DEVICE_PRIVATE_DATA->horizon_end, end, sizeof(end));
 		if (!automatic && now >= DEVICE_PRIVATE_DATA->horizon_end) {
 			char message[INDIGO_VALUE_SIZE];
-			snprintf(message, sizeof(message), "The plan ended at %s; with AUTO_RESCHEDULE off only RESCHEDULE assigns new times", DEVICE_PRIVATE_DATA->horizon_end ? end : "its horizon end");
+			snprintf(message, sizeof(message), "The plan ended at %s; with AUTO_RESCHEDULE off only RESCHEDULE_PLAN assigns new times", DEVICE_PRIVATE_DATA->horizon_end ? end : "its horizon end");
 			request_end(device, INDIGO_OK_STATE, message);
 			continue;
 		}
@@ -3199,7 +3162,7 @@ static void execute_start(indigo_device *device, planner_request *request) {
 		return;
 	}
 	PROPERTY_LOCK;
-	AGENT_PLANNER_RESCHEDULE_ITEM->sw.value = false;
+	AGENT_PLANNER_RESCHEDULE_PLAN_ITEM->sw.value = false;
 	AGENT_PLANNER_EXECUTE_PLAN_ITEM->sw.value = true;
 	PROPERTY_UNLOCK;
 	publish_property(device, AGENT_START_PROCESS_PROPERTY, INDIGO_BUSY_STATE, false, NULL);
@@ -3260,7 +3223,7 @@ static void execute_start(indigo_device *device, planner_request *request) {
 }
 
 static void start_handler(indigo_device *device, planner_request *request) {
-	bool reschedule = indigo_switch_match(AGENT_PLANNER_RESCHEDULE_ITEM, request->property);
+	bool reschedule = indigo_switch_match(AGENT_PLANNER_RESCHEDULE_PLAN_ITEM, request->property);
 	bool execute = indigo_switch_match(AGENT_PLANNER_EXECUTE_PLAN_ITEM, request->property);
 	if (DEVICE_PRIVATE_DATA->process != PROCESS_NONE) {
 		// The running process keeps the property BUSY; the message makes the update that answers the request.
@@ -3277,7 +3240,7 @@ static void start_handler(indigo_device *device, planner_request *request) {
 		return;
 	}
 	PROPERTY_LOCK;
-	AGENT_PLANNER_RESCHEDULE_ITEM->sw.value = true;
+	AGENT_PLANNER_RESCHEDULE_PLAN_ITEM->sw.value = true;
 	AGENT_PLANNER_EXECUTE_PLAN_ITEM->sw.value = false;
 	PROPERTY_UNLOCK;
 	publish_property(device, AGENT_START_PROCESS_PROPERTY, INDIGO_BUSY_STATE, false, NULL);
@@ -3286,7 +3249,7 @@ static void start_handler(indigo_device *device, planner_request *request) {
 	DEVICE_PRIVATE_DATA->estimate_task[0] = 0;
 	DEVICE_PRIVATE_DATA->phase = "PLANNING";
 	FILTER_DEVICE_CONTEXT->running_process = true;
-	// 11.3: a stored RUNNING record still unresolved at the next RESCHEDULE fails with an unknown outcome.
+	// 11.3: a stored RUNNING record still unresolved at the next RESCHEDULE_PLAN fails with an unknown outcome.
 	reconcile_at_start(device);
 	publish_status(device);
 	reschedule_finalizer(device);
@@ -3349,7 +3312,7 @@ static void execute_stop(indigo_device *device) {
 	finish_stop(device);
 }
 
-// An ABORT ends a planning run at its next step or poll, which ends RESCHEDULE with ALERT and restores the records; the
+// An ABORT ends a planning run at its next step or poll, which ends RESCHEDULE_PLAN with ALERT and restores the records; the
 // bus thread has already raised abort_generation. A STOP lets a planning run finish (7.7) and is refused without a process.
 // Both items in one request are an ABORT.
 static void abort_handler(indigo_device *device, planner_request *request) {
@@ -3424,7 +3387,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		if (AGENT_START_PROCESS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
-		indigo_init_switch_item(AGENT_PLANNER_RESCHEDULE_ITEM, AGENT_PLANNER_RESCHEDULE_ITEM_NAME, "Reschedule", false);
+		indigo_init_switch_item(AGENT_PLANNER_RESCHEDULE_PLAN_ITEM, AGENT_PLANNER_RESCHEDULE_PLAN_ITEM_NAME, "Reschedule plan", false);
 		indigo_init_switch_item(AGENT_PLANNER_EXECUTE_PLAN_ITEM, AGENT_PLANNER_EXECUTE_PLAN_ITEM_NAME, "Execute plan", false);
 		AGENT_PAUSE_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_MAIN_GROUP, "Pause process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 1);
 		if (AGENT_PAUSE_PROCESS_PROPERTY == NULL) {
@@ -3461,16 +3424,11 @@ static indigo_result agent_device_attach(indigo_device *device) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_PHASE, AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "Phase", "%s", "IDLE");
-		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_EXECUTION, AGENT_PLANNER_STATUS_EXECUTION_ITEM_NAME, "Running execution", "%s", "");
-		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_NEXT, AGENT_PLANNER_STATUS_NEXT_ITEM_NAME, "Next execution", "%s", "");
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_REASON, AGENT_PLANNER_STATUS_REASON_ITEM_NAME, "Reason", "%s", "no tasks");
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_PLAN, AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "Plan", "%s", "DIRTY");
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_PLANNED_AT, AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, "Planned at", "%s", "");
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_NIGHT, AGENT_PLANNER_STATUS_NIGHT_ITEM_NAME, "Night", "%s", "");
-		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_SITE, AGENT_PLANNER_STATUS_SITE_ITEM_NAME, "Site", "%s", "");
-		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_SAFETY, AGENT_PLANNER_STATUS_SAFETY_ITEM_NAME, "Safety", "%s", "NOT_MONITORED");
 		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_LAST_UNSAFE, AGENT_PLANNER_STATUS_LAST_UNSAFE_ITEM_NAME, "Last unsafe report", "%s", "");
-		indigo_init_text_item(AGENT_PLANNER_STATUS_PROPERTY->items + STATUS_BINDING, AGENT_PLANNER_STATUS_BINDING_ITEM_NAME, "Related agents by role", "%s", "");
 		// -------------------------------------------------------------------------------- AGENT_PLANNER_SETTINGS
 		AGENT_PLANNER_SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_PLANNER_SETTINGS_PROPERTY_NAME, SETTINGS_GROUP, "Settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 13);
 		if (AGENT_PLANNER_SETTINGS_PROPERTY == NULL) {

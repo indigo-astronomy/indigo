@@ -578,7 +578,6 @@ typedef enum {
 } planner_safety;
 
 extern planner_safety planner_safety_state(bool monitored, bool defined, indigo_property_state property_state, indigo_property_state light);
-extern const char *planner_safety_text(planner_safety safety);
 extern bool planner_safety_unsafe(planner_safety safety, bool missing_is_safe);
 extern bool planner_safety_report(planner_safety safety, bool missing_is_safe, bool seen);
 extern double planner_hold_remaining(planner_safety safety, bool missing_is_safe, time_t last_unsafe, double safe_delay, time_t now);

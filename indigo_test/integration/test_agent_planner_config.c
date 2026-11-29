@@ -71,7 +71,6 @@ typedef struct {
 static pthread_mutex_t cache_mutex = PTHREAD_MUTEX_INITIALIZER;
 static cache_entry cache[CACHE_SIZE];
 static char messages[65536];
-static int order_violations;
 static indigo_device *planner_device;
 
 // -------------------------------------------------------------------------------- Observing client
@@ -101,37 +100,6 @@ static indigo_item *find_item(indigo_property *property, const char *name) {
 		}
 	}
 	return NULL;
-}
-
-static bool record_published(indigo_property *tasks, const char *uuid) {
-	char needle[64];
-	snprintf(needle, sizeof(needle), "// @execution %s ", uuid);
-	for (int i = 0; tasks != NULL && i < tasks->count; i++) {
-		if (strstr(indigo_get_text_item_value(tasks->items + i), needle)) {
-			return true;
-		}
-	}
-	return false;
-}
-
-// 5.1: a UUID in the status never names a record that the client has not received or that is already deleted.
-static void check_references(void) {
-	cache_entry *status = cache_slot(STATUS);
-	cache_entry *tasks = cache_slot(TASKS);
-	if (status == NULL || status->property == NULL) {
-		return;
-	}
-	indigo_item *execution = find_item(status->property, AGENT_PLANNER_STATUS_EXECUTION_ITEM_NAME);
-	indigo_item *next = find_item(status->property, AGENT_PLANNER_STATUS_NEXT_ITEM_NAME);
-	if (execution && *execution->text.value && !record_published(tasks ? tasks->property : NULL, execution->text.value)) {
-		order_violations++;
-	}
-	if (next && *next->text.value) {
-		const char *uuid = strchr(next->text.value, ' ');
-		if (uuid == NULL || !record_published(tasks ? tasks->property : NULL, uuid + 1)) {
-			order_violations++;
-		}
-	}
 }
 
 static void cache_store(indigo_property *property) {
@@ -168,9 +136,6 @@ static void cache_store(indigo_property *property) {
 		if (length + 1 < sizeof(entry->states)) {
 			entry->states[length] = "IOBA"[property->state];
 			entry->states[length + 1] = 0;
-		}
-		if (!strcmp(property->name, STATUS) || !strcmp(property->name, TASKS)) {
-			check_references();
 		}
 	}
 	pthread_mutex_unlock(&cache_mutex);
@@ -242,7 +207,6 @@ static void reset_cache(void) {
 		memset(cache + i, 0, sizeof(cache_entry));
 	}
 	messages[0] = 0;
-	order_violations = 0;
 	pthread_mutex_unlock(&cache_mutex);
 }
 
@@ -589,7 +553,7 @@ static void properties_and_defaults(void) {
 	indigo_release_property(abort);
 	indigo_property *start = snapshot(AGENT_START_PROCESS_PROPERTY_NAME);
 	ASSERT_EQ_INT(INDIGO_AT_MOST_ONE_RULE, start->rule);
-	ASSERT_TRUE(find_item(start, AGENT_PLANNER_RESCHEDULE_ITEM_NAME) != NULL && find_item(start, AGENT_PLANNER_EXECUTE_PLAN_ITEM_NAME) != NULL);
+	ASSERT_TRUE(find_item(start, AGENT_PLANNER_RESCHEDULE_PLAN_ITEM_NAME) != NULL && find_item(start, AGENT_PLANNER_EXECUTE_PLAN_ITEM_NAME) != NULL);
 	indigo_release_property(start);
 	indigo_property *features = snapshot(FEATURES);
 	ASSERT_EQ_INT(INDIGO_ANY_OF_MANY_RULE, features->rule);
@@ -614,7 +578,7 @@ static void properties_and_defaults(void) {
 	ASSERT_EQ_INT(0, task_count());
 	indigo_property *status = snapshot(STATUS);
 	ASSERT_EQ_INT(INDIGO_RO_PERM, status->perm);
-	const char *status_items[] = { AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, AGENT_PLANNER_STATUS_EXECUTION_ITEM_NAME, AGENT_PLANNER_STATUS_NEXT_ITEM_NAME, AGENT_PLANNER_STATUS_REASON_ITEM_NAME, AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, AGENT_PLANNER_STATUS_NIGHT_ITEM_NAME, AGENT_PLANNER_STATUS_SITE_ITEM_NAME, AGENT_PLANNER_STATUS_SAFETY_ITEM_NAME, AGENT_PLANNER_STATUS_LAST_UNSAFE_ITEM_NAME, AGENT_PLANNER_STATUS_BINDING_ITEM_NAME };
+	const char *status_items[] = { AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, AGENT_PLANNER_STATUS_REASON_ITEM_NAME, AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, AGENT_PLANNER_STATUS_NIGHT_ITEM_NAME, AGENT_PLANNER_STATUS_LAST_UNSAFE_ITEM_NAME };
 	ASSERT_EQ_INT((int)(sizeof(status_items) / sizeof(status_items[0])), status->count);
 	for (int i = 0; i < status->count; i++) {
 		ASSERT_STREQ(status_items[i], status->items[i].name);
@@ -675,7 +639,6 @@ static void add_tasks(void) {
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, add_task("// @name One too many\n\n" BODY));
 	ASSERT_TRUE(has_message("task limit (128) reached"));
 	ASSERT_EQ_INT(PLANNER_MAX_TASKS_FOR_TEST, task_count());
-	ASSERT_EQ_INT(0, order_violations);
 	stop_planner();
 }
 
@@ -760,7 +723,6 @@ static void edit_and_delete_tasks(void) {
 	values[0] = "";
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, write_tasks(1, names, values));
 	ASSERT_TRUE(has_message("unknown task " UUID_CLIENT_TASK));
-	ASSERT_EQ_INT(0, order_violations);
 	stop_planner();
 }
 
@@ -770,11 +732,6 @@ static void running_task_and_record_fields(void) {
 	ASSERT_TRUE(write_config(0, NULL, stored, 2));
 	ASSERT_TRUE(start_planner());
 	ASSERT_EQ_INT(2, task_count());
-	char value[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_EXECUTION_ITEM_NAME, value, sizeof(value)));
-	ASSERT_STREQ(UUID_RUNNING_RECORD, value);
-	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_NEXT_ITEM_NAME, value, sizeof(value)));
-	ASSERT_STREQ("2030-01-01T20:00:00Z " UUID_EARLY_RECORD, value);
 	// The @execution fields of 3.4 per state.
 	char *text = task_text(UUID_RUNNING_TASK);
 	ASSERT_TRUE(text != NULL);
@@ -812,34 +769,32 @@ static void running_task_and_record_fields(void) {
 	char *config = read_config(0);
 	ASSERT_TRUE(config != NULL && strstr(config, "// @name Renamed early\n") != NULL);
 	free(config);
-	ASSERT_EQ_INT(0, order_violations);
 	stop_planner();
 }
 
-static void update_order_of_tasks_and_status(void) {
+static void deleting_and_editing_planned_tasks(void) {
 	remove_config_files();
 	const char *stored[] = { early_task, late_task };
 	ASSERT_TRUE(write_config(0, NULL, stored, 2));
 	ASSERT_TRUE(start_planner());
-	char value[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_NEXT_ITEM_NAME, value, sizeof(value)));
-	ASSERT_STREQ("2030-01-01T20:00:00Z " UUID_EARLY_RECORD, value);
-	// Deleting the task of the next record moves NEXT before the task item disappears.
+	char *text = task_text(UUID_EARLY_TASK);
+	ASSERT_TRUE(text != NULL && strstr(text, "// @execution " UUID_EARLY_RECORD " 2030-01-01T20:00:00Z PLANNED ") != NULL);
+	free(text);
+	// Deleting a task with a planned record removes the task and keeps the planned record of the other one.
 	const char *names[] = { UUID_EARLY_TASK };
 	const char *values[] = { "" };
 	ASSERT_EQ_INT(INDIGO_OK_STATE, write_tasks(1, names, values));
-	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_NEXT_ITEM_NAME, value, sizeof(value)));
-	ASSERT_STREQ("2030-01-01T22:00:00Z " UUID_LATE_RECORD, value);
-	// A plan-affecting edit withdraws the planned record, which has no data: NEXT is cleared before the record goes.
+	ASSERT_TRUE(task_text(UUID_EARLY_TASK) == NULL);
+	text = task_text(UUID_LATE_TASK);
+	ASSERT_TRUE(text != NULL && strstr(text, "// @execution " UUID_LATE_RECORD " 2030-01-01T22:00:00Z PLANNED ") != NULL);
+	free(text);
+	// A plan-affecting edit withdraws the planned record, which has no data.
 	names[0] = UUID_LATE_TASK;
 	values[0] = "// @priority 5\n\n" BODY;
 	ASSERT_EQ_INT(INDIGO_OK_STATE, write_tasks(1, names, values));
-	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_NEXT_ITEM_NAME, value, sizeof(value)));
-	ASSERT_STREQ("", value);
-	char *text = task_text(UUID_LATE_TASK);
+	text = task_text(UUID_LATE_TASK);
 	ASSERT_TRUE(text != NULL && strstr(text, "// @execution ") == NULL);
 	free(text);
-	ASSERT_EQ_INT(0, order_violations);
 	stop_planner();
 }
 
@@ -1049,7 +1004,6 @@ static void config_load_and_remove(void) {
 	ASSERT_TRUE(config != NULL);
 	ASSERT_TRUE(strstr(config, uuid) != NULL && strstr(config, UUID_LATE_TASK) != NULL);
 	free(config);
-	ASSERT_EQ_INT(0, order_violations);
 	stop_planner();
 }
 
@@ -1173,7 +1127,7 @@ static void enumeration_during_changes(void) {
 	char uuid[64];
 	for (int i = 0; i < 20; i++) {
 		indigo_change_text_property_1(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, "// @name Concurrent %d\n\n" BODY, i);
-		indigo_change_switch_property_1(&test_client, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_PLANNER_RESCHEDULE_ITEM_NAME, true);
+		indigo_change_switch_property_1(&test_client, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_PLANNER_RESCHEDULE_PLAN_ITEM_NAME, true);
 		indigo_change_switch_property_1(&test_client, AGENT, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
 		indigo_change_switch_property_1(&test_client, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
 		indigo_change_switch_property_1(&test_client, AGENT, FEATURES, AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, i % 2 == 0);
@@ -1241,7 +1195,7 @@ int main(void) {
 		{ "add_tasks", add_tasks },
 		{ "edit_and_delete_tasks", edit_and_delete_tasks },
 		{ "running_task_and_record_fields", running_task_and_record_fields },
-		{ "update_order_of_tasks_and_status", update_order_of_tasks_and_status },
+		{ "deleting_and_editing_planned_tasks", deleting_and_editing_planned_tasks },
 		{ "persistence_round_trip", persistence_round_trip },
 		{ "records_only_from_the_replay", records_only_from_the_replay },
 		{ "refused_replay_entries", refused_replay_entries },
