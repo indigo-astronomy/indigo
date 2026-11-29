@@ -1,0 +1,589 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d",
+  "revision": 26,
+  "title": "agent_planner 8/8: user documentation",
+  "description": "Write the user documentation: a new indigo_drivers/agent_planner/README.md (creating it needs the owner's approval), indigo_docs/INDIGO_AGENTS.md, and a review of the PROPERTIES.md section, including how task bodies label their data (7.11). Depends on sub-ticket 7. Implement exactly what the approved design .factory2/tickets/94dee890-f1df-46de-9cc7-cc6132f31fc9/design.md specifies (owner-approved, all questions decided in its section 17); the scope, files, dependencies and acceptance tests of this part are in its section 16, sub-ticket 8. Do not implement the other sub-tickets' scope. The design is binding; report a contradiction found in it instead of deciding it silently.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-28T19:58:00.169763Z",
+  "status": "closed",
+  "branch": "ticket/b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d",
+  "related_ticket_id": "94dee890-f1df-46de-9cc7-cc6132f31fc9",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b107a2bb-584b-4385-9a21-38adf0847ea2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T06:42:00.318545Z",
+          "last_activity_at": "2026-11-29T06:57:20.959878Z",
+          "ended_at": "2026-11-29T06:57:20.959878Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 920641.333,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8e2714b8-f960-4712-b69d-3a03b40e9ce0",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T07:05:57.463778Z",
+          "last_activity_at": "2026-11-29T07:07:37.709848Z",
+          "ended_at": "2026-11-29T07:07:37.709848Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 100246.07,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T06:42:00.318545Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d"
+        },
+        {
+          "at": "2026-11-29T06:57:20.959878Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-29T07:05:57.463778Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-29T07:07:37.709848Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1020887.403,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "14aff4df-2b70-4b69-a9e6-a7fe9c5c9739",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e324d646-1a2a-404a-b594-b291a7772627",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-29T06:57:20.960020Z",
+          "last_activity_at": "2026-11-29T07:05:57.463677Z",
+          "ended_at": "2026-11-29T07:05:57.463677Z",
+          "outcome": {
+            "summary": "One blocking finding; the rest of the documentation matches the code.\n\nBLOCKING\n1. indigo_docs/INDIGO_AGENTS.md:148 and :152, when standby starts. Line 148 says \"Standby starts when `IDLE` or `NIGHT_END` hooks ran\". Line 152 says only \"then `SAFE` runs during a night with work (or `STARTUP` when it has not run yet)\". The code also enters standby when an unsafe hold ends without a SAFE occurrence. leave_hold() (indigo_agent_planner.c:2448-2463) queues SAFE only when the time is in a night with work and an enabled SAFE hook is declared; otherwise it sets standby = true. resume_first() (2465-2468) then queues RESUME before the next ordinary or urgent dispatch. PROPERTIES.md already says \"otherwise the executor continues in standby\". This misleads a user, and the guide's own example shows it: the sample hook serves STARTUP NIGHT_START RESUME and there is no SAFE hook. So after a hold that hook runs as RESUME and opens the dome before work restarts. A reader of lines 148/152 would conclude that no hook runs and work restarts with the dome closed.\nCorrected text:\n- Line 148: \"Standby starts when `IDLE` or `NIGHT_END` hooks ran, and when an unsafe hold ends without a `SAFE` run (outside a night with work, or without an enabled `SAFE` hook); it ends when `NIGHT_START`, `RESUME` or `SAFE` hooks succeed or work starts.\"\n- Line 152: \"...then `SAFE` runs during a night with work (or `STARTUP` when it has not run yet); otherwise the planner continues in standby, so `RESUME` runs before the next work.\"\n\nVERIFIED (non-blocking notes follow)\n- Properties, items, defaults, ranges and units against indigo_agent_planner.c:3417-3486: start, pause, abort and features (NIGHT_NAUTICAL is the default), ADD_TASK, STATUS and all 13 SETTINGS. Roles and the \"Only one <role> agent can be related\" text against roles[] (326-333) and related_agents_refused(). The host rule, the default agent names and the 0 N 0 E rule (1046).\n- Every task key against keys[], parse_editable() and finish_defaults() ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 516503.657,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ed4143cf-ba33-4cdc-be5c-a47fad5b7741",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T07:07:37.709861Z",
+          "last_activity_at": "2026-11-29T07:07:37.709894Z",
+          "ended_at": "2026-11-29T07:07:37.709894Z",
+          "outcome": {
+            "summary": "Round 2 passes: the blocking finding and notes a) to f) from round 1 are fixed and match the code. I reviewed git diff d27251803..HEAD (tree fab1e4fe, commit fb65f8595); only indigo_docs/INDIGO_AGENTS.md changed, 10 lines.\n\nChecked against the code:\n- Standby after an unsafe hold (lines 148 and 152): leave_hold() (indigo_agent_planner.c:2448-2463) queues STARTUP when it has not run, and SAFE only in a night with work with an enabled SAFE hook; otherwise it sets standby. resume_first() (2465-2468) then queues RESUME before the next dispatch. The new text says exactly this.\n- @name: the 127-byte limit, valid UTF-8 and no control characters match PLANNER_MAX_NAME_LENGTH, strlen() and valid_utf8_text() in indigo_agent_planner_task.c.\n- @moon_separation is a minimum and @moon_illumination a maximum, as planner_sky_check_point() (indigo_agent_planner_sky.c:273-280) checks them.\n- The example wording for width 7 matches planner_sky_moon_limit().\n- \"The automatic stop\" is now defined at `All tasks finished`, which goes through request_end() and so runs SHUTDOWN.\n- The urgent-task duration rule matches planner_urgent_estimate_known() (indigo_agent_planner_exec.c:577-587): a set, measured or estimated duration counts; the default counts after an unknown-steps or environment-failed estimate of the current body; a script error never counts.\n- \"The next planning run plans again\" is correct.\n\nStatic checks: git diff --check on the ticket range is clean; links and anchors are unchanged and still resolve; the tables are well formed.\n\nNon-blocking: the line 148 parenthetical does not mention that a hold ending before STARTUP has run queues STARTUP instead of standby. Line 152 states this correctly.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.033,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T06:57:20.960020Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T07:05:57.463677Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "One blocking finding; the rest of the documentation matches the code.\n\nBLOCKING\n1. indigo_docs/INDIGO_AGENTS.md:148 and :152, when standby starts. Line 148 says \"Standby starts when `IDLE` or `NIGHT_END` hooks ran\". Line 152 says only \"then `SAFE` runs during a night with work (or `STARTUP` when it has not run yet)\". The code also enters standby when an unsafe hold ends without a SAFE occurrence. leave_hold() (indigo_agent_planner.c:2448-2463) queues SAFE only when the time is in a night with work and an enabled SAFE hook is declared; otherwise it sets standby = true. resume_first() (2465-2468) then queues RESUME before the next ordinary or urgent dispatch. PROPERTIES.md already says \"otherwise the executor continues in standby\". This misleads a user, and the guide's own example shows it: the sample hook serves STARTUP NIGHT_START RESUME and there is no SAFE hook. So after a hold that hook runs as RESUME and opens the dome before work restarts. A reader of lines 148/152 would conclude that no hook runs and work restarts with the dome closed.\nCorrected text:\n- Line 148: \"Standby starts when `IDLE` or `NIGHT_END` hooks ran, and when an unsafe hold ends without a `SAFE` run (outside a night with work, or without an enabled `SAFE` hook); it ends when `NIGHT_START`, `RESUME` or `SAFE` hooks succeed or work starts.\"\n- Line 152: \"...then `SAFE` runs during a night with work (or `STARTUP` when it has not run yet); otherwise the planner continues in standby, so `RESUME` runs before the next work.\"\n\nVERIFIED (non-blocking notes follow)\n- Properties, items, defaults, ranges and units against indigo_agent_planner.c:3417-3486: start, pause, abort and features (NIGHT_NAUTICAL is the default), ADD_TASK, STATUS and all 13 SETTINGS. Roles and the \"Only one <role> agent can be related\" text against roles[] (326-333) and related_agents_refused(). The host rule, the default agent names and the 0 N 0 E rule (1046).\n- Every task key against keys[], parse_editable() and finish_defaults() "
+        },
+        {
+          "at": "2026-11-29T07:07:37.709861Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T07:07:37.709894Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2 passes: the blocking finding and notes a) to f) from round 1 are fixed and match the code. I reviewed git diff d27251803..HEAD (tree fab1e4fe, commit fb65f8595); only indigo_docs/INDIGO_AGENTS.md changed, 10 lines.\n\nChecked against the code:\n- Standby after an unsafe hold (lines 148 and 152): leave_hold() (indigo_agent_planner.c:2448-2463) queues STARTUP when it has not run, and SAFE only in a night with work with an enabled SAFE hook; otherwise it sets standby. resume_first() (2465-2468) then queues RESUME before the next dispatch. The new text says exactly this.\n- @name: the 127-byte limit, valid UTF-8 and no control characters match PLANNER_MAX_NAME_LENGTH, strlen() and valid_utf8_text() in indigo_agent_planner_task.c.\n- @moon_separation is a minimum and @moon_illumination a maximum, as planner_sky_check_point() (indigo_agent_planner_sky.c:273-280) checks them.\n- The example wording for width 7 matches planner_sky_moon_limit().\n- \"The automatic stop\" is now defined at `All tasks finished`, which goes through request_end() and so runs SHUTDOWN.\n- The urgent-task duration rule matches planner_urgent_estimate_known() (indigo_agent_planner_exec.c:577-587): a set, measured or estimated duration counts; the default counts after an unknown-steps or environment-failed estimate of the current body; a script error never counts.\n- \"The next planning run plans again\" is correct.\n\nStatic checks: git diff --check on the ticket range is clean; links and anchors are unchanged and still resolve; the tables are well formed.\n\nNon-blocking: the line 148 parenthetical does not mention that a hold ending before STARTUP has run queues STARTUP instead of standby. Line 152 states this correctly."
+        }
+      ],
+      "result": {
+        "summary": "Round 2 passes: the blocking finding and notes a) to f) from round 1 are fixed and match the code. I reviewed git diff d27251803..HEAD (tree fab1e4fe, commit fb65f8595); only indigo_docs/INDIGO_AGENTS.md changed, 10 lines.\n\nChecked against the code:\n- Standby after an unsafe hold (lines 148 and 152): leave_hold() (indigo_agent_planner.c:2448-2463) queues STARTUP when it has not run, and SAFE only in a night with work with an enabled SAFE hook; otherwise it sets standby. resume_first() (2465-2468) then queues RESUME before the next dispatch. The new text says exactly this.\n- @name: the 127-byte limit, valid UTF-8 and no control characters match PLANNER_MAX_NAME_LENGTH, strlen() and valid_utf8_text() in indigo_agent_planner_task.c.\n- @moon_separation is a minimum and @moon_illumination a maximum, as planner_sky_check_point() (indigo_agent_planner_sky.c:273-280) checks them.\n- The example wording for width 7 matches planner_sky_moon_limit().\n- \"The automatic stop\" is now defined at `All tasks finished`, which goes through request_end() and so runs SHUTDOWN.\n- The urgent-task duration rule matches planner_urgent_estimate_known() (indigo_agent_planner_exec.c:577-587): a set, measured or estimated duration counts; the default counts after an unknown-steps or environment-failed estimate of the current body; a script error never counts.\n- \"The next planning run plans again\" is correct.\n\nStatic checks: git diff --check on the ticket range is clean; links and anchors are unchanged and still resolve; the tables are well formed.\n\nNon-blocking: the line 148 parenthetical does not mention that a hold ending before STARTUP has run queues STARTUP instead of standby. Line 152 states this correctly.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 516503.69,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c0aae2e1-d2f8-489f-b215-d38c25a1113a",
+      "event": "ticket/created",
+      "at": "2026-11-28T19:58:00.170578Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "be73f673-959b-4c4b-ac17-1a7f45c57062",
+      "event": "ticket/confirmed",
+      "at": "2026-11-28T19:59:15.669317Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "63247c73-aafc-4243-828b-8654760a4ebd",
+      "event": "task/progress",
+      "at": "2026-11-29T06:42:00.318839Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Implementation started on branch ticket/b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d"
+    },
+    {
+      "event_id": "2be6aab0-65f7-407b-bda0-3a1db341584d",
+      "event": "ticket/started",
+      "at": "2026-11-29T06:42:00.320589Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9"
+    },
+    {
+      "event_id": "942ab94f-7573-4c18-bb88-b7e3d604117b",
+      "event": "task/progress",
+      "at": "2026-11-29T06:42:49.789230Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Implementer launched",
+      "attempt_id": "b107a2bb-584b-4385-9a21-38adf0847ea2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fd448f3c-3924-4f08-a61d-ffcc94756e2d",
+      "event": "task/progress",
+      "at": "2026-11-29T06:44:58.280004Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Building library and planner archive to check documentation examples against the parser"
+    },
+    {
+      "event_id": "aac07837-cc3b-4d26-a1a8-70f6203be3ce",
+      "event": "task/progress",
+      "at": "2026-11-29T06:49:19.329114Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Writing the Planner Agent section of indigo_docs/INDIGO_AGENTS.md"
+    },
+    {
+      "event_id": "5c826b53-e959-4385-b067-348ba8a700d9",
+      "event": "task/progress",
+      "at": "2026-11-29T06:54:13.470997Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Writing design-deviations.md and the README draft in the parent ticket directory"
+    },
+    {
+      "event_id": "cee69dd8-6479-4a13-b5df-8559ed9835ba",
+      "event": "task/progress",
+      "at": "2026-11-29T06:56:07.145687Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Running flow check on the documentation changes"
+    },
+    {
+      "event_id": "50e55f89-35ee-4eab-8847-dbb55d346796",
+      "event": "task/progress",
+      "at": "2026-11-29T06:56:07.535056Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f2e45fb2-e552-44f0-bf89-3317be237448",
+      "event": "task/progress",
+      "at": "2026-11-29T06:56:07.586460Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "937a6795-4d11-4011-aac1-5aee7bc92656",
+      "event": "check/passed",
+      "at": "2026-11-29T06:56:07.588180Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "bc4ef77ed46d25eb8e6c31f855c50573cd664ec0",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "3f6e5d78-e41f-4142-a963-46cd30f9ffb9",
+      "event": "task/progress",
+      "at": "2026-11-29T06:56:50.318282Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Reverted the Sequencer.md typo fix: it makes the generated MCP help header stale; rerunning flow check"
+    },
+    {
+      "event_id": "f59a6fe5-5938-4ce4-893c-0e1a0f4e702d",
+      "event": "task/progress",
+      "at": "2026-11-29T06:56:50.589856Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3b71c3e7-6435-45eb-90f3-74dc0248877a",
+      "event": "task/progress",
+      "at": "2026-11-29T06:56:50.641365Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "762b90d1-c2db-47f6-a7f1-a1ebc25a048e",
+      "event": "check/passed",
+      "at": "2026-11-29T06:56:50.643162Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d2725180323ccd66fd087fbc940731913613ad2d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "3ba236e5-ada3-4412-a250-10f4f696516a",
+      "event": "task/progress",
+      "at": "2026-11-29T06:57:20.960087Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14aff4df-2b70-4b69-a9e6-a7fe9c5c9739",
+      "text": "Review started"
+    },
+    {
+      "event_id": "3c8feb9e-07d0-4a0d-8d5a-564b2964df45",
+      "event": "review/started",
+      "at": "2026-11-29T06:57:20.961223Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "036b2f6b-bffb-4d4a-bd5c-99adf1220871",
+      "event": "task/progress",
+      "at": "2026-11-29T06:57:46.271156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14aff4df-2b70-4b69-a9e6-a7fe9c5c9739",
+      "text": "Reviewer launched",
+      "attempt_id": "e324d646-1a2a-404a-b594-b291a7772627",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "be67fccd-6c70-49d5-93d8-8ff493233218",
+      "event": "task/progress",
+      "at": "2026-11-29T07:04:18.013395Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14aff4df-2b70-4b69-a9e6-a7fe9c5c9739",
+      "text": "Building a scratch parser probe for the documented task examples"
+    },
+    {
+      "event_id": "91c97e77-2f57-45c1-99cb-77a665ac9094",
+      "event": "task/progress",
+      "at": "2026-11-29T07:05:57.463774Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14aff4df-2b70-4b69-a9e6-a7fe9c5c9739",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "9d134629-3b2c-4f5f-a183-da9cc371576a",
+      "event": "task/progress",
+      "at": "2026-11-29T07:05:57.463797Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "b18d34ba-b9c2-44f2-9566-3b3e54444ace",
+      "event": "review/changes_requested",
+      "at": "2026-11-29T07:05:57.465121Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14aff4df-2b70-4b69-a9e6-a7fe9c5c9739",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "d2725180323ccd66fd087fbc940731913613ad2d"
+    },
+    {
+      "event_id": "c3394d39-aab3-483f-95ed-d7ace9259847",
+      "event": "task/progress",
+      "at": "2026-11-29T07:07:00.818747Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Applied review round 1 corrections to INDIGO_AGENTS.md and the README draft; running flow check"
+    },
+    {
+      "event_id": "2edb20f2-2655-4607-b53f-4a0729d9c316",
+      "event": "task/progress",
+      "at": "2026-11-29T07:07:01.199047Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bbb05d6a-715c-4305-985b-8e8e00200674",
+      "event": "task/progress",
+      "at": "2026-11-29T07:07:01.243374Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "18d525c8-eb35-40aa-b416-e40c399dbb21",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c0047275-cfae-4240-bffb-662049226ff5",
+      "event": "check/passed",
+      "at": "2026-11-29T07:07:01.245467Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "fb65f8595bb101bcdd81fb449e8b69dbbd63739b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "09724ba7-a24a-440d-9640-af88aa95498a",
+      "event": "task/progress",
+      "at": "2026-11-29T07:07:37.709964Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14aff4df-2b70-4b69-a9e6-a7fe9c5c9739",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2268b1fd-4eba-4789-86e2-bbb4fa11ae48",
+      "event": "review/passed",
+      "at": "2026-11-29T07:07:37.711314Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "14aff4df-2b70-4b69-a9e6-a7fe9c5c9739",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "fb65f8595bb101bcdd81fb449e8b69dbbd63739b"
+    },
+    {
+      "event_id": "7e71d788-00e9-425c-abbb-a5c51dabe7b9",
+      "event": "ticket/closed",
+      "at": "2026-11-29T07:08:15.310257Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T07:08:15.310240Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ff2f844c78eff7bdd7f30c78ac674139579e0e05"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bc4ef77ed46d25eb8e6c31f855c50573cd664ec0",
+        "tree": "a064e54960d17a260c1b65d2afeec58445095524",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T06:56:07.585734Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d/a064e54960d1-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d2725180323ccd66fd087fbc940731913613ad2d",
+        "tree": "41838027b455984588b1bb1b4cff008b008f8257",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T06:56:50.640558Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d/41838027b455-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fb65f8595bb101bcdd81fb449e8b69dbbd63739b",
+        "tree": "fab1e4fece75e21e15b3ec66ba33a3d6b200763f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T07:07:01.242522Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/b5ead4cc-eddc-4c95-ba6a-eb6dc76ce69d/fab1e4fece75-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "One blocking finding; the rest of the documentation matches the code.\n\nBLOCKING\n1. indigo_docs/INDIGO_AGENTS.md:148 and :152, when standby starts. Line 148 says \"Standby starts when `IDLE` or `NIGHT_END` hooks ran\". Line 152 says only \"then `SAFE` runs during a night with work (or `STARTUP` when it has not run yet)\". The code also enters standby when an unsafe hold ends without a SAFE occurrence. leave_hold() (indigo_agent_planner.c:2448-2463) queues SAFE only when the time is in a night with work and an enabled SAFE hook is declared; otherwise it sets standby = true. resume_first() (2465-2468) then queues RESUME before the next ordinary or urgent dispatch. PROPERTIES.md already says \"otherwise the executor continues in standby\". This misleads a user, and the guide's own example shows it: the sample hook serves STARTUP NIGHT_START RESUME and there is no SAFE hook. So after a hold that hook runs as RESUME and opens the dome before work restarts. A reader of lines 148/152 would conclude that no hook runs and work restarts with the dome closed.\nCorrected text:\n- Line 148: \"Standby starts when `IDLE` or `NIGHT_END` hooks ran, and when an unsafe hold ends without a `SAFE` run (outside a night with work, or without an enabled `SAFE` hook); it ends when `NIGHT_START`, `RESUME` or `SAFE` hooks succeed or work starts.\"\n- Line 152: \"...then `SAFE` runs during a night with work (or `STARTUP` when it has not run yet); otherwise the planner continues in standby, so `RESUME` runs before the next work.\"\n\nVERIFIED (non-blocking notes follow)\n- Properties, items, defaults, ranges and units against indigo_agent_planner.c:3417-3486: start, pause, abort and features (NIGHT_NAUTICAL is the default), ADD_TASK, STATUS and all 13 SETTINGS. Roles and the \"Only one <role> agent can be related\" text against roles[] (326-333) and related_agents_refused(). The host rule, the default agent names and the 0 N 0 E rule (1046).\n- Every task key against keys[], parse_editable() and finish_defaults() in task.c: kinds, the twilight default, ranges, the window forms, the 16384 limit, 128 tasks, read-only lines, @state, @effective_duration, the @execution line format and the disposition texts.\n- Quoted messages exist verbatim: Task %s added, Urgent task queued..., Planned %d of %d..., Planning aborted, No site..., Agents must be on the host..., no embedded Sequencer library, All tasks finished, aborted externally, interrupted by planner restart..., unreachable: culminates..., task %s is running, task %s: ..., line N: @trigger: not allowed for an ordinary task.\n- Behaviour: edit, delete, kind and @task checks (tasks_handler). PAUSE and IN_HOLD triggers (hook_step). ABORT, STOP and SHUTDOWN, including after a stop timeout and with a foreign sequence. The hook failure rules (planner_trigger_stops). 16 hook records. Night hook reservation (occupy_fixed). COMPACT tie order (compare_candidates). Horizon (planner_sky_horizon). Moon formula and moon_age. Estimate messages and the 60 min default. planner_task fields and the estimate restore (planner_script_run). The planner sets nothing on the Imager Agent (no FITS/CCD/local-mode code).\n- Examples: built a scratch probe with planner_task_parse()/serialize(). Both examples parse; the M42 task serializes with \"@state UNPLANNED succeeded 0/3 planned 0 outstanding 3\" as documented, and the quoted error example is reproduced exactly. node --check passes on both bodies, and a dry run against the real Sequencer.js builder gives estimates (5400 s/30 frames/2 ops; 0/0/2).\n- All anchors resolve. Tables are well formed. git diff --check is clean. The PROPERTIES.md source note lists all 7 existing files. SCRIPTING_BASICS.md has no churn; its 2 new lines are LF in a mostly CRLF file, which already had LF lines, and .editorconfig says LF.\n\nNON-BLOCKING\na) @name: the limit is 127 bytes (strlen), not characters.\nb) @moon_separation and @moon_illumination: say \"minimum separation\" and \"maximum illumination\".\nc) Example: with \"width 7\", 40 deg is the full-Moon limit.\nd) \"the automatic stop\" (line 140) is not defined in this guide.\ne) \"known duration\" for urgent tasks also accepts the default after an unknown-steps estimate.\nf) \"which are planned again\" (line 108) happens at the next planning run.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d2725180323ccd66fd087fbc940731913613ad2d",
+        "tree": "41838027b455984588b1bb1b4cff008b008f8257",
+        "at": "2026-11-29T07:05:57.463520Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2 passes: the blocking finding and notes a) to f) from round 1 are fixed and match the code. I reviewed git diff d27251803..HEAD (tree fab1e4fe, commit fb65f8595); only indigo_docs/INDIGO_AGENTS.md changed, 10 lines.\n\nChecked against the code:\n- Standby after an unsafe hold (lines 148 and 152): leave_hold() (indigo_agent_planner.c:2448-2463) queues STARTUP when it has not run, and SAFE only in a night with work with an enabled SAFE hook; otherwise it sets standby. resume_first() (2465-2468) then queues RESUME before the next dispatch. The new text says exactly this.\n- @name: the 127-byte limit, valid UTF-8 and no control characters match PLANNER_MAX_NAME_LENGTH, strlen() and valid_utf8_text() in indigo_agent_planner_task.c.\n- @moon_separation is a minimum and @moon_illumination a maximum, as planner_sky_check_point() (indigo_agent_planner_sky.c:273-280) checks them.\n- The example wording for width 7 matches planner_sky_moon_limit().\n- \"The automatic stop\" is now defined at `All tasks finished`, which goes through request_end() and so runs SHUTDOWN.\n- The urgent-task duration rule matches planner_urgent_estimate_known() (indigo_agent_planner_exec.c:577-587): a set, measured or estimated duration counts; the default counts after an unknown-steps or environment-failed estimate of the current body; a script error never counts.\n- \"The next planning run plans again\" is correct.\n\nStatic checks: git diff --check on the ticket range is clean; links and anchors are unchanged and still resolve; the tables are well formed.\n\nNon-blocking: the line 148 parenthetical does not mention that a hold ending before STARTUP has run queues STARTUP instead of standby. Line 152 states this correctly.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "fb65f8595bb101bcdd81fb449e8b69dbbd63739b",
+        "tree": "fab1e4fece75e21e15b3ec66ba33a3d6b200763f",
+        "at": "2026-11-29T07:07:37.709687Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ff2f844c78eff7bdd7f30c78ac674139579e0e05",
+      "tree": "fab1e4fece75e21e15b3ec66ba33a3d6b200763f",
+      "base": "ticket/94dee890-f1df-46de-9cc7-cc6132f31fc9",
+      "at": "2026-11-29T07:08:15.223234Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-28T19:58:00.169763Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-28T19:59:15.669201Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1537391.093,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 37,
+    "sha256": "9d84106f43ee7b0890a8ea1ecf6e57c3e6a3d662f534b91bdb0260a1dba870e9"
+  }
+}
