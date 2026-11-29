@@ -66,8 +66,9 @@ files named above.
    ticket ID and ask whether to start it. Run `flow start` (or `flow stage`,
    `ticket start`) only once the owner has said so for that ticket; being
    told to create a ticket is not being told to start it.
-2. Edit files only in that ticket's worktree, never directly in the primary
-   checkout. The change reaches the base branch only through `flow close`.
+2. For an interactive ticket, follow [Interactive tickets](#interactive-tickets).
+   For other profiles, edit files in the ticket's worktree and use `flow close`
+   to bring the change to the base branch.
 3. This procedure also covers work on Factory itself, documentation and
    configuration. A question or a discussion that changes nothing needs no
    ticket.
@@ -83,7 +84,26 @@ files named above.
    `flow note TICKET_ID --text "..."`. `flow brief` prints the notes after
    the description, so the worker receives them.
 
-## One ticket, step by step
+## Interactive tickets
+
+When the owner explicitly asks for an interactive ticket, pass
+`--profile interactive` to `ticket create`. Omitting the profile selects
+`simple`. The interactive choice is fixed at creation. See the effective
+`simple`, `permissions`, `review` and `git-commits` rules in `config show`.
+
+1. Record confirmation with `ticket confirm TICKET_ID`. Once the owner
+   authorizes the start, run `flow start TICKET_ID`. This uses the primary
+   checkout on the recorded base branch without creating a ticket branch or
+   a separate worktree.
+2. As coordinator, make the change the owner asks for and show them the diff.
+   The owner reviews it and decides the next edit. Skip the implementer and
+   reviewer handoffs. Run `flow check TICKET_ID` in place and repeat it after
+   further edits.
+3. On the owner's explicit request, run `flow close TICKET_ID` to archive the
+   ticket. Throughout this workflow Factory leaves staging, commits, merges
+   and pushes to the owner.
+
+## Other profiles, step by step
 
 1. `ticket create` registers the request and nothing more; in a Git project
    with `git/auto_commit` enabled it commits the new ticket's files. Pass the
