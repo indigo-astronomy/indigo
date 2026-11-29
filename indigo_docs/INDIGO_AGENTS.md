@@ -178,7 +178,7 @@ With an Auxiliary Agent related, `AGENT_AUX_SAFETY.SAFE` is the safety source (m
 | `START_TIMEOUT` | s | 30 | 5..600 | time for the Scripting Agent to confirm a start or the sequencer ownership |
 | `STOP_TIMEOUT` | s | 60 | 1..3600 | time for an aborted sequence and the agents to stop |
 
-`AGENT_PLANNER_STATUS` shows the phase, the running and the next execution, why nothing runs, the state of the plan, the night, the site, the safety and the related agent of every role. The features, the settings and every task with its records are saved in the planner's standard configuration file after every change and restored when the agent starts; the selected profile chooses the file.
+`AGENT_PLANNER_STATUS` shows the phase (`PHASE`), why nothing runs (`REASON`), the state of the plan (`PLAN`), the time of the last planning run (`PLANNED_AT`), the planner night (`NIGHT`) and the time of the last unsafe report (`LAST_UNSAFE`). The features, the settings and every task with its records are saved in the planner's standard configuration file after every change and restored when the agent starts; the selected profile chooses the file.
 
 ### What a task body sees
 

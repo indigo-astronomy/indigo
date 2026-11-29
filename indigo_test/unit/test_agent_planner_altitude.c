@@ -636,6 +636,43 @@ static void kept_times_stay_with_their_records(void) {
 	planner_store_clear(&store);
 }
 
+// Stability takes precedence over the COMPACT fallback (6.5): a kept plan that holds every COMPACT placement is used
+// even when its J is below COMPACT's. The early target transits at about 18:00 UTC; its record is moved to 20:30, still
+// feasible but lower, and at 17:00 COMPACT would start it at once, near the transit, with a higher value.
+static void kept_plan_used_below_compact_value(void) {
+	planner_store store = { 0 };
+	planner_task *early = make_task(&store, 1, "2026-11-01T00:00:00Z", EARLY_TARGET "// @duration 60\n");
+	ASSERT_TRUE(early != NULL);
+	planner_plan_settings settings = settings_of(true);
+	planner_plan_result result;
+	ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+	planner_execution *record = (planner_execution *)first_planned(early);
+	ASSERT_TRUE(record != NULL);
+	time_t moved = at("2026-11-28T20:30:00Z");
+	record->start = record->timestamp = moved;
+	record->end = moved + 3600;
+	settings.keep_planned = true;
+	ASSERT_TRUE(planner_plan(&store, &settings, at("2026-11-28T17:00:00Z"), NULL, NULL, &result));
+	bool kept = result.kept;
+	long long plan_value = result.plan_value, compact_value = result.compact_value;
+	planner_plan_result_free(&result);
+	ASSERT_TRUE(kept);
+	ASSERT_EQ_TIME(moved, first_planned(early)->start);
+	ASSERT_TRUE(plan_value < compact_value);
+	ASSERT_EQ_INT(1, verify_plan(&store, &settings, at("2026-11-28T17:00:00Z")));
+	// The same plan when it is dirty is searched anew from the COMPACT seed and never loses against COMPACT.
+	settings.keep_planned = false;
+	ASSERT_TRUE(planner_plan(&store, &settings, at("2026-11-28T17:00:00Z"), NULL, NULL, &result));
+	kept = result.kept;
+	plan_value = result.plan_value;
+	compact_value = result.compact_value;
+	planner_plan_result_free(&result);
+	ASSERT_FALSE(kept);
+	ASSERT_TRUE(plan_value >= compact_value);
+	ASSERT_TRUE(first_planned(early)->start < moved);
+	planner_store_clear(&store);
+}
+
 // -------------------------------------------------------------------------------- RUNNING executions
 
 // A RUNNING execution started at 14:30 occupies its effective duration, until 23:45. The midnight target would be
@@ -863,6 +900,7 @@ int main(void) {
 		{ "flip_flags_and_losses_in_plans", flip_flags_and_losses_in_plans },
 		{ "plan_unchanged_when_only_time_passes", plan_unchanged_when_only_time_passes },
 		{ "kept_times_stay_with_their_records", kept_times_stay_with_their_records },
+		{ "kept_plan_used_below_compact_value", kept_plan_used_below_compact_value },
 		{ "running_execution_occupies_its_time", running_execution_occupies_its_time },
 		{ "budget_respected_and_deterministic", budget_respected_and_deterministic },
 		{ "abort_interrupts_the_search", abort_interrupts_the_search },

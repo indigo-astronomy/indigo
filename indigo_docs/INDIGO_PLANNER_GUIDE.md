@@ -475,7 +475,7 @@ sequence.start();
 | `STARTUP` | at the start of `EXECUTE_PLAN`, before any work | `SHUTDOWN` runs, the process ends Alert |
 | `SHUTDOWN` | before the automatic stop and at the end of the planned horizon; never after `STOP` or `ABORT` | the process ends Alert |
 | `NIGHT_START` | once per night that has planned work, at its start, or right after `STARTUP` during such a night | `SHUTDOWN` runs, the process ends Alert |
-| `NIGHT_END` | at the end of a night in which a `NIGHT_START` occurrence began | reported only |
+| `NIGHT_END` | at the end of a night in which a `NIGHT_START` occurrence began, that is a night with work; also without a `NIGHT_START` hook, and when the `NIGHT_START` hook was aborted by the unsafe hold | reported only |
 | `IDLE` | once when nothing has started for `IDLE_DELAY` (30 min) and the next planned start is further away | reported only |
 | `RESUME` | before the next ordinary or urgent execution after `IDLE` or `NIGHT_END` | `SHUTDOWN` runs, the process ends Alert |
 | `UNSAFE` | once per unsafe hold, after the work was stopped | `SHUTDOWN` runs, the process ends Alert |
@@ -587,6 +587,7 @@ Features, settings and all tasks with their records are saved in the planner's c
 - `EXECUTE_PLAN` does not resume by itself. Relate the agents and start it again.
 - Planned executions stay. Those whose latest start has passed become missed windows at the next start and are planned again.
 - An execution that was running when the server stopped is followed until its sequence ends, when it still runs. Otherwise it fails with `interrupted by planner restart, outcome unknown`, and the retry rules apply.
+- When `EXECUTE_PLAN` starts while such an execution of a hook still runs, it waits for it first. If that hook fails with a failure that stops its occurrence, the process ends Alert with that failure as after any hook: `SHUTDOWN` runs first, except when the failed hook is a `SHUTDOWN` hook or a `STOP` is pending.
 - When the configuration could not be restored completely, the planner suspends automatic saving, so the incomplete state does not overwrite the file, and says so in a message and in `AGENT_PLANNER_STATUS.REASON`. `CONFIG.SAVE` resumes saving.
 
 ## Reference

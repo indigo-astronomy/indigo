@@ -341,7 +341,7 @@ For each priority level from the highest, time is simulated from `t0` over the t
 - **Feasibility of a move**: whole-run constraints, spacing and retry delays, no execution COMPACT placed is dropped, reserved hook time respected (`item_feasible()`, `chain_holds()`).
 - **Budget**: at most 20,000,000 evaluated starts (`count_evaluation()`), not timed; the same inputs give the same plan.
 - **Fallback**: when the search result does not beat COMPACT's J, COMPACT is used.
-- **Stability**: when the plan is not dirty (only time passed), the existing `PLANNED` times are kept while still feasible, each with its own record (`seed_kept()`, `holds_compact()`); this path keeps the plan when it still holds every COMPACT placement, without comparing J.
+- **Stability**: when the plan is not dirty (only time passed), the existing `PLANNED` times are kept while still feasible, each with its own record, as fixed items; the search may only insert outstanding executions around them (`seed_kept()`). The kept plan is committed whenever it holds at least as many executions of every task as COMPACT placed (`holds_compact()`), without comparing its J with COMPACT's: stability takes precedence over the fallback, so a plan does not drift while the executor waits, even when passed time has made the COMPACT plan's J higher (for example after an execution ended on time and freed earlier time, or when a kept start is feasible but lower than COMPACT's would be; `kept_plan_used_below_compact_value` in `test_agent_planner_altitude.c`). Only when the kept plan drops a COMPACT placement, or the search is aborted, is the plan searched anew from the COMPACT seed, where the fallback applies.
 
 Both strategies set each record's start, end (start plus effective duration), latest start and flag (`commit()`, `write_back()`). Executions not placed get a reason (`unplaced_reason()`, `derive_reason()`).
 
@@ -510,13 +510,13 @@ A hook is a task with `@kind hook` and a `@trigger` list. Without `@trigger` it 
 | `STARTUP` | at the start, before any work; after a postponed start once it is safe | `SHUTDOWN`, end Alert |
 | `SHUTDOWN` | before the automatic stop, at the horizon end without `AUTO_RESCHEDULE`, after a stopping hook failure; never after STOP, ABORT, a stop timeout, or while a foreign sequence runs (`The SHUTDOWN hooks are not run: another sequence is running`) | end Alert |
 | `NIGHT_START` | once per night with work, at its start or right after `STARTUP`; without work `No task can run tonight, the night start hook is skipped`, and later in the night if work appears | `SHUTDOWN`, end Alert |
-| `NIGHT_END` | when that night ends, once a `NIGHT_START` occurrence began in it | reported |
+| `NIGHT_END` | when that night ends, once a `NIGHT_START` occurrence began in it, also when no enabled hook declares `NIGHT_START` or its hook was aborted by the hold (`night_end_due`, set in `begin_occurrence()`) | reported |
 | `IDLE` | once per idle period, `IDLE_DELAY` after the last start, night hook or process start; not while the next start is within `IDLE_DELAY`; not in standby | reported |
 | `RESUME` | before an ordinary or urgent dispatch in standby; ahead of the start by the summed explicit `@duration` of its hooks (`planner_hook_lead()`) | `SHUTDOWN`, end Alert |
 | `UNSAFE` | once per unsafe hold, after the work was stopped | `SHUTDOWN`, end Alert |
 | `SAFE` | when the hold ends during a night with work | `SHUTDOWN`, end Alert |
 
-A failure of a stopping trigger (`planner_trigger_stops()`) skips the remaining hooks of the occurrence and ends the process Alert `The <triggers> hook <uuid> failed`, after `SHUTDOWN` unless a STOP is pending; a failing `SHUTDOWN` ends at once.
+A failure of a stopping trigger (`planner_trigger_stops()`) skips the remaining hooks of the occurrence and ends the process Alert `The <triggers> hook <uuid> failed`, after `SHUTDOWN` unless a STOP is pending; a failing `SHUTDOWN` ends at once. A hook record adopted at the start (9.1, 9.11) has no occurrence but follows the same rule: with a STOP pending or for `SHUTDOWN` the process ends at once (`finish_stop()`, `after_execution()`); otherwise the failure is kept in `adopted_failure`, and once the sequencer is taken `execute_started()` queues `SHUTDOWN` through `request_end()` instead of `STARTUP`.
 
 - **Standby** starts when an `IDLE` or `NIGHT_END` occurrence of a trigger that an enabled hook declares runs, and when the hold ends outside a night with work; it ends when a `NIGHT_START`, `RESUME` or `SAFE` occurrence succeeds or work starts.
 - **Precedence**: `UNSAFE`, `NIGHT_END`, `SHUTDOWN`, `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME`, `IDLE` (`planner_trigger_next()`); at most one pending occurrence per trigger; `UNSAFE` cancels pending `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME` and `IDLE` (`PLANNER_TRIGGERS_UNSAFE_CANCELS`).
@@ -608,11 +608,10 @@ The original design is kept in the archive of ticket 94dee890. The implementatio
 | 4.4: a hook shows the state of its last occurrence | the last `SUCCEEDED` or `FAILED` one; an `aborted: unsafe` record is skipped |
 | 6.1, deviation 6.6: a hook's duration defaults to 60 min | only an explicit `@duration` reserves night time and gives the `RESUME` lead |
 | 6.3: `indigocat_moon_equatorial_coords()` | the coarse series `indigocat_moon_equatorial_coords_coarse()`, within about 3.5″ |
-| 6.5: COMPACT is used when ALTITUDE does not beat its J | on the stability path a kept plan that holds every COMPACT placement is used without comparing J |
+| 6.5: COMPACT is used when ALTITUDE does not beat its J | on the stability path a kept plan that holds every COMPACT placement is used without comparing J, also when its J is below COMPACT's: the stability rule of 6.5 (no drift while waiting) takes precedence over the fallback (7.8) |
 | 6.8: reasons `site coordinates unknown`, `estimating duration` | not produced: planning without a site fails as a whole, and estimating is a STATUS.REASON only |
 | 6.9: hooks of NIGHT_START, NIGHT_END, RESUME dirty the plan through `@trigger` and `@duration` | every edit of any hook except `@priority`, every delete and every settings change dirty it |
 | 7.1 step 6: reachability applied at start | applied by the next planning run; stale records at start send no missed-window message |
 | 7.7: STOP after an ABORT ended the process is answered Ok | refused Alert `No process is running`; ABORT without a process is answered Ok without a message |
-| 9.2: NIGHT_END only if NIGHT_START ran | also when the NIGHT_START occurrence had no hook or its hook was aborted by the hold |
+| 9.2: NIGHT_END only if NIGHT_START ran | intended rule (owner decision of 2026-11-29): NIGHT_END runs once a NIGHT_START occurrence began in that night, also when no enabled hook declares NIGHT_START or the NIGHT_START hook was aborted by the hold |
 | 9.2: SHUTDOWN not run with a message when the embedded library is missing | the SHUTDOWN dispatch is refused and the process ends Alert with the library message |
-| 9.2: a failing stopping hook ends the process Alert | an adopted orphan hook that fails outside a STOP is only reported |

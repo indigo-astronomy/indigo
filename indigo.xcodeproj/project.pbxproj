@@ -5157,6 +5157,7 @@
 		767609D1E68E1EA8C49F6839 /* INDIGO_SCHEDULER_GUIDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = INDIGO_SCHEDULER_GUIDE.md; sourceTree = "<group>"; };
 		957E5C34484DC6F1804D36D2 /* INDIGO_PLANNER_GUIDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = INDIGO_PLANNER_GUIDE.md; sourceTree = "<group>"; };
 		3A2FC7A564156D362F50D8AB /* DESIGN.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = DESIGN.md; sourceTree = "<group>"; };
+		8F1F808FB063879914B79216 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		7C19430502CE47C8A2B2A288 /* indigo_agent_mcp.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigo_agent_mcp.h; sourceTree = "<group>"; };
 		7C3A51E2B0D94F6A8E1C2D40 /* bench_scheduler_plan.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bench_scheduler_plan.c; sourceTree = "<group>"; };
 		7DC33585521547ACA8F0E658 /* test_agent_mcp.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_mcp.c; sourceTree = "<group>"; };
@@ -17197,6 +17198,7 @@
 			isa = PBXGroup;
 			children = (
 				E330CCB17B3F6F8B137DDDA5 /* Makefile.inc */,
+				8F1F808FB063879914B79216 /* README.md */,
 				1B98332FCCF39978AB47684C /* doc */,
 				2A76D045CC89778FB6167222 /* indigo_agent_planner.h */,
 				3B30C09CBA517366CDCF1BA1 /* indigo_agent_planner.c */,

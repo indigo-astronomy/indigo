@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000006
+#define DRIVER_VERSION 0x03000007
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -223,6 +223,7 @@ typedef struct {
 	bool aborting;													// the abort procedure of a user ABORT runs (7.7, 7.8)
 	bool paused;														// AGENT_PAUSE_PROCESS.PAUSE_WAIT (7.6)
 	bool adopt_start;												// an adopted orphan runs; the start continues when it ends (11.3)
+	char adopted_failure[INDIGO_VALUE_SIZE];	// the stopping failure of an adopted hook: the start ends with it after SHUTDOWN (9.2)
 	char record[PLANNER_UUID_SIZE];					// the dispatched or running record, empty without one
 	time_t planned_end;											// its planned end (6.9)
 	planner_cause cause;										// the cause recorded before the planner aborts the sequence (7.4)
@@ -255,7 +256,7 @@ typedef struct {
 	planner_sky_settings exec_night_sky;		// the settings it was computed with
 	time_t exec_night_at;										// when it was computed, 0 when it must be computed again
 	time_t night_start_done;								// start of the night whose NIGHT_START occurred
-	time_t night_end_due;										// end of the night in which NIGHT_START ran, 0 without one
+	time_t night_end_due;										// end of the night in which a NIGHT_START occurrence began, 0 without one
 	time_t night_skip_reported;							// start of the night for which the skip of NIGHT_START was reported
 	time_t idle_since;											// the last start, the last night hook or the start of the process (9.2 IDLE)
 	bool idle_ran;													// IDLE ran in this idle period
@@ -1719,6 +1720,7 @@ static void finish_execute(indigo_device *device, indigo_property_state state, c
 	DEVICE_PRIVATE_DATA->token[0] = 0;
 	DEVICE_PRIVATE_DATA->owner_taken = DEVICE_PRIVATE_DATA->ownership_lost = DEVICE_PRIVATE_DATA->stop_requested = DEVICE_PRIVATE_DATA->aborting = DEVICE_PRIVATE_DATA->adopt_start = false;
 	DEVICE_PRIVATE_DATA->cause = PLANNER_CAUSE_NONE;
+	DEVICE_PRIVATE_DATA->adopted_failure[0] = 0;
 	reset_hooks(device);
 	if (DEVICE_PRIVATE_DATA->paused || AGENT_PAUSE_PROCESS_PROPERTY->state != INDIGO_OK_STATE) {
 		set_paused(device, false, NULL);
@@ -1764,8 +1766,10 @@ static void finish_stop(indigo_device *device) {
 
 // After the outcome of an execution or a hook: an ownership loss ends the process, so does a STOP (also for an adopted
 // orphan, whose start has not happened yet), an adopted orphan continues the start, otherwise the next decision follows
-// at once.
+// at once. An adopted SHUTDOWN hook that failed with a stopping failure ends the process ALERT at once; the failure of
+// any other adopted hook is kept for execute_started(), which runs SHUTDOWN and ends with it (9.2).
 static void after_execution(indigo_device *device) {
+	unsigned triggers = DEVICE_PRIVATE_DATA->hook_triggers;
 	DEVICE_PRIVATE_DATA->record[0] = 0;
 	DEVICE_PRIVATE_DATA->cause = PLANNER_CAUSE_NONE;
 	DEVICE_PRIVATE_DATA->abort_observed = false;
@@ -1775,8 +1779,15 @@ static void after_execution(indigo_device *device) {
 		finish_execute(device, INDIGO_ALERT_STATE, "Sequencer ownership lost");
 	} else if (DEVICE_PRIVATE_DATA->stop_requested) {
 		finish_stop(device);
+	} else if (DEVICE_PRIVATE_DATA->adopt_start && DEVICE_PRIVATE_DATA->occurrence_failed && (triggers & PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN))) {
+		char message[INDIGO_VALUE_SIZE];
+		INDIGO_COPY_VALUE(message, DEVICE_PRIVATE_DATA->hook_failure);
+		finish_execute(device, INDIGO_ALERT_STATE, message);
 	} else if (DEVICE_PRIVATE_DATA->adopt_start) {
 		DEVICE_PRIVATE_DATA->adopt_start = false;
+		if (DEVICE_PRIVATE_DATA->occurrence_failed) {
+			INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->adopted_failure, DEVICE_PRIVATE_DATA->hook_failure);
+		}
 		send_prepare(device);
 	} else {
 		DEVICE_PRIVATE_DATA->exec = EXEC_WAITING;
@@ -2007,9 +2018,9 @@ static bool complete_occurrence(indigo_device *device, time_t now) {
 }
 
 // The outcome of a hook record: a failure is reported, and under a rule that stops the occurrence its remaining hooks
-// are not started (9.2). A hook adopted after a restart has no occurrence; its stopping failure is only reported, except
-// while a STOP is pending, when the process ends ALERT with it as after a fresh hook. A hook stopped by the unsafe hold
-// is not a failure.
+// are not started (9.2). A hook adopted after a restart has no occurrence; its stopping failure ends the process ALERT
+// as after a fresh hook: at once while a STOP is pending (finish_stop()) or for SHUTDOWN, otherwise after SHUTDOWN
+// (after_execution(), execute_started()). A hook stopped by the unsafe hold is not a failure.
 static void hook_outcome(indigo_device *device, planner_task *task, int index, planner_outcome outcome) {
 	if (outcome != PLANNER_OUTCOME_FAILED && outcome != PLANNER_OUTCOME_EXTERNAL) {
 		return;
@@ -2017,7 +2028,7 @@ static void hook_outcome(indigo_device *device, planner_task *task, int index, p
 	char triggers[INDIGO_VALUE_SIZE], message[INDIGO_VALUE_SIZE];
 	planner_trigger_text(DEVICE_PRIVATE_DATA->hook_triggers, triggers, sizeof(triggers));
 	snprintf(message, sizeof(message), "The %s hook %s failed", triggers, task->uuid);
-	if (!planner_trigger_stops(DEVICE_PRIVATE_DATA->hook_triggers) || (DEVICE_PRIVATE_DATA->occurrence == 0 && !DEVICE_PRIVATE_DATA->stop_requested)) {
+	if (!planner_trigger_stops(DEVICE_PRIVATE_DATA->hook_triggers) || (DEVICE_PRIVATE_DATA->occurrence == 0 && !DEVICE_PRIVATE_DATA->stop_requested && !DEVICE_PRIVATE_DATA->adopt_start)) {
 		indigo_send_message(device, NULL, "%s: %s", message, task->execution[index].description);
 		return;
 	}
@@ -2819,7 +2830,11 @@ static void execute_started(indigo_device *device) {
 	if (!DEVICE_PRIVATE_DATA->hold && planner_hold_remaining(DEVICE_PRIVATE_DATA->safety, missing_is_safe(device), DEVICE_PRIVATE_DATA->last_unsafe, SETTING(SETTING_SAFE_DELAY), now) != 0) {
 		enter_hold(device);
 	}
-	if (!DEVICE_PRIVATE_DATA->hold) {
+	if (*DEVICE_PRIVATE_DATA->adopted_failure) {
+		// The stopping failure of an adopted hook: SHUTDOWN runs instead of STARTUP, then the process ends ALERT with it.
+		request_end(device, INDIGO_ALERT_STATE, DEVICE_PRIVATE_DATA->adopted_failure);
+		DEVICE_PRIVATE_DATA->adopted_failure[0] = 0;
+	} else if (!DEVICE_PRIVATE_DATA->hold) {
 		DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_STARTUP);
 	}
 	schedule_tick(device, 0);

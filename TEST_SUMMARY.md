@@ -39,6 +39,7 @@
 |  | 2026-11-28 21:40 | 3.0.0.5 | mac arm64 | Claude Desktop Code 7.37095.0 (simulators, list_devices) | 1 / 1 | ✅ OK |
 | agent_mount | 2026-09-24 12:56 | 3.0.0.23 | linux x64 | simulator | 69 / 69 | ✅ OK |
 |  | 2026-11-22 22:08 | 3.0.0.32 | mac arm64 | simulator | 86 / 86 | ✅ OK |
+| agent_planner | 2026-11-29 13:12 | 3.0.0.7 | mac arm64 | simulator | 69 / 69 | ✅ OK |
 | agent_platesolver | 2026-10-30 13:43 | 3.0.0.25 | linux x64 | simulator | 154 / 154 | ✅ OK |
 |  | 2026-11-01 21:08 | 3.0.0.27 | mac arm64 | simulator | 159 / 159 | ✅ OK |
 | agent_scheduler | 2026-11-13 02:27 | 3.0.0.5 | linux arm64 | simulator | 43 / 43 | ✅ OK |
