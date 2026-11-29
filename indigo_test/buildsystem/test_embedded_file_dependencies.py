@@ -60,11 +60,15 @@ class EmbeddedFileDependencyTests(unittest.TestCase):
 		self.assertIn(run.returncode, (0, 1), run.stderr)
 		return run.returncode == 0
 
-	def check_driver(self, driver, source, generated):
+	def check_driver(self, driver, source, generated, others=()):
+		"""others are the (source, generated) pairs of the driver's other embedded files, kept up to date"""
 		directory = "indigo_drivers/" + driver
 		(self.root / directory).mkdir(parents=True, exist_ok=True)
 		shutil.copy(ROOT / directory / "Makefile.inc", self.root / directory / "Makefile.inc")
 		self.place(directory + "/indigo_" + driver + ".c", OLD)
+		for other_source, other_generated in others:
+			self.place(directory + "/" + other_source, OLD)
+			self.place(directory + "/" + other_generated, MIDDLE)
 		self.place(directory + "/" + source, OLD)
 		self.place(directory + "/" + generated, MIDDLE)
 		self.place(directory + "/indigo_" + driver + ".o", MIDDLE)
@@ -79,7 +83,10 @@ class EmbeddedFileDependencyTests(unittest.TestCase):
 		self.check_driver("agent_scheduler", "../agent_scripting/library/Sequencer.js", "Sequencer.js.dat")
 
 	def test_scripting_object_follows_boot_dat(self):
-		self.check_driver("agent_scripting", "boot.js", "boot.js.dat")
+		self.check_driver("agent_scripting", "boot.js", "boot.js.dat", others=[("library/Sequencer.js", "library/Sequencer.js.dat")])
+
+	def test_scripting_object_follows_sequencer_dat(self):
+		self.check_driver("agent_scripting", "library/Sequencer.js", "library/Sequencer.js.dat", others=[("boot.js", "boot.js.dat")])
 
 	def test_server_object_follows_control_panel_data(self):
 		(self.root / "indigo_server").mkdir()

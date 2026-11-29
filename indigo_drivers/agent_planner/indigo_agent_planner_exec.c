@@ -1,0 +1,892 @@
+// Copyright (c) 2026 CloudMakers, s. r. o.
+// All rights reserved.
+//
+// You can use this software under the terms of 'INDIGO Astronomy
+// open-source license' (see LICENSE.md).
+//
+// THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
+// OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+// GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+// WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+// NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+// version history
+// 3.0 by Peter Polakovic <peter.polakovic@cloudmakers.eu>
+
+/** INDIGO Planner agent, scripting protocol, estimation and executor record transitions
+ \file indigo_agent_planner_exec.c
+ */
+
+// This module has no bus dependency. It builds the scripts the agent sends to the Scripting Agent (2.5, 2.6, 7.11), turns
+// the answers of estimates into durations (6.6) and applies the executor's record transitions and outcome rules to the
+// task model (7.3-7.5, 11.3). The agent's queue sends the scripts, observes AGENT_PLANNER_DISPATCH, SEQUENCE_STATE and the
+// other remote properties, and calls these functions; it also owns the decision loop.
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <math.h>
+
+#include <indigo/indigo_bus.h>
+
+#include "indigo_agent_planner_internal.h"
+
+// -------------------------------------------------------------------------------- Clock
+
+time_t (*planner_test_clock)(void) = NULL;
+
+time_t planner_time(void) {
+	return planner_test_clock != NULL ? planner_test_clock() : time(NULL);
+}
+
+// -------------------------------------------------------------------------------- Text
+
+typedef struct {
+	char *data;
+	size_t length, allocated;
+} script_text;
+
+static void text_reserve(script_text *text, size_t length) {
+	if (text->length + length + 1 > text->allocated) {
+		size_t allocated = text->allocated ? text->allocated : 1024;
+		while (text->length + length + 1 > allocated) {
+			allocated *= 2;
+		}
+		text->data = indigo_safe_realloc(text->data, allocated);
+		text->allocated = allocated;
+	}
+}
+
+static void text_append(script_text *text, const char *format, ...) {
+	va_list args;
+	va_start(args, format);
+	int length = vsnprintf(NULL, 0, format, args);
+	va_end(args);
+	if (length <= 0) {
+		return;
+	}
+	text_reserve(text, (size_t)length);
+	va_start(args, format);
+	vsnprintf(text->data + text->length, (size_t)length + 1, format, args);
+	va_end(args);
+	text->length += (size_t)length;
+}
+
+static void text_append_json(script_text *text, const char *value) {
+	text_reserve(text, 2);
+	text->data[text->length++] = '"';
+	for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
+		unsigned char c = *p;
+		if (c == '"' || c == '\\') {
+			text_append(text, "\\%c", c);
+		} else if (c == '\n') {
+			text_append(text, "\\n");
+		} else if (c == '\r') {
+			text_append(text, "\\r");
+		} else if (c == '\t') {
+			text_append(text, "\\t");
+		} else if (c < 0x20 || c == 0x7f) {
+			text_append(text, "\\u%04x", c);
+		} else if (c == 0xe2 && p[1] == 0x80 && (p[2] == 0xa8 || p[2] == 0xa9)) {
+			// U+2028 and U+2029 end a line in an ECMAScript 5 string literal, so they are escaped as well.
+			text_append(text, "\\u%04x", p[2] == 0xa8 ? 0x2028 : 0x2029);
+			p += 2;
+		} else {
+			text_reserve(text, 1);
+			text->data[text->length++] = (char)c;
+		}
+	}
+	text_reserve(text, 1);
+	text->data[text->length++] = '"';
+	text->data[text->length] = 0;
+}
+
+// A JSON string literal, which is also a valid JavaScript string literal: a quote, a backslash or a line break in a name
+// or a body cannot break the script (7.11).
+char *planner_script_json(const char *text) {
+	script_text result = { 0 };
+	text_append_json(&result, text);
+	return result.data;
+}
+
+// -------------------------------------------------------------------------------- Scripts (2.5, 2.6)
+
+static void append_running(script_text *text) {
+	text_append(text, "\tvar running = typeof indigo_sequencer !== \"undefined\" && indigo_sequencer != null && indigo_sequencer.sequence != null;\n");
+}
+
+// Defines AGENT_PLANNER_DISPATCH on the first answer and updates it afterwards. The property outlives library reloads and
+// planner restarts; a global flag of the interpreter tells whether it was defined, so the cached property of the
+// Scripting Agent is updated rather than defined again (2.6).
+static void append_dispatch(script_text *text, const char *owner) {
+	text_append(text, "\tvar items = { OWNER: ");
+	text_append_json(text, owner);
+	text_append(text, ", TOKEN: token, KIND: kind, RESULT: result, WARNING: warning, EXPOSURE: counts != null ? String(counts.exposure) : \"\", FRAMES: counts != null ? String(counts.frames) : \"\", OPERATIONS: counts != null ? String(counts.operations) : \"\", WAITS: counts != null ? String(counts.waits) : \"\", UNKNOWN: counts != null ? (counts.unknown ? \"true\" : \"false\") : \"\", SUPPORTED: supported };\n");
+	text_append(text, "\tif (typeof indigo_planner_dispatch_defined === \"undefined\") {\n");
+	text_append(text, "\t\tindigo_define_text_property(\"%s\", \"%s\", \"Planner\", \"Planner dispatch\", items, { OWNER: { label: \"Owner\" }, TOKEN: { label: \"Token\" }, KIND: { label: \"Kind\" }, RESULT: { label: \"Result\" }, WARNING: { label: \"Warning\" }, EXPOSURE: { label: \"Exposure (s)\" }, FRAMES: { label: \"Frames\" }, OPERATIONS: { label: \"Operations\" }, WAITS: { label: \"Waits (s)\" }, UNKNOWN: { label: \"Unknown length\" }, SUPPORTED: { label: \"Estimate supported\" } }, \"Ok\", \"RO\");\n", PLANNER_SCRIPTING_DEVICE_NAME, PLANNER_DISPATCH_PROPERTY_NAME);
+	text_append(text, "\t\tindigo_planner_dispatch_defined = true;\n");
+	text_append(text, "\t} else {\n");
+	text_append(text, "\t\tindigo_update_text_property(\"%s\", \"%s\", items, \"Ok\");\n", PLANNER_SCRIPTING_DEVICE_NAME, PLANNER_DISPATCH_PROPERTY_NAME);
+	text_append(text, "\t}\n");
+}
+
+// The dispatch wrapper of 2.6 for the record index, or the estimate wrapper for index -1. It loads the embedded library
+// into an idle sequencer, defines planner_task (7.11) and evaluates the body in global scope; in estimation mode
+// Sequence.prototype.start() only takes the counts of estimate(). planner_task is a global, not a variable of the
+// wrapper's function as in the sketch of 2.6, because the indirect eval of the body does not see the function's variables.
+// An estimate may run while a sequence of the planner runs and reads planner_task in its steps, so the estimate wrapper
+// restores the previous value when it ends, also after a throw.
+char *planner_script_run(const planner_task *task, int index, const char *owner, const char *token) {
+	bool estimate = index < 0;
+	script_text text = { 0 };
+	text_append(&text, "(function() {\n");
+	// The body is evaluated in global scope, so planner_task is a global of the interpreter.
+	text_append(&text, "\tvar planner_global = (0, eval)(\"this\");\n");
+	if (estimate) {
+		text_append(&text, "\tvar planner_had = Object.prototype.hasOwnProperty.call(planner_global, \"planner_task\"), planner_saved = planner_global.planner_task;\n");
+	}
+	text_append(&text, "\tplanner_global.planner_task = { task: ");
+	text_append_json(&text, task->uuid);
+	text_append(&text, ", execution: ");
+	text_append_json(&text, estimate ? "" : task->execution[index].uuid);
+	text_append(&text, ", name: ");
+	text_append_json(&text, *task->name ? task->name : task->uuid);
+	if (task->has_target) {
+		text_append(&text, ", ra: %.10g, dec: %.10g", task->ra, task->dec);
+	}
+	text_append(&text, ", run: %d, estimate: %s };\n", estimate ? task->execution_count + 1 : index + 1, estimate ? "true" : "false");
+	text_append(&text, "\tvar token = ");
+	text_append_json(&text, token);
+	text_append(&text, ", kind = \"%s\", result = \"\", warning = \"\", counts = null, supported = \"\";\n", estimate ? "estimate" : "run");
+	append_running(&text);
+	if (estimate) {
+		text_append(&text, "\ttry {\n");
+	}
+	text_append(&text, "\tif (typeof indigo_sequencer_source !== \"string\") {\n");
+	text_append(&text, "\t\tresult = \"%s\";\n", PLANNER_RESULT_NO_LIBRARY);
+	text_append(&text, "\t} else if (running && %s) {\n", estimate ? "false" : "true");
+	text_append(&text, "\t\tresult = \"%s\";\n", PLANNER_RESULT_ANOTHER_SEQUENCE);
+	text_append(&text, "\t} else {\n");
+	text_append(&text, "\t\tif (!running) {\n");
+	text_append(&text, "\t\t\t(0, eval)(indigo_sequencer_source);\n");
+	text_append(&text, "\t\t}\n");
+	text_append(&text, "\t\tvar body = ");
+	text_append_json(&text, task->body);
+	text_append(&text, ";\n");
+	if (estimate) {
+		text_append(&text, "\t\tsupported = typeof Sequence === \"function\" && typeof Sequence.prototype.estimate === \"function\" ? \"true\" : \"false\";\n");
+		text_append(&text, "\t\tvar start = Sequence.prototype.start, started = false;\n");
+		text_append(&text, "\t\tSequence.prototype.start = function() { started = true; counts = typeof this.estimate === \"function\" ? this.estimate() : null; };\n");
+		text_append(&text, "\t\ttry { (0, eval)(body); } catch (error) { result = \"%s\" + error; }\n", PLANNER_RESULT_SCRIPT_ERROR);
+		text_append(&text, "\t\tSequence.prototype.start = start;\n");
+		text_append(&text, "\t\tif (result == \"\" && !started) { result = \"%s\"; }\n", PLANNER_RESULT_NO_SEQUENCE);
+	} else {
+		text_append(&text, "\t\ttry { (0, eval)(body); } catch (error) { warning = \"%s\" + error; }\n", PLANNER_RESULT_SCRIPT_ERROR);
+		text_append(&text, "\t\tif (indigo_sequencer.sequence == null) { result = warning != \"\" ? warning : \"%s\"; warning = \"\"; }\n", PLANNER_RESULT_NO_SEQUENCE);
+	}
+	text_append(&text, "\t}\n");
+	if (estimate) {
+		text_append(&text, "\t} finally {\n");
+		text_append(&text, "\t\tif (planner_had) { planner_global.planner_task = planner_saved; } else { delete planner_global.planner_task; }\n");
+		text_append(&text, "\t}\n");
+	}
+	append_dispatch(&text, owner);
+	text_append(&text, "})();\n");
+	return text.data;
+}
+
+// The prepare script of 2.5: in one evaluation it checks the embedded library and that no sequence runs, loads the
+// library, refuses another owner and takes the sequencer.
+char *planner_script_prepare(const char *owner, const char *token, const char *imager, const char *mount, const char *guider, const char *solver) {
+	script_text text = { 0 };
+	text_append(&text, "(function() {\n");
+	text_append(&text, "\tvar owner = ");
+	text_append_json(&text, owner);
+	text_append(&text, ", token = ");
+	text_append_json(&text, token);
+	text_append(&text, ", kind = \"prepare\", result = \"\", warning = \"\", counts = null, supported = \"\";\n");
+	append_running(&text);
+	text_append(&text, "\tif (typeof indigo_sequencer_source !== \"string\") {\n");
+	text_append(&text, "\t\tresult = \"%s\";\n", PLANNER_RESULT_NO_LIBRARY);
+	text_append(&text, "\t} else if (running) {\n");
+	text_append(&text, "\t\tresult = \"%s\";\n", PLANNER_RESULT_ANOTHER_SEQUENCE);
+	text_append(&text, "\t} else {\n");
+	text_append(&text, "\t\t(0, eval)(indigo_sequencer_source);\n");
+	text_append(&text, "\t\tif (indigo_sequencer_owner != null && indigo_sequencer_owner.name != owner) {\n");
+	text_append(&text, "\t\t\tresult = \"%s\" + indigo_sequencer_owner.name;\n", PLANNER_RESULT_OWNED_BY);
+	text_append(&text, "\t\t} else {\n");
+	text_append(&text, "\t\t\tindigo_sequencer_take({ name: owner, imager: ");
+	text_append_json(&text, imager);
+	text_append(&text, ", mount: ");
+	text_append_json(&text, mount);
+	text_append(&text, ", guider: ");
+	text_append_json(&text, guider);
+	text_append(&text, ", solver: ");
+	text_append_json(&text, solver);
+	text_append(&text, " });\n");
+	text_append(&text, "\t\t}\n");
+	text_append(&text, "\t}\n");
+	append_dispatch(&text, owner);
+	text_append(&text, "})();\n");
+	return text.data;
+}
+
+// The release of 2.5.4; it releases only an ownership of this planner and does nothing without the library.
+char *planner_script_release(const char *owner) {
+	script_text text = { 0 };
+	text_append(&text, "if (typeof indigo_sequencer_release === \"function\") { indigo_sequencer_release(");
+	text_append_json(&text, owner);
+	text_append(&text, "); }\n");
+	return text.data;
+}
+
+void planner_dispatch_set(planner_dispatch *dispatch, const char *item, const char *value) {
+	static const struct {
+		const char *name;
+		size_t offset, size;
+	} fields[] = {
+		{ "OWNER", offsetof(planner_dispatch, owner), sizeof(((planner_dispatch *)0)->owner) },
+		{ "TOKEN", offsetof(planner_dispatch, token), sizeof(((planner_dispatch *)0)->token) },
+		{ "KIND", offsetof(planner_dispatch, kind), sizeof(((planner_dispatch *)0)->kind) },
+		{ "RESULT", offsetof(planner_dispatch, result), sizeof(((planner_dispatch *)0)->result) },
+		{ "WARNING", offsetof(planner_dispatch, warning), sizeof(((planner_dispatch *)0)->warning) },
+		{ "EXPOSURE", offsetof(planner_dispatch, exposure), sizeof(((planner_dispatch *)0)->exposure) },
+		{ "FRAMES", offsetof(planner_dispatch, frames), sizeof(((planner_dispatch *)0)->frames) },
+		{ "OPERATIONS", offsetof(planner_dispatch, operations), sizeof(((planner_dispatch *)0)->operations) },
+		{ "WAITS", offsetof(planner_dispatch, waits), sizeof(((planner_dispatch *)0)->waits) },
+		{ "UNKNOWN", offsetof(planner_dispatch, unknown), sizeof(((planner_dispatch *)0)->unknown) },
+		{ "SUPPORTED", offsetof(planner_dispatch, supported), sizeof(((planner_dispatch *)0)->supported) }
+	};
+	for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+		if (!strcmp(fields[i].name, item)) {
+			snprintf((char *)dispatch + fields[i].offset, fields[i].size, "%s", value);
+			return;
+		}
+	}
+}
+
+// -------------------------------------------------------------------------------- Estimation (6.6)
+
+// An ordinary or urgent task needs an estimate when none of its current body exists. A failure of the environment is
+// not retried by this rule; it is retried when a Scripting Agent appears (planner_estimate_retry_environment()).
+bool planner_estimate_needed(const planner_task *task) {
+	if (task->kind == PLANNER_HOOK) {
+		return false;
+	}
+	if (task->estimate_state == PLANNER_ESTIMATE_NONE) {
+		return true;
+	}
+	return task->estimate_body != task->body_hash;
+}
+
+void planner_estimate_token(const planner_task *task, char *token, size_t size) {
+	snprintf(token, size, "%s%s:%08x", PLANNER_TOKEN_ESTIMATE, task->uuid, task->body_hash);
+}
+
+static double count_value(const char *text) {
+	char *end = NULL;
+	double value = strtod(text, &end);
+	return end != text && isfinite(value) && value > 0 ? value : 0;
+}
+
+// The answer of an estimate of the current body: duration = exposure + frames × FRAME_OVERHEAD + operations ×
+// OPERATION_OVERHEAD + waits, at least one second.
+planner_estimate_result planner_estimate_apply(planner_task *task, const planner_dispatch *dispatch, double frame_overhead, double operation_overhead) {
+	task->estimate_body = task->body_hash;
+	task->estimate = 0;
+	if (!strcmp(dispatch->result, PLANNER_RESULT_NO_LIBRARY)) {
+		task->estimate_state = PLANNER_ESTIMATE_FAILED;
+		planner_copy_text(task->estimate_message, "the Scripting Agent has no embedded Sequencer library");
+		return PLANNER_ESTIMATED_ENVIRONMENT;
+	}
+	if (*dispatch->result) {
+		const char *message = dispatch->result;
+		size_t prefix = strlen(PLANNER_RESULT_SCRIPT_ERROR);
+		if (!strncmp(message, PLANNER_RESULT_SCRIPT_ERROR, prefix)) {
+			message += prefix;
+		}
+		task->estimate_state = PLANNER_ESTIMATE_SCRIPT_ERROR;
+		planner_copy_text(task->estimate_message, message);
+		return PLANNER_ESTIMATED_SCRIPT_ERROR;
+	}
+	if (strcmp(dispatch->supported, "true")) {
+		task->estimate_state = PLANNER_ESTIMATE_FAILED;
+		planner_copy_text(task->estimate_message, "the loaded Sequencer library has no estimate()");
+		return PLANNER_ESTIMATED_ENVIRONMENT;
+	}
+	if (!strcmp(dispatch->unknown, "true")) {
+		task->estimate_state = PLANNER_ESTIMATE_UNKNOWN;
+		planner_copy_text(task->estimate_message, "the body has steps of unknown length");
+		return PLANNER_ESTIMATED_UNKNOWN;
+	}
+	double duration = count_value(dispatch->exposure) + count_value(dispatch->frames) * frame_overhead + count_value(dispatch->operations) * operation_overhead + count_value(dispatch->waits);
+	task->estimate = duration < 1 ? 1 : round(duration);
+	task->estimate_state = PLANNER_ESTIMATE_KNOWN;
+	task->estimate_message[0] = 0;
+	return PLANNER_ESTIMATED;
+}
+
+// An estimate that failed because of the environment, for example without an answer (6.6); not persisted.
+void planner_estimate_fail(planner_task *task, const char *reason) {
+	task->estimate_body = task->body_hash;
+	task->estimate = 0;
+	task->estimate_state = PLANNER_ESTIMATE_FAILED;
+	planner_copy_text(task->estimate_message, reason);
+}
+
+// A Scripting Agent appeared: the estimates that failed because of the environment are requested again.
+int planner_estimate_retry_environment(planner_store *store) {
+	int count = 0;
+	for (int i = 0; i < store->count; i++) {
+		planner_task *task = store->task[i];
+		if (task->estimate_state == PLANNER_ESTIMATE_FAILED) {
+			task->estimate_state = PLANNER_ESTIMATE_NONE;
+			task->estimate_message[0] = 0;
+			count++;
+		}
+	}
+	return count;
+}
+
+// -------------------------------------------------------------------------------- Records (7.3-7.5)
+
+int planner_exec_find(const planner_store *store, const char *uuid, planner_task **task) {
+	for (int i = 0; i < store->count; i++) {
+		for (int j = 0; j < store->task[i]->execution_count; j++) {
+			if (!strcmp(store->task[i]->execution[j].uuid, uuid)) {
+				*task = store->task[i];
+				return j;
+			}
+		}
+	}
+	*task = NULL;
+	return -1;
+}
+
+// The earliest PLANNED record by planned start, ties by record UUID, so the choice is deterministic (7.2 step 10).
+int planner_exec_earliest(const planner_store *store, planner_task **task) {
+	int found = -1;
+	*task = NULL;
+	for (int i = 0; i < store->count; i++) {
+		planner_task *candidate = store->task[i];
+		for (int j = 0; j < candidate->execution_count; j++) {
+			const planner_execution *execution = candidate->execution + j;
+			if (execution->state != PLANNER_PLANNED) {
+				continue;
+			}
+			if (found < 0 || execution->start < (*task)->execution[found].start || (execution->start == (*task)->execution[found].start && strcmp(execution->uuid, (*task)->execution[found].uuid) < 0)) {
+				*task = candidate;
+				found = j;
+			}
+		}
+	}
+	return found;
+}
+
+bool planner_exec_has_planned(const planner_store *store) {
+	planner_task *task;
+	return planner_exec_earliest(store, &task) >= 0;
+}
+
+// 7.2 step 11: at least one ordinary or urgent task exists, and every one of them is SUCCEEDED, FAILED or disabled.
+bool planner_exec_finished(const planner_store *store) {
+	int count = 0;
+	for (int i = 0; i < store->count; i++) {
+		const planner_task *task = store->task[i];
+		if (task->kind == PLANNER_HOOK) {
+			continue;
+		}
+		count++;
+		planner_execution_state state = planner_task_state(task);
+		if (task->enabled && state != PLANNER_SUCCEEDED && state != PLANNER_FAILED) {
+			return false;
+		}
+	}
+	return count > 0;
+}
+
+// 7.3: the record becomes RUNNING; the first start sets started, the expected end follows the effective duration, and the
+// record keeps the hash of the body it runs.
+void planner_exec_run(planner_task *task, int index, time_t now) {
+	planner_execution *execution = task->execution + index;
+	execution->state = PLANNER_RUNNING;
+	execution->disposition = PLANNER_NONE;
+	execution->timestamp = execution->start = now;
+	if (execution->started == 0) {
+		execution->started = now;
+	}
+	execution->end = now + (time_t)llround(planner_task_duration(task, NULL));
+	execution->latest = 0;
+	execution->body = task->body_hash;
+	execution->description[0] = 0;
+}
+
+static void hook_end(planner_task *task, int index, planner_execution_state state, const char *reason, time_t now);
+
+// A return to UNPLANNED with the same UUID and no retry consumed (4.2, 4.3, 7.4, 7.5). A hook record keeps its triggers
+// and counts no return.
+void planner_exec_return(planner_task *task, int index, const char *reason, time_t now) {
+	if (task->kind == PLANNER_HOOK) {
+		hook_end(task, index, PLANNER_UNPLANNED, reason, now);
+		return;
+	}
+	planner_execution *execution = task->execution + index;
+	execution->state = PLANNER_UNPLANNED;
+	execution->disposition = PLANNER_NONE;
+	execution->returns++;
+	execution->timestamp = execution->returned = now;
+	execution->start = execution->end = execution->latest = 0;
+	execution->flip = false;
+	planner_copy_text(execution->description, reason);
+}
+
+// 7.5: the latest start passed, or the constraints fail at the dispatch check.
+void planner_exec_missed(planner_task *task, int index, time_t now) {
+	char reason[INDIGO_VALUE_SIZE];
+	long day_seconds = (long)(task->execution[index].latest % 86400);
+	snprintf(reason, sizeof(reason), "missed window, latest start %02ld:%02ld", day_seconds / 3600, (day_seconds / 60) % 60);
+	planner_exec_return(task, index, reason, now);
+}
+
+// The end of a hook record: no retries and no disposition; the description keeps the triggers it ran for (9.1), followed
+// by the reason. A hook stopped by the unsafe hold returns to UNPLANNED, which is not a failure (9.2).
+static void hook_end(planner_task *task, int index, planner_execution_state state, const char *reason, time_t now) {
+	planner_execution *execution = task->execution + index;
+	char text[2 * INDIGO_VALUE_SIZE];
+	size_t length = strlen(execution->description);
+	static const char paused[] = ", paused";
+	if (length >= sizeof(paused) - 1 && !strcmp(execution->description + length - (sizeof(paused) - 1), paused)) {
+		execution->description[length - (sizeof(paused) - 1)] = 0;
+	}
+	if (reason != NULL && *reason) {
+		snprintf(text, sizeof(text), "%s%s%s", execution->description, *execution->description ? ": " : "", reason);
+	} else {
+		snprintf(text, sizeof(text), "%s", execution->description);
+	}
+	execution->state = state;
+	execution->disposition = PLANNER_NONE;
+	execution->latest = 0;
+	execution->flip = false;
+	if (state == PLANNER_UNPLANNED) {
+		execution->timestamp = execution->returned = now;
+		execution->start = execution->end = 0;
+	} else {
+		execution->timestamp = execution->end = now;
+		if (state == PLANNER_SUCCEEDED) {
+			execution->ran = now > execution->start ? (double)(now - execution->start) : 1;
+		}
+	}
+	planner_copy_text(execution->description, text);
+}
+
+// An automatic failure decided at once by the retry rules (4.6); returns whether it was retried. A hook fails without
+// a retry.
+bool planner_exec_fail(planner_task *task, int index, const char *reason, time_t now) {
+	if (task->kind == PLANNER_HOOK) {
+		hook_end(task, index, PLANNER_FAILED, reason, now);
+		return false;
+	}
+	planner_task_fail(task, index, reason, now, !planner_task_window_expired(task, now));
+	return task->execution[index].disposition == PLANNER_RETRIED;
+}
+
+// 7.4: the first SEQUENCE_STATE that is no longer BUSY ends a started sequence; the rules are applied once per record.
+// urgent names the urgent task an URGENT interruption was made for (8.2).
+planner_outcome planner_exec_outcome(planner_task *task, int index, bool ok, const char *message, planner_cause cause, bool abort_observed, const char *urgent, time_t now) {
+	planner_execution *execution = task->execution + index;
+	if (execution->state != PLANNER_RUNNING) {
+		return PLANNER_OUTCOME_KEPT;
+	}
+	if (ok) {
+		if (task->kind == PLANNER_HOOK) {
+			hook_end(task, index, PLANNER_SUCCEEDED, NULL, now);
+			return PLANNER_OUTCOME_SUCCEEDED;
+		}
+		execution->state = PLANNER_SUCCEEDED;
+		execution->disposition = PLANNER_NONE;
+		execution->timestamp = execution->end = now;
+		execution->ran = now > execution->start ? (double)(now - execution->start) : 1;
+		execution->latest = 0;
+		execution->flip = false;
+		execution->description[0] = 0;
+		return PLANNER_OUTCOME_SUCCEEDED;
+	}
+	if (message != NULL && *message) {
+		planner_exec_fail(task, index, message, now);
+		return PLANNER_OUTCOME_FAILED;
+	}
+	char reason[INDIGO_VALUE_SIZE];
+	switch (cause) {
+		case PLANNER_CAUSE_USER:
+			return PLANNER_OUTCOME_KEPT;
+		case PLANNER_CAUSE_URGENT:
+			if (task->kind == PLANNER_HOOK) {
+				break;
+			}
+			if (urgent != NULL && *urgent) {
+				snprintf(reason, sizeof(reason), "interrupted by urgent task %s", urgent);
+			} else {
+				snprintf(reason, sizeof(reason), "interrupted by urgent task");
+			}
+			planner_exec_return(task, index, reason, now);
+			return PLANNER_OUTCOME_INTERRUPTED;
+		case PLANNER_CAUSE_UNSAFE:
+			if (task->kind == PLANNER_HOOK) {
+				hook_end(task, index, PLANNER_UNPLANNED, "aborted: unsafe", now);
+			} else {
+				planner_exec_return(task, index, "interrupted: unsafe", now);
+			}
+			return PLANNER_OUTCOME_INTERRUPTED;
+		default:
+			break;
+	}
+	if (abort_observed) {
+		planner_exec_fail(task, index, "aborted externally", now);
+		return PLANNER_OUTCOME_EXTERNAL;
+	}
+	planner_exec_fail(task, index, "Sequence failed", now);
+	return PLANNER_OUTCOME_FAILED;
+}
+
+// 7.2 step 10: the constraints hold on [now, now + d] with fresh ephemeris.
+bool planner_exec_runnable(const planner_task *task, const planner_site *site, const planner_sky_settings *settings, time_t now) {
+	time_t duration = (time_t)llround(planner_task_duration(task, NULL));
+	if (duration < 1) {
+		duration = 1;
+	}
+	planner_sky_grid *grid = planner_sky_grid_new(site, now, now + duration + PLANNER_SKY_STEP);
+	planner_sky_track *track = planner_sky_track_new(grid, task, settings);
+	bool runnable = planner_sky_check_run(track, now, now + duration, now + duration, NULL) == PLANNER_SKY_OK;
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	return runnable;
+}
+
+// -------------------------------------------------------------------------------- Urgent tasks (8)
+
+// The estimate of an urgent task is known when its duration does not wait for an estimate of its current body: an
+// explicit or measured duration, an estimate, or the default after an estimate that reported unknown steps or failed
+// because of the environment. A body that throws is never eligible (6.6, 8.1).
+bool planner_urgent_estimate_known(const planner_task *task) {
+	if (task->estimate_state == PLANNER_ESTIMATE_SCRIPT_ERROR && task->estimate_body == task->body_hash) {
+		return false;
+	}
+	planner_duration_source source;
+	planner_task_duration(task, &source);
+	if (source != PLANNER_DURATION_DEFAULT) {
+		return true;
+	}
+	return task->estimate_body == task->body_hash && (task->estimate_state == PLANNER_ESTIMATE_UNKNOWN || task->estimate_state == PLANNER_ESTIMATE_FAILED);
+}
+
+// 8.1: enabled, outstanding executions, the retry delay (and the spacing of @executions) passed, the estimate known, and
+// the window and every constraint hold on [now, now + d].
+bool planner_urgent_eligible(const planner_task *task, const planner_site *site, const planner_sky_settings *settings, time_t now) {
+	if (task->kind != PLANNER_URGENT || !task->enabled || !planner_urgent_estimate_known(task) || planner_task_window_expired(task, now)) {
+		return false;
+	}
+	planner_counts counts;
+	planner_task_counts(task, &counts);
+	if (counts.outstanding <= 0 || counts.running > 0) {
+		return false;
+	}
+	for (int i = 0; i < task->execution_count; i++) {
+		const planner_execution *execution = task->execution + i;
+		time_t start = execution->start ? execution->start : execution->started;
+		if (task->spacing > 0 && start > 0 && (execution->state == PLANNER_SUCCEEDED || execution->state == PLANNER_FAILED) && now < start + (time_t)llround(task->spacing * 60.0)) {
+			return false;
+		}
+		if (task->retry_after > 0 && execution->state == PLANNER_FAILED && execution->disposition == PLANNER_RETRIED && execution->timestamp > 0 && now < execution->timestamp + (time_t)llround(task->retry_after * 60.0)) {
+			return false;
+		}
+	}
+	return planner_exec_runnable(task, site, settings, now);
+}
+
+typedef struct {
+	planner_task *task;
+	time_t duration, setting;
+	long quality, slack;
+} urgent_candidate;
+
+// Criteria 2-6 of 6.4 at now: setting soonest, altitude quality, slack, @created, UUID.
+static int compare_urgent(const urgent_candidate *a, const urgent_candidate *b) {
+	if (a->setting != b->setting) {
+		return a->setting < b->setting ? -1 : 1;
+	}
+	if (a->quality != b->quality) {
+		return a->quality > b->quality ? -1 : 1;
+	}
+	if (a->slack != b->slack) {
+		return a->slack < b->slack ? -1 : 1;
+	}
+	if (a->task->created != b->task->created) {
+		return a->task->created < b->task->created ? -1 : 1;
+	}
+	return strcmp(a->task->uuid, b->task->uuid);
+}
+
+// The setting time, quality and slack of the candidates of the highest priority, over a horizon of 24 h from now.
+static void rank_urgent(urgent_candidate *candidates, int count, const planner_site *site, const planner_sky_settings *settings, time_t now) {
+	time_t longest = 0;
+	for (int i = 0; i < count; i++) {
+		longest = candidates[i].duration > longest ? candidates[i].duration : longest;
+	}
+	time_t horizon_end = now + PLANNER_SKY_DAY;
+	planner_sky_grid *grid = planner_sky_grid_new(site, now, horizon_end + longest + PLANNER_SKY_STEP);
+	for (int i = 0; i < count; i++) {
+		urgent_candidate *candidate = candidates + i;
+		planner_sky_track *track = planner_sky_track_new(grid, candidate->task, settings);
+		planner_sky_span *spans = NULL;
+		int span_count = planner_sky_track_spans(track, horizon_end + candidate->duration, &spans);
+		candidate->setting = horizon_end + candidate->duration;
+		candidate->slack = 0;
+		for (int j = 0; j < span_count; j++) {
+			if (spans[j].start <= now && now <= spans[j].end) {
+				candidate->setting = spans[j].end;
+			}
+			time_t low = now > spans[j].start ? now : spans[j].start;
+			time_t high = spans[j].end - candidate->duration;
+			if (high > horizon_end) {
+				high = horizon_end;
+			}
+			if (high >= low) {
+				candidate->slack += (long)((high - now) / PLANNER_SKY_STEP) - (long)((low - now + PLANNER_SKY_STEP - 1) / PLANNER_SKY_STEP) + 1;
+			}
+		}
+		candidate->quality = lround(planner_sky_quality(track, now, now + candidate->duration) * 1000.0);
+		indigo_safe_free(spans);
+		planner_sky_track_free(track);
+	}
+	planner_sky_grid_free(grid);
+}
+
+// 8.1: the first eligible urgent task by priority, then criteria 2-6 of 6.4, NULL without one. Its @interrupt decides
+// whether it interrupts the running work (8.2).
+planner_task *planner_urgent_select(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t now) {
+	urgent_candidate *candidates = indigo_safe_malloc((store->count + 1) * sizeof(urgent_candidate));
+	int count = 0;
+	int priority = 0;
+	for (int i = 0; i < store->count; i++) {
+		planner_task *task = store->task[i];
+		if (!planner_urgent_eligible(task, site, settings, now)) {
+			continue;
+		}
+		if (count > 0 && task->priority < priority) {
+			continue;
+		}
+		if (count > 0 && task->priority > priority) {
+			count = 0;
+		}
+		priority = task->priority;
+		time_t duration = (time_t)llround(planner_task_duration(task, NULL));
+		candidates[count].task = task;
+		candidates[count].duration = duration > 0 ? duration : 1;
+		count++;
+	}
+	planner_task *selected = NULL;
+	if (count == 1) {
+		selected = candidates[0].task;
+	} else if (count > 1) {
+		rank_urgent(candidates, count, site, settings, now);
+		int best = 0;
+		for (int i = 1; i < count; i++) {
+			if (compare_urgent(candidates + i, candidates + best) < 0) {
+				best = i;
+			}
+		}
+		selected = candidates[best].task;
+	}
+	indigo_safe_free(candidates);
+	return selected;
+}
+
+// 4.3, 8.1: an urgent dispatch takes the first recorded UNPLANNED execution of the task, otherwise it creates a record.
+int planner_urgent_record(planner_task *task) {
+	for (int i = 0; i < task->execution_count; i++) {
+		if (task->execution[i].state == PLANNER_UNPLANNED) {
+			return i;
+		}
+	}
+	planner_task_add_execution(task, PLANNER_UNPLANNED);
+	return task->execution_count - 1;
+}
+
+// -------------------------------------------------------------------------------- Hooks (9)
+
+// Precedence of simultaneous occurrences (9.3).
+static const planner_trigger trigger_precedence[PLANNER_TRIGGER_COUNT] = { PLANNER_TRIGGER_UNSAFE, PLANNER_TRIGGER_NIGHT_END, PLANNER_TRIGGER_SHUTDOWN, PLANNER_TRIGGER_SAFE, PLANNER_TRIGGER_STARTUP, PLANNER_TRIGGER_NIGHT_START, PLANNER_TRIGGER_RESUME, PLANNER_TRIGGER_IDLE };
+
+// The triggers of a mask in the canonical order of the @trigger line, joined by blanks.
+void planner_trigger_text(unsigned mask, char *buffer, size_t size) {
+	size_t length = 0;
+	buffer[0] = 0;
+	for (int i = 0; i < PLANNER_TRIGGER_COUNT && length < size; i++) {
+		if (mask & PLANNER_TRIGGER_BIT(i)) {
+			length += snprintf(buffer + length, size - length, "%s%s", length ? " " : "", planner_trigger_name((planner_trigger)i));
+		}
+	}
+}
+
+// The triggers a hook record names, read back from its description as planner_trigger_text() wrote it: the leading
+// blank-separated trigger names, ended by the end of the text, the ", paused" of a paused record or the ": " of a reason.
+// A description that does not start that way names no trigger and gives 0 (11.3).
+unsigned planner_trigger_parse(const char *text) {
+	unsigned mask = 0;
+	const char *cursor = text;
+	while (*cursor) {
+		size_t length = strcspn(cursor, " ,:");
+		int trigger = -1;
+		for (int i = 0; i < PLANNER_TRIGGER_COUNT && trigger < 0; i++) {
+			const char *name = planner_trigger_name((planner_trigger)i);
+			if (strlen(name) == length && !strncmp(cursor, name, length)) {
+				trigger = i;
+			}
+		}
+		if (trigger < 0) {
+			return 0;
+		}
+		mask |= PLANNER_TRIGGER_BIT(trigger);
+		cursor += length;
+		if (*cursor != ' ') {
+			break;
+		}
+		cursor++;
+	}
+	return mask;
+}
+
+// The next pending occurrence by precedence among the allowed triggers, -1 without one.
+int planner_trigger_next(unsigned pending, unsigned allowed) {
+	for (int i = 0; i < PLANNER_TRIGGER_COUNT; i++) {
+		if (pending & allowed & PLANNER_TRIGGER_BIT(trigger_precedence[i])) {
+			return trigger_precedence[i];
+		}
+	}
+	return -1;
+}
+
+// 9.2: a failure of NIGHT_END and IDLE is only reported; a failure of any other trigger stops the occurrence, and a hook
+// that serves several triggers follows the strictest of their rules.
+bool planner_trigger_stops(unsigned mask) {
+	return (mask & ~(PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_END) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_IDLE))) != 0;
+}
+
+// The hooks of one occurrence run by @priority, the higher level first as ordinary tasks are ranked (owner decision of
+// 2026-11-29, extending 9.1), then by @created, then by UUID.
+static int compare_hooks(const void *a, const void *b) {
+	const planner_task *x = *(const planner_task * const *)a, *y = *(const planner_task * const *)b;
+	if (x->priority != y->priority) {
+		return x->priority > y->priority ? -1 : 1;
+	}
+	if (x->created != y->created) {
+		return x->created < y->created ? -1 : 1;
+	}
+	return strcmp(x->uuid, y->uuid);
+}
+
+// 9.1: the hook tasks that declare the trigger, enabled or disabled as asked, ordered by @priority, @created, then UUID.
+int planner_hook_select(const planner_store *store, planner_trigger trigger, bool enabled, planner_task **hooks, int size) {
+	int count = 0;
+	for (int i = 0; i < store->count && count < size; i++) {
+		planner_task *task = store->task[i];
+		if (task->kind == PLANNER_HOOK && task->has_trigger && (task->trigger_mask & PLANNER_TRIGGER_BIT(trigger)) && task->enabled == enabled) {
+			hooks[count++] = task;
+		}
+	}
+	qsort(hooks, count, sizeof(planner_task *), compare_hooks);
+	return count;
+}
+
+bool planner_hook_declared(const planner_store *store, planner_trigger trigger) {
+	planner_task *hook = NULL;
+	return planner_hook_select(store, trigger, true, &hook, 1) > 0;
+}
+
+// The summed @duration of the enabled hooks of a trigger, seconds; a hook gets no estimate, so only an explicit duration
+// counts (6.1, 7.2 step 10).
+double planner_hook_lead(const planner_store *store, planner_trigger trigger) {
+	double lead = 0;
+	for (int i = 0; i < store->count; i++) {
+		const planner_task *task = store->task[i];
+		if (task->kind == PLANNER_HOOK && task->enabled && task->has_trigger && (task->trigger_mask & PLANNER_TRIGGER_BIT(trigger)) && task->duration_set > 0) {
+			lead += task->duration_set;
+		}
+	}
+	return lead;
+}
+
+// 4.3, 9.1: a new record for an occurrence, after the oldest terminal records beyond the last 15 were dropped, so that at
+// most 16 terminal records remain once it ends. Returns its index; the record has no data until it is dispatched.
+int planner_hook_add_record(planner_task *task) {
+	int terminal = 0;
+	for (int i = 0; i < task->execution_count; i++) {
+		terminal += task->execution[i].state != PLANNER_RUNNING;
+	}
+	for (int i = 0; i < task->execution_count && terminal >= PLANNER_HOOK_RECORDS; ) {
+		if (task->execution[i].state != PLANNER_RUNNING) {
+			planner_task_remove_execution(task, i);
+			terminal--;
+		} else {
+			i++;
+		}
+	}
+	planner_task_add_execution(task, PLANNER_UNPLANNED);
+	return task->execution_count - 1;
+}
+
+// -------------------------------------------------------------------------------- Safety (10)
+
+// AGENT_AUX_SAFETY.SAFE of the related Auxiliary Agent: OK safe, ALERT unsafe; an absent property, an IDLE or BUSY light
+// or the property in ALERT (every source lost) is missing information.
+planner_safety planner_safety_state(bool monitored, bool defined, indigo_property_state property_state, indigo_property_state light) {
+	if (!monitored) {
+		return PLANNER_SAFETY_NOT_MONITORED;
+	}
+	if (!defined || property_state == INDIGO_ALERT_STATE) {
+		return PLANNER_SAFETY_MISSING;
+	}
+	if (light == INDIGO_OK_STATE) {
+		return PLANNER_SAFETY_SAFE;
+	}
+	if (light == INDIGO_ALERT_STATE) {
+		return PLANNER_SAFETY_UNSAFE;
+	}
+	return PLANNER_SAFETY_MISSING;
+}
+
+const char *planner_safety_text(planner_safety safety) {
+	static const char *texts[] = { "NOT_MONITORED", "SAFE", "UNSAFE", "MISSING" };
+	return texts[safety];
+}
+
+// Whether the conditions count as unsafe now: UNSAFE, and MISSING unless MISSING_SAFETY_IS_SAFE is on.
+bool planner_safety_unsafe(planner_safety safety, bool missing_is_safe) {
+	return safety == PLANNER_SAFETY_UNSAFE || (safety == PLANNER_SAFETY_MISSING && !missing_is_safe);
+}
+
+// Whether the conditions are an unsafe report, which refreshes the time of the last unsafe report: missing information
+// is one only after the light has been OK or ALERT once since attach (10).
+bool planner_safety_report(planner_safety safety, bool missing_is_safe, bool seen) {
+	return safety == PLANNER_SAFETY_UNSAFE || (safety == PLANNER_SAFETY_MISSING && !missing_is_safe && seen);
+}
+
+// Seconds until the unsafe hold may end: the conditions must have been safe for SAFE_DELAY minutes without interruption
+// since the last unsafe report; 0 when it may end now, a negative value while the conditions count as unsafe.
+double planner_hold_remaining(planner_safety safety, bool missing_is_safe, time_t last_unsafe, double safe_delay, time_t now) {
+	if (planner_safety_unsafe(safety, missing_is_safe)) {
+		return -1;
+	}
+	if (safety == PLANNER_SAFETY_NOT_MONITORED) {
+		return 0;
+	}
+	double remaining = (double)last_unsafe + safe_delay * 60.0 - (double)now;
+	return remaining > 0 ? remaining : 0;
+}

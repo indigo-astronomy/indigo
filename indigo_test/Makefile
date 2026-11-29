@@ -48,6 +48,11 @@ UNIT_TESTS = \
 	$(UNIT_BUILD)/test_agent_scheduler_sky \
 	$(UNIT_BUILD)/test_agent_scheduler_plan \
 	$(UNIT_BUILD)/test_agent_scheduler_night \
+	$(UNIT_BUILD)/test_agent_planner_task \
+	$(UNIT_BUILD)/test_agent_planner_sky \
+	$(UNIT_BUILD)/test_agent_planner_plan \
+	$(UNIT_BUILD)/test_agent_planner_altitude \
+	$(UNIT_BUILD)/test_agent_planner_exec \
 	$(UNIT_BUILD)/test_aux_math \
 	$(UNIT_BUILD)/test_base64 \
 	$(UNIT_BUILD)/test_bus_helpers \
@@ -169,6 +174,11 @@ INTEGRATION_TESTS = $(INTEGRATION_BUILD)/test_additional_instances \
 	$(INTEGRATION_BUILD)/test_agent_scripting \
 	$(INTEGRATION_BUILD)/test_agent_scripting_sequencer \
 	$(INTEGRATION_BUILD)/test_agent_scheduler \
+	$(INTEGRATION_BUILD)/test_agent_planner_config \
+	$(INTEGRATION_BUILD)/test_agent_planner_reschedule \
+	$(INTEGRATION_BUILD)/test_agent_planner_scripting \
+	$(INTEGRATION_BUILD)/test_agent_planner_hooks \
+	$(INTEGRATION_BUILD)/test_agent_planner_safety \
 	$(INTEGRATION_BUILD)/test_agent_imager_guider_mount \
 	$(INTEGRATION_BUILD)/test_agent_imager_instances \
 	$(INTEGRATION_BUILD)/test_ccd_simulator \
@@ -564,6 +574,21 @@ $(UNIT_BUILD)/test_agent_scheduler_plan: unit/test_agent_scheduler_plan.c test_r
 
 $(UNIT_BUILD)/test_agent_scheduler_night: unit/test_agent_scheduler_night.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_planner_task: unit/test_agent_planner_task.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_planner_sky: unit/test_agent_planner_sky.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_planner_plan: unit/test_agent_planner_plan.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_planner_altitude: unit/test_agent_planner_altitude.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_planner_exec: unit/test_agent_planner_exec.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
 
 $(UNIT_BUILD)/test_test_runner: unit/test_test_runner.c test_runner.h | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(TEST_LDFLAGS)
@@ -2590,7 +2615,7 @@ SCRIPTING_TEST_FLAGS = -DINDIGO_SCRIPTING_TEST
 $(INTEGRATION_BUILD)/agent_scripting_duktape.o: ../indigo_drivers/agent_scripting/duktape.c ../indigo_drivers/agent_scripting/duktape.h ../indigo_drivers/agent_scripting/duk_config.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(SCRIPTING_TEST_FLAGS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/agent_scripting_driver.o: ../indigo_drivers/agent_scripting/indigo_agent_scripting.c ../indigo_drivers/agent_scripting/indigo_agent_scripting.h ../indigo_drivers/agent_scripting/boot.js.dat Makefile | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/agent_scripting_driver.o: ../indigo_drivers/agent_scripting/indigo_agent_scripting.c ../indigo_drivers/agent_scripting/indigo_agent_scripting.h ../indigo_drivers/agent_scripting/boot.js.dat ../indigo_drivers/agent_scripting/library/Sequencer.js.dat Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(SCRIPTING_TEST_FLAGS) -Dindigo_populate_http_blob_item=scripting_test_populate_blob -Dindigo_set_timer_with_data=scripting_test_set_timer -Dtime=scripting_test_time -c $< -o $@
 
 $(INTEGRATION_BUILD)/test_agent_scripting: integration/test_agent_scripting.c test_runner.h $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/agent_scripting_driver.o $(BUILD_LIB)/libindigo.a $(BUILD_LIB)/libindigocat.a | $(INTEGRATION_BUILD)
@@ -2599,6 +2624,10 @@ $(INTEGRATION_BUILD)/test_agent_scripting: integration/test_agent_scripting.c te
 .PHONY: test-agent-scripting
 test-agent-scripting: check-lib $(INTEGRATION_BUILD)/test_agent_scripting
 	$(INTEGRATION_BUILD)/test_agent_scripting
+
+# library/Sequencer.js.dat is checked in; the Scripting Agent's own rule regenerates it with indigo_hexdump when Sequencer.js is newer.
+../indigo_drivers/agent_scripting/library/Sequencer.js.dat: ../indigo_drivers/agent_scripting/library/Sequencer.js
+	$(MAKE) -C ../indigo_drivers/agent_scripting -f ../../Makefile.drv library/Sequencer.js.dat
 
 # Sequencer.js corpus with real Scripting/Imager/Mount/Guider agents and hardware simulators.
 SEQUENCER_TEST_FLAGS = -DINDIGO_SCRIPTING_TEST -DSEQUENCER_JS_PATH='"$(abspath ../indigo_drivers/agent_scripting/library/Sequencer.js)"'
@@ -2609,7 +2638,7 @@ $(INTEGRATION_BUILD)/sequencer_filter.o: ../indigo_libs/indigo_filter.c Makefile
 $(INTEGRATION_BUILD)/sequencer_duktape.o: ../indigo_drivers/agent_scripting/duktape.c ../indigo_drivers/agent_scripting/duktape.h ../indigo_drivers/agent_scripting/duk_config.h Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(SEQUENCER_TEST_FLAGS) -c $< -o $@
 
-$(INTEGRATION_BUILD)/sequencer_scripting.o: ../indigo_drivers/agent_scripting/indigo_agent_scripting.c ../indigo_drivers/agent_scripting/indigo_agent_scripting.h ../indigo_drivers/agent_scripting/boot.js.dat Makefile | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/sequencer_scripting.o: ../indigo_drivers/agent_scripting/indigo_agent_scripting.c ../indigo_drivers/agent_scripting/indigo_agent_scripting.h ../indigo_drivers/agent_scripting/boot.js.dat ../indigo_drivers/agent_scripting/library/Sequencer.js.dat Makefile | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(SEQUENCER_TEST_FLAGS) -Dtime=sequencer_test_time -c $< -o $@
 
 $(INTEGRATION_BUILD)/sequencer_imager.o: ../indigo_drivers/agent_imager/indigo_agent_imager.c ../indigo_drivers/agent_imager/indigo_agent_imager.h Makefile | $(INTEGRATION_BUILD)
@@ -2690,6 +2719,47 @@ test-scheduler-sandbox: check-lib
 .PHONY: test-agent-scheduler
 test-agent-scheduler: check-lib $(INTEGRATION_BUILD)/test_agent_scheduler
 	$(INTEGRATION_BUILD)/test_agent_scheduler
+
+$(INTEGRATION_BUILD)/test_agent_planner_config: integration/test_agent_planner_config.c test_runner.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
+
+.PHONY: test-agent-planner-config
+test-agent-planner-config: check-lib $(INTEGRATION_BUILD)/test_agent_planner_config
+	$(INTEGRATION_BUILD)/test_agent_planner_config
+
+$(INTEGRATION_BUILD)/test_agent_planner_reschedule: integration/test_agent_planner_reschedule.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a $(TEST_LDFLAGS) -lindigocat
+
+.PHONY: test-agent-planner-reschedule
+test-agent-planner-reschedule: check-lib $(INTEGRATION_BUILD)/test_agent_planner_reschedule
+	$(INTEGRATION_BUILD)/test_agent_planner_reschedule
+
+# The Planner Agent with the real Scripting Agent and its embedded Sequencer library, built for this test with duk_def_prop
+# renamed, so that a case can leave out indigo_sequencer_source like a Scripting Agent built before it was embedded.
+$(INTEGRATION_BUILD)/planner_scripting.o: ../indigo_drivers/agent_scripting/indigo_agent_scripting.c ../indigo_drivers/agent_scripting/indigo_agent_scripting.h ../indigo_drivers/agent_scripting/boot.js.dat ../indigo_drivers/agent_scripting/library/Sequencer.js.dat Makefile | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -Dduk_def_prop=planner_test_def_prop -c $< -o $@
+
+$(INTEGRATION_BUILD)/test_agent_planner_scripting: integration/test_agent_planner_scripting.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a $(TEST_LDFLAGS) -lindigocat
+
+.PHONY: test-agent-planner-scripting
+test-agent-planner-scripting: check-lib $(INTEGRATION_BUILD)/test_agent_planner_scripting
+	$(INTEGRATION_BUILD)/test_agent_planner_scripting
+
+# Urgent tasks, hooks and the unsafe hold of the Planner Agent, with the same build of the Scripting Agent.
+$(INTEGRATION_BUILD)/test_agent_planner_hooks: integration/test_agent_planner_hooks.c integration/planner_test_common.h test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a $(TEST_LDFLAGS) -lindigocat
+
+.PHONY: test-agent-planner-hooks
+test-agent-planner-hooks: check-lib $(INTEGRATION_BUILD)/test_agent_planner_hooks
+	$(INTEGRATION_BUILD)/test_agent_planner_hooks
+
+$(INTEGRATION_BUILD)/test_agent_planner_safety: integration/test_agent_planner_safety.c integration/planner_test_common.h test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a $(TEST_LDFLAGS) -lindigocat
+
+.PHONY: test-agent-planner-safety
+test-agent-planner-safety: check-lib $(INTEGRATION_BUILD)/test_agent_planner_safety
+	$(INTEGRATION_BUILD)/test_agent_planner_safety
 
 .PHONY: test-agent-scripting-sequencer
 test-agent-scripting-sequencer: check-lib $(INTEGRATION_BUILD)/test_agent_scripting_sequencer

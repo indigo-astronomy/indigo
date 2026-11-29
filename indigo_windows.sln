@@ -28,6 +28,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_mount", "indig
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_auxiliary", "indigo_drivers\agent_auxiliary\indigo_agent_auxiliary.vcxproj", "{5F021221-5611-4173-9AF4-87B43FD3E3A5}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_planner", "indigo_drivers\agent_planner\indigo_agent_planner.vcxproj", "{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_scheduler", "indigo_drivers\agent_scheduler\indigo_agent_scheduler.vcxproj", "{F258F247-5ED1-48FA-AA38-27A86414F19A}"
 	ProjectSection(ProjectDependencies) = postProject
 		{A7C874E3-0FB9-4A9E-B193-179C7783FEC6} = {A7C874E3-0FB9-4A9E-B193-179C7783FEC6}
@@ -400,6 +402,14 @@ Global
 		{5F021221-5611-4173-9AF4-87B43FD3E3A5}.Release|ARM64.Build.0 = Release|ARM64
 		{5F021221-5611-4173-9AF4-87B43FD3E3A5}.Release|x64.ActiveCfg = Release|x64
 		{5F021221-5611-4173-9AF4-87B43FD3E3A5}.Release|x64.Build.0 = Release|x64
+		{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}.Debug|ARM64.Build.0 = Debug|ARM64
+		{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}.Debug|x64.ActiveCfg = Debug|x64
+		{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}.Debug|x64.Build.0 = Debug|x64
+		{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}.Release|ARM64.ActiveCfg = Release|ARM64
+		{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}.Release|ARM64.Build.0 = Release|ARM64
+		{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}.Release|x64.ActiveCfg = Release|x64
+		{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}.Release|x64.Build.0 = Release|x64
 		{F258F247-5ED1-48FA-AA38-27A86414F19A}.Debug|ARM64.ActiveCfg = Debug|ARM64
 		{F258F247-5ED1-48FA-AA38-27A86414F19A}.Debug|ARM64.Build.0 = Debug|ARM64
 		{F258F247-5ED1-48FA-AA38-27A86414F19A}.Debug|x64.ActiveCfg = Debug|x64

@@ -19,6 +19,14 @@ A sequence is built by creating a `Sequence` object and calling helper methods o
 
 Before the first sequence is created, the content of [Sequencer.js](Sequencer.js) must be executed as a script by setting it as the value of `AGENT_SCRIPTING_RUN_SCRIPT_ITEM` in the `AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY` of the Scripting Agent. This defines the `Sequence` class and registers the internal event handlers.
 
+The Scripting Agent also embeds the copy of `Sequencer.js` it was built with and offers it to every script as the read-only global string `indigo_sequencer_source`. A script can load that copy instead of sending the whole text:
+
+```js
+(0, eval)(indigo_sequencer_source);
+```
+
+The indirect `eval` evaluates the library in global scope, exactly as `AGENT_SCRIPTING_RUN_SCRIPT` does. The agent never evaluates the embedded copy itself: until a script loads the library either way, `Sequence` is undefined and no sequencer property is defined. The string can be neither replaced nor deleted, and it can be read, for example to compare it with another version of the library. A Scripting Agent built before the embedded copy was added has no `indigo_sequencer_source`, so a script checks `typeof indigo_sequencer_source === "string"` before it relies on it.
+
 The library may be executed again at any time; clients usually send it before every script they run. A reload keeps a running sequence and an enabled meridian flip, together with their loop and flipper state, and sends the message "Sequencer reloaded, the running sequence continues". Only an idle sequencer is replaced by the reloaded definitions.
 
 ## State: under development

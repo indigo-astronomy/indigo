@@ -25,7 +25,7 @@
  \file indigo_agent_scripting.c
  */
 
-#define DRIVER_VERSION 0x03000016
+#define DRIVER_VERSION 0x03000017
 
 #define DRIVER_NAME	"indigo_agent_scripting"
 
@@ -73,6 +73,12 @@
 
 static char boot_js[] = {
 #include "boot.js.dat"
+	0
+};
+
+// library/Sequencer.js, published to scripts as the read-only global string indigo_sequencer_source and never evaluated by the agent itself
+static char sequencer_js[] = {
+#include "library/Sequencer.js.dat"
 	0
 };
 
@@ -1256,6 +1262,12 @@ static indigo_result agent_device_attach(indigo_device *device) {
 			} else {
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "boot.js executed");
 			}
+			// neither writable nor configurable, so a script can neither replace nor delete it; loading it stays the script's choice
+			duk_push_global_object(PRIVATE_DATA->ctx);
+			duk_push_string(PRIVATE_DATA->ctx, "indigo_sequencer_source");
+			duk_push_lstring(PRIVATE_DATA->ctx, sequencer_js, sizeof(sequencer_js) - 1);
+			duk_def_prop(PRIVATE_DATA->ctx, -3, DUK_DEFPROP_HAVE_VALUE | DUK_DEFPROP_CLEAR_WRITABLE | DUK_DEFPROP_SET_ENUMERABLE | DUK_DEFPROP_CLEAR_CONFIGURABLE);
+			duk_pop(PRIVATE_DATA->ctx);
       pthread_mutex_unlock(&PRIVATE_DATA->mutex);
 		}
 		INDIGO_DEVICE_ATTACH_LOG(DRIVER_NAME, device->name);

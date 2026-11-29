@@ -83,8 +83,9 @@
       </Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\boot.js" "$(MSBuildProjectDirectory)\boot.js.dat"</Command>
-      <Message>Generating boot.js.dat with indigo_hexdump</Message>
+      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\boot.js" "$(MSBuildProjectDirectory)\boot.js.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\library\Sequencer.js" "$(MSBuildProjectDirectory)\library\Sequencer.js.dat"</Command>
+      <Message>Generating boot.js.dat and library\Sequencer.js.dat with indigo_hexdump</Message>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -113,8 +114,9 @@
       </Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\boot.js" "$(MSBuildProjectDirectory)\boot.js.dat"</Command>
-      <Message>Generating boot.js.dat with indigo_hexdump</Message>
+      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\boot.js" "$(MSBuildProjectDirectory)\boot.js.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\library\Sequencer.js" "$(MSBuildProjectDirectory)\library\Sequencer.js.dat"</Command>
+      <Message>Generating boot.js.dat and library\Sequencer.js.dat with indigo_hexdump</Message>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -139,8 +141,9 @@
       </Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\boot.js" "$(MSBuildProjectDirectory)\boot.js.dat"</Command>
-      <Message>Generating boot.js.dat with indigo_hexdump</Message>
+      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\boot.js" "$(MSBuildProjectDirectory)\boot.js.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\library\Sequencer.js" "$(MSBuildProjectDirectory)\library\Sequencer.js.dat"</Command>
+      <Message>Generating boot.js.dat and library\Sequencer.js.dat with indigo_hexdump</Message>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
@@ -169,8 +172,9 @@
       </Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\boot.js" "$(MSBuildProjectDirectory)\boot.js.dat"</Command>
-      <Message>Generating boot.js.dat with indigo_hexdump</Message>
+      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\boot.js" "$(MSBuildProjectDirectory)\boot.js.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\library\Sequencer.js" "$(MSBuildProjectDirectory)\library\Sequencer.js.dat"</Command>
+      <Message>Generating boot.js.dat and library\Sequencer.js.dat with indigo_hexdump</Message>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>

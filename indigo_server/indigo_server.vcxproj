@@ -188,6 +188,9 @@
     <ProjectReference Include="..\indigo_drivers\agent_mount\indigo_agent_mount.vcxproj">
       <Project>{d7058517-71df-4f6b-865d-6038b2d6085c}</Project>
     </ProjectReference>
+    <ProjectReference Include="..\indigo_drivers\agent_planner\indigo_agent_planner.vcxproj">
+      <Project>{d1f7dcd8-29b6-4b80-8755-1d5b16ef5c6b}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\indigo_drivers\agent_scheduler\indigo_agent_scheduler.vcxproj">
       <Project>{f258f247-5ed1-48fa-aa38-27a86414f19a}</Project>
     </ProjectReference>

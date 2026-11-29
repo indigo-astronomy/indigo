@@ -53,6 +53,8 @@ A script executes inside a scripting agent, which executes inside an Indigo serv
 
 All variables that are declared in a script at top level are global variables, i.e. they are shared by all other scripts running in the same scripting agent. This can be put to good use for exchanging information between scripts, but it can also lead to mind boggling problems if two scripts unintentionally use the same variable names, which can easily happen if a new script is started from a copy of an old script. Variables that are declared inside code blocks such as functions or event_handlers are local variables that can not be accessed outside the code block they were declared in.
 
+The scripting agent itself defines one read-only global, *indigo_sequencer_source*: a string holding the [Sequencer](../indigo_drivers/agent_scripting/library/Sequencer.md#use) library the agent was built with. It can't be replaced or deleted, and the agent does not run it by itself; a script loads the library from it with `(0, eval)(indigo_sequencer_source);` instead of sending the whole library text. A scripting agent of an older INDIGO version does not have it, so check `typeof indigo_sequencer_source === "string"` first.
+
 ##  Script design
 
 Before you start writing a real script it is advised to read the [README of the Scripting Agent](https://github.com/indigo-astronomy/indigo/blob/master/indigo_drivers/agent_scripting/README.md) that is part of the Indigo documentation. It contains a reference overview of Indigo commands as well as an elaborate example script of using an event_handler.

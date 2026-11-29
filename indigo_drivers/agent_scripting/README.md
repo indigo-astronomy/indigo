@@ -199,4 +199,4 @@ indigo_cancel_timer(timer);
 
 - 2026-09-24 12:56 3.0.0.13 linux x64 simulator 60/60 OK
 - 2026-11-13 00:36 3.0.0.17 linux arm64 simulator 238/236 Failed
-- 2026-11-15 15:15 3.0.0.18 mac arm64 simulator 239/238 Failed
+- 2026-11-28 21:19 3.0.0.23 mac arm64 simulator 272/272 OK

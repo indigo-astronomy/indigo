@@ -311,20 +311,40 @@ static bool check_js(const char *expression) {
 	return result;
 }
 
-static bool load_sequencer(void) {
+// the text of library/Sequencer.js as a client reads it, NUL terminated; NULL on failure
+static char *read_sequencer_file(size_t *size) {
 	FILE *file = fopen(SEQUENCER_JS_PATH, "rb");
-	REQUIRE(file != NULL);
-	REQUIRE(fseek(file, 0, SEEK_END) == 0);
-	long length = ftell(file);
-	REQUIRE(length > 0);
-	rewind(file);
-	char *source = indigo_safe_malloc((size_t)length + 1);
-	REQUIRE(fread(source, 1, (size_t)length, file) == (size_t)length);
+	if (file == NULL) {
+		return NULL;
+	}
+	long length = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+	char *source = length > 0 ? indigo_safe_malloc((size_t)length + 1) : NULL;
+	if (source) {
+		rewind(file);
+		if (fread(source, 1, (size_t)length, file) == (size_t)length) {
+			source[length] = 0;
+			*size = (size_t)length;
+		} else {
+			free(source);
+			source = NULL;
+		}
+	}
 	fclose(file);
-	source[length] = 0;
+	return source;
+}
+
+static bool load_sequencer(void) {
+	size_t length = 0;
+	char *source = read_sequencer_file(&length);
+	REQUIRE(source != NULL);
 	bool result = run_js(source);
 	free(source);
 	return result;
+}
+
+// the copy embedded in the Scripting Agent, loaded the way the planner loads it
+static bool load_embedded_sequencer(void) {
+	return run_js("(0, eval)(indigo_sequencer_source);");
 }
 
 static bool change_switch(const char *device, const char *property, const char *item, bool value, indigo_property_state state) {
@@ -443,7 +463,8 @@ static bool started_with(const char *text) {
 	return result;
 }
 
-static bool setup(void) {
+// load_library: a client loads library/Sequencer.js before the case, as the other cases expect
+static bool setup(bool load_library) {
 	indigo_set_log_level(getenv("INDIGO_TEST_DEBUG") ? INDIGO_LOG_DEBUG : INDIGO_LOG_ERROR);
 	REQUIRE(indigo_start() == INDIGO_OK);
 	bus_started = true;
@@ -475,8 +496,10 @@ static bool setup(void) {
 	REQUIRE(indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
 	scripting_started = true;
 	REQUIRE(scripting_device != NULL);
-	REQUIRE(load_sequencer());
-	REQUIRE(wait_exists(SCRIPTING, "FLIPPER_STATE", 5));
+	if (load_library) {
+		REQUIRE(load_sequencer());
+		REQUIRE(wait_exists(SCRIPTING, "FLIPPER_STATE", 5));
+	}
 	return true;
 }
 
@@ -1972,6 +1995,86 @@ static void library_reload_keeps_the_owner(void) {
 	ASSERT_TRUE(wait_message("Sequence 'after reload': imager agent 'Other Imager' ignored, 'Owner Imager' is used (agents of Test Owner)", 5));
 }
 
+// the agent embeds the library but does not evaluate it; Sequence and the sequencer properties appear only once a script evaluates it
+static void embedded_library_is_not_loaded_at_start(void) {
+	ASSERT_TRUE(check_js("typeof indigo_sequencer_source === 'string' && indigo_sequencer_source.length > 0"));
+	ASSERT_TRUE(check_js("typeof Sequence === 'undefined' && typeof indigo_sequencer === 'undefined'"));
+	const char *properties[] = { "SEQUENCE_STATE", "SEQUENCER_OWNER", "FLIPPER_STATE" };
+	for (unsigned i = 0; i < ARRAY_SIZE(properties); i++) {
+		indigo_property *property = snapshot(SCRIPTING, properties[i]);
+		ASSERT_TRUE(property == NULL);
+		indigo_release_property(property);
+	}
+	ASSERT_TRUE(load_embedded_sequencer());
+	ASSERT_TRUE(check_js("typeof Sequence === 'function' && indigo_event_handlers.indigo_sequencer === indigo_sequencer"));
+	ASSERT_TRUE(wait_exists(SCRIPTING, "SEQUENCER_OWNER", 5));
+	ASSERT_TRUE(wait_exists(SCRIPTING, "FLIPPER_STATE", 5));
+	ASSERT_TRUE(run_js("var s = new Sequence('embedded'); s.wait(0.1); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 5));
+}
+
+// the global carries library/Sequencer.js byte for byte; a script publishes it in a long text item, read by the observer
+static void embedded_source_equals_library_file(void) {
+	size_t length = 0;
+	char *expected = read_sequencer_file(&length);
+	ASSERT_TRUE(expected != NULL);
+	if (expected == NULL) {
+		return;
+	}
+	ASSERT_TRUE(run_js("indigo_define_text_property('" SCRIPTING "', 'TEST_SEQUENCER_SOURCE', 'Test', 'Embedded source', { SOURCE: indigo_sequencer_source }, { SOURCE: { label: 'Source' } }, 'Ok', 'RO');"));
+	ASSERT_TRUE(wait_exists(SCRIPTING, "TEST_SEQUENCER_SOURCE", 5));
+	indigo_property *property = snapshot(SCRIPTING, "TEST_SEQUENCER_SOURCE");
+	indigo_item *item = property ? indigo_get_item(property, "SOURCE") : NULL;
+	const char *source = item ? indigo_get_text_item_value(item) : NULL;
+	ASSERT_TRUE(source != NULL);
+	if (source) {
+		ASSERT_EQ_INT((int)length, (int)strlen(source));
+		ASSERT_TRUE(strlen(source) == length && memcmp(source, expected, length) == 0);
+	}
+	indigo_release_property(property);
+	free(expected);
+}
+
+// neither an assignment, a var declaration, a delete nor a redefinition replaces the embedded source, in sloppy or strict code
+static void embedded_source_is_read_only(void) {
+	ASSERT_TRUE(run_js("var global_object = this; var saved_source = indigo_sequencer_source; readOnlyTrace = [];"));
+	ASSERT_TRUE(run_js("indigo_sequencer_source = 'replaced'; readOnlyTrace.push(indigo_sequencer_source === saved_source);"));
+	ASSERT_TRUE(run_js("var indigo_sequencer_source = 'replaced'; readOnlyTrace.push(indigo_sequencer_source === saved_source);"));
+	ASSERT_TRUE(run_js("readOnlyTrace.push(delete indigo_sequencer_source);"));
+	ASSERT_TRUE(run_js("readOnlyTrace.push((function() { 'use strict'; try { indigo_sequencer_source = 'replaced'; return 'no error'; } catch (error) { return error.name; } })());"));
+	ASSERT_TRUE(run_js("readOnlyTrace.push((function() { 'use strict'; try { delete global_object.indigo_sequencer_source; return 'no error'; } catch (error) { return error.name; } })());"));
+	ASSERT_TRUE(run_js("readOnlyTrace.push((function() { try { Object.defineProperty(global_object, 'indigo_sequencer_source', { value: 'replaced' }); return 'no error'; } catch (error) { return error.name; } })());"));
+	ASSERT_TRUE(check_js("readOnlyTrace.join(',') === 'true,true,false,TypeError,TypeError,TypeError'"));
+	ASSERT_TRUE(check_js("typeof indigo_sequencer_source === 'string' && indigo_sequencer_source === saved_source"));
+	ASSERT_TRUE(check_js("(function() { var descriptor = Object.getOwnPropertyDescriptor(global_object, 'indigo_sequencer_source'); return descriptor.writable === false && descriptor.configurable === false; })()"));
+	ASSERT_TRUE(load_embedded_sequencer());
+	ASSERT_TRUE(check_js("typeof Sequence === 'function'"));
+}
+
+// evaluating the embedded copy again while a sequence runs keeps that sequence, as a reload of the client's copy does
+static void embedded_library_reload_keeps_running_sequence(void) {
+	ASSERT_TRUE(load_embedded_sequencer());
+	ASSERT_TRUE(wait_exists(SCRIPTING, "FLIPPER_STATE", 5));
+	ASSERT_TRUE(run_js("reloadTrace=0; var s=new Sequence('embedded reload'); s.repeat(2,function(){s.wait(0.5);}); s.evaluate('reloadTrace=1'); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_BUSY_STATE, 2));
+	// the loop property is defined asynchronously once the loop is entered
+	indigo_property *loop = NULL;
+	for (int i = 0; i < 200 && (loop = snapshot(SCRIPTING, "LOOP_0")) == NULL; i++) {
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(loop != NULL);
+	indigo_release_property(loop);
+	ASSERT_TRUE(load_embedded_sequencer());
+	ASSERT_TRUE(check_js("indigo_sequencer.sequence != null && indigo_sequencer.name === 'embedded reload'"));
+	ASSERT_TRUE(check_js("indigo_event_handlers.indigo_sequencer === indigo_sequencer"));
+	loop = snapshot(SCRIPTING, "LOOP_0");
+	ASSERT_TRUE(loop != NULL);
+	indigo_release_property(loop);
+	ASSERT_TRUE(wait_message("Sequencer reloaded, the running sequence continues", 5));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(check_js("reloadTrace===1"));
+}
+
 static const indigo_test_case tests[] = {
 	{ "library inventory and properties", library_inventory },
 	{ "published property schema", published_property_schema },
@@ -2062,6 +2165,37 @@ static const indigo_test_case tests[] = {
 	{ "library reload keeps the owner", library_reload_keeps_the_owner }
 };
 
+// cases that start with an agent into which no client has loaded the library
+static const indigo_test_case embedded_tests[] = {
+	{ "embedded library is not loaded at start", embedded_library_is_not_loaded_at_start },
+	{ "embedded source equals library file", embedded_source_equals_library_file },
+	{ "embedded source is read only", embedded_source_is_read_only },
+	{ "embedded library reload keeps running sequence", embedded_library_reload_keeps_running_sequence }
+};
+
+// runs one case in a forked child with its own bus and private home; true when it passed, including cleanup
+static bool run_case(const indigo_test_case *test, bool load_library) {
+	strcpy(test_root, "/tmp/indigo_sequencer_test_XXXXXX");
+	if (!mkdtemp(test_root)) {
+		fprintf(stderr, "FAILED %s (no test directory)\n", test->name);
+		return false;
+	}
+	pid_t child = fork();
+	if (child == 0) {
+		alarm(120);
+		int status = indigo_test_set_private_home(test_root) && setup(load_library) ? indigo_run_tests("Sequencer.js integration", test, 1) : 1;
+		cleanup();
+		exit(status || indigo_test_failures ? 1 : 0);
+	}
+	int status = -1;
+	bool passed = child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status);
+	if (!passed) {
+		fprintf(stderr, "FAILED %s (status %d)\n", test->name, status);
+	}
+	indigo_test_remove_tree(test_root);
+	return passed;
+}
+
 int main(int argc, char **argv) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	int failed = 0, executed = 0;
@@ -2070,23 +2204,14 @@ int main(int argc, char **argv) {
 			continue;
 		}
 		executed++;
-		strcpy(test_root, "/tmp/indigo_sequencer_test_XXXXXX");
-		if (!mkdtemp(test_root)) {
-			return 1;
+		failed += run_case(tests + i, true) ? 0 : 1;
+	}
+	for (unsigned i = 0; i < ARRAY_SIZE(embedded_tests); i++) {
+		if (argc > 1 && !strstr(embedded_tests[i].name, argv[1])) {
+			continue;
 		}
-		pid_t child = fork();
-		if (child == 0) {
-			alarm(120);
-			int status = indigo_test_set_private_home(test_root) && setup() ? indigo_run_tests("Sequencer.js integration", tests + i, 1) : 1;
-			cleanup();
-			exit(status || indigo_test_failures ? 1 : 0);
-		}
-		int status = -1;
-		if (child < 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
-			fprintf(stderr, "FAILED %s (status %d)\n", tests[i].name, status);
-			failed++;
-		}
-		indigo_test_remove_tree(test_root);
+		executed++;
+		failed += run_case(embedded_tests + i, false) ? 0 : 1;
 	}
 	printf("Sequencer.js: %d/%d passed (including cleanup)\n", executed - failed, executed);
 	return executed ? (failed ? 1 : 0) : 2;
