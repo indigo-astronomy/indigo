@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "ticket_id": "961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc",
+  "revision": 18,
+  "title": "agent_planner: user guide indigo_docs/INDIGO_PLANNER_GUIDE.md and technical description indigo_drivers/agent_planner/doc/DESIGN.md",
+  "description": "Document the Planner Agent. Extract everything from the approved design of ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9 (design.md, design-deviations.md, README.draft.md), check it for consistency with the current code (including the later adjustments of ticket 952741b9: RESCHEDULE_PLAN, reduced AGENT_PLANNER_STATUS, hook @priority, STOP without hooks), and write: (1) indigo_docs/INDIGO_PLANNER_GUIDE.md, the user view (concepts, task format, typical setups, examples, troubleshooting), in the style of INDIGO_SCHEDULER_GUIDE.md; (2) indigo_drivers/agent_planner/doc/DESIGN.md, a complete technical description of the implementation as it is (architecture, modules, data model, algorithms, protocols, persistence, limits), citing code by file and function. Report inconsistencies found between design, deviations, documentation and code. Add both new files to indigo.xcodeproj. No code change; no README.md change.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T11:00:29.312027Z",
+  "status": "closed",
+  "branch": "ticket/961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "88588c94-3ff1-40f5-b769-b878643fe6ec",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T11:25:12.030116Z",
+          "last_activity_at": "2026-11-29T11:26:30.714657Z",
+          "ended_at": "2026-11-29T11:26:30.714657Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 78684.541,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1b69a024-861c-4628-9dd4-3dabc165f555",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T11:29:58.981176Z",
+          "last_activity_at": "2026-11-29T11:30:47.132828Z",
+          "ended_at": "2026-11-29T11:30:47.132828Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 48151.652,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T11:25:12.030116Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc"
+        },
+        {
+          "at": "2026-11-29T11:26:30.714657Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-29T11:29:58.981176Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-29T11:30:47.132828Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 126836.193,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "9f9ba619-8292-4c47-aa00-3430df761447",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "61438c76-068f-46a0-9f8b-f1be926b1f10",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-29T11:26:30.714842Z",
+          "last_activity_at": "2026-11-29T11:29:58.981058Z",
+          "ended_at": "2026-11-29T11:29:58.981058Z",
+          "outcome": {
+            "summary": "Independent review (sampled). Coverage: both documents read in full; Xcode entries (fileref+group, unique IDs, no .factory2 refs); links/anchors (Sequencer.md, PROPERTIES.md#planner-agent, INDIGO_AGENTS.md#planner-agent, DESIGN<->guide relative paths); header convention (matches PLATESOLVER.md/SCHEDULER guide); settings defaults/ranges and features defaults vs indigo_agent_planner.c attach; ~35 message strings; STATUS.REASON texts; key validation ranges, twilight default, plan-affecting edit rule (same_plan_attributes), hook reservation/lead (explicit @duration only), trigger masks, safety helpers, abort_by_user, indigo_prop_tool set_script/-f/-r. Not re-derived: planning algorithms in detail, reconciliation, persistence replay. Required fixes: (1) INDIGO_PLANNER_GUIDE.md 'Reasons a task is not planned' lists 'site coordinates unknown', which the code never produces (grep finds no such string; DESIGN.md section 16 row 6.8 says so too); remove it. (2) Guide 'Managing tasks' example error 'task <uuid>: line 4: @priority: out of range' is not what the parser says: indigo_agent_planner_task.c KEY_PRIORITY gives '@priority: expected an integer -1000..1000'; use the real text. (3) Guide 'Durations', last paragraph: a hook without @duration does not always show the default 60 min: hook records get body hash (planner_task_add_execution) and ran (hook_end), and planner_task_duration() does not exclude hooks, so after a successful hook run @effective_duration is 'measured'; say 'the default, or the measured length of its last successful run'. Suggested: (4) DESIGN.md section 16 accepted-deviation phrase 'a user ABORT is final at once' reads as disposition final, contradicting 5.3/9.4 (retry pending); reword to 'the FAILED outcome of a user ABORT is not revised by a late Ok'. (5) Guide hooks table NIGHT_END 'in which NIGHT_START ran' could say 'once a NIGHT_START occurrence began' to match the code (known difference, DESIGN 16). Out-of-scope notes: none beyond those already in",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 208266.216,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b6ff8f76-e90a-413e-849f-65203cff8f73",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T11:30:47.132842Z",
+          "last_activity_at": "2026-11-29T11:30:47.132875Z",
+          "ended_at": "2026-11-29T11:30:47.132875Z",
+          "outcome": {
+            "summary": "Re-review of the changes since d6c5da3e5d (git diff to 9270133af, 2 files, 4+/5-): all five findings applied as requested. Guide no longer lists 'site coordinates unknown' (0 occurrences); @priority example now matches the KEY_PRIORITY parser text; hook effective_duration sentence now mentions the measured length of the last successful run; NIGHT_END row says a NIGHT_START occurrence began; DESIGN.md section 16 now says the FAILED outcome of a user ABORT is not revised by a late Ok. No other changes. Coverage limits of the first review still apply (planning algorithms, reconciliation and replay not re-derived).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.033,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T11:26:30.714842Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T11:29:58.981058Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review (sampled). Coverage: both documents read in full; Xcode entries (fileref+group, unique IDs, no .factory2 refs); links/anchors (Sequencer.md, PROPERTIES.md#planner-agent, INDIGO_AGENTS.md#planner-agent, DESIGN<->guide relative paths); header convention (matches PLATESOLVER.md/SCHEDULER guide); settings defaults/ranges and features defaults vs indigo_agent_planner.c attach; ~35 message strings; STATUS.REASON texts; key validation ranges, twilight default, plan-affecting edit rule (same_plan_attributes), hook reservation/lead (explicit @duration only), trigger masks, safety helpers, abort_by_user, indigo_prop_tool set_script/-f/-r. Not re-derived: planning algorithms in detail, reconciliation, persistence replay. Required fixes: (1) INDIGO_PLANNER_GUIDE.md 'Reasons a task is not planned' lists 'site coordinates unknown', which the code never produces (grep finds no such string; DESIGN.md section 16 row 6.8 says so too); remove it. (2) Guide 'Managing tasks' example error 'task <uuid>: line 4: @priority: out of range' is not what the parser says: indigo_agent_planner_task.c KEY_PRIORITY gives '@priority: expected an integer -1000..1000'; use the real text. (3) Guide 'Durations', last paragraph: a hook without @duration does not always show the default 60 min: hook records get body hash (planner_task_add_execution) and ran (hook_end), and planner_task_duration() does not exclude hooks, so after a successful hook run @effective_duration is 'measured'; say 'the default, or the measured length of its last successful run'. Suggested: (4) DESIGN.md section 16 accepted-deviation phrase 'a user ABORT is final at once' reads as disposition final, contradicting 5.3/9.4 (retry pending); reword to 'the FAILED outcome of a user ABORT is not revised by a late Ok'. (5) Guide hooks table NIGHT_END 'in which NIGHT_START ran' could say 'once a NIGHT_START occurrence began' to match the code (known difference, DESIGN 16). Out-of-scope notes: none beyond those already in"
+        },
+        {
+          "at": "2026-11-29T11:30:47.132842Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T11:30:47.132875Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of the changes since d6c5da3e5d (git diff to 9270133af, 2 files, 4+/5-): all five findings applied as requested. Guide no longer lists 'site coordinates unknown' (0 occurrences); @priority example now matches the KEY_PRIORITY parser text; hook effective_duration sentence now mentions the measured length of the last successful run; NIGHT_END row says a NIGHT_START occurrence began; DESIGN.md section 16 now says the FAILED outcome of a user ABORT is not revised by a late Ok. No other changes. Coverage limits of the first review still apply (planning algorithms, reconciliation and replay not re-derived)."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of the changes since d6c5da3e5d (git diff to 9270133af, 2 files, 4+/5-): all five findings applied as requested. Guide no longer lists 'site coordinates unknown' (0 occurrences); @priority example now matches the KEY_PRIORITY parser text; hook effective_duration sentence now mentions the measured length of the last successful run; NIGHT_END row says a NIGHT_START occurrence began; DESIGN.md section 16 now says the FAILED outcome of a user ABORT is not revised by a late Ok. No other changes. Coverage limits of the first review still apply (planning algorithms, reconciliation and replay not re-derived).",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 208266.249,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "f2a41ea1-14a6-405d-8e4d-423095ee1cde",
+      "event": "ticket/created",
+      "at": "2026-11-29T11:00:29.313120Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "17da9b4d-fe90-4e2c-bdd9-c110fdbe2aa5",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T11:25:06.070551Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b72f8d7d-47f4-4294-85ea-5699c3575346",
+      "event": "task/progress",
+      "at": "2026-11-29T11:25:12.030442Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "text": "Implementation started on branch ticket/961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc"
+    },
+    {
+      "event_id": "d839293e-36c3-4c9d-8002-b3d3b687b226",
+      "event": "ticket/started",
+      "at": "2026-11-29T11:25:12.032071Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc",
+      "base": "master"
+    },
+    {
+      "event_id": "4287bff4-ab2e-4005-8749-e0d34807258f",
+      "event": "task/progress",
+      "at": "2026-11-29T11:25:23.597873Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "text": "Coordinator implements: copying the drafted guide and design document",
+      "attempt_id": "88588c94-3ff1-40f5-b769-b878643fe6ec",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7c2c745e-25a1-40ef-876f-bb313cb98ae6",
+      "event": "task/progress",
+      "at": "2026-11-29T11:26:20.815116Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "841c84cc-b858-4803-8879-e50f04ef3d72",
+      "event": "task/progress",
+      "at": "2026-11-29T11:26:20.838361Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f8f3fb0f-d579-41e4-8cc6-d31ff23633d4",
+      "event": "check/passed",
+      "at": "2026-11-29T11:26:20.840031Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d6c5da3e5df737bd76c9412766a3ec06be4a0d6f",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b5a58289-9470-4b47-b572-60ed91f08bd7",
+      "event": "ticket/note",
+      "at": "2026-11-29T11:26:30.614748Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Consistency check of design.md, design-deviations.md and the documentation against the code (three read-only passes plus spot checks), not fixed in this ticket (documentation only, out of scope): (1) possible defect: an adopted orphan hook of a stopping trigger that fails outside a STOP is only reported and the process continues (indigo_agent_planner.c hook_outcome); (2) ALTITUDE stability path keeps a kept plan without comparing its J with COMPACT (indigo_agent_planner_plan.c); (3) NIGHT_END runs also when the NIGHT_START occurrence had no hook or its hook was aborted by the unsafe hold (begin_occurrence); (4) indigo_docs/INDIGO_AGENTS.md 'Features and settings' still says AGENT_PLANNER_STATUS shows the running and next execution, site, safety and related agents (items removed in 952741b9); (5) indigo_prop_tool set_script loads files only into SCRIPT/TASK items, so a planner task item cannot be edited from a file. All differences are listed in DESIGN.md section 16. Guide examples were parsed with the real parser (scratch program, all complete tasks parse and serialize as shown).",
+      "tokens": null
+    },
+    {
+      "event_id": "751389d1-44ee-4359-aac9-9f17aea6a1a7",
+      "event": "task/progress",
+      "at": "2026-11-29T11:26:30.714919Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9f9ba619-8292-4c47-aa00-3430df761447",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a11d4eb8-62dc-40b0-852e-defba8e350d6",
+      "event": "review/started",
+      "at": "2026-11-29T11:26:30.716198Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "f84b1624-2d6b-47b4-a032-52fe1775c93b",
+      "event": "task/progress",
+      "at": "2026-11-29T11:26:50.153988Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9f9ba619-8292-4c47-aa00-3430df761447",
+      "text": "Reviewer started",
+      "attempt_id": "61438c76-068f-46a0-9f8b-f1be926b1f10",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ceca0b69-7441-4d44-b251-3419ba0bbc47",
+      "event": "task/progress",
+      "at": "2026-11-29T11:29:58.981170Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9f9ba619-8292-4c47-aa00-3430df761447",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "28aa89a3-f73d-459d-a1ab-1941a47c387c",
+      "event": "task/progress",
+      "at": "2026-11-29T11:29:58.981199Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "093a90a7-8d65-45c9-87a7-92d784863d28",
+      "event": "review/changes_requested",
+      "at": "2026-11-29T11:29:58.982707Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9f9ba619-8292-4c47-aa00-3430df761447",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "d6c5da3e5df737bd76c9412766a3ec06be4a0d6f"
+    },
+    {
+      "event_id": "6995803f-eef7-4c99-9c35-58967d89cab9",
+      "event": "task/progress",
+      "at": "2026-11-29T11:30:25.429141Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "text": "Applied the five review findings"
+    },
+    {
+      "event_id": "c5f9757f-1f2f-4ae4-ac0a-bbfee831124d",
+      "event": "task/progress",
+      "at": "2026-11-29T11:30:25.744696Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ec3b6719-de7c-4267-a511-c366819ab9b4",
+      "event": "task/progress",
+      "at": "2026-11-29T11:30:25.787549Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a67b0d1-3840-4edb-b4dd-ac503933446e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "39a571a4-3817-4516-aadd-17d7ffeb3c61",
+      "event": "check/passed",
+      "at": "2026-11-29T11:30:25.790225Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "9270133afba98ebdcda09e1785adfe1039532383",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e91547f4-95a9-4cea-982d-c216cee27787",
+      "event": "task/progress",
+      "at": "2026-11-29T11:30:47.132941Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9f9ba619-8292-4c47-aa00-3430df761447",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "cd5e888b-c8f7-4f56-8b97-522f6bdfdbfe",
+      "event": "review/passed",
+      "at": "2026-11-29T11:30:47.134311Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9f9ba619-8292-4c47-aa00-3430df761447",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9270133afba98ebdcda09e1785adfe1039532383"
+    },
+    {
+      "event_id": "d6a0dfe5-0c4d-4fe3-84c4-01fcbc172d9b",
+      "event": "ticket/closed",
+      "at": "2026-11-29T11:30:59.096106Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T11:30:59.096080Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "40658fe07c96d30baf723a66736c76b9bf8f7fa3"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d6c5da3e5df737bd76c9412766a3ec06be4a0d6f",
+        "tree": "5ff7e97f7621a89d4eef0f0059b12d532ee09f2c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T11:26:20.837626Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc/5ff7e97f7621-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9270133afba98ebdcda09e1785adfe1039532383",
+        "tree": "4779a8d46b9364261afe15b3e08d7e1c11834ce0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T11:30:25.786648Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/961dc9b2-dd15-45bb-8bcf-8ea09bcbc9bc/4779a8d46b93-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Independent review (sampled). Coverage: both documents read in full; Xcode entries (fileref+group, unique IDs, no .factory2 refs); links/anchors (Sequencer.md, PROPERTIES.md#planner-agent, INDIGO_AGENTS.md#planner-agent, DESIGN<->guide relative paths); header convention (matches PLATESOLVER.md/SCHEDULER guide); settings defaults/ranges and features defaults vs indigo_agent_planner.c attach; ~35 message strings; STATUS.REASON texts; key validation ranges, twilight default, plan-affecting edit rule (same_plan_attributes), hook reservation/lead (explicit @duration only), trigger masks, safety helpers, abort_by_user, indigo_prop_tool set_script/-f/-r. Not re-derived: planning algorithms in detail, reconciliation, persistence replay. Required fixes: (1) INDIGO_PLANNER_GUIDE.md 'Reasons a task is not planned' lists 'site coordinates unknown', which the code never produces (grep finds no such string; DESIGN.md section 16 row 6.8 says so too); remove it. (2) Guide 'Managing tasks' example error 'task <uuid>: line 4: @priority: out of range' is not what the parser says: indigo_agent_planner_task.c KEY_PRIORITY gives '@priority: expected an integer -1000..1000'; use the real text. (3) Guide 'Durations', last paragraph: a hook without @duration does not always show the default 60 min: hook records get body hash (planner_task_add_execution) and ran (hook_end), and planner_task_duration() does not exclude hooks, so after a successful hook run @effective_duration is 'measured'; say 'the default, or the measured length of its last successful run'. Suggested: (4) DESIGN.md section 16 accepted-deviation phrase 'a user ABORT is final at once' reads as disposition final, contradicting 5.3/9.4 (retry pending); reword to 'the FAILED outcome of a user ABORT is not revised by a late Ok'. (5) Guide hooks table NIGHT_END 'in which NIGHT_START ran' could say 'once a NIGHT_START occurrence began' to match the code (known difference, DESIGN 16). Out-of-scope notes: none beyond those already in the ticket note.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d6c5da3e5df737bd76c9412766a3ec06be4a0d6f",
+        "tree": "5ff7e97f7621a89d4eef0f0059b12d532ee09f2c",
+        "at": "2026-11-29T11:29:58.980901Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of the changes since d6c5da3e5d (git diff to 9270133af, 2 files, 4+/5-): all five findings applied as requested. Guide no longer lists 'site coordinates unknown' (0 occurrences); @priority example now matches the KEY_PRIORITY parser text; hook effective_duration sentence now mentions the measured length of the last successful run; NIGHT_END row says a NIGHT_START occurrence began; DESIGN.md section 16 now says the FAILED outcome of a user ABORT is not revised by a late Ok. No other changes. Coverage limits of the first review still apply (planning algorithms, reconciliation and replay not re-derived).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "9270133afba98ebdcda09e1785adfe1039532383",
+        "tree": "4779a8d46b9364261afe15b3e08d7e1c11834ce0",
+        "at": "2026-11-29T11:30:47.132668Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T11:26:30.613484Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Consistency check of design.md, design-deviations.md and the documentation against the code (three read-only passes plus spot checks), not fixed in this ticket (documentation only, out of scope): (1) possible defect: an adopted orphan hook of a stopping trigger that fails outside a STOP is only reported and the process continues (indigo_agent_planner.c hook_outcome); (2) ALTITUDE stability path keeps a kept plan without comparing its J with COMPACT (indigo_agent_planner_plan.c); (3) NIGHT_END runs also when the NIGHT_START occurrence had no hook or its hook was aborted by the unsafe hold (begin_occurrence); (4) indigo_docs/INDIGO_AGENTS.md 'Features and settings' still says AGENT_PLANNER_STATUS shows the running and next execution, site, safety and related agents (items removed in 952741b9); (5) indigo_prop_tool set_script loads files only into SCRIPT/TASK items, so a planner task item cannot be edited from a file. All differences are listed in DESIGN.md section 16. Guide examples were parsed with the real parser (scratch program, all complete tasks parse and serialize as shown).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "40658fe07c96d30baf723a66736c76b9bf8f7fa3",
+      "tree": "4779a8d46b9364261afe15b3e08d7e1c11834ce0",
+      "base": "master",
+      "at": "2026-11-29T11:30:59.021206Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T11:00:29.312027Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-29T11:25:06.070431Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 335102.442,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 29,
+    "sha256": "374a319062b8b85d3c7ccb179121fc02ed2654019e3cf7d37d1062af1260b53f"
+  }
+}
