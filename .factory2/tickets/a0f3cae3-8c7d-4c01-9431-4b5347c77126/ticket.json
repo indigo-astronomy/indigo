@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a0f3cae3-8c7d-4c01-9431-4b5347c77126",
+  "revision": 1,
+  "title": "indigo_agent_guider: add AGENT_GUIDER_OUTPUT (GUIDER, AO, BOTH) selecting the guiding outputs explicitly instead of from device connection state",
+  "description": "Today selected_outputs() in indigo_drivers/agent_guider/indigo_agent_guider.c derives the process outputs from INDIGO_FILTER_GUIDER_SELECTED and INDIGO_FILTER_AO_SELECTED. Both macros also require FILTER_*_LIST_PROPERTY->state == INDIGO_OK_STATE, so the mode depends on whether a device is currently selected and connected: an unavailable AO silently turns AO or BOTH guiding into mount-only guiding, and nothing selected falls through to the guider branch.\n\nChange:\n1. Add a new agent property AGENT_GUIDER_OUTPUT: switch, ONE_OF_MANY, items GUIDER, AO, BOTH, default GUIDER (keeps existing setups unchanged). Persistent with the other agent settings. Add the names to indigo_libs/indigo/indigo_names.h (agent property, no X_ prefix) and document it in indigo_docs/PROPERTIES.md (and indigo_docs/INDIGO_AGENTS.md if the guider agent is described there).\n2. selected_outputs() returns the value of AGENT_GUIDER_OUTPUT only. FILTER_GUIDER_LIST / FILTER_AO_LIST select which device is used, not which outputs are driven.\n3. At the start of calibration and guiding (calibrate_process, guide_process and any other process that drives outputs), verify that every device the chosen output requires is selected and available. If not, do not start: publish ALERT with a specific message (e.g. 'AO output selected but no AO device is available'). No silent fallback to another output.\n4. The outputs stay snapshotted in DEVICE_PRIVATE_DATA->outputs for the whole process. A change of AGENT_GUIDER_OUTPUT while a process runs is refused (BUSY), so the mode cannot change mid-calibration or mid-guiding.\n5. Loss of a required device during a process ends it with ALERT (existing guards in ao_command, ao_center, ao_request_center and the AO guiding loop stay as protection), never switches output.\n6. Calibration follows the property: GUIDER calibrates the mount, AO the AO, BOTH both. Guiding with BOTH requires valid calibrations of both. Output AO ignores a selected guider device (it is not driven).\n7. Bump the agent version.\n\nTests: integration tests of the guider agent for each output value: calibration and guiding drive exactly the chosen outputs; start refused with ALERT when a required device is not selected or not connected (including AO/BOTH with no AO, GUIDER with no guider); change refused while a process runs; AO disconnect during AO/BOTH guiding ends with ALERT and no mount-only fallback; default GUIDER and persistence. Run only the affected guider agent tests.\n\nOpen questions for the owner recorded at creation: default fixed to GUIDER (recommended) rather than derived from the current device selection; check whether clients (e.g. AIN) rely on the automatic selection.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T10:56:50.037357Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "748cab20-e68e-4cd9-ae44-1dfe7f23fb01",
+      "event": "ticket/created",
+      "at": "2026-11-29T10:56:50.038080Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-29T10:56:50.037357Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "456c5df601310c5b9b23afc4133481a93440ea1a10add880c256e8b68bec55fe"
+  }
+}
