@@ -1,0 +1,385 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3803b07e-f301-46bc-8896-4e9a20a3d736",
+  "revision": 14,
+  "title": "indigo_mount_lx200: shorten the ToupTek SH20 home search refusal messages",
+  "description": "Shorten the alerts sent when the 20 degree home search check refuses: 'Home search refused, RA is more than 20° from home', 'Home search refused, Dec is more than 20° from home', 'Home search refused, mount position unknown'. Update the integration test assertions and bump the driver version. Owner asked to run only the related test cases, not the whole suite.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T07:41:21.072562Z",
+  "status": "closed",
+  "branch": "ticket/3803b07e-f301-46bc-8896-4e9a20a3d736",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5ae9167e-99c6-4550-b940-72b58da70c07",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f68e63fe-6218-4a9c-ba75-19ce43be8db4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T07:41:39.280533Z",
+          "last_activity_at": "2026-11-29T07:45:01.725800Z",
+          "ended_at": "2026-11-29T07:45:01.725800Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 202445.267,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T07:41:39.280533Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3803b07e-f301-46bc-8896-4e9a20a3d736"
+        },
+        {
+          "at": "2026-11-29T07:45:01.725800Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 202445.267,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2b82edf5-05e4-45fb-a35f-8463fcc327b8",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "50957d72-cbab-42d1-8788-c0a6b5ede7cf",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T07:45:01.725835Z",
+          "last_activity_at": "2026-11-29T07:46:44.749187Z",
+          "ended_at": "2026-11-29T07:46:44.749187Z",
+          "outcome": {
+            "summary": "Diff matches the ticket: the three alerts now read 'Home search refused, mount position unknown' and 'Home search refused, RA|Dec is more than 20° from home' (Dec takes precedence when both exceed, as before). Version 97 -> 98 in .driver and DRIVER_VERSION 0x03000062 in .c. Regenerating the .driver with the unchanged indigo_generator gives .c/.h/_main.c identical to the checked-in files. The test assertions are updated (Dec/RA/position unknown); a git grep outside .factory2 finds no remaining quotes of the old text in PROTOCOL.md, PROPERTIES.md, README or other tests. git diff --check is clean, the worktree has no uncommitted changes, and formatting follows the rules (calls on one line, comma spacing). Reran INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search: both cases PASS. No defects found.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 103023.352,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T07:45:01.725835Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T07:46:44.749187Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Diff matches the ticket: the three alerts now read 'Home search refused, mount position unknown' and 'Home search refused, RA|Dec is more than 20° from home' (Dec takes precedence when both exceed, as before). Version 97 -> 98 in .driver and DRIVER_VERSION 0x03000062 in .c. Regenerating the .driver with the unchanged indigo_generator gives .c/.h/_main.c identical to the checked-in files. The test assertions are updated (Dec/RA/position unknown); a git grep outside .factory2 finds no remaining quotes of the old text in PROTOCOL.md, PROPERTIES.md, README or other tests. git diff --check is clean, the worktree has no uncommitted changes, and formatting follows the rules (calls on one line, comma spacing). Reran INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search: both cases PASS. No defects found."
+        }
+      ],
+      "result": {
+        "summary": "Diff matches the ticket: the three alerts now read 'Home search refused, mount position unknown' and 'Home search refused, RA|Dec is more than 20° from home' (Dec takes precedence when both exceed, as before). Version 97 -> 98 in .driver and DRIVER_VERSION 0x03000062 in .c. Regenerating the .driver with the unchanged indigo_generator gives .c/.h/_main.c identical to the checked-in files. The test assertions are updated (Dec/RA/position unknown); a git grep outside .factory2 finds no remaining quotes of the old text in PROTOCOL.md, PROPERTIES.md, README or other tests. git diff --check is clean, the worktree has no uncommitted changes, and formatting follows the rules (calls on one line, comma spacing). Reran INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search: both cases PASS. No defects found.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 103023.352,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "db2cf083-422c-49ad-981a-f67ab5712a31",
+      "event": "ticket/created",
+      "at": "2026-11-29T07:41:21.073625Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1d1d2d75-f9d0-400c-92da-0a8ba29850dc",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T07:41:28.945875Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "3fae685b-227d-4be3-8ad6-f4b91797a80f",
+      "event": "task/progress",
+      "at": "2026-11-29T07:41:39.280656Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ae9167e-99c6-4550-b940-72b58da70c07",
+      "text": "Implementation started on branch ticket/3803b07e-f301-46bc-8896-4e9a20a3d736"
+    },
+    {
+      "event_id": "6f49d94a-f7f0-45a7-a564-ce89d83c5c34",
+      "event": "ticket/started",
+      "at": "2026-11-29T07:41:39.281564Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3803b07e-f301-46bc-8896-4e9a20a3d736",
+      "base": "master"
+    },
+    {
+      "event_id": "3e950e38-b4bd-4bc5-975b-f334cadeeab1",
+      "event": "task/progress",
+      "at": "2026-11-29T07:41:56.009027Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ae9167e-99c6-4550-b940-72b58da70c07",
+      "text": "Building and running lx200_touptek_home_search cases only",
+      "attempt_id": "f68e63fe-6218-4a9c-ba75-19ce43be8db4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "e2057f14-9a6c-4532-8e13-faa71cab01e4",
+      "event": "ticket/note",
+      "at": "2026-11-29T07:44:58.073215Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Per the owner, only the related cases ran: INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search ./build/integration/test_mount_lx200_simulator (from indigo_test) -> lx200_touptek_home_search PASS, lx200_touptek_home_search_distance PASS. No run_driver_test.py recorded run, so README/TEST_SUMMARY are unchanged. Driver 97 -> 98.",
+      "tokens": null
+    },
+    {
+      "event_id": "0aad8ce8-2209-4012-b6d4-e317eebbaac7",
+      "event": "task/progress",
+      "at": "2026-11-29T07:44:58.683063Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ae9167e-99c6-4550-b940-72b58da70c07",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e8dfe68d-be5d-4701-ad1a-e541767ddd31",
+      "event": "task/progress",
+      "at": "2026-11-29T07:44:58.721048Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ae9167e-99c6-4550-b940-72b58da70c07",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9b3685c5-12c3-4e17-9c1d-7cf7eff13576",
+      "event": "check/passed",
+      "at": "2026-11-29T07:44:58.725470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6c4b7bf49656d7ebc246eca3670f8fc85a162409",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "ea0c23aa-237d-4f94-bef1-d074f75a1779",
+      "event": "task/progress",
+      "at": "2026-11-29T07:45:01.725899Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2b82edf5-05e4-45fb-a35f-8463fcc327b8",
+      "text": "Review started"
+    },
+    {
+      "event_id": "cb09b5de-03c9-4673-9ffe-d60782408f61",
+      "event": "review/started",
+      "at": "2026-11-29T07:45:01.726450Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "a922e17f-c06b-44fe-a4c1-3eb7234532a3",
+      "event": "task/progress",
+      "at": "2026-11-29T07:45:15.562796Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2b82edf5-05e4-45fb-a35f-8463fcc327b8",
+      "text": "Reviewer started",
+      "attempt_id": "50957d72-cbab-42d1-8788-c0a6b5ede7cf",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2e832ce6-0dff-40df-a74c-6fca54031f3b",
+      "event": "task/progress",
+      "at": "2026-11-29T07:45:22.376779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2b82edf5-05e4-45fb-a35f-8463fcc327b8",
+      "text": "Rerunning lx200_touptek_home_search filter"
+    },
+    {
+      "event_id": "fcb8e93f-9293-4ba4-a484-40e0000e0efb",
+      "event": "task/progress",
+      "at": "2026-11-29T07:46:44.749263Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2b82edf5-05e4-45fb-a35f-8463fcc327b8",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "eb00b3e9-4fdd-437a-a290-f3a6348d8510",
+      "event": "review/passed",
+      "at": "2026-11-29T07:46:44.749877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2b82edf5-05e4-45fb-a35f-8463fcc327b8",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6c4b7bf49656d7ebc246eca3670f8fc85a162409"
+    },
+    {
+      "event_id": "81364a3d-10e4-47fd-bfbe-c5b0c90b6467",
+      "event": "ticket/closed",
+      "at": "2026-11-29T08:46:45.096179Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-29T08:46:45.096128Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cf5b0c1b3b0e42ad9e53cb81ee6c8f4696ceacac"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T07:41:21.072562Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T07:41:28.945827Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 305468.619,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "bd2d2dad78c0dccd2918fa29c0c5cd8a1fe938c8818c43c2271748436ca6f869"
+  },
+  "flow": {
+    "profile": null,
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6c4b7bf49656d7ebc246eca3670f8fc85a162409",
+        "tree": "73aa40b8e13f8d1c55c04606b5b5c461d4683db2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T07:44:58.720337Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3803b07e-f301-46bc-8896-4e9a20a3d736/73aa40b8e13f-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff matches the ticket: the three alerts now read 'Home search refused, mount position unknown' and 'Home search refused, RA|Dec is more than 20° from home' (Dec takes precedence when both exceed, as before). Version 97 -> 98 in .driver and DRIVER_VERSION 0x03000062 in .c. Regenerating the .driver with the unchanged indigo_generator gives .c/.h/_main.c identical to the checked-in files. The test assertions are updated (Dec/RA/position unknown); a git grep outside .factory2 finds no remaining quotes of the old text in PROTOCOL.md, PROPERTIES.md, README or other tests. git diff --check is clean, the worktree has no uncommitted changes, and formatting follows the rules (calls on one line, comma spacing). Reran INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search: both cases PASS. No defects found.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "6c4b7bf49656d7ebc246eca3670f8fc85a162409",
+        "tree": "73aa40b8e13f8d1c55c04606b5b5c461d4683db2",
+        "at": "2026-11-29T07:46:44.749162Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T07:44:58.072684Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Per the owner, only the related cases ran: INDIGO_TEST_CASE_FILTER=lx200_touptek_home_search ./build/integration/test_mount_lx200_simulator (from indigo_test) -> lx200_touptek_home_search PASS, lx200_touptek_home_search_distance PASS. No run_driver_test.py recorded run, so README/TEST_SUMMARY are unchanged. Driver 97 -> 98.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cf5b0c1b3b0e42ad9e53cb81ee6c8f4696ceacac",
+      "tree": "73aa40b8e13f8d1c55c04606b5b5c461d4683db2",
+      "base": "master",
+      "at": "2026-11-29T08:46:44.841793Z"
+    }
+  }
+}
