@@ -508,6 +508,9 @@ static bool parking_requested, homing_requested;
 #define TOUPTEK_SEARCH_SECONDS 2.0
 static bool homing_search;
 static double homing_search_until;
+// A ToupTek SH20 resting at home since it arrived there or started: its right ascension runs on with the sidereal time,
+// until a motion or a sync.
+static bool home_follows_lst;
 // The :CM# reply of a --meade-late-sync Autostar waiting for the next command, and a
 // --meade-silent-park Autostar that stopped answering after :hP#.
 static char meade_pending_reply[64];
@@ -606,6 +609,7 @@ static void update_motion(void) {
 	if (!state.slewing && (parking_requested || (homing_requested && !(homing_search && serial_motion_time() < homing_search_until)))) {
 		state.parked = parking_requested;
 		state.at_home = homing_requested;
+		home_follows_lst = homing_requested && options.model == MODEL_TOUPTEK;
 		parking_requested = homing_requested = homing_search = false;
 	}
 	state.focuser_position = lround(serial_motion_update(&focus_motion));
@@ -739,7 +743,8 @@ static double site_degrees(const char *value) {
 // clock running on from the moment it was set. A longitude is positive to the west, as in the LX200 protocol.
 static time_t clock_set_at = 0;
 
-static char pier_side(void) {
+// The local sidereal time in hours, 0 to 24, from the clock and the longitude the client has set.
+static double local_sidereal_time(void) {
 	int year = state.date_year, month = state.date_month;
 	if (month <= 2) {
 		year--;
@@ -763,7 +768,12 @@ static char pier_side(void) {
 		// A StarGO and a ToupTek SH20 keep the longitude positive to the east.
 		longitude = -longitude;
 	}
-	double hour_angle = fmod(18.697374558 + 24.06570982441908 * (days + hours / 24.0) - longitude / 15.0 - state.ra_cs / 360000.0, 24.0);
+	double lst = fmod(18.697374558 + 24.06570982441908 * (days + hours / 24.0) - longitude / 15.0, 24.0);
+	return lst < 0 ? lst + 24 : lst;
+}
+
+static char pier_side(void) {
+	double hour_angle = fmod(local_sidereal_time() - state.ra_cs / 360000.0, 24.0);
 	if (hour_angle < 0) {
 		hour_angle += 24;
 	}
@@ -771,6 +781,15 @@ static char pier_side(void) {
 		hour_angle -= 24;
 	}
 	return hour_angle >= 0 ? 'E' : 'W';
+}
+
+// The right ascension of the home position in centiseconds: 0 for most mounts; a ToupTek SH20 stands at home at the
+// hour angle -6 h pointing at the pole, so its right ascension follows the sidereal time, as observed on the mount.
+static long home_ra_cs(void) {
+	if (options.model != MODEL_TOUPTEK) {
+		return 0;
+	}
+	return lround(fmod(local_sidereal_time() + 6, 24) * 360000);
 }
 
 static void start_reference_motion(bool parking) {
@@ -781,7 +800,7 @@ static void start_reference_motion(bool parking) {
 	parking_requested = parking;
 	homing_requested = !parking;
 	homing_search = false;
-	serial_motion_start(&ra_motion, parking ? park_ra : 0, 1800000);
+	serial_motion_start(&ra_motion, parking ? park_ra : home_ra_cs(), 1800000);
 	serial_motion_start(&dec_motion, parking ? park_dec : 324000, 162000);
 }
 
@@ -999,6 +1018,17 @@ static void meade_flush_pending_reply(void) {
 // indigo_drivers/mount_lx200/PROTOCOL.md, ToupTek SH20.
 static bool touptek_dispatch(const char *command) {
 	char response[64];
+	// A manual motion leaves home, a sync gives the position other coordinates; either is handled by the shared code.
+	if (!strcmp(command, "Mn") || !strcmp(command, "Ms") || !strcmp(command, "Me") || !strcmp(command, "Mw")) {
+		state.at_home = home_follows_lst = false;
+	} else if (!strcmp(command, "CM")) {
+		home_follows_lst = false;
+	}
+	// A mount resting at home keeps the hour angle -6 h, its right ascension runs on with the sidereal time.
+	if (home_follows_lst && state.at_home && !state.slewing && !homing_requested) {
+		state.ra_cs = home_ra_cs();
+		serial_motion_sync(&ra_motion, state.ra_cs);
+	}
 	if (!strcmp(command, "GVP")) {
 		write_response("SH20#");
 	} else if (!strcmp(command, "GV")) {
@@ -1934,11 +1964,14 @@ int main(int argc, char *argv[]) {
 		state.touptek_initialized = 1;
 		state.touptek_speed_limit = 1440;
 		state.touptek_manual_rate = 60;
+		// At home: pointing at the pole, the hour angle -6 h.
+		state.dec_as = state.target_dec_as = 324000;
+		home_follows_lst = true;
 		if (options.touptek_parked) {
 			// A mount that was parked and switched off: it stands at the park position, with the
 			// settings the last session left it with.
 			state.parked = true;
-			state.at_home = false;
+			state.at_home = home_follows_lst = false;
 			state.ra_cs = 2160000;
 			state.dec_as = 0;
 			state.tracking_rate = 'L';

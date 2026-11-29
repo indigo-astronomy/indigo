@@ -41,7 +41,7 @@ Use URL in form lx200://host:port to connect to the mount over network (default 
 
 An ESP32Go has no command that stops tracking and none that releases a mount sent to its home position, so this driver offers neither a tracking switch nor a park control for it. Its home control sends the mount to the home position and its "set home" stores the position the mount stands on. Over a serial port the controller answers at 115200 baud, and it needs about twelve seconds after a reset before it replies.
 
-The ToupTek SH20 is detected automatically as the ToupTek dialect. Over a serial port it answers at 115200 baud, and over Wi-Fi its hand controller is reached at lx200://192.168.4.1. In equatorial mode its home control has an additional "Search" item that finds the home position with the home sensors, for example after the axes were moved while the mount was off. Before the search each axis has to be within 30° of its mechanical home position; the search stops tracking and leaves it off.
+The ToupTek SH20 is detected automatically as the ToupTek dialect. Over a serial port it answers at 115200 baud, and over Wi-Fi its hand controller is reached at lx200://192.168.4.1. In equatorial mode its home control has an additional "Search" item that finds the home position with the home sensors, for example after the axes were moved while the mount was off. Before the search each axis has to be within 30° of its mechanical home position; the driver refuses the search when the position the mount reports is more than 20° from home on either axis (in the southern hemisphere on the declination axis only). The search stops tracking and leaves it off.
 
 ## Status: Stable
 
@@ -73,4 +73,4 @@ Driver is developed and tested with:
 - 2026-10-07 02:01 3.0.0.80 linux arm64 simulator 150/150 OK
 - 2026-10-07 02:19 3.0.0.80 linux arm64 aGotino 35/35 OK
 - 2026-11-27 19:07 3.0.0.95 mac arm64 simulator 191/191 OK
-- 2026-11-29 00:02 3.0.0.96 linux x64 simulator 192/192 OK
+- 2026-11-29 03:31 3.0.0.97 linux x64 simulator 193/193 OK

@@ -6026,6 +6026,81 @@ static bool lx_touptek_search(indigo_property_state state) {
 	return lx_switch(&lx200_mount, MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, true, state);
 }
 
+// A goto to the hour angle (hours) and declination (degrees, J2000) given, from the local sidereal time the driver
+// publishes, waited for until it ends OK.
+static bool lx_touptek_goto_hour_angle(double hour_angle, double dec) {
+	double lst = cached_number_value(MOUNT_LST_TIME_PROPERTY_NAME, MOUNT_LST_TIME_ITEM_NAME);
+	return lx_coordinates(fmod(lst - hour_angle + 48, 24), dec, INDIGO_BUSY_STATE) && wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE);
+}
+
+// The driver refuses SEARCH when the position the mount reports puts an axis more than 20 degrees from its mechanical
+// home (the pole, hour angle -6 h): the declination axis at declination 45, the right ascension axis at the hour angle
+// -2 h, and a position it cannot read (:GR# or :Gm# unanswered). No :MFH# is sent then, and the home state the mount reports stays.
+// In the southern hemisphere the declination axis is checked from the south pole and the right ascension axis is not.
+static void lx200_touptek_home_search_distance(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	SERIAL_CHECK_TRUE(start_touptek(&simulator, NULL));
+	online = true;
+	SERIAL_CHECK_TRUE(wait_complete_polls(&simulator, 1));
+	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
+	// The declination axis 45 degrees from home.
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 45));
+	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "declination axis is") != NULL);
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "more than 20") != NULL);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
+	// The right ascension axis 4 h, 60 degrees, from home, the declination axis 10 degrees.
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-2, 80));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "right ascension axis is") != NULL);
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true);
+	// Within 20 degrees, a position that cannot be read refuses the search. The :GEM# rule only the search sends puts the
+	// unanswered :GR# on the search, not on a status poll.
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
+	SERIAL_CHECK_TRUE(send_control(&simulator, "GEM\t1#\nGR\tDROP"));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "cannot be read") != NULL);
+	SERIAL_CHECK_EQ_INT(0, settled_event_count(&simulator, "MFH"));
+	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "Q", NULL));
+	// So does an unanswered :Gm#, which would otherwise leave the side of the pier open.
+	SERIAL_CHECK_TRUE(send_control(&simulator, "GEM\t1#\nGm\tDROP"));
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "cannot be read") != NULL);
+	SERIAL_CHECK_EQ_INT(0, settled_event_count(&simulator, "MFH"));
+	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "Q", NULL));
+	// Within 20 degrees the search is taken.
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", 0));
+	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_HOME_PROPERTY_NAME, INDIGO_OK_STATE));
+	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true);
+	// In the southern hemisphere the declination axis counts from the south pole and the right ascension axis is not
+	// checked: declination -45 is refused, -75 is taken also 4 h from the home hour angle.
+	const char *site_items[] = { GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME };
+	double south[] = { -33.75, 17.1 };
+	unsigned int revision = property_revision(GEOGRAPHIC_COORDINATES_PROPERTY_NAME);
+	SERIAL_CHECK_EQ_INT(INDIGO_OK, indigo_change_number_property(&simulator_test_client, lx200_mount.device_name, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, 2, site_items, south));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(GEOGRAPHIC_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE, revision));
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, -45));
+	int searches = event_count(&simulator, "MFH", NULL);
+	*lx_last_message = 0;
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_ALERT_STATE));
+	SERIAL_CHECK_TRUE(strstr(lx_last_message, "declination axis is") != NULL);
+	SERIAL_CHECK_EQ_INT(searches, settled_event_count(&simulator, "MFH"));
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-2, -75));
+	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
+	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
+	SERIAL_CHECK_TRUE(lx_switch(&lx200_mount, MOUNT_ABORT_MOTION_PROPERTY_NAME, MOUNT_ABORT_MOTION_ITEM_NAME, true, INDIGO_OK_STATE));
+cleanup:
+	if (online) { stop_serial_driver(&lx200_mount); }
+	stop_external_serial_simulator(&simulator);
+}
+
 // SEARCH (ATLAS SH20 Developer Protocol V1.4, section 6.4) stops the motion with :Q# and the tracking with :Td#, sends
 // :MFH# and ends when :GHS# reports 2 after 5, with the tracking off. A search started at home is not over at the 2 the
 // mount reports before it moves. :MFH# 0# is refused once without a retry, a search that never starts and one that
@@ -6056,10 +6131,10 @@ static void lx200_touptek_home_search(void) {
 	SERIAL_CHECK_TRUE(stop_time < tracking_off_time && tracking_off_time < search_time);
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true));
 	SERIAL_CHECK_EQ_INT(0, event_count(&simulator, "MH", NULL));
-	// Away from home, the search goes home.
+	// Away from home, within the 20 degrees the driver accepts (about 7.5 degrees on the right ascension axis and 15 on the
+	// declination axis), the search goes home.
 	SERIAL_CHECK_TRUE(lx_number(&lx200_mount, MOUNT_EPOCH_PROPERTY_NAME, MOUNT_EPOCH_ITEM_NAME, 2000, INDIGO_OK_STATE));
-	SERIAL_CHECK_TRUE(lx_coordinates(8, 20, INDIGO_BUSY_STATE));
-	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_AWAY_ITEM_NAME, true));
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
 	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", 1));
@@ -6082,8 +6157,7 @@ static void lx200_touptek_home_search(void) {
 	SERIAL_CHECK_TRUE(strstr(lx_last_message, "did not start to search") != NULL);
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true));
 	// A search the mount reports searching and then not at home, :GHS# 0, ends ALERT.
-	SERIAL_CHECK_TRUE(lx_coordinates(8, -60, INDIGO_BUSY_STATE));
-	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-6.5, 72));
 	int searches = event_count(&simulator, "MFH", NULL);
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
 	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
@@ -6098,8 +6172,7 @@ static void lx200_touptek_home_search(void) {
 	SERIAL_CHECK_TRUE(wait_for_switch_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_ITEM_NAME, true));
 	assert_switch_item_value(MOUNT_HOME_PROPERTY_NAME, MOUNT_HOME_SEARCH_ITEM_NAME, false);
 	// An abort ends a running search away from home.
-	SERIAL_CHECK_TRUE(lx_coordinates(8, 20, INDIGO_BUSY_STATE));
-	SERIAL_CHECK_TRUE(wait_for_property_state(MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(lx_touptek_goto_hour_angle(-5.5, 75));
 	searches = event_count(&simulator, "MFH", NULL);
 	SERIAL_CHECK_TRUE(lx_touptek_search(INDIGO_BUSY_STATE));
 	SERIAL_CHECK_TRUE(wait_event(&simulator, "MFH", searches));
@@ -6894,6 +6967,7 @@ int main(int argc, char **argv) {
 		{ "lx200_touptek_park_that_never_starts_ends_alert", lx200_touptek_park_that_never_starts_ends_alert },
 		{ "lx200_touptek_home", lx200_touptek_home },
 		{ "lx200_touptek_home_search", lx200_touptek_home_search },
+		{ "lx200_touptek_home_search_distance", lx200_touptek_home_search_distance },
 		{ "lx200_touptek_site_and_time_signs", lx200_touptek_site_and_time_signs },
 		{ "lx200_touptek_side_of_pier_and_altaz_mode", lx200_touptek_side_of_pier_and_altaz_mode },
 		{ "lx200_touptek_bootloader_is_refused", lx200_touptek_bootloader_is_refused },

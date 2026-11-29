@@ -46,7 +46,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000060
+#define DRIVER_VERSION       0x03000061
 #define DRIVER_NAME          "indigo_mount_lx200"
 #define DRIVER_LABEL         "LX200 Mount"
 #define MOUNT_DEVICE_NAME    "Mount LX200"
@@ -66,6 +66,10 @@
 #define ZWO_PARK_START_TIMEOUT 5.0
 #define TOUPTEK_PARK_START_TIMEOUT 5.0
 #define TOUPTEK_HOME_START_TIMEOUT 5.0
+// The farthest from its mechanical home, in degrees, that an axis of a ToupTek SH20 may be by the position the mount
+// reports for the driver to start a search for home: 10 degrees inside the 30 the protocol requires, for a reported
+// position that is up to 10 degrees off.
+#define TOUPTEK_HOME_SEARCH_LIMIT 20.0
 #define TOUPTEK_UNPARK_CONFIRMATION_READS 10
 // The meridian and buzzer settings of a ToupTek SH20 are read on every this many status polls, about every 5 s at rest.
 #define TOUPTEK_SETTINGS_POLLS 5
@@ -2227,11 +2231,42 @@ static bool meade_home(indigo_device *device) {
 	return false;
 }
 
+// How far, in degrees, each axis of a ToupTek SH20 is from its mechanical home by the position the mount reports. At
+// home the mount points at the pole with the hour angle -6 h, the counterweight down; the declination axis is as far
+// from home as the declination is from the pole, and the hour angle of the right ascension axis is 6 h behind the hour
+// angle while :Gm# reports west (1) and 6 h ahead of it while it reports east (0), measured on the mount. At the pole
+// :Gm# answers -1 and the nearer of the two counts. In the southern hemisphere the declination axis counts from the
+// south pole and the right ascension axis is not checked, its home hour angle there was not observed. Answers false
+// when the position cannot be read.
+static bool touptek_home_distance(indigo_device *device, double *ra_axis, double *dec_axis) {
+	double ra, dec;
+	if (!meade_get_coordinates(device, &ra, &dec)) {
+		return false;
+	}
+	// An unanswered :Gm#, an empty reply included, is an unreadable position: the nearer of the two would let the right
+	// ascension axis pass 12 h from home.
+	if (!meade_command(device, ":Gm#") || *PRIVATE_DATA->response == 0) {
+		return false;
+	}
+	char side = *PRIVATE_DATA->response;
+	bool north = MOUNT_GEOGRAPHIC_COORDINATES_LATITUDE_ITEM->number.value >= 0;
+	*dec_axis = 90 - (north ? dec : -dec);
+	*ra_axis = 0;
+	if (north) {
+		time_t utc = indigo_get_mount_utc(device);
+		double ha = indigo_lst(&utc, MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value) - ra;
+		double west = fabs(fmod(ha + 6 + 36, 24) - 12), east = fabs(fmod(ha - 6 + 36, 24) - 12);
+		*ra_axis = 15 * (side == '1' ? west : side == '0' ? east : fmin(west, east));
+	}
+	return true;
+}
+
 // The search for the home position with the home sensors of a ToupTek SH20 (ATLAS SH20 Developer Protocol V1.4,
 // section 6.4): equatorial mode only, unparked, with motion and tracking stopped. :MFH# answers 1# when the search
 // started and 0# when the mount refused it, which is not retried. The search ends when :GHS# reports 2 after 5, see
-// meade_update_touptek_state(). Each axis has to start within 30 degrees of its mechanical home, which neither the
-// mount nor the driver can verify.
+// meade_update_touptek_state(). Each axis has to start within 30 degrees of its mechanical home, which the mount does
+// not check; the driver refuses a search when the position the mount reports puts an axis more than
+// TOUPTEK_HOME_SEARCH_LIMIT from home, which cannot catch a reported position that is wrong by more than the margin.
 static bool touptek_find_home(indigo_device *device) {
 	if (touptek_motion_refused(device)) {
 		return false;
@@ -2248,6 +2283,16 @@ static bool touptek_find_home(indigo_device *device) {
 	}
 	if (*PRIVATE_DATA->response != '0') {
 		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, the mount is parked");
+		return false;
+	}
+	double ra_axis, dec_axis;
+	if (!touptek_home_distance(device, &ra_axis, &dec_axis)) {
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, the position of the mount cannot be read");
+		return false;
+	}
+	if (dec_axis > TOUPTEK_HOME_SEARCH_LIMIT || ra_axis > TOUPTEK_HOME_SEARCH_LIMIT) {
+		bool dec_far = dec_axis > TOUPTEK_HOME_SEARCH_LIMIT;
+		indigo_send_message(device, ALERT_PROPERTY, "Home search refused, the %s axis is %.1f° from home, more than %.0f°; move the mount closer to home first", dec_far ? "declination" : "right ascension", dec_far ? dec_axis : ra_axis, TOUPTEK_HOME_SEARCH_LIMIT);
 		return false;
 	}
 	// :Q# may restore the tracking, so the tracking is read after it.
