@@ -1,6 +1,6 @@
 # INDIGO Guider Agent - Adaptive Optics Guiding
 
-Revision: 28.11.2026 (draft)
+Revision: 29.11.2026 (draft)
 
 Author: **Peter Polakovic**
 
@@ -8,23 +8,25 @@ e-mail: *peter.polakovic@cloudmakers.eu*
 
 ## Overview
 
-The Guider Agent can correct guide-camera drift through the mount, an adaptive optics (AO) device, or both. The selected devices determine which path runs; there is no separate switch for these three modes. AO moves the image within its finite optical travel. It does not replace the mount's tracking, polar alignment, or pointing.
+The Guider Agent can correct guide-camera drift through the mount, an adaptive optics (AO) device, or both. `AGENT_GUIDER_OUTPUT` selects which path runs; the device selections only choose the devices it uses. AO moves the image within its finite optical travel. It does not replace the mount's tracking, polar alignment, or pointing.
 
 This guide describes the delivered agent behavior and its current device and client limitations. AO here means two-axis image displacement, not wavefront correction. Its response rate is limited by guide-camera exposure and readout, image processing, and device commands; it is not an independent high-speed loop running between guide frames.
 
 ## Selecting a mode
 
-Select the guide camera with `FILTER_CCD_LIST`. Select the output devices with `FILTER_GUIDER_LIST` and `FILTER_AO_LIST` on the Guider Agent:
+Select the guide camera with `FILTER_CCD_LIST` and the mode with `AGENT_GUIDER_OUTPUT` on the Guider Agent. Select the devices the mode needs with `FILTER_GUIDER_LIST` and `FILTER_AO_LIST`:
 
-| Mode | Guider selection | AO selection | How corrections are made |
+| Mode | `AGENT_GUIDER_OUTPUT` | Devices needed | How corrections are made |
 | --- | --- | --- | --- |
-| Mount only | Guider that drives the mount | None | The selected RA and Dec correction algorithms calculate mount guide pulses. |
-| AO only | None | Compatible AO (relative or absolute deflection) | AO corrects image drift on both axes; no mount correction or offload is sent. |
-| AO and mount | Guider that drives the mount | Compatible AO (relative or absolute deflection) | AO corrects image drift; mount pulses gradually take over its sustained displacement and perform dithers. |
+| Mount only | `GUIDER` (default) | Guider that drives the mount | The selected RA and Dec correction algorithms calculate mount guide pulses. A selected AO is not used. |
+| AO only | `AO` | Compatible AO (relative or absolute deflection) | AO corrects image drift on both axes; no mount correction or offload is sent, and a selected guider is not used. |
+| AO and mount | `BOTH` | Guider that drives the mount and compatible AO | AO corrects image drift; mount pulses gradually take over its sustained displacement and perform dithers. |
 
-A mount device selected elsewhere is not enough: combined guiding needs a **guider output connected to that mount**. A selected guider may be a mount's logical guider or a camera's wired guide port. Keep normal mount tracking active in every mode. Stop the process before changing its output selection.
+`AGENT_GUIDER_OUTPUT` is saved with the other agent settings and reset to `GUIDER` by the agent's reset to defaults. A calibration or guiding process starts only when every device its mode needs is selected and connected; otherwise `AGENT_START_PROCESS` ends in ALERT with a message such as **"AO output selected but no AO device is available"** or **"Guider output selected but no guider device is available"**, and no other mode is used instead. The mode is fixed for the whole process: a change of `AGENT_GUIDER_OUTPUT` while a process runs is refused with a warning and the value is kept.
 
-Use a client exposing generic INDIGO properties to configure and operate AO. The current built-in Guider web panel has no AO selector and requires a selected guider to display its calibration and guiding controls; it does not provide a complete AO-only workflow.
+A mount device selected elsewhere is not enough: combined guiding needs a **guider output connected to that mount**. A selected guider may be a mount's logical guider or a camera's wired guide port. Keep normal mount tracking active in every mode. Stop the process before changing its mode or device selection.
+
+Use a client exposing generic INDIGO properties to configure and operate AO. The current built-in Guider web panel has no AO or `AGENT_GUIDER_OUTPUT` selector and requires a selected guider to display its calibration and guiding controls; it does not provide a complete AO-only workflow.
 
 ### Device compatibility
 
@@ -37,7 +39,7 @@ The agent estimates position by accumulating confirmed relative moves from a con
 
 ## Calibration and starting a run
 
-Use **Calibrate** to measure the selected outputs, **Calibrate and guide** to measure and then start guiding, or **Guide** to reuse valid calibration:
+Use **Calibrate** to measure the outputs of the selected mode, **Calibrate and guide** to measure and then start guiding, or **Guide** to reuse valid calibration:
 
 | Mode | Calibration sequence | Calibration needed to guide |
 | --- | --- | --- |

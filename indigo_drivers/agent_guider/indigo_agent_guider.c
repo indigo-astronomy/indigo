@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x0300003E
+#define DRIVER_VERSION 0x0300003F
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -132,6 +132,11 @@
 #define AGENT_GUIDER_DEC_MODE_NORTH_ITEM    	(AGENT_GUIDER_DEC_MODE_PROPERTY->items+1)
 #define AGENT_GUIDER_DEC_MODE_SOUTH_ITEM    	(AGENT_GUIDER_DEC_MODE_PROPERTY->items+2)
 #define AGENT_GUIDER_DEC_MODE_NONE_ITEM    		(AGENT_GUIDER_DEC_MODE_PROPERTY->items+3)
+
+#define AGENT_GUIDER_OUTPUT_PROPERTY					(DEVICE_PRIVATE_DATA->agent_guider_output_property)
+#define AGENT_GUIDER_OUTPUT_GUIDER_ITEM				(AGENT_GUIDER_OUTPUT_PROPERTY->items+0)
+#define AGENT_GUIDER_OUTPUT_AO_ITEM						(AGENT_GUIDER_OUTPUT_PROPERTY->items+1)
+#define AGENT_GUIDER_OUTPUT_BOTH_ITEM					(AGENT_GUIDER_OUTPUT_PROPERTY->items+2)
 
 #define AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY	(DEVICE_PRIVATE_DATA->agent_guider_apply_dec_backlash_property)
 #define AGENT_GUIDER_APPLY_DEC_BACKLASH_DISABLED_ITEM    		(AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY->items+0)
@@ -350,6 +355,7 @@ typedef struct {
 	indigo_property *agent_guider_correction_mode_dec_property;
 	indigo_property *agent_guider_detection_mode_property;
 	indigo_property *agent_guider_dec_mode_property;
+	indigo_property *agent_guider_output_property;
 	indigo_property *agent_guider_apply_dec_backlash_property;
 	indigo_property *agent_start_process_property;
 	indigo_property *agent_abort_process_property;
@@ -459,9 +465,37 @@ static guider_gp_state *active_gp(indigo_device *device) {
 	return NULL;
 }
 
-/* Which outputs a process drives: OUTPUT_GUIDER, OUTPUT_AO or OUTPUT_BOTH. */
+/* Which outputs a process drives: OUTPUT_GUIDER, OUTPUT_AO or OUTPUT_BOTH, as AGENT_GUIDER_OUTPUT selects them. The device
+   lists select only which devices are used. */
 static int selected_outputs(indigo_device *device) {
-	return (INDIGO_FILTER_GUIDER_SELECTED ? OUTPUT_GUIDER : 0) | (INDIGO_FILTER_AO_SELECTED ? OUTPUT_AO : 0);
+	if (AGENT_GUIDER_OUTPUT_BOTH_ITEM->sw.value) {
+		return OUTPUT_BOTH;
+	}
+	if (AGENT_GUIDER_OUTPUT_AO_ITEM->sw.value) {
+		return OUTPUT_AO;
+	}
+	return OUTPUT_GUIDER;
+}
+
+/* Snapshot the outputs of a starting process. When a device they need is not selected and available the process does not
+   start: AGENT_START_PROCESS ends in ALERT and no other output is used instead. */
+static bool start_outputs(indigo_device *device) {
+	DEVICE_PRIVATE_DATA->outputs = selected_outputs(device);
+	const char *output = DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH ? "Guider and AO" : DEVICE_PRIVATE_DATA->outputs == OUTPUT_AO ? "AO" : "Guider";
+	const char *missing = NULL;
+	if ((DEVICE_PRIVATE_DATA->outputs & OUTPUT_GUIDER) && !INDIGO_FILTER_GUIDER_SELECTED) {
+		missing = "guider";
+	} else if ((DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO) && !INDIGO_FILTER_AO_SELECTED) {
+		missing = "AO";
+	}
+	if (missing == NULL) {
+		return true;
+	}
+	DEVICE_PRIVATE_DATA->outputs = 0;
+	AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = false;
+	AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
+	indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, "%s output selected but no %s device is available", output, missing);
+	return false;
 }
 
 /* Clear the AO statistics wherever the other statistics are reset. */
@@ -481,6 +515,7 @@ static void save_config(indigo_device *device) {
 		indigo_save_property(device, NULL, AGENT_GUIDER_CORRECTION_MODE_DEC_PROPERTY);
 		indigo_save_property(device, NULL, AGENT_GUIDER_DETECTION_MODE_PROPERTY);
 		indigo_save_property(device, NULL, AGENT_GUIDER_DEC_MODE_PROPERTY);
+		indigo_save_property(device, NULL, AGENT_GUIDER_OUTPUT_PROPERTY);
 		indigo_save_property(device, NULL, AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY);
 		indigo_save_property(device, NULL, ADDITIONAL_INSTANCES_PROPERTY);
 		indigo_save_property(device, NULL, AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY);
@@ -3702,7 +3737,10 @@ static bool abort_before_next_phase(indigo_device *device, bool calibration_foll
 
 static void calibrate_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
-	DEVICE_PRIVATE_DATA->outputs = selected_outputs(device);
+	if (!start_outputs(device)) {
+		FILTER_DEVICE_CONTEXT->running_process = false;
+		return;
+	}
 	if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_AO) {
 		calibrate_ao(device, true);
 	} else if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH) {
@@ -3719,7 +3757,10 @@ static void calibrate_process(indigo_device *device) {
 
 static void calibrate_and_guide_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
-	DEVICE_PRIVATE_DATA->outputs = selected_outputs(device);
+	if (!start_outputs(device)) {
+		FILTER_DEVICE_CONTEXT->running_process = false;
+		return;
+	}
 	if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_AO) {
 		if (calibrate_ao(device, false) && !abort_before_next_phase(device, false)) {
 			// the process stays BUSY from the calibration into guiding
@@ -3750,7 +3791,10 @@ static void calibrate_and_guide_process(indigo_device *device) {
 
 static void guide_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
-	DEVICE_PRIVATE_DATA->outputs = selected_outputs(device);
+	if (!start_outputs(device)) {
+		FILTER_DEVICE_CONTEXT->running_process = false;
+		return;
+	}
 	if (DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO) {
 		guide_ao(device);
 	} else {
@@ -3794,6 +3838,7 @@ static void factory_reset(indigo_device *device) {
 	indigo_reset_property(device, AGENT_GUIDER_CORRECTION_MODE_DEC_PROPERTY);
 	indigo_reset_property(device, AGENT_GUIDER_DETECTION_MODE_PROPERTY);
 	indigo_reset_property(device, AGENT_GUIDER_DEC_MODE_PROPERTY);
+	indigo_reset_property(device, AGENT_GUIDER_OUTPUT_PROPERTY);
 	indigo_reset_property(device, AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY);
 	indigo_reset_property(device, AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY);
 	indigo_reset_property(device, AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY);
@@ -4014,6 +4059,14 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_switch_item(AGENT_GUIDER_DEC_MODE_NORTH_ITEM, AGENT_GUIDER_DEC_MODE_NORTH_ITEM_NAME, "North only", false);
 		indigo_init_switch_item(AGENT_GUIDER_DEC_MODE_SOUTH_ITEM, AGENT_GUIDER_DEC_MODE_SOUTH_ITEM_NAME, "South only", false);
 		indigo_init_switch_item(AGENT_GUIDER_DEC_MODE_NONE_ITEM, AGENT_GUIDER_DEC_MODE_NONE_ITEM_NAME, "None", false);
+		// -------------------------------------------------------------------------------- Guiding outputs
+		AGENT_GUIDER_OUTPUT_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_GUIDER_OUTPUT_PROPERTY_NAME, "Agent", "Guiding outputs", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 3);
+		if (AGENT_GUIDER_OUTPUT_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_switch_item(AGENT_GUIDER_OUTPUT_GUIDER_ITEM, AGENT_GUIDER_OUTPUT_GUIDER_ITEM_NAME, "Guider", true);
+		indigo_init_switch_item(AGENT_GUIDER_OUTPUT_AO_ITEM, AGENT_GUIDER_OUTPUT_AO_ITEM_NAME, "AO", false);
+		indigo_init_switch_item(AGENT_GUIDER_OUTPUT_BOTH_ITEM, AGENT_GUIDER_OUTPUT_BOTH_ITEM_NAME, "Guider and AO", false);
 
 		AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY = indigo_init_switch_property(NULL, device->name,AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY_NAME, "Agent", "Apply Dec backlash", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
 		if (AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY == NULL) {
@@ -4272,6 +4325,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_GUIDER_SELECTION_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_GUIDER_STATS_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_GUIDER_DEC_MODE_PROPERTY);
+	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_GUIDER_OUTPUT_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_START_PROCESS_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_ABORT_PROCESS_PROPERTY);
@@ -4383,6 +4437,17 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		} else {
 			indigo_update_property(device, AGENT_GUIDER_DEC_MODE_PROPERTY, "Warning: Can not change declination guiding method to/from 'North and South' while guiding!");
 		}
+		return INDIGO_OK;
+	} else if (indigo_property_match(AGENT_GUIDER_OUTPUT_PROPERTY, property)) {
+// -------------------------------------------------------------------------------- AGENT_GUIDER_OUTPUT
+		if (FILTER_DEVICE_CONTEXT->running_process || AGENT_START_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+			indigo_update_property(device, AGENT_GUIDER_OUTPUT_PROPERTY, "Warning: Guiding outputs can not be changed while process is running!");
+			return INDIGO_OK;
+		}
+		indigo_property_copy_values(AGENT_GUIDER_OUTPUT_PROPERTY, property, false);
+		AGENT_GUIDER_OUTPUT_PROPERTY->state = INDIGO_OK_STATE;
+		save_config(device);
+		indigo_update_property(device, AGENT_GUIDER_OUTPUT_PROPERTY, NULL);
 		return INDIGO_OK;
 	} else if (indigo_property_match(AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY, property)) {
 // -------------------------------------------------------------------------------- AGENT_GUIDER_APPLY_DEC_BACKLASH
@@ -4584,18 +4649,12 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 					indigo_set_timer(device, 0, preview_1_process, NULL);
 				} else if (AGENT_GUIDER_START_PREVIEW_ITEM->sw.value) {
 					indigo_set_timer(device, 0, preview_process, NULL);
-				} else if (INDIGO_FILTER_GUIDER_SELECTED || INDIGO_FILTER_AO_SELECTED) {
-					if (AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value) {
-						indigo_set_timer(device, 0, calibrate_process, NULL);
-					} else if (AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value) {
-						indigo_set_timer(device, 0, calibrate_and_guide_process, NULL);
-					} else if (AGENT_GUIDER_START_GUIDING_ITEM->sw.value) {
-						indigo_set_timer(device, 0, guide_process, NULL);
-					}
-				} else {
-					AGENT_GUIDER_START_PREVIEW_1_ITEM->sw.value = AGENT_GUIDER_START_PREVIEW_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = false;
-					AGENT_START_PROCESS_PROPERTY->state = INDIGO_ALERT_STATE;
-					indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, "No guider is selected");
+				} else if (AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value) {
+					indigo_set_timer(device, 0, calibrate_process, NULL);
+				} else if (AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value) {
+					indigo_set_timer(device, 0, calibrate_and_guide_process, NULL);
+				} else if (AGENT_GUIDER_START_GUIDING_ITEM->sw.value) {
+					indigo_set_timer(device, 0, guide_process, NULL);
 				}
 			} else {
 				AGENT_GUIDER_START_PREVIEW_1_ITEM->sw.value = AGENT_GUIDER_START_PREVIEW_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = false;
@@ -4741,6 +4800,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(AGENT_GUIDER_SELECTION_PROPERTY);
 	indigo_release_property(AGENT_GUIDER_STATS_PROPERTY);
 	indigo_release_property(AGENT_GUIDER_DEC_MODE_PROPERTY);
+	indigo_release_property(AGENT_GUIDER_OUTPUT_PROPERTY);
 	indigo_release_property(AGENT_GUIDER_APPLY_DEC_BACKLASH_PROPERTY);
 	indigo_release_property(AGENT_GUIDER_DITHERING_OFFSETS_PROPERTY);
 	indigo_release_property(AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY);

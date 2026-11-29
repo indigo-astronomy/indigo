@@ -1026,7 +1026,7 @@ static bool configured_guiding(void) {
 }
 
 static void metadata(void) {
-	const char *names[] = { "FILTER_CCD_LIST", "FILTER_GUIDER_LIST", "FILTER_RELATED_AGENT_LIST", "AGENT_START_PROCESS", "AGENT_ABORT_PROCESS", "AGENT_GUIDER_CORRECTION_MODE_RA", "AGENT_GUIDER_CORRECTION_MODE_DEC", "AGENT_GUIDER_DETECTION_MODE", "AGENT_GUIDER_DEC_MODE", "AGENT_GUIDER_APPLY_DEC_BACKLASH", "AGENT_PROCESS_FEATURES", "AGENT_GUIDER_MOUNT_COORDINATES", "AGENT_GUIDER_SETTINGS", "AGENT_GUIDER_FLIP_REVERSES_DEC", "AGENT_GUIDER_STARS", "AGENT_GUIDER_SELECTION", "AGENT_GUIDER_STATS", "AGENT_GUIDER_LOG", "AGENT_GUIDER_DITHERING_OFFSETS", "AGENT_GUIDER_DITHERING_STRATEGY", "AGENT_GUIDER_DITHER", "AGENT_GUIDER_RESET_PPEC", "AGENT_GUIDER_RESET_MKGP" };
+	const char *names[] = { "FILTER_CCD_LIST", "FILTER_GUIDER_LIST", "FILTER_RELATED_AGENT_LIST", "AGENT_START_PROCESS", "AGENT_ABORT_PROCESS", "AGENT_GUIDER_CORRECTION_MODE_RA", "AGENT_GUIDER_CORRECTION_MODE_DEC", "AGENT_GUIDER_DETECTION_MODE", "AGENT_GUIDER_DEC_MODE", "AGENT_GUIDER_OUTPUT", "AGENT_GUIDER_APPLY_DEC_BACKLASH", "AGENT_PROCESS_FEATURES", "AGENT_GUIDER_MOUNT_COORDINATES", "AGENT_GUIDER_SETTINGS", "AGENT_GUIDER_FLIP_REVERSES_DEC", "AGENT_GUIDER_STARS", "AGENT_GUIDER_SELECTION", "AGENT_GUIDER_STATS", "AGENT_GUIDER_LOG", "AGENT_GUIDER_DITHERING_OFFSETS", "AGENT_GUIDER_DITHERING_STRATEGY", "AGENT_GUIDER_DITHER", "AGENT_GUIDER_RESET_PPEC", "AGENT_GUIDER_RESET_MKGP" };
 	for (int i = 0; i < ARRAY_SIZE(names); i++) {
 		ASSERT_TRUE(revision(AGENT, names[i]) > 0);
 	}
@@ -2723,9 +2723,17 @@ static bool real_camera(void) {
 	return true;
 }
 
+// Select the guiding outputs of the next process
+static bool output(const char *item) {
+	REQUIRE(sw(AGENT, "AGENT_GUIDER_OUTPUT", item, true, INDIGO_OK_STATE));
+	REQUIRE(value(AGENT, "AGENT_GUIDER_OUTPUT", item) == 1);
+	return true;
+}
+
 static bool ao_only(void) {
 	REQUIRE(real_camera());
 	REQUIRE(connect_ao());
+	REQUIRE(output("AO"));
 	return true;
 }
 
@@ -2734,6 +2742,7 @@ static bool ao_both(void) {
 	REQUIRE(real_camera());
 	REQUIRE(connect_ao());
 	REQUIRE(num(GUIDER, "GUIDER_RATE", "RATE", 90));
+	REQUIRE(output("BOTH"));
 	return true;
 }
 
@@ -4327,6 +4336,7 @@ static void ao_guiding_not_calibrated(void) {
 	int requests = camera_requests;
 	ASSERT_TRUE(expect_not_calibrated());
 	ASSERT_TRUE(connect_guider());
+	ASSERT_TRUE(output("BOTH"));
 	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
 	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA"));
 	ASSERT_TRUE(expect_not_calibrated());
@@ -4415,7 +4425,7 @@ static void reject_ao_geometry(double separation) {
 		ASSERT_EQ_INT(0, count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC));
 		ASSERT_TRUE(calibration_pattern(first));
 	}
-	ASSERT_TRUE(sw(AGENT, "FILTER_GUIDER_LIST", "NONE", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(output("AO"));
 	ASSERT_TRUE(model_ao_geometry(31, -90, 0.3, 0.8));
 	clear_messages();
 	ASSERT_TRUE(calibrate_ao_only());
@@ -5146,6 +5156,176 @@ static void ao_absolute_properties_redefined(void) {
 	ASSERT_TRUE(abort_running());
 }
 
+static int ao_events(int first) {
+	return count_events(first, EVENT_AO_RA) + count_events(first, EVENT_AO_DEC) + count_events(first, EVENT_AO_RESET) + count_events(first, EVENT_AO_ABS_RA) + count_events(first, EVENT_AO_ABS_DEC);
+}
+
+static int guider_events(int first) {
+	return count_events(first, EVENT_GUIDER_RA) + count_events(first, EVENT_GUIDER_DEC);
+}
+
+static void output_default_and_persistence(void) {
+	indigo_property *p = snapshot(AGENT, "AGENT_GUIDER_OUTPUT");
+	ASSERT_TRUE(p != NULL);
+	int type = p->type, rule = p->rule, permission = p->perm, count = p->count;
+	indigo_release_property(p);
+	ASSERT_EQ_INT(INDIGO_SWITCH_VECTOR, type);
+	ASSERT_EQ_INT(INDIGO_ONE_OF_MANY_RULE, rule);
+	ASSERT_EQ_INT(INDIGO_RW_PERM, permission);
+	ASSERT_EQ_INT(3, count);
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_OUTPUT", "GUIDER"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_OUTPUT", "AO"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_OUTPUT", "BOTH"));
+	const char *items[] = { "AO", "BOTH" };
+	for (int i = 0; i < ARRAY_SIZE(items); i++) {
+		ASSERT_TRUE(output(items[i]));
+		ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL));
+		agent_started = false;
+		ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_INIT, NULL));
+		agent_started = true;
+		ASSERT_TRUE(wait_state(AGENT, "AGENT_START_PROCESS", 0, INDIGO_OK_STATE));
+		ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_OUTPUT", items[i]));
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_OUTPUT", "GUIDER"));
+	}
+	ASSERT_TRUE(run("RESET", INDIGO_OK_STATE));
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_OUTPUT", "GUIDER"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_OUTPUT", "BOTH"));
+}
+
+// Every process that drives outputs is refused with ALERT and the message, before any exposure or output request
+static bool refused(const char *message) {
+	const char *processes[] = { "CALIBRATION", "CALIBRATION_AND_GUIDING", "GUIDING" };
+	for (int i = 0; i < ARRAY_SIZE(processes); i++) {
+		clear_messages();
+		int first = events_now();
+		REQUIRE(run(processes[i], INDIGO_ALERT_STATE));
+		REQUIRE(wait_message(message, 5));
+		REQUIRE(value(AGENT, "AGENT_START_PROCESS", processes[i]) == 0);
+		REQUIRE(count_events(first, EVENT_EXPOSURE) == 0);
+		REQUIRE(ao_events(first) == 0);
+		REQUIRE(guider_events(first) == 0);
+	}
+	return true;
+}
+
+static void output_guider_needs_guider(void) {
+	ASSERT_TRUE(real_camera());
+	ASSERT_TRUE(connect_ao());
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_OUTPUT", "GUIDER"));
+	ASSERT_TRUE(refused("Guider output selected but no guider device is available"));
+	ASSERT_TRUE(connect_guider());
+	ASSERT_TRUE(sw(GUIDER, "CONNECTION", "DISCONNECTED", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(refused("Guider output selected but no guider device is available"));
+}
+
+static void ao_output_needs_ao(void) {
+	ASSERT_TRUE(connect_guider());
+	ASSERT_TRUE(real_camera());
+	ASSERT_TRUE(output("AO"));
+	ASSERT_TRUE(refused("AO output selected but no AO device is available"));
+	ASSERT_TRUE(connect_ao());
+	ASSERT_TRUE(sw(AO, "CONNECTION", "DISCONNECTED", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(refused("AO output selected but no AO device is available"));
+}
+
+static void ao_output_both_needs_both(void) {
+	ASSERT_TRUE(connect_guider());
+	ASSERT_TRUE(real_camera());
+	ASSERT_TRUE(output("BOTH"));
+	ASSERT_TRUE(refused("Guider and AO output selected but no AO device is available"));
+	ASSERT_TRUE(connect_ao());
+	ASSERT_TRUE(sw(AGENT, "FILTER_GUIDER_LIST", "NONE", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(refused("Guider and AO output selected but no guider device is available"));
+}
+
+static void output_change_refused_while_running(void) {
+	ASSERT_TRUE(configured_guiding());
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(wait_value(AGENT, "AGENT_GUIDER_STATS", "FRAME", 2, 20));
+	const char *items[] = { "AO", "BOTH" };
+	for (int i = 0; i < ARRAY_SIZE(items); i++) {
+		clear_messages();
+		ASSERT_TRUE(sw(AGENT, "AGENT_GUIDER_OUTPUT", items[i], true, INDIGO_OK_STATE));
+		ASSERT_TRUE(wait_message("Guiding outputs can not be changed while process is running", 5));
+		ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_OUTPUT", "GUIDER"));
+		ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_OUTPUT", items[i]));
+	}
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(output("AO"));
+}
+
+// With the guider output the AO stays untouched even when one is selected
+static void ao_output_guider_ignores_ao(void) {
+	ASSERT_TRUE(configured_guiding());
+	ASSERT_TRUE(connect_ao());
+	int first = events_now();
+	ASSERT_TRUE(run("CALIBRATION", INDIGO_BUSY_STATE));
+	double deadline = indigo_monotonic_time() + 20;
+	while (guider_events(first) < 5 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(guider_events(first) >= 5);
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, ao_events(first));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA", 10));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_DEC", 10));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "ANGLE", 0));
+	first = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, ao_events(first));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_STATS", "AO_CORR_RA"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_STATS", "AO_CORR_DEC"));
+}
+
+// With the AO output a selected guider gets no pulse, neither in calibration nor in guiding
+static void ao_output_ao_ignores_guider(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(output("AO"));
+	int first = events_now();
+	ASSERT_TRUE(run("CALIBRATION", INDIGO_BUSY_STATE));
+	double deadline = indigo_monotonic_time() + 20;
+	while (ao_events(first) < 20 && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_TRUE(ao_events(first) >= 20);
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, guider_events(first));
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	first = events_now();
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(4, 20));
+	ASSERT_TRUE(ao_events(first) > 0);
+	ASSERT_TRUE(abort_running());
+	ASSERT_EQ_INT(0, guider_events(first));
+}
+
+// An AO lost while guiding with both outputs ends the process; the mount does not go on guiding alone
+static void ao_disconnect_fails_both_guiding(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(preset_guider_calibration());
+	ASSERT_TRUE(preset_ao_calibration(AO_SIMULATOR_TRAVEL));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(guiding_frames(3, 20));
+	clear_messages();
+	ASSERT_TRUE(sw(AO, "CONNECTION", "DISCONNECTED", true, INDIGO_OK_STATE));
+	double deadline = indigo_monotonic_time() + 20;
+	while (state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE && indigo_monotonic_time() < deadline) {
+		indigo_usleep(1000);
+	}
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_TRUE(saw_message("AO is not available"));
+	ASSERT_TRUE(saw_message("Guiding failed"));
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_GUIDER_OUTPUT", "BOTH"));
+	int first = events_now();
+	unsigned images = blobs(CAMERA);
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, guider_events(first));
+	ASSERT_EQ_INT(images, blobs(CAMERA));
+}
+
 static const indigo_test_case tests[] = {
 	{ "empty start", empty_start },
 	{ "live dec mode guards", live_dec_mode_guards },
@@ -5299,7 +5479,15 @@ static const indigo_test_case tests[] = {
 	{ "AO absolute position lost after a failed request", ao_absolute_position_lost_after_failure },
 	{ "AO absolute both mount offload", ao_absolute_both_offload },
 	{ "AO absolute and relative published drives relative", ao_absolute_and_relative_drives_relative },
-	{ "AO absolute properties removed and defined again", ao_absolute_properties_redefined }
+	{ "AO absolute properties removed and defined again", ao_absolute_properties_redefined },
+	{ "output default and persistence", output_default_and_persistence },
+	{ "output guider needs a guider", output_guider_needs_guider },
+	{ "output change refused while a process runs", output_change_refused_while_running },
+	{ "AO output needs an AO", ao_output_needs_ao },
+	{ "AO output both needs guider and AO", ao_output_both_needs_both },
+	{ "AO output guider leaves a selected AO untouched", ao_output_guider_ignores_ao },
+	{ "AO output AO leaves a selected guider untouched", ao_output_ao_ignores_guider },
+	{ "AO disconnect fails guiding with both outputs", ao_disconnect_fails_both_guiding }
 };
 
 int main(int argc, char **argv) {
