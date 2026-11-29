@@ -1,0 +1,716 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a0f3cae3-8c7d-4c01-9431-4b5347c77126",
+  "revision": 39,
+  "title": "indigo_agent_guider: add AGENT_GUIDER_OUTPUT (GUIDER, AO, BOTH) selecting the guiding outputs explicitly instead of from device connection state",
+  "description": "Today selected_outputs() in indigo_drivers/agent_guider/indigo_agent_guider.c derives the process outputs from INDIGO_FILTER_GUIDER_SELECTED and INDIGO_FILTER_AO_SELECTED. Both macros also require FILTER_*_LIST_PROPERTY->state == INDIGO_OK_STATE, so the mode depends on whether a device is currently selected and connected: an unavailable AO silently turns AO or BOTH guiding into mount-only guiding, and nothing selected falls through to the guider branch.\n\nChange:\n1. Add a new agent property AGENT_GUIDER_OUTPUT: switch, ONE_OF_MANY, items GUIDER, AO, BOTH, default GUIDER (keeps existing setups unchanged). Persistent with the other agent settings. Add the names to indigo_libs/indigo/indigo_names.h (agent property, no X_ prefix) and document it in indigo_docs/PROPERTIES.md (and indigo_docs/INDIGO_AGENTS.md if the guider agent is described there).\n2. selected_outputs() returns the value of AGENT_GUIDER_OUTPUT only. FILTER_GUIDER_LIST / FILTER_AO_LIST select which device is used, not which outputs are driven.\n3. At the start of calibration and guiding (calibrate_process, guide_process and any other process that drives outputs), verify that every device the chosen output requires is selected and available. If not, do not start: publish ALERT with a specific message (e.g. 'AO output selected but no AO device is available'). No silent fallback to another output.\n4. The outputs stay snapshotted in DEVICE_PRIVATE_DATA->outputs for the whole process. A change of AGENT_GUIDER_OUTPUT while a process runs is refused (BUSY), so the mode cannot change mid-calibration or mid-guiding.\n5. Loss of a required device during a process ends it with ALERT (existing guards in ao_command, ao_center, ao_request_center and the AO guiding loop stay as protection), never switches output.\n6. Calibration follows the property: GUIDER calibrates the mount, AO the AO, BOTH both. Guiding with BOTH requires valid calibrations of both. Output AO ignores a selected guider device (it is not driven).\n7. Bump the agent version.\n\nTests: integration tests of the guider agent for each output value: calibration and guiding drive exactly the chosen outputs; start refused with ALERT when a required device is not selected or not connected (including AO/BOTH with no AO, GUIDER with no guider); change refused while a process runs; AO disconnect during AO/BOTH guiding ends with ALERT and no mount-only fallback; default GUIDER and persistence. Run only the affected guider agent tests.\n\nOpen questions for the owner recorded at creation: default fixed to GUIDER (recommended) rather than derived from the current device selection; check whether clients (e.g. AIN) rely on the automatic selection.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T10:56:50.037357Z",
+  "status": "closed",
+  "branch": "ticket/a0f3cae3-8c7d-4c01-9431-4b5347c77126",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d8bd129b-d544-4db0-889a-a6ccfb074742",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T10:57:26.255085Z",
+          "last_activity_at": "2026-11-29T12:12:08.930643Z",
+          "ended_at": "2026-11-29T12:12:08.930643Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 4482675.558,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T10:57:26.255085Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/a0f3cae3-8c7d-4c01-9431-4b5347c77126"
+        },
+        {
+          "at": "2026-11-29T12:12:08.930643Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4482675.558,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f9c10dd6-bd98-4970-9cce-1b2c9eb0d670",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T12:12:08.930799Z",
+          "last_activity_at": "2026-11-29T12:14:25.027411Z",
+          "ended_at": "2026-11-29T12:14:25.027411Z",
+          "outcome": {
+            "summary": "Reviewed f8bb33034 against e5dde0dc5. selected_outputs() now reads AGENT_GUIDER_OUTPUT only (indigo_agent_guider.c:470); start_outputs() (:482) snapshots outputs and refuses calibrate/calibrate_and_guide/guide with START ALERT, cleared items and a specific message, resetting outputs=0 and running_process=false; no BUSY left behind. The old synchronous 'No guider is selected' gate in the START handler is removed so all three output-driving processes go through the check; preview/clear-selection do not drive outputs. Change refused while running_process or START BUSY (the START handler publishes BUSY synchronously, so there is no window before the timer snapshot). Persistence via save_config/indigo_load_properties, factory_reset resets to GUIDER, version 0x3E->0x3F, names.h without X_ prefix, PROPERTIES.md/AO_GUIDING.md/mcp guider.md updated. AO-only paths gate offload on 'both' and dither rejects AO-only; AO loss keeps ending via existing guards. Tests cover default/persistence/reset, refusal for GUIDER/AO/BOTH with device unselected and disconnected (no exposure/AO/guider events), change refused while guiding, GUIDER ignores selected AO, AO ignores selected guider, AO disconnect in BOTH ends ALERT with no further mount pulses; per-case temp config dirs keep isolation. command-1 passed on this tree. Non-blocking nit: indigo_docs/mcp/agents/guider.md:20 still says 'calibration/guiding require both selections', which the new AGENT_GUIDER_OUTPUT row contradicts for AO (pre-existing sentence).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 136096.612,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8e551eeb-2203-4dca-a915-4a1627be8bcb",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T12:29:09.631948Z",
+          "last_activity_at": "2026-11-29T12:29:28.807451Z",
+          "ended_at": "2026-11-29T12:29:28.807451Z",
+          "outcome": {
+            "summary": "Delta f8bb33034..HEAD reviewed: indigo_docs/mcp/agents/guider.md:18 now says calibration/guiding require the devices AGENT_GUIDER_OUTPUT drives (guider for GUIDER, AO for AO, both for BOTH). This matches start_outputs() in indigo_agent_guider.c:482-499 (GUIDER bit checks INDIGO_FILTER_GUIDER_SELECTED, AO bit checks INDIGO_FILTER_AO_SELECTED; called from calibrate_process, calibrate_and_guide_process and guide_process) and selected_outputs():470-478. Consistent with the guider.md table row (line 15), PROPERTIES.md AGENT_GUIDER_OUTPUT row and paragraph, and the AO_GUIDING.md mode table. The earlier contradiction with AO-only mode is resolved. No defects found; code unchanged since the previous pass.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 19175.503,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T12:12:08.930799Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T12:14:25.027411Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed f8bb33034 against e5dde0dc5. selected_outputs() now reads AGENT_GUIDER_OUTPUT only (indigo_agent_guider.c:470); start_outputs() (:482) snapshots outputs and refuses calibrate/calibrate_and_guide/guide with START ALERT, cleared items and a specific message, resetting outputs=0 and running_process=false; no BUSY left behind. The old synchronous 'No guider is selected' gate in the START handler is removed so all three output-driving processes go through the check; preview/clear-selection do not drive outputs. Change refused while running_process or START BUSY (the START handler publishes BUSY synchronously, so there is no window before the timer snapshot). Persistence via save_config/indigo_load_properties, factory_reset resets to GUIDER, version 0x3E->0x3F, names.h without X_ prefix, PROPERTIES.md/AO_GUIDING.md/mcp guider.md updated. AO-only paths gate offload on 'both' and dither rejects AO-only; AO loss keeps ending via existing guards. Tests cover default/persistence/reset, refusal for GUIDER/AO/BOTH with device unselected and disconnected (no exposure/AO/guider events), change refused while guiding, GUIDER ignores selected AO, AO ignores selected guider, AO disconnect in BOTH ends ALERT with no further mount pulses; per-case temp config dirs keep isolation. command-1 passed on this tree. Non-blocking nit: indigo_docs/mcp/agents/guider.md:20 still says 'calibration/guiding require both selections', which the new AGENT_GUIDER_OUTPUT row contradicts for AO (pre-existing sentence)."
+        },
+        {
+          "at": "2026-11-29T12:29:09.631948Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T12:29:28.807451Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Delta f8bb33034..HEAD reviewed: indigo_docs/mcp/agents/guider.md:18 now says calibration/guiding require the devices AGENT_GUIDER_OUTPUT drives (guider for GUIDER, AO for AO, both for BOTH). This matches start_outputs() in indigo_agent_guider.c:482-499 (GUIDER bit checks INDIGO_FILTER_GUIDER_SELECTED, AO bit checks INDIGO_FILTER_AO_SELECTED; called from calibrate_process, calibrate_and_guide_process and guide_process) and selected_outputs():470-478. Consistent with the guider.md table row (line 15), PROPERTIES.md AGENT_GUIDER_OUTPUT row and paragraph, and the AO_GUIDING.md mode table. The earlier contradiction with AO-only mode is resolved. No defects found; code unchanged since the previous pass."
+        }
+      ],
+      "result": {
+        "summary": "Delta f8bb33034..HEAD reviewed: indigo_docs/mcp/agents/guider.md:18 now says calibration/guiding require the devices AGENT_GUIDER_OUTPUT drives (guider for GUIDER, AO for AO, both for BOTH). This matches start_outputs() in indigo_agent_guider.c:482-499 (GUIDER bit checks INDIGO_FILTER_GUIDER_SELECTED, AO bit checks INDIGO_FILTER_AO_SELECTED; called from calibrate_process, calibrate_and_guide_process and guide_process) and selected_outputs():470-478. Consistent with the guider.md table row (line 15), PROPERTIES.md AGENT_GUIDER_OUTPUT row and paragraph, and the AO_GUIDING.md mode table. The earlier contradiction with AO-only mode is resolved. No defects found; code unchanged since the previous pass.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 155272.115,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "748cab20-e68e-4cd9-ae44-1dfe7f23fb01",
+      "event": "ticket/created",
+      "at": "2026-11-29T10:56:50.038080Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "40563ce7-b6a2-416a-873d-b784916e09e7",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T10:57:20.430607Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ba60bece-f7ff-4b58-98c5-c8ffdd531260",
+      "event": "task/progress",
+      "at": "2026-11-29T10:57:26.255356Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Implementation started on branch ticket/a0f3cae3-8c7d-4c01-9431-4b5347c77126"
+    },
+    {
+      "event_id": "7b9f0c6a-ce12-430d-8c80-b60d5b4f29bd",
+      "event": "ticket/started",
+      "at": "2026-11-29T10:57:26.256877Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/a0f3cae3-8c7d-4c01-9431-4b5347c77126",
+      "base": "master"
+    },
+    {
+      "event_id": "2466cd5e-f20c-4ef4-8760-09d1d62676d2",
+      "event": "task/progress",
+      "at": "2026-11-29T10:57:51.468637Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Implementer launched",
+      "attempt_id": "d8bd129b-d544-4db0-889a-a6ccfb074742",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9d9efb60-8974-4f77-8664-8d2b379a11ee",
+      "event": "task/progress",
+      "at": "2026-11-29T10:58:00.581645Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Implementer working: reading agent guider sources",
+      "attempt_id": "d8bd129b-d544-4db0-889a-a6ccfb074742",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d6ad663b-b7a5-4f55-8f2a-9ea9c046bac6",
+      "event": "task/progress",
+      "at": "2026-11-29T11:00:34.783239Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Implementing AGENT_GUIDER_OUTPUT in the guider agent and names.h"
+    },
+    {
+      "event_id": "0c43459d-54fd-4c3d-bf1f-f61d08e11223",
+      "event": "task/progress",
+      "at": "2026-11-29T11:04:15.871501Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Running new output cases: test_agent_guider output"
+    },
+    {
+      "event_id": "b11f54f7-21ce-4776-9bcf-804ba2a2bbdd",
+      "event": "task/progress",
+      "at": "2026-11-29T11:06:48.536850Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Running affected suites: test_agent_guider, test_agent_guider_cleanup, test_agent_imager_guider_mount"
+    },
+    {
+      "event_id": "d32a26ac-21e4-4565-bb81-ea9a43a9de7f",
+      "event": "task/progress",
+      "at": "2026-11-29T11:24:37.549286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Running configured flow checks (whitespace, unit)"
+    },
+    {
+      "event_id": "cb568a0f-b000-40e2-9199-9b21a6ef32a0",
+      "event": "task/progress",
+      "at": "2026-11-29T11:24:37.967890Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0963076c-5e64-4c5c-841c-83f330f52b92",
+      "event": "task/progress",
+      "at": "2026-11-29T11:24:37.991629Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4f131732-804e-4dea-8e6a-b09dc76db1c1",
+      "event": "task/progress",
+      "at": "2026-11-29T11:24:37.993478Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "69967b42-6599-4921-8aca-bcc109837a08",
+      "event": "task/progress",
+      "at": "2026-11-29T11:26:54.833926Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "30dc7315-c1f0-4f9a-85dc-6277d3e7021d",
+      "event": "check/passed",
+      "at": "2026-11-29T11:26:54.836351Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "75bfc4d5-c704-49f2-be22-6f48829546ae",
+      "event": "task/progress",
+      "at": "2026-11-29T11:27:09.262558Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Running guider agent suites via flow check --command"
+    },
+    {
+      "event_id": "affc3966-e3fa-4952-ba73-a5957422c635",
+      "event": "task/progress",
+      "at": "2026-11-29T11:27:09.464949Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check command-1 started: make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_guider build/integration/test_a"
+    },
+    {
+      "event_id": "b1eb4682-8387-4107-a53b-1cea3ee34715",
+      "event": "task/progress",
+      "at": "2026-11-29T11:27:13.292367Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "168ae413-7ab2-4d68-b6a4-a856c21cc426",
+      "event": "check/failed",
+      "at": "2026-11-29T11:27:13.294373Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "509e41c4-01cc-4df2-8235-17a3876204b1",
+      "event": "task/progress",
+      "at": "2026-11-29T11:27:39.641552Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check command-1 started: for d in ccd_simulator mount_simulator agent_guider agent_imager agent_mount; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; do"
+    },
+    {
+      "event_id": "6be1a3e4-8084-472c-bd65-d405fd09818e",
+      "event": "task/progress",
+      "at": "2026-11-29T11:42:39.652810Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check command-1 timed out after 900 s"
+    },
+    {
+      "event_id": "c2172c2d-8260-4138-a4d1-6304c2d5a046",
+      "event": "check/failed",
+      "at": "2026-11-29T11:42:39.655743Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "fb3d4a95-1c60-4943-ad34-b19726e7ef20",
+      "event": "task/progress",
+      "at": "2026-11-29T11:43:02.252406Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check command-1 started: for d in ccd_simulator mount_simulator agent_guider agent_imager agent_mount; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; do"
+    },
+    {
+      "event_id": "b3dc3a2c-0c23-4687-a7cd-6f5b27545fa7",
+      "event": "task/progress",
+      "at": "2026-11-29T12:11:13.201799Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "0d9728a1-4a21-4d2f-b3ed-3a9ed8be6db9",
+      "event": "check/passed",
+      "at": "2026-11-29T12:11:13.206345Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "5975c956-b06c-4cdd-ae79-5b7165dad6dc",
+      "event": "task/progress",
+      "at": "2026-11-29T12:11:33.560860Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6c42b7a9-8582-4ddc-b735-9ef9649353d1",
+      "text": "Implementation done; configured and guider-suite checks passed on tree da624754"
+    },
+    {
+      "event_id": "863a13d7-d769-4ab2-8575-09b84780507e",
+      "event": "task/progress",
+      "at": "2026-11-29T12:12:08.930862Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "51e61507-49f4-4c42-8a00-5d54f3c6ecc2",
+      "event": "review/started",
+      "at": "2026-11-29T12:12:08.931974Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "d4582f0c-d539-4c91-b3d0-ef71500b1185",
+      "event": "task/progress",
+      "at": "2026-11-29T12:12:20.213505Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "text": "Reviewer launched",
+      "attempt_id": "f9c10dd6-bd98-4970-9cce-1b2c9eb0d670",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "35e489a5-d470-4ff1-9bf2-d60d63fa5eb9",
+      "event": "task/progress",
+      "at": "2026-11-29T12:12:36.204113Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "text": "Reviewing diff against e5dde0dc5",
+      "attempt_id": "f9c10dd6-bd98-4970-9cce-1b2c9eb0d670",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5cb768ec-a656-4302-897e-08e20aad79bf",
+      "event": "task/progress",
+      "at": "2026-11-29T12:14:25.027517Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "7db94717-9988-41c0-b7bd-e087072ca3da",
+      "event": "review/passed",
+      "at": "2026-11-29T12:14:25.029070Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd"
+    },
+    {
+      "event_id": "34ab74fd-b36e-4ce9-82a3-93e4679753c4",
+      "event": "task/progress",
+      "at": "2026-11-29T12:26:35.819943Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f9efb67f-47d1-4d6b-a648-8509624ea1f7",
+      "event": "task/progress",
+      "at": "2026-11-29T12:26:35.869024Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "74bce12b-eaa5-474b-b287-3f18cfccb99f",
+      "event": "task/progress",
+      "at": "2026-11-29T12:26:35.872801Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4dcb22f3-b538-471f-868e-f4125d845e4e",
+      "event": "task/progress",
+      "at": "2026-11-29T12:28:56.556303Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "080d0a79-6be8-4ba0-8b76-99ddc5ffd873",
+      "event": "check/passed",
+      "at": "2026-11-29T12:28:56.558930Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "207774a526b5a9a779bce4b0a2ad35de96fa1778",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e19b7c54-74d4-447a-8431-4a23498a3ee3",
+      "event": "task/progress",
+      "at": "2026-11-29T12:29:09.632163Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "cdaf7fba-10a0-4d53-85c3-1ac45da1bc48",
+      "event": "review/started",
+      "at": "2026-11-29T12:29:09.633660Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "dd862dde-2293-479c-8ad5-befbe8501c32",
+      "event": "task/progress",
+      "at": "2026-11-29T12:29:09.782148Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "text": "Second reviewer launched for the guider.md fix",
+      "attempt_id": "8e551eeb-2203-4dca-a915-4a1627be8bcb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cc19eee3-7be8-439f-9c9a-994921c41a55",
+      "event": "task/progress",
+      "at": "2026-11-29T12:29:28.807555Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bcd117b9-fcb9-4580-b0c0-73c12dbd216d",
+      "event": "review/passed",
+      "at": "2026-11-29T12:29:28.808981Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ddecd98f-4715-4c47-a04c-b8362faf315b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "207774a526b5a9a779bce4b0a2ad35de96fa1778"
+    },
+    {
+      "event_id": "03121078-0fbc-4be1-b530-de367f331837",
+      "event": "ticket/closed",
+      "at": "2026-11-29T12:29:40.899366Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T12:29:40.899291Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cf03a1e214ae37e0ba58a30d9d3a217dc83a6ad8"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd",
+        "tree": "da6247547e58e6eafab666f0b239857c9ac35721",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T11:24:37.990807Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a0f3cae3-8c7d-4c01-9431-4b5347c77126/da6247547e58-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd",
+        "tree": "da6247547e58e6eafab666f0b239857c9ac35721",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T11:26:54.832608Z",
+        "duration_s": 136.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a0f3cae3-8c7d-4c01-9431-4b5347c77126/da6247547e58-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "for d in ccd_simulator mount_simulator agent_guider agent_imager agent_mount; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done && make -C indigo_test build/integration/test_agent_guider build/integration/test_agent_guider_cleanup build/integration/test_agent_imager_guider_mount && indigo_test/build/integration/test_agent_guider && indigo_test/build/integration/test_agent_guider_cleanup && indigo_test/build/integration/test_agent_imager_guider_mount",
+        "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd",
+        "tree": "da6247547e58e6eafab666f0b239857c9ac35721",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T12:11:13.198307Z",
+        "duration_s": 1690.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a0f3cae3-8c7d-4c01-9431-4b5347c77126/da6247547e58-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "207774a526b5a9a779bce4b0a2ad35de96fa1778",
+        "tree": "cf1f4458ea5b17b5120dbceac1ab3a8219016de5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T12:26:35.866379Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a0f3cae3-8c7d-4c01-9431-4b5347c77126/cf1f4458ea5b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "207774a526b5a9a779bce4b0a2ad35de96fa1778",
+        "tree": "cf1f4458ea5b17b5120dbceac1ab3a8219016de5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T12:28:56.554305Z",
+        "duration_s": 140.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/a0f3cae3-8c7d-4c01-9431-4b5347c77126/cf1f4458ea5b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed f8bb33034 against e5dde0dc5. selected_outputs() now reads AGENT_GUIDER_OUTPUT only (indigo_agent_guider.c:470); start_outputs() (:482) snapshots outputs and refuses calibrate/calibrate_and_guide/guide with START ALERT, cleared items and a specific message, resetting outputs=0 and running_process=false; no BUSY left behind. The old synchronous 'No guider is selected' gate in the START handler is removed so all three output-driving processes go through the check; preview/clear-selection do not drive outputs. Change refused while running_process or START BUSY (the START handler publishes BUSY synchronously, so there is no window before the timer snapshot). Persistence via save_config/indigo_load_properties, factory_reset resets to GUIDER, version 0x3E->0x3F, names.h without X_ prefix, PROPERTIES.md/AO_GUIDING.md/mcp guider.md updated. AO-only paths gate offload on 'both' and dither rejects AO-only; AO loss keeps ending via existing guards. Tests cover default/persistence/reset, refusal for GUIDER/AO/BOTH with device unselected and disconnected (no exposure/AO/guider events), change refused while guiding, GUIDER ignores selected AO, AO ignores selected guider, AO disconnect in BOTH ends ALERT with no further mount pulses; per-case temp config dirs keep isolation. command-1 passed on this tree. Non-blocking nit: indigo_docs/mcp/agents/guider.md:20 still says 'calibration/guiding require both selections', which the new AGENT_GUIDER_OUTPUT row contradicts for AO (pre-existing sentence).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "f8bb3303412f7b2976d0c31454c5ba03f64439dd",
+        "tree": "da6247547e58e6eafab666f0b239857c9ac35721",
+        "at": "2026-11-29T12:14:25.027248Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Delta f8bb33034..HEAD reviewed: indigo_docs/mcp/agents/guider.md:18 now says calibration/guiding require the devices AGENT_GUIDER_OUTPUT drives (guider for GUIDER, AO for AO, both for BOTH). This matches start_outputs() in indigo_agent_guider.c:482-499 (GUIDER bit checks INDIGO_FILTER_GUIDER_SELECTED, AO bit checks INDIGO_FILTER_AO_SELECTED; called from calibrate_process, calibrate_and_guide_process and guide_process) and selected_outputs():470-478. Consistent with the guider.md table row (line 15), PROPERTIES.md AGENT_GUIDER_OUTPUT row and paragraph, and the AO_GUIDING.md mode table. The earlier contradiction with AO-only mode is resolved. No defects found; code unchanged since the previous pass.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "207774a526b5a9a779bce4b0a2ad35de96fa1778",
+        "tree": "cf1f4458ea5b17b5120dbceac1ab3a8219016de5",
+        "at": "2026-11-29T12:29:28.807294Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cf03a1e214ae37e0ba58a30d9d3a217dc83a6ad8",
+      "tree": "cf1f4458ea5b17b5120dbceac1ab3a8219016de5",
+      "base": "master",
+      "at": "2026-11-29T12:29:40.653638Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-29T10:56:50.037357Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-29T10:57:20.430389Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 4637947.673,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 49,
+    "sha256": "b57571fcc1364db86c452d786a86c9509b86c9bdd0cc432f4040fc43f9233e3f"
+  }
+}
