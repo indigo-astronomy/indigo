@@ -82,6 +82,27 @@
       <Command>
       </Command>
     </PostBuildEvent>
+    <PreBuildEvent>
+      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\README.md" "$(MSBuildProjectDirectory)\mcp_help_text_0.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\instructions.md" "$(MSBuildProjectDirectory)\mcp_help_text_1.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\server-and-devices.md" "$(MSBuildProjectDirectory)\mcp_help_text_2.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agent-catalog.md" "$(MSBuildProjectDirectory)\mcp_help_text_3.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\acceptance-scenarios.md" "$(MSBuildProjectDirectory)\mcp_help_text_4.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\imager.md" "$(MSBuildProjectDirectory)\mcp_help_text_5.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\guider.md" "$(MSBuildProjectDirectory)\mcp_help_text_6.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mount.md" "$(MSBuildProjectDirectory)\mcp_help_text_7.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\platesolver.md" "$(MSBuildProjectDirectory)\mcp_help_text_8.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\astrometry.md" "$(MSBuildProjectDirectory)\mcp_help_text_9.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\configuration.md" "$(MSBuildProjectDirectory)\mcp_help_text_10.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\auxiliary.md" "$(MSBuildProjectDirectory)\mcp_help_text_11.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\scripting.md" "$(MSBuildProjectDirectory)\mcp_help_text_12.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_13.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\alpaca.md" "$(MSBuildProjectDirectory)\mcp_help_text_14.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mcp.md" "$(MSBuildProjectDirectory)\mcp_help_text_15.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\test.md" "$(MSBuildProjectDirectory)\mcp_help_text_16.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"</Command>
+      <Message>Generating mcp_help_text_*.md.dat with indigo_hexdump</Message>
+    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -108,6 +129,27 @@
       <Command>
       </Command>
     </PostBuildEvent>
+    <PreBuildEvent>
+      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\README.md" "$(MSBuildProjectDirectory)\mcp_help_text_0.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\instructions.md" "$(MSBuildProjectDirectory)\mcp_help_text_1.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\server-and-devices.md" "$(MSBuildProjectDirectory)\mcp_help_text_2.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agent-catalog.md" "$(MSBuildProjectDirectory)\mcp_help_text_3.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\acceptance-scenarios.md" "$(MSBuildProjectDirectory)\mcp_help_text_4.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\imager.md" "$(MSBuildProjectDirectory)\mcp_help_text_5.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\guider.md" "$(MSBuildProjectDirectory)\mcp_help_text_6.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mount.md" "$(MSBuildProjectDirectory)\mcp_help_text_7.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\platesolver.md" "$(MSBuildProjectDirectory)\mcp_help_text_8.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\astrometry.md" "$(MSBuildProjectDirectory)\mcp_help_text_9.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\configuration.md" "$(MSBuildProjectDirectory)\mcp_help_text_10.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\auxiliary.md" "$(MSBuildProjectDirectory)\mcp_help_text_11.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\scripting.md" "$(MSBuildProjectDirectory)\mcp_help_text_12.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_13.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\alpaca.md" "$(MSBuildProjectDirectory)\mcp_help_text_14.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mcp.md" "$(MSBuildProjectDirectory)\mcp_help_text_15.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\test.md" "$(MSBuildProjectDirectory)\mcp_help_text_16.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"</Command>
+      <Message>Generating mcp_help_text_*.md.dat with indigo_hexdump</Message>
+    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
     <ClCompile>
@@ -130,6 +172,27 @@
       <Command>
       </Command>
     </PostBuildEvent>
+    <PreBuildEvent>
+      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\README.md" "$(MSBuildProjectDirectory)\mcp_help_text_0.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\instructions.md" "$(MSBuildProjectDirectory)\mcp_help_text_1.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\server-and-devices.md" "$(MSBuildProjectDirectory)\mcp_help_text_2.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agent-catalog.md" "$(MSBuildProjectDirectory)\mcp_help_text_3.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\acceptance-scenarios.md" "$(MSBuildProjectDirectory)\mcp_help_text_4.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\imager.md" "$(MSBuildProjectDirectory)\mcp_help_text_5.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\guider.md" "$(MSBuildProjectDirectory)\mcp_help_text_6.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mount.md" "$(MSBuildProjectDirectory)\mcp_help_text_7.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\platesolver.md" "$(MSBuildProjectDirectory)\mcp_help_text_8.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\astrometry.md" "$(MSBuildProjectDirectory)\mcp_help_text_9.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\configuration.md" "$(MSBuildProjectDirectory)\mcp_help_text_10.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\auxiliary.md" "$(MSBuildProjectDirectory)\mcp_help_text_11.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\scripting.md" "$(MSBuildProjectDirectory)\mcp_help_text_12.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_13.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\alpaca.md" "$(MSBuildProjectDirectory)\mcp_help_text_14.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mcp.md" "$(MSBuildProjectDirectory)\mcp_help_text_15.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\test.md" "$(MSBuildProjectDirectory)\mcp_help_text_16.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"</Command>
+      <Message>Generating mcp_help_text_*.md.dat with indigo_hexdump</Message>
+    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
     <ClCompile>
@@ -156,6 +219,27 @@
       <Command>
       </Command>
     </PostBuildEvent>
+    <PreBuildEvent>
+      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\README.md" "$(MSBuildProjectDirectory)\mcp_help_text_0.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\instructions.md" "$(MSBuildProjectDirectory)\mcp_help_text_1.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\server-and-devices.md" "$(MSBuildProjectDirectory)\mcp_help_text_2.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agent-catalog.md" "$(MSBuildProjectDirectory)\mcp_help_text_3.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\acceptance-scenarios.md" "$(MSBuildProjectDirectory)\mcp_help_text_4.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\imager.md" "$(MSBuildProjectDirectory)\mcp_help_text_5.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\guider.md" "$(MSBuildProjectDirectory)\mcp_help_text_6.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mount.md" "$(MSBuildProjectDirectory)\mcp_help_text_7.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\platesolver.md" "$(MSBuildProjectDirectory)\mcp_help_text_8.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\astrometry.md" "$(MSBuildProjectDirectory)\mcp_help_text_9.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\configuration.md" "$(MSBuildProjectDirectory)\mcp_help_text_10.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\auxiliary.md" "$(MSBuildProjectDirectory)\mcp_help_text_11.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\scripting.md" "$(MSBuildProjectDirectory)\mcp_help_text_12.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_13.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\alpaca.md" "$(MSBuildProjectDirectory)\mcp_help_text_14.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\mcp.md" "$(MSBuildProjectDirectory)\mcp_help_text_15.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\..\indigo_docs\mcp\agents\test.md" "$(MSBuildProjectDirectory)\mcp_help_text_16.md.dat"
+"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.md" "$(MSBuildProjectDirectory)\mcp_help_text_17.md.dat"</Command>
+      <Message>Generating mcp_help_text_*.md.dat with indigo_hexdump</Message>
+    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\indigo_windows\dllmain.cpp" />
@@ -168,10 +252,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="indigo_agent_mcp.h" />
-    <ClInclude Include="indigo_agent_mcp_help.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="generate_help.py" />
     <None Include="Makefile" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

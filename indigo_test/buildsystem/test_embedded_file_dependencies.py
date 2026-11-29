@@ -60,11 +60,13 @@ class EmbeddedFileDependencyTests(unittest.TestCase):
 		self.assertIn(run.returncode, (0, 1), run.stderr)
 		return run.returncode == 0
 
-	def check_driver(self, driver, source, generated, others=()):
-		"""others are the (source, generated) pairs of the driver's other embedded files, kept up to date"""
+	def check_driver(self, driver, source, generated, others=(), makefile="Makefile.inc"):
+		"""others are the (source, generated) pairs of the driver's other embedded files, kept up to date; makefile is the
+		driver's own makefile: Makefile.inc is included by Makefile.drv, a Makefile includes Makefile.drv itself"""
 		directory = "indigo_drivers/" + driver
 		(self.root / directory).mkdir(parents=True, exist_ok=True)
-		shutil.copy(ROOT / directory / "Makefile.inc", self.root / directory / "Makefile.inc")
+		shutil.copy(ROOT / directory / makefile, self.root / directory / makefile)
+		makefile = "../../Makefile.drv" if makefile == "Makefile.inc" else makefile
 		self.place(directory + "/indigo_" + driver + ".c", OLD)
 		for other_source, other_generated in others:
 			self.place(directory + "/" + other_source, OLD)
@@ -72,12 +74,12 @@ class EmbeddedFileDependencyTests(unittest.TestCase):
 		self.place(directory + "/" + source, OLD)
 		self.place(directory + "/" + generated, MIDDLE)
 		self.place(directory + "/indigo_" + driver + ".o", MIDDLE)
-		self.assertTrue(self.up_to_date(directory, generated, "indigo_" + driver + ".o", makefile="../../Makefile.drv"))
+		self.assertTrue(self.up_to_date(directory, generated, "indigo_" + driver + ".o", makefile=makefile))
 		self.place(directory + "/" + generated, NEW)
-		self.assertFalse(self.up_to_date(directory, "indigo_" + driver + ".o", makefile="../../Makefile.drv"))
+		self.assertFalse(self.up_to_date(directory, "indigo_" + driver + ".o", makefile=makefile))
 		self.place(directory + "/" + generated, MIDDLE)
 		self.place(directory + "/" + source, NEW)
-		self.assertFalse(self.up_to_date(directory, generated, makefile="../../Makefile.drv"))
+		self.assertFalse(self.up_to_date(directory, generated, makefile=makefile))
 
 	def test_scheduler_object_follows_sequencer_dat(self):
 		self.check_driver("agent_scheduler", "../agent_scripting/library/Sequencer.js", "Sequencer.js.dat")
@@ -87,6 +89,14 @@ class EmbeddedFileDependencyTests(unittest.TestCase):
 
 	def test_scripting_object_follows_sequencer_dat(self):
 		self.check_driver("agent_scripting", "library/Sequencer.js", "library/Sequencer.js.dat", others=[("boot.js", "boot.js.dat")])
+
+	def test_mcp_object_follows_help_dat(self):
+		manuals = ["../../indigo_docs/mcp/" + name for name in ("README.md", "instructions.md", "server-and-devices.md", "agent-catalog.md", "acceptance-scenarios.md")]
+		manuals += ["../../indigo_docs/mcp/agents/" + name + ".md" for name in ("imager", "guider", "mount", "platesolver", "astrometry", "configuration", "auxiliary", "scripting", "sequencer", "alpaca", "mcp", "test")]
+		manuals.append("../agent_scripting/library/Sequencer.md")
+		pairs = [(manual, "mcp_help_text_%d.md.dat" % index) for index, manual in enumerate(manuals)]
+		for index in (0, 7, 17):
+			self.check_driver("agent_mcp", *pairs[index], others=pairs[:index] + pairs[index + 1:], makefile="Makefile")
 
 	def test_server_object_follows_control_panel_data(self):
 		(self.root / "indigo_server").mkdir()

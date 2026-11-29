@@ -36,11 +36,10 @@
 #include <externals/jsmn/jsmn.h>
 
 #include "indigo_agent_mcp.h"
-#include "indigo_agent_mcp_help.h"
 
 #define DRIVER_NAME "indigo_agent_mcp"
-#define DRIVER_VERSION 0x03000006
-#define MCP_AGENT_VERSION "3.0.0.6"
+#define DRIVER_VERSION 0x03000007
+#define MCP_AGENT_VERSION "3.0.0.7"
 #define MCP_VERSION "2025-11-25"
 #define MCP_BODY_LIMIT (64 * 1024)
 #define MCP_TOKEN_LIMIT 256
@@ -52,6 +51,144 @@
 #ifndef MCP_TOTAL_TIMEOUT
 #define MCP_TOTAL_TIMEOUT 15.0
 #endif
+
+// Embedded MCP help manuals; each mcp_help_text_N.md.dat is generated from its Markdown source by indigo_hexdump (see Makefile)
+
+typedef struct {
+	const char *topic;
+	const char *uri;
+	const char *title;
+	const char *text;
+} mcp_help_document;
+
+// indigo_docs/mcp/README.md
+static const unsigned char mcp_help_text_0[] = {
+#include "mcp_help_text_0.md.dat"
+	0
+};
+
+// indigo_docs/mcp/instructions.md
+static const unsigned char mcp_help_text_1[] = {
+#include "mcp_help_text_1.md.dat"
+	0
+};
+
+// indigo_docs/mcp/server-and-devices.md
+static const unsigned char mcp_help_text_2[] = {
+#include "mcp_help_text_2.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agent-catalog.md
+static const unsigned char mcp_help_text_3[] = {
+#include "mcp_help_text_3.md.dat"
+	0
+};
+
+// indigo_docs/mcp/acceptance-scenarios.md
+static const unsigned char mcp_help_text_4[] = {
+#include "mcp_help_text_4.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/imager.md
+static const unsigned char mcp_help_text_5[] = {
+#include "mcp_help_text_5.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/guider.md
+static const unsigned char mcp_help_text_6[] = {
+#include "mcp_help_text_6.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/mount.md
+static const unsigned char mcp_help_text_7[] = {
+#include "mcp_help_text_7.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/platesolver.md
+static const unsigned char mcp_help_text_8[] = {
+#include "mcp_help_text_8.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/astrometry.md
+static const unsigned char mcp_help_text_9[] = {
+#include "mcp_help_text_9.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/configuration.md
+static const unsigned char mcp_help_text_10[] = {
+#include "mcp_help_text_10.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/auxiliary.md
+static const unsigned char mcp_help_text_11[] = {
+#include "mcp_help_text_11.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/scripting.md
+static const unsigned char mcp_help_text_12[] = {
+#include "mcp_help_text_12.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/sequencer.md
+static const unsigned char mcp_help_text_13[] = {
+#include "mcp_help_text_13.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/alpaca.md
+static const unsigned char mcp_help_text_14[] = {
+#include "mcp_help_text_14.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/mcp.md
+static const unsigned char mcp_help_text_15[] = {
+#include "mcp_help_text_15.md.dat"
+	0
+};
+
+// indigo_docs/mcp/agents/test.md
+static const unsigned char mcp_help_text_16[] = {
+#include "mcp_help_text_16.md.dat"
+	0
+};
+
+// indigo_drivers/agent_scripting/library/Sequencer.md
+static const unsigned char mcp_help_text_17[] = {
+#include "mcp_help_text_17.md.dat"
+	0
+};
+
+static const mcp_help_document mcp_help[] = {
+	{ "README.md", "indigo://help/README.md", "Embedded MCP operating manuals", (const char *)mcp_help_text_0 },
+	{ "instructions.md", "indigo://help/instructions.md", "INDIGO operating instructions for an MCP client", (const char *)mcp_help_text_1 },
+	{ "server-and-devices.md", "indigo://help/server-and-devices.md", "Server and device preparation", (const char *)mcp_help_text_2 },
+	{ "agent-catalog.md", "indigo://help/agent-catalog.md", "Agent function catalog \342\200\224 draft", (const char *)mcp_help_text_3 },
+	{ "acceptance-scenarios.md", "indigo://help/acceptance-scenarios.md", "Proposed task-only acceptance scenarios", (const char *)mcp_help_text_4 },
+	{ "agents/imager.md", "indigo://help/agents/imager.md", "Imager Agent operating manual \342\200\224 draft", (const char *)mcp_help_text_5 },
+	{ "agents/guider.md", "indigo://help/agents/guider.md", "Guider Agent operating manual \342\200\224 draft", (const char *)mcp_help_text_6 },
+	{ "agents/mount.md", "indigo://help/agents/mount.md", "Mount Agent operating manual", (const char *)mcp_help_text_7 },
+	{ "agents/platesolver.md", "indigo://help/agents/platesolver.md", "Platesolver Agent and shared solver operations", (const char *)mcp_help_text_8 },
+	{ "agents/astrometry.md", "indigo://help/agents/astrometry.md", "Astrometry Agent operating manual", (const char *)mcp_help_text_9 },
+	{ "agents/configuration.md", "indigo://help/agents/configuration.md", "Configuration Agent", (const char *)mcp_help_text_10 },
+	{ "agents/auxiliary.md", "indigo://help/agents/auxiliary.md", "Auxiliary Agent", (const char *)mcp_help_text_11 },
+	{ "agents/scripting.md", "indigo://help/agents/scripting.md", "Scripting Agent", (const char *)mcp_help_text_12 },
+	{ "agents/sequencer.md", "indigo://help/agents/sequencer.md", "Sequencer library", (const char *)mcp_help_text_13 },
+	{ "agents/alpaca.md", "indigo://help/agents/alpaca.md", "Alpaca Agent \342\200\224 ASCOM device bridge", (const char *)mcp_help_text_14 },
+	{ "agents/mcp.md", "indigo://help/agents/mcp.md", "MCP Agent", (const char *)mcp_help_text_15 },
+	{ "agents/test.md", "indigo://help/agents/test.md", "Test Agent \342\200\224 developer scaffold", (const char *)mcp_help_text_16 },
+	{ "reference/sequencer.md", "indigo://help/reference/sequencer.md", "INDIGO Script based Sequencer", (const char *)mcp_help_text_17 },
+};
 
 static indigo_device *agent_device;
 static pthread_mutex_t service_mutex = PTHREAD_MUTEX_INITIALIZER;

@@ -47,18 +47,11 @@ Each manual includes a function inventory, exact property/item mappings, prerequ
 
 The 18 topics are the 17 Markdown pages in this manual directory tree and the complete canonical Sequencer reference at `reference/sequencer.md`. Its URI is `indigo://help/reference/sequencer.md`. That reference is documentation only: the executable Sequencer library is not embedded/evaluated. Its native bootstrap prerequisite remains in the [Sequencer guide](agents/sequencer.md).
 
-Included relative Markdown links are rewritten during generation to embedded URIs, preserving anchors. Source/property/provenance links outside the bundle are optional review references; they are not additional runtime help resources or prerequisites for using the manuals.
+The manuals are embedded verbatim; links are not rewritten. A relative link between manuals under `indigo_docs/mcp` resolves against the resource URI `indigo://help/<topic>`, so it reaches the embedded manual with its anchor. The links between `agents/sequencer.md` and the Sequencer reference do not lead to served URIs; open `indigo://help/reference/sequencer.md` or `indigo://help/agents/platesolver.md` directly. Source/property/provenance links outside the bundle are optional review references; they are not additional runtime help resources or prerequisites for using the manuals.
 
 ## Maintain the compiled bundle
 
-When an agent function or manual changes, update the relevant manual and regenerate the checked-in help header from the repository root:
-
-```sh
-python3 indigo_drivers/agent_mcp/generate_help.py
-python3 indigo_drivers/agent_mcp/generate_help.py --check
-```
-
-The generator consumes these Markdown pages and the canonical Sequencer reference. The checked-in generated header supports normal Make, Xcode and Windows builds without requiring Python at runtime. `--check` checks that generated content matches the current inputs; it does not validate the astronomical recipes or prove client behavior.
+When an agent function or manual changes, update the relevant manual; nothing generated is checked in. Every build embeds the Markdown pages and the canonical Sequencer reference unchanged: the driver `Makefile`, the Xcode build phases and the Visual Studio pre-build step convert each source with `indigo_hexdump` into `indigo_drivers/agent_mcp/mcp_help_text_N.md.dat`, which `indigo_agent_mcp.c` includes. No Python is needed to build or run the agent. Adding a manual means adding its `.dat` rule, array and `mcp_help[]` table entry in the `Makefile`, `indigo_agent_mcp.c`, the Xcode build phases and `indigo_agent_mcp.vcxproj`; see [MAKEFILES.md](../MAKEFILES.md#embedded-files). The build does not validate the astronomical recipes or prove client behavior.
 
 ## Review and acceptance of the manuals
 

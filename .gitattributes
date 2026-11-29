@@ -2,3 +2,6 @@
 *.vcxproj whitespace=cr-at-eol
 indigo_drivers/agent_scripting/boot.js eol=lf
 indigo_drivers/agent_scripting/library/Sequencer.js eol=lf
+indigo_docs/mcp/*.md eol=lf
+indigo_docs/mcp/agents/*.md eol=lf
+indigo_drivers/agent_scripting/library/Sequencer.md eol=lf

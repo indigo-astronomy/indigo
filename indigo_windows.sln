@@ -38,6 +38,9 @@ EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_config", "indigo_drivers\agent_config\indigo_agent_config.vcxproj", "{619339BE-BFCC-41FE-B258-EA9DB15CB26C}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_mcp", "indigo_drivers\agent_mcp\indigo_agent_mcp.vcxproj", "{B4B13D43-CEEB-4A85-BE58-BE5E5F8D4F90}"
+	ProjectSection(ProjectDependencies) = postProject
+		{A7C874E3-0FB9-4A9E-B193-179C7783FEC6} = {A7C874E3-0FB9-4A9E-B193-179C7783FEC6}
+	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_guider", "indigo_drivers\agent_guider\indigo_agent_guider.vcxproj", "{5D9B3665-D3AA-45A0-9B78-4FCD2F052773}"
 EndProject

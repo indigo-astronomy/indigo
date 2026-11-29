@@ -1276,7 +1276,6 @@
 		003953451D78C44A8BEF9BC7 /* indigo_agent_planner_sky.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_agent_planner_sky.c; sourceTree = "<group>"; };
 		0269BFB42BC7EC02E5F2A252 /* indigo_agent_planner_task.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_agent_planner_task.c; sourceTree = "<group>"; };
 		05FF606723FAC7E7EAE8FF5D /* test_agent_scheduler_header.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_header.c; sourceTree = "<group>"; };
-		062E82E9BA5249D5A0000001 /* test_agent_mcp_help.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = test_agent_mcp_help.py; sourceTree = "<group>"; };
 		07872120786B6494819D8B43 /* indigo_aux_alto.driver */ = {isa = PBXFileReference; explicitFileType = sourcecode.c; path = indigo_aux_alto.driver; sourceTree = "<group>"; };
 		091BAE0B20A3D3A4C5044E18 /* test_polaralign_mlastro_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_polaralign_mlastro_simulator.c; sourceTree = "<group>"; };
 		0B1A1A49F21C22297655432E /* indigo_polaralign_mlastro_main.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_polaralign_mlastro_main.c; sourceTree = "<group>"; };
@@ -5668,8 +5667,6 @@
 		AF82C981A2394703A6F65B83 /* test_ccd_pentax_usb.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_pentax_usb.c; sourceTree = "<group>"; };
 		B2A0D3723ACA5570D1FA54A7 /* test_focuser_askar_wifi_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_focuser_askar_wifi_simulator.c; sourceTree = "<group>"; };
 		B2C12D5D0000000000000001 /* test_checkout_library.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = test_checkout_library.py; sourceTree = "<group>"; };
-		B37A209D14B546C6AA3E2201 /* indigo_agent_mcp_help.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigo_agent_mcp_help.h; sourceTree = "<group>"; };
-		B37A209D14B546C6AA3E2202 /* generate_help.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = generate_help.py; sourceTree = "<group>"; };
 		B37A209D14B546C6AA3E2203 /* Makefile */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.make; path = Makefile; sourceTree = "<group>"; };
 		B37A209D14B546C6AA3E2204 /* mcp */ = {isa = PBXFileReference; lastKnownFileType = folder; path = mcp; sourceTree = "<group>"; };
 		B7E2D41C9A0F4C3E85D61A27 /* test_server_static_driver.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_server_static_driver.c; sourceTree = "<group>"; };
@@ -6273,7 +6270,6 @@
 				D7CE00EAEFC3F94DA3E0BDAB /* test_ftdi_build.py */,
 				48E7D0A12F0C000000000004 /* test_indigo_hexdump.py */,
 				48E7D0A12F0C00000000000F /* test_embedded_file_dependencies.py */,
-				062E82E9BA5249D5A0000001 /* test_agent_mcp_help.py */,
 				B2C12D5D0000000000000001 /* test_checkout_library.py */,
 			);
 			path = buildsystem;
@@ -17216,8 +17212,6 @@
 			children = (
 				C0DE4D4350524541444D4501 /* README.md */,
 				7C19430502CE47C8A2B2A288 /* indigo_agent_mcp.h */,
-				B37A209D14B546C6AA3E2201 /* indigo_agent_mcp_help.h */,
-				B37A209D14B546C6AA3E2202 /* generate_help.py */,
 				B37A209D14B546C6AA3E2203 /* Makefile */,
 				BBE08DAAFCCB4942A923BFD9 /* indigo_agent_mcp.c */,
 			);
@@ -17703,6 +17697,7 @@
 			buildPhases = (
 				598A1B52259BA94A00C0B34C /* ShellScript */,
 				F18BD98C4D8F82BE34AC9E6A /* ShellScript */,
+				A1D4C0DE5EED000000000002 /* ShellScript */,
 				598A1B53259BA94A00C0B34C /* Sources */,
 				598A1C01259BA94A00C0B34C /* Frameworks */,
 				598A1C1A259BA94A00C0B34C /* Headers */,
@@ -17743,6 +17738,7 @@
 			buildPhases = (
 				5910D9EA2582010B0015D915 /* ShellScript */,
 				42F3CCA37367850CFE821910 /* ShellScript */,
+				A1D4C0DE5EED000000000001 /* ShellScript */,
 				599C9A441DA022C0008BBCC1 /* Sources */,
 				599C9A451DA022C0008BBCC1 /* Frameworks */,
 				599C9A461DA022C0008BBCC1 /* Headers */,
@@ -17982,6 +17978,76 @@
 			shellPath = /bin/sh;
 			shellScript = "make -C indigo_server ctrlpanel\n";
 			showEnvVarsInLog = 0;
+		};
+		A1D4C0DE5EED000000000001 /* ShellScript */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				indigo_docs/mcp/README.md,
+				indigo_docs/mcp/instructions.md,
+				indigo_docs/mcp/server-and-devices.md,
+				indigo_docs/mcp/agent-catalog.md,
+				indigo_docs/mcp/acceptance-scenarios.md,
+				indigo_docs/mcp/agents/imager.md,
+				indigo_docs/mcp/agents/guider.md,
+				indigo_docs/mcp/agents/mount.md,
+				indigo_docs/mcp/agents/platesolver.md,
+				indigo_docs/mcp/agents/astrometry.md,
+				indigo_docs/mcp/agents/configuration.md,
+				indigo_docs/mcp/agents/auxiliary.md,
+				indigo_docs/mcp/agents/scripting.md,
+				indigo_docs/mcp/agents/sequencer.md,
+				indigo_docs/mcp/agents/alpaca.md,
+				indigo_docs/mcp/agents/mcp.md,
+				indigo_docs/mcp/agents/test.md,
+				indigo_drivers/agent_scripting/library/Sequencer.md,
+			);
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/README.md indigo_drivers/agent_mcp/mcp_help_text_0.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/instructions.md indigo_drivers/agent_mcp/mcp_help_text_1.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/server-and-devices.md indigo_drivers/agent_mcp/mcp_help_text_2.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agent-catalog.md indigo_drivers/agent_mcp/mcp_help_text_3.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/acceptance-scenarios.md indigo_drivers/agent_mcp/mcp_help_text_4.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/imager.md indigo_drivers/agent_mcp/mcp_help_text_5.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/guider.md indigo_drivers/agent_mcp/mcp_help_text_6.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/mount.md indigo_drivers/agent_mcp/mcp_help_text_7.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/platesolver.md indigo_drivers/agent_mcp/mcp_help_text_8.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/astrometry.md indigo_drivers/agent_mcp/mcp_help_text_9.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/configuration.md indigo_drivers/agent_mcp/mcp_help_text_10.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/auxiliary.md indigo_drivers/agent_mcp/mcp_help_text_11.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/scripting.md indigo_drivers/agent_mcp/mcp_help_text_12.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/sequencer.md indigo_drivers/agent_mcp/mcp_help_text_13.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/alpaca.md indigo_drivers/agent_mcp/mcp_help_text_14.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/mcp.md indigo_drivers/agent_mcp/mcp_help_text_15.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/test.md indigo_drivers/agent_mcp/mcp_help_text_16.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_drivers/agent_scripting/library/Sequencer.md indigo_drivers/agent_mcp/mcp_help_text_17.md.dat\n";
+		};
+		A1D4C0DE5EED000000000002 /* ShellScript */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				indigo_docs/mcp/README.md,
+				indigo_docs/mcp/instructions.md,
+				indigo_docs/mcp/server-and-devices.md,
+				indigo_docs/mcp/agent-catalog.md,
+				indigo_docs/mcp/acceptance-scenarios.md,
+				indigo_docs/mcp/agents/imager.md,
+				indigo_docs/mcp/agents/guider.md,
+				indigo_docs/mcp/agents/mount.md,
+				indigo_docs/mcp/agents/platesolver.md,
+				indigo_docs/mcp/agents/astrometry.md,
+				indigo_docs/mcp/agents/configuration.md,
+				indigo_docs/mcp/agents/auxiliary.md,
+				indigo_docs/mcp/agents/scripting.md,
+				indigo_docs/mcp/agents/sequencer.md,
+				indigo_docs/mcp/agents/alpaca.md,
+				indigo_docs/mcp/agents/mcp.md,
+				indigo_docs/mcp/agents/test.md,
+				indigo_drivers/agent_scripting/library/Sequencer.md,
+			);
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/README.md indigo_drivers/agent_mcp/mcp_help_text_0.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/instructions.md indigo_drivers/agent_mcp/mcp_help_text_1.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/server-and-devices.md indigo_drivers/agent_mcp/mcp_help_text_2.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agent-catalog.md indigo_drivers/agent_mcp/mcp_help_text_3.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/acceptance-scenarios.md indigo_drivers/agent_mcp/mcp_help_text_4.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/imager.md indigo_drivers/agent_mcp/mcp_help_text_5.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/guider.md indigo_drivers/agent_mcp/mcp_help_text_6.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/mount.md indigo_drivers/agent_mcp/mcp_help_text_7.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/platesolver.md indigo_drivers/agent_mcp/mcp_help_text_8.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/astrometry.md indigo_drivers/agent_mcp/mcp_help_text_9.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/configuration.md indigo_drivers/agent_mcp/mcp_help_text_10.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/auxiliary.md indigo_drivers/agent_mcp/mcp_help_text_11.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/scripting.md indigo_drivers/agent_mcp/mcp_help_text_12.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/sequencer.md indigo_drivers/agent_mcp/mcp_help_text_13.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/alpaca.md indigo_drivers/agent_mcp/mcp_help_text_14.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/mcp.md indigo_drivers/agent_mcp/mcp_help_text_15.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/test.md indigo_drivers/agent_mcp/mcp_help_text_16.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_drivers/agent_scripting/library/Sequencer.md indigo_drivers/agent_mcp/mcp_help_text_17.md.dat\n";
 		};
 		F18BD98C4D8F82BE34AC9E6A /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;

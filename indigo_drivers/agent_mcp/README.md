@@ -49,18 +49,11 @@ Results reflect the latest bus definitions and updates; reading does not poll ha
 
 The agent compiles 18 Markdown resources into its binary. Start with `get_help({})` (topic `README.md`) or discover URIs with `resources/list`. Read a manual using `get_help({"topic":"agents/imager.md"})`, its full URI `indigo://help/agents/imager.md`, or `resources/read` with `{"uri":"indigo://help/agents/imager.md"}`. Topics are exact relative names including `.md`; an unknown `get_help` topic returns `isError:true`. The tool returns raw Markdown text without `structuredContent`; the four bus tools retain their existing contracts.
 
-Help reads are read-only and require no runtime documentation files, Internet access or loaded science agents. Included manual links are rewritten to embedded URIs with anchors preserved. Links outside the bundle are optional provenance, not required runtime resources. The manuals describe agent-first setup, prerequisites, operation, monitoring and recovery; recipe gaps and lack of model/hardware validation remain explicit.
+Help reads are read-only and require no runtime documentation files, Internet access or loaded science agents. Manuals are embedded verbatim; links are not rewritten, and relative links between manuals under `indigo_docs/mcp` resolve against `indigo://help/<topic>`. The links between `agents/sequencer.md` and the Sequencer reference do not lead to served URIs; open `indigo://help/reference/sequencer.md` or `indigo://help/agents/platesolver.md` directly. Links outside the bundle are optional provenance, not required runtime resources. The manuals describe agent-first setup, prerequisites, operation, monitoring and recovery; recipe gaps and lack of model/hardware validation remain explicit.
 
 The complete canonical Sequencer reference is `indigo://help/reference/sequencer.md`. This embeds documentation, not executable Sequencer.js: pre-evaluation through a native client/configuration remains necessary.
 
-Manual sources are in [indigo_docs/mcp](../../indigo_docs/mcp/README.md). After changing them or the canonical Sequencer reference, run from the repository root:
-
-```sh
-python3 indigo_drivers/agent_mcp/generate_help.py
-python3 indigo_drivers/agent_mcp/generate_help.py --check
-```
-
-The generated header is checked in for Make, Xcode and Windows builds; no Python runtime is required by the agent. Generator consistency checks are separate from protocol checks and model-level acceptance of the operating recipes.
+Manual sources are in [indigo_docs/mcp](../../indigo_docs/mcp/README.md). Nothing generated is checked in: make, Xcode and Visual Studio convert each manual with `indigo_hexdump` into `mcp_help_text_N.md.dat` at build time, and `indigo_agent_mcp.c` includes it; no Python runtime is required. Adding a manual means adding its `.dat` rule, array and `mcp_help[]` table entry in the `Makefile`, `indigo_agent_mcp.c`, the Xcode build phases and `indigo_agent_mcp.vcxproj`; see [MAKEFILES.md](../../indigo_docs/MAKEFILES.md#embedded-files). Build checks are separate from protocol checks and model-level acceptance of the operating recipes.
 
 Help links may include a `#section` fragment. `get_help` and `resources/read` resolve the whitelisted base topic/URI and return the complete manual; section navigation is client-side. Fragments do not enable arbitrary file or URL access.
 

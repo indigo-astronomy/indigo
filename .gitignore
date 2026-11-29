@@ -33,6 +33,8 @@ indigo_server/resource/*.data
 indigo_server/resource/data/*.data
 # generated from indigo_drivers/agent_scripting/library/Sequencer.js by indigo_hexdump
 /indigo_drivers/agent_scheduler/Sequencer.js.dat
+# generated from indigo_docs/mcp and indigo_drivers/agent_scripting/library/Sequencer.md by indigo_hexdump
+/indigo_drivers/agent_mcp/mcp_help_text_*.md.dat
 /Makefile.inc
 /indigo_windows/.vs/indigo_windows/v15
 **/Debug
