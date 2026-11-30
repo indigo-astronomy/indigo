@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000009
+#define DRIVER_VERSION 0x0300000A
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -189,6 +189,10 @@ typedef struct {
 	char **refused;
 	int refused_count;
 	bool plan_dirty;
+	// A run ended off its planned end within SLIP_TOLERANCE: the next planning run keeps the plan and moves the runs after it
+	// (6.5, 6.9); progress_end is the planned end of that run.
+	bool plan_progress;
+	time_t progress_end;
 	bool save_suspended;
 	bool save_pending;
 	bool load_queued;
@@ -1286,9 +1290,12 @@ static void plan_settings(indigo_device *device, planner_plan_settings *settings
 	settings->flip_penalty = SETTING(SETTING_FLIP_PENALTY);
 	settings->meridian_flip = DEVICE_PRIVATE_DATA->flip_enabled;
 	settings->meridian_offset = DEVICE_PRIVATE_DATA->flip_offset;
-	// 6.5 stability: a plan that is not dirty changed by nothing but time. The executor makes the plan dirty when a new
-	// night begins and when a run ends 10 s or more away from its planned end (6.9).
+	// 6.5 stability: a plan that is not dirty changed by nothing but time and the progress of the executor; a run that ended
+	// off its planned end within SLIP_TOLERANCE moves the runs after it (progress_end, shift_limit). The executor makes the
+	// plan dirty when a planning input changes, among others when a new night begins (6.9).
 	settings->keep_planned = !DEVICE_PRIVATE_DATA->plan_dirty && DEVICE_PRIVATE_DATA->planned_at != 0;
+	settings->progress_end = DEVICE_PRIVATE_DATA->plan_progress ? DEVICE_PRIVATE_DATA->progress_end : 0;
+	settings->shift_limit = (time_t)llround(SETTING(SETTING_SLIP_TOLERANCE) * 60);
 	// 7.1: the NIGHT_START reservation follows the executor; RESCHEDULE_PLAN outside EXECUTE_PLAN reserves at the night start.
 	settings->executing = DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE;
 	settings->night_start_done = settings->executing ? DEVICE_PRIVATE_DATA->night_start_done : 0;
@@ -1577,7 +1584,8 @@ static bool run_planning(indigo_device *device, char *message, size_t size) {
 	char end[32];
 	planner_format_timestamp(result.horizon.end, end, sizeof(end));
 	snprintf(message, size, "Planned %d of %d outstanding executions until %s", result.placed, result.requested, end);
-	DEVICE_PRIVATE_DATA->plan_dirty = false;
+	DEVICE_PRIVATE_DATA->plan_dirty = DEVICE_PRIVATE_DATA->plan_progress = false;
+	DEVICE_PRIVATE_DATA->progress_end = 0;
 	DEVICE_PRIVATE_DATA->plan_failure[0] = 0;
 	DEVICE_PRIVATE_DATA->planned_at = now;
 	DEVICE_PRIVATE_DATA->night = result.horizon.night;
@@ -1783,9 +1791,12 @@ static void forward_pause(indigo_device *device, bool paused) {
 	indigo_change_switch_property_1(FILTER_DEVICE_CONTEXT->client, DEVICE_PRIVATE_DATA->scripting_agent, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, paused);
 }
 
-// The hook and hold state of a process (9, 10); the time of the last unsafe report is kept (Q8).
+// The hook and hold state of a process (9, 10); the time of the last unsafe report is kept (Q8). A progress replan belongs
+// to the process whose run ended (7.12): the next process does not shift its plan for it.
 static void reset_hooks(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->ending = false;
+	DEVICE_PRIVATE_DATA->plan_progress = false;
+	DEVICE_PRIVATE_DATA->progress_end = 0;
 	DEVICE_PRIVATE_DATA->urgent[0] = 0;
 	DEVICE_PRIVATE_DATA->pending = DEVICE_PRIVATE_DATA->occurrence = DEVICE_PRIVATE_DATA->hook_triggers = 0;
 	DEVICE_PRIVATE_DATA->occurrence_count = DEVICE_PRIVATE_DATA->occurrence_next = DEVICE_PRIVATE_DATA->occurrence_declared = DEVICE_PRIVATE_DATA->served_count = 0;
@@ -2258,6 +2269,15 @@ static void running_checks(indigo_device *device) {
 	schedule_tick(device, SETTING(SETTING_CHECK_INTERVAL));
 }
 
+// 6.9: the end of an urgent task, or of a hook occurrence that serves STARTUP, NIGHT_START or SHUTDOWN, makes the plan
+// dirty; the other hook occurrences change no planning input.
+static bool end_dirties(indigo_device *device, planner_task *task) {
+	if (task->kind == PLANNER_HOOK) {
+		return (DEVICE_PRIVATE_DATA->hook_triggers & PLANNER_TRIGGERS_DIRTY) != 0;
+	}
+	return task->kind == PLANNER_URGENT;
+}
+
 // 7.4: a dispatch answered with a result that started no sequence.
 static void dispatch_refused(indigo_device *device, planner_task *task, int index, const char *result) {
 	time_t now = planner_time();
@@ -2286,7 +2306,7 @@ static void dispatch_refused(indigo_device *device, planner_task *task, int inde
 		return;
 	}
 	// Any other result: the task is at fault and the retry rules apply.
-	if (planner_exec_fail(task, index, result, now) || task->kind != PLANNER_ORDINARY) {
+	if (planner_exec_fail(task, index, result, now) || end_dirties(device, task)) {
 		DEVICE_PRIVATE_DATA->plan_dirty = true;
 	}
 	record_changed(device);
@@ -2334,10 +2354,19 @@ static void sequence_outcome(indigo_device *device, observed_scripting *slot) {
 		after_execution(device);
 		return;
 	}
-	// 6.9: a retried failure or an interruption makes O grow, a run that ends 10 s or more away from its planned end
-	// changes the plan, and so does the end of an urgent task or a hook.
-	if (task->kind != PLANNER_ORDINARY || outcome == PLANNER_OUTCOME_INTERRUPTED || execution->disposition == PLANNER_RETRIED || DEVICE_PRIVATE_DATA->planned_end == 0 || llabs((long long)(now - DEVICE_PRIVATE_DATA->planned_end)) >= PLANNER_RUN_END_TOLERANCE) {
+	// 6.9: a retried failure or an interruption makes O grow, and the end of an urgent task or of a STARTUP, NIGHT_START or
+	// SHUTDOWN hook makes the plan dirty. An ordinary run that ends 10 s or more away from its planned end, but within
+	// SLIP_TOLERANCE, is progress: the plan is kept and the runs after it move; farther away the plan is dirty.
+	long long off = llabs((long long)(now - DEVICE_PRIVATE_DATA->planned_end));
+	if (end_dirties(device, task) || outcome == PLANNER_OUTCOME_INTERRUPTED || execution->disposition == PLANNER_RETRIED || (task->kind == PLANNER_ORDINARY && DEVICE_PRIVATE_DATA->planned_end == 0)) {
 		DEVICE_PRIVATE_DATA->plan_dirty = true;
+	} else if (task->kind == PLANNER_ORDINARY && off >= PLANNER_RUN_END_TOLERANCE) {
+		if (off <= llround(SETTING(SETTING_SLIP_TOLERANCE) * 60)) {
+			DEVICE_PRIVATE_DATA->plan_progress = true;
+			DEVICE_PRIVATE_DATA->progress_end = DEVICE_PRIVATE_DATA->planned_end;
+		} else {
+			DEVICE_PRIVATE_DATA->plan_dirty = true;
+		}
 	}
 	record_changed(device);
 	if (outcome == PLANNER_OUTCOME_SUCCEEDED) {
@@ -2692,8 +2721,10 @@ static void decide(indigo_device *device) {
 				schedule_tick(device, remaining > 0 && remaining < check ? remaining : check);
 				return;
 			}
-			// A night with work is known from a plan that is not dirty, so the interrupted work is planned first (10).
-			if (automatic && DEVICE_PRIVATE_DATA->plan_dirty && DEVICE_PRIVATE_DATA->startup_done) {
+			// The hold changed the timeline, whether or not it interrupted work, so its end makes the plan dirty (7.12). A night
+			// with work is known from a plan that is not dirty, so the plan is planned first (10).
+			DEVICE_PRIVATE_DATA->plan_dirty = true;
+			if (automatic && DEVICE_PRIVATE_DATA->startup_done) {
 				if (await_estimates(device)) {
 					schedule_tick(device, check);
 					return;
@@ -2727,7 +2758,7 @@ static void decide(indigo_device *device) {
 		if (automatic && now >= DEVICE_PRIVATE_DATA->horizon_end) {
 			DEVICE_PRIVATE_DATA->plan_dirty = true;
 		}
-		if (automatic && DEVICE_PRIVATE_DATA->plan_dirty) {
+		if (automatic && (DEVICE_PRIVATE_DATA->plan_dirty || DEVICE_PRIVATE_DATA->plan_progress)) {
 			set_phase(device, "PLANNING", "");
 			char message[INDIGO_VALUE_SIZE];
 			if (!run_planning(device, message, sizeof(message))) {
@@ -2759,7 +2790,8 @@ static void decide(indigo_device *device) {
 			time_t lead = resume ? (time_t)llround(planner_hook_lead(store, PLANNER_TRIGGER_RESUME)) : 0;
 			// 7.9: a late dispatch is allowed while now <= latest, also when its run overlaps the next PLANNED record. That
 			// record is not failed but delayed: it is dispatched after this run while its own latest start has not passed,
-			// and the slip makes the plan dirty, so with AUTO_RESCHEDULE the next decision plans it again before it runs.
+			// and the end of this run beyond its planned end makes the plan dirty beyond SLIP_TOLERANCE, or within it is progress
+			// that shifts the delayed record (7.12), so with AUTO_RESCHEDULE the next decision plans it again before it runs.
 			if (execution->start - lead <= now && resume) {
 				DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_RESUME);
 				continue;

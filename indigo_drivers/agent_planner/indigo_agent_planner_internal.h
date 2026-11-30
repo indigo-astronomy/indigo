@@ -416,6 +416,8 @@ typedef struct {
 	long budget;													// evaluated starts of the ALTITUDE search, 0 is PLANNER_ALTITUDE_BUDGET
 	bool executing;												// the run plans for EXECUTE_PLAN, whose executor runs the NIGHT_START hooks (9.2)
 	time_t night_start_done;							// EXECUTE_PLAN: start of the night whose NIGHT_START occurrence has begun, 0 for none
+	time_t progress_end;									// keep_planned after a run ended off its planned end: that planned end, 0 for none (6.5, 6.9)
+	time_t shift_limit;										// keep_planned: seconds a kept start may move later to follow the run before it (6.5)
 } planner_plan_settings;
 
 // Checked between placement steps; true stops the run, which then restores every record it changed (6.7).
@@ -559,6 +561,9 @@ extern int planner_urgent_record(planner_task *task);
 // The hooks that the planner never pauses (7.6, 10): a pause is not forwarded to their sequences, so putting the equipment
 // away is not held by a user pause. A hook record serving several triggers is exempt when one of them is in this set.
 #define PLANNER_TRIGGERS_NOT_PAUSED			(PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_END) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_UNSAFE))
+// The hook occurrences whose end makes the plan dirty (6.9): STARTUP and SHUTDOWN begin and end a process, NIGHT_START
+// ends the reservation at the night start. IDLE, RESUME, SAFE, UNSAFE and NIGHT_END change no planning input.
+#define PLANNER_TRIGGERS_DIRTY					(PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_STARTUP) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_START) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN))
 
 extern const char *planner_trigger_name(planner_trigger trigger);
 extern void planner_trigger_text(unsigned mask, char *buffer, size_t size);

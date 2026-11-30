@@ -187,6 +187,34 @@ static void unsafe_during_a_run_holds_and_resumes(void) {
 	stop_agents();
 }
 
+// 10, 7.12: the end of a hold makes the plan dirty also when the hold interrupted nothing and no hook is declared: a
+// planning run comes before the end message, PLANNED_AT moves and the plan is VALID again.
+static void hold_end_plans_again(void) {
+	ASSERT_TRUE(start_agents_at(0, true));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	planner_barrier();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_future_task("Later", 3 * 3600));
+	ASSERT_TRUE(estimated("Later", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_phase("WAITING", 15));
+	char planned_at[INDIGO_VALUE_SIZE], value[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, planned_at, sizeof(planned_at)));
+	int plans = count_messages("Planned ");
+	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_phase("UNSAFE_HOLD", 10));
+	advance_clock(60);
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("The conditions are safe, the unsafe hold ends", 10));
+	ASSERT_EQ_INT(plans + 1, count_messages("Planned "));
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, value, sizeof(value)));
+	ASSERT_TRUE(strcmp(planned_at, value) != 0);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "VALID", 5));
+	request_stop();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	stop_agents();
+}
+
 // 10, 9.2: the hold stops a hook it does not spare (aborted: unsafe, not a failure; an aborted STARTUP runs again), spares
 // SHUTDOWN, and stops a manual sequence that runs when it starts but not one started during it. STOP in the standby ends
 // the process at once without SHUTDOWN.
@@ -428,6 +456,7 @@ int main(void) {
 		{ "unsafe_before_the_start_postpones_it", unsafe_before_the_start_postpones_it },
 		{ "restart_counts_as_an_unsafe_report", restart_counts_as_an_unsafe_report },
 		{ "unsafe_during_a_run_holds_and_resumes", unsafe_during_a_run_holds_and_resumes },
+		{ "hold_end_plans_again", hold_end_plans_again },
 		{ "the_hold_spares_hooks_and_stops_a_manual_sequence", the_hold_spares_hooks_and_stops_a_manual_sequence },
 		{ "missing_safety_information", missing_safety_information },
 		{ "stop_abort_and_pause_during_the_hold", stop_abort_and_pause_during_the_hold },

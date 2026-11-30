@@ -753,6 +753,88 @@ static void idle_standby_and_resume(void) {
 	stop_agents();
 }
 
+// 6.9: under OPTIMIZE_ALTITUDE the end of an IDLE hook during a wait changes no planning input: the plan is not planned
+// again, PLANNED_AT and the planned start stay, and the execution starts at that start.
+static void idle_hook_keeps_the_altitude_plan(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	long ahead = (long)(night.end - night.start - 600) / 2;
+	if (ahead > 2 * 3600) {
+		ahead = 2 * 3600;
+	}
+	ASSERT_TRUE(ahead > 1800);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_TRUE(set_feature(AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, true));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+	char header[128];
+	window_header(ahead, ahead + 86400, header, sizeof(header));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("F", 1, header));
+	ASSERT_TRUE(estimated("F", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_phase("WAITING", 15));
+	time_t start = next_start();
+	ASSERT_TRUE(start > test_clock() + 1200);
+	char planned_at[INDIGO_VALUE_SIZE], value[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, planned_at, sizeof(planned_at)));
+	int plans = count_messages("Planned ");
+	advance_clock(70);
+	ASSERT_TRUE(wait_succeeded("Idle", 1, 20));
+	ASSERT_TRUE(wait_phase("STANDBY", 10));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(plans, count_messages("Planned "));
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, value, sizeof(value)));
+	ASSERT_STREQ(planned_at, value);
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, value, sizeof(value)));
+	ASSERT_STREQ("VALID", value);
+	ASSERT_TRUE(next_start() == start);
+	advance_clock((long)(start + 1 - test_clock()));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(hook_log_is("Idle;F;"));
+	stop_agents();
+}
+
+// 6.9, 7.8: with AUTO_RESCHEDULE on and OPTIMIZE_ALTITUDE, a run that ends about 30 s after its planned end, within
+// SLIP_TOLERANCE, is progress: the next decision plans once with the plan kept, the back-to-back successor starts at the
+// actual end, the order stays and PLAN stays VALID.
+static void late_end_progress_replan_starts_the_successor(void) {
+	ASSERT_TRUE(start_agents_at(0, false));
+	ASSERT_TRUE(set_feature(AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, true));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("A", 6, "// @duration 1\n"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("B", 1, NULL));
+	ASSERT_TRUE(estimated("B", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("A", " RUNNING ", 15));
+	int plans = count_messages("Planned ");
+	char planned_at[INDIGO_VALUE_SIZE], value[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, planned_at, sizeof(planned_at)));
+	record_line a, b;
+	ASSERT_TRUE(record_of("A", 0, &a));
+	ASSERT_TRUE(record_of("B", 0, &b));
+	ASSERT_STREQ("PLANNED", b.state);
+	// B was planned at the planned end of A; the dispatch of A rewrites A's times, up to a second later.
+	time_t a_start, a_end, b_start;
+	ASSERT_TRUE(planner_parse_timestamp(a.end, &a_end) && planner_parse_timestamp(b.start, &b_start));
+	ASSERT_TRUE(b_start <= a_end && b_start + 1 >= a_end);
+	// A, planned for 60 s, ends after its 6 s body and 85 s of advanced clock: about 30 s late.
+	advance_clock(85);
+	ASSERT_TRUE(wait_succeeded("B", 1, 30));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(hook_log_is("A;B;"));
+	ASSERT_EQ_INT(plans + 1, count_messages("Planned "));
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLANNED_AT_ITEM_NAME, value, sizeof(value)));
+	ASSERT_TRUE(strcmp(planned_at, value) != 0);
+	ASSERT_TRUE(record_of("A", 0, &a));
+	ASSERT_TRUE(record_of("B", 0, &b));
+	ASSERT_TRUE(planner_parse_timestamp(a.start, &a_start) && planner_parse_timestamp(a.end, &a_end) && planner_parse_timestamp(b.start, &b_start));
+	ASSERT_TRUE(a_end - a_start >= 80 && a_end - a_start <= 105);
+	ASSERT_TRUE(b_start >= a_end && b_start <= a_end + 1);
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, value, sizeof(value)));
+	ASSERT_STREQ("VALID", value);
+	stop_agents();
+}
+
 // 6.1, 6.9: the summed @duration of the NIGHT_START hooks is reserved at the night start, and adding, editing, disabling
 // or deleting such a hook makes the plan dirty.
 static void night_hook_durations_are_reserved(void) {
@@ -866,6 +948,8 @@ int main(void) {
 		{ "idle_standby_and_resume", idle_standby_and_resume },
 		{ "night_hook_durations_are_reserved", night_hook_durations_are_reserved },
 		{ "night_start_hook_shorter_than_its_duration", night_start_hook_shorter_than_its_duration },
+		{ "idle_hook_keeps_the_altitude_plan", idle_hook_keeps_the_altitude_plan },
+		{ "late_end_progress_replan_starts_the_successor", late_end_progress_replan_starts_the_successor },
 		{ "shared_startup_and_night_start_hook_does_not_delay_the_first_run", shared_startup_and_night_start_hook_does_not_delay_the_first_run }
 	};
 	int result = indigo_run_tests("Planner Agent urgent task and hook integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
