@@ -1010,6 +1010,11 @@ static void estimates_through_the_scripting_agent(void) {
 	// Known counts: exposure 3 × 10 s, 3 frames, 1 operation, waits 30 s: 30 + 3 × 7 + 1 × 50 + 30 = 131 s.
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Counted\n// @twilight none\n\nif (planner_task.estimate) { indigo_define_text_property('Scripting Agent', 'TEST_PLANNER_ESTIMATE', 'Test', 'Test', { JSON: JSON.stringify(planner_task) }, { JSON: { label: 'JSON' } }, 'Ok', 'RO'); }\nvar s = new Sequence(planner_task.name);\ns.wait(30);\ns.precise_goto(5, 1, 2);\ns.capture_batch(3, 10);\ns.start();"));
 	ASSERT_TRUE(estimated("Counted", "00:02:11"));
+	// An overhead change applies to the known estimates at once: 30 + 3 × 17 + 1 × 50 + 30 = 161 s, then 30 + 51 + 35 + 30 = 146 s.
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, 17));
+	ASSERT_TRUE(estimated("Counted", "00:02:41"));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, 35));
+	ASSERT_TRUE(estimated("Counted", "00:02:26"));
 	ASSERT_TRUE(js_equals("typeof Sequence.prototype.estimate", "function"));
 	char json[INDIGO_VALUE_SIZE], uuid[64];
 	free(task_named("Counted", uuid));

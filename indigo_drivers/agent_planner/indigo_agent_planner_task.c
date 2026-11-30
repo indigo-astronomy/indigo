@@ -286,14 +286,40 @@ static void buffer_append_raw(text_buffer *buffer, const char *text) {
 	buffer->length += length;
 }
 
-// Single line descriptions: control characters become blanks, the text is cut to INDIGO_VALUE_SIZE.
+// Ends a copied text of the given length, dropping a partial UTF-8 character at its end, left by the cut of the copy or
+// by an earlier one.
+static void end_at_character(char *target, size_t i) {
+	size_t lead = i;
+	while (lead > 0 && i - lead < 4 && ((unsigned char)target[lead - 1] & 0xC0) == 0x80) {
+		lead--;
+	}
+	if (lead > 0 && (unsigned char)target[lead - 1] >= 0xC0) {
+		unsigned char c = (unsigned char)target[lead - 1];
+		size_t length = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
+		if (i - (lead - 1) < length) {
+			i = lead - 1;
+		}
+	}
+	target[i] = 0;
+}
+
+// Single line descriptions: control characters become blanks, the text is cut to INDIGO_VALUE_SIZE at a character.
 static void copy_description(char *target, const char *source) {
 	size_t i = 0;
 	for (; source[i] && i < INDIGO_VALUE_SIZE - 1; i++) {
 		unsigned char c = (unsigned char)source[i];
 		target[i] = (c < 0x20 || c == 0x7f) ? ' ' : (char)c;
 	}
-	target[i] = 0;
+	end_at_character(target, i);
+}
+
+// A text copied into a buffer of the given size, cut at a character; the planner's replacement of INDIGO_COPY_VALUE().
+void planner_copy_value(char *target, size_t size, const char *source) {
+	size_t i = 0;
+	for (; source[i] && i < size - 1; i++) {
+		target[i] = source[i];
+	}
+	end_at_character(target, i);
 }
 
 // A description or event text: one line of at most INDIGO_VALUE_SIZE bytes (3.4, 4.9).
@@ -917,6 +943,40 @@ static bool parse_estimate_line(char *value, planner_task *task, int line, char 
 		task->estimate_state = PLANNER_ESTIMATE_SCRIPT_ERROR;
 	} else if (parse_decimal(tokens[1], &task->estimate) && task->estimate > 0) {
 		task->estimate_state = PLANNER_ESTIMATE_KNOWN;
+		// The counts the duration is computed from with the current overheads (6.6). A line without them, written by an
+		// earlier version, gives no known estimate: the body is estimated again.
+		if (*p == 0) {
+			task->estimate_state = PLANNER_ESTIMATE_NONE;
+			task->estimate = 0;
+			return true;
+		}
+		const char *names[] = { "exposure=", "frames=", "operations=", "waits=" };
+		double *counts[] = { &task->estimate_exposure, &task->estimate_frames, &task->estimate_operations, &task->estimate_waits };
+		for (int i = 0; i < 4; i++) {
+			while (is_blank(*p)) {
+				p++;
+			}
+			char *field = p;
+			while (*p && !is_blank(*p)) {
+				p++;
+			}
+			if (*p) {
+				*p++ = 0;
+			}
+			size_t length = strlen(names[i]);
+			if (strncmp(field, names[i], length) || !parse_decimal(field + length, counts[i]) || *counts[i] < 0) {
+				set_error(error, error_size, line, "@estimate", "invalid count '%s'", field);
+				return false;
+			}
+		}
+		while (is_blank(*p)) {
+			p++;
+		}
+		if (*p) {
+			set_error(error, error_size, line, "@estimate", "unexpected '%s'", p);
+			return false;
+		}
+		return true;
 	} else {
 		set_error(error, error_size, line, "@estimate", "invalid duration '%s'", tokens[1]);
 		return false;
@@ -2049,14 +2109,20 @@ char *planner_task_serialize(const planner_task *task, bool store) {
 		}
 		if (task->estimate_state == PLANNER_ESTIMATE_KNOWN || task->estimate_state == PLANNER_ESTIMATE_UNKNOWN || task->estimate_state == PLANNER_ESTIMATE_SCRIPT_ERROR) {
 			if (task->estimate_state == PLANNER_ESTIMATE_KNOWN) {
+				char e[32], f[32], o[32], w[32];
 				format_number(task->estimate, a, sizeof(a));
+				format_number(task->estimate_exposure, e, sizeof(e));
+				format_number(task->estimate_frames, f, sizeof(f));
+				format_number(task->estimate_operations, o, sizeof(o));
+				format_number(task->estimate_waits, w, sizeof(w));
+				buffer_append(&buffer, "// @estimate %08x %s exposure=%s frames=%s operations=%s waits=%s\n", task->estimate_body, a, e, f, o, w);
 			} else {
 				strcpy(a, task->estimate_state == PLANNER_ESTIMATE_UNKNOWN ? "unknown" : "error");
-			}
-			if (*task->estimate_message) {
-				buffer_append(&buffer, "// @estimate %08x %s %s\n", task->estimate_body, a, task->estimate_message);
-			} else {
-				buffer_append(&buffer, "// @estimate %08x %s\n", task->estimate_body, a);
+				if (*task->estimate_message) {
+					buffer_append(&buffer, "// @estimate %08x %s %s\n", task->estimate_body, a, task->estimate_message);
+				} else {
+					buffer_append(&buffer, "// @estimate %08x %s\n", task->estimate_body, a);
+				}
 			}
 		}
 	}

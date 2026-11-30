@@ -463,6 +463,20 @@ static void running_execution_occupies_its_time(void) {
 	planner_store_clear(&store);
 }
 
+// A RUNNING record that has run past its expected end still occupies the time until a minute after t0.
+static void overrunning_execution_occupies_until_after_t0(void) {
+	planner_store store = { 0 };
+	planner_task *running = make_task(&store, 1, "2026-11-01T00:00:00Z", "// @kind urgent\n// @duration 60\n");
+	planner_execution *execution = planner_task_add_execution(running, PLANNER_RUNNING);
+	execution->started = execution->start = execution->timestamp = at("2026-11-28T17:00:00Z");
+	execution->end = at("2026-11-28T18:00:00Z");
+	planner_task *task = make_task(&store, 2, "2026-11-02T00:00:00Z", "// @duration 60\n// @twilight nautical\n");
+	planner_plan_result result;
+	ASSERT_TRUE(plan(&store, &bratislava, "2026-11-28T19:00:00Z", &result));
+	ASSERT_EQ_TIME(at("2026-11-28T19:01:00Z"), first_start(task));
+	planner_store_clear(&store);
+}
+
 // -------------------------------------------------------------------------------- Record reuse and withdrawal (4.2)
 
 #define UUID_PLANNED		"aaaaaaaa-0000-4000-8000-000000000001"
@@ -837,6 +851,7 @@ int main(void) {
 		{ "reserved_night_hook_time", reserved_night_hook_time },
 		{ "reserved_night_hook_time_follows_the_executor", reserved_night_hook_time_follows_the_executor },
 		{ "running_execution_occupies_its_time", running_execution_occupies_its_time },
+		{ "overrunning_execution_occupies_until_after_t0", overrunning_execution_occupies_until_after_t0 },
 		{ "record_reuse", record_reuse },
 		{ "withdrawal_with_and_without_data", withdrawal_with_and_without_data },
 		{ "pending_failures_are_settled", pending_failures_are_settled },

@@ -175,6 +175,36 @@ static void estimate_formula_and_failures(void) {
 	ASSERT_NEAR(1070, planner_task_duration(task, &source), 1e-9);
 	ASSERT_EQ_INT(PLANNER_DURATION_ESTIMATED, source);
 	ASSERT_FALSE(planner_estimate_needed(task));
+	// The counts are kept: a change of an overhead gives the new duration without another estimate.
+	ASSERT_TRUE(planner_estimate_overheads(task, 30, 120));
+	ASSERT_NEAR(600 + 20 * 30 + 2 * 120 + 30, planner_task_duration(task, NULL), 1e-9);
+	ASSERT_TRUE(planner_estimate_overheads(task, 30, 0));
+	ASSERT_NEAR(600 + 20 * 30 + 30, planner_task_duration(task, NULL), 1e-9);
+	ASSERT_FALSE(planner_estimate_overheads(task, 30, 0));
+	ASSERT_FALSE(planner_estimate_needed(task));
+	// The counts survive the store form; the stored duration follows the overheads after the restore.
+	planner_new_uuid(task->uuid);
+	task->created = 1764324764;
+	char *stored = planner_task_serialize(task, true);
+	ASSERT_TRUE(strstr(stored, " 1230 exposure=600 frames=20 operations=2 waits=30\n") != NULL);
+	char error[INDIGO_VALUE_SIZE];
+	planner_task *restored = planner_task_new();
+	ASSERT_TRUE(planner_task_parse(stored, PLANNER_PARSE_STORE, restored, error, sizeof(error)));
+	ASSERT_EQ_INT(PLANNER_ESTIMATE_KNOWN, restored->estimate_state);
+	ASSERT_NEAR(1230, restored->estimate, 1e-9);
+	ASSERT_TRUE(planner_estimate_overheads(restored, 10, 120));
+	ASSERT_NEAR(1070, planner_task_duration(restored, NULL), 1e-9);
+	planner_task_free(restored);
+	// A stored estimate without counts, written by an earlier version, is requested again.
+	*strstr(stored, " exposure=") = '\n';
+	memmove(strstr(stored, " 1230\n") + 6, strstr(stored, "waits=30\n") + 9, strlen(strstr(stored, "waits=30\n") + 9) + 1);
+	ASSERT_TRUE(strstr(stored, " 1230\n\n") != NULL);
+	restored = planner_task_new();
+	ASSERT_TRUE(planner_task_parse(stored, PLANNER_PARSE_STORE, restored, error, sizeof(error)));
+	ASSERT_TRUE(planner_estimate_needed(restored));
+	planner_task_free(restored);
+	free(stored);
+	ASSERT_TRUE(planner_estimate_overheads(task, 10, 120));
 	// At least one second, so a known estimate reads back from the store form.
 	dispatch = counts("0", "0", "0", "0", "false");
 	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(task, &dispatch, 10, 120));

@@ -6,7 +6,7 @@ Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x0300000A`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x0300000B`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -150,7 +150,7 @@ All times are UTC `time_t` from `planner_time()`, which the unit tests replace t
 // @execution <uuid> <timestamp> <STATE> <start> <end> <latest> <flags> <description>
 ```
 
-Timestamps are `YYYY-MM-DDTHH:MM:SSZ`, written with `indigo_timetoisogm()` plus `Z` and parsed strictly (`planner_format_timestamp()`, `planner_parse_timestamp()`); `-` is none. The timestamp is the planned start for `PLANNED`, the start for `RUNNING`, the end for `SUCCEEDED` and `FAILED`, and the last return for `UNPLANNED`. `flags` is `flip` or `-`. A description is one line, control characters become blanks, and it is cut to 511 bytes.
+Timestamps are `YYYY-MM-DDTHH:MM:SSZ`, written with `indigo_timetoisogm()` plus `Z` and parsed strictly (`planner_format_timestamp()`, `planner_parse_timestamp()`); `-` is none. The timestamp is the planned start for `PLANNED`, the start for `RUNNING`, the end for `SUCCEEDED` and `FAILED`, and the last return for `UNPLANNED`. `flags` is `flip` or `-`. A description is one line, control characters become blanks, and it is cut to 511 bytes at a UTF-8 character boundary (`copy_description()`): a partial character at the end is dropped. The status texts, messages and reasons the agent copies into fixed buffers (`STATUS.REASON`, the end, stop and failure messages, the dispatch answer, the texts of observed properties) are cut the same way by `planner_copy_value()`, which keeps control characters.
 
 ### 4.4 Store form
 
@@ -158,10 +158,11 @@ Timestamps are `YYYY-MM-DDTHH:MM:SSZ`, written with `indigo_timetoisogm()` plus 
 
 ```text
 // @record <uuid> disposition=<none|final|retried|pending|expired> started=<ts|-> latest=<ts|-> returned=<ts|-> returns=<n> ran=<seconds|-> body=<fnv1a32>
-// @estimate <body hash> <seconds|unknown|error> <message>
+// @estimate <body hash> <seconds> exposure=<s> frames=<n> operations=<n> waits=<s>
+// @estimate <body hash> <unknown|error> <message>
 ```
 
-All `@record` lines follow all `@execution` lines (`after a @record line` otherwise). `@estimate` is written only for a known estimate, `unknown` or a script error; an environment failure is not stored, so it is retried after a restart.
+All `@record` lines follow all `@execution` lines (`after a @record line` otherwise). `@estimate` is written only for a known estimate, `unknown` or a script error; an environment failure is not stored, so it is retried after a restart. A known estimate keeps the counts of `estimate()`; its seconds are informative, the duration is computed again from the counts and the current overheads when the task is restored (7.9). A known estimate without counts, written by an earlier version, is read as no estimate, so the body is estimated again.
 
 ### 4.5 Parse modes
 
@@ -286,7 +287,7 @@ The planner's own properties are named `AGENT_PLANNER_*`, following the agent co
 - the candidates (`planner_plan_is_candidate()`): enabled ordinary tasks with outstanding or `PLANNED` executions, not unreachable and without a script error;
 - their records, effective durations, spacing, retry delays and windows;
 - the site, now (`t0`), the settings, the strategy, `MERIDIAN_FLIP`;
-- a `RUNNING` execution, which occupies `[started, started + duration]`;
+- a `RUNNING` execution, which occupies `[started, max(started + duration, t0 + 60 s)]`: one that has run past its expected end, for example an adopted orphan after a restart, has not ended and keeps the time until a minute after `t0` (`occupy_fixed()`, `overrunning_execution_occupies_until_after_t0` in `test_agent_planner_plan.c`);
 - the reservation of night hooks: the summed explicit `@duration` of the enabled hooks that declare `NIGHT_START`, at the night start, and `NIGHT_END`, at its end. A hook without `@duration` reserves nothing. In `EXECUTE_PLAN` the `NIGHT_START` reservation follows the executor (`plan_settings()` passes `executing` and `night_start_done`, `occupy_fixed()`): once the `NIGHT_START` occurrence of the night has begun nothing is reserved at its start, since a running hook occupies its own time as a `RUNNING` record and an ended one needs none; in a night that started before `t0` without that occurrence the reservation is `[t0, t0 + reserve]`, because the hooks run right after `STARTUP` or as soon as the night has work. A coming night and the `NIGHT_END` reservation are unchanged. `RESCHEDULE_PLAN` outside `EXECUTE_PLAN` always reserves at the night start.
 
 Urgent tasks and hooks are never planned. `RESCHEDULE_PLAN` first waits for pending estimates of its candidates, at most 10 s each (`await_estimates()`, PHASE `ESTIMATING`), then calls `planner_plan()` once (`run_planning()`). A stored `RUNNING` record that is still unresolved after a restart is failed first (`reconcile_at_start()`).
@@ -353,11 +354,13 @@ Both strategies set each record's start, end (start plus effective duration), la
 
 Estimates (`estimator_kick()`, `planner_estimate_needed()`) run one at a time whenever a Scripting Agent is related, also during a running sequence: at ADD and body edit, at any edit of a task with a script error or a failed estimate, after the configuration restore for a task without an estimate of its body, and, for environment failures, when a Scripting Agent appears (`planner_estimate_retry_environment()`). Hooks get none.
 
-`planner_estimate_apply()` turns the counts of `Sequence.prototype.estimate()` into
+`planner_estimate_apply()` keeps the counts of `Sequence.prototype.estimate()` and `planner_estimate_overheads()` turns them into
 
 ```text
 duration = max(1, round(exposure + frames × FRAME_OVERHEAD + operations × OPERATION_OVERHEAD + waits))
 ```
+
+The duration follows the overheads: `settings_handler()` computes it again for every known estimate when `AGENT_PLANNER_SETTINGS` changes, and a restored task gets it from its stored counts and the current overheads (`add_task_handler()`), so a change of `FRAME_OVERHEAD` or `OPERATION_OVERHEAD` applies at once, also across a restart, without estimating the body again.
 
 `UNKNOWN` gives the default with a message; `SUPPORTED` false (a library without `estimate()`), no answer within 10 s (`estimate_timeout()`) or a missing embedded library are environment failures (default, retried later). A body that throws, or never calls `start()`, is a script error: the task is excluded from planning until an edit. The duration is a planning value, not a time limit.
 
@@ -606,7 +609,7 @@ The original design is kept in the archive of ticket 94dee890. The implementatio
 | --- | --- |
 | 3.1: header plus body at most 16 KiB | only the body and the editable header lines are counted |
 | 3.2: `@name` at most 127 characters | 127 bytes; the message still says characters |
-| 3.4: descriptions cut to 512 bytes | 511 bytes, at a byte boundary |
+| 3.4: descriptions cut to 512 bytes | 511 bytes, at a UTF-8 character boundary |
 | 3.5: `@record` fields | adds `returned=`; `@record` lines follow all `@execution` lines; environment failures are not stored in `@estimate` |
 | 3.7: missing keys return to defaults | so an edit must repeat `@kind` of an urgent task or a hook |
 | 4.4: a hook shows the state of its last occurrence | the last `SUCCEEDED` or `FAILED` one; an `aborted: unsafe` record is skipped |

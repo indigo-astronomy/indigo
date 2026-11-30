@@ -658,6 +658,97 @@ static void descriptions_survive_the_store_form(void) {
 	planner_task_free(task);
 }
 
+static bool valid_utf8(const char *text) {
+	const unsigned char *p = (const unsigned char *)text;
+	while (*p) {
+		int extra = *p < 0x80 ? 0 : (*p & 0xE0) == 0xC0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : (*p & 0xF8) == 0xF0 ? 3 : -1;
+		if (extra < 0) {
+			return false;
+		}
+		p++;
+		for (int i = 0; i < extra; i++, p++) {
+			if ((*p & 0xC0) != 0x80) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// A long description is cut at a character boundary, so no partial UTF-8 character is published or stored.
+static void long_descriptions_are_cut_at_a_character(void) {
+	char source[601], target[INDIGO_VALUE_SIZE];
+	for (int i = 0; i < 600; i += 2) {
+		source[i] = (char)0xC3;
+		source[i + 1] = (char)0xA9;
+	}
+	source[600] = 0;
+	planner_copy_text(target, source);
+	ASSERT_TRUE(strlen(target) <= INDIGO_VALUE_SIZE - 1);
+	ASSERT_TRUE(strlen(target) >= INDIGO_VALUE_SIZE - 3);
+	ASSERT_TRUE(valid_utf8(target));
+	// Three-byte characters, and ASCII that fills the value exactly.
+	for (int i = 0; i < 600; i += 3) {
+		source[i] = (char)0xE2;
+		source[i + 1] = (char)0x82;
+		source[i + 2] = (char)0xAC;
+	}
+	planner_copy_text(target, source);
+	ASSERT_TRUE(strlen(target) >= INDIGO_VALUE_SIZE - 4);
+	ASSERT_TRUE(valid_utf8(target));
+	memset(source, 'a', 600);
+	planner_copy_text(target, source);
+	ASSERT_EQ_INT(INDIGO_VALUE_SIZE - 1, (int)strlen(target));
+	// Messages and reasons copied into fixed buffers are cut at a character as well, control characters kept.
+	for (int i = 0; i < 600; i += 2) {
+		source[i] = (char)0xC3;
+		source[i + 1] = (char)0xA9;
+	}
+	planner_copy_value(target, sizeof(target), source);
+	ASSERT_EQ_INT(INDIGO_VALUE_SIZE - 2, (int)strlen(target));
+	ASSERT_TRUE(valid_utf8(target));
+	char small[8];
+	planner_copy_value(small, sizeof(small), "a\t\xE2\x82\xAC\xE2\x82\xAC");
+	ASSERT_STREQ("a\t\xE2\x82\xAC", small);
+	planner_copy_value(small, sizeof(small), "abc");
+	ASSERT_STREQ("abc", small);
+}
+
+// A valid non-ASCII name and body read back from the store form unchanged.
+static void non_ascii_text_survives_the_store_form(void) {
+	planner_task *task = parse("// @name M31 \xC3\xA9t\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x94\xAD\n\n// \xC5\xBEiadna zmena\n" BODY, PLANNER_PARSE_STORE);
+	ASSERT_TRUE(task != NULL);
+	ASSERT_STREQ("M31 \xC3\xA9t\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x94\xAD", task->name);
+	strcpy(task->uuid, UUID_A);
+	task->created = 1764324764;
+	planner_execution *execution = add_record(task, PLANNER_FAILED, PLANNER_FINAL);
+	planner_copy_text(execution->description, "\xC5\xBEiadne hviezdy \xE2\x82\xAC");
+	// A description at the limit: the published prefix makes the store form cut it again, still at a character.
+	planner_execution *long_execution = add_record(task, PLANNER_FAILED, PLANNER_FINAL);
+	char description[INDIGO_VALUE_SIZE + 100] = "";
+	for (int i = 0; i < 300; i++) {
+		strcat(description, "\xC3\xA9");
+	}
+	planner_copy_text(long_execution->description, description);
+	char *stored = planner_task_serialize(task, true);
+	planner_task *restored = parse(stored, PLANNER_PARSE_STORE);
+	if (restored == NULL) {
+		fprintf(stderr, "%s\n%s\n", error, stored);
+	}
+	ASSERT_TRUE(restored != NULL);
+	ASSERT_STREQ(task->name, restored->name);
+	ASSERT_STREQ(task->body, restored->body);
+	ASSERT_STREQ(execution->description, restored->execution[0].description);
+	ASSERT_TRUE(valid_utf8(restored->execution[1].description));
+	ASSERT_TRUE(strlen(restored->execution[1].description) > 400);
+	char *again = planner_task_serialize(restored, true);
+	ASSERT_STREQ(stored, again);
+	free(again);
+	free(stored);
+	planner_task_free(restored);
+	planner_task_free(task);
+}
+
 // -------------------------------------------------------------------------------- Derived state (4.4, 4.5)
 
 typedef struct {
@@ -1167,6 +1258,8 @@ int main(void) {
 		{ "store_form_round_trip", store_form_round_trip },
 		{ "computed_values_survive_the_store_form", computed_values_survive_the_store_form },
 		{ "descriptions_survive_the_store_form", descriptions_survive_the_store_form },
+		{ "long_descriptions_are_cut_at_a_character", long_descriptions_are_cut_at_a_character },
+		{ "non_ascii_text_survives_the_store_form", non_ascii_text_survives_the_store_form },
 		{ "examples_of_the_derived_state", examples_of_the_derived_state },
 		{ "planned_wins_over_outstanding", planned_wins_over_outstanding },
 		{ "hook_state", hook_state },

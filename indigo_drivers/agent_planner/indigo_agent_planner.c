@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x0300000A
+#define DRIVER_VERSION 0x0300000B
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -535,7 +535,7 @@ static void publish_tasks(indigo_device *device) {
 	for (int i = 0; i < store->count; i++) {
 		planner_task *task = store->task[i];
 		indigo_set_text_item_value(property->items + i, texts[i]);
-		INDIGO_COPY_VALUE(property->items[i].label, *task->name ? task->name : task->uuid);
+		planner_copy_value(property->items[i].label, sizeof(property->items[i].label), *task->name ? task->name : task->uuid);
 	}
 	property->state = INDIGO_OK_STATE;
 	PROPERTY_UNLOCK;
@@ -854,6 +854,8 @@ static void add_task_handler(indigo_device *device, planner_request *request) {
 	if (!request->replay || task->created == 0) {
 		task->created = planner_time();
 	}
+	// A stored known estimate takes its duration from its counts and the current overheads (6.6).
+	planner_estimate_overheads(task, SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD));
 	planner_store_insert(store, task);
 	DEVICE_PRIVATE_DATA->plan_dirty = true;
 	// A replayed task is published by the load finalizer, once for the whole restore.
@@ -1021,6 +1023,15 @@ static void settings_handler(indigo_device *device, planner_request *request) {
 	PROPERTY_UNLOCK;
 	publish_property(device, AGENT_PLANNER_SETTINGS_PROPERTY, INDIGO_OK_STATE, false, NULL);
 	DEVICE_PRIVATE_DATA->plan_dirty = true;
+	// 6.6: the known estimates follow the overheads at once; their counts are kept.
+	bool estimates_changed = false;
+	planner_store *store = &DEVICE_PRIVATE_DATA->store;
+	for (int i = 0; i < store->count; i++) {
+		estimates_changed |= planner_estimate_overheads(store->task[i], SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD));
+	}
+	if (estimates_changed && !request->replay) {
+		publish(device, false);
+	}
 	publish_status(device);
 	if (!request->replay) {
 		save_config(device, false);
@@ -1246,7 +1257,7 @@ static void end_process(indigo_device *device, indigo_property_state state, cons
 	DEVICE_PRIVATE_DATA->exec_reason[0] = 0;
 	FILTER_DEVICE_CONTEXT->running_process = false;
 	if (plan_failed) {
-		INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->plan_failure, message);
+		planner_copy_value(DEVICE_PRIVATE_DATA->plan_failure, sizeof(DEVICE_PRIVATE_DATA->plan_failure), message);
 	}
 	// The site and the Auxiliary Agent kept while the process ran follow the related agents again.
 	update_site(device);
@@ -1557,7 +1568,7 @@ static bool await_estimates(indigo_device *device) {
 		snprintf(DEVICE_PRIVATE_DATA->estimate_task, sizeof(DEVICE_PRIVATE_DATA->estimate_task), "%s", pending->uuid);
 		DEVICE_PRIVATE_DATA->phase = "ESTIMATING";
 		if (DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE) {
-			INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->exec_reason, "estimating duration");
+			planner_copy_value(DEVICE_PRIVATE_DATA->exec_reason, sizeof(DEVICE_PRIVATE_DATA->exec_reason), "estimating duration");
 		}
 		publish_status(device);
 	}
@@ -1715,7 +1726,7 @@ static void reschedule_finalizer(indigo_device *device) {
 
 static void set_phase(indigo_device *device, const char *phase, const char *reason) {
 	DEVICE_PRIVATE_DATA->phase = phase;
-	INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->exec_reason, reason);
+	planner_copy_value(DEVICE_PRIVATE_DATA->exec_reason, sizeof(DEVICE_PRIVATE_DATA->exec_reason), reason);
 	publish_status(device);
 }
 
@@ -1852,14 +1863,14 @@ static void send_prepare(indigo_device *device);
 static void finish_stop(indigo_device *device) {
 	char message[INDIGO_VALUE_SIZE];
 	indigo_property_state state = INDIGO_OK_STATE;
-	INDIGO_COPY_VALUE(message, "Plan execution stopped");
+	planner_copy_value(message, sizeof(message), "Plan execution stopped");
 	if (DEVICE_PRIVATE_DATA->ending) {
 		state = DEVICE_PRIVATE_DATA->end_state;
-		INDIGO_COPY_VALUE(message, DEVICE_PRIVATE_DATA->end_message);
+		planner_copy_value(message, sizeof(message), DEVICE_PRIVATE_DATA->end_message);
 	}
 	if (DEVICE_PRIVATE_DATA->occurrence_failed && state != INDIGO_ALERT_STATE) {
 		state = INDIGO_ALERT_STATE;
-		INDIGO_COPY_VALUE(message, DEVICE_PRIVATE_DATA->hook_failure);
+		planner_copy_value(message, sizeof(message), DEVICE_PRIVATE_DATA->hook_failure);
 	}
 	finish_execute(device, state, message);
 }
@@ -1881,12 +1892,12 @@ static void after_execution(indigo_device *device) {
 		finish_stop(device);
 	} else if (DEVICE_PRIVATE_DATA->adopt_start && DEVICE_PRIVATE_DATA->occurrence_failed && (triggers & PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN))) {
 		char message[INDIGO_VALUE_SIZE];
-		INDIGO_COPY_VALUE(message, DEVICE_PRIVATE_DATA->hook_failure);
+		planner_copy_value(message, sizeof(message), DEVICE_PRIVATE_DATA->hook_failure);
 		finish_execute(device, INDIGO_ALERT_STATE, message);
 	} else if (DEVICE_PRIVATE_DATA->adopt_start) {
 		DEVICE_PRIVATE_DATA->adopt_start = false;
 		if (DEVICE_PRIVATE_DATA->occurrence_failed) {
-			INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->adopted_failure, DEVICE_PRIVATE_DATA->hook_failure);
+			planner_copy_value(DEVICE_PRIVATE_DATA->adopted_failure, sizeof(DEVICE_PRIVATE_DATA->adopted_failure), DEVICE_PRIVATE_DATA->hook_failure);
 		}
 		send_prepare(device);
 	} else {
@@ -1905,7 +1916,7 @@ static void stop_sequence(indigo_device *device, const char *message) {
 	}
 	DEVICE_PRIVATE_DATA->exec = EXEC_STOPPING;
 	DEVICE_PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTING(SETTING_STOP_TIMEOUT);
-	INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->stop_message, message);
+	planner_copy_value(DEVICE_PRIVATE_DATA->stop_message, sizeof(DEVICE_PRIVATE_DATA->stop_message), message);
 	set_phase(device, "STOPPING_SEQUENCE", "stopping the running sequence");
 	// The first check runs at once: agents that are idle already end the wait without an event.
 	schedule_tick(device, 0);
@@ -2014,14 +2025,14 @@ static void request_end(indigo_device *device, indigo_property_state state, cons
 		// stop; never the reverse.
 		if (state == INDIGO_ALERT_STATE && DEVICE_PRIVATE_DATA->end_state != INDIGO_ALERT_STATE) {
 			DEVICE_PRIVATE_DATA->end_state = state;
-			INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->end_message, message);
+			planner_copy_value(DEVICE_PRIVATE_DATA->end_message, sizeof(DEVICE_PRIVATE_DATA->end_message), message);
 		}
 		return;
 	}
 	unsigned keep = PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_UNSAFE) | PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_END);
 	DEVICE_PRIVATE_DATA->ending = true;
 	DEVICE_PRIVATE_DATA->end_state = state;
-	INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->end_message, message);
+	planner_copy_value(DEVICE_PRIVATE_DATA->end_message, sizeof(DEVICE_PRIVATE_DATA->end_message), message);
 	cancel_triggers(device, ~keep);
 	if (DEVICE_PRIVATE_DATA->occurrence & ~keep) {
 		cancel_occurrence(device);
@@ -2079,7 +2090,7 @@ static bool complete_occurrence(indigo_device *device, time_t now) {
 	if (bit == PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_SHUTDOWN)) {
 		// finish_execute() resets the hook state, so the message is copied first.
 		char message[INDIGO_VALUE_SIZE];
-		INDIGO_COPY_VALUE(message, failed ? DEVICE_PRIVATE_DATA->hook_failure : DEVICE_PRIVATE_DATA->end_message);
+		planner_copy_value(message, sizeof(message), failed ? DEVICE_PRIVATE_DATA->hook_failure : DEVICE_PRIVATE_DATA->end_message);
 		finish_execute(device, failed ? INDIGO_ALERT_STATE : DEVICE_PRIVATE_DATA->end_state, message);
 		return false;
 	}
@@ -2136,7 +2147,7 @@ static void hook_outcome(indigo_device *device, planner_task *task, int index, p
 	if (DEVICE_PRIVATE_DATA->occurrence != 0) {
 		DEVICE_PRIVATE_DATA->occurrence_next = DEVICE_PRIVATE_DATA->occurrence_count;
 	}
-	INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->hook_failure, message);
+	planner_copy_value(DEVICE_PRIVATE_DATA->hook_failure, sizeof(DEVICE_PRIVATE_DATA->hook_failure), message);
 }
 
 // -------------------------------------------------------------------------------- Safety (10)
@@ -2650,7 +2661,7 @@ static void decide(indigo_device *device) {
 					indigo_send_message(device, NULL, "The SHUTDOWN hooks are not run: another sequence is running");
 				}
 				char message[INDIGO_VALUE_SIZE];
-				INDIGO_COPY_VALUE(message, DEVICE_PRIVATE_DATA->end_message);
+				planner_copy_value(message, sizeof(message), DEVICE_PRIVATE_DATA->end_message);
 				finish_execute(device, DEVICE_PRIVATE_DATA->end_state, message);
 				return;
 			}
@@ -2693,7 +2704,7 @@ static void decide(indigo_device *device) {
 		// Step 5: the end follows once no occurrence of the end remains; a STOP has ended the process before (finish_stop()).
 		if (DEVICE_PRIVATE_DATA->ending) {
 			char message[INDIGO_VALUE_SIZE];
-			INDIGO_COPY_VALUE(message, DEVICE_PRIVATE_DATA->end_message);
+			planner_copy_value(message, sizeof(message), DEVICE_PRIVATE_DATA->end_message);
 			finish_execute(device, DEVICE_PRIVATE_DATA->end_state, message);
 			return;
 		}
@@ -3206,7 +3217,7 @@ static void remote_handler(indigo_device *device, void *data) {
 			break;
 		case REMOTE_SEQUENCE_FAILURE:
 			if ((value = event_item(event, "MESSAGE")) != NULL) {
-				INDIGO_COPY_VALUE(slot->failure, value);
+				planner_copy_value(slot->failure, sizeof(slot->failure), value);
 			}
 			break;
 		case REMOTE_OWNER:
@@ -3417,7 +3428,7 @@ static void execute_abort(indigo_device *device) {
 	}
 	DEVICE_PRIVATE_DATA->cause = PLANNER_CAUSE_USER;
 	if (exec == EXEC_STOPPING) {
-		INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->stop_message, "Plan execution aborted");
+		planner_copy_value(DEVICE_PRIVATE_DATA->stop_message, sizeof(DEVICE_PRIVATE_DATA->stop_message), "Plan execution aborted");
 		stop_check(device);
 	} else {
 		stop_sequence(device, "Plan execution aborted");
@@ -3928,7 +3939,7 @@ static void observe_remote(indigo_client *client, indigo_property *property, boo
 	event->state = property->state;
 	for (int i = 0; i < property->count && !deleted && property->type == INDIGO_TEXT_VECTOR && event->count < REMOTE_ITEMS; i++) {
 		INDIGO_COPY_NAME(event->names[event->count], property->items[i].name);
-		INDIGO_COPY_VALUE(event->values[event->count], indigo_get_text_item_value(property->items + i));
+		planner_copy_value(event->values[event->count], sizeof(event->values[event->count]), indigo_get_text_item_value(property->items + i));
 		event->count++;
 	}
 	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, remote_handler, event, free_data);

@@ -266,7 +266,7 @@ void planner_dispatch_set(planner_dispatch *dispatch, const char *item, const ch
 	};
 	for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
 		if (!strcmp(fields[i].name, item)) {
-			snprintf((char *)dispatch + fields[i].offset, fields[i].size, "%s", value);
+			planner_copy_value((char *)dispatch + fields[i].offset, fields[i].size, value);
 			return;
 		}
 	}
@@ -296,8 +296,21 @@ static double count_value(const char *text) {
 	return end != text && isfinite(value) && value > 0 ? value : 0;
 }
 
-// The answer of an estimate of the current body: duration = exposure + frames × FRAME_OVERHEAD + operations ×
-// OPERATION_OVERHEAD + waits, at least one second.
+// The duration of a known estimate from its counts and the current overheads: exposure + frames × FRAME_OVERHEAD +
+// operations × OPERATION_OVERHEAD + waits, at least one second. It is computed again whenever an overhead changes, so
+// only the counts are kept. Returns whether the duration changed.
+bool planner_estimate_overheads(planner_task *task, double frame_overhead, double operation_overhead) {
+	if (task->estimate_state != PLANNER_ESTIMATE_KNOWN) {
+		return false;
+	}
+	double duration = task->estimate_exposure + task->estimate_frames * frame_overhead + task->estimate_operations * operation_overhead + task->estimate_waits;
+	duration = duration < 1 ? 1 : round(duration);
+	bool changed = duration != task->estimate;
+	task->estimate = duration;
+	return changed;
+}
+
+// The answer of an estimate of the current body: its counts, and the duration they give with the current overheads.
 planner_estimate_result planner_estimate_apply(planner_task *task, const planner_dispatch *dispatch, double frame_overhead, double operation_overhead) {
 	task->estimate_body = task->body_hash;
 	task->estimate = 0;
@@ -326,10 +339,13 @@ planner_estimate_result planner_estimate_apply(planner_task *task, const planner
 		planner_copy_text(task->estimate_message, "the body has steps of unknown length");
 		return PLANNER_ESTIMATED_UNKNOWN;
 	}
-	double duration = count_value(dispatch->exposure) + count_value(dispatch->frames) * frame_overhead + count_value(dispatch->operations) * operation_overhead + count_value(dispatch->waits);
-	task->estimate = duration < 1 ? 1 : round(duration);
+	task->estimate_exposure = count_value(dispatch->exposure);
+	task->estimate_frames = count_value(dispatch->frames);
+	task->estimate_operations = count_value(dispatch->operations);
+	task->estimate_waits = count_value(dispatch->waits);
 	task->estimate_state = PLANNER_ESTIMATE_KNOWN;
 	task->estimate_message[0] = 0;
+	planner_estimate_overheads(task, frame_overhead, operation_overhead);
 	return PLANNER_ESTIMATED;
 }
 

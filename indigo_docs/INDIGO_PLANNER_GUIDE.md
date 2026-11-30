@@ -325,7 +325,7 @@ Planning needs to know how long an execution runs. The duration in use is shown 
 duration = exposure time + frames × FRAME_OVERHEAD + operations × OPERATION_OVERHEAD + waits
 ```
 
-`FRAME_OVERHEAD` (10 s) and `OPERATION_OVERHEAD` (120 s per slew, focus, guiding start and similar step) are settings. A body with steps of unknown length, an estimate that gets no answer within 10 s, or a Scripting Agent without the embedded library give the default, with a message that asks for `@duration`.
+`FRAME_OVERHEAD` (10 s) and `OPERATION_OVERHEAD` (120 s per slew, focus, guiding start and similar step) are settings. A change of either applies at once to every estimated duration; the planner keeps the counts, so the body is not estimated again. A body with steps of unknown length, an estimate that gets no answer within 10 s, or a Scripting Agent without the embedded library give the default, with a message that asks for `@duration`.
 
 > **Important:** The body runs for the estimate too. It must only build its sequence before `start()`: no property changes, no timers, no messages. The planner can't check this.
 

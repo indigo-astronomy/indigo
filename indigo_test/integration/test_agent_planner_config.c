@@ -35,6 +35,7 @@
 #include <indigo/indigo_uni_io.h>
 
 #include <indigo_drivers/agent_planner/indigo_agent_planner.h>
+#include <indigo_drivers/agent_planner/indigo_agent_planner_internal.h>
 
 // GCC defines __SANITIZE_ADDRESS__; Clang answers __has_feature(address_sanitizer). Apple Clang has no leak detector:
 // the recoverable leak check returns 0 there.
@@ -73,6 +74,7 @@
 #define UUID_LATE_RECORD		"66666666-6666-4666-8666-666666666666"
 #define UUID_DONE_RECORD		"77777777-7777-4777-8777-777777777777"
 #define UUID_BROKEN_TASK		"88888888-8888-4888-8888-888888888888"
+#define UUID_ESTIMATED_TASK	"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 #define UUID_CLIENT_TASK		"99999999-9999-4999-8999-999999999999"
 
 typedef struct {
@@ -512,9 +514,7 @@ static bool new_task_uuid(char names[][64], int count, char *uuid) {
 	return found;
 }
 
-static bool add_named(const char *name, char *uuid) {
-	char text[512];
-	snprintf(text, sizeof(text), "// @name %s\n\n" BODY, name);
+static bool add_text(const char *text, char *uuid) {
 	char names[PLANNER_MAX_TASKS_FOR_TEST][64];
 	indigo_property *tasks = snapshot(TASKS);
 	int count = tasks ? tasks->count : 0;
@@ -525,6 +525,12 @@ static bool add_named(const char *name, char *uuid) {
 	REQUIRE(add_task(text) == INDIGO_OK_STATE);
 	REQUIRE(new_task_uuid(names, count, uuid));
 	return true;
+}
+
+static bool add_named(const char *name, char *uuid) {
+	char text[512];
+	snprintf(text, sizeof(text), "// @name %s\n\n" BODY, name);
+	return add_text(text, uuid);
 }
 
 // -------------------------------------------------------------------------------- Stored tasks with records
@@ -540,7 +546,7 @@ static const char *early_task =
 	"// @execution " UUID_EARLY_RECORD " 2030-01-01T20:00:00Z PLANNED 2030-01-01T20:00:00Z 2030-01-01T21:00:00Z 2030-01-01T20:30:00Z flip\n"
 	"// @record " UUID_DONE_RECORD " disposition=none started=2026-01-03T02:00:00Z latest=- returned=- returns=0 ran=3600\n"
 	"// @record " UUID_EARLY_RECORD " disposition=none started=- latest=2030-01-01T20:30:00Z returned=- returns=0 ran=-\n"
-	"// @estimate 00000000 4200\n\n" BODY;
+	"// @estimate 00000000 4200 exposure=4200 frames=0 operations=0 waits=0\n\n" BODY;
 
 static const char *late_task =
 	"// @task " UUID_LATE_TASK "\n// @name Late\n// @created 2026-01-04T00:00:00Z\n"
@@ -822,6 +828,11 @@ static void persistence_round_trip(void) {
 	char uuid[64];
 	ASSERT_TRUE(add_named("Second", uuid));
 	char *second_before = task_text(uuid);
+	// A valid non-ASCII name and body are saved and restored unchanged.
+	char third_uuid[64];
+	ASSERT_TRUE(add_text("// @name Tret\xC3\xAD \xE2\x82\xAC \xF0\x9F\x94\xAD\n\n// \xC5\xBEiadna zmena\n" BODY, third_uuid));
+	char *third_before = task_text(third_uuid);
+	ASSERT_TRUE(third_before != NULL && strstr(third_before, "// @name Tret\xC3\xAD \xE2\x82\xAC \xF0\x9F\x94\xAD\n") != NULL && strstr(third_before, "// \xC5\xBEiadna zmena\n") != NULL);
 	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(FEATURES, AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, true));
 	unsigned before = revision(SETTINGS);
 	indigo_change_number_property_1(&test_client, AGENT, SETTINGS, AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 25);
@@ -840,16 +851,20 @@ static void persistence_round_trip(void) {
 	char *second = strstr(config, uuid);
 	ASSERT_TRUE(early != NULL && second != NULL && early < second);
 	ASSERT_TRUE(strstr(config, "// @record " UUID_DONE_RECORD " disposition=none") != NULL);
-	ASSERT_TRUE(strstr(config, "// @estimate 00000000 4200") != NULL);
+	ASSERT_TRUE(strstr(config, "// @estimate 00000000 4200 exposure=4200 frames=0 operations=0 waits=0\n") != NULL);
 	free(config);
 	// Everything comes back after a shutdown and an init.
 	ASSERT_TRUE(start_planner());
-	ASSERT_EQ_INT(2, task_count());
+	ASSERT_EQ_INT(3, task_count());
 	char *early_after = task_text(UUID_EARLY_TASK);
 	char *second_after = task_text(uuid);
-	ASSERT_TRUE(early_after != NULL && second_after != NULL);
+	char *third_after = task_text(third_uuid);
+	ASSERT_TRUE(early_after != NULL && second_after != NULL && third_after != NULL);
 	ASSERT_STREQ(early_before, early_after);
 	ASSERT_STREQ(second_before, second_after);
+	ASSERT_STREQ(third_before, third_after);
+	free(third_before);
+	free(third_after);
 	ASSERT_TRUE(switch_value(FEATURES, AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME));
 	ASSERT_NEAR(25, number_value(SETTINGS, AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME), 0);
 	// Derived executions are recomputed, and the plan counts as dirty after the load.
@@ -862,6 +877,53 @@ static void persistence_round_trip(void) {
 	free(second_before);
 	free(second_after);
 	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(FEATURES, AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, false));
+	stop_planner();
+}
+
+static bool wait_task_contains(const char *uuid, const char *needle) {
+	for (int i = 0; i < 100; i++) {
+		char *text = task_text(uuid);
+		bool found = text != NULL && strstr(text, needle) != NULL;
+		free(text);
+		if (found) {
+			return true;
+		}
+		indigo_usleep(50000);
+	}
+	return false;
+}
+
+// 6.6: a restored known estimate takes its duration from its stored counts and the overheads of the restored settings,
+// not from the stored seconds.
+static void restored_estimate_follows_the_overheads(void) {
+	remove_config_files();
+	planner_task *parsed = planner_task_new();
+	char error[INDIGO_VALUE_SIZE], text[1024];
+	ASSERT_TRUE(planner_task_parse("// @name Estimated\n\n" BODY, PLANNER_PARSE_CLIENT, parsed, error, sizeof(error)));
+	uint32_t hash = parsed->body_hash;
+	planner_task_free(parsed);
+	snprintf(text, sizeof(text), "// @task " UUID_ESTIMATED_TASK "\n// @name Estimated\n// @created 2026-01-05T00:00:00Z\n// @estimate %08x 1000 exposure=600 frames=20 operations=2 waits=30\n\n" BODY, hash);
+	const char *stored[] = { text };
+	const char *settings = "<newNumberVector device='" AGENT "' name='" SETTINGS "'>\n<oneNumber name='" AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME "'>30</oneNumber>\n<oneNumber name='" AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME "'>60</oneNumber>\n</newNumberVector>\n";
+	ASSERT_TRUE(write_config(0, settings, stored, 1));
+	ASSERT_TRUE(start_planner());
+	ASSERT_NEAR(30, number_value(SETTINGS, AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME), 0);
+	// 600 + 20 × 30 + 2 × 60 + 30 = 1350 s.
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:22:30 estimated\n"));
+	// A change of an overhead applies at once and is saved with the counts: 600 + 20 × 10 + 2 × 60 + 30 = 950 s.
+	unsigned before = revision(SETTINGS);
+	indigo_change_number_property_1(&test_client, AGENT, SETTINGS, AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, 10);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_settled(SETTINGS, before));
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:15:50 estimated\n"));
+	stop_planner();
+	char *config = read_config(0);
+	ASSERT_TRUE(config != NULL);
+	char expected[128];
+	snprintf(expected, sizeof(expected), "// @estimate %08x 950 exposure=600 frames=20 operations=2 waits=30\n", hash);
+	ASSERT_TRUE(strstr(config, expected) != NULL);
+	free(config);
+	ASSERT_TRUE(start_planner());
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:15:50 estimated\n"));
 	stop_planner();
 }
 
@@ -1243,6 +1305,7 @@ int main(void) {
 		{ "running_task_and_record_fields", running_task_and_record_fields },
 		{ "deleting_and_editing_planned_tasks", deleting_and_editing_planned_tasks },
 		{ "persistence_round_trip", persistence_round_trip },
+		{ "restored_estimate_follows_the_overheads", restored_estimate_follows_the_overheads },
 		{ "records_only_from_the_replay", records_only_from_the_replay },
 		{ "refused_replay_entries", refused_replay_entries },
 		{ "replay_over_the_task_limit", replay_over_the_task_limit },

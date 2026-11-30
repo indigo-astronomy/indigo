@@ -182,7 +182,8 @@ typedef struct {
 	uint32_t body_hash;
 	planner_estimate_state estimate_state;
 	uint32_t estimate_body;
-	double estimate;			// seconds
+	double estimate;			// seconds, from the counts and the current overheads
+	double estimate_exposure, estimate_frames, estimate_operations, estimate_waits;	// the counts of a known estimate
 	char estimate_message[INDIGO_VALUE_SIZE];
 	char reason[INDIGO_VALUE_SIZE];	// derived by the last planning run or check (6.8), "-" without one
 	char *body;
@@ -228,6 +229,7 @@ extern void planner_task_free(planner_task *task);
 extern bool planner_task_parse(const char *text, planner_parse_mode mode, planner_task *task, char *error, size_t error_size);
 extern char *planner_task_serialize(const planner_task *task, bool store);
 extern void planner_copy_text(char *target, const char *source);
+extern void planner_copy_value(char *target, size_t size, const char *source);
 
 // -------------------------------------------------------------------------------- Derived counts, state, duration and reason (4.2, 4.4, 6.6, 6.8)
 
@@ -505,6 +507,7 @@ typedef enum {
 extern bool planner_estimate_needed(const planner_task *task);
 extern void planner_estimate_token(const planner_task *task, char *token, size_t size);
 extern planner_estimate_result planner_estimate_apply(planner_task *task, const planner_dispatch *dispatch, double frame_overhead, double operation_overhead);
+extern bool planner_estimate_overheads(planner_task *task, double frame_overhead, double operation_overhead);
 extern void planner_estimate_fail(planner_task *task, const char *reason);
 extern int planner_estimate_retry_environment(planner_store *store);
 

@@ -147,7 +147,7 @@ static plan_snapshot *take_snapshots(planner_store *store) {
 		snapshots[i].task = task;
 		snapshots[i].count = task->execution_count;
 		snapshots[i].execution = task->execution_count ? indigo_safe_malloc_copy(task->execution_count * sizeof(planner_execution), task->execution) : NULL;
-		INDIGO_COPY_VALUE(snapshots[i].reason, task->reason);
+		planner_copy_value(snapshots[i].reason, sizeof(snapshots[i].reason), task->reason);
 	}
 	return snapshots;
 }
@@ -158,7 +158,7 @@ static void restore_snapshots(plan_snapshot *snapshots, int count) {
 		indigo_safe_free(task->execution);
 		task->execution = snapshots[i].execution;
 		task->execution_count = task->execution_allocated = snapshots[i].count;
-		INDIGO_COPY_VALUE(task->reason, snapshots[i].reason);
+		planner_copy_value(task->reason, sizeof(task->reason), snapshots[i].reason);
 		snapshots[i].execution = NULL;
 	}
 }
@@ -237,7 +237,10 @@ static time_t effective_duration(const planner_task *task) {
 	return duration > 0 ? duration : 1;
 }
 
-// The time RUNNING executions occupy and the night hook time reserved at the night boundaries (6.1, 9.2).
+#define RUNNING_MARGIN		60		// seconds a RUNNING execution past its expected end still occupies after t0
+
+// The time RUNNING executions occupy and the night hook time reserved at the night boundaries (6.1, 9.2). A RUNNING
+// execution that has run past its expected end has not ended: it occupies the time until a minute after t0.
 static void occupy_fixed(plan_run *run, planner_store *store) {
 	time_t night_start_reserve = 0, night_end_reserve = 0;
 	for (int i = 0; i < store->count; i++) {
@@ -246,7 +249,11 @@ static void occupy_fixed(plan_run *run, planner_store *store) {
 			planner_execution *execution = task->execution + j;
 			if (execution->state == PLANNER_RUNNING) {
 				time_t start = execution->start ? execution->start : execution->started;
-				occupy(run, start, start + effective_duration(task));
+				time_t end = start + effective_duration(task);
+				if (end < run->t0 + RUNNING_MARGIN) {
+					end = run->t0 + RUNNING_MARGIN;
+				}
+				occupy(run, start, end);
 			}
 		}
 		// The reservation is the explicit @duration of the hook (3.2); a hook without one reserves nothing.
@@ -1198,7 +1205,7 @@ static void unplaced_reason(const plan_run *run, const plan_candidate *candidate
 static void derive_reason(const plan_run *run, const plan_candidate *candidate) {
 	planner_task *task = candidate->task;
 	if (candidate->placed == candidate->slots) {
-		INDIGO_COPY_VALUE(task->reason, "-");
+		planner_copy_value(task->reason, sizeof(task->reason), "-");
 	} else {
 		unplaced_reason(run, candidate, task->reason, sizeof(task->reason));
 	}
@@ -1251,7 +1258,7 @@ static void prepare(plan_run *run, planner_store *store) {
 		}
 		if (!planner_plan_is_candidate(task)) {
 			withdraw_planned(task);
-			INDIGO_COPY_VALUE(task->reason, "-");
+			planner_copy_value(task->reason, sizeof(task->reason), "-");
 			continue;
 		}
 		planner_sky_target target;
@@ -1263,7 +1270,7 @@ static void prepare(plan_run *run, planner_store *store) {
 				add_message(run->result, "Task %s is %s", task->uuid, reason);
 			}
 			withdraw_planned(task);
-			INDIGO_COPY_VALUE(task->reason, reason);
+			planner_copy_value(task->reason, sizeof(task->reason), reason);
 			continue;
 		}
 		plan_candidate *candidate = run->candidate + run->candidate_count++;

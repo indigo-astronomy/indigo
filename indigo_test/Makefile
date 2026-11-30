@@ -2724,7 +2724,7 @@ test-scheduler-sandbox: check-lib
 test-agent-scheduler: check-lib $(INTEGRATION_BUILD)/test_agent_scheduler
 	$(INTEGRATION_BUILD)/test_agent_scheduler
 
-$(INTEGRATION_BUILD)/test_agent_planner_config: integration/test_agent_planner_config.c test_runner.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(INTEGRATION_BUILD)
+$(INTEGRATION_BUILD)/test_agent_planner_config: integration/test_agent_planner_config.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
 
 .PHONY: test-agent-planner-config
