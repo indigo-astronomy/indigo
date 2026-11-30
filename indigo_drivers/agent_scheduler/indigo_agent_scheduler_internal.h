@@ -51,8 +51,8 @@
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_observe.h"
 #include "indigo_agent_scheduler_safety.h"
+#include "indigo_agent_scheduler_select.h"
 
-#define MAX_TASKS									128
 #define TASKS_GROUP								"Tasks"
 #define AGENTS_GROUP							"Agents"
 #define ESTIMATE_TIMEOUT					10
@@ -155,25 +155,6 @@
 #define RESTORE_HISTORY_ITEM			(RESTORE_HISTORY_PROPERTY->items + 0)
 #define AGENTS_PROPERTY						(PRIVATE_DATA->agents_property)
 #define AGENT_LIST_PROPERTY(role)	(PRIVATE_DATA->agent_list_properties[role])
-
-typedef enum {
-	RUN_IDLE = 0,
-	RUN_STARTING,
-	RUN_RUNNING,
-	RUN_STOPPING
-} run_phase;
-
-typedef enum {
-	RUN_TASK = 0,
-	RUN_STARTUP_HOOK,
-	RUN_SHUTDOWN_HOOK,
-	RUN_NIGHT_START_HOOK,
-	RUN_NIGHT_END_HOOK,
-	RUN_IDLE_HOOK,
-	RUN_RESUME_HOOK,
-	RUN_UNSAFE_HOOK,
-	RUN_SAFE_HOOK
-} run_kind;
 
 typedef enum {
 	NIGHT_NOTICE_NONE = 0,
@@ -355,6 +336,7 @@ extern const agent_role owner_item_roles[OWNER_COUNT];
 extern indigo_client *agent_client;
 
 // indigo_agent_scheduler.c
+extern void build_model(indigo_device *device, scheduler_model *model);
 extern run_kind hook_kind(indigo_device *device, scheduler_task *task);
 extern bool is_hook(indigo_device *device, scheduler_task *task);
 extern int find_task(indigo_device *device, const char *name);

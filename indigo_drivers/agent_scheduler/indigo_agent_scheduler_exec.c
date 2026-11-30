@@ -669,19 +669,11 @@ static void refresh_sky(indigo_device *device, time_t now) {
 	}
 }
 
-// the task can run from now for its duration; later tells whether the sky constraints hold now and fail only later in the run
-static bool eligible_now(indigo_device *device, scheduler_task *task, time_t now, const char **reason, bool *later) {
-	int duration = task_duration(task, NULL);
-	return indigo_scheduler_points_check(&PRIVATE_DATA->sky, &task->points, &task->header, now, now + duration, reason, later);
-}
-
-static double score(indigo_device *device, scheduler_task *task, time_t now) {
-	return indigo_scheduler_score(&PRIVATE_DATA->sky, &task->target, &task->points, &task->header, now, SETTINGS_SETTING_WEIGHT_ITEM->number.value, SETTINGS_ALTITUDE_WEIGHT_ITEM->number.value);
-}
-
 // a task waits for its estimate, which also finds script errors before the first run
 static bool estimate_pending(indigo_device *device, int slot) {
-	return PRIVATE_DATA->tasks[slot].estimate_needed || PRIVATE_DATA->estimate_slot == slot;
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_estimate_pending(&model, slot);
 }
 
 // updates delays and expiry of all tasks
@@ -709,109 +701,62 @@ static void update_task_states(indigo_device *device, time_t now) {
 
 // selects the eligible urgent task submitted first, -1 if none
 static int select_urgent(indigo_device *device, time_t now) {
-	int best = -1;
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		int slot = PRIVATE_DATA->order[i];
-		scheduler_task *task = PRIVATE_DATA->tasks + slot;
-		const char *reason;
-		bool later;
-		if (is_urgent(task) && !is_hook(device, task) && !task->script_error && !is_unreachable(task) && !estimate_pending(device, slot) && is_selectable_state(task->state) && is_enabled(task) && eligible_now(device, task, now, &reason, &later)) {
-			if (best < 0 || task->urgent_order < PRIVATE_DATA->tasks[best].urgent_order) {
-				best = slot;
-			}
-		}
-	}
-	return best;
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_select_urgent(&model, now);
 }
 
 // selects the task to run now, -1 if none; keeps why each task waits and publishes why nothing can run
 int select_task(indigo_device *device, time_t now) {
-	int best = select_urgent(device, now);
-	double best_score = 0;
-	bool estimating = false, waiting = false;
-	// the eligible tasks without urgency, by slot, which may start when the VISIBILITY plan names them
-	bool candidates[MAX_TASKS] = { false };
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		int slot = PRIVATE_DATA->order[i];
-		scheduler_task *task = PRIVATE_DATA->tasks + slot;
-		if (!is_selectable_state(task->state) || !is_enabled(task) || task->script_error || is_unreachable(task) || is_hook(device, task)) {
-			continue;
-		}
-		const char *reason = NULL;
-		bool later = false;
-		if (estimate_pending(device, slot)) {
-			estimating = true;
-			PRIVATE_DATA->dirty = true;
-			continue;
-		}
-		bool eligible = eligible_now(device, task, now, &reason, &later);
-		// WAITING with the reason or QUEUED, the task list shows the change at the next refresh
-		scheduler_task_select(task, eligible, reason, later);
-		if (!eligible) {
-			waiting = true;
-			continue;
-		}
-		if (best >= 0 && is_urgent(PRIVATE_DATA->tasks + best)) {
-			continue;
-		}
-		candidates[slot] = true;
-		double value = score(device, task, now);
-		if (best < 0 || value > best_score) {
-			best = slot;
-			best_score = value;
-		}
+	scheduler_model model;
+	build_model(device, &model);
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	// a task waiting for its estimate is checked again at the next pass
+	if (selection.estimating) {
+		PRIVATE_DATA->dirty = true;
 	}
-	// a task still waiting for its estimate may outrank the best one, only an urgent task starts before the estimates are known
-	if (estimating && best >= 0 && !is_urgent(PRIVATE_DATA->tasks + best)) {
-		best = -1;
-	}
+	int best = selection.slot;
 	// VISIBILITY starts the plan's first run at its planned time; urgent tasks never wait for it
-	if (best >= 0 && !is_urgent(PRIVATE_DATA->tasks + best) && STRATEGY_VISIBILITY_ITEM->sw.value) {
-		best = select_planned(device, now, candidates, best);
+	if (selection.reason == SELECTION_PLANNED) {
+		best = select_planned(device, now, selection.candidates, best);
 		if (best < 0) {
 			// the reason names the planned run
 			return -1;
 		}
 	}
-	if (best >= 0) {
-		set_reason(device, "");
-		return best;
-	}
-	if (PRIVATE_DATA->order_count == 0) {
-		set_reason(device, "no tasks");
-	} else if (estimating) {
-		set_reason(device, "estimating the task duration");
-	} else if (waiting) {
-		// the tasks wait for their constraints, their reasons are in the task list; the plan made with the latest changes names the next run
-		if (PRIVATE_DATA->plan_dirty) {
-			update_plan(device, now);
-			PRIVATE_DATA->plan_dirty = false;
-			PRIVATE_DATA->plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
-		}
-		set_next_run_reason(device);
-	} else {
-		set_reason(device, "no task is ready");
+	switch (selection.reason) {
+		case SELECTION_TASK:
+		case SELECTION_PLANNED:
+			set_reason(device, "");
+			return best;
+		case SELECTION_NO_TASKS:
+			set_reason(device, "no tasks");
+			break;
+		case SELECTION_ESTIMATING:
+			set_reason(device, "estimating the task duration");
+			break;
+		case SELECTION_WAITING:
+			// the tasks wait for their constraints, their reasons are in the task list; the plan made with the latest changes names the next run, so the plan comes first
+			if (PRIVATE_DATA->plan_dirty) {
+				update_plan(device, now);
+				PRIVATE_DATA->plan_dirty = false;
+				PRIVATE_DATA->plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+			}
+			set_next_run_reason(device);
+			break;
+		case SELECTION_NOT_READY:
+			set_reason(device, "no task is ready");
+			break;
 	}
 	return -1;
 }
 
 // an empty list keeps the scheduler running, ready for urgent tasks
 static bool all_tasks_finished(indigo_device *device) {
-	if (PRIVATE_DATA->order_count == 0) {
-		return false;
-	}
-	bool any = false;
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->order[i];
-		if (is_hook(device, task)) {
-			continue;
-		}
-		any = true;
-		if (is_enabled(task) && !is_terminal_state(task->state) && !task->script_error && !is_unreachable(task)) {
-			return false;
-		}
-	}
-	return any;
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_all_tasks_finished(&model);
 }
 
 // -------------------------------------------------------------------------------- State machine

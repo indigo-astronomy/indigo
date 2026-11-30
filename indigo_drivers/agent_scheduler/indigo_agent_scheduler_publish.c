@@ -39,66 +39,20 @@ void define_task_property(indigo_device *device, int slot) {
 }
 
 const char *task_priority_text(indigo_device *device, scheduler_task *task, char *text, size_t size) {
-	static const char *hook_names[] = { "", "hook startup", "hook shutdown", "hook night start", "hook night end", "hook idle", "hook resume", "hook unsafe", "hook safe" };
-	run_kind kind = hook_kind(device, task);
-	if (kind != RUN_TASK) {
-		return hook_names[kind];
-	}
-	if (task->header.priority_class == SCHEDULER_PRIORITY_HOOK) {
-		return "hook";
-	}
-	if (is_urgent(task)) {
-		return "urgent";
-	}
-	snprintf(text, size, "%s %d", indigo_scheduler_priority_name(task->header.priority_class), task->header.level);
-	return text;
-}
-
-static void build_task_state_label(indigo_device *device, scheduler_task *task, char *label, size_t size) {
-	bool hook = is_hook(device, task);
-	const char *state = hook ? is_enabled(task) ? "HOOK" : "DISABLED" : task->script_error ? "SCRIPT ERROR" : is_unreachable(task) ? "UNREACHABLE" : !is_enabled(task) ? "DISABLED" : is_unplanned(task) ? "UNPLANNED" : task_state_names[task->state];
-	// the reason column is filled only for an unreachable, unplanned or waiting task
-	const char *reason = hook || task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
-	char priority[48], runs[32] = "", retries[32] = "", duration[48] = "";
-	const char *priority_text = task_priority_text(device, task, priority, sizeof(priority));
-	if (!hook) {
-		const char *source;
-		snprintf(runs, sizeof(runs), "run %d/%d", task->runs, task->header.repeat);
-		snprintf(retries, sizeof(retries), "retries left %d", task->header.retry - task->retries_used);
-		int minutes = (task_duration(task, &source) + 59) / 60;
-		snprintf(duration, sizeof(duration), "%dh%02d %s", minutes / 60, minutes % 60, source);
-	}
-	const char *columns[] = { task->header.name, state, priority_text, runs, retries, duration, reason };
-	join_label(label, size, 7, columns);
-}
-
-static indigo_property_state task_light_state(indigo_device *device, scheduler_task *task) {
-	if (task->script_error || (is_unreachable(task) && !is_hook(device, task))) {
-		return INDIGO_ALERT_STATE;
-	}
-	if (!is_enabled(task) || is_hook(device, task)) {
-		return INDIGO_IDLE_STATE;
-	}
-	switch (task->state) {
-		case TASK_RUNNING:
-			return INDIGO_BUSY_STATE;
-		case TASK_DONE:
-			return INDIGO_OK_STATE;
-		case TASK_FAILED:
-		case TASK_EXPIRED:
-			return INDIGO_ALERT_STATE;
-		default:
-			return INDIGO_IDLE_STATE;
-	}
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_task_priority_text(&model, task, text, size);
 }
 
 // redefines the list only when its items or labels changed
 static void update_task_state_property(indigo_device *device) {
+	scheduler_model model;
+	build_model(device, &model);
 	bool redefine = PRIVATE_DATA->task_state_count != PRIVATE_DATA->order_count;
 	char (*labels)[INDIGO_VALUE_SIZE] = PRIVATE_DATA->label_buffer;
 	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
 		int slot = PRIVATE_DATA->order[i];
-		build_task_state_label(device, PRIVATE_DATA->tasks + slot, labels[i], INDIGO_VALUE_SIZE);
+		scheduler_task_state_label(&model, PRIVATE_DATA->tasks + slot, labels[i], INDIGO_VALUE_SIZE);
 		if (!redefine && (PRIVATE_DATA->task_state_slots[i] != slot || strcmp(PRIVATE_DATA->task_state_labels[i], labels[i]))) {
 			redefine = true;
 		}
@@ -109,7 +63,7 @@ static void update_task_state_property(indigo_device *device) {
 		for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
 			char name[INDIGO_NAME_SIZE];
 			snprintf(name, sizeof(name), AGENT_SCHEDULER_TASK_STATE_ITEM_NAME, PRIVATE_DATA->order[i]);
-			indigo_init_light_item(TASK_STATE_PROPERTY->items + i, name, labels[i], task_light_state(device, PRIVATE_DATA->tasks + PRIVATE_DATA->order[i]));
+			indigo_init_light_item(TASK_STATE_PROPERTY->items + i, name, labels[i], scheduler_task_light(&model, PRIVATE_DATA->tasks + PRIVATE_DATA->order[i]));
 			strcpy(PRIVATE_DATA->task_state_labels[i], labels[i]);
 			PRIVATE_DATA->task_state_slots[i] = PRIVATE_DATA->order[i];
 		}
@@ -120,7 +74,7 @@ static void update_task_state_property(indigo_device *device) {
 	} else {
 		bool changed = false;
 		for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-			indigo_property_state state = task_light_state(device, PRIVATE_DATA->tasks + PRIVATE_DATA->order[i]);
+			indigo_property_state state = scheduler_task_light(&model, PRIVATE_DATA->tasks + PRIVATE_DATA->order[i]);
 			if (TASK_STATE_PROPERTY->items[i].light.value != state) {
 				pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 				TASK_STATE_PROPERTY->items[i].light.value = state;
@@ -441,35 +395,9 @@ void update_plan(indigo_device *device, time_t now) {
 	if (PRIVATE_DATA->started && PRIVATE_DATA->hold != HOLD_NONE) {
 		hold_end = (PRIVATE_DATA->safety.unsafe_now ? now : PRIVATE_DATA->safety.last_unsafe) + (time_t)(SETTINGS_SAFE_DELAY_ITEM->number.value * 60);
 	}
-	int count = 0;
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		int slot = PRIVATE_DATA->order[i];
-		scheduler_task *task = PRIVATE_DATA->tasks + slot;
-		if (is_hook(device, task) || is_terminal_state(task->state)) {
-			continue;
-		}
-		bool running = PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current == slot && PRIVATE_DATA->kind == RUN_TASK;
-		scheduler_plan_task *plan_task = PRIVATE_DATA->plan_tasks + count;
-		PRIVATE_DATA->plan_slots[count] = slot;
-		plan_task->header = &task->header;
-		plan_task->target = &task->target;
-		plan_task->points = &task->points;
-		plan_task->selectable = is_enabled(task) && !task->script_error && !is_unreachable(task);
-		plan_task->duration = task_duration(task, NULL);
-		plan_task->runs_left = task->header.repeat - task->runs;
-		plan_task->available_from = (task->state == TASK_RETRY || task->state == TASK_REPEAT) ? task->delay_until : 0;
-		if (plan_task->available_from < hold_end) {
-			plan_task->available_from = hold_end;
-		}
-		plan_task->urgent_order = task->urgent_order;
-		plan_task->running = running;
-		plan_task->running_start = PRIVATE_DATA->run_start;
-		plan_task->running_end = PRIVATE_DATA->run_start + plan_task->duration;
-		if (running && plan_task->running_end < now + 60) {
-			plan_task->running_end = now + 60;
-		}
-		count++;
-	}
+	scheduler_model model;
+	build_model(device, &model);
+	int count = scheduler_plan_input(&model, now, hold_end, PRIVATE_DATA->plan_tasks, PRIVATE_DATA->plan_slots);
 	time_t end = indigo_scheduler_night_end(&PRIVATE_DATA->sky, now);
 	// the scheduler's night now, or the coming one; the plan lasts until its end when that is later than sunrise
 	const scheduler_night *night = indigo_scheduler_night_next(&PRIVATE_DATA->nights, now);

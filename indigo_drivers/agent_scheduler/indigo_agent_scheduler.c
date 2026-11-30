@@ -44,38 +44,43 @@ indigo_client *agent_client = NULL;
 
 // -------------------------------------------------------------------------------- Helpers
 
+// the model the selection reads: the tasks, the hook names, the settings and the run in progress
+void build_model(indigo_device *device, scheduler_model *model) {
+	model->tasks = PRIVATE_DATA->tasks;
+	model->order = PRIVATE_DATA->order;
+	model->order_count = PRIVATE_DATA->order_count;
+	model->hooks[RUN_TASK] = NULL;
+	model->hooks[RUN_STARTUP_HOOK] = indigo_get_text_item_value(HOOKS_STARTUP_ITEM);
+	model->hooks[RUN_SHUTDOWN_HOOK] = indigo_get_text_item_value(HOOKS_SHUTDOWN_ITEM);
+	model->hooks[RUN_NIGHT_START_HOOK] = indigo_get_text_item_value(HOOKS_NIGHT_START_ITEM);
+	model->hooks[RUN_NIGHT_END_HOOK] = indigo_get_text_item_value(HOOKS_NIGHT_END_ITEM);
+	model->hooks[RUN_IDLE_HOOK] = indigo_get_text_item_value(HOOKS_IDLE_ITEM);
+	model->hooks[RUN_RESUME_HOOK] = indigo_get_text_item_value(HOOKS_RESUME_ITEM);
+	model->hooks[RUN_UNSAFE_HOOK] = indigo_get_text_item_value(HOOKS_UNSAFE_ITEM);
+	model->hooks[RUN_SAFE_HOOK] = indigo_get_text_item_value(HOOKS_SAFE_ITEM);
+	model->sky = &PRIVATE_DATA->sky;
+	model->setting_weight = SETTINGS_SETTING_WEIGHT_ITEM->number.value;
+	model->altitude_weight = SETTINGS_ALTITUDE_WEIGHT_ITEM->number.value;
+	model->visibility = STRATEGY_VISIBILITY_ITEM->sw.value;
+	model->estimate_slot = PRIVATE_DATA->estimate_slot;
+	model->phase = PRIVATE_DATA->phase;
+	model->kind = PRIVATE_DATA->kind;
+	model->current = PRIVATE_DATA->current;
+	model->run_start = PRIVATE_DATA->run_start;
+}
+
 // the hook a task serves, RUN_TASK for an ordinary task
 run_kind hook_kind(indigo_device *device, scheduler_task *task) {
-	if (*indigo_get_text_item_value(HOOKS_STARTUP_ITEM) && !strcasecmp(indigo_get_text_item_value(HOOKS_STARTUP_ITEM), task->header.name)) {
-		return RUN_STARTUP_HOOK;
-	}
-	if (*indigo_get_text_item_value(HOOKS_SHUTDOWN_ITEM) && !strcasecmp(indigo_get_text_item_value(HOOKS_SHUTDOWN_ITEM), task->header.name)) {
-		return RUN_SHUTDOWN_HOOK;
-	}
-	if (*indigo_get_text_item_value(HOOKS_NIGHT_START_ITEM) && !strcasecmp(indigo_get_text_item_value(HOOKS_NIGHT_START_ITEM), task->header.name)) {
-		return RUN_NIGHT_START_HOOK;
-	}
-	if (*indigo_get_text_item_value(HOOKS_NIGHT_END_ITEM) && !strcasecmp(indigo_get_text_item_value(HOOKS_NIGHT_END_ITEM), task->header.name)) {
-		return RUN_NIGHT_END_HOOK;
-	}
-	if (*indigo_get_text_item_value(HOOKS_IDLE_ITEM) && !strcasecmp(indigo_get_text_item_value(HOOKS_IDLE_ITEM), task->header.name)) {
-		return RUN_IDLE_HOOK;
-	}
-	if (*indigo_get_text_item_value(HOOKS_RESUME_ITEM) && !strcasecmp(indigo_get_text_item_value(HOOKS_RESUME_ITEM), task->header.name)) {
-		return RUN_RESUME_HOOK;
-	}
-	if (*indigo_get_text_item_value(HOOKS_UNSAFE_ITEM) && !strcasecmp(indigo_get_text_item_value(HOOKS_UNSAFE_ITEM), task->header.name)) {
-		return RUN_UNSAFE_HOOK;
-	}
-	if (*indigo_get_text_item_value(HOOKS_SAFE_ITEM) && !strcasecmp(indigo_get_text_item_value(HOOKS_SAFE_ITEM), task->header.name)) {
-		return RUN_SAFE_HOOK;
-	}
-	return RUN_TASK;
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_hook_kind(&model, task);
 }
 
 // a task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task
 bool is_hook(indigo_device *device, scheduler_task *task) {
-	return task->header.priority_class == SCHEDULER_PRIORITY_HOOK || hook_kind(device, task) != RUN_TASK;
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_is_hook(&model, task);
 }
 
 int find_task(indigo_device *device, const char *name) {

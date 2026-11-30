@@ -1,0 +1,163 @@
+// Copyright (c) 2026 Rumen G. Bogdanovski
+// All rights reserved.
+//
+// You can use this software under the terms of 'INDIGO Astronomy
+// open-source license' (see LICENSE.md).
+//
+// THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
+// OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+// GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+// WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+// NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+// version history
+// 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
+
+/** INDIGO Scheduler agent selection: hook kinds, urgent and ordinary selection, the all-finished rule, the plan input and the task list labels and lights
+ \file indigo_agent_scheduler_select.h
+ */
+
+#ifndef agent_scheduler_select_h
+#define agent_scheduler_select_h
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <time.h>
+
+#include <indigo/indigo_bus.h>
+
+#include "indigo_agent_scheduler_sky.h"
+#include "indigo_agent_scheduler_plan.h"
+#include "indigo_agent_scheduler_task.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define MAX_TASKS									128
+
+typedef enum {
+	RUN_IDLE = 0,
+	RUN_STARTING,
+	RUN_RUNNING,
+	RUN_STOPPING
+} run_phase;
+
+typedef enum {
+	RUN_TASK = 0,
+	RUN_STARTUP_HOOK,
+	RUN_SHUTDOWN_HOOK,
+	RUN_NIGHT_START_HOOK,
+	RUN_NIGHT_END_HOOK,
+	RUN_IDLE_HOOK,
+	RUN_RESUME_HOOK,
+	RUN_UNSAFE_HOOK,
+	RUN_SAFE_HOOK
+} run_kind;
+
+#define RUN_KIND_COUNT						9
+
+/** What the selection reads: the task records by slot, the task list order, the task names of AGENT_SCHEDULER_HOOKS by kind (empty or NULL when not set, the RUN_TASK entry unused), the sky, the settings, the task being estimated and the run in progress.
+ */
+typedef struct {
+	scheduler_task *tasks;
+	const int *order;
+	int order_count;
+	const char *hooks[RUN_KIND_COUNT];
+	const scheduler_sky_grid *sky;
+	double setting_weight;
+	double altitude_weight;
+	bool visibility;
+	int estimate_slot;
+	run_phase phase;
+	run_kind kind;
+	int current;
+	time_t run_start;
+} scheduler_model;
+
+/** The outcome of a selection; the agent sets the reason that each one names.
+ */
+typedef enum {
+	// slot starts now, the reason is cleared
+	SELECTION_TASK = 0,
+	// VISIBILITY: the plan decides whether slot, another candidate or nothing starts now
+	SELECTION_PLANNED,
+	// "no tasks"
+	SELECTION_NO_TASKS,
+	// "estimating the task duration"
+	SELECTION_ESTIMATING,
+	// the tasks wait for their constraints: the agent plans when the plan is dirty, then names the plan's next run
+	SELECTION_WAITING,
+	// "no task is ready"
+	SELECTION_NOT_READY
+} scheduler_selection_reason;
+
+/** A selection: the slot selected, -1 if none; the reason; whether a task waits for its estimate; the eligible tasks without urgency by slot, which may start when the VISIBILITY plan names them.
+ */
+typedef struct {
+	int slot;
+	scheduler_selection_reason reason;
+	bool estimating;
+	bool candidates[MAX_TASKS];
+} scheduler_selection;
+
+// the functions are internal to the agent; hidden, so a loaded driver library neither exports nor interposes them
+#if defined(__GNUC__)
+#pragma GCC visibility push(hidden)
+#endif
+
+/** The hook a task serves, RUN_TASK for an ordinary task; the first kind in the order of run_kind whose name matches the task name, ignoring case.
+ */
+extern run_kind scheduler_hook_kind(const scheduler_model *model, scheduler_task *task);
+
+/** A task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task.
+ */
+extern bool scheduler_is_hook(const scheduler_model *model, scheduler_task *task);
+
+/** A task waits for its estimate, which also finds script errors before the first run.
+ */
+extern bool scheduler_estimate_pending(const scheduler_model *model, int slot);
+
+/** The eligible urgent task submitted first, -1 if none.
+ */
+extern int scheduler_select_urgent(const scheduler_model *model, time_t now);
+
+/** Selects the task to run now: every selectable task that is not waiting for its estimate becomes WAITING with the reason or QUEUED; the urgent task submitted first wins, otherwise the best score, nothing while an estimate is pending. Plans nothing and publishes nothing.
+ */
+extern void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_selection *selection);
+
+/** Every task that is not a hook is finished, disabled, has a script error or is unreachable; an empty list or a list of hooks keeps the scheduler running, ready for urgent tasks.
+ */
+extern bool scheduler_all_tasks_finished(const scheduler_model *model);
+
+/** The input of the plan: the tasks in list order that are neither hooks nor finished, with the slots they come from; no run is available before hold_end. Returns the count.
+ */
+extern int scheduler_plan_input(const scheduler_model *model, time_t now, time_t hold_end, scheduler_plan_task *plan_tasks, int *plan_slots);
+
+/** The PRIORITY column of the task list and the plan: the hook served, "hook", "urgent" or the class and level written into text.
+ */
+extern const char *scheduler_task_priority_text(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
+
+/** The label of the task in AGENT_SCHEDULER_TASK_STATE.
+ */
+extern void scheduler_task_state_label(const scheduler_model *model, scheduler_task *task, char *label, size_t size);
+
+/** The light of the task in AGENT_SCHEDULER_TASK_STATE.
+ */
+extern indigo_property_state scheduler_task_light(const scheduler_model *model, scheduler_task *task);
+
+#if defined(__GNUC__)
+#pragma GCC visibility pop
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* agent_scheduler_select_h */
