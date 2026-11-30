@@ -1,0 +1,751 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ddf01362-1035-4cbf-a263-1c05821d5ea8",
+  "revision": 40,
+  "title": "agent_planner: verify that night hooks do not repeat during a polar night or a night longer than the scan",
+  "description": "Found on 2026-11-30 by comparing indigo_agent_planner with the defects fixed in indigo_agent_scheduler (owner request). Suspected, not yet reproduced.\n\nAn open night's start is the scan origin and its end the scan end (indigo_agent_planner_sky.c:429 night.start = scan->from, :444 night.end = scan_time(scan, scan->count - 1)). exec_night() (indigo_agent_planner.c:2340-2352) recomputes the night when now >= night->end or when the night settings change, and NIGHT_START is suppressed only while night_start_done == night->start (2389). In a civil polar night (e.g. Longyearbyen, 78.2 N, December) the recomputed night therefore gets a new start, so a spurious NIGHT_END followed by a new NIGHT_START is expected roughly every scan length, and any change of a night setting in the middle of the polar night re-runs NIGHT_START.\n\nTasks: (1) unit test in test_agent_planner_sky.c: two reference times inside one polar night must report the same night start, or the contract must be stated; (2) integration test in test_agent_planner_hooks.c at 78.2 N with the test clock, a circumpolar @twilight none task, advance past 2.5 days and change NIGHT_END_OFFSET: expect one NIGHT_START and no NIGHT_END; (3) polar-day case: the message 'No night starts within 24 h, the night hooks do not run' (indigo_agent_planner.c:1496, never asserted) and no night hooks. The expected behaviour for a never-ending night needs an owner decision before a fix. Scheduler models: no_night_and_polar_night, endless_and_missing_nights, recomputed_and_moved_nights (test_agent_scheduler_night.c), no_night_is_reported (test_agent_scheduler.c).",
+  "type": "check",
+  "discovered_at": null,
+  "created_at": "2026-11-30T10:53:04.366757Z",
+  "status": "closed",
+  "branch": "ticket/ddf01362-1035-4cbf-a263-1c05821d5ea8",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6147b1d1-8d77-4db8-b790-7f4a588d3c3f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T19:43:03.452578Z",
+          "last_activity_at": "2026-11-30T20:06:50.032907Z",
+          "ended_at": "2026-11-30T20:06:50.032907Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1426580.329,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T19:43:03.452578Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/ddf01362-1035-4cbf-a263-1c05821d5ea8"
+        },
+        {
+          "at": "2026-11-30T20:06:50.032907Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1426580.329,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "df34082b-bcd4-4002-86ad-a9422ae804df",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T20:06:50.033098Z",
+          "last_activity_at": "2026-11-30T20:13:21.660149Z",
+          "ended_at": "2026-11-30T20:13:21.660149Z",
+          "outcome": {
+            "summary": "Pass. Overlap identity (planner_sky_same_night, sky.c:506) matches scheduler same_night(); evaluate_triggers (planner.c:2520-2549) keeps handled/skipped night by overlap, NIGHT_END fires when the current-or-next night no longer overlaps (next real night never overlaps: night_of_scan picks the first night with end > now, an open start is only possible for a night still in progress; touching nights excluded by strict <), never at an open scan end; offset changes keep the night; end moved before now fires at once; occupy_fixed uses the same test with night_done_end=0 meaning none. Restart resets state as before (reset_hooks). Rebuilt worktree: test_agent_planner_sky, test_agent_planner_plan all passed; test_agent_planner_hooks 29/29 passed including the 4 new tests. Docs, DRIVER_VERSION 0x0300000C and formatting OK. Open points: (2) no-site NIGHT_END at last computed end differs from scheduler (ends at once); not a regression, documented, but with a polar night that end is the open scan end - owner may decide; (3) message repeats per planning run like the existing polar-summer message, whereas scheduler notices only on change - acceptable, low frequency; (4) polar test ~40 s with fixed sleeps and printf diagnostics, unlike other planner tests - non-blocking cleanup.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 391627.051,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4d54618c-19d4-471a-a561-733dff7e6284",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-30T21:19:49.786133Z",
+          "last_activity_at": "2026-11-30T21:19:49.786168Z",
+          "ended_at": "2026-11-30T21:19:49.786168Z",
+          "outcome": {
+            "summary": "Re-review of test cleanup on tree 1d635902: pass. advance_past_a_run() ordering claim holds: decide() calls evaluate_triggers(now) at the top of every pass, then hook_step() begins and runs any pending occurrence (message '<TRIGGER>: n hooks' sent in begin_occurrence) before ordinary dispatch, so the task run observed after the clock advance comes from a decision that evaluated triggers at the new time; the count is taken after the previous run succeeded and the next run is not due before the advance (Polaris every 6 h, Hourly every 60 min), so the negative assertions are not vacuous. Polar night still crosses the 52 h scan end (2 x 27 h) and evaluates after each offset change; the ordinary-night cases evaluate at old end + 30 min and at end - 30 min before asserting no NIGHT_END. Same contract, no fixed sleeps, printf diagnostics removed; whitespace check clean. Branch diff master...HEAD touches only this ticket's planner, test and doc files; the eac0821a ticket files in 'git diff master' are only master having moved ahead (factory: open eac0821a), worktree clean. Rebuilt and ran test_agent_planner_hooks: 29/29 passed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.035,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T20:06:50.033098Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T20:13:21.660149Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. Overlap identity (planner_sky_same_night, sky.c:506) matches scheduler same_night(); evaluate_triggers (planner.c:2520-2549) keeps handled/skipped night by overlap, NIGHT_END fires when the current-or-next night no longer overlaps (next real night never overlaps: night_of_scan picks the first night with end > now, an open start is only possible for a night still in progress; touching nights excluded by strict <), never at an open scan end; offset changes keep the night; end moved before now fires at once; occupy_fixed uses the same test with night_done_end=0 meaning none. Restart resets state as before (reset_hooks). Rebuilt worktree: test_agent_planner_sky, test_agent_planner_plan all passed; test_agent_planner_hooks 29/29 passed including the 4 new tests. Docs, DRIVER_VERSION 0x0300000C and formatting OK. Open points: (2) no-site NIGHT_END at last computed end differs from scheduler (ends at once); not a regression, documented, but with a polar night that end is the open scan end - owner may decide; (3) message repeats per planning run like the existing polar-summer message, whereas scheduler notices only on change - acceptable, low frequency; (4) polar test ~40 s with fixed sleeps and printf diagnostics, unlike other planner tests - non-blocking cleanup."
+        },
+        {
+          "at": "2026-11-30T21:19:49.786133Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T21:19:49.786168Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of test cleanup on tree 1d635902: pass. advance_past_a_run() ordering claim holds: decide() calls evaluate_triggers(now) at the top of every pass, then hook_step() begins and runs any pending occurrence (message '<TRIGGER>: n hooks' sent in begin_occurrence) before ordinary dispatch, so the task run observed after the clock advance comes from a decision that evaluated triggers at the new time; the count is taken after the previous run succeeded and the next run is not due before the advance (Polaris every 6 h, Hourly every 60 min), so the negative assertions are not vacuous. Polar night still crosses the 52 h scan end (2 x 27 h) and evaluates after each offset change; the ordinary-night cases evaluate at old end + 30 min and at end - 30 min before asserting no NIGHT_END. Same contract, no fixed sleeps, printf diagnostics removed; whitespace check clean. Branch diff master...HEAD touches only this ticket's planner, test and doc files; the eac0821a ticket files in 'git diff master' are only master having moved ahead (factory: open eac0821a), worktree clean. Rebuilt and ran test_agent_planner_hooks: 29/29 passed."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of test cleanup on tree 1d635902: pass. advance_past_a_run() ordering claim holds: decide() calls evaluate_triggers(now) at the top of every pass, then hook_step() begins and runs any pending occurrence (message '<TRIGGER>: n hooks' sent in begin_occurrence) before ordinary dispatch, so the task run observed after the clock advance comes from a decision that evaluated triggers at the new time; the count is taken after the previous run succeeded and the next run is not due before the advance (Polaris every 6 h, Hourly every 60 min), so the negative assertions are not vacuous. Polar night still crosses the 52 h scan end (2 x 27 h) and evaluates after each offset change; the ordinary-night cases evaluate at old end + 30 min and at end - 30 min before asserting no NIGHT_END. Same contract, no fixed sleeps, printf diagnostics removed; whitespace check clean. Branch diff master...HEAD touches only this ticket's planner, test and doc files; the eac0821a ticket files in 'git diff master' are only master having moved ahead (factory: open eac0821a), worktree clean. Rebuilt and ran test_agent_planner_hooks: 29/29 passed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 391627.086,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e1dd152e-7224-42ee-ab92-003cfc9eb40e",
+      "event": "ticket/created",
+      "at": "2026-11-30T10:53:04.367440Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "89881d0d-5ced-4b5f-aaa8-a4c0423ea735",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T10:53:47.229076Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "38d9bd37-1444-45a2-a390-c042bf10a24c",
+      "event": "task/progress",
+      "at": "2026-11-30T19:43:03.453128Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Implementation started on branch ticket/ddf01362-1035-4cbf-a263-1c05821d5ea8"
+    },
+    {
+      "event_id": "fcbf8db6-5fdb-45f5-9296-d0d0e8b8d2f7",
+      "event": "ticket/started",
+      "at": "2026-11-30T19:43:03.455693Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/ddf01362-1035-4cbf-a263-1c05821d5ea8",
+      "base": "master"
+    },
+    {
+      "event_id": "42c9b317-8738-43e0-93ea-ec9169feb471",
+      "event": "task/progress",
+      "at": "2026-11-30T19:43:20.173828Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Investigating polar-night night hooks: reading planner sky/hooks code and scheduler models",
+      "attempt_id": "6147b1d1-8d77-4db8-b790-7f4a588d3c3f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4bb5303e-10a3-458c-b638-ea6e34ba9e2d",
+      "event": "task/progress",
+      "at": "2026-11-30T19:46:06.488027Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Running test_agent_planner_sky and test_agent_planner_hooks polar cases"
+    },
+    {
+      "event_id": "6b444d3c-2ea6-493e-8239-cf2d3e86cbfa",
+      "event": "ticket/note",
+      "at": "2026-11-30T19:47:36.151748Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction (2026-11-30, worktree, uncommitted tests, no production change). (1) unit test_agent_planner_sky polar_night_has_one_start: Longyearbyen 78.22 N, civil, 2026-12-21T12:00Z vs +1 h: nights [-100860 s, +187260 s] and [-97260 s, +190860 s] relative to the first time: the open start/end move with the reference time (scan from t-1d-4h01m to t+2d+4h01m), FAIL. (2) integration test_agent_planner_hooks polar_night_runs_night_start_once: test clock 2026-12-21T12:00Z, civil, Dusk NIGHT_START, Dawn NIGHT_END, circumpolar @twilight none task every 6 h, clock +6 h steps: Dusk 1 until +48 h; at +54 h (scan end ~+52 h 01 m) spurious NIGHT_END (Dawn 1) followed immediately by a second NIGHT_START (Dusk 2); NIGHT_END_OFFSET 30 at +60 h: third NIGHT_START, no NIGHT_END; NIGHT_START_OFFSET -30: fourth NIGHT_START. FAIL expected 1 got 4. So: NIGHT_END+NIGHT_START once per ~52 h of polar night, and one extra NIGHT_START per night-setting change (any change of the sky settings recomputes the night with a new open start). (3) polar_day_runs_no_night_hook: 2026-06-21, nautical: message 'No night starts within 24 h, the night hooks do not run' sent, no night hook and no skip message over 36 h: PASS.",
+      "tokens": null
+    },
+    {
+      "event_id": "0ac4c78b-c2f8-475d-a496-81ccd45746df",
+      "event": "ticket/note",
+      "at": "2026-11-30T19:47:43.855010Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Options for the owner decision (implementer proposal). A (recommended, scheduler model): a night's identity is overlap, not equal start; exec_night()/evaluate_triggers() keep the handled night (start, end) and a recomputed night that overlaps it is the same night (end updated, night_end_due follows a closed end, never fires at an open scan end); plan.c reservation uses the same test; add a message when the night does not end within the scan. B: make the sky module return stable real ends of a long night (coarse backward/forward search for the true dusk/dawn, weeks away), executor unchanged except the setting-change path. C: treat a night that does not end within the scan like the polar day: no night hooks, message. Polar day: keep current behaviour (now asserted). Side finding by code reading (not run): in an ordinary night a NIGHT_START_OFFSET change mid-night re-runs NIGHT_START, and a NIGHT_END_OFFSET change leaves NIGHT_END at the old end (night_end_due set only in begin_occurrence); option A fixes both.",
+      "tokens": null
+    },
+    {
+      "event_id": "56ae8e25-f536-4651-bdc2-2fe69dd7dcba",
+      "event": "question/asked",
+      "at": "2026-11-30T19:48:10.058131Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Polar night reproduced (NIGHT_START x4, spurious NIGHT_END after ~52 h and on each night setting change). Which behaviour: A same-night identity by overlap as in the scheduler (recommended; NIGHT_START once, no NIGHT_END at an open end, also fixes mid-night offset changes on ordinary nights), B sky module searches the real dusk/dawn of a long night (weeks; heavier, still needs A's rule), or C no night hooks when the night has an open end (like polar day)? Polar day keeps current behaviour."
+    },
+    {
+      "event_id": "69a2bd3a-e361-4b09-9031-50f70b64f9a3",
+      "event": "question/answered",
+      "at": "2026-11-30T19:50:54.552311Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner chose option A: same-night identity by overlap as in the scheduler (NIGHT_START once, NIGHT_END only at a closed end, also mid-night offset changes on ordinary nights). Polar day keeps current behaviour."
+    },
+    {
+      "event_id": "8d7c9c78-4157-4f48-808c-26530e0356a9",
+      "event": "task/progress",
+      "at": "2026-11-30T19:52:16.319231Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Reproducing mid-night offset changes in ordinary nights (hooks integration)"
+    },
+    {
+      "event_id": "4fadd872-7daf-4e40-9324-cc77fb480aff",
+      "event": "task/progress",
+      "at": "2026-11-30T19:55:54.990719Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Fix implemented (night identity by overlap); running sky, plan and hooks tests"
+    },
+    {
+      "event_id": "d23d8f60-2f4a-4e73-9ad1-85114f66f7e1",
+      "event": "task/progress",
+      "at": "2026-11-30T20:00:56.446774Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Running planner reschedule, safety and scripting integration suites"
+    },
+    {
+      "event_id": "4139e5c5-8f8b-465e-a464-e3bfe70a9fde",
+      "event": "task/progress",
+      "at": "2026-11-30T20:03:35.565756Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1ede592a-afc1-4ac5-94dc-fd829b4c7fc2",
+      "event": "task/progress",
+      "at": "2026-11-30T20:03:35.589819Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d1c83f3f-92da-45f5-8070-8f6eab9d4698",
+      "event": "task/progress",
+      "at": "2026-11-30T20:03:35.591594Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "476916ed-7a12-4058-80b6-ef68dbb9007d",
+      "event": "task/progress",
+      "at": "2026-11-30T20:06:09.431353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bb7490db-fe47-4632-911b-a6a357dfbf65",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2644b44b-995e-4c4d-9b37-2c33d3acc102",
+      "event": "check/passed",
+      "at": "2026-11-30T20:06:09.435622Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "02a137ede2189f012e033840a37d7b6aca725006",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "4aaf4db7-e2c0-46e2-9c3b-f6c1c05895bd",
+      "event": "ticket/note",
+      "at": "2026-11-30T20:06:17.965348Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Option A implemented (owner decision). Before the fix also reproduced the ordinary-night side findings: night_offsets_changed_during_the_night FAIL (NIGHT_START_OFFSET -30 mid-night re-ran NIGHT_START, 2 occurrences); night_end_moved_before_now_ends_the_night FAIL (NIGHT_END_OFFSET -60 at old end - 30 min: no NIGHT_END within 20 s, it would wait for the old end). Fix: planner_sky_same_night() (overlap, as the scheduler's same_night()); the executor keeps the handled night [night_start_done, night_done_end) and the skipped night [night_skip_start, night_skip_end), updated from each overlapping recomputation; NIGHT_END fires when the current night no longer overlaps (without a night, at the last end), never at a scan end; plan_settings()/occupy_fixed() use the same overlap; planning sends 'The Sun does not rise above the night limit, the night does not end' for an open-end night; DRIVER_VERSION 0x0300000C; DESIGN.md 7.1, 7.2, 9.2 table and version; guide horizon paragraph and messages table. After the fix: test_agent_planner_sky all passed (polar_night_is_one_night_by_overlap: 1 night over 10 polar days, 3 Bratislava nights over 3 days, offsets keep the night); test_agent_planner_plan all passed (reservation test updated to overlap); test_agent_planner_hooks 29/29 passed: polar night Dusk 1 / Dawn 0 over 60 h and both offset changes, polar day 0 hooks, ordinary night offset changes: NIGHT_START once, NIGHT_END at new end + 1 min (none at old end + 30 min), end moved before now -> NIGHT_END at once; reschedule, safety, scripting suites all passed; plain flow check (whitespace, unit) passed on tree f4da4c2c.",
+      "tokens": null
+    },
+    {
+      "event_id": "b14f4893-c749-4764-8393-4c5f5347e0d4",
+      "event": "task/progress",
+      "at": "2026-11-30T20:06:50.033183Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "afd722da-5eee-4606-b5d7-f59e7eb3a93d",
+      "event": "review/started",
+      "at": "2026-11-30T20:06:50.034527Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ed0790be-72f7-49de-b717-3d16f201add2",
+      "event": "task/progress",
+      "at": "2026-11-30T20:06:57.783645Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "text": "Reviewer started: reading diff of night-identity fix",
+      "attempt_id": "df34082b-bcd4-4002-86ad-a9422ae804df",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2cc734fd-54ba-4361-92b8-676e5e4d5eef",
+      "event": "task/progress",
+      "at": "2026-11-30T20:08:07.490081Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "text": "Rebuilding worktree and running planner sky, plan and hooks tests"
+    },
+    {
+      "event_id": "d9e0f3a6-eeb0-45d0-9915-7c7fa7b4345f",
+      "event": "task/progress",
+      "at": "2026-11-30T20:13:21.660286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "705b9440-eb2d-40b8-a45c-a530c44f3597",
+      "event": "review/passed",
+      "at": "2026-11-30T20:13:21.663014Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "02a137ede2189f012e033840a37d7b6aca725006"
+    },
+    {
+      "event_id": "cb0cd470-6b70-4f1c-9750-eafbcad4dcee",
+      "event": "task/progress",
+      "at": "2026-11-30T20:13:45.083199Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "text": "Reviewer model recorded by coordinator",
+      "attempt_id": "df34082b-bcd4-4002-86ad-a9422ae804df",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4eee3a48-4897-4723-b7af-981c2d48fdbc",
+      "event": "question/asked",
+      "at": "2026-11-30T20:13:45.179354Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open points before close: 2 no valid site during a polar night -> owed NIGHT_END fires at last computed (open) end ~+2 d (pre-existing timing, documented) - proposal note; 3 polar-winter message sent on every planning run like the existing polar-summer one, scheduler reports on change only - proposal note; 4 polar-night test ~40 s with 3 s sleeps and printf diagnostics - proposal resolve here (drop diagnostics, shorten waits); 5 pending NIGHT_START held past its night end sets night_end_due from the next night (pre-existing) - proposal note; 6 code comments cite old design section numbers - drop; 7 real end of polar night not reachable in test - drop."
+    },
+    {
+      "event_id": "7b2505af-9359-4a02-bdfa-90e76d0d8f54",
+      "event": "question/answered",
+      "at": "2026-11-30T21:01:00.796668Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: as proposed - 1, 2, 4 notes; 3 resolve in this ticket (drop printf diagnostics, shorten waits in the polar-night test); 5, 6 drop."
+    },
+    {
+      "event_id": "5fce11be-1535-426a-8af7-3c4ea060518a",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:01:00.891041Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): if the site becomes invalid during a polar night, an owed NIGHT_END fires at the last computed end, which is the open scan end about +2 d; pre-existing timing, documented in DESIGN 9.2. The scheduler ends the night at once.",
+      "tokens": null
+    },
+    {
+      "event_id": "83724e07-0108-4785-a003-1242093513f5",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:01:00.982817Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): the polar-winter message 'The Sun does not rise above the night limit, the night does not end' is sent on every planning run, like the existing polar-summer message; the scheduler reports both only on change (night_notice_check).",
+      "tokens": null
+    },
+    {
+      "event_id": "dbbc57b4-c08a-4ae0-bcf7-2d88b2a21701",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:01:01.076312Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note, pre-existing): a pending NIGHT_START that cannot begin before its night ends (e.g. held by a pause) sets night_end_due from the next night once it begins.",
+      "tokens": null
+    },
+    {
+      "event_id": "54213399-ec3e-43db-b686-555a0eca35f6",
+      "event": "task/progress",
+      "at": "2026-11-30T21:02:15.052199Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Reworked polar/offset hook cases without diagnostics; running hooks suite 3x"
+    },
+    {
+      "event_id": "4171d433-1ccb-48fa-a81d-46fe683c03aa",
+      "event": "task/progress",
+      "at": "2026-11-30T21:13:02.971108Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ee2893f3-e05e-45d8-9c64-1b19ffcbb7b3",
+      "event": "task/progress",
+      "at": "2026-11-30T21:13:02.994905Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "87b6752f-4041-4310-b8ae-596b38b1250a",
+      "event": "task/progress",
+      "at": "2026-11-30T21:13:02.996879Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "49087483-a48b-40d1-8e38-3f6dc2e24656",
+      "event": "task/progress",
+      "at": "2026-11-30T21:14:58.219428Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "23ccf349-67c7-4117-aa6b-368437c63756",
+      "event": "check/passed",
+      "at": "2026-11-30T21:14:58.224888Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c2994f35f3a1bf0c263eb30319fbc34c1b8b4b13",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5022b9ac-5edf-4776-81a5-957f68968b68",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:15:06.083032Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner cleanup of the new hook cases (test only, no production change): report_night_hooks() stdout diagnostics removed; fixed 3 s sleeps replaced by advance_past_a_run(): the clock moves and the case waits for the next run of its repeating task, whose dispatching decision evaluated the night triggers first, so a spurious hook would have run before it. Polar night: two 27 h jumps (past the 52 h 01 m scan end), NIGHT_END_OFFSET 30 and NIGHT_START_OFFSET -30 each followed by a 6 h 01 m jump; same assertions (one NIGHT_START, no NIGHT_END). Runtime of polar_night_runs_night_start_once 11.8 s (was about 40 s of sleeps plus start-up), polar_day 5.1 s, night_offsets_changed 9.4 s, night_end_moved 7.2 s. Stable: the new cases passed 3 times in a row, then the full test_agent_planner_hooks suite (29 cases) passed in 215 s. Against master's production sources the reworked cases still fail: polar night expected 1 got 4 NIGHT_START (with the new message assertion removed for that check), offsets expected 1 got 2, end moved: no NIGHT_END; polar day passes. Plain flow check (whitespace, unit) passed on tree 1d635902. Incident: during that pre-fix check a git stash push failed (unsplit zsh variable) and the unconditional git stash pop that followed applied a foreign stash (stash@{0}, MCP agent guides, c376e950) into this worktree with conflicts. The worktree was restored: the 8 foreign tracked files reset to HEAD and the 24 untracked files the pop wrote (all byte-identical to the stash's untracked tree) removed. The stash is unchanged and still listed; the primary checkout was not touched.",
+      "tokens": null
+    },
+    {
+      "event_id": "bc8f8eff-b7c4-4940-9188-4d08358954ab",
+      "event": "task/progress",
+      "at": "2026-11-30T21:15:34.262332Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "text": "Re-review of hooks test cleanup started",
+      "attempt_id": "df34082b-bcd4-4002-86ad-a9422ae804df",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9db077a6-02cf-46b4-99a7-bb6ef56d2920",
+      "event": "task/progress",
+      "at": "2026-11-30T21:16:04.647011Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "text": "Rebuilding and running test_agent_planner_hooks on tree 1d635902"
+    },
+    {
+      "event_id": "0c192d78-e77b-411f-a57d-dd7a8fc6905e",
+      "event": "task/progress",
+      "at": "2026-11-30T21:19:49.786238Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ad11d177-2bfe-4851-a20f-b634610ce631",
+      "event": "review/passed",
+      "at": "2026-11-30T21:19:49.788019Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "9cd305fb-4a5d-4427-9cf1-42bdce26202d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c2994f35f3a1bf0c263eb30319fbc34c1b8b4b13"
+    },
+    {
+      "event_id": "2eb4dd12-21ea-45c4-aa94-bd09cd5def2c",
+      "event": "ticket/closed",
+      "at": "2026-11-30T21:20:05.822013Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-30T21:20:05.821988Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "52042c97e4afb40e5cd16203b643bfac87c7ca2e"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "02a137ede2189f012e033840a37d7b6aca725006",
+        "tree": "f4da4c2cc4897d04f2b94858add073f60a7443d3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T20:03:35.589045Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ddf01362-1035-4cbf-a263-1c05821d5ea8/f4da4c2cc489-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "02a137ede2189f012e033840a37d7b6aca725006",
+        "tree": "f4da4c2cc4897d04f2b94858add073f60a7443d3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T20:06:09.429221Z",
+        "duration_s": 153.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ddf01362-1035-4cbf-a263-1c05821d5ea8/f4da4c2cc489-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c2994f35f3a1bf0c263eb30319fbc34c1b8b4b13",
+        "tree": "1d63590207b11f1daab76ca018509e0660e19d7b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:13:02.994030Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ddf01362-1035-4cbf-a263-1c05821d5ea8/1d63590207b1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c2994f35f3a1bf0c263eb30319fbc34c1b8b4b13",
+        "tree": "1d63590207b11f1daab76ca018509e0660e19d7b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:14:58.215653Z",
+        "duration_s": 115.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/ddf01362-1035-4cbf-a263-1c05821d5ea8/1d63590207b1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Overlap identity (planner_sky_same_night, sky.c:506) matches scheduler same_night(); evaluate_triggers (planner.c:2520-2549) keeps handled/skipped night by overlap, NIGHT_END fires when the current-or-next night no longer overlaps (next real night never overlaps: night_of_scan picks the first night with end > now, an open start is only possible for a night still in progress; touching nights excluded by strict <), never at an open scan end; offset changes keep the night; end moved before now fires at once; occupy_fixed uses the same test with night_done_end=0 meaning none. Restart resets state as before (reset_hooks). Rebuilt worktree: test_agent_planner_sky, test_agent_planner_plan all passed; test_agent_planner_hooks 29/29 passed including the 4 new tests. Docs, DRIVER_VERSION 0x0300000C and formatting OK. Open points: (2) no-site NIGHT_END at last computed end differs from scheduler (ends at once); not a regression, documented, but with a polar night that end is the open scan end - owner may decide; (3) message repeats per planning run like the existing polar-summer message, whereas scheduler notices only on change - acceptable, low frequency; (4) polar test ~40 s with fixed sleeps and printf diagnostics, unlike other planner tests - non-blocking cleanup.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "02a137ede2189f012e033840a37d7b6aca725006",
+        "tree": "f4da4c2cc4897d04f2b94858add073f60a7443d3",
+        "at": "2026-11-30T20:13:21.659902Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of test cleanup on tree 1d635902: pass. advance_past_a_run() ordering claim holds: decide() calls evaluate_triggers(now) at the top of every pass, then hook_step() begins and runs any pending occurrence (message '<TRIGGER>: n hooks' sent in begin_occurrence) before ordinary dispatch, so the task run observed after the clock advance comes from a decision that evaluated triggers at the new time; the count is taken after the previous run succeeded and the next run is not due before the advance (Polaris every 6 h, Hourly every 60 min), so the negative assertions are not vacuous. Polar night still crosses the 52 h scan end (2 x 27 h) and evaluates after each offset change; the ordinary-night cases evaluate at old end + 30 min and at end - 30 min before asserting no NIGHT_END. Same contract, no fixed sleeps, printf diagnostics removed; whitespace check clean. Branch diff master...HEAD touches only this ticket's planner, test and doc files; the eac0821a ticket files in 'git diff master' are only master having moved ahead (factory: open eac0821a), worktree clean. Rebuilt and ran test_agent_planner_hooks: 29/29 passed.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c2994f35f3a1bf0c263eb30319fbc34c1b8b4b13",
+        "tree": "1d63590207b11f1daab76ca018509e0660e19d7b",
+        "at": "2026-11-30T21:19:49.785977Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T19:47:36.149926Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction (2026-11-30, worktree, uncommitted tests, no production change). (1) unit test_agent_planner_sky polar_night_has_one_start: Longyearbyen 78.22 N, civil, 2026-12-21T12:00Z vs +1 h: nights [-100860 s, +187260 s] and [-97260 s, +190860 s] relative to the first time: the open start/end move with the reference time (scan from t-1d-4h01m to t+2d+4h01m), FAIL. (2) integration test_agent_planner_hooks polar_night_runs_night_start_once: test clock 2026-12-21T12:00Z, civil, Dusk NIGHT_START, Dawn NIGHT_END, circumpolar @twilight none task every 6 h, clock +6 h steps: Dusk 1 until +48 h; at +54 h (scan end ~+52 h 01 m) spurious NIGHT_END (Dawn 1) followed immediately by a second NIGHT_START (Dusk 2); NIGHT_END_OFFSET 30 at +60 h: third NIGHT_START, no NIGHT_END; NIGHT_START_OFFSET -30: fourth NIGHT_START. FAIL expected 1 got 4. So: NIGHT_END+NIGHT_START once per ~52 h of polar night, and one extra NIGHT_START per night-setting change (any change of the sky settings recomputes the night with a new open start). (3) polar_day_runs_no_night_hook: 2026-06-21, nautical: message 'No night starts within 24 h, the night hooks do not run' sent, no night hook and no skip message over 36 h: PASS.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T19:47:43.853650Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Options for the owner decision (implementer proposal). A (recommended, scheduler model): a night's identity is overlap, not equal start; exec_night()/evaluate_triggers() keep the handled night (start, end) and a recomputed night that overlaps it is the same night (end updated, night_end_due follows a closed end, never fires at an open scan end); plan.c reservation uses the same test; add a message when the night does not end within the scan. B: make the sky module return stable real ends of a long night (coarse backward/forward search for the true dusk/dawn, weeks away), executor unchanged except the setting-change path. C: treat a night that does not end within the scan like the polar day: no night hooks, message. Polar day: keep current behaviour (now asserted). Side finding by code reading (not run): in an ordinary night a NIGHT_START_OFFSET change mid-night re-runs NIGHT_START, and a NIGHT_END_OFFSET change leaves NIGHT_END at the old end (night_end_due set only in begin_occurrence); option A fixes both.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T20:06:17.963932Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Option A implemented (owner decision). Before the fix also reproduced the ordinary-night side findings: night_offsets_changed_during_the_night FAIL (NIGHT_START_OFFSET -30 mid-night re-ran NIGHT_START, 2 occurrences); night_end_moved_before_now_ends_the_night FAIL (NIGHT_END_OFFSET -60 at old end - 30 min: no NIGHT_END within 20 s, it would wait for the old end). Fix: planner_sky_same_night() (overlap, as the scheduler's same_night()); the executor keeps the handled night [night_start_done, night_done_end) and the skipped night [night_skip_start, night_skip_end), updated from each overlapping recomputation; NIGHT_END fires when the current night no longer overlaps (without a night, at the last end), never at a scan end; plan_settings()/occupy_fixed() use the same overlap; planning sends 'The Sun does not rise above the night limit, the night does not end' for an open-end night; DRIVER_VERSION 0x0300000C; DESIGN.md 7.1, 7.2, 9.2 table and version; guide horizon paragraph and messages table. After the fix: test_agent_planner_sky all passed (polar_night_is_one_night_by_overlap: 1 night over 10 polar days, 3 Bratislava nights over 3 days, offsets keep the night); test_agent_planner_plan all passed (reservation test updated to overlap); test_agent_planner_hooks 29/29 passed: polar night Dusk 1 / Dawn 0 over 60 h and both offset changes, polar day 0 hooks, ordinary night offset changes: NIGHT_START once, NIGHT_END at new end + 1 min (none at old end + 30 min), end moved before now -> NIGHT_END at once; reschedule, safety, scripting suites all passed; plain flow check (whitespace, unit) passed on tree f4da4c2c.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T21:01:00.889719Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): if the site becomes invalid during a polar night, an owed NIGHT_END fires at the last computed end, which is the open scan end about +2 d; pre-existing timing, documented in DESIGN 9.2. The scheduler ends the night at once.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T21:01:00.981431Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): the polar-winter message 'The Sun does not rise above the night limit, the night does not end' is sent on every planning run, like the existing polar-summer message; the scheduler reports both only on change (night_notice_check).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T21:01:01.074870Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note, pre-existing): a pending NIGHT_START that cannot begin before its night ends (e.g. held by a pause) sets night_end_due from the next night once it begins.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T21:15:06.081335Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner cleanup of the new hook cases (test only, no production change): report_night_hooks() stdout diagnostics removed; fixed 3 s sleeps replaced by advance_past_a_run(): the clock moves and the case waits for the next run of its repeating task, whose dispatching decision evaluated the night triggers first, so a spurious hook would have run before it. Polar night: two 27 h jumps (past the 52 h 01 m scan end), NIGHT_END_OFFSET 30 and NIGHT_START_OFFSET -30 each followed by a 6 h 01 m jump; same assertions (one NIGHT_START, no NIGHT_END). Runtime of polar_night_runs_night_start_once 11.8 s (was about 40 s of sleeps plus start-up), polar_day 5.1 s, night_offsets_changed 9.4 s, night_end_moved 7.2 s. Stable: the new cases passed 3 times in a row, then the full test_agent_planner_hooks suite (29 cases) passed in 215 s. Against master's production sources the reworked cases still fail: polar night expected 1 got 4 NIGHT_START (with the new message assertion removed for that check), offsets expected 1 got 2, end moved: no NIGHT_END; polar day passes. Plain flow check (whitespace, unit) passed on tree 1d635902. Incident: during that pre-fix check a git stash push failed (unsplit zsh variable) and the unconditional git stash pop that followed applied a foreign stash (stash@{0}, MCP agent guides, c376e950) into this worktree with conflicts. The worktree was restored: the 8 foreign tracked files reset to HEAD and the 24 untracked files the pop wrote (all byte-identical to the stash's untracked tree) removed. The stash is unchanged and still listed; the primary checkout was not touched.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Polar night reproduced (NIGHT_START x4, spurious NIGHT_END after ~52 h and on each night setting change). Which behaviour: A same-night identity by overlap as in the scheduler (recommended; NIGHT_START once, no NIGHT_END at an open end, also fixes mid-night offset changes on ordinary nights), B sky module searches the real dusk/dawn of a long night (weeks; heavier, still needs A's rule), or C no night hooks when the night has an open end (like polar day)? Polar day keeps current behaviour.",
+        "at": "2026-11-30T19:48:10.056730Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner chose option A: same-night identity by overlap as in the scheduler (NIGHT_START once, NIGHT_END only at a closed end, also mid-night offset changes on ordinary nights). Polar day keeps current behaviour.",
+        "answered_at": "2026-11-30T19:50:54.550826Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": "Open points before close: 2 no valid site during a polar night -> owed NIGHT_END fires at last computed (open) end ~+2 d (pre-existing timing, documented) - proposal note; 3 polar-winter message sent on every planning run like the existing polar-summer one, scheduler reports on change only - proposal note; 4 polar-night test ~40 s with 3 s sleeps and printf diagnostics - proposal resolve here (drop diagnostics, shorten waits); 5 pending NIGHT_START held past its night end sets night_end_due from the next night (pre-existing) - proposal note; 6 code comments cite old design section numbers - drop; 7 real end of polar night not reachable in test - drop.",
+        "at": "2026-11-30T20:13:45.178101Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: as proposed - 1, 2, 4 notes; 3 resolve in this ticket (drop printf diagnostics, shorten waits in the polar-night test); 5, 6 drop.",
+        "answered_at": "2026-11-30T21:01:00.795040Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "52042c97e4afb40e5cd16203b643bfac87c7ca2e",
+      "tree": "1d63590207b11f1daab76ca018509e0660e19d7b",
+      "base": "master",
+      "at": "2026-11-30T21:20:05.741112Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-30T10:53:04.366757Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T10:53:47.228865Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1818207.415,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 48,
+    "sha256": "88158d9d77d5a7fb8b9a4abaeddefc0ee68dfe9bfc0863be922af5f434e6fdae"
+  }
+}
