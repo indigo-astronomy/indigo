@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9cf82e95-c07b-428d-a495-cf83efd6b9aa",
+  "revision": 5,
+  "title": "indigo_agent_scheduler: restructure S10 - documentation of the new architecture and the final recorded run",
+  "description": "Part of parent ticket ce145b65-08a9-446c-b027-e0ea95a91280 (scheduler internal restructuring). Follow the approved design .factory2/tickets/ce145b65-08a9-446c-b027-e0ea95a91280/design.md, its section 5 row S10, together with sections 2-4 and 6 and the owner decisions recorded in the parent's notes (Q7: do not touch ticket a3b3c361). No code from agent_planner. API, config format, task text, plans and decisions stay unchanged (invariants I1-I6). All gates of section 6 that apply to this step must stay green.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T21:09:57.120403Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": "ce145b65-08a9-446c-b027-e0ea95a91280",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "4bec96ae-e4e9-475e-8126-72d23da5882a",
+      "event": "ticket/created",
+      "at": "2026-11-29T21:09:57.121045Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "deafa7a6-0a22-4fa0-8547-0bee2d05a8ad",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T21:17:36.173671Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "53f6caf7-99e0-4207-9032-7f01d3471257",
+      "event": "ticket/started",
+      "at": "2026-11-30T11:11:54.063934Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "97bad7b2-d2aa-4d12-a1ca-5e4badeee856",
+      "event": "ticket/note",
+      "at": "2026-11-30T11:56:19.812780Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "S10 done in the parent worktree (tree 0d98513e08bf). SCHEDULER.md: new Architecture > Implementation subsection (modules, threads and locks, decision point, Publishing moved there with HISTORY and the request part immediate, task state table incl. RESTORE rows, run phase and process tables from _phase.c); 'When a decision is made' points to it; Implementation phases (phase 4 marked implemented, phase 8 internal structure) and Testing (test file names, 206 integration cases, older Scripting Agent case) updated; deferred items reconciled (run_result in _history.h, host_suffix in _script.c, non-const reducer, safety_awaited/safety_alerts_seen, scheduler_model/selection, RUN_KIND_COUNT, MAX_TASKS in _select.h, real function names). INDIGO_SCHEDULER_GUIDE.md troubleshooting row for the missing library. Comment-only code edits (set_phase/set_stop_reason, defensive drop in publish_task_property, SCHEDULER.md heading references incl. tests). PROPERTIES.md unchanged (source note names only indigo_agent_scheduler.c). MIGRATION_STATUS.md agent_scheduler Sim count 75 -> 228. Checks: configured flow check passed twice (final tree); gate passed first try on tree 43ed852b (206/206, simulators 12/12, two servers 10/10, sandbox, buildsystem 24 OK); recorded run tools/run_driver_test.py agent_scheduler 228/228 OK (README Testing line and TEST_SUMMARY.md updated); strings inventory identical to S9 (vs baseline only the S4 message); bench identical. macOS and Windows not verified.",
+      "tokens": null
+    },
+    {
+      "event_id": "1557d85a-37f1-4280-8246-21902a42592f",
+      "event": "ticket/closed",
+      "at": "2026-11-30T12:03:30.731939Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "S10 committed on scheduler_rework as f9e3f98d8; independent review pass after one doc fix",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T12:03:30.731913Z",
+    "reason": "S10 committed on scheduler_rework as f9e3f98d8; independent review pass after one doc fix",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T11:56:19.812301Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "S10 done in the parent worktree (tree 0d98513e08bf). SCHEDULER.md: new Architecture > Implementation subsection (modules, threads and locks, decision point, Publishing moved there with HISTORY and the request part immediate, task state table incl. RESTORE rows, run phase and process tables from _phase.c); 'When a decision is made' points to it; Implementation phases (phase 4 marked implemented, phase 8 internal structure) and Testing (test file names, 206 integration cases, older Scripting Agent case) updated; deferred items reconciled (run_result in _history.h, host_suffix in _script.c, non-const reducer, safety_awaited/safety_alerts_seen, scheduler_model/selection, RUN_KIND_COUNT, MAX_TASKS in _select.h, real function names). INDIGO_SCHEDULER_GUIDE.md troubleshooting row for the missing library. Comment-only code edits (set_phase/set_stop_reason, defensive drop in publish_task_property, SCHEDULER.md heading references incl. tests). PROPERTIES.md unchanged (source note names only indigo_agent_scheduler.c). MIGRATION_STATUS.md agent_scheduler Sim count 75 -> 228. Checks: configured flow check passed twice (final tree); gate passed first try on tree 43ed852b (206/206, simulators 12/12, two servers 10/10, sandbox, buildsystem 24 OK); recorded run tools/run_driver_test.py agent_scheduler 228/228 OK (README Testing line and TEST_SUMMARY.md updated); strings inventory identical to S9 (vs baseline only the S4 message); bench identical. macOS and Windows not verified.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T21:09:57.120403Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T21:17:36.173616Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "73ce1f968feb210639d8d70116f98a48af5a79494c65431431e4b176d8c4253b"
+  }
+}

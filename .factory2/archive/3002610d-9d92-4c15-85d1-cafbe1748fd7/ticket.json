@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3002610d-9d92-4c15-85d1-cafbe1748fd7",
+  "revision": 5,
+  "title": "indigo_agent_scheduler: restructure S9 - publishing discipline, one update per property per pass",
+  "description": "Part of parent ticket ce145b65-08a9-446c-b027-e0ea95a91280 (scheduler internal restructuring). Follow the approved design .factory2/tickets/ce145b65-08a9-446c-b027-e0ea95a91280/design.md, its section 5 row S9, together with sections 2-4 and 6 and the owner decisions recorded in the parent's notes (Q7: do not touch ticket a3b3c361). No code from agent_planner. API, config format, task text, plans and decisions stay unchanged (invariants I1-I6). All gates of section 6 that apply to this step must stay green.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T21:09:56.975090Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": "ce145b65-08a9-446c-b027-e0ea95a91280",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "015a5ccc-2824-4b98-9ea2-7594c57b3331",
+      "event": "ticket/created",
+      "at": "2026-11-29T21:09:56.975653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2e8896c4-dd71-4b0c-948f-e877ca760d42",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T21:17:36.037196Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b9600b9c-18f3-4910-85a0-8cea30796351",
+      "event": "ticket/started",
+      "at": "2026-11-30T09:21:19.328210Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "efe217dd-535f-41a5-a443-040232e0437d",
+      "event": "ticket/note",
+      "at": "2026-11-30T10:56:49.490429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "S9 (publishing discipline) implemented in the parent worktree, tree 3ae2ac0da1339b92c257461b4d787b802e9f6bf2. Design: values are applied to the properties where they change (as before); only the bus call is deferred. scheduler_publication in _internal.h (deferred flag, bit mask, per-slot task ops delete/define/update); scheduler_pass sets deferred at its start and calls publish_pending() after update_timeline() and before save_config(); outside a pass every publication is made at once. Flush order: task properties (per slot: delete, define or update), TASK_STATE, STATE counters, CURRENT, PLAN, TIMELINE, selectors by role; lists with changed items are deleted and defined in the flush. set_scheduler_state() keeps its message update at the event and clears the STATE bit. Deliberately immediate: (1) the request part of command_handler (task define/delete/edit answer, CLEAR/RESTORE_HISTORY, change_agents selectors) - the edit and selector updates are the request answers and tests act on answers at once (change_text on AGENT_SCHEDULER_TASK_0 right after upload); (2) AGENT_SCHEDULER_HISTORY also inside a pass - integration cases read the history right after the run-end message (test_agent_scheduler.c 1744, 1777, 4477-4478); deferring it would make them racy. reject() asserts it is never called inside a pass. Evidence: strings.py output identical to S8 (and baseline + the S4 message); bench_scheduler_plan identical except timing; harness scratchpad/s9/eq (README.txt): seeds 1..3000 x 500 steps, old=scheduler_rework 189c3b11d, 3000 identical (messages and message-carrying updates with values, request answers, HISTORY, external scripts, saves, timers, logs in order; client state after every pass; model dump; new per-pass published set within old; new: 0 twice-per-pass, 0 order errors, 0 publications while deferred, 0 client errors). Collected publications 911060 -> 873231 (-4.2 %), in passes 761375 -> 723546 (-5.0 %); old had 37829 double publications and 58214 order inversio",
+      "tokens": null
+    },
+    {
+      "event_id": "2a2b08cc-bf47-451c-ae7d-d960ccb926f5",
+      "event": "ticket/closed",
+      "at": "2026-11-30T11:11:53.940671Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "S9 committed on scheduler_rework as e7c1a98f3; independent review pass",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T11:11:53.940644Z",
+    "reason": "S9 committed on scheduler_rework as e7c1a98f3; independent review pass",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T10:56:49.489941Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "S9 (publishing discipline) implemented in the parent worktree, tree 3ae2ac0da1339b92c257461b4d787b802e9f6bf2. Design: values are applied to the properties where they change (as before); only the bus call is deferred. scheduler_publication in _internal.h (deferred flag, bit mask, per-slot task ops delete/define/update); scheduler_pass sets deferred at its start and calls publish_pending() after update_timeline() and before save_config(); outside a pass every publication is made at once. Flush order: task properties (per slot: delete, define or update), TASK_STATE, STATE counters, CURRENT, PLAN, TIMELINE, selectors by role; lists with changed items are deleted and defined in the flush. set_scheduler_state() keeps its message update at the event and clears the STATE bit. Deliberately immediate: (1) the request part of command_handler (task define/delete/edit answer, CLEAR/RESTORE_HISTORY, change_agents selectors) - the edit and selector updates are the request answers and tests act on answers at once (change_text on AGENT_SCHEDULER_TASK_0 right after upload); (2) AGENT_SCHEDULER_HISTORY also inside a pass - integration cases read the history right after the run-end message (test_agent_scheduler.c 1744, 1777, 4477-4478); deferring it would make them racy. reject() asserts it is never called inside a pass. Evidence: strings.py output identical to S8 (and baseline + the S4 message); bench_scheduler_plan identical except timing; harness scratchpad/s9/eq (README.txt): seeds 1..3000 x 500 steps, old=scheduler_rework 189c3b11d, 3000 identical (messages and message-carrying updates with values, request answers, HISTORY, external scripts, saves, timers, logs in order; client state after every pass; model dump; new per-pass published set within old; new: 0 twice-per-pass, 0 order errors, 0 publications while deferred, 0 client errors). Collected publications 911060 -> 873231 (-4.2 %), in passes 761375 -> 723546 (-5.0 %); old had 37829 double publications and 58214 order inversions within passes. Negative controls (result_neg.txt) seeds 1..3000: 13 of 14 detected; N6 (STATE bit not cleared after the message update) not detected - redundant only, the real bus drops an unchanged update. Gate flow check passed (206/206, simulators 12/12, two servers 10/10, sandbox, buildsystem 24 OK); configured checks whitespace+unit passed; ASan 205/206, the failure is the known 713-byte leak in labels_have_uniform_columns, reproduced identically on the S8 tree (ticket 8f32efce). nm -D: no new exports. Build-system finding: Makefile.drv has no header dependencies, so after a change of _internal.h the driver archive keeps stale objects (the first gate run failed 56 cases with free(): invalid pointer until indigo_drivers/agent_scheduler/*.o were removed); worth a separate ticket. SCHEDULER.md: new 'Publishing' paragraph after 'Labels and list properties' (S10 may fold it into the Implementation section). macOS/Windows not verified.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T21:09:56.975090Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T21:17:36.037165Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "3ed9f6d7f140cff01833d0b35021a8151a2544eb74af3c5475f9eaae2c2c0674"
+  }
+}

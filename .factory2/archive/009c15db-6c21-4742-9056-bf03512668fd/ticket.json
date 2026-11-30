@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "ticket_id": "009c15db-6c21-4742-9056-bf03512668fd",
+  "revision": 5,
+  "title": "indigo_agent_scheduler: restructure S8 - decision point as step tables with plan_now() and transition tables",
+  "description": "Part of parent ticket ce145b65-08a9-446c-b027-e0ea95a91280 (scheduler internal restructuring). Follow the approved design .factory2/tickets/ce145b65-08a9-446c-b027-e0ea95a91280/design.md, its section 5 row S8, together with sections 2-4 and 6 and the owner decisions recorded in the parent's notes (Q7: do not touch ticket a3b3c361). No code from agent_planner. API, config format, task text, plans and decisions stay unchanged (invariants I1-I6). All gates of section 6 that apply to this step must stay green.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T21:09:56.822888Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": "ce145b65-08a9-446c-b027-e0ea95a91280",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "8954f91e-0c6f-4a58-bad7-bc678090c65c",
+      "event": "ticket/created",
+      "at": "2026-11-29T21:09:56.823602Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "aa26c9b5-8969-4304-9c5c-c827fb3b61f6",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T21:17:35.903093Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "857e6c26-a0dd-4031-9c37-b0e4760139bb",
+      "event": "ticket/started",
+      "at": "2026-11-30T07:50:21.413070Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "1d4ae1f2-ccea-4f7f-9f78-17ad783929d3",
+      "event": "ticket/note",
+      "at": "2026-11-30T09:09:50.548278Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "S8 implemented (tree 24899ddaee113006a951b291a6c45f3808bfccd0, wip commit 44465e03). process() -> scheduler_pass() in _exec.c: pass state {now, plan, stopped_now} taken at the start (no full observed snapshot: each step keeps its own locked read as before, a whole-struct snapshot would change when mid-pass callback updates are seen), static const pass_steps[] (step_flip..step_idle, today's order) then the unchanged publication; process_idle() -> static const idle_steps[] (14 steps, design order, true = decided, first decider ends). plan_now(device, now) = update_plan + plan_dirty=false + plan_due=mono+IDLE_CHECK, used by all five entries; each caller keeps its own condition (WAITING selection, process_night, select_planned only when plan_dirty; end_hold and the end of the pass unconditionally) - semantics identical, no entry differed. scheduler_due (pure rename): dirty, next_check, plan_dirty, plan_due, plan_changed, timeline_dirty, save_due; process deadlines (deadline, estimate_deadline, owner_sent, library_sent) left in place. New pure module indigo_agent_scheduler_phase.c/.h (hold_kind moved there): run phase table (11 rows, stop reasons per row) and process table (12 rows over derived states STOPPED/RUNNING/HOLD_START/HOLD_RUN/STOP_REQUESTED/AUTOMATIC_STOP); assert checks in set_phase(), begin_stop(), set_stop_reason() (commands DELETE/ABORT, enter_hold) and check_process_transition() in request_stop, stop_scheduler, control, enter_hold, end_hold, idle cancel/all-finished. Unit test test_agent_scheduler_phase 8/8 (tables vs design matrix 261/400 and 27/36, reachability, flag mapping). Project files: Makefile UNIT_TESTS, Xcode both targets + groups, vcxproj/filters CRLF+BOM, SCHEDULER.md Testing line. Equivalence harness scratchpad/s8/eq (whole bus side with recording stubs): seeds 1..4000 x 500 steps identical (old vs final tree); gcov exec.c 98.6%, hooks.c 96.5%, every pass and idle step executed and every idle decision taken; 24 mutants: 23 detected (N2 safet",
+      "tokens": null
+    },
+    {
+      "event_id": "d72170fc-1065-4e73-80fd-5193dc545ac7",
+      "event": "ticket/closed",
+      "at": "2026-11-30T09:21:18.810919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "S8 committed on scheduler_rework as 189c3b11d; independent review pass",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T09:21:18.810890Z",
+    "reason": "S8 committed on scheduler_rework as 189c3b11d; independent review pass",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T09:09:50.547747Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "S8 implemented (tree 24899ddaee113006a951b291a6c45f3808bfccd0, wip commit 44465e03). process() -> scheduler_pass() in _exec.c: pass state {now, plan, stopped_now} taken at the start (no full observed snapshot: each step keeps its own locked read as before, a whole-struct snapshot would change when mid-pass callback updates are seen), static const pass_steps[] (step_flip..step_idle, today's order) then the unchanged publication; process_idle() -> static const idle_steps[] (14 steps, design order, true = decided, first decider ends). plan_now(device, now) = update_plan + plan_dirty=false + plan_due=mono+IDLE_CHECK, used by all five entries; each caller keeps its own condition (WAITING selection, process_night, select_planned only when plan_dirty; end_hold and the end of the pass unconditionally) - semantics identical, no entry differed. scheduler_due (pure rename): dirty, next_check, plan_dirty, plan_due, plan_changed, timeline_dirty, save_due; process deadlines (deadline, estimate_deadline, owner_sent, library_sent) left in place. New pure module indigo_agent_scheduler_phase.c/.h (hold_kind moved there): run phase table (11 rows, stop reasons per row) and process table (12 rows over derived states STOPPED/RUNNING/HOLD_START/HOLD_RUN/STOP_REQUESTED/AUTOMATIC_STOP); assert checks in set_phase(), begin_stop(), set_stop_reason() (commands DELETE/ABORT, enter_hold) and check_process_transition() in request_stop, stop_scheduler, control, enter_hold, end_hold, idle cancel/all-finished. Unit test test_agent_scheduler_phase 8/8 (tables vs design matrix 261/400 and 27/36, reachability, flag mapping). Project files: Makefile UNIT_TESTS, Xcode both targets + groups, vcxproj/filters CRLF+BOM, SCHEDULER.md Testing line. Equivalence harness scratchpad/s8/eq (whole bus side with recording stubs): seeds 1..4000 x 500 steps identical (old vs final tree); gcov exec.c 98.6%, hooks.c 96.5%, every pass and idle step executed and every idle decision taken; 24 mutants: 23 detected (N2 safety/timers swap found at seed 389 with more seeds), N10 (plan due before flip check) is an equivalent mutant. Strings inventory unchanged, bench identical, nm -D unchanged, flow check whitespace+unit passed, gate passed first run (206/206, simulators 12/12, two servers 10/10, sandbox, buildsystem 24 OK), ASan 205/206 with only the known 713-byte leak (8f32efce). For S10: copy both tables into SCHEDULER.md; comments refer to SCHEDULER.md 'When a decision is made'.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T21:09:56.822888Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T21:17:35.903064Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "d42f038f2abba70021897bc1f91c7ee550bf3196cd155fa6c1285d1b17c9689c"
+  }
+}

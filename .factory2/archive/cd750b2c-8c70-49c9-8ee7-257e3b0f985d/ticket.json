@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "ticket_id": "cd750b2c-8c70-49c9-8ee7-257e3b0f985d",
+  "revision": 6,
+  "title": "indigo_agent_scheduler: restructure S6 - extract _observe.c and _safety.c",
+  "description": "Part of parent ticket ce145b65-08a9-446c-b027-e0ea95a91280 (scheduler internal restructuring). Follow the approved design .factory2/tickets/ce145b65-08a9-446c-b027-e0ea95a91280/design.md, its section 5 row S6, together with sections 2-4 and 6 and the owner decisions recorded in the parent's notes (Q7: do not touch ticket a3b3c361). No code from agent_planner. API, config format, task text, plans and decisions stay unchanged (invariants I1-I6). All gates of section 6 that apply to this step must stay green.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T21:09:56.527352Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": "ce145b65-08a9-446c-b027-e0ea95a91280",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "f727adb1-c284-4807-bc54-6a461756e8c2",
+      "event": "ticket/created",
+      "at": "2026-11-29T21:09:56.528039Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9ac6216c-3eea-4c3b-a284-e9abb6135511",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T21:17:35.635439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "71bd8cbc-8664-4e56-b0f0-500401f4a546",
+      "event": "ticket/started",
+      "at": "2026-11-30T05:44:11.069097Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "9f6c2c9e-76a4-4a61-9c97-831092a862b5",
+      "event": "ticket/note",
+      "at": "2026-11-30T06:30:51.833375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "S6 implemented (tree 1f760173f17c301128e72f6ca0e8b99791174716). New pure modules indigo_agent_scheduler_observe.c/.h (scheduler_observed struct, agent_role/owner_item enums, MAX_ROLE_AGENTS, MAX_OWNER_SCRIPTS, AGENT_*_BUSY, property-name defines; reducers scheduler_observe_property(observed, property, own_name) and scheduler_observe_delete(observed, property) holding the old callback bodies verbatim with the busy-bit, owner-script matching and presence helpers static; role_matches, has_control_character, remove_owner_scripts (moved from _exec.c), role_defaults, role_nouns) and indigo_agent_scheduler_safety.c/.h (scheduler_safety state, scheduler_safety_input, scheduler_safety_evaluate returning whether anything changed, scheduler_safety_hold_remaining/hold_safe taking SAFE_DELAY in minutes). Client callbacks: lock observed.mutex, one reducer, unlock. evaluate_safety/hold_safe stay in _hooks.c as thin bus-side wrappers; PRIVATE_DATA safety fields became PRIVATE_DATA->safety.*. host_suffix stays in _script.c; _observe.h includes _script.h (pure to pure). P1 applied (ESTIMATE_VALUE_COUNT). Unit tests: test_agent_scheduler_observe 9 cases, test_agent_scheduler_safety 5 cases. Evidence: I1 string inventory identical to scheduler_rework (--all differs only by #include names, extern C and DRIVER_NAME); bench_scheduler_plan identical to baseline; equivalence harness (scratchpad/s6/eq) old callback bodies vs new reducers, 500 seeds x 2000 events = 1,000,000 events with byte and field comparison after each, 1,000,000 safety passes, 11,088 role-name checks: 0 differences; 12/12 negative controls detected (N11 after making SAFE_DELAY fractional in the harness). I6 grep clean; nm -D no new exports. flow check (whitespace, unit) passed; gate passed first run (206/206, simulators 12/12, two servers 10/10, sandbox, buildsystem 24 OK); ASan: 205/206, only the known labels_have_uniform_columns 713-byte leak (8f32efce).",
+      "tokens": null
+    },
+    {
+      "event_id": "e5f9f018-200d-4d0d-9666-0be6cc31ac71",
+      "event": "ticket/note",
+      "at": "2026-11-30T06:40:08.356248Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Coordinator: the stored scratchpad s6/eq/result_neg.txt predates the final main.c and shows N11 undetected; the reviewer reran the negative controls with the final main.c and all 12 are detected (N11: 50/500 streams differ). Optional review preference not applied: a sub-second SAFE_DELAY assertion in test_agent_scheduler_safety.c (covered by the harness).",
+      "tokens": null
+    },
+    {
+      "event_id": "0f857f8e-7b3b-42c2-b2ae-e663c8cf7ebb",
+      "event": "ticket/closed",
+      "at": "2026-11-30T06:40:08.659704Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "S6 done: observe and safety modules with unit tests; reviewed (pass), configured checks and gate passed on tree 1f760173f17c301128e72f6ca0e8b99791174716; committed on scheduler_rework as 190b82db76a9f687e5de9a3bad67189384bc2fa0.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T06:40:08.659676Z",
+    "reason": "S6 done: observe and safety modules with unit tests; reviewed (pass), configured checks and gate passed on tree 1f760173f17c301128e72f6ca0e8b99791174716; committed on scheduler_rework as 190b82db76a9f687e5de9a3bad67189384bc2fa0.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T06:30:51.832870Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "S6 implemented (tree 1f760173f17c301128e72f6ca0e8b99791174716). New pure modules indigo_agent_scheduler_observe.c/.h (scheduler_observed struct, agent_role/owner_item enums, MAX_ROLE_AGENTS, MAX_OWNER_SCRIPTS, AGENT_*_BUSY, property-name defines; reducers scheduler_observe_property(observed, property, own_name) and scheduler_observe_delete(observed, property) holding the old callback bodies verbatim with the busy-bit, owner-script matching and presence helpers static; role_matches, has_control_character, remove_owner_scripts (moved from _exec.c), role_defaults, role_nouns) and indigo_agent_scheduler_safety.c/.h (scheduler_safety state, scheduler_safety_input, scheduler_safety_evaluate returning whether anything changed, scheduler_safety_hold_remaining/hold_safe taking SAFE_DELAY in minutes). Client callbacks: lock observed.mutex, one reducer, unlock. evaluate_safety/hold_safe stay in _hooks.c as thin bus-side wrappers; PRIVATE_DATA safety fields became PRIVATE_DATA->safety.*. host_suffix stays in _script.c; _observe.h includes _script.h (pure to pure). P1 applied (ESTIMATE_VALUE_COUNT). Unit tests: test_agent_scheduler_observe 9 cases, test_agent_scheduler_safety 5 cases. Evidence: I1 string inventory identical to scheduler_rework (--all differs only by #include names, extern C and DRIVER_NAME); bench_scheduler_plan identical to baseline; equivalence harness (scratchpad/s6/eq) old callback bodies vs new reducers, 500 seeds x 2000 events = 1,000,000 events with byte and field comparison after each, 1,000,000 safety passes, 11,088 role-name checks: 0 differences; 12/12 negative controls detected (N11 after making SAFE_DELAY fractional in the harness). I6 grep clean; nm -D no new exports. flow check (whitespace, unit) passed; gate passed first run (206/206, simulators 12/12, two servers 10/10, sandbox, buildsystem 24 OK); ASan: 205/206, only the known labels_have_uniform_columns 713-byte leak (8f32efce).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T06:40:08.355731Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Coordinator: the stored scratchpad s6/eq/result_neg.txt predates the final main.c and shows N11 undetected; the reviewer reran the negative controls with the final main.c and all 12 are detected (N11: 50/500 streams differ). Optional review preference not applied: a sub-second SAFE_DELAY assertion in test_agent_scheduler_safety.c (covered by the harness).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T21:09:56.527352Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T21:17:35.635411Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 6,
+    "sha256": "5c4219dcb5b1f0be471c7f8ef70939bca7df358d3f2c34bc8227d37443494453"
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "ticket_id": "dc0aa18d-9f8a-4c91-b388-2f0dca8000da",
+  "revision": 5,
+  "title": "indigo_test: scheduler ASan case agents_default_to_the_fixed_names fails intermittently on a missing agent list property",
+  "description": "test_agent_scheduler_asan, case agents_default_to_the_fixed_names, failed once on 2026-11-30 (S3 of the scheduler rework ce145b65) at integration/test_agent_scheduler.c:6339, REQUIRE(list != NULL), 0.3 s into the case: one of the AGENT_SCHEDULER_*_AGENT_LIST properties was not in the snapshot. It passed in the ASan baseline, in 10 isolated ASan reruns and in the non-ASan suite. Probably a startup race: the case reads the lists once before the agent has (re)defined them. Find out whether the test should wait for the lists or the agent defines them late, and fix it.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T03:26:46.620919Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "d56d6f0c-73d4-4069-be6c-0e5b16a36cf4",
+      "event": "ticket/created",
+      "at": "2026-11-30T03:26:46.621565Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d9ce1d82-e83c-4649-9e8d-898c5b2f2063",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:57:07.237965Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ccb4afcc-5cf5-4c1d-9088-80e2af6fc121",
+      "event": "ticket/started",
+      "at": "2026-11-30T12:03:40.244139Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "8ab13225-4cee-4140-8666-085b34d0792a",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:37:47.552078Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Cause (test): the agent defines each AGENT_SCHEDULER_<role>_AGENT_LIST selector at start with no agents and, by design (SCHEDULER.md Publishing; update_selector()/publish_list_property() in indigo_agent_scheduler_publish.c), deletes and defines it again whenever the set of agents on the bus changes. At start the Scripting Agent and the stand-in agents are discovered after the first definition, so the selectors are redefined during the first moments of a case; start_scheduler() only waits for SETTINGS plus 300 ms, and in a slow ASan child the case's single snapshot of a list could fall between delete and define. Not an agent defect, no agent change, no version bump. Fix: agents_default_to_the_fixed_names waits up to 5 s for each list property to be present before checking type, perm and rule; all assertions unchanged (the later wait_selector calls already wait). Files: indigo_test/integration/test_agent_scheduler.c. Evidence: ASan case 20/20 sequential, 32/32 with 32 ASan instances run concurrently (CPU load), plain build 10/10; configured flow check passed. Tree after the fix: dbe9d4367ea327ef999582a9950a7f7591de532a.",
+      "tokens": null
+    },
+    {
+      "event_id": "9a882389-5054-4a2d-a4cb-4df5507368eb",
+      "event": "ticket/closed",
+      "at": "2026-11-30T13:14:49.320529Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "fixed and committed on branch scheduler_rework (parent ce145b65 worktree); independent review pass; gate and ASan 206/206 on the final tree",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T13:14:49.320504Z",
+    "reason": "fixed and committed on branch scheduler_rework (parent ce145b65 worktree); independent review pass; gate and ASan 206/206 on the final tree",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "low",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T12:37:47.551580Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Cause (test): the agent defines each AGENT_SCHEDULER_<role>_AGENT_LIST selector at start with no agents and, by design (SCHEDULER.md Publishing; update_selector()/publish_list_property() in indigo_agent_scheduler_publish.c), deletes and defines it again whenever the set of agents on the bus changes. At start the Scripting Agent and the stand-in agents are discovered after the first definition, so the selectors are redefined during the first moments of a case; start_scheduler() only waits for SETTINGS plus 300 ms, and in a slow ASan child the case's single snapshot of a list could fall between delete and define. Not an agent defect, no agent change, no version bump. Fix: agents_default_to_the_fixed_names waits up to 5 s for each list property to be present before checking type, perm and rule; all assertions unchanged (the later wait_selector calls already wait). Files: indigo_test/integration/test_agent_scheduler.c. Evidence: ASan case 20/20 sequential, 32/32 with 32 ASan instances run concurrently (CPU load), plain build 10/10; configured flow check passed. Tree after the fix: dbe9d4367ea327ef999582a9950a7f7591de532a.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T03:26:46.620919Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-30T11:57:07.237936Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "9f426d5448486e0b59c4b81cb8079f6aa1a6feb4c1114b7882328d28b3bf05af"
+  }
+}
