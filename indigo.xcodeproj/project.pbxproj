@@ -1315,6 +1315,7 @@
 		48E7D0A12F0C000000000003 /* indigo_hexdump */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = indigo_hexdump; sourceTree = BUILT_PRODUCTS_DIR; };
 		48E7D0A12F0C000000000004 /* test_indigo_hexdump.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = test_indigo_hexdump.py; sourceTree = "<group>"; };
 		48E7D0A12F0C00000000000F /* test_embedded_file_dependencies.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = test_embedded_file_dependencies.py; sourceTree = "<group>"; };
+		47D146452F0C000000000001 /* test_driver_header_dependencies.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = test_driver_header_dependencies.py; sourceTree = "<group>"; };
 		49B981AB4CBB4A2489DD7064 /* test_aux_rpio_sysfs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_aux_rpio_sysfs.c; sourceTree = "<group>"; };
 		4A5E0C1D2F1A000000000001 /* Sequencer.js.dat */ = {isa = PBXFileReference; lastKnownFileType = text; path = Sequencer.js.dat; sourceTree = "<group>"; };
 		4B4DD0B043C0B35EF57DAA8A /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
@@ -6270,6 +6271,7 @@
 				D7CE00EAEFC3F94DA3E0BDAB /* test_ftdi_build.py */,
 				48E7D0A12F0C000000000004 /* test_indigo_hexdump.py */,
 				48E7D0A12F0C00000000000F /* test_embedded_file_dependencies.py */,
+				47D146452F0C000000000001 /* test_driver_header_dependencies.py */,
 				B2C12D5D0000000000000001 /* test_checkout_library.py */,
 			);
 			path = buildsystem;

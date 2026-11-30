@@ -18,6 +18,12 @@ Component makefiles (for example, in `indigo_libs`, `indigo_tools` and `indigo_s
 
 `Makefile.drv` detects the usual driver components in their standard locations: source files, rules, firmware, and SDKs under `externals` or `bin_externals`. To customize a driver build, provide a driver-local `Makefile` or a `Makefile.inc` included by the shared rules.
 
+### Header dependencies
+
+`Makefile.drv` compiles `.c`, `.cpp` and `.m` sources with make's built-in compile commands plus `-MD -MP`, which write a `.d` file next to each object listing every header it includes. The `.d` files are included, so changing a header rebuilds exactly the objects that include it, and with them the archive and shared library; `-MP` keeps a deleted header from breaking the build. `-MD` rather than `-MMD` is used because the INDIGO headers come in via `-isystem`. An object without a `.d` file (built before these rules) is rebuilt once. `clean` removes the `.d` files and git ignores them. `indigo_libs/indigocat` and `indigo_libs/indigo_client` use the same scheme.
+
+An object compiled by a driver's own recipe gets no `.d` file: this applies to the drivers with their own `Makefile` that does not include `Makefile.drv` (`aux_joystick`, `ccd_ptp`, and `ccd_andor` and `ccd_rpi` in `indigo_optional_drivers`), and to `.m` sources on a make without the built-in `COMPILE.m` variable. Dependency lines without a recipe in a driver's `Makefile.inc` add to the generated ones. `indigo_test/buildsystem/test_driver_header_dependencies.py` checks the scheme.
+
 ### Generated drivers
 
 When a driver has a `.driver` definition, `Makefile.drv` invokes `$(BUILD_BIN)/indigo_generator` if the definition or `indigo_tools/indigo_generator.c` is newer than its generated `.c`/`.cpp` source. One generator invocation writes the source, header and `_main.c` stub; the header and stub depend on the generated source so parallel builds do not run competing generators.

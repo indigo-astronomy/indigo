@@ -2,6 +2,11 @@
 **/*.o
 indigo_libs/indigo_client/*.d
 indigo_libs/indigocat/*.d
+# header dependency files written by Makefile.drv next to driver objects
+/indigo_drivers/**/*.d
+/indigo_linux_drivers/**/*.d
+/indigo_mac_drivers/**/*.d
+/indigo_optional_drivers/**/*.d
 **/.hg
 **/.hgignore
 **/.DS_Store
