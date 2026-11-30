@@ -3599,10 +3599,11 @@ static void visibility_waits_for_the_plan(void) {
 static void visibility_starts_at_the_planned_time(void) {
 	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
 	set_site(0, longitude_at_hour(20));
-	// a rising target and a window that ends two minutes after the next point of the 5 minute sky grid: the best start is that point, COMPACT starts in the grid step before it, lower
+	// a rising target and a window that ends two minutes after the next point of the 5 minute sky grid at least two minutes ahead: the best start is that point, COMPACT starts in the grid step before it, lower
+	// a run planned less than a minute after now starts at once instead (Constraints in Strategies of SCHEDULER.md); two minutes keep that minute and the time to upload and start free wherever in the grid step the case begins
 	time_t now = time(NULL);
 	time_t best = now - now % 300 + 300;
-	if (best < now + 30) {
+	if (best < now + 120) {
 		best += 300;
 	}
 	char end[32], header[128];
@@ -3614,7 +3615,8 @@ static void visibility_starts_at_the_planned_time(void) {
 	ASSERT_TRUE(wait_planned("Target", &start));
 	ASSERT_EQ_INT((int)((best % 86400) / 60), start);
 	ASSERT_TRUE(wait_task_state("Target", "QUEUED", 5));
-	time_t started = wait_start("Target", 1, 400);
+	// the planned start is up to seven minutes ahead: the wait follows it, not the time the case began
+	time_t started = wait_start("Target", 1, (double)(best - time(NULL)) + 60);
 	REQUIRE(started > 0);
 	printf("planned %ld, started %ld\n", (long)best, (long)started);
 	ASSERT_TRUE(started >= best && started <= best + 2);
@@ -3635,12 +3637,13 @@ static void visibility_due_run_starts_after_a_run(void) {
 	utc(best + 120, end);
 	snprintf(header, sizeof(header), "// @duration 1\n// @window .. %s\n", end);
 	REQUIRE(upload_placed("Target", -2, 0, header));
-	// a task without @target, planned for a minute before Target, that runs until a second after its planned start
-	snprintf(text, sizeof(text), "// @task Before\n// @duration 1\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(%d);\nsequence.start();\n", (int)(best + 1 - time(NULL)));
+	// a task without @target, planned for a minute before Target, that runs until a second after its planned start; the wait is computed when the body runs, so the time to upload and start the task does not delay its end
+	snprintf(text, sizeof(text), "// @task Before\n// @duration 1\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(%ld - Math.floor(Date.now() / 1000));\nsequence.start();\n", (long)(best + 1));
 	REQUIRE(upload(text));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	REQUIRE(wait_start("Before", 1, 15) > 0);
-	time_t started = wait_start("Target", 1, 400);
+	// Target starts up to seven minutes ahead: the wait follows its planned start, not the time the case began
+	time_t started = wait_start("Target", 1, (double)(best - time(NULL)) + 60);
 	REQUIRE(started > 0);
 	printf("planned %ld, started %ld\n", (long)best, (long)started);
 	ASSERT_TRUE(started >= best && started <= best + 5);
@@ -7072,9 +7075,9 @@ static bool case_selected(int index) {
 }
 
 static unsigned case_timeout(int index) {
-	// the planned start lies up to 5.5 minutes ahead
+	// the planned start lies up to seven minutes ahead, the wait for it ends a minute later
 	if (!strcmp(cases[index].name, "visibility_starts_at_the_planned_time") || !strcmp(cases[index].name, "visibility_due_run_starts_after_a_run")) {
-		return 480;
+		return 600;
 	}
 	return 150;
 }
