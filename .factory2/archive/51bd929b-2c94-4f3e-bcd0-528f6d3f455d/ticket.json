@@ -1,0 +1,443 @@
+{
+  "schema_version": 1,
+  "ticket_id": "51bd929b-2c94-4f3e-bcd0-528f6d3f455d",
+  "revision": 20,
+  "title": "agent_planner: NIGHT_START hook time stays reserved after the hook ran, the first execution waits for the declared @duration",
+  "description": "Found on 2026-11-30 by comparing indigo_agent_planner with the defects fixed in indigo_agent_scheduler (owner request). Analogue of scheduler ticket 32757cb9.\n\noccupy_fixed() (indigo_drivers/agent_planner/indigo_agent_planner_plan.c:241-273) always reserves [night.start, night.start + sum of @duration of enabled NIGHT_START hooks] when the night start is not open. It does not know whether this night's NIGHT_START occurrence has already run; the executor knows it (DEVICE_PRIVATE_DATA->night_start_done, indigo_agent_planner.c:2389-2393) but plan_settings() (1195-1206) does not pass it. Every hook end dirties the plan (indigo_agent_planner.c:2250) and decide() step 9 replans at now.\n\nScenario 1: EXECUTE_PLAN through dusk, AUTO_RESCHEDULE on, NIGHT_START hook with @duration 30 that takes 5 min. After the hook the replan at night.start + 5 min still sees the reservation and places the first execution at night.start + 30 min: about 25 min of dark time lost every night. Scenario 2: start at night.start + 5 min with one hook declaring STARTUP NIGHT_START and @duration 30 that ends after 3 min; the first run is held until night.start + 30 min.\n\nFix direction: give planner_plan_settings the night start whose NIGHT_START occurrence has begun or completed and skip the reservation for it; when the night started before t0 and the hook has not run yet, reserve [t0, t0 + reserve] instead of [night.start, ...]. RESCHEDULE_PLAN outside EXECUTE_PLAN keeps today's behaviour.\n\nTests: unit case next to reserved_night_hook_time in indigo_test/unit/test_agent_planner_plan.c for the served flag; integration cases next to night_hook_durations_are_reserved in indigo_test/integration/test_agent_planner_hooks.c (hook shorter than its @duration; start during the night with a shared STARTUP NIGHT_START hook). Scheduler models: visibility_shared_startup_and_night_start_hook_does_not_delay_the_first_run, visibility_startup_and_night_start_hooks_run_in_order, shared_startup_and_night_start_hook_runs_once in test_agent_scheduler.c.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-30T10:53:04.093138Z",
+  "status": "closed",
+  "branch": "ticket/51bd929b-2c94-4f3e-bcd0-528f6d3f455d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a479b3ba-06b8-4d1e-ac49-f23e3e03e963",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T11:19:12.356344Z",
+          "last_activity_at": "2026-11-30T11:33:43.184394Z",
+          "ended_at": "2026-11-30T11:33:43.184394Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 870828.05,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T11:19:12.356344Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/51bd929b-2c94-4f3e-bcd0-528f6d3f455d"
+        },
+        {
+          "at": "2026-11-30T11:33:43.184394Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 870828.05,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "097af7b3-c673-4234-855f-5f85097e22f2",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e03188ce-128d-4da3-9ff2-134341518330",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T11:33:43.184612Z",
+          "last_activity_at": "2026-11-30T11:45:04.537045Z",
+          "ended_at": "2026-11-30T11:45:04.537045Z",
+          "outcome": {
+            "summary": "Pass. occupy_fixed() (indigo_agent_planner_plan.c:267-272) skips the NIGHT_START reservation in EXECUTE_PLAN once night_start_done equals the horizon night start, and reserves [t0, t0+reserve] for a night that began before t0 without its occurrence; plan_settings() (indigo_agent_planner.c:1292-1294) passes executing/night_start_done only for PROCESS_EXECUTE, so RESCHEDULE_PLAN outside EXECUTE_PLAN is unchanged. night_start_done is reset in reset_hooks() (1794) and set in evaluate_triggers() (2478-2482) only in the night, outside the hold/ending, with work; there decide() begins the occurrence in the same pass (hook_step before step 9), and each hook end dirties the plan, so the replan after the occurrence drops the reservation. Hold, a night without work and a disabled hook (excluded from the reserve) all leave the reservation in place until the hooks actually run; exec_night and the horizon use the same deterministic 1 s bisection, so the equality test is sound. ALTITUDE uses run->fixed copied from the same occupancy (overlap_free/collect_busy), keep_planned path unaffected. NIGHT_END unchanged; RUNNING hook record not double counted (unit case). Version 0x03000008->0x03000009, DESIGN.md 7.1 and the user guide match. Tests: new unit case would give night.start+45min on old code; both new integration cases (CHECK_INTERVAL 1 s, real clock + offset, margins 10-15 min vs a 30 min reservation) would time out on old code. Ran test_agent_planner_plan (all passed) and test_agent_planner_hooks twice (all passed, incl. both new cases). Non-blocking observation: the flag is set when NIGHT_START becomes pending, so a manual RESCHEDULE_PLAN during an EXECUTE_PLAN pause with NIGHT_START pending but held would not reserve its time; a hand replan while an ordinary execution runs over dusk reserves [t0, t0+reserve] overlapping the running record rather than after it (old code under-reserved too).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 681352.433,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T11:33:43.184612Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T11:45:04.537045Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. occupy_fixed() (indigo_agent_planner_plan.c:267-272) skips the NIGHT_START reservation in EXECUTE_PLAN once night_start_done equals the horizon night start, and reserves [t0, t0+reserve] for a night that began before t0 without its occurrence; plan_settings() (indigo_agent_planner.c:1292-1294) passes executing/night_start_done only for PROCESS_EXECUTE, so RESCHEDULE_PLAN outside EXECUTE_PLAN is unchanged. night_start_done is reset in reset_hooks() (1794) and set in evaluate_triggers() (2478-2482) only in the night, outside the hold/ending, with work; there decide() begins the occurrence in the same pass (hook_step before step 9), and each hook end dirties the plan, so the replan after the occurrence drops the reservation. Hold, a night without work and a disabled hook (excluded from the reserve) all leave the reservation in place until the hooks actually run; exec_night and the horizon use the same deterministic 1 s bisection, so the equality test is sound. ALTITUDE uses run->fixed copied from the same occupancy (overlap_free/collect_busy), keep_planned path unaffected. NIGHT_END unchanged; RUNNING hook record not double counted (unit case). Version 0x03000008->0x03000009, DESIGN.md 7.1 and the user guide match. Tests: new unit case would give night.start+45min on old code; both new integration cases (CHECK_INTERVAL 1 s, real clock + offset, margins 10-15 min vs a 30 min reservation) would time out on old code. Ran test_agent_planner_plan (all passed) and test_agent_planner_hooks twice (all passed, incl. both new cases). Non-blocking observation: the flag is set when NIGHT_START becomes pending, so a manual RESCHEDULE_PLAN during an EXECUTE_PLAN pause with NIGHT_START pending but held would not reserve its time; a hand replan while an ordinary execution runs over dusk reserves [t0, t0+reserve] overlapping the running record rather than after it (old code under-reserved too)."
+        }
+      ],
+      "result": {
+        "summary": "Pass. occupy_fixed() (indigo_agent_planner_plan.c:267-272) skips the NIGHT_START reservation in EXECUTE_PLAN once night_start_done equals the horizon night start, and reserves [t0, t0+reserve] for a night that began before t0 without its occurrence; plan_settings() (indigo_agent_planner.c:1292-1294) passes executing/night_start_done only for PROCESS_EXECUTE, so RESCHEDULE_PLAN outside EXECUTE_PLAN is unchanged. night_start_done is reset in reset_hooks() (1794) and set in evaluate_triggers() (2478-2482) only in the night, outside the hold/ending, with work; there decide() begins the occurrence in the same pass (hook_step before step 9), and each hook end dirties the plan, so the replan after the occurrence drops the reservation. Hold, a night without work and a disabled hook (excluded from the reserve) all leave the reservation in place until the hooks actually run; exec_night and the horizon use the same deterministic 1 s bisection, so the equality test is sound. ALTITUDE uses run->fixed copied from the same occupancy (overlap_free/collect_busy), keep_planned path unaffected. NIGHT_END unchanged; RUNNING hook record not double counted (unit case). Version 0x03000008->0x03000009, DESIGN.md 7.1 and the user guide match. Tests: new unit case would give night.start+45min on old code; both new integration cases (CHECK_INTERVAL 1 s, real clock + offset, margins 10-15 min vs a 30 min reservation) would time out on old code. Ran test_agent_planner_plan (all passed) and test_agent_planner_hooks twice (all passed, incl. both new cases). Non-blocking observation: the flag is set when NIGHT_START becomes pending, so a manual RESCHEDULE_PLAN during an EXECUTE_PLAN pause with NIGHT_START pending but held would not reserve its time; a hand replan while an ordinary execution runs over dusk reserves [t0, t0+reserve] overlapping the running record rather than after it (old code under-reserved too).",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 681352.433,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "bf9f8304-7847-47e7-b23f-82fc2474000c",
+      "event": "ticket/created",
+      "at": "2026-11-30T10:53:04.093790Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a7dc32a4-3306-409d-ac27-24fe54d12658",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T10:53:46.907503Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5b46fa9b-5422-42a9-9cd1-fffde9273ec9",
+      "event": "task/progress",
+      "at": "2026-11-30T11:19:12.356971Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Implementation started on branch ticket/51bd929b-2c94-4f3e-bcd0-528f6d3f455d"
+    },
+    {
+      "event_id": "1ca70c13-f50d-4b48-a573-3f22be0b1efb",
+      "event": "ticket/started",
+      "at": "2026-11-30T11:19:12.360315Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/51bd929b-2c94-4f3e-bcd0-528f6d3f455d",
+      "base": "master"
+    },
+    {
+      "event_id": "c7d7f099-e543-4730-b728-ae2e6597c5b4",
+      "event": "task/progress",
+      "at": "2026-11-30T11:19:29.462034Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Implementer launched",
+      "attempt_id": "a479b3ba-06b8-4d1e-ac49-f23e3e03e963",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "557acf21-4ed4-4586-8b1b-93ccf3056413",
+      "event": "task/progress",
+      "at": "2026-11-30T11:21:16.006073Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Writing unit and integration tests for the NIGHT_START reservation"
+    },
+    {
+      "event_id": "6a56cecf-08b8-4e92-b7a5-b0ffbc44d07e",
+      "event": "task/progress",
+      "at": "2026-11-30T11:22:41.856097Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Building library and planner archives to reproduce with the old occupy_fixed"
+    },
+    {
+      "event_id": "e5738289-b4e3-4ec4-a2f0-2f322377a0a7",
+      "event": "task/progress",
+      "at": "2026-11-30T11:24:17.193743Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Reproducing: new hooks integration cases against the unfixed planner"
+    },
+    {
+      "event_id": "2b0a29b7-4ca8-4c92-9818-c5dbe069f5f0",
+      "event": "task/progress",
+      "at": "2026-11-30T11:26:52.547310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Running planner plan unit tests and hooks integration suite with the fix"
+    },
+    {
+      "event_id": "94ff49b1-8dd0-42a1-8732-62779d4f10f6",
+      "event": "task/progress",
+      "at": "2026-11-30T11:27:53.625970Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e81aee50-6663-4f3d-a6fd-6c4edd93c085",
+      "event": "task/progress",
+      "at": "2026-11-30T11:27:53.671353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1d50e9f2-ce14-4e80-bd61-508466de7160",
+      "event": "task/progress",
+      "at": "2026-11-30T11:27:53.673746Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c92d766e-2710-4a61-8d2b-cee2df538ffc",
+      "event": "task/progress",
+      "at": "2026-11-30T11:30:31.845346Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "772211aa-7be0-4558-b96a-14c22bdb58bd",
+      "event": "check/passed",
+      "at": "2026-11-30T11:30:31.850510Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "cfc5ab0e7deaf637599c99ca46fdd1f481b49f04",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0a5b133d-320b-46d6-8872-642721a93ecc",
+      "event": "task/progress",
+      "at": "2026-11-30T11:33:18.763440Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c7f4fbcc-6212-4a61-bc5e-b49d24b12edd",
+      "text": "Repro: both new hooks cases fail unfixed; fixed: hooks/safety/scripting/reschedule suites pass"
+    },
+    {
+      "event_id": "32df448a-287c-4bd1-bd8c-b9b12fd073ad",
+      "event": "task/progress",
+      "at": "2026-11-30T11:33:43.184693Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "097af7b3-c673-4234-855f-5f85097e22f2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "84eec666-12f1-4dae-a819-ee341b05abd6",
+      "event": "review/started",
+      "at": "2026-11-30T11:33:43.186192Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "511ad2fe-7f3e-4b58-9b44-3ea91c7615f1",
+      "event": "task/progress",
+      "at": "2026-11-30T11:33:57.174322Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "097af7b3-c673-4234-855f-5f85097e22f2",
+      "text": "Reviewer launched",
+      "attempt_id": "e03188ce-128d-4da3-9ff2-134341518330",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b7b104bc-ba20-45c0-9d10-7a51286aacac",
+      "event": "task/progress",
+      "at": "2026-11-30T11:35:28.525469Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "097af7b3-c673-4234-855f-5f85097e22f2",
+      "text": "Building and running test_agent_planner_plan and planner hooks integration suite"
+    },
+    {
+      "event_id": "75eaed77-757a-4321-9329-ad7eb9e2bccf",
+      "event": "task/progress",
+      "at": "2026-11-30T11:45:04.537206Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "097af7b3-c673-4234-855f-5f85097e22f2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b93a2e73-83a1-434d-96c3-7fa63d11aa6a",
+      "event": "review/passed",
+      "at": "2026-11-30T11:45:04.539720Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "097af7b3-c673-4234-855f-5f85097e22f2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cfc5ab0e7deaf637599c99ca46fdd1f481b49f04"
+    },
+    {
+      "event_id": "9fe75f00-34cc-457c-af88-3db091674255",
+      "event": "ticket/closed",
+      "at": "2026-11-30T11:46:19.716478Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-30T11:46:19.716444Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "f3b27475b2a39e651f82e488ea31e42610f499d6"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cfc5ab0e7deaf637599c99ca46fdd1f481b49f04",
+        "tree": "bf84f4f9f717f16f27d2d53402757bcb546f8963",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T11:27:53.670348Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/51bd929b-2c94-4f3e-bcd0-528f6d3f455d/bf84f4f9f717-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "cfc5ab0e7deaf637599c99ca46fdd1f481b49f04",
+        "tree": "bf84f4f9f717f16f27d2d53402757bcb546f8963",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T11:30:31.839996Z",
+        "duration_s": 158.2,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/51bd929b-2c94-4f3e-bcd0-528f6d3f455d/bf84f4f9f717-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. occupy_fixed() (indigo_agent_planner_plan.c:267-272) skips the NIGHT_START reservation in EXECUTE_PLAN once night_start_done equals the horizon night start, and reserves [t0, t0+reserve] for a night that began before t0 without its occurrence; plan_settings() (indigo_agent_planner.c:1292-1294) passes executing/night_start_done only for PROCESS_EXECUTE, so RESCHEDULE_PLAN outside EXECUTE_PLAN is unchanged. night_start_done is reset in reset_hooks() (1794) and set in evaluate_triggers() (2478-2482) only in the night, outside the hold/ending, with work; there decide() begins the occurrence in the same pass (hook_step before step 9), and each hook end dirties the plan, so the replan after the occurrence drops the reservation. Hold, a night without work and a disabled hook (excluded from the reserve) all leave the reservation in place until the hooks actually run; exec_night and the horizon use the same deterministic 1 s bisection, so the equality test is sound. ALTITUDE uses run->fixed copied from the same occupancy (overlap_free/collect_busy), keep_planned path unaffected. NIGHT_END unchanged; RUNNING hook record not double counted (unit case). Version 0x03000008->0x03000009, DESIGN.md 7.1 and the user guide match. Tests: new unit case would give night.start+45min on old code; both new integration cases (CHECK_INTERVAL 1 s, real clock + offset, margins 10-15 min vs a 30 min reservation) would time out on old code. Ran test_agent_planner_plan (all passed) and test_agent_planner_hooks twice (all passed, incl. both new cases). Non-blocking observation: the flag is set when NIGHT_START becomes pending, so a manual RESCHEDULE_PLAN during an EXECUTE_PLAN pause with NIGHT_START pending but held would not reserve its time; a hand replan while an ordinary execution runs over dusk reserves [t0, t0+reserve] overlapping the running record rather than after it (old code under-reserved too).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "cfc5ab0e7deaf637599c99ca46fdd1f481b49f04",
+        "tree": "bf84f4f9f717f16f27d2d53402757bcb546f8963",
+        "at": "2026-11-30T11:45:04.536406Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "f3b27475b2a39e651f82e488ea31e42610f499d6",
+      "tree": "bf84f4f9f717f16f27d2d53402757bcb546f8963",
+      "base": "master",
+      "at": "2026-11-30T11:46:19.529999Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-30T10:53:04.093138Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T10:53:46.907331Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1552180.483,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "22857d02b72ec61a99ce44ab0c7ffcfd4676bad5b06be2dcb9463f0822672da6"
+  }
+}
