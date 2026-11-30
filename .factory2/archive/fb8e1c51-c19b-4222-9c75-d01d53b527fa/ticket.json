@@ -1,0 +1,431 @@
+{
+  "schema_version": 1,
+  "ticket_id": "fb8e1c51-c19b-4222-9c75-d01d53b527fa",
+  "revision": 19,
+  "title": "agent_scheduler: a delayed handler queued during shutdown can run after the client is freed",
+  "description": "Found on 2026-11-30 while reviewing the planner fix of ticket b968cc37 (commit 2093c00a6). INDIGO_DRIVER_SHUTDOWN in indigo_drivers/agent_scheduler/indigo_agent_scheduler.c (around 4770-4790) calls stop_commands() (3894), which cancels pending handlers after a running one finishes, then detaches and frees agent_client, and only then calls indigo_detach_device(), which cancels timers and deletes the queue. A handler that was running during the cancel can queue a delayed handler or timer after it; if that runs before indigo_detach_device() it may use FILTER_DEVICE_CONTEXT->client after the free. The planner fix frees the client only after indigo_detach_device(). Fix direction: free (or detach) the client after indigo_detach_device(), or make the scheduler's data-less submissions honour shutting_down. Test: repeated shutdown during a running task under ASan. Bump the driver version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-30T11:18:16.903818Z",
+  "status": "closed",
+  "branch": "ticket/fb8e1c51-c19b-4222-9c75-d01d53b527fa",
+  "related_ticket_id": "b968cc37-d883-41f2-a080-06da5ef182a0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "13962de1-0899-44d2-b66d-fd3b6fb3efd0",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a57d2814-e820-450c-86c4-1d820d6e38be",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T12:40:50.194534Z",
+          "last_activity_at": "2026-11-30T12:56:35.992251Z",
+          "ended_at": "2026-11-30T12:56:35.992251Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 945797.717,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T12:40:50.194534Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/fb8e1c51-c19b-4222-9c75-d01d53b527fa"
+        },
+        {
+          "at": "2026-11-30T12:56:35.992251Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 945797.717,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "6e1f8c63-2095-49f8-a2e2-c7a2c307e3fd",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3037d459-20c5-4af5-8bb2-1f77a6556723",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T12:56:35.992736Z",
+          "last_activity_at": "2026-11-30T13:02:13.799838Z",
+          "ended_at": "2026-11-30T13:02:13.799838Z",
+          "outcome": {
+            "summary": "Independent review of 4185fda1f. Reachability: confirmed the pre-fix use-after-free is not reachable. tick_handler is the only data-less handler and returned on shutting_down before touching the client; a tick that requeued after the first indigo_cancel_pending_handlers() (unsynchronised read) only returned, and agent_device_detach()->stop_commands() removed it before the queue was deleted. No other timers or async work exist in the driver. The change is defensive hardening. Locking: tick_handler runs under device_mutex (queue task_mutex), takes command_mutex and then the queue mutex in indigo_queue_add, the same order agent_change_property already uses. stop_commands() releases command_mutex before indigo_cancel_pending_handlers(), so a running tick waiting for command_mutex cannot deadlock against it; indigo_queue_remove holds only the queue mutex while waiting and no path takes command_mutex under the queue mutex. After stop_commands() sets shutting_down, no tick is requeued and no command is queued. Shutdown order (indigo_agent_scheduler.c:4778-4799): release_owner() still sends before indigo_detach_client(); the detached client is not used by agent_device_detach() (save_config and indigo_delete_property go through the bus, which no longer lists it) and is freed after indigo_detach_device(). DRIVER_VERSION bumped, SCHEDULER.md sentence accurate, LSan guard aligned with parallel_case_runner.h. Formatting complies (tabs, single-line calls, braces). Test: repeated_shutdown_during_a_running_task exercises three shutdowns during a running task with 200 queued requests; it is a regression guard and cannot force the removed race window, which matches the not-reachable analysis. Ran: test_agent_scheduler and test_agent_scheduler_asan with filter 'shutdown' twice each (23 run, 23 passed each time); the new case alone 6 times each build, all passed (~2 s per run). No defects found.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 337807.102,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T12:56:35.992736Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T13:02:13.799838Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of 4185fda1f. Reachability: confirmed the pre-fix use-after-free is not reachable. tick_handler is the only data-less handler and returned on shutting_down before touching the client; a tick that requeued after the first indigo_cancel_pending_handlers() (unsynchronised read) only returned, and agent_device_detach()->stop_commands() removed it before the queue was deleted. No other timers or async work exist in the driver. The change is defensive hardening. Locking: tick_handler runs under device_mutex (queue task_mutex), takes command_mutex and then the queue mutex in indigo_queue_add, the same order agent_change_property already uses. stop_commands() releases command_mutex before indigo_cancel_pending_handlers(), so a running tick waiting for command_mutex cannot deadlock against it; indigo_queue_remove holds only the queue mutex while waiting and no path takes command_mutex under the queue mutex. After stop_commands() sets shutting_down, no tick is requeued and no command is queued. Shutdown order (indigo_agent_scheduler.c:4778-4799): release_owner() still sends before indigo_detach_client(); the detached client is not used by agent_device_detach() (save_config and indigo_delete_property go through the bus, which no longer lists it) and is freed after indigo_detach_device(). DRIVER_VERSION bumped, SCHEDULER.md sentence accurate, LSan guard aligned with parallel_case_runner.h. Formatting complies (tabs, single-line calls, braces). Test: repeated_shutdown_during_a_running_task exercises three shutdowns during a running task with 200 queued requests; it is a regression guard and cannot force the removed race window, which matches the not-reachable analysis. Ran: test_agent_scheduler and test_agent_scheduler_asan with filter 'shutdown' twice each (23 run, 23 passed each time); the new case alone 6 times each build, all passed (~2 s per run). No defects found."
+        }
+      ],
+      "result": {
+        "summary": "Independent review of 4185fda1f. Reachability: confirmed the pre-fix use-after-free is not reachable. tick_handler is the only data-less handler and returned on shutting_down before touching the client; a tick that requeued after the first indigo_cancel_pending_handlers() (unsynchronised read) only returned, and agent_device_detach()->stop_commands() removed it before the queue was deleted. No other timers or async work exist in the driver. The change is defensive hardening. Locking: tick_handler runs under device_mutex (queue task_mutex), takes command_mutex and then the queue mutex in indigo_queue_add, the same order agent_change_property already uses. stop_commands() releases command_mutex before indigo_cancel_pending_handlers(), so a running tick waiting for command_mutex cannot deadlock against it; indigo_queue_remove holds only the queue mutex while waiting and no path takes command_mutex under the queue mutex. After stop_commands() sets shutting_down, no tick is requeued and no command is queued. Shutdown order (indigo_agent_scheduler.c:4778-4799): release_owner() still sends before indigo_detach_client(); the detached client is not used by agent_device_detach() (save_config and indigo_delete_property go through the bus, which no longer lists it) and is freed after indigo_detach_device(). DRIVER_VERSION bumped, SCHEDULER.md sentence accurate, LSan guard aligned with parallel_case_runner.h. Formatting complies (tabs, single-line calls, braces). Test: repeated_shutdown_during_a_running_task exercises three shutdowns during a running task with 200 queued requests; it is a regression guard and cannot force the removed race window, which matches the not-reachable analysis. Ran: test_agent_scheduler and test_agent_scheduler_asan with filter 'shutdown' twice each (23 run, 23 passed each time); the new case alone 6 times each build, all passed (~2 s per run). No defects found.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 337807.102,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c74ce982-64a6-4e5f-895d-a53b415f0317",
+      "event": "ticket/created",
+      "at": "2026-11-30T11:18:16.904501Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "8265468d-27bc-4e09-a867-31d61e295de8",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:18:50.524860Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f99658c3-ccda-4e57-81bf-a92e2a9b7054",
+      "event": "task/progress",
+      "at": "2026-11-30T12:40:50.196117Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13962de1-0899-44d2-b66d-fd3b6fb3efd0",
+      "text": "Implementation started on branch ticket/fb8e1c51-c19b-4222-9c75-d01d53b527fa"
+    },
+    {
+      "event_id": "2e2b9341-639b-43e9-bf8d-a1c75cf2aae5",
+      "event": "ticket/started",
+      "at": "2026-11-30T12:40:50.201510Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/fb8e1c51-c19b-4222-9c75-d01d53b527fa",
+      "base": "master"
+    },
+    {
+      "event_id": "83718065-a306-408d-b295-eb9d2c1c3b5d",
+      "event": "task/progress",
+      "at": "2026-11-30T12:41:23.935026Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13962de1-0899-44d2-b66d-fd3b6fb3efd0",
+      "text": "Implementer launched",
+      "attempt_id": "a57d2814-e820-450c-86c4-1d820d6e38be",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4765d1c7-2272-49b3-865c-6dec9bb0658c",
+      "event": "task/progress",
+      "at": "2026-11-30T12:42:44.606978Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13962de1-0899-44d2-b66d-fd3b6fb3efd0",
+      "text": "Analysed shutdown paths; changing tick requeue and client free order"
+    },
+    {
+      "event_id": "6055f877-58bd-41fb-807d-d878c3104dc8",
+      "event": "task/progress",
+      "at": "2026-11-30T12:45:32.959602Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13962de1-0899-44d2-b66d-fd3b6fb3efd0",
+      "text": "Running scheduler shutdown cases: test_agent_scheduler (filter shutdown) and _asan build"
+    },
+    {
+      "event_id": "f762a561-f1dd-4d11-881c-1ddc027c2f47",
+      "event": "task/progress",
+      "at": "2026-11-30T12:49:06.877196Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13962de1-0899-44d2-b66d-fd3b6fb3efd0",
+      "text": "Running full scheduler integration suite and ASan shutdown cases"
+    },
+    {
+      "event_id": "2a2f27a0-756f-4467-8717-141b2b0c8948",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:56:12.897763Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Scope extension (coordinator, owner rule: fix findings in the ticket): the LSan guard of test_agent_scheduler.c used only __SANITIZE_ADDRESS__, which Apple clang does not define, so __lsan_do_recoverable_leak_check() was never compiled in on macOS. Aligned with parallel_case_runner.h: defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer), with a __has_feature fallback. On this macOS arm64 host LSan itself is unsupported (ASAN_OPTIONS=detect_leaks=1 reports 'detect_leaks is not supported on this platform'), so the call compiles in but returns 0; ASan use-after-free detection works (verified with a probe program).",
+      "tokens": null
+    },
+    {
+      "event_id": "4a5775f8-ab61-4601-b002-8d99900c93f7",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:56:13.021941Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction: the described use-after-free is not reachable in the pre-fix code. The only delayed handler is tick_handler (TICK_INTERVAL 0.5 s); it returns on shutting_down before using the client. indigo_queue_remove() removes pending tasks and then waits for the running one, so a tick running process() during the first stop_commands() could requeue itself after the removal (unsynchronised read of shutting_down); that tick returns at once and is removed again by stop_commands() in agent_device_detach() before the queue is deleted. command_handler is the only data handler and is guarded by shutting_down under command_mutex. A probe build logging any tick that ran or requeued after shutting_down saw none in 18 shutdowns during a running task. Fix (defensive, mirrors planner 2093c00a6): tick_handler reads shutting_down and requeues under command_mutex, so no tick survives the first cancel; agent_client is freed only after indigo_detach_device(), detach of the client stays before it so release_owner() still sends. DRIVER_VERSION 0x03000031 -> 0x03000032. New case repeated_shutdown_during_a_running_task (3 shutdowns during a running task with 200 queued requests). Results: new and shutdown cases pass in plain and _asan builds; full test_agent_scheduler 206 run, 206 passed, 0 failed.",
+      "tokens": null
+    },
+    {
+      "event_id": "292d2177-5ef8-4b10-a974-fec1ec7c9e4a",
+      "event": "task/progress",
+      "at": "2026-11-30T12:56:13.912768Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13962de1-0899-44d2-b66d-fd3b6fb3efd0",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e64f1c17-5fc8-4e89-a8ef-ac230b42b30f",
+      "event": "task/progress",
+      "at": "2026-11-30T12:56:13.958423Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "13962de1-0899-44d2-b66d-fd3b6fb3efd0",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0b18c894-6746-499f-9264-379d6dcda3dc",
+      "event": "check/passed",
+      "at": "2026-11-30T12:56:13.960839Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4185fda1f48549f7b01db95f243db477afd3bff1",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1420ac17-c90b-4ca0-a072-20bef46244a2",
+      "event": "task/progress",
+      "at": "2026-11-30T12:56:35.992839Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6e1f8c63-2095-49f8-a2e2-c7a2c307e3fd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6171fddb-184b-4ffe-bf5b-7594799da17b",
+      "event": "review/started",
+      "at": "2026-11-30T12:56:35.995585Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "3657994e-8b9d-470c-89a2-c858d981632d",
+      "event": "task/progress",
+      "at": "2026-11-30T12:56:49.665918Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6e1f8c63-2095-49f8-a2e2-c7a2c307e3fd",
+      "text": "Reviewer launched",
+      "attempt_id": "3037d459-20c5-4af5-8bb2-1f77a6556723",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2ad4d877-59f5-4e6d-b864-ad8efcbef95f",
+      "event": "task/progress",
+      "at": "2026-11-30T12:57:45.690117Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6e1f8c63-2095-49f8-a2e2-c7a2c307e3fd",
+      "text": "Building scheduler driver and test_agent_scheduler plain and _asan in worktree"
+    },
+    {
+      "event_id": "0ca29c47-d5ca-43d6-9e0c-5ed371b99fef",
+      "event": "task/progress",
+      "at": "2026-11-30T12:58:02.043528Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6e1f8c63-2095-49f8-a2e2-c7a2c307e3fd",
+      "text": "Running test_agent_scheduler shutdown cases, plain and _asan"
+    },
+    {
+      "event_id": "2bfab0a9-f934-4ea4-b180-c4d46ffaaf8e",
+      "event": "task/progress",
+      "at": "2026-11-30T13:02:13.799993Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6e1f8c63-2095-49f8-a2e2-c7a2c307e3fd",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "76eecae9-7238-443d-92fe-54cbb6b59dbf",
+      "event": "review/passed",
+      "at": "2026-11-30T13:02:13.803479Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6e1f8c63-2095-49f8-a2e2-c7a2c307e3fd",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4185fda1f48549f7b01db95f243db477afd3bff1"
+    },
+    {
+      "event_id": "417e697f-14a5-4e1c-84fe-d8d8fc3bd8a3",
+      "event": "ticket/closed",
+      "at": "2026-11-30T13:44:59.758571Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-30T13:44:59.758540Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6af0e085233343f5a182c80e904664dcf09d69ef"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4185fda1f48549f7b01db95f243db477afd3bff1",
+        "tree": "6270200fc8b5fb6643d13ac73774ba8c3a5c41aa",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T12:56:13.957323Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/fb8e1c51-c19b-4222-9c75-d01d53b527fa/6270200fc8b5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of 4185fda1f. Reachability: confirmed the pre-fix use-after-free is not reachable. tick_handler is the only data-less handler and returned on shutting_down before touching the client; a tick that requeued after the first indigo_cancel_pending_handlers() (unsynchronised read) only returned, and agent_device_detach()->stop_commands() removed it before the queue was deleted. No other timers or async work exist in the driver. The change is defensive hardening. Locking: tick_handler runs under device_mutex (queue task_mutex), takes command_mutex and then the queue mutex in indigo_queue_add, the same order agent_change_property already uses. stop_commands() releases command_mutex before indigo_cancel_pending_handlers(), so a running tick waiting for command_mutex cannot deadlock against it; indigo_queue_remove holds only the queue mutex while waiting and no path takes command_mutex under the queue mutex. After stop_commands() sets shutting_down, no tick is requeued and no command is queued. Shutdown order (indigo_agent_scheduler.c:4778-4799): release_owner() still sends before indigo_detach_client(); the detached client is not used by agent_device_detach() (save_config and indigo_delete_property go through the bus, which no longer lists it) and is freed after indigo_detach_device(). DRIVER_VERSION bumped, SCHEDULER.md sentence accurate, LSan guard aligned with parallel_case_runner.h. Formatting complies (tabs, single-line calls, braces). Test: repeated_shutdown_during_a_running_task exercises three shutdowns during a running task with 200 queued requests; it is a regression guard and cannot force the removed race window, which matches the not-reachable analysis. Ran: test_agent_scheduler and test_agent_scheduler_asan with filter 'shutdown' twice each (23 run, 23 passed each time); the new case alone 6 times each build, all passed (~2 s per run). No defects found.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4185fda1f48549f7b01db95f243db477afd3bff1",
+        "tree": "6270200fc8b5fb6643d13ac73774ba8c3a5c41aa",
+        "at": "2026-11-30T13:02:13.799365Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T12:56:12.895477Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Scope extension (coordinator, owner rule: fix findings in the ticket): the LSan guard of test_agent_scheduler.c used only __SANITIZE_ADDRESS__, which Apple clang does not define, so __lsan_do_recoverable_leak_check() was never compiled in on macOS. Aligned with parallel_case_runner.h: defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer), with a __has_feature fallback. On this macOS arm64 host LSan itself is unsupported (ASAN_OPTIONS=detect_leaks=1 reports 'detect_leaks is not supported on this platform'), so the call compiles in but returns 0; ASan use-after-free detection works (verified with a probe program).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T12:56:13.020178Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction: the described use-after-free is not reachable in the pre-fix code. The only delayed handler is tick_handler (TICK_INTERVAL 0.5 s); it returns on shutting_down before using the client. indigo_queue_remove() removes pending tasks and then waits for the running one, so a tick running process() during the first stop_commands() could requeue itself after the removal (unsynchronised read of shutting_down); that tick returns at once and is removed again by stop_commands() in agent_device_detach() before the queue is deleted. command_handler is the only data handler and is guarded by shutting_down under command_mutex. A probe build logging any tick that ran or requeued after shutting_down saw none in 18 shutdowns during a running task. Fix (defensive, mirrors planner 2093c00a6): tick_handler reads shutting_down and requeues under command_mutex, so no tick survives the first cancel; agent_client is freed only after indigo_detach_device(), detach of the client stays before it so release_owner() still sends. DRIVER_VERSION 0x03000031 -> 0x03000032. New case repeated_shutdown_during_a_running_task (3 shutdowns during a running task with 200 queued requests). Results: new and shutdown cases pass in plain and _asan builds; full test_agent_scheduler 206 run, 206 passed, 0 failed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6af0e085233343f5a182c80e904664dcf09d69ef",
+      "tree": "6270200fc8b5fb6643d13ac73774ba8c3a5c41aa",
+      "base": "master",
+      "at": "2026-11-30T13:44:59.660370Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T11:18:16.903818Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T11:18:50.524702Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1283604.819,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "d0047500f032c02c36c39e51dccf3882fa6bf9053a821249ef77d88572caaae6"
+  }
+}
