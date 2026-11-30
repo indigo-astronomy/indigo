@@ -450,6 +450,37 @@ static void reserved_night_hook_time_follows_the_executor(void) {
 	planner_store_clear(&store);
 }
 
+// In EXECUTE_PLAN the NIGHT_START hooks can run only after the execution that runs across the night start: the
+// reservation starts at the end of its RUNNING occupancy, not at t0 or the night start under it.
+static void reserved_night_hook_time_follows_a_running_execution(void) {
+	planner_store store = { 0 };
+	planner_night night = fixture_night();
+	make_task(&store, 1, "2026-11-01T00:00:00Z", "// @kind hook\n// @trigger NIGHT_START\n// @duration 45\n");
+	planner_task *running = make_task(&store, 2, "2026-11-01T00:00:01Z", "// @kind urgent\n// @duration 60\n");
+	planner_task *task = make_task(&store, 3, "2026-11-02T00:00:00Z", "// @executions 30\n// @duration 60\n// @twilight nautical\n");
+	ASSERT_TRUE(running != NULL && task != NULL);
+	planner_execution *execution = planner_task_add_execution(running, PLANNER_RUNNING);
+	execution->started = execution->start = execution->timestamp = night.start - 1800;
+	time_t running_end = night.start + 1800;
+	planner_plan_settings settings = settings_of(&bratislava);
+	settings.executing = true;
+	planner_plan_result result;
+	// The night started before t0 without its occurrence.
+	ASSERT_TRUE(planner_plan(&store, &settings, night.start + 600, NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	ASSERT_EQ_TIME(running_end + 45 * 60, first_start(task));
+	// The night starts after t0, under the RUNNING execution.
+	ASSERT_TRUE(planner_plan(&store, &settings, night.start - 600, NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	ASSERT_EQ_TIME(running_end + 45 * 60, first_start(task));
+	// RESCHEDULE_PLAN outside EXECUTE_PLAN reserves at the night start, as before.
+	settings.executing = false;
+	ASSERT_TRUE(planner_plan(&store, &settings, night.start - 600, NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	ASSERT_EQ_TIME(night.start + 45 * 60, first_start(task));
+	planner_store_clear(&store);
+}
+
 static void running_execution_occupies_its_time(void) {
 	planner_store store = { 0 };
 	planner_task *running = make_task(&store, 1, "2026-11-01T00:00:00Z", "// @kind urgent\n// @duration 120\n");
@@ -853,6 +884,7 @@ int main(void) {
 		{ "latest_start_is_the_end_of_the_feasible_run", latest_start_is_the_end_of_the_feasible_run },
 		{ "reserved_night_hook_time", reserved_night_hook_time },
 		{ "reserved_night_hook_time_follows_the_executor", reserved_night_hook_time_follows_the_executor },
+		{ "reserved_night_hook_time_follows_a_running_execution", reserved_night_hook_time_follows_a_running_execution },
 		{ "running_execution_occupies_its_time", running_execution_occupies_its_time },
 		{ "overrunning_execution_occupies_until_after_t0", overrunning_execution_occupies_until_after_t0 },
 		{ "record_reuse", record_reuse },

@@ -242,7 +242,7 @@ static time_t effective_duration(const planner_task *task) {
 // The time RUNNING executions occupy and the night hook time reserved at the night boundaries (6.1, 9.2). A RUNNING
 // execution that has run past its expected end has not ended: it occupies the time until a minute after t0.
 static void occupy_fixed(plan_run *run, planner_store *store) {
-	time_t night_start_reserve = 0, night_end_reserve = 0;
+	time_t night_start_reserve = 0, night_end_reserve = 0, running_end = 0;
 	for (int i = 0; i < store->count; i++) {
 		planner_task *task = store->task[i];
 		for (int j = 0; j < task->execution_count; j++) {
@@ -254,6 +254,9 @@ static void occupy_fixed(plan_run *run, planner_store *store) {
 					end = run->t0 + RUNNING_MARGIN;
 				}
 				occupy(run, start, end);
+				if (end > running_end) {
+					running_end = end;
+				}
 			}
 		}
 		// The reservation is the explicit @duration of the hook (3.2); a hook without one reserves nothing.
@@ -272,9 +275,18 @@ static void occupy_fixed(plan_run *run, planner_store *store) {
 		return;
 	}
 	// In EXECUTE_PLAN nothing is reserved at the start of a night whose NIGHT_START occurrence has begun: its hooks run as
-	// RUNNING records or have ended. In a night that started before t0 without it, the occurrence runs right after t0.
+	// RUNNING records or have ended. In a night that started before t0 without it, the occurrence runs right after t0, and
+	// in either night not before the RUNNING executions have ended: the executor starts hooks only between executions.
 	if (!night->open_start && !(run->settings->executing && planner_sky_same_night(night, run->settings->night_start_done, run->settings->night_done_end))) {
-		time_t start = run->settings->executing && night->start < run->t0 ? run->t0 : night->start;
+		time_t start = night->start;
+		if (run->settings->executing) {
+			if (start < run->t0) {
+				start = run->t0;
+			}
+			if (start < running_end) {
+				start = running_end;
+			}
+		}
 		occupy(run, start, start + night_start_reserve);
 	}
 	if (!night->open_end) {

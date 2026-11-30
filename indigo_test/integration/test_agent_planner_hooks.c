@@ -1043,6 +1043,35 @@ static void shared_startup_and_night_start_hook_does_not_delay_the_first_run(voi
 	stop_agents();
 }
 
+// 7.1: a NIGHT_START occurrence that is pending has not begun. At a start during a night in which the stored plan has
+// work, NIGHT_START becomes pending before the planning that precedes STARTUP; that plan reserves the @duration of the
+// NIGHT_START hooks right after t0, where they run after STARTUP, and the plan after the occurrence no longer does.
+static void pending_night_start_is_reserved_before_startup(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, NULL));
+	ASSERT_TRUE(estimated("T", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+	ASSERT_TRUE(labs((long)(next_start() - test_clock())) <= 60);
+	// The hooks make the stored plan dirty; its record of T in the night is the work that makes NIGHT_START pending.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Boot", "STARTUP", 3, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dusk", "NIGHT_START", 1, "// @duration 30\n"));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "DIRTY", 5));
+	time_t started = test_clock();
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	// While STARTUP runs, the plan made before it holds the NIGHT_START reservation.
+	ASSERT_TRUE(wait_records("Boot", " RUNNING ", 1, 10));
+	ASSERT_TRUE(labs((long)(next_start() - started - 1800)) <= 60);
+	ASSERT_TRUE(wait_succeeded("T", 1, 30));
+	ASSERT_TRUE(test_clock() < started + 600);
+	ASSERT_TRUE(hook_log_is("Boot;Dusk;T;"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(end_message_is("All tasks finished"));
+	stop_agents();
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1078,7 +1107,8 @@ int main(void) {
 		{ "night_start_hook_shorter_than_its_duration", night_start_hook_shorter_than_its_duration },
 		{ "idle_hook_keeps_the_altitude_plan", idle_hook_keeps_the_altitude_plan },
 		{ "late_end_progress_replan_starts_the_successor", late_end_progress_replan_starts_the_successor },
-		{ "shared_startup_and_night_start_hook_does_not_delay_the_first_run", shared_startup_and_night_start_hook_does_not_delay_the_first_run }
+		{ "shared_startup_and_night_start_hook_does_not_delay_the_first_run", shared_startup_and_night_start_hook_does_not_delay_the_first_run },
+		{ "pending_night_start_is_reserved_before_startup", pending_night_start_is_reserved_before_startup }
 	};
 	int result = indigo_run_tests("Planner Agent urgent task and hook integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	if (agents_running) {

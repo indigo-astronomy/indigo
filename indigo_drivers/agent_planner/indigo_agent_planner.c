@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x0300000C
+#define DRIVER_VERSION 0x0300000D
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -1310,9 +1310,11 @@ static void plan_settings(indigo_device *device, planner_plan_settings *settings
 	settings->progress_end = DEVICE_PRIVATE_DATA->plan_progress ? DEVICE_PRIVATE_DATA->progress_end : 0;
 	settings->shift_limit = (time_t)llround(SETTING(SETTING_SLIP_TOLERANCE) * 60);
 	// 7.1: the NIGHT_START reservation follows the executor; RESCHEDULE_PLAN outside EXECUTE_PLAN reserves at the night start.
+	// An occurrence still pending has not begun: its hooks run after the planning before STARTUP or after a pause.
 	settings->executing = DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE;
-	settings->night_start_done = settings->executing ? DEVICE_PRIVATE_DATA->night_start_done : 0;
-	settings->night_done_end = settings->executing ? DEVICE_PRIVATE_DATA->night_done_end : 0;
+	bool begun = settings->executing && !(DEVICE_PRIVATE_DATA->pending & PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_START));
+	settings->night_start_done = begun ? DEVICE_PRIVATE_DATA->night_start_done : 0;
+	settings->night_done_end = begun ? DEVICE_PRIVATE_DATA->night_done_end : 0;
 }
 
 // -------------------------------------------------------------------------------- Observed remote state (2.4)
