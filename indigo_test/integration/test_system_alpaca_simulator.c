@@ -128,9 +128,6 @@ int main(void) {
 		indigo_test_remove_private_home();
 		return result;
 	}
-	if (case_filter != NULL) {
-		indigo_test_record("filter\t%s", case_filter);
-	}
 	const parallel_case_runner runner = {
 		SUITE_NAME, fixture_root, ARRAY_SIZE(cases), 0, case_name, case_selected, case_timeout, case_child, NULL
 	};
@@ -138,5 +135,5 @@ int main(void) {
 	indigo_test_remove_tree(fixture_root);
 	indigo_test_remove_private_home();
 	printf("%s: %d run, %d passed, %d failed\n", SUITE_NAME, run, passed, failed);
-	return failed != 0 || run == 0 ? 1 : 0;
+	return parallel_case_exit_status(run, failed);
 }

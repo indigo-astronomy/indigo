@@ -1,12 +1,12 @@
 # INDIGO Planner Agent - Design
 
-Revision: 29.11.2026
+Revision: 30.11.2026
 
 Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000006`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x0300000A`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -51,7 +51,8 @@ Limits (internal header):
 | `PLANNER_SKY_STEP` | 60 s | grid and scan step |
 | `PLANNER_ESTIMATE_WAIT` | 10 s | wait for one estimate |
 | `PLANNER_ALTITUDE_BUDGET` | 20,000,000 | evaluated starts of one ALTITUDE search |
-| `PLANNER_RUN_END_TOLERANCE` | 10 s | run end that does not dirty the plan |
+| `PLANNER_RUN_END_TOLERANCE` | 10 s | run end that does not change the plan |
+| `PLANNER_TRIGGERS_DIRTY` | `STARTUP`, `NIGHT_START`, `SHUTDOWN` | hook occurrences whose end dirties the plan |
 | `PLANNER_SIDEREAL_RATE` | 1.0027379 | sidereal hours per solar hour |
 
 ## 3. Architecture
@@ -67,6 +68,7 @@ The agent follows the structure of the small filter agents: `agent_device_attach
 - **The model owner is the device queue.** Every handler that changes tasks, records, plan or process state runs on the device queue. A planning run never sees a concurrent mutation; requests that arrive meanwhile wait.
 - **`agent_change_property()`** matches the request, copies it (`copy_request()`), sets the property Busy and queues the handler with the copy (`queue_request()`). ABORT, STOP and PAUSE are queued with `INDIGO_TASK_PRIORITY_URGENT`.
 - **Client callbacks** copy the few remote values the planner needs into the private data under a mutex and queue `executor_event()`. No bus call is made under that mutex.
+- **Jobs.** The handlers that `agent_change_property()` and the client callbacks queue, with their copied data, go through `queue_job()`, which lists them under `job_mutex`; `run_job()` takes a job off the list before its handler runs. `stop_jobs()` sets `shutting_down`, after which new jobs are ignored and their data freed, cancels the pending handlers, which waits for a running one, and frees the data of the listed jobs that never ran, because a cancelled queue task does not free its data. `INDIGO_DRIVER_SHUTDOWN` calls it before the client is detached, since the handlers use the client, and frees the client only after the device, and with it the queue, is detached; `agent_device_detach()` calls it as well.
 - **No blocking wait.** Planned starts, timeouts, the safe delay, the stop wait and the periodic check are delayed handlers. `executor_tick()` is the decision point; every event cancels the pending tick and schedules an immediate one (`schedule_tick()`). The longest handler is one planning run, bounded by its counted budget.
 - **Related agents** can't change while a process runs: the filter base checks `running_process` only for device lists, so `agent_change_property()` refuses `FILTER_RELATED_AGENT_LIST` itself (`related_agents_refused()`).
 
@@ -285,7 +287,7 @@ The planner's own properties are named `AGENT_PLANNER_*`, following the agent co
 - their records, effective durations, spacing, retry delays and windows;
 - the site, now (`t0`), the settings, the strategy, `MERIDIAN_FLIP`;
 - a `RUNNING` execution, which occupies `[started, started + duration]`;
-- the reservation of night hooks: the summed explicit `@duration` of the enabled hooks that declare `NIGHT_START`, at the night start, and `NIGHT_END`, at its end. A hook without `@duration` reserves nothing.
+- the reservation of night hooks: the summed explicit `@duration` of the enabled hooks that declare `NIGHT_START`, at the night start, and `NIGHT_END`, at its end. A hook without `@duration` reserves nothing. In `EXECUTE_PLAN` the `NIGHT_START` reservation follows the executor (`plan_settings()` passes `executing` and `night_start_done`, `occupy_fixed()`): once the `NIGHT_START` occurrence of the night has begun nothing is reserved at its start, since a running hook occupies its own time as a `RUNNING` record and an ended one needs none; in a night that started before `t0` without that occurrence the reservation is `[t0, t0 + reserve]`, because the hooks run right after `STARTUP` or as soon as the night has work. A coming night and the `NIGHT_END` reservation are unchanged. `RESCHEDULE_PLAN` outside `EXECUTE_PLAN` always reserves at the night start.
 
 Urgent tasks and hooks are never planned. `RESCHEDULE_PLAN` first waits for pending estimates of its candidates, at most 10 s each (`await_estimates()`, PHASE `ESTIMATING`), then calls `planner_plan()` once (`run_planning()`). A stored `RUNNING` record that is still unresolved after a restart is failed first (`reconcile_at_start()`).
 
@@ -341,7 +343,7 @@ For each priority level from the highest, time is simulated from `t0` over the t
 - **Feasibility of a move**: whole-run constraints, spacing and retry delays, no execution COMPACT placed is dropped, reserved hook time respected (`item_feasible()`, `chain_holds()`).
 - **Budget**: at most 20,000,000 evaluated starts (`count_evaluation()`), not timed; the same inputs give the same plan.
 - **Fallback**: when the search result does not beat COMPACT's J, COMPACT is used.
-- **Stability**: when the plan is not dirty (only time passed), the existing `PLANNED` times are kept while still feasible, each with its own record, as fixed items; the search may only insert outstanding executions around them (`seed_kept()`). The kept plan is committed whenever it holds at least as many executions of every task as COMPACT placed (`holds_compact()`), without comparing its J with COMPACT's: stability takes precedence over the fallback, so a plan does not drift while the executor waits, even when passed time has made the COMPACT plan's J higher (for example after an execution ended on time and freed earlier time, or when a kept start is feasible but lower than COMPACT's would be; `kept_plan_used_below_compact_value` in `test_agent_planner_altitude.c`). Only when the kept plan drops a COMPACT placement, or the search is aborted, is the plan searched anew from the COMPACT seed, where the fallback applies.
+- **Stability**: when the plan is not dirty (only time and the executor's progress passed, 7.12), the existing `PLANNED` times are kept while still feasible, each with its own record, as fixed items; the search may only insert outstanding executions around them (`seed_kept()`). In start order, a record that starts before `t0`, before the end of the record kept before it (the successor of a run that ended late, or the run after a task whose measured duration grew: the kept records are checked with the current effective duration, 7.9), before the earliest start of its task or within the spacing after a kept record of its task that moved (`kept_from()`), follows at the earliest such time when it moves by at most `shift_limit` (`SLIP_TOLERANCE`, `plan_settings()`), so the chain behind a late run moves as far as it must and the next gap absorbs the delay; after a run that ended early, the record that started at its planned end (`progress_end`) starts at `t0` when it is feasible there. The order is never searched again. A record that is not feasible at its shifted start, or would move by more than `shift_limit`, is left to the search (`late_end_moves_the_chain`, `early_end_starts_the_next_run`, `infeasible_shift_left_to_the_search`, `shift_keeps_the_spacing`, `kept_order_after_a_late_end`, `measured_duration_rechecked` in `test_agent_planner_altitude.c`). The kept plan is committed whenever it holds at least as many executions of every task as COMPACT placed (`holds_compact()`), without comparing its J with COMPACT's: stability takes precedence over the fallback, so a plan does not drift while the executor waits, even when passed time has made the COMPACT plan's J higher (for example after an execution ended on time and freed earlier time, or when a kept start is feasible but lower than COMPACT's would be; `kept_plan_used_below_compact_value` in `test_agent_planner_altitude.c`). Only when the kept plan drops a COMPACT placement, or the search is aborted, is the plan searched anew from the COMPACT seed, where the fallback applies.
 
 Both strategies set each record's start, end (start plus effective duration), latest start and flag (`commit()`, `write_back()`). Executions not placed get a reason (`unplaced_reason()`, `derive_reason()`).
 
@@ -369,7 +371,9 @@ A manual run ends `AGENT_START_PROCESS` Ok with `Planned <p> of <q> outstanding 
 
 ### 7.12 Dirty plan
 
-The plan is dirty after: a task added, deleted or edited in a plan-affecting way (every edit of a hook except `@priority` counts); O grows or a record returns to `UNPLANNED`; an urgent task or a hook ends; a change of the strategy, the night, any setting, the site or `MERIDIAN_FLIP` (`ENABLED`, or `OFFSET` while enabled); a run ending 10 s or more away from its planned end; a start slipping beyond `SLIP_TOLERANCE`; reaching the horizon end of the last plan, which is how a new night is detected; and after the configuration load.
+The plan is dirty after: a task added, deleted or edited in a plan-affecting way (every edit of a hook except `@priority` counts); O grows or a record returns to `UNPLANNED`; an urgent task ends; a hook occurrence that serves `STARTUP`, `NIGHT_START` or `SHUTDOWN` ends (`end_dirties()`, `PLANNER_TRIGGERS_DIRTY`: the plan made before `STARTUP` did not know its run time, the `NIGHT_START` reservation ends with its occurrence so the first execution may start at once, and a process ended by `SHUTDOWN` starts the next one from a new search); a change of the strategy, the night, any setting, the site or `MERIDIAN_FLIP` (`ENABLED`, or `OFFSET` while enabled); an ordinary run ending farther than `SLIP_TOLERANCE` away from its planned end; a start slipping beyond `SLIP_TOLERANCE`; reaching the horizon end of the last plan, which is how a new night is detected; the end of the unsafe hold (12), whether or not it interrupted work; any hook aborted by the hold (its outcome is an interruption); and after the configuration load. A dirty plan is planned with `keep_planned` false and STATUS.PLAN shows `DIRTY`.
+
+The end of an `IDLE`, `RESUME`, `SAFE`, `UNSAFE` or `NIGHT_END` occurrence that ran to its end changes no planning input and leaves the plan as it is: nothing is planned again, so the next execution keeps its start (`idle_hook_keeps_the_altitude_plan` in `test_agent_planner_hooks.c`). An ordinary run that ends 10 s or more away from its planned end, but at most `SLIP_TOLERANCE` (and was neither retried nor interrupted), is progress (`plan_progress`, `progress_end` = its planned end): with `AUTO_RESCHEDULE` the next decision plans with the plan kept (`keep_planned`, `progress_end`, `shift_limit`, 7.8; `late_end_progress_replan_starts_the_successor` in `test_agent_planner_hooks.c`), without it nothing is planned and the late dispatch or the planned start applies; STATUS.PLAN stays `VALID`. A slip at the dispatch is not progress: within `SLIP_TOLERANCE` it changes nothing, and the end of that run is then progress or not by the same rule; beyond it the plan is dirty, since the executor is farther off the plan than any shift it keeps.
 
 ## 8. Scripting protocol
 
@@ -424,7 +428,7 @@ Called from `executor_tick()`; the first step that applies acts:
 6. paused or in the unsafe hold: wait;
 7. an urgent task is eligible: `RESUME` first in standby, then dispatch;
 8. an estimate of a candidate is pending: wait, at most 10 s each; only urgent tasks start;
-9. `AUTO_RESCHEDULE` on and the plan dirty: plan;
+9. `AUTO_RESCHEDULE` on and the plan dirty, or a progress replan pending (7.12): plan;
 10. the earliest `PLANNED` record (`planner_exec_earliest()`): its latest start passed → missed window (`missed_window()`), repeat; `planned start ≤ now ≤ latest` and the constraints hold on `[now, now + d]` with fresh ephemeris (`planner_exec_runnable()`) → `RESUME` first in standby, then dispatch; a late dispatch is allowed when its run overlaps the next record, which is then delayed, not failed; otherwise wait, run `IDLE` when due (`idle_due()`), and schedule the next tick at the earliest of the planned start minus the `RESUME` lead (in standby), the next night boundary and `CHECK_INTERVAL` (`wait_delay()`);
 11. no `PLANNED` record: the automatic stop when every ordinary and urgent task is finished or disabled (`planner_exec_finished()`; `SHUTDOWN`, then `All tasks finished`); with `AUTO_RESCHEDULE` the next night is planned at the horizon end; without it the process ends at the horizon end after `SHUTDOWN` (`The plan ended at <time>; with AUTO_RESCHEDULE off only RESCHEDULE_PLAN assigns new times`); otherwise wait, REASON `nothing can run before <horizon end>`.
 
@@ -526,7 +530,7 @@ A failure of a stopping trigger (`planner_trigger_stops()`) skips the remaining 
 
 - **Source**: `AGENT_AUX_SAFETY.SAFE` of the related Auxiliary Agent. States: `NOT_MONITORED` (no agent; safe), `SAFE`, `UNSAFE`, `MISSING` (no property, Idle or Busy light, or the property in Alert). `MISSING` is unsafe unless `MISSING_SAFETY_IS_SAFE`, and counts as an unsafe report only after the light was Ok or Alert once since attach (`planner_safety_report()`).
 - **Hold**: every unsafe report during `EXECUTE_PLAN` starts or prolongs it at once (`Unsafe conditions, the unsafe hold starts`): a running ordinary or urgent execution is stopped with cause UNSAFE; a running hook other than `SHUTDOWN`, `NIGHT_END` and `UNSAFE` is stopped (`PLANNER_TRIGGERS_SPARED`); a foreign sequence running at that moment is aborted (`A sequence started by hand was aborted by unsafe conditions`), one started during the hold is left alone; `UNSAFE` runs once.
-- **End**: at the first decision after the conditions have been safe for `SAFE_DELAY` (`planner_hold_remaining()`, REASON `unsafe hold ends in <n> min`): with a dirty plan, planning runs first; then `STARTUP` when it has not run, `SAFE` during a night with work, otherwise standby (`The conditions are safe, the unsafe hold ends`).
+- **End**: at the first decision after the conditions have been safe for `SAFE_DELAY` (`planner_hold_remaining()`, REASON `unsafe hold ends in <n> min`): the plan becomes dirty, since the hold changed the timeline whether or not it interrupted work (7.12), and with `AUTO_RESCHEDULE` planning runs first (`hold_end_plans_again` in `test_agent_planner_safety.c`); then `STARTUP` when it has not run, `SAFE` during a night with work, otherwise standby (`The conditions are safe, the unsafe hold ends`).
 - **After a restart** the attach time counts as the last unsafe report while safety is monitored. `STATUS.LAST_UNSAFE` publishes when a report last began or ended, empty before the first.
 - Outside `EXECUTE_PLAN` safety is only published.
 
@@ -611,6 +615,7 @@ The original design is kept in the archive of ticket 94dee890. The implementatio
 | 6.5: COMPACT is used when ALTITUDE does not beat its J | on the stability path a kept plan that holds every COMPACT placement is used without comparing J, also when its J is below COMPACT's: the stability rule of 6.5 (no drift while waiting) takes precedence over the fallback (7.8) |
 | 6.8: reasons `site coordinates unknown`, `estimating duration` | not produced: planning without a site fails as a whole, and estimating is a STATUS.REASON only |
 | 6.9: hooks of NIGHT_START, NIGHT_END, RESUME dirty the plan through `@trigger` and `@duration` | every edit of any hook except `@priority`, every delete and every settings change dirty it |
+| 6.9: the end of a hook and a run ending 10 s or more off its planned end dirty the plan | only `STARTUP`, `NIGHT_START` and `SHUTDOWN` occurrences dirty it; a run end within `SLIP_TOLERANCE` is progress, planned with the plan kept and the following runs shifted (owner decision of 2026-11-30, ticket 9e698670, 7.12) |
 | 7.1 step 6: reachability applied at start | applied by the next planning run; stale records at start send no missed-window message |
 | 7.7: STOP after an ABORT ended the process is answered Ok | refused Alert `No process is running`; ABORT without a process is answered Ok without a message |
 | 9.2: NIGHT_END only if NIGHT_START ran | intended rule (owner decision of 2026-11-29): NIGHT_END runs once a NIGHT_START occurrence began in that night, also when no enabled hook declares NIGHT_START or the NIGHT_START hook was aborted by the hold |

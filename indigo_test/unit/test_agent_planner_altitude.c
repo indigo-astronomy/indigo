@@ -21,7 +21,8 @@
 // The ALTITUDE strategy and the meridian flip of the Planner Agent (design 6.3, 6.5): never fewer executions than COMPACT
 // and none of COMPACT's dropped, J above COMPACT's or the COMPACT plan, every constraint and the spacing held, the flip
 // rule and its loss on synthetic hour angles, the plan kept when only time passes, the budget, determinism, ABORT during
-// the search, the time of 128-task runs and the mean quality on seeded nights. All instants are fixed; the night of
+// the search, the time of 128-task runs, the mean quality on seeded nights and the drift of replans after hook and run
+// ends (a measurement, ticket 9e698670). All instants are fixed; the night of
 // 2026-11-28 at Bratislava has its nautical night from 16:16 to 05:04 UTC and its astronomical night, the default
 // twilight of a task with a target, from about 16:58 to 04:22 UTC; the targets of the constructed cases
 // transit hours away from the night's ends, so that every decisive quantity has a margin of minutes or degrees.
@@ -43,6 +44,9 @@
 #define T0 "2026-11-28T15:00:00Z"
 #define MAX_RECORDS 64
 #define SIGNATURE_SIZE 65536
+#define DRIFT_NIGHTS 1
+#define DRIFT_TASKS 6
+#define DRIFT_RUNS 3
 
 #define ASSERT_EQ_TIME(expected, actual) do { \
 	time_t indigo_assert_time_expected = (expected), indigo_assert_time_actual = (actual); \
@@ -887,6 +891,433 @@ static void quality_on_seeded_nights(void) {
 	ASSERT_TRUE(altitude_value / altitude_hours > compact_value / compact_hours);
 }
 
+// -------------------------------------------------------------------------------- Drift in EXECUTE_PLAN (7.8)
+
+// A PLANNED record of a plan: the index of its task, its start and its duration.
+typedef struct {
+	int task;
+	time_t start, duration;
+} plan_entry;
+
+typedef struct {
+	int replans, first_moved, order_changed, moved, lost;
+} drift_counts;
+
+static int compare_entries(const void *a, const void *b) {
+	const plan_entry *x = a, *y = b;
+	if (x->start != y->start) {
+		return x->start < y->start ? -1 : 1;
+	}
+	return x->task - y->task;
+}
+
+// The PLANNED records of the store in start order.
+static int plan_entries(const planner_store *store, plan_entry *entries, int size) {
+	int count = 0;
+	for (int i = 0; i < store->count; i++) {
+		for (int j = 0; j < store->task[i]->execution_count && count < size; j++) {
+			const planner_execution *execution = store->task[i]->execution + j;
+			if (execution->state == PLANNER_PLANNED) {
+				entries[count].task = i;
+				entries[count].duration = execution->end - execution->start;
+				entries[count++].start = execution->start;
+			}
+		}
+	}
+	qsort(entries, count, sizeof(plan_entry), compare_entries);
+	return count;
+}
+
+// The plan after a replan at t against the plan before it: whether the first execution moved, whether the order of the
+// executions changed, how many executions got another start and how many were lost. A start counts as kept where the
+// plan before it puts it after the shift that 7.8 allows: successor is the planned end of a run that just ended, 0 after
+// a hook; an execution that started there may start at t, the actual end of that run, and an execution that starts
+// before t or before the end of the one before it follows it when that moves it by at most 5 minutes.
+static void count_drift(const plan_entry *before, int before_count, const plan_entry *after, int after_count, time_t successor, time_t t, drift_counts *counts) {
+	counts->replans++;
+	if (before_count == 0) {
+		return;
+	}
+	time_t expected[MAX_RECORDS], follow = t;
+	for (int i = 0; i < before_count; i++) {
+		time_t start = before[i].start;
+		if (start < follow && follow - start <= 300) {
+			start = follow;
+		} else if (successor != 0 && successor > t && start == successor) {
+			start = t;
+		}
+		expected[i] = start;
+		if (start + before[i].duration > follow) {
+			follow = start + before[i].duration;
+		}
+	}
+	if (after_count == 0 || after[0].task != before[0].task || after[0].start != expected[0]) {
+		counts->first_moved++;
+	}
+	bool order = after_count != before_count;
+	for (int i = 0; i < after_count && !order; i++) {
+		order = after[i].task != before[i].task;
+	}
+	counts->order_changed += order;
+	for (int i = 0; i < after_count; i++) {
+		bool found = false;
+		for (int j = 0; j < before_count && !found; j++) {
+			found = after[i].task == before[j].task && after[i].start == expected[j];
+		}
+		counts->moved += !found;
+	}
+	counts->lost += before_count > after_count ? before_count - after_count : 0;
+}
+
+static unsigned long long drift_state;
+
+static int drift_below(int limit) {
+	drift_state = drift_state * 6364136223846793005ULL + 1442695040888963407ULL;
+	return (int)((drift_state >> 33) % (unsigned)limit);
+}
+
+// The executor through the first DRIFT_RUNS executions of one seeded night of DRIFT_TASKS tasks planned at t0 (6.9, 7.3, 7.4, 9.2). Before each due execution with
+// a wait of 20 minutes or more, an IDLE hook ends in the middle of the wait and a RESUME hook 2 minutes before the start;
+// neither changes a planning input. Each execution then starts at its planned start, or at once when that has passed, and
+// ends 10 to 60 s before or after its planned end. dirty replays the executor before ticket 9e698670: every such event
+// makes the plan dirty and is followed by a search anew. Otherwise the current rules apply: a hook end leaves the plan as
+// it is, and a run end within SLIP_TOLERANCE (5 minutes by default) is progress, replanned with the plan kept, the run's
+// planned end as progress_end and SLIP_TOLERANCE as shift_limit.
+static void drift_night(unsigned long long seed, time_t t0, bool altitude, bool dirty, drift_counts *idle, drift_counts *resume, drift_counts *early, drift_counts *late) {
+	static plan_entry before[MAX_RECORDS], after[MAX_RECORDS];
+	planner_store store = { 0 };
+	fill_seeded(&store, seed, DRIFT_TASKS, 100);
+	planner_plan_settings settings = settings_of(altitude);
+	planner_plan_result result;
+	ASSERT_TRUE(plan_with(&store, &settings, t0, &result));
+	time_t horizon_end = result.horizon.end, now = t0;
+	// Every plan of the current rules is verified, the replayed rules only at the end: verify_plan() is the costly part.
+	bool checked = altitude && !dirty;
+	drift_state = seed;
+	for (int step = 0; step < DRIFT_RUNS; step++) {
+		int count = plan_entries(&store, before, MAX_RECORDS);
+		if (count == 0) {
+			break;
+		}
+		if (before[0].start - now >= 1200) {
+			time_t hooks[2] = { now + (before[0].start - now) / 2, before[0].start - 120 };
+			drift_counts *counts[2] = { idle, resume };
+			for (int k = 0; k < 2 && count > 0; k++) {
+				now = hooks[k];
+				if (dirty) {
+					settings.keep_planned = false;
+					settings.progress_end = settings.shift_limit = 0;
+					ASSERT_TRUE(plan_with(&store, &settings, now, &result));
+					ASSERT_TRUE(!checked || verify_plan(&store, &settings, now) >= 0);
+				}
+				int after_count = plan_entries(&store, after, MAX_RECORDS);
+				count_drift(before, count, after, after_count, 0, now, counts[k]);
+				memcpy(before, after, after_count * sizeof(plan_entry));
+				count = after_count;
+			}
+			if (count == 0) {
+				break;
+			}
+		}
+		planner_task *task = store.task[before[0].task];
+		int index = -1;
+		for (int i = 0; i < task->execution_count && index < 0; i++) {
+			if (task->execution[i].state == PLANNER_PLANNED && task->execution[i].start == before[0].start) {
+				index = i;
+			}
+		}
+		ASSERT_TRUE(index >= 0);
+		time_t planned_end = task->execution[index].end;
+		planner_exec_run(task, index, before[0].start > now ? before[0].start : now);
+		int offset = (10 + drift_below(51)) * (drift_below(2) ? 1 : -1);
+		now = task->execution[index].end + offset;
+		if (now >= horizon_end) {
+			break;
+		}
+		ASSERT_EQ_INT(PLANNER_OUTCOME_SUCCEEDED, planner_exec_outcome(task, index, true, "", PLANNER_CAUSE_NONE, false, NULL, now));
+		settings.keep_planned = !dirty;
+		settings.progress_end = dirty ? 0 : planned_end;
+		settings.shift_limit = dirty ? 0 : 300;
+		ASSERT_TRUE(plan_with(&store, &settings, now, &result));
+		ASSERT_TRUE(!checked || verify_plan(&store, &settings, now) >= 0);
+		int after_count = plan_entries(&store, after, MAX_RECORDS);
+		count_drift(before + 1, count - 1, after, after_count, planned_end, now, offset < 0 ? early : late);
+	}
+	ASSERT_TRUE(now >= horizon_end || verify_plan(&store, &settings, now) >= 0);
+	planner_store_clear(&store);
+}
+
+static void print_drift(const char *label, const char *event, const drift_counts *counts) {
+	printf("  %-15s %-6s %4d events, first execution moved %4d (%5.1f %%), order changed %4d (%5.1f %%), executions moved %4d, lost %d\n", label, event, counts->replans, counts->first_moved, counts->replans ? 100.0 * counts->first_moved / counts->replans : 0.0, counts->order_changed, counts->replans ? 100.0 * counts->order_changed / counts->replans : 0.0, counts->moved, counts->lost);
+}
+
+// A measurement, printed for the ticket: how much the plan moves after events that change no planning input, with the
+// rules before ticket 9e698670 (ALTITUDE dirty) and with the current ones (ALTITUDE progress, COMPACT). Only the
+// invariants of every plan are asserted. DRIFT_NIGHTS seeded nights of DRIFT_TASKS tasks, DRIFT_RUNS executions each, a
+// few seconds; the evidence of the ticket used 40 whole nights (DRIFT_RUNS MAX_RECORDS) of 12 tasks.
+static void drift_after_hook_and_run_ends(void) {
+	static const struct {
+		const char *label;
+		bool altitude, dirty;
+	} configs[] = {
+		{ "COMPACT", false, false },
+		{ "ALTITUDE dirty", true, true },
+		{ "ALTITUDE progress", true, false }
+	};
+	double start = indigo_monotonic_time();
+	int failures = indigo_test_failures;
+	for (int c = 0; c < 3; c++) {
+		drift_counts idle = { 0 }, resume = { 0 }, early = { 0 }, late = { 0 };
+		for (int night = 0; night < DRIFT_NIGHTS; night++) {
+			drift_night(7000 + night, at("2026-01-01T12:00:00Z") + night * 9 * PLANNER_SKY_DAY, configs[c].altitude, configs[c].dirty, &idle, &resume, &early, &late);
+			if (indigo_test_failures != failures) {
+				return;
+			}
+		}
+		print_drift(configs[c].label, "IDLE", &idle);
+		print_drift(configs[c].label, "RESUME", &resume);
+		print_drift(configs[c].label, "early", &early);
+		print_drift(configs[c].label, "late", &late);
+	}
+	printf("  %d nights in %.1f s\n", DRIFT_NIGHTS, indigo_monotonic_time() - start);
+}
+
+// -------------------------------------------------------------------------------- Progress (6.5, 6.9)
+
+// Three tasks of 60 minutes without a target, back to back from the start of the nautical night, and one of 30 minutes
+// with a window from 21:00, after a gap.
+static void fill_chain(planner_store *store) {
+	for (int i = 0; i < 3; i++) {
+		make_task(store, 1 + i, "2026-11-01T00:00:00Z", "// @twilight nautical\n// @duration 60\n");
+	}
+	make_task(store, 4, "2026-11-01T00:00:00Z", "// @twilight nautical\n// @duration 30\n// @window 2026-11-28T21:00:00Z -\n");
+}
+
+// The first PLANNED execution runs from its planned start and ends offset seconds away from its planned end, which is
+// returned; *end is the actual end.
+static time_t run_first(planner_store *store, int offset, time_t *end) {
+	plan_entry entries[MAX_RECORDS];
+	if (plan_entries(store, entries, MAX_RECORDS) == 0) {
+		return 0;
+	}
+	planner_task *task = store->task[entries[0].task];
+	for (int i = 0; i < task->execution_count; i++) {
+		if (task->execution[i].state == PLANNER_PLANNED && task->execution[i].start == entries[0].start) {
+			time_t planned_end = task->execution[i].end;
+			planner_exec_run(task, i, entries[0].start);
+			*end = task->execution[i].end + offset;
+			planner_exec_outcome(task, i, true, "", PLANNER_CAUSE_NONE, false, NULL, *end);
+			return planned_end;
+		}
+	}
+	return 0;
+}
+
+static planner_plan_settings progress_settings(time_t progress_end, time_t shift_limit) {
+	planner_plan_settings settings = settings_of(true);
+	settings.keep_planned = true;
+	settings.progress_end = progress_end;
+	settings.shift_limit = shift_limit;
+	return settings;
+}
+
+// A run ends 40 s late: its back-to-back successor starts at the actual end, the next one follows it, and the run after
+// the gap keeps its start; the order is kept.
+static void late_end_moves_the_chain(void) {
+	plan_entry before[MAX_RECORDS], after[MAX_RECORDS];
+	planner_store store = { 0 };
+	fill_chain(&store);
+	planner_plan_settings settings = settings_of(true);
+	planner_plan_result result;
+	ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+	ASSERT_EQ_INT(4, plan_entries(&store, before, MAX_RECORDS));
+	ASSERT_EQ_TIME(before[0].start + 3600, before[1].start);
+	ASSERT_EQ_TIME(before[1].start + 3600, before[2].start);
+	ASSERT_EQ_TIME(at("2026-11-28T21:00:00Z"), before[3].start);
+	time_t end, planned_end = run_first(&store, 40, &end);
+	settings = progress_settings(planned_end, 300);
+	ASSERT_TRUE(plan_with(&store, &settings, end, &result));
+	ASSERT_TRUE(result.kept);
+	ASSERT_EQ_INT(3, plan_entries(&store, after, MAX_RECORDS));
+	ASSERT_EQ_INT(before[1].task, after[0].task);
+	ASSERT_EQ_TIME(end, after[0].start);
+	ASSERT_EQ_INT(before[2].task, after[1].task);
+	ASSERT_EQ_TIME(end + 3600, after[1].start);
+	ASSERT_EQ_INT(before[3].task, after[2].task);
+	ASSERT_EQ_TIME(before[3].start, after[2].start);
+	ASSERT_EQ_INT(3, verify_plan(&store, &settings, end));
+	planner_store_clear(&store);
+}
+
+// A run ends 40 s early: with progress_end its back-to-back successor starts at the actual end, the other runs keep their
+// starts; a plan kept without progress_end keeps the successor at its planned start.
+static void early_end_starts_the_next_run(void) {
+	plan_entry before[MAX_RECORDS], after[MAX_RECORDS];
+	planner_store store = { 0 };
+	fill_chain(&store);
+	planner_plan_settings settings = settings_of(true);
+	planner_plan_result result;
+	ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+	ASSERT_EQ_INT(4, plan_entries(&store, before, MAX_RECORDS));
+	time_t end, planned_end = run_first(&store, -40, &end);
+	settings = progress_settings(0, 300);
+	ASSERT_TRUE(plan_with(&store, &settings, end, &result));
+	ASSERT_TRUE(result.kept);
+	ASSERT_EQ_INT(3, plan_entries(&store, after, MAX_RECORDS));
+	ASSERT_EQ_TIME(before[1].start, after[0].start);
+	settings = progress_settings(planned_end, 300);
+	ASSERT_TRUE(plan_with(&store, &settings, end, &result));
+	ASSERT_TRUE(result.kept);
+	ASSERT_EQ_INT(3, plan_entries(&store, after, MAX_RECORDS));
+	ASSERT_EQ_INT(before[1].task, after[0].task);
+	ASSERT_EQ_TIME(end, after[0].start);
+	ASSERT_EQ_INT(before[2].task, after[1].task);
+	ASSERT_EQ_TIME(before[2].start, after[1].start);
+	ASSERT_EQ_TIME(before[3].start, after[2].start);
+	ASSERT_EQ_INT(3, verify_plan(&store, &settings, end));
+	planner_store_clear(&store);
+}
+
+// A shift that is not feasible leaves the record to the search, while the records before it still move: after a late
+// end the successor follows at the actual end, the record after it, whose window opens at its planned start and ends 20 s
+// after its planned run, cannot follow and is not planned, and the run after the gap keeps its start. A shift beyond shift_limit is never made: the
+// successor and the run after it are placed by the search instead, from the actual end on.
+static void infeasible_shift_left_to_the_search(void) {
+	plan_entry before[MAX_RECORDS], after[MAX_RECORDS];
+	planner_store store = { 0 };
+	fill_chain(&store);
+	planner_plan_settings settings = settings_of(true);
+	planner_plan_result result;
+	ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+	ASSERT_EQ_INT(4, plan_entries(&store, before, MAX_RECORDS));
+	planner_task *second = store.task[before[2].task];
+	second->has_window_start = second->has_window_end = true;
+	second->window_start = before[2].start;
+	second->window_end = before[2].start + 3600 + 20;
+	time_t end, planned_end = run_first(&store, 40, &end);
+	settings = progress_settings(planned_end, 300);
+	ASSERT_TRUE(plan_with(&store, &settings, end, &result));
+	ASSERT_TRUE(result.kept);
+	ASSERT_EQ_INT(0, planned_count(second));
+	ASSERT_EQ_INT(2, plan_entries(&store, after, MAX_RECORDS));
+	ASSERT_EQ_INT(before[1].task, after[0].task);
+	ASSERT_EQ_TIME(end, after[0].start);
+	ASSERT_EQ_INT(before[3].task, after[1].task);
+	ASSERT_EQ_TIME(before[3].start, after[1].start);
+	ASSERT_EQ_INT(2, verify_plan(&store, &settings, end));
+	planner_store_clear(&store);
+	// Beyond shift_limit: 400 s late with a limit of 300 s.
+	fill_chain(&store);
+	settings = settings_of(true);
+	ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+	ASSERT_EQ_INT(4, plan_entries(&store, before, MAX_RECORDS));
+	planned_end = run_first(&store, 400, &end);
+	settings = progress_settings(planned_end, 300);
+	ASSERT_TRUE(plan_with(&store, &settings, end, &result));
+	// The kept plan lacks both and is not used.
+	ASSERT_FALSE(result.kept);
+	ASSERT_EQ_INT(3, plan_entries(&store, after, MAX_RECORDS));
+	ASSERT_TRUE(after[0].start >= end && after[1].start >= end);
+	ASSERT_EQ_TIME(before[3].start, after[2].start);
+	ASSERT_EQ_INT(3, verify_plan(&store, &settings, end));
+	planner_store_clear(&store);
+}
+
+// The spacing of a task follows a shift: its first execution moves 40 s after a late end, and its second one, alone after
+// a gap but exactly the spacing after the first, moves by the same 40 s instead of being searched again.
+static void shift_keeps_the_spacing(void) {
+	plan_entry before[MAX_RECORDS], after[MAX_RECORDS];
+	planner_store store = { 0 };
+	make_task(&store, 1, "2026-11-01T00:00:00Z", "// @priority 2\n// @twilight nautical\n// @duration 60\n");
+	make_task(&store, 2, "2026-11-01T00:00:01Z", "// @priority 1\n// @twilight nautical\n// @executions 2 every 90\n// @duration 30\n");
+	planner_plan_settings settings = settings_of(true);
+	planner_plan_result result;
+	ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+	ASSERT_EQ_INT(3, plan_entries(&store, before, MAX_RECORDS));
+	ASSERT_EQ_INT(0, before[0].task);
+	ASSERT_EQ_TIME(before[0].start + 3600, before[1].start);
+	ASSERT_EQ_TIME(before[1].start + 5400, before[2].start);
+	time_t end, planned_end = run_first(&store, 40, &end);
+	settings = progress_settings(planned_end, 300);
+	ASSERT_TRUE(plan_with(&store, &settings, end, &result));
+	ASSERT_TRUE(result.kept);
+	ASSERT_EQ_INT(2, plan_entries(&store, after, MAX_RECORDS));
+	ASSERT_EQ_TIME(end, after[0].start);
+	ASSERT_EQ_TIME(before[2].start + 40, after[1].start);
+	ASSERT_EQ_INT(2, verify_plan(&store, &settings, end));
+	planner_store_clear(&store);
+}
+
+// The order of a kept ALTITUDE plan is not searched again after a late end, also where a new search would choose another
+// order: on seeded nights every remaining execution keeps its task order and starts at its planned start or right after
+// the run before it.
+static void kept_order_after_a_late_end(void) {
+	plan_entry before[MAX_RECORDS], after[MAX_RECORDS];
+	for (int night = 0; night < 4; night++) {
+		planner_store store = { 0 };
+		fill_seeded(&store, 7100 + night, 12, 100);
+		planner_plan_settings settings = settings_of(true);
+		planner_plan_result result;
+		time_t t0 = at("2026-01-01T12:00:00Z") + night * 9 * PLANNER_SKY_DAY;
+		ASSERT_TRUE(plan_with(&store, &settings, t0, &result));
+		int count = plan_entries(&store, before, MAX_RECORDS);
+		ASSERT_TRUE(count > 2);
+		time_t end, planned_end = run_first(&store, 50, &end);
+		settings = progress_settings(planned_end, 300);
+		ASSERT_TRUE(plan_with(&store, &settings, end, &result));
+		ASSERT_TRUE(result.kept);
+		ASSERT_EQ_INT(count - 1, plan_entries(&store, after, MAX_RECORDS));
+		time_t follow = end;
+		for (int i = 0; i < count - 1; i++) {
+			ASSERT_EQ_INT(before[i + 1].task, after[i].task);
+			ASSERT_EQ_TIME(before[i + 1].start > follow ? before[i + 1].start : follow, after[i].start);
+			follow = after[i].start + store.task[after[i].task]->duration_set;
+		}
+		ASSERT_EQ_INT(count - 1, verify_plan(&store, &settings, end));
+		planner_store_clear(&store);
+	}
+}
+
+// The duration of a task without @duration comes from its last measured run: the kept execution of that task is checked
+// with the new, longer duration, and the two runs after it follow its new end in their order. The first run of the
+// measured task takes 40 minutes instead of 30.
+static void measured_duration_rechecked(void) {
+	plan_entry before[MAX_RECORDS], after[MAX_RECORDS];
+	planner_store store = { 0 };
+	planner_task *measured = make_task(&store, 1, "2026-11-01T00:00:00Z", "// @priority 2\n// @twilight nautical\n// @executions 2\n");
+	make_task(&store, 2, "2026-11-01T00:00:01Z", "// @twilight nautical\n// @duration 60\n");
+	make_task(&store, 3, "2026-11-01T00:00:02Z", "// @twilight nautical\n// @duration 60\n");
+	ASSERT_TRUE(measured != NULL);
+	measured->estimate_state = PLANNER_ESTIMATE_KNOWN;
+	measured->estimate_body = measured->body_hash;
+	measured->estimate = 1800;
+	planner_plan_settings settings = settings_of(true);
+	planner_plan_result result;
+	ASSERT_TRUE(plan_with(&store, &settings, at(T0), &result));
+	ASSERT_EQ_INT(4, plan_entries(&store, before, MAX_RECORDS));
+	ASSERT_EQ_INT(0, before[0].task);
+	ASSERT_EQ_INT(0, before[1].task);
+	ASSERT_EQ_INT(1, before[2].task);
+	ASSERT_EQ_INT(2, before[3].task);
+	ASSERT_EQ_TIME(before[0].start + 1800, before[1].start);
+	ASSERT_EQ_TIME(before[1].start + 1800, before[2].start);
+	ASSERT_EQ_TIME(before[2].start + 3600, before[3].start);
+	time_t end, planned_end = run_first(&store, 600, &end);
+	settings = progress_settings(planned_end, 1800);
+	ASSERT_TRUE(plan_with(&store, &settings, end, &result));
+	ASSERT_TRUE(result.kept);
+	ASSERT_EQ_INT(3, plan_entries(&store, after, MAX_RECORDS));
+	ASSERT_EQ_INT(0, after[0].task);
+	ASSERT_EQ_TIME(end, after[0].start);
+	ASSERT_EQ_TIME(end + 2400, first_planned(measured)->end);
+	ASSERT_EQ_INT(1, after[1].task);
+	ASSERT_EQ_TIME(end + 2400, after[1].start);
+	ASSERT_EQ_INT(2, after[2].task);
+	ASSERT_EQ_TIME(end + 2400 + 3600, after[2].start);
+	ASSERT_EQ_INT(3, verify_plan(&store, &settings, end));
+	planner_store_clear(&store);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -905,7 +1336,14 @@ int main(void) {
 		{ "budget_respected_and_deterministic", budget_respected_and_deterministic },
 		{ "abort_interrupts_the_search", abort_interrupts_the_search },
 		{ "plan_128_tasks", plan_128_tasks },
-		{ "quality_on_seeded_nights", quality_on_seeded_nights }
+		{ "quality_on_seeded_nights", quality_on_seeded_nights },
+		{ "late_end_moves_the_chain", late_end_moves_the_chain },
+		{ "early_end_starts_the_next_run", early_end_starts_the_next_run },
+		{ "infeasible_shift_left_to_the_search", infeasible_shift_left_to_the_search },
+		{ "shift_keeps_the_spacing", shift_keeps_the_spacing },
+		{ "kept_order_after_a_late_end", kept_order_after_a_late_end },
+		{ "measured_duration_rechecked", measured_duration_rechecked },
+		{ "drift_after_hook_and_run_ends", drift_after_hook_and_run_ends }
 	};
 	int result = indigo_run_tests("Planner Agent ALTITUDE planning unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	indigo_test_remove_private_home();

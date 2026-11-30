@@ -1,6 +1,6 @@
 # INDIGO Planner Agent - User Guide
 
-Revision: 29.11.2026 (draft)
+Revision: 30.11.2026 (draft)
 
 Author: **Peter Polakovic**
 
@@ -389,7 +389,7 @@ Set the meridian flip once, in a `STARTUP` hook (`sequence.enable_meridian_flip(
 
 With `AUTO_RESCHEDULE` off, only `RESCHEDULE_PLAN` assigns times. The process then ends at the end of the planned horizon, after the `SHUTDOWN` hooks.
 
-**Late starts.** An execution may start late, up to its latest admissible start, while its constraints hold. A start that slips beyond `SLIP_TOLERANCE` (5 min), or a run that ends 10 s or more away from its planned end, makes the plan dirty, so the rest is planned again. An execution whose latest start has passed returns to `UNPLANNED` as a missed window and is planned again; this uses no retry.
+**Late starts.** An execution may start late, up to its latest admissible start, while its constraints hold. A start that slips beyond `SLIP_TOLERANCE` (5 min), or a run that ends farther than `SLIP_TOLERANCE` away from its planned end, makes the plan dirty, so the rest is planned again. A run that ends 10 s or more off its planned end but within `SLIP_TOLERANCE` keeps the plan. With `AUTO_RESCHEDULE` on, the plan is then updated without a new search: after a late end the execution planned right after the run (back to back) starts at the actual end and the ones behind it move only as far as they must; after an early end the next execution starts at the actual end only when it was planned to start exactly at the run's planned end, the others keep their times; the order stays. With `AUTO_RESCHEDULE` off nothing is planned and the next execution simply starts late or at its planned time. The end of an `IDLE`, `RESUME`, `SAFE`, `UNSAFE` or `NIGHT_END` hook changes nothing in the plan; the end of a `STARTUP`, `NIGHT_START` or `SHUTDOWN` hook makes it dirty, and so does any hook aborted by the unsafe hold. An execution whose latest start has passed returns to `UNPLANNED` as a missed window and is planned again; this uses no retry.
 
 **What is visible while it runs.** `AGENT_PLANNER_STATUS.PHASE` is `RUNNING`, the task is `RUNNING` and its record carries the start. `AGENT_PLANNER_STATUS.REASON` says why nothing runs while the planner waits, for example `<execution uuid> starts at 21:05 UTC, as planned`.
 
@@ -486,7 +486,7 @@ sequence.start();
 - **Hooks never interrupt** a running execution. A hook that becomes due during a run runs after it.
 - **Records.** Each run of a hook is a new record that names its triggers. Hooks have no retries, and the last 16 records are kept.
 - **Inert hooks.** A hook without `@trigger` never runs; its `@reason` is `no trigger`. Upload a hook this way, check it, and then add its triggers by an edit. A disabled hook is skipped with `<TRIGGER> hook <uuid> is disabled`.
-- **Reserved time.** The `@duration` of the enabled `NIGHT_START` and `NIGHT_END` hooks is kept free at the ends of the night, and `RESUME` hooks start their summed `@duration` ahead of the planned start. A hook without `@duration` reserves nothing.
+- **Reserved time.** The `@duration` of the enabled `NIGHT_START` and `NIGHT_END` hooks is kept free at the ends of the night, and `RESUME` hooks start their summed `@duration` ahead of the planned start. A hook without `@duration` reserves nothing. While the plan is executed, the `NIGHT_START` time is kept free only until those hooks have run: after them the work starts at once, also when they took less than their `@duration`. Started during the night, the time is kept free from the start, when the hooks run.
 - **Standby.** After `IDLE` or `NIGHT_END` hooks ran, the planner is in standby (`PHASE` `STANDBY`): it assumes the equipment is put away, and runs `RESUME` before the next work. Standby ends when `NIGHT_START`, `RESUME` or `SAFE` hooks succeed, or work starts.
 
 When several events are due at the same time they run in this order: `UNSAFE`, `NIGHT_END`, `SHUTDOWN`, `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME`, `IDLE`.
@@ -507,7 +507,7 @@ During `EXECUTE_PLAN` every unsafe report, even a short one, starts or prolongs 
 
 In the hold only the `UNSAFE`, `NIGHT_END` and `SHUTDOWN` hooks start. `STOP`, `ABORT` and the pause work as usual. `AGENT_PLANNER_STATUS.REASON` shows `unsafe conditions` and, once it is safe again, `unsafe hold ends in <n> min`.
 
-The hold ends when the conditions have been safe for `SAFE_DELAY` (10 min) without interruption. Then:
+The hold ends when the conditions have been safe for `SAFE_DELAY` (10 min) without interruption. Its end makes the plan dirty, also when nothing was interrupted, so with `AUTO_RESCHEDULE` the rest of the night is planned again first. Then:
 
 - during a night with work the `SAFE` hooks run (or `STARTUP`, when it has not run yet);
 - otherwise the planner continues in standby, and `RESUME` runs before the next work.
@@ -715,7 +715,7 @@ A change of the strategy or the night makes the plan dirty. It never stops a run
 | `OPERATION_OVERHEAD` | s | 120 | 0..3600 | added per equipment operation to an estimate |
 | `SAFE_DELAY` | min | 10 | 0..1440 | safe time before the unsafe hold ends |
 | `IDLE_DELAY` | min | 30 | 0..1440 | time without a start before `IDLE` runs |
-| `SLIP_TOLERANCE` | min | 5 | 0..120 | a later start makes the plan dirty |
+| `SLIP_TOLERANCE` | min | 5 | 0..120 | a later start, or a run end farther off its planned end, makes the plan dirty; a run end within it moves the following executions |
 | `CHECK_INTERVAL` | s | 30 | 1..3600 | periodic check while waiting |
 | `START_TIMEOUT` | s | 30 | 5..600 | time for the Scripting Agent to confirm a start or the ownership |
 | `STOP_TIMEOUT` | s | 60 | 1..3600 | time for an aborted sequence and the agents to stop |

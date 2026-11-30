@@ -1,0 +1,1121 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9e698670-7f73-4b53-acc8-7bf9fa90ac1d",
+  "revision": 61,
+  "title": "agent_planner: the ALTITUDE plan is searched anew after every hook end and off-estimate run end during EXECUTE_PLAN",
+  "description": "Found on 2026-11-30 by comparing indigo_agent_planner with the defects fixed in indigo_agent_scheduler (owner request). Analogue of scheduler tickets 667a9411, 8d5617d2 and c4387c59. Related to the NIGHT_START reservation ticket (both touch the dirty rule after hook ends).\n\nDESIGN.md 7.8 promises that a plan does not drift while the executor waits. The stability seed (seed_kept(), indigo_agent_planner_plan.c:925-954) is used only when keep_planned is true, and plan_settings() sets keep_planned = !plan_dirty && planned_at != 0 (indigo_agent_planner.c:1205). Inside EXECUTE_PLAN run_planning() is called only when the plan is dirty (2556, 2610, 2642), so keep_planned is effectively always false there. Events that dirty the plan without changing the planning inputs: every hook end including IDLE, RESUME and SAFE (indigo_agent_planner.c:2250, task->kind != PLANNER_ORDINARY), every ordinary run ending 10 s or more off its planned end (the normal case), slips beyond SLIP_TOLERANCE (2294).\n\nScenarios: (A) with OPTIMIZE_ALTITUDE an IDLE hook ends while waiting and the replan from a new t0 moves or swaps executions although no task changed; (B) in standby the RESUME hook ends just before the due execution and the replan moves it away from the start RESUME prepared for; (C) a 2 h run ends 30 s late and the whole remaining night is re-searched.\n\nFirst confirm and measure: a unit test in indigo_test/unit/test_agent_planner_altitude.c re-planning seeded nights after simulated hook ends and runs ending +-10..60 s off their estimate, counting first-run moves and order changes; then an integration case with an IDLE hook during a wait under OPTIMIZE_ALTITUDE. Fix direction to decide with the owner: do not dirty the plan for hook ends that do not change planning inputs (only NIGHT_START/NIGHT_END reservations do); treat an ordinary run end as progress and replan with the remaining PLANNED records kept, letting only the back-to-back successor move to the actual end, or pass keep_planned for such progress replans and let holds_compact() decide. Update DESIGN.md 7.8/7.12 accordingly. Scheduler models: test_visibility_stable, test_visibility_kept_order_not_searched, test_visibility_kept_off_grid (test_agent_scheduler_plan.c); visibility_due_run_starts_after_a_run, visibility_early_end_starts_the_next_run, visibility_slightly_early_end_starts_the_next_run (test_agent_scheduler.c).",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-30T10:53:04.184920Z",
+  "status": "closed",
+  "branch": "ticket/9e698670-7f73-4b53-acc8-7bf9fa90ac1d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "69c92b00-5a97-4a82-af00-f394fda0dd25",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T11:59:50.094782Z",
+          "last_activity_at": "2026-11-30T13:06:13.797325Z",
+          "ended_at": "2026-11-30T13:06:13.797325Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3983702.543,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cc347e7e-68bd-4d13-921f-cd7ff1ce6215",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-30T13:59:39.228895Z",
+          "last_activity_at": "2026-11-30T14:21:48.099406Z",
+          "ended_at": "2026-11-30T14:21:48.099406Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1328870.511,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T11:59:50.094782Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/9e698670-7f73-4b53-acc8-7bf9fa90ac1d"
+        },
+        {
+          "at": "2026-11-30T13:06:13.797325Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-30T13:59:39.228895Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-30T14:21:48.099406Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 5312573.054,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "dc4c749b-6edf-4653-a890-8d55e485df73",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T13:06:13.797998Z",
+          "last_activity_at": "2026-11-30T13:21:23.562766Z",
+          "ended_at": "2026-11-30T13:21:23.562766Z",
+          "outcome": {
+            "summary": "Pass. Implementation matches option C: end_dirties() dirties only urgent ends and STARTUP/NIGHT_START/SHUTDOWN hook ends (hook_triggers is valid in sequence_outcome/dispatch_refused, cleared later in after_execution); retried, interrupted, planned_end==0 and >SLIP_TOLERANCE run ends still dirty; missed windows, slips, expiry, horizon end still dirty. seed_kept()/kept_from(): shift bounded by shift_limit, spacing/first_earliest (incl. spacing from actual starts and retry delay) followed, item_feasible re-checks the whole run, windows and reservations (NIGHT_START rule untouched), early pull-forward only for start==progress_end>t0, deterministic; COMPACT path untouched. Flags cleared in run_planning() and reset_hooks() (finish_execute and start); an aborted planning run keeps them and the process ends, consistent with restored records. Verified: 4 of 6 new unit cases (late_end_moves_the_chain, early_end_starts_the_next_run, shift_keeps_the_spacing, kept_order_after_a_late_end) fail with master's seed_kept; idle_hook_keeps_the_altitude_plan and slip_and_run_length_change_the_plan fail with master's planner (scratch copy). Planner unit suites (task, sky, plan, altitude, exec) and hooks + scripting integration suites pass in the worktree. Open points (non-blocking, for the owner): (1) the executor's progress replan with AUTO_RESCHEDULE on (decide step 9 '|| plan_progress', indigo_agent_planner.c:2759, and the successor moved to the actual end through the executor) has no integration case; the scripting case checks only STATUS.PLAN VALID with AUTO_RESCHEDULE off, so dropping the step-9 change would pass all tests. (2) infeasible_shift_left_to_the_search and measured_duration_rechecked also pass on master's seed_kept (documentation of fallback, not regressions). (3) Doc precision: INDIGO_PLANNER_GUIDE.md:392 says the execution right after an off-estimate run starts at the actual end; true only for a back-to-back successor (early end) and with AUTO_RESCHEDULE; and a hook ab",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 909764.768,
+          "tokens": null
+        },
+        {
+          "attempt_id": "72bf4c30-87eb-4283-bf28-42c386e3ab18",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-30T13:46:52.836776Z",
+          "last_activity_at": "2026-11-30T13:59:39.228742Z",
+          "ended_at": "2026-11-30T13:59:39.228742Z",
+          "outcome": {
+            "summary": "Round 2 review. (1) Flaky test: indigo_test/integration/test_agent_planner_hooks.c:816 ASSERT_STREQ(a.end, b.start) in late_end_progress_replan_starts_the_successor races on the 1 s scale. planner_exec_run() (indigo_agent_planner_exec.c:421-425) rewrites A's start/end to the actual dispatch time + duration, while B stays at A's planned end; when the dispatch falls in the second after the planning t0, a.end = b.start + 1. Observed in 1 of 2 hooks runs: 'expected 2026-11-30T13:53:54Z, got 2026-11-30T13:53:53Z'. Fix: compare B's start with A's planned end read before A runs (record_of A before execute or right after planning), or accept b.start in [a.end - 1, a.end]. (2) Stale doc: indigo_docs/PROPERTIES.md:709 (AGENT_START_PROCESS) still says 'a run that ends 10 s or more away from its planned end ... make the plan dirty'; update to the SLIP_TOLERANCE progress rule (and optionally 'When nothing but time changed ... keeps the planned times' to mention the shift after a run end within SLIP_TOLERANCE), and the hold end making the plan dirty (line 726) if the guide wording is mirrored there. Code review otherwise OK: hold-end dirtying is correct when paused (step 6 pause precedes the hold, dirtied at unpause), during STOP/ending (step 5 precedes, process ends), at horizon end and when already dirty (idempotent); plan_progress is cleared by run_planning() and reset_hooks(); dirty+progress plans with keep_planned false as intended; end_dirties() correct for dispatch_refused and sequence_outcome; seed_kept()/kept_from() logic sound; version 0x03000009 -> 0x0300000A; formatting OK (git diff --check clean). Minor, no change required: drift measurement with 1 night/3 runs produced 0 late events, so it does not exercise the late path (covered by dedicated unit cases); the 'late dispatch ... the slip makes the plan dirty' comment at decide() step 10 is only true beyond SLIP_TOLERANCE. Ran: planner unit suites task/sky/plan/altitude/exec all pass; hooks x2 (run 1: 23/24, the flaky",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 766391.966,
+          "tokens": null
+        },
+        {
+          "attempt_id": "858856ff-4b4c-4ad0-b3a1-edffdb0bfe1b",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T14:21:48.099598Z",
+          "last_activity_at": "2026-11-30T14:32:16.673966Z",
+          "ended_at": "2026-11-30T14:32:16.673966Z",
+          "outcome": {
+            "summary": "Round 3: all three round-2 points fixed. (1) late_end_progress_replan_starts_the_successor (test_agent_planner_hooks.c:816-819) now parses timestamps and allows A's dispatch rewrite up to 1 s; the plans+1 and PLANNED_AT-changed assertions (822-824) still fail if the step-9 '|| plan_progress' (indigo_agent_planner.c:2761) is removed, since then no planning follows A's end. (2) PROPERTIES.md AGENT_START_PROCESS and the unsafe hold paragraph match DESIGN 7.12/12 and the code (progress for 10 s..SLIP_TOLERANCE inclusive, dirty beyond; dirty events include urgent end, STARTUP/NIGHT_START/SHUTDOWN hook end, hold end, hook aborted by the hold). (3) decide() 7.9 comment (2791-2794) updated. No other changes since round 2. Hooks suite 3/3 passed; planner unit suites task, sky, plan, altitude, exec passed. Residual note: the 1 s allowance at 819 assumes dispatch within a second of planning; no flake observed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 628574.368,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T13:06:13.797998Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T13:21:23.562766Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. Implementation matches option C: end_dirties() dirties only urgent ends and STARTUP/NIGHT_START/SHUTDOWN hook ends (hook_triggers is valid in sequence_outcome/dispatch_refused, cleared later in after_execution); retried, interrupted, planned_end==0 and >SLIP_TOLERANCE run ends still dirty; missed windows, slips, expiry, horizon end still dirty. seed_kept()/kept_from(): shift bounded by shift_limit, spacing/first_earliest (incl. spacing from actual starts and retry delay) followed, item_feasible re-checks the whole run, windows and reservations (NIGHT_START rule untouched), early pull-forward only for start==progress_end>t0, deterministic; COMPACT path untouched. Flags cleared in run_planning() and reset_hooks() (finish_execute and start); an aborted planning run keeps them and the process ends, consistent with restored records. Verified: 4 of 6 new unit cases (late_end_moves_the_chain, early_end_starts_the_next_run, shift_keeps_the_spacing, kept_order_after_a_late_end) fail with master's seed_kept; idle_hook_keeps_the_altitude_plan and slip_and_run_length_change_the_plan fail with master's planner (scratch copy). Planner unit suites (task, sky, plan, altitude, exec) and hooks + scripting integration suites pass in the worktree. Open points (non-blocking, for the owner): (1) the executor's progress replan with AUTO_RESCHEDULE on (decide step 9 '|| plan_progress', indigo_agent_planner.c:2759, and the successor moved to the actual end through the executor) has no integration case; the scripting case checks only STATUS.PLAN VALID with AUTO_RESCHEDULE off, so dropping the step-9 change would pass all tests. (2) infeasible_shift_left_to_the_search and measured_duration_rechecked also pass on master's seed_kept (documentation of fallback, not regressions). (3) Doc precision: INDIGO_PLANNER_GUIDE.md:392 says the execution right after an off-estimate run starts at the actual end; true only for a back-to-back successor (early end) and with AUTO_RESCHEDULE; and a hook ab"
+        },
+        {
+          "at": "2026-11-30T13:46:52.836776Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T13:59:39.228742Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 2 review. (1) Flaky test: indigo_test/integration/test_agent_planner_hooks.c:816 ASSERT_STREQ(a.end, b.start) in late_end_progress_replan_starts_the_successor races on the 1 s scale. planner_exec_run() (indigo_agent_planner_exec.c:421-425) rewrites A's start/end to the actual dispatch time + duration, while B stays at A's planned end; when the dispatch falls in the second after the planning t0, a.end = b.start + 1. Observed in 1 of 2 hooks runs: 'expected 2026-11-30T13:53:54Z, got 2026-11-30T13:53:53Z'. Fix: compare B's start with A's planned end read before A runs (record_of A before execute or right after planning), or accept b.start in [a.end - 1, a.end]. (2) Stale doc: indigo_docs/PROPERTIES.md:709 (AGENT_START_PROCESS) still says 'a run that ends 10 s or more away from its planned end ... make the plan dirty'; update to the SLIP_TOLERANCE progress rule (and optionally 'When nothing but time changed ... keeps the planned times' to mention the shift after a run end within SLIP_TOLERANCE), and the hold end making the plan dirty (line 726) if the guide wording is mirrored there. Code review otherwise OK: hold-end dirtying is correct when paused (step 6 pause precedes the hold, dirtied at unpause), during STOP/ending (step 5 precedes, process ends), at horizon end and when already dirty (idempotent); plan_progress is cleared by run_planning() and reset_hooks(); dirty+progress plans with keep_planned false as intended; end_dirties() correct for dispatch_refused and sequence_outcome; seed_kept()/kept_from() logic sound; version 0x03000009 -> 0x0300000A; formatting OK (git diff --check clean). Minor, no change required: drift measurement with 1 night/3 runs produced 0 late events, so it does not exercise the late path (covered by dedicated unit cases); the 'late dispatch ... the slip makes the plan dirty' comment at decide() step 10 is only true beyond SLIP_TOLERANCE. Ran: planner unit suites task/sky/plan/altitude/exec all pass; hooks x2 (run 1: 23/24, the flaky"
+        },
+        {
+          "at": "2026-11-30T14:21:48.099598Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T14:32:16.673966Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 3: all three round-2 points fixed. (1) late_end_progress_replan_starts_the_successor (test_agent_planner_hooks.c:816-819) now parses timestamps and allows A's dispatch rewrite up to 1 s; the plans+1 and PLANNED_AT-changed assertions (822-824) still fail if the step-9 '|| plan_progress' (indigo_agent_planner.c:2761) is removed, since then no planning follows A's end. (2) PROPERTIES.md AGENT_START_PROCESS and the unsafe hold paragraph match DESIGN 7.12/12 and the code (progress for 10 s..SLIP_TOLERANCE inclusive, dirty beyond; dirty events include urgent end, STARTUP/NIGHT_START/SHUTDOWN hook end, hold end, hook aborted by the hold). (3) decide() 7.9 comment (2791-2794) updated. No other changes since round 2. Hooks suite 3/3 passed; planner unit suites task, sky, plan, altitude, exec passed. Residual note: the 1 s allowance at 819 assumes dispatch within a second of planning; no flake observed."
+        }
+      ],
+      "result": {
+        "summary": "Round 3: all three round-2 points fixed. (1) late_end_progress_replan_starts_the_successor (test_agent_planner_hooks.c:816-819) now parses timestamps and allows A's dispatch rewrite up to 1 s; the plans+1 and PLANNED_AT-changed assertions (822-824) still fail if the step-9 '|| plan_progress' (indigo_agent_planner.c:2761) is removed, since then no planning follows A's end. (2) PROPERTIES.md AGENT_START_PROCESS and the unsafe hold paragraph match DESIGN 7.12/12 and the code (progress for 10 s..SLIP_TOLERANCE inclusive, dirty beyond; dirty events include urgent end, STARTUP/NIGHT_START/SHUTDOWN hook end, hold end, hook aborted by the hold). (3) decide() 7.9 comment (2791-2794) updated. No other changes since round 2. Hooks suite 3/3 passed; planner unit suites task, sky, plan, altitude, exec passed. Residual note: the 1 s allowance at 819 assumes dispatch within a second of planning; no flake observed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2304731.102,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "75247b69-3934-44d5-a0a0-a74931818bfa",
+      "event": "ticket/created",
+      "at": "2026-11-30T10:53:04.185578Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "0565bb23-2e0b-4d15-b2e8-0958fcc6ef57",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T10:53:47.014344Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "3716db96-d9c8-4dfe-9a2e-4304d63a3e31",
+      "event": "task/progress",
+      "at": "2026-11-30T11:59:50.098579Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Implementation started on branch ticket/9e698670-7f73-4b53-acc8-7bf9fa90ac1d"
+    },
+    {
+      "event_id": "7c272b06-fe6c-4edf-bd9a-ced32eba57f4",
+      "event": "ticket/started",
+      "at": "2026-11-30T11:59:50.112576Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/9e698670-7f73-4b53-acc8-7bf9fa90ac1d",
+      "base": "master"
+    },
+    {
+      "event_id": "f4953ba0-e7bc-4192-9b68-07c0cfb299b0",
+      "event": "task/progress",
+      "at": "2026-11-30T12:00:09.984105Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Implementer launched (phase 1: measure)",
+      "attempt_id": "69c92b00-5a97-4a82-af00-f394fda0dd25",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "018905f6-c8aa-400b-9891-92d3c8e40a77",
+      "event": "task/progress",
+      "at": "2026-11-30T12:13:10.685797Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Writing the drift measurement test in test_agent_planner_altitude.c"
+    },
+    {
+      "event_id": "ab33ebb2-8066-4a08-95ef-7980926a2233",
+      "event": "task/progress",
+      "at": "2026-11-30T12:14:12.908895Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Building libs and planner archive, running test_agent_planner_altitude"
+    },
+    {
+      "event_id": "81f0579e-6e17-4cb8-9ca7-de8388e6cf0c",
+      "event": "task/progress",
+      "at": "2026-11-30T12:21:59.121468Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Running test_agent_planner_plan unit suite"
+    },
+    {
+      "event_id": "24646b4b-f678-4c5a-b071-379a05d07ca3",
+      "event": "task/progress",
+      "at": "2026-11-30T12:27:10.049690Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "048b0119-c9c3-428f-a1c5-24be813f17d9",
+      "event": "task/progress",
+      "at": "2026-11-30T12:27:10.079488Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9e4ef5d3-7c4f-4b9e-8ce1-2841d9e31dd5",
+      "event": "task/progress",
+      "at": "2026-11-30T12:27:10.081792Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "2edc4114-be86-4070-b98e-1e6021fdfdaf",
+      "event": "task/progress",
+      "at": "2026-11-30T12:30:00.340717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c3b3134d-a7f2-4b15-94e9-15ff0e753905",
+      "event": "check/passed",
+      "at": "2026-11-30T12:30:00.346384Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "0a3f66c5b92461a730f3ec8507b427d2dba80844",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7bae4515-f20c-4224-821b-7826ce226464",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:30:08.835489Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Phase 1 measurement (drift_after_hook_and_run_ends in indigo_test/unit/test_agent_planner_altitude.c, INDIGO_TEST_PLANNER_DRIFT_NIGHTS=40, 12 seeded tasks per night; executor simulated: IDLE hook end mid-wait and RESUME hook end 2 min before each due execution with a wait >= 20 min, every run ending 10-60 s early or late; replan after each event). First-execution moves / order changes / executions moved / executions lost per replan: ALTITUDE today (dirty, keep_planned false): IDLE 4/76 (5.3%) 1 31 0; RESUME 9/76 (11.8%) 5 48 1; early end 17/145 (11.7%) 16 287 4; late end 40/160 (25.0%) 39 304 21. ALTITUDE with keep_planned true: IDLE 0/74, RESUME 0/74 (no change at all); early 6/146 (4.1%) 8 48 2; late 37/161 (23.0%) 42 276 20. COMPACT (keep_planned has no effect): hooks 0/51; runs shift the chain to the actual end (333/409 executions moved) but the order changes only 1/152 and 1/166. Late ends not replanned at all (late dispatch within SLIP_TOLERANCE, keep for the rest): 9 of 168 late starts past the latest start, 9 fail constraints at the dispatch. Conclusion: drift is real; keep_planned removes it completely for hook ends and mostly for early ends, but not for late ends, where the back-to-back successor becomes infeasible in seed_kept() and the kept plan is re-searched or fails holds_compact(). A late end needs the successor (chain) shifted to the actual end in the kept seed. Existing suites pass; flow check passed. No planner code changed.",
+      "tokens": null
+    },
+    {
+      "event_id": "29508729-605c-4c8b-99b1-c597de921481",
+      "event": "question/asked",
+      "at": "2026-11-30T12:30:43.590326Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Phase 1 measured the drift (40 nights, ALTITUDE today: first execution moves after 5-12% of hook ends and 12-25% of run ends; late ends also lose executions). Which fix: (C) recommended, separate progress flag: hook ends except NIGHT_START do not dirty, ordinary run ends replan with keep_planned and shift the back-to-back successor chain to the actual end in seed_kept(), built in two steps (hook part first); (A) only the hook-end part; or another direction? Also: keep the 24 s measurement case in the default unit run or only behind INDIGO_TEST_PLANNER_DRIFT_NIGHTS?"
+    },
+    {
+      "event_id": "14af6578-8a0e-44be-98de-27512cc40a0a",
+      "event": "question/answered",
+      "at": "2026-11-30T12:36:19.472451Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-30): implement option C in two steps, A (hook ends other than NIGHT_START do not dirty the plan) then B (ordinary run ends replan as progress with keep_planned and a shift of the back-to-back successor chain to the actual end in seed_kept()), with a separate progress flag so STATUS.PLAN reports DIRTY only for real input changes. The measurement-case runtime was not decided; coordinator default: run 1 night by default, more nights behind INDIGO_TEST_PLANNER_DRIFT_NIGHTS."
+    },
+    {
+      "event_id": "583683d2-f0ca-4692-96a6-a72662ee79d3",
+      "event": "task/progress",
+      "at": "2026-11-30T12:36:34.435900Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Phase 2: implementing option C (hook ends, progress flag, successor shift)",
+      "attempt_id": "69c92b00-5a97-4a82-af00-f394fda0dd25",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "da9f68ed-3c72-4750-aeda-02d7e89e6466",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:38:15.551740Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-30): no environment variables; the drift measurement case runs a fixed 1 night, INDIGO_TEST_PLANNER_DRIFT_NIGHTS is removed. Runtime settings, if ever needed, must be properties.",
+      "tokens": null
+    },
+    {
+      "event_id": "589d70ae-abcb-4d0c-954b-714822d890b9",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:39:12.209931Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Clarification (owner, 2026-11-30): the ban on environment variables applies to product code (drivers, server, native macOS app). Environment variables in test programs are acceptable. The drift case nevertheless stays at a fixed 1 night, as already instructed.",
+      "tokens": null
+    },
+    {
+      "event_id": "04e45041-9026-4521-b210-3e414d55986c",
+      "event": "task/progress",
+      "at": "2026-11-30T12:44:21.344234Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Running the 40-night drift measurement in a local scratch build"
+    },
+    {
+      "event_id": "91085aff-566c-4029-aa23-9c05d5fa35e6",
+      "event": "task/progress",
+      "at": "2026-11-30T12:47:43.769846Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Running the five planner integration suites"
+    },
+    {
+      "event_id": "f897a058-2a9f-45b3-99df-25cebdab84f0",
+      "event": "task/progress",
+      "at": "2026-11-30T13:02:31.595244Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a378776c-bd6d-4bdb-bb2c-07d1f0e190ae",
+      "event": "task/progress",
+      "at": "2026-11-30T13:02:31.642430Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ea3f4a37-6909-4b16-a2d3-175e13cce4bf",
+      "event": "task/progress",
+      "at": "2026-11-30T13:02:31.644957Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ce4fb0bb-73db-4758-a377-0c7aa918b17a",
+      "event": "task/progress",
+      "at": "2026-11-30T13:05:30.729520Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e5d6c24c-a1fd-485f-9aa4-d6082c6af0e8",
+      "event": "check/passed",
+      "at": "2026-11-30T13:05:30.733258Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6e3c3eae3318b4e70cb23619c456e8918789e6fe",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1fbf56d1-043b-485c-a523-715eafca3bba",
+      "event": "ticket/note",
+      "at": "2026-11-30T13:05:39.730479Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Phase 2 (option C) before/after, 40 seeded nights of 12 tasks, scratch build with DRIFT_NIGHTS 40 (tree keeps 1). Metric: per event, first execution moved / order changed / executions moved / lost; a start counts as kept where the 7.8 shift puts it (successor of an early end to the actual end, chain behind a late end within 5 min). BEFORE (ALTITUDE, every event dirty): IDLE 4/76 (5.3%) 1 31 0; RESUME 9/76 (11.8%) 5 48 1; early end 37/145 (25.5%) 16 307 4; late end 40/160 (25.0%) 39 170 21. AFTER (hook ends leave the plan, run ends within SLIP_TOLERANCE are progress replans with keep_planned, progress_end, shift_limit): IDLE 0/63 0 0 0; RESUME 0/63 0 0 0; early 11/150 (7.3%) 12 56 2; late 16/165 (9.7%) 29 77 13. COMPACT unchanged: hooks 0, run ends shift the chain, order changes 1/152 and 1/166. Residual late/early drift, from a 12-night instrumented sample: about half are shifted executions whose run would cross a constraint edge (night end, altitude, window) and are dropped and left to the search (design fallback, also lost by the dirty replan), the other half are holds_compact() failures where COMPACT at the new t0 places an execution of a task the kept plan lacks, so the plan is searched anew (pre-existing 6.5 stability rule, also for pure time passing). Scope extension found while measuring and fixed here: the chain shift ignored the spacing and earliest start of a task, so the second execution of a task whose first one moved was dropped (reproduced by shift_keeps_the_spacing failing without kept_from()); progress is reset with the process state so a stale progress_end does not shift the next process's plan.",
+      "tokens": null
+    },
+    {
+      "event_id": "3d475710-2564-4d18-96f0-03a3b5780796",
+      "event": "task/progress",
+      "at": "2026-11-30T13:06:13.798108Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5e7c8825-8ad3-44a7-8648-4a151eeb29f0",
+      "event": "review/started",
+      "at": "2026-11-30T13:06:13.800883Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "c8f89978-daec-457f-a10a-7f7650362c5d",
+      "event": "task/progress",
+      "at": "2026-11-30T13:06:32.472390Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Reviewer launched",
+      "attempt_id": "dc4c749b-6edf-4653-a890-8d55e485df73",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "879c6ddc-0d4c-4ad6-8270-d3fa6bf0010f",
+      "event": "task/progress",
+      "at": "2026-11-30T13:09:54.851700Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Running planner unit suites and hooks/scripting integration suites in the worktree"
+    },
+    {
+      "event_id": "8daa287a-ce72-4d0f-84f8-a72f31d30177",
+      "event": "task/progress",
+      "at": "2026-11-30T13:16:16.500975Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Running new hooks/scripting cases against master's planner in a scratch copy"
+    },
+    {
+      "event_id": "7ccb46c0-8c85-447e-879a-371d312eb19d",
+      "event": "task/progress",
+      "at": "2026-11-30T13:21:23.563059Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0d8ef2eb-d960-44b5-9218-e8ac7aaaef4f",
+      "event": "review/passed",
+      "at": "2026-11-30T13:21:23.566558Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6e3c3eae3318b4e70cb23619c456e8918789e6fe"
+    },
+    {
+      "event_id": "66b1da8f-fdcd-4c3a-bfa0-20dd636f0318",
+      "event": "ticket/note",
+      "at": "2026-11-30T13:21:52.476079Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review findings fixed in this ticket (owner rule): executor-level progress replan test with AUTO_RESCHEDULE, strengthen two unit cases, doc precision (back-to-back successor only, unsafe-interrupted hook dirties), the end of the unsafe hold dirties the plan again (keeps DESIGN 12), shorter drift measurement.",
+      "tokens": null
+    },
+    {
+      "event_id": "831dff84-d9f4-4e0a-8e39-ad66ba48170d",
+      "event": "task/progress",
+      "at": "2026-11-30T13:37:25.583518Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Review fixes done; running planner unit suites and the five integration suites"
+    },
+    {
+      "event_id": "87f0ced9-d33e-47d3-86e7-53c2ba1a62b0",
+      "event": "task/progress",
+      "at": "2026-11-30T13:44:24.201656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7236fde3-c331-4bca-a37f-260771dd6bb0",
+      "event": "task/progress",
+      "at": "2026-11-30T13:44:24.248189Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f1c934a0-58a2-4a56-9fde-c2c13f6d859f",
+      "event": "task/progress",
+      "at": "2026-11-30T13:44:24.251222Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b7b665ad-df93-49a4-a958-ad4b632cf167",
+      "event": "task/progress",
+      "at": "2026-11-30T13:46:24.516709Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f859d903-1ccc-41f0-85f5-a3dbd74f4a43",
+      "event": "check/passed",
+      "at": "2026-11-30T13:46:24.520836Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "422b69f739d65a4806cb6161784e41711a444e9f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "bd7e42c8-9b94-4c4a-bfc6-c248c291fd8e",
+      "event": "ticket/note",
+      "at": "2026-11-30T13:46:33.949854Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review fixes: (1) integration late_end_progress_replan_starts_the_successor (test_agent_planner_hooks.c): AUTO_RESCHEDULE on, OPTIMIZE_ALTITUDE, A (@duration 1, 6 s body) ends about 30 s late, B back to back starts at A's actual end (within 1 s), one extra planning run, PLANNED_AT moves, order A;B, PLAN VALID; verified to fail (expected 2, got 1 planning runs) in a local build without the step-9 '|| plan_progress'. (2) infeasible_shift_left_to_the_search now shifts the successor while the next record (window opening at its planned start, ending 20 s after its run) is not planned and asserts result.kept, plus result.kept false beyond shift_limit; measured_duration_rechecked has a third task so the shift of two runs behind the longer measured run is asserted. Both now fail against master's planning code, and the beyond-limit part fails when the limit check is removed. (3) Guide 'Late starts' and DESIGN 7.12 say the actual-end start applies to the back-to-back successor (early end: only when it started exactly at the planned end) and only with AUTO_RESCHEDULE; a hook aborted by the unsafe hold still dirties the plan. (4) Behaviour change: the end of the unsafe hold always makes the plan dirty and, with AUTO_RESCHEDULE, plans first (DESIGN 12, 7.12, guide); new hold_end_plans_again in test_agent_planner_safety.c, verified to fail without the change. (5) The drift case defaults to 1 night of 6 tasks and its first 3 executions (DRIFT_TASKS, DRIFT_RUNS) and verifies every plan of the current rules plus the end state of the others: about 1.7 s under load instead of 11-16 s; the 40-night evidence used DRIFT_RUNS MAX_RECORDS and 12 tasks in a scratch build. Planner unit suites (task, sky, plan, altitude, exec) and all five integration suites pass; flow check passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "159b665c-ed1f-4a37-a33c-264d57589051",
+      "event": "task/progress",
+      "at": "2026-11-30T13:46:52.837194Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2442e297-ac59-463f-ba74-e2a32a89d455",
+      "event": "review/started",
+      "at": "2026-11-30T13:46:52.839397Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "98946de2-c507-4ddd-b74c-5b2a8e96bd7e",
+      "event": "task/progress",
+      "at": "2026-11-30T13:47:07.333562Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "72bf4c30-87eb-4283-bf28-42c386e3ab18",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "66b75743-c3c7-48a0-8e69-91dc03f5832a",
+      "event": "task/progress",
+      "at": "2026-11-30T13:48:10.027003Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Building and running planner unit suites and hooks/scripting/safety integration suites (hooks and safety twice)"
+    },
+    {
+      "event_id": "a7923710-fbd3-40de-884f-dbec7ef885cc",
+      "event": "ticket/note",
+      "at": "2026-11-30T13:51:20.226321Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-30): keep the holds_compact() fallback of the 6.5/7.8 stability rule unchanged; the remaining drift from it is accepted.",
+      "tokens": null
+    },
+    {
+      "event_id": "8cb529e9-e861-4881-aeee-7ba71572d67b",
+      "event": "task/progress",
+      "at": "2026-11-30T13:59:39.228887Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "8427744a-5363-407d-9d8d-23047c5fa101",
+      "event": "task/progress",
+      "at": "2026-11-30T13:59:39.228922Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "1d54f675-8d9e-423d-a3a7-b12d0f8ef9ab",
+      "event": "review/changes_requested",
+      "at": "2026-11-30T13:59:39.231944Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "422b69f739d65a4806cb6161784e41711a444e9f"
+    },
+    {
+      "event_id": "5257111c-6a7e-4058-84e8-fd31fcea6f29",
+      "event": "task/progress",
+      "at": "2026-11-30T14:00:54.481664Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Review round 2: running the hooks suite 5 times, then the other suites"
+    },
+    {
+      "event_id": "b442fe80-efb5-4bf4-a5f4-4090975a7fbc",
+      "event": "question/answered",
+      "at": "2026-11-30T14:01:49.702207Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-30): after review round 2 asked for changes (flaky test, PROPERTIES.md, a comment), continue in this ticket with the same implementer and review again."
+    },
+    {
+      "event_id": "66743fe4-67d6-4de5-ba08-605e678e6fd8",
+      "event": "ticket/note",
+      "at": "2026-11-30T14:11:54.272596Z",
+      "actor": "human/Peter Polakovic",
+      "text": "HANDOFF (2026-11-30, coordinator may run out of quota). State: option C implemented in worktree .factory2/local/worktrees/9e698670-7f73-4b53-acc8-7bf9fa90ac1d; review round 1 pass, its points fixed; review round 2 = changes: (1) flaky hooks test late_end_progress_replan_starts_the_successor (test_agent_planner_hooks.c ~816 compares a.end == b.start, races by 1 s because planner_exec_run() rewrites A's start/end; compare with A's planned end read before A runs or allow 1 s), (2) indigo_docs/PROPERTIES.md ~709 and ~726 still describe the old 10 s dirty rule and not the hold-end dirtying, (3) stale comment at decide() step 10 about slips. Owner said continue (flow answer). An implementer was working on these; check git diff master...HEAD in the worktree to see whether they are done. Next: finish them, run the planner unit suites and all five planner integration suites (hooks at least 5x), flow check, fresh review (flow brief --role review), then ask the owner to flow close --commit --merge. Owner decisions: holds_compact() stays; no env vars in product code; no new tickets, fix findings in the ticket. After this ticket: start 6fe3b18a, then fd811c21 (both touch indigo_agent_planner.c / _plan.c; run sequentially).",
+      "tokens": null
+    },
+    {
+      "event_id": "e213f636-65ae-4d84-af25-544d9c6bb013",
+      "event": "task/progress",
+      "at": "2026-11-30T14:19:31.416756Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0bc18c73-179d-41ee-a656-55fe7b382d8d",
+      "event": "task/progress",
+      "at": "2026-11-30T14:19:31.463419Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cf63149a-2b56-4a46-bcb2-5921efcc5889",
+      "event": "task/progress",
+      "at": "2026-11-30T14:19:31.466752Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "68478a03-bb36-442d-bfbb-63bd3a5d19e8",
+      "event": "task/progress",
+      "at": "2026-11-30T14:21:29.223210Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ef247c04-b185-422b-9c88-b17748f56bf2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0b18fef6-8ef2-44cd-933b-7d27a0e8f116",
+      "event": "check/passed",
+      "at": "2026-11-30T14:21:29.226923Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c59a190150a00de46032fabc54e9232956817eae",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "818bd55a-f151-4d67-8ef1-341678e6e0cc",
+      "event": "ticket/note",
+      "at": "2026-11-30T14:21:35.222283Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review round 2 fixes: late_end_progress_replan_starts_the_successor no longer compares A's end with B's start as strings (A's dispatch rewrites its times up to a second later); it checks B's planned start within 1 s before A's dispatched end, and the final check against A's actual end stays. Still fails without the step-9 '|| plan_progress' (local build, 'expected 2, got 1'); the hooks suite passed 5 of 5 runs. PROPERTIES.md AGENT_START_PROCESS describes the SLIP_TOLERANCE progress rule, the shift after a run end within SLIP_TOLERANCE and the dirty events including the hold end; the unsafe hold paragraph says its end makes the plan dirty. The decide() step 10 comment no longer says the slip dirties the plan. Master's changes since the base (164e69fe, fb8e1c51) touch test_agent_planner_scripting.c in other places only. Planner unit suites and all five integration suites pass; flow check passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "7ba7e0c5-c78e-4608-99a8-3de4617f5e90",
+      "event": "task/progress",
+      "at": "2026-11-30T14:21:48.099697Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Review started"
+    },
+    {
+      "event_id": "204124df-29da-452f-aa89-d5cff02842c6",
+      "event": "review/started",
+      "at": "2026-11-30T14:21:48.101575Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "875dc7b8-5d4f-476d-bed6-4dce1686d06d",
+      "event": "task/progress",
+      "at": "2026-11-30T14:22:01.042107Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Reviewer (round 3) launched",
+      "attempt_id": "858856ff-4b4c-4ad0-b3a1-edffdb0bfe1b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "deba24c1-8192-4e53-b53b-33e13396d15a",
+      "event": "task/progress",
+      "at": "2026-11-30T14:22:09.242880Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Running hooks integration suite 3x and planner unit suites"
+    },
+    {
+      "event_id": "c8e583d8-437c-4252-8e62-44d6d76fbf22",
+      "event": "ticket/note",
+      "at": "2026-11-30T14:22:38.950271Z",
+      "actor": "human/Peter Polakovic",
+      "text": "HANDOFF update: the three review-round-2 points are fixed (hooks suite 5/5, all planner suites pass, flow check passed). Remaining: review round 3 (running at the time of this note; if no verdict is recorded, run a fresh review), then ask the owner for flow close --commit --merge, then 6fe3b18a and fd811c21 sequentially.",
+      "tokens": null
+    },
+    {
+      "event_id": "e141b332-5aed-4e32-bd7a-6627430d3ac6",
+      "event": "ticket/note",
+      "at": "2026-11-30T14:26:12.343283Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-11-30): do not start further tickets (6fe3b18a, fd811c21) in this session; they wait for an explicit owner instruction.",
+      "tokens": null
+    },
+    {
+      "event_id": "3f041f10-b996-4481-889d-59034f7cc9c7",
+      "event": "task/progress",
+      "at": "2026-11-30T14:32:16.674095Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4e93d9b1-7325-4fd9-bc12-b833c19bb03e",
+      "event": "review/passed",
+      "at": "2026-11-30T14:32:16.676640Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc247768-efe6-4e8d-970c-4fb6adb36889",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c59a190150a00de46032fabc54e9232956817eae"
+    },
+    {
+      "event_id": "c03660ab-2e0c-4940-b226-e9b8575f72d9",
+      "event": "ticket/closed",
+      "at": "2026-11-30T14:32:54.902319Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-30T14:32:54.902287Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "57ff3a037f11765cd996c117d049eebe62f003ed"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0a3f66c5b92461a730f3ec8507b427d2dba80844",
+        "tree": "c70df62d703c0ea0d1eb6e2db626bc3140ce15fe",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T12:27:10.078576Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/9e698670-7f73-4b53-acc8-7bf9fa90ac1d/c70df62d703c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0a3f66c5b92461a730f3ec8507b427d2dba80844",
+        "tree": "c70df62d703c0ea0d1eb6e2db626bc3140ce15fe",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T12:30:00.334550Z",
+        "duration_s": 170.3,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/9e698670-7f73-4b53-acc8-7bf9fa90ac1d/c70df62d703c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6e3c3eae3318b4e70cb23619c456e8918789e6fe",
+        "tree": "eb481141980afa4732db43f3770106aa8bfbbf9f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T13:02:31.641372Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/9e698670-7f73-4b53-acc8-7bf9fa90ac1d/eb481141980a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6e3c3eae3318b4e70cb23619c456e8918789e6fe",
+        "tree": "eb481141980afa4732db43f3770106aa8bfbbf9f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T13:05:30.725367Z",
+        "duration_s": 179.1,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/9e698670-7f73-4b53-acc8-7bf9fa90ac1d/eb481141980a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "422b69f739d65a4806cb6161784e41711a444e9f",
+        "tree": "faa7be0a3c4c26393c4fd00bd96d200a4e4d78bd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T13:44:24.246837Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/9e698670-7f73-4b53-acc8-7bf9fa90ac1d/faa7be0a3c4c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "422b69f739d65a4806cb6161784e41711a444e9f",
+        "tree": "faa7be0a3c4c26393c4fd00bd96d200a4e4d78bd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T13:46:24.514247Z",
+        "duration_s": 120.3,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/9e698670-7f73-4b53-acc8-7bf9fa90ac1d/faa7be0a3c4c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c59a190150a00de46032fabc54e9232956817eae",
+        "tree": "c317a74e9251ad7541efaf5827bb0a8f97b757d1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T14:19:31.461985Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/9e698670-7f73-4b53-acc8-7bf9fa90ac1d/c317a74e9251-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c59a190150a00de46032fabc54e9232956817eae",
+        "tree": "c317a74e9251ad7541efaf5827bb0a8f97b757d1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T14:21:29.221021Z",
+        "duration_s": 117.8,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/9e698670-7f73-4b53-acc8-7bf9fa90ac1d/c317a74e9251-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Implementation matches option C: end_dirties() dirties only urgent ends and STARTUP/NIGHT_START/SHUTDOWN hook ends (hook_triggers is valid in sequence_outcome/dispatch_refused, cleared later in after_execution); retried, interrupted, planned_end==0 and >SLIP_TOLERANCE run ends still dirty; missed windows, slips, expiry, horizon end still dirty. seed_kept()/kept_from(): shift bounded by shift_limit, spacing/first_earliest (incl. spacing from actual starts and retry delay) followed, item_feasible re-checks the whole run, windows and reservations (NIGHT_START rule untouched), early pull-forward only for start==progress_end>t0, deterministic; COMPACT path untouched. Flags cleared in run_planning() and reset_hooks() (finish_execute and start); an aborted planning run keeps them and the process ends, consistent with restored records. Verified: 4 of 6 new unit cases (late_end_moves_the_chain, early_end_starts_the_next_run, shift_keeps_the_spacing, kept_order_after_a_late_end) fail with master's seed_kept; idle_hook_keeps_the_altitude_plan and slip_and_run_length_change_the_plan fail with master's planner (scratch copy). Planner unit suites (task, sky, plan, altitude, exec) and hooks + scripting integration suites pass in the worktree. Open points (non-blocking, for the owner): (1) the executor's progress replan with AUTO_RESCHEDULE on (decide step 9 '|| plan_progress', indigo_agent_planner.c:2759, and the successor moved to the actual end through the executor) has no integration case; the scripting case checks only STATUS.PLAN VALID with AUTO_RESCHEDULE off, so dropping the step-9 change would pass all tests. (2) infeasible_shift_left_to_the_search and measured_duration_rechecked also pass on master's seed_kept (documentation of fallback, not regressions). (3) Doc precision: INDIGO_PLANNER_GUIDE.md:392 says the execution right after an off-estimate run starts at the actual end; true only for a back-to-back successor (early end) and with AUTO_RESCHEDULE; and a hook aborted by the unsafe hold still dirties the plan (INTERRUPTED), whereas guide/DESIGN 7.12 say SAFE/UNSAFE/IDLE/RESUME/NIGHT_END ends change nothing. (4) Behaviour change to note: with UNSAFE/SAFE hooks declared, the hold end no longer replans when nothing was interrupted (DESIGN 12 'with a dirty plan, planning runs first'); late records are then dispatched late or missed as in a configuration without those hooks. (5) drift_after_hook_and_run_ends takes 11-16 s at 1 night in the default unit run.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "6e3c3eae3318b4e70cb23619c456e8918789e6fe",
+        "tree": "eb481141980afa4732db43f3770106aa8bfbbf9f",
+        "at": "2026-11-30T13:21:23.562012Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Round 2 review. (1) Flaky test: indigo_test/integration/test_agent_planner_hooks.c:816 ASSERT_STREQ(a.end, b.start) in late_end_progress_replan_starts_the_successor races on the 1 s scale. planner_exec_run() (indigo_agent_planner_exec.c:421-425) rewrites A's start/end to the actual dispatch time + duration, while B stays at A's planned end; when the dispatch falls in the second after the planning t0, a.end = b.start + 1. Observed in 1 of 2 hooks runs: 'expected 2026-11-30T13:53:54Z, got 2026-11-30T13:53:53Z'. Fix: compare B's start with A's planned end read before A runs (record_of A before execute or right after planning), or accept b.start in [a.end - 1, a.end]. (2) Stale doc: indigo_docs/PROPERTIES.md:709 (AGENT_START_PROCESS) still says 'a run that ends 10 s or more away from its planned end ... make the plan dirty'; update to the SLIP_TOLERANCE progress rule (and optionally 'When nothing but time changed ... keeps the planned times' to mention the shift after a run end within SLIP_TOLERANCE), and the hold end making the plan dirty (line 726) if the guide wording is mirrored there. Code review otherwise OK: hold-end dirtying is correct when paused (step 6 pause precedes the hold, dirtied at unpause), during STOP/ending (step 5 precedes, process ends), at horizon end and when already dirty (idempotent); plan_progress is cleared by run_planning() and reset_hooks(); dirty+progress plans with keep_planned false as intended; end_dirties() correct for dispatch_refused and sequence_outcome; seed_kept()/kept_from() logic sound; version 0x03000009 -> 0x0300000A; formatting OK (git diff --check clean). Minor, no change required: drift measurement with 1 night/3 runs produced 0 late events, so it does not exercise the late path (covered by dedicated unit cases); the 'late dispatch ... the slip makes the plan dirty' comment at decide() step 10 is only true beyond SLIP_TOLERANCE. Ran: planner unit suites task/sky/plan/altitude/exec all pass; hooks x2 (run 1: 23/24, the flaky case above; run 2: 24/24), safety x2 10/10, scripting 21/21.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "422b69f739d65a4806cb6161784e41711a444e9f",
+        "tree": "faa7be0a3c4c26393c4fd00bd96d200a4e4d78bd",
+        "at": "2026-11-30T13:59:39.228097Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3: all three round-2 points fixed. (1) late_end_progress_replan_starts_the_successor (test_agent_planner_hooks.c:816-819) now parses timestamps and allows A's dispatch rewrite up to 1 s; the plans+1 and PLANNED_AT-changed assertions (822-824) still fail if the step-9 '|| plan_progress' (indigo_agent_planner.c:2761) is removed, since then no planning follows A's end. (2) PROPERTIES.md AGENT_START_PROCESS and the unsafe hold paragraph match DESIGN 7.12/12 and the code (progress for 10 s..SLIP_TOLERANCE inclusive, dirty beyond; dirty events include urgent end, STARTUP/NIGHT_START/SHUTDOWN hook end, hold end, hook aborted by the hold). (3) decide() 7.9 comment (2791-2794) updated. No other changes since round 2. Hooks suite 3/3 passed; planner unit suites task, sky, plan, altitude, exec passed. Residual note: the 1 s allowance at 819 assumes dispatch within a second of planning; no flake observed.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c59a190150a00de46032fabc54e9232956817eae",
+        "tree": "c317a74e9251ad7541efaf5827bb0a8f97b757d1",
+        "at": "2026-11-30T14:32:16.673753Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T12:30:08.833628Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Phase 1 measurement (drift_after_hook_and_run_ends in indigo_test/unit/test_agent_planner_altitude.c, INDIGO_TEST_PLANNER_DRIFT_NIGHTS=40, 12 seeded tasks per night; executor simulated: IDLE hook end mid-wait and RESUME hook end 2 min before each due execution with a wait >= 20 min, every run ending 10-60 s early or late; replan after each event). First-execution moves / order changes / executions moved / executions lost per replan: ALTITUDE today (dirty, keep_planned false): IDLE 4/76 (5.3%) 1 31 0; RESUME 9/76 (11.8%) 5 48 1; early end 17/145 (11.7%) 16 287 4; late end 40/160 (25.0%) 39 304 21. ALTITUDE with keep_planned true: IDLE 0/74, RESUME 0/74 (no change at all); early 6/146 (4.1%) 8 48 2; late 37/161 (23.0%) 42 276 20. COMPACT (keep_planned has no effect): hooks 0/51; runs shift the chain to the actual end (333/409 executions moved) but the order changes only 1/152 and 1/166. Late ends not replanned at all (late dispatch within SLIP_TOLERANCE, keep for the rest): 9 of 168 late starts past the latest start, 9 fail constraints at the dispatch. Conclusion: drift is real; keep_planned removes it completely for hook ends and mostly for early ends, but not for late ends, where the back-to-back successor becomes infeasible in seed_kept() and the kept plan is re-searched or fails holds_compact(). A late end needs the successor (chain) shifted to the actual end in the kept seed. Existing suites pass; flow check passed. No planner code changed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T12:38:15.549466Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner (2026-11-30): no environment variables; the drift measurement case runs a fixed 1 night, INDIGO_TEST_PLANNER_DRIFT_NIGHTS is removed. Runtime settings, if ever needed, must be properties.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T12:39:12.207385Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Clarification (owner, 2026-11-30): the ban on environment variables applies to product code (drivers, server, native macOS app). Environment variables in test programs are acceptable. The drift case nevertheless stays at a fixed 1 night, as already instructed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T13:05:39.727994Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Phase 2 (option C) before/after, 40 seeded nights of 12 tasks, scratch build with DRIFT_NIGHTS 40 (tree keeps 1). Metric: per event, first execution moved / order changed / executions moved / lost; a start counts as kept where the 7.8 shift puts it (successor of an early end to the actual end, chain behind a late end within 5 min). BEFORE (ALTITUDE, every event dirty): IDLE 4/76 (5.3%) 1 31 0; RESUME 9/76 (11.8%) 5 48 1; early end 37/145 (25.5%) 16 307 4; late end 40/160 (25.0%) 39 170 21. AFTER (hook ends leave the plan, run ends within SLIP_TOLERANCE are progress replans with keep_planned, progress_end, shift_limit): IDLE 0/63 0 0 0; RESUME 0/63 0 0 0; early 11/150 (7.3%) 12 56 2; late 16/165 (9.7%) 29 77 13. COMPACT unchanged: hooks 0, run ends shift the chain, order changes 1/152 and 1/166. Residual late/early drift, from a 12-night instrumented sample: about half are shifted executions whose run would cross a constraint edge (night end, altitude, window) and are dropped and left to the search (design fallback, also lost by the dirty replan), the other half are holds_compact() failures where COMPACT at the new t0 places an execution of a task the kept plan lacks, so the plan is searched anew (pre-existing 6.5 stability rule, also for pure time passing). Scope extension found while measuring and fixed here: the chain shift ignored the spacing and earliest start of a task, so the second execution of a task whose first one moved was dropped (reproduced by shift_keeps_the_spacing failing without kept_from()); progress is reset with the process state so a stale progress_end does not shift the next process's plan.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T13:21:52.472635Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review findings fixed in this ticket (owner rule): executor-level progress replan test with AUTO_RESCHEDULE, strengthen two unit cases, doc precision (back-to-back successor only, unsafe-interrupted hook dirties), the end of the unsafe hold dirties the plan again (keeps DESIGN 12), shorter drift measurement.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T13:46:33.947033Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review fixes: (1) integration late_end_progress_replan_starts_the_successor (test_agent_planner_hooks.c): AUTO_RESCHEDULE on, OPTIMIZE_ALTITUDE, A (@duration 1, 6 s body) ends about 30 s late, B back to back starts at A's actual end (within 1 s), one extra planning run, PLANNED_AT moves, order A;B, PLAN VALID; verified to fail (expected 2, got 1 planning runs) in a local build without the step-9 '|| plan_progress'. (2) infeasible_shift_left_to_the_search now shifts the successor while the next record (window opening at its planned start, ending 20 s after its run) is not planned and asserts result.kept, plus result.kept false beyond shift_limit; measured_duration_rechecked has a third task so the shift of two runs behind the longer measured run is asserted. Both now fail against master's planning code, and the beyond-limit part fails when the limit check is removed. (3) Guide 'Late starts' and DESIGN 7.12 say the actual-end start applies to the back-to-back successor (early end: only when it started exactly at the planned end) and only with AUTO_RESCHEDULE; a hook aborted by the unsafe hold still dirties the plan. (4) Behaviour change: the end of the unsafe hold always makes the plan dirty and, with AUTO_RESCHEDULE, plans first (DESIGN 12, 7.12, guide); new hold_end_plans_again in test_agent_planner_safety.c, verified to fail without the change. (5) The drift case defaults to 1 night of 6 tasks and its first 3 executions (DRIFT_TASKS, DRIFT_RUNS) and verifies every plan of the current rules plus the end state of the others: about 1.7 s under load instead of 11-16 s; the 40-night evidence used DRIFT_RUNS MAX_RECORDS and 12 tasks in a scratch build. Planner unit suites (task, sky, plan, altitude, exec) and all five integration suites pass; flow check passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T13:51:20.222468Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner (2026-11-30): keep the holds_compact() fallback of the 6.5/7.8 stability rule unchanged; the remaining drift from it is accepted.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T14:11:54.269840Z",
+        "actor": "human/Peter Polakovic",
+        "text": "HANDOFF (2026-11-30, coordinator may run out of quota). State: option C implemented in worktree .factory2/local/worktrees/9e698670-7f73-4b53-acc8-7bf9fa90ac1d; review round 1 pass, its points fixed; review round 2 = changes: (1) flaky hooks test late_end_progress_replan_starts_the_successor (test_agent_planner_hooks.c ~816 compares a.end == b.start, races by 1 s because planner_exec_run() rewrites A's start/end; compare with A's planned end read before A runs or allow 1 s), (2) indigo_docs/PROPERTIES.md ~709 and ~726 still describe the old 10 s dirty rule and not the hold-end dirtying, (3) stale comment at decide() step 10 about slips. Owner said continue (flow answer). An implementer was working on these; check git diff master...HEAD in the worktree to see whether they are done. Next: finish them, run the planner unit suites and all five planner integration suites (hooks at least 5x), flow check, fresh review (flow brief --role review), then ask the owner to flow close --commit --merge. Owner decisions: holds_compact() stays; no env vars in product code; no new tickets, fix findings in the ticket. After this ticket: start 6fe3b18a, then fd811c21 (both touch indigo_agent_planner.c / _plan.c; run sequentially).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T14:21:35.220157Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review round 2 fixes: late_end_progress_replan_starts_the_successor no longer compares A's end with B's start as strings (A's dispatch rewrites its times up to a second later); it checks B's planned start within 1 s before A's dispatched end, and the final check against A's actual end stays. Still fails without the step-9 '|| plan_progress' (local build, 'expected 2, got 1'); the hooks suite passed 5 of 5 runs. PROPERTIES.md AGENT_START_PROCESS describes the SLIP_TOLERANCE progress rule, the shift after a run end within SLIP_TOLERANCE and the dirty events including the hold end; the unsafe hold paragraph says its end makes the plan dirty. The decide() step 10 comment no longer says the slip dirties the plan. Master's changes since the base (164e69fe, fb8e1c51) touch test_agent_planner_scripting.c in other places only. Planner unit suites and all five integration suites pass; flow check passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T14:22:38.948058Z",
+        "actor": "human/Peter Polakovic",
+        "text": "HANDOFF update: the three review-round-2 points are fixed (hooks suite 5/5, all planner suites pass, flow check passed). Remaining: review round 3 (running at the time of this note; if no verdict is recorded, run a fresh review), then ask the owner for flow close --commit --merge, then 6fe3b18a and fd811c21 sequentially.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T14:26:12.340318Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner (2026-11-30): do not start further tickets (6fe3b18a, fd811c21) in this session; they wait for an explicit owner instruction.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Phase 1 measured the drift (40 nights, ALTITUDE today: first execution moves after 5-12% of hook ends and 12-25% of run ends; late ends also lose executions). Which fix: (C) recommended, separate progress flag: hook ends except NIGHT_START do not dirty, ordinary run ends replan with keep_planned and shift the back-to-back successor chain to the actual end in seed_kept(), built in two steps (hook part first); (A) only the hook-end part; or another direction? Also: keep the 24 s measurement case in the default unit run or only behind INDIGO_TEST_PLANNER_DRIFT_NIGHTS?",
+        "at": "2026-11-30T12:30:43.588464Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner (2026-11-30): implement option C in two steps, A (hook ends other than NIGHT_START do not dirty the plan) then B (ordinary run ends replan as progress with keep_planned and a shift of the back-to-back successor chain to the actual end in seed_kept()), with a separate progress flag so STATUS.PLAN reports DIRTY only for real input changes. The measurement-case runtime was not decided; coordinator default: run 1 night by default, more nights behind INDIGO_TEST_PLANNER_DRIFT_NIGHTS.",
+        "answered_at": "2026-11-30T12:36:19.470126Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": null,
+        "at": "2026-11-30T14:01:49.699669Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner (2026-11-30): after review round 2 asked for changes (flaky test, PROPERTIES.md, a comment), continue in this ticket with the same implementer and review again.",
+        "answered_at": "2026-11-30T14:01:49.699669Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "57ff3a037f11765cd996c117d049eebe62f003ed",
+      "tree": "c317a74e9251ad7541efaf5827bb0a8f97b757d1",
+      "base": "master",
+      "at": "2026-11-30T14:32:54.722412Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-30T10:53:04.184920Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T10:53:47.014172Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 7617304.156,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 78,
+    "sha256": "8423d2f8a3752ea6320ee801b768c608d8a3d13e73989f32860888421b71aebd"
+  }
+}

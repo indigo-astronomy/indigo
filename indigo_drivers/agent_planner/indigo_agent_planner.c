@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000007
+#define DRIVER_VERSION 0x0300000A
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -189,6 +189,10 @@ typedef struct {
 	char **refused;
 	int refused_count;
 	bool plan_dirty;
+	// A run ended off its planned end within SLIP_TOLERANCE: the next planning run keeps the plan and moves the runs after it
+	// (6.5, 6.9); progress_end is the planned end of that run.
+	bool plan_progress;
+	time_t progress_end;
 	bool save_suspended;
 	bool save_pending;
 	bool load_queued;
@@ -298,6 +302,11 @@ typedef struct {
 	// client callbacks that observe other agents only copy what they need and hand it to the queue.
 	pthread_mutex_t property_mutex;
 	unsigned abort_generation;
+	// Handlers queued with data by the bus thread and the client callbacks (queue_job()). stop_jobs() sets shutting_down,
+	// after which new ones are ignored, and releases the data of those that never ran.
+	pthread_mutex_t job_mutex;
+	struct planner_job *jobs;
+	bool shutting_down;
 } planner_agent_private_data;
 
 #define PROPERTY_LOCK													pthread_mutex_lock(&DEVICE_PRIVATE_DATA->property_mutex)
@@ -342,6 +351,82 @@ static bool validate_related_agent(indigo_device *device, indigo_property *info_
 	return agent_role(info_property->device) >= 0;
 }
 
+// -------------------------------------------------------------------------------- Jobs
+
+// A handler queued by the bus thread or a client callback. The handler owns and frees its data; the data of a job that
+// never ran is freed with release by stop_jobs(), because the queue frees only its own task when it is cancelled.
+typedef struct planner_job planner_job;
+
+struct planner_job {
+	void (*handler)(indigo_device *device, void *data);
+	void *data;
+	void (*release)(void *data);
+	planner_job *previous;
+	planner_job *next;
+};
+
+static void run_job(indigo_device *device, void *data) {
+	planner_job *job = data;
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	if (job->previous != NULL) {
+		job->previous->next = job->next;
+	} else {
+		DEVICE_PRIVATE_DATA->jobs = job->next;
+	}
+	if (job->next != NULL) {
+		job->next->previous = job->previous;
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+	job->handler(device, job->data);
+	indigo_safe_free(job);
+}
+
+// The job is listed and queued under the lock, so stop_jobs() either finds it or it was never queued.
+static void queue_job(indigo_device *device, int priority, void (*handler)(indigo_device *device, void *data), void *data, void (*release)(void *data)) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	if (DEVICE_PRIVATE_DATA->shutting_down) {
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+		if (release != NULL) {
+			release(data);
+		}
+		return;
+	}
+	planner_job *job = indigo_safe_malloc(sizeof(planner_job));
+	job->handler = handler;
+	job->data = data;
+	job->release = release;
+	job->next = DEVICE_PRIVATE_DATA->jobs;
+	if (job->next != NULL) {
+		job->next->previous = job;
+	}
+	DEVICE_PRIVATE_DATA->jobs = job;
+	indigo_execute_priority_handler_with_data(device, priority, run_job, job);
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+}
+
+// Stops the handler queue before the client is detached: new jobs are ignored, the pending handlers are cancelled after
+// a running one has finished, and the data of the jobs that never ran is released.
+static void stop_jobs(indigo_device *device) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	DEVICE_PRIVATE_DATA->shutting_down = true;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+	indigo_cancel_pending_handlers(device);
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	while (DEVICE_PRIVATE_DATA->jobs != NULL) {
+		planner_job *job = DEVICE_PRIVATE_DATA->jobs;
+		DEVICE_PRIVATE_DATA->jobs = job->next;
+		if (job->release != NULL) {
+			job->release(job->data);
+		}
+		indigo_safe_free(job);
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+}
+
+static void free_data(void *data) {
+	indigo_safe_free(data);
+}
+
 // -------------------------------------------------------------------------------- Requests
 
 static planner_request *copy_request(indigo_property *property, bool replay) {
@@ -351,7 +436,8 @@ static planner_request *copy_request(indigo_property *property, bool replay) {
 	return request;
 }
 
-static void release_request(planner_request *request) {
+static void release_request(void *data) {
+	planner_request *request = data;
 	indigo_release_property(request->property);
 	indigo_safe_free(request);
 }
@@ -365,7 +451,7 @@ static void run_request(indigo_device *device, void *data) {
 static void queue_request(indigo_device *device, indigo_property *property, bool replay, void (*handler)(indigo_device *device, planner_request *request)) {
 	planner_request *request = copy_request(property, replay);
 	request->handler = handler;
-	indigo_execute_handler_with_data(device, run_request, request);
+	queue_job(device, INDIGO_TASK_PRIORITY_TIME, run_request, request, release_request);
 }
 
 // Sets the state of a queue-owned property under the lock and publishes it after the unlock. A refusal forces every item,
@@ -1146,6 +1232,10 @@ static void binding_handler(indigo_device *device) {
 	release_stale(device);
 }
 
+static void binding_job(indigo_device *device, void *data) {
+	binding_handler(device);
+}
+
 // -------------------------------------------------------------------------------- Processes (5.2)
 
 // Ends RESCHEDULE_PLAN or EXECUTE_PLAN. Only a planning run that failed sets STATUS.PLAN to FAILED.
@@ -1200,9 +1290,15 @@ static void plan_settings(indigo_device *device, planner_plan_settings *settings
 	settings->flip_penalty = SETTING(SETTING_FLIP_PENALTY);
 	settings->meridian_flip = DEVICE_PRIVATE_DATA->flip_enabled;
 	settings->meridian_offset = DEVICE_PRIVATE_DATA->flip_offset;
-	// 6.5 stability: a plan that is not dirty changed by nothing but time. The executor makes the plan dirty when a new
-	// night begins and when a run ends 10 s or more away from its planned end (6.9).
+	// 6.5 stability: a plan that is not dirty changed by nothing but time and the progress of the executor; a run that ended
+	// off its planned end within SLIP_TOLERANCE moves the runs after it (progress_end, shift_limit). The executor makes the
+	// plan dirty when a planning input changes, among others when a new night begins (6.9).
 	settings->keep_planned = !DEVICE_PRIVATE_DATA->plan_dirty && DEVICE_PRIVATE_DATA->planned_at != 0;
+	settings->progress_end = DEVICE_PRIVATE_DATA->plan_progress ? DEVICE_PRIVATE_DATA->progress_end : 0;
+	settings->shift_limit = (time_t)llround(SETTING(SETTING_SLIP_TOLERANCE) * 60);
+	// 7.1: the NIGHT_START reservation follows the executor; RESCHEDULE_PLAN outside EXECUTE_PLAN reserves at the night start.
+	settings->executing = DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE;
+	settings->night_start_done = settings->executing ? DEVICE_PRIVATE_DATA->night_start_done : 0;
 }
 
 // -------------------------------------------------------------------------------- Observed remote state (2.4)
@@ -1488,7 +1584,8 @@ static bool run_planning(indigo_device *device, char *message, size_t size) {
 	char end[32];
 	planner_format_timestamp(result.horizon.end, end, sizeof(end));
 	snprintf(message, size, "Planned %d of %d outstanding executions until %s", result.placed, result.requested, end);
-	DEVICE_PRIVATE_DATA->plan_dirty = false;
+	DEVICE_PRIVATE_DATA->plan_dirty = DEVICE_PRIVATE_DATA->plan_progress = false;
+	DEVICE_PRIVATE_DATA->progress_end = 0;
 	DEVICE_PRIVATE_DATA->plan_failure[0] = 0;
 	DEVICE_PRIVATE_DATA->planned_at = now;
 	DEVICE_PRIVATE_DATA->night = result.horizon.night;
@@ -1694,9 +1791,12 @@ static void forward_pause(indigo_device *device, bool paused) {
 	indigo_change_switch_property_1(FILTER_DEVICE_CONTEXT->client, DEVICE_PRIVATE_DATA->scripting_agent, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, paused);
 }
 
-// The hook and hold state of a process (9, 10); the time of the last unsafe report is kept (Q8).
+// The hook and hold state of a process (9, 10); the time of the last unsafe report is kept (Q8). A progress replan belongs
+// to the process whose run ended (7.12): the next process does not shift its plan for it.
 static void reset_hooks(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->ending = false;
+	DEVICE_PRIVATE_DATA->plan_progress = false;
+	DEVICE_PRIVATE_DATA->progress_end = 0;
 	DEVICE_PRIVATE_DATA->urgent[0] = 0;
 	DEVICE_PRIVATE_DATA->pending = DEVICE_PRIVATE_DATA->occurrence = DEVICE_PRIVATE_DATA->hook_triggers = 0;
 	DEVICE_PRIVATE_DATA->occurrence_count = DEVICE_PRIVATE_DATA->occurrence_next = DEVICE_PRIVATE_DATA->occurrence_declared = DEVICE_PRIVATE_DATA->served_count = 0;
@@ -2169,6 +2269,15 @@ static void running_checks(indigo_device *device) {
 	schedule_tick(device, SETTING(SETTING_CHECK_INTERVAL));
 }
 
+// 6.9: the end of an urgent task, or of a hook occurrence that serves STARTUP, NIGHT_START or SHUTDOWN, makes the plan
+// dirty; the other hook occurrences change no planning input.
+static bool end_dirties(indigo_device *device, planner_task *task) {
+	if (task->kind == PLANNER_HOOK) {
+		return (DEVICE_PRIVATE_DATA->hook_triggers & PLANNER_TRIGGERS_DIRTY) != 0;
+	}
+	return task->kind == PLANNER_URGENT;
+}
+
 // 7.4: a dispatch answered with a result that started no sequence.
 static void dispatch_refused(indigo_device *device, planner_task *task, int index, const char *result) {
 	time_t now = planner_time();
@@ -2197,7 +2306,7 @@ static void dispatch_refused(indigo_device *device, planner_task *task, int inde
 		return;
 	}
 	// Any other result: the task is at fault and the retry rules apply.
-	if (planner_exec_fail(task, index, result, now) || task->kind != PLANNER_ORDINARY) {
+	if (planner_exec_fail(task, index, result, now) || end_dirties(device, task)) {
 		DEVICE_PRIVATE_DATA->plan_dirty = true;
 	}
 	record_changed(device);
@@ -2245,10 +2354,19 @@ static void sequence_outcome(indigo_device *device, observed_scripting *slot) {
 		after_execution(device);
 		return;
 	}
-	// 6.9: a retried failure or an interruption makes O grow, a run that ends 10 s or more away from its planned end
-	// changes the plan, and so does the end of an urgent task or a hook.
-	if (task->kind != PLANNER_ORDINARY || outcome == PLANNER_OUTCOME_INTERRUPTED || execution->disposition == PLANNER_RETRIED || DEVICE_PRIVATE_DATA->planned_end == 0 || llabs((long long)(now - DEVICE_PRIVATE_DATA->planned_end)) >= PLANNER_RUN_END_TOLERANCE) {
+	// 6.9: a retried failure or an interruption makes O grow, and the end of an urgent task or of a STARTUP, NIGHT_START or
+	// SHUTDOWN hook makes the plan dirty. An ordinary run that ends 10 s or more away from its planned end, but within
+	// SLIP_TOLERANCE, is progress: the plan is kept and the runs after it move; farther away the plan is dirty.
+	long long off = llabs((long long)(now - DEVICE_PRIVATE_DATA->planned_end));
+	if (end_dirties(device, task) || outcome == PLANNER_OUTCOME_INTERRUPTED || execution->disposition == PLANNER_RETRIED || (task->kind == PLANNER_ORDINARY && DEVICE_PRIVATE_DATA->planned_end == 0)) {
 		DEVICE_PRIVATE_DATA->plan_dirty = true;
+	} else if (task->kind == PLANNER_ORDINARY && off >= PLANNER_RUN_END_TOLERANCE) {
+		if (off <= llround(SETTING(SETTING_SLIP_TOLERANCE) * 60)) {
+			DEVICE_PRIVATE_DATA->plan_progress = true;
+			DEVICE_PRIVATE_DATA->progress_end = DEVICE_PRIVATE_DATA->planned_end;
+		} else {
+			DEVICE_PRIVATE_DATA->plan_dirty = true;
+		}
 	}
 	record_changed(device);
 	if (outcome == PLANNER_OUTCOME_SUCCEEDED) {
@@ -2603,8 +2721,10 @@ static void decide(indigo_device *device) {
 				schedule_tick(device, remaining > 0 && remaining < check ? remaining : check);
 				return;
 			}
-			// A night with work is known from a plan that is not dirty, so the interrupted work is planned first (10).
-			if (automatic && DEVICE_PRIVATE_DATA->plan_dirty && DEVICE_PRIVATE_DATA->startup_done) {
+			// The hold changed the timeline, whether or not it interrupted work, so its end makes the plan dirty (7.12). A night
+			// with work is known from a plan that is not dirty, so the plan is planned first (10).
+			DEVICE_PRIVATE_DATA->plan_dirty = true;
+			if (automatic && DEVICE_PRIVATE_DATA->startup_done) {
 				if (await_estimates(device)) {
 					schedule_tick(device, check);
 					return;
@@ -2638,7 +2758,7 @@ static void decide(indigo_device *device) {
 		if (automatic && now >= DEVICE_PRIVATE_DATA->horizon_end) {
 			DEVICE_PRIVATE_DATA->plan_dirty = true;
 		}
-		if (automatic && DEVICE_PRIVATE_DATA->plan_dirty) {
+		if (automatic && (DEVICE_PRIVATE_DATA->plan_dirty || DEVICE_PRIVATE_DATA->plan_progress)) {
 			set_phase(device, "PLANNING", "");
 			char message[INDIGO_VALUE_SIZE];
 			if (!run_planning(device, message, sizeof(message))) {
@@ -2670,7 +2790,8 @@ static void decide(indigo_device *device) {
 			time_t lead = resume ? (time_t)llround(planner_hook_lead(store, PLANNER_TRIGGER_RESUME)) : 0;
 			// 7.9: a late dispatch is allowed while now <= latest, also when its run overlaps the next PLANNED record. That
 			// record is not failed but delayed: it is dispatched after this run while its own latest start has not passed,
-			// and the slip makes the plan dirty, so with AUTO_RESCHEDULE the next decision plans it again before it runs.
+			// and the end of this run beyond its planned end makes the plan dirty beyond SLIP_TOLERANCE, or within it is progress
+			// that shifts the delayed record (7.12), so with AUTO_RESCHEDULE the next decision plans it again before it runs.
 			if (execution->start - lead <= now && resume) {
 				DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_RESUME);
 				continue;
@@ -3395,6 +3516,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		pthread_mutexattr_settype(&attributes, PTHREAD_MUTEX_RECURSIVE);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->property_mutex, &attributes);
 		pthread_mutexattr_destroy(&attributes);
+		pthread_mutex_init(&DEVICE_PRIVATE_DATA->job_mutex, NULL);
 		FILTER_DEVICE_CONTEXT->validate_related_agent = validate_related_agent;
 		FILTER_RELATED_AGENT_LIST_PROPERTY->hidden = false;
 		// -------------------------------------------------------------------------------- Process properties
@@ -3497,7 +3619,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 
 static indigo_result agent_device_detach(indigo_device *device) {
 	assert(device != NULL);
-	indigo_cancel_pending_handlers(device);
+	stop_jobs(device);
 	indigo_cancel_all_timers(device);
 	indigo_result result = indigo_filter_device_detach(device);
 	indigo_release_property(AGENT_START_PROCESS_PROPERTY);
@@ -3511,6 +3633,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	planner_store_clear(&DEVICE_PRIVATE_DATA->store);
 	clear_refused(device);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->property_mutex);
+	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->job_mutex);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return result;
 }
@@ -3561,7 +3684,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 				DEVICE_PRIVATE_DATA->load_queued = true;
 				CONFIG_PROPERTY->state = INDIGO_BUSY_STATE;
 			}
-			indigo_execute_handler_with_data(device, config_handler, copy_request(property, false));
+			queue_job(device, INDIGO_TASK_PRIORITY_TIME, config_handler, copy_request(property, false), release_request);
 			return INDIGO_OK;
 		}
 	} else if (indigo_property_match(PROFILE_PROPERTY, property) && PROFILE_PROPERTY->hidden) {
@@ -3579,13 +3702,13 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 			if (list->items[i].sw.value && agent_role(list->items[i].name) == ROLE_SCRIPTING) {
 				for (int j = 0; j < property->count; j++) {
 					if (!strcmp(property->items[j].name, list->items[i].name) && !property->items[j].sw.value) {
-						indigo_execute_handler_with_data(device, scripting_unbound_handler, indigo_safe_malloc_copy(strlen(list->items[i].name) + 1, list->items[i].name));
+						queue_job(device, INDIGO_TASK_PRIORITY_TIME, scripting_unbound_handler, indigo_safe_malloc_copy(strlen(list->items[i].name) + 1, list->items[i].name), free_data);
 					}
 				}
 			}
 		}
 		indigo_result result = indigo_filter_change_property(device, client, property);
-		indigo_execute_handler(device, binding_handler);
+		queue_job(device, INDIGO_TASK_PRIORITY_TIME, binding_job, NULL, NULL);
 		return result;
 	} else if (add_request) {
 		// -------------------------------------------------------------------------------- AGENT_PLANNER_ADD_TASK
@@ -3612,7 +3735,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		request->generation = DEVICE_PRIVATE_DATA->abort_generation;
 		PROPERTY_UNLOCK;
 		request->handler = start_handler;
-		indigo_execute_handler_with_data(device, run_request, request);
+		queue_job(device, INDIGO_TASK_PRIORITY_TIME, run_request, request, release_request);
 		return INDIGO_OK;
 	} else if (abort_request) {
 		// -------------------------------------------------------------------------------- AGENT_ABORT_PROCESS
@@ -3624,13 +3747,13 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		}
 		planner_request *request = copy_request(property, false);
 		request->handler = abort_handler;
-		indigo_execute_priority_handler_with_data(device, INDIGO_TASK_PRIORITY_URGENT, run_request, request);
+		queue_job(device, INDIGO_TASK_PRIORITY_URGENT, run_request, request, release_request);
 		return INDIGO_OK;
 	} else if (pause_request) {
 		// -------------------------------------------------------------------------------- AGENT_PAUSE_PROCESS
 		planner_request *request = copy_request(property, false);
 		request->handler = pause_handler;
-		indigo_execute_priority_handler_with_data(device, INDIGO_TASK_PRIORITY_URGENT, run_request, request);
+		queue_job(device, INDIGO_TASK_PRIORITY_URGENT, run_request, request, release_request);
 		return INDIGO_OK;
 	}
 	return indigo_filter_change_property(device, client, property);
@@ -3641,7 +3764,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 // Related agents appear and disappear with their INFO property; the binding follows the related agent list.
 static void schedule_binding(indigo_client *client, indigo_device *device, indigo_property *property) {
 	if ((!*property->name || !strcmp(property->name, INFO_PROPERTY_NAME)) && agent_role(property->device) >= 0) {
-		indigo_execute_handler(FILTER_CLIENT_CONTEXT->device, binding_handler);
+		queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, binding_job, NULL, NULL);
 	}
 }
 
@@ -3670,7 +3793,7 @@ static void observe_site(indigo_client *client, indigo_property *property, bool 
 			report->site.elevation = item->number.value;
 		}
 	}
-	indigo_execute_handler_with_data(FILTER_CLIENT_CONTEXT->device, site_handler, report);
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, site_handler, report, free_data);
 }
 
 // MERIDIAN_FLIP of every agent of the Scripting role is copied and handed to the queue, which uses the one of the related
@@ -3695,7 +3818,7 @@ static void observe_flip(indigo_client *client, indigo_property *property, bool 
 			report->offset = item->number.value;
 		}
 	}
-	indigo_execute_handler_with_data(FILTER_CLIENT_CONTEXT->device, flip_handler, report);
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, flip_handler, report, free_data);
 }
 
 // AGENT_AUX_SAFETY of every agent of the Auxiliary role, copied by a client callback (10).
@@ -3765,7 +3888,7 @@ static void observe_safety(indigo_client *client, indigo_property *property, boo
 			report->light = property->items[i].light.value;
 		}
 	}
-	indigo_execute_handler_with_data(FILTER_CLIENT_CONTEXT->device, safety_handler, report);
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, safety_handler, report, free_data);
 }
 
 // The properties of the Scripting role and AGENT_START_PROCESS of the Imager, Guider, Solver and Mount roles that the
@@ -3808,7 +3931,7 @@ static void observe_remote(indigo_client *client, indigo_property *property, boo
 		INDIGO_COPY_VALUE(event->values[event->count], indigo_get_text_item_value(property->items + i));
 		event->count++;
 	}
-	indigo_execute_handler_with_data(FILTER_CLIENT_CONTEXT->device, remote_handler, event);
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, remote_handler, event, free_data);
 }
 
 static indigo_result agent_define_property(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
@@ -3882,15 +4005,22 @@ indigo_result indigo_agent_planner(indigo_driver_action action, indigo_driver_in
 			break;
 		case INDIGO_DRIVER_SHUTDOWN:
 			last_action = action;
+			// The handlers use the client, so they stop before it is detached. The client is freed only after the device
+			// queue is deleted, so a delayed handler that a handler running during stop_jobs() queued never uses freed memory.
+			if (agent_device != NULL) {
+				stop_jobs(agent_device);
+			}
 			if (agent_client != NULL) {
 				indigo_detach_client(agent_client);
-				free(agent_client);
-				agent_client = NULL;
 			}
 			if (agent_device != NULL) {
 				indigo_detach_device(agent_device);
 				free(agent_device);
 				agent_device = NULL;
+			}
+			if (agent_client != NULL) {
+				free(agent_client);
+				agent_client = NULL;
 			}
 			if (private_data != NULL) {
 				free(private_data);

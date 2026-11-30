@@ -1341,10 +1341,18 @@ void scheduler_pass(indigo_device *device) {
 	}
 }
 
+// the next tick is queued under command_mutex like a request, so stop_commands() either removes it or it is not queued at all
 void tick_handler(indigo_device *device) {
-	if (PRIVATE_DATA->shutting_down) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	bool shutting_down = PRIVATE_DATA->shutting_down;
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+	if (shutting_down) {
 		return;
 	}
 	scheduler_pass(device);
-	indigo_execute_handler_in(device, TICK_INTERVAL, tick_handler);
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	if (!PRIVATE_DATA->shutting_down) {
+		indigo_execute_handler_in(device, TICK_INTERVAL, tick_handler);
+	}
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
 }

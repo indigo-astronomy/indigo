@@ -36,6 +36,20 @@
 
 #include <indigo_drivers/agent_planner/indigo_agent_planner.h>
 
+// GCC defines __SANITIZE_ADDRESS__; Clang answers __has_feature(address_sanitizer). Apple Clang has no leak detector:
+// the recoverable leak check returns 0 there.
+#if defined(__SANITIZE_ADDRESS__)
+#define PLANNER_TEST_LSAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define PLANNER_TEST_LSAN 1
+#endif
+#endif
+
+#ifdef PLANNER_TEST_LSAN
+#include <sanitizer/lsan_interface.h>
+#endif
+
 #include "../test_runner.h"
 
 #define AGENT					PLANNER_AGENT_NAME
@@ -1184,6 +1198,38 @@ static void enumeration_during_changes(void) {
 	stop_planner();
 }
 
+// Requests still queued when the agent shuts down are released, and the agent comes back with its saved state. A leak
+// checker (leaks --atExit on macOS, LeakSanitizer elsewhere) reports the copies of the dropped requests otherwise.
+static void requests_queued_at_shutdown_are_released(void) {
+	remove_config_files();
+	ASSERT_TRUE(start_planner());
+	char uuid[64];
+	ASSERT_TRUE(add_named("Kept", uuid));
+	char *before = task_text(uuid);
+	ASSERT_TRUE(before != NULL);
+	// Every ADD request is checked, stored and saved on the queue, so many are still queued when the shutdown starts.
+	for (int i = 0; i < 2000; i++) {
+		indigo_change_text_property_1(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, "%s", "// @name Flood\n\n" BODY);
+	}
+	indigo_agent_planner(INDIGO_DRIVER_SHUTDOWN, NULL);
+	// A request sent after the agent is gone does not reach it.
+	indigo_change_text_property_1(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, "%s", "// @name Late\n\n" BODY);
+	stop_planner();
+	ASSERT_TRUE(start_planner());
+	int count = task_count();
+	ASSERT_TRUE(count >= 1 && count <= PLANNER_MAX_TASKS_FOR_TEST);
+	char *after = task_text(uuid);
+	ASSERT_TRUE(after != NULL);
+	ASSERT_STREQ(before, after);
+	free(before);
+	free(after);
+	stop_planner();
+#ifdef PLANNER_TEST_LSAN
+	// The released requests are gone once the agent is stopped; a leak checker run here names this case.
+	ASSERT_EQ_INT(0, __lsan_do_recoverable_leak_check());
+#endif
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1203,7 +1249,8 @@ int main(void) {
 		{ "config_load_and_remove", config_load_and_remove },
 		{ "profile_switch_switches_the_task_list", profile_switch_switches_the_task_list },
 		{ "features_and_settings", features_and_settings },
-		{ "enumeration_during_changes", enumeration_during_changes }
+		{ "enumeration_during_changes", enumeration_during_changes },
+		{ "requests_queued_at_shutdown_are_released", requests_queued_at_shutdown_are_released }
 	};
 	int result = indigo_run_tests("Planner Agent configuration integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	if (planner_running) {

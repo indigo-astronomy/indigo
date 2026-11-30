@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000040
+#define DRIVER_VERSION 0x03000042
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -2897,7 +2897,6 @@ static bool guide(indigo_device *device) {
 		}
 		double correction_ra = 0, correction_dec = 0;
 		double max_safe_correction = AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value * SAFE_RADIUS_FACTOR;
-
 		// RA correction
 		if (AGENT_GUIDER_CORRECTION_MODE_RA_PI_ITEM->sw.value) {
 			correction_ra = indigo_guider_pi_response(AGENT_GUIDER_SETTINGS_AGG_RA_ITEM->number.value / 100, AGENT_GUIDER_SETTINGS_I_GAIN_RA_ITEM->number.value, get_guide_cycle_time(device), min_error, drift_ra, avg_drift_ra);
@@ -2936,7 +2935,7 @@ static bool guide(indigo_device *device) {
 			correction_ra = indigo_guider_pi_response(AGENT_GUIDER_SETTINGS_AGG_RA_ITEM->number.value / 100, AGENT_GUIDER_SETTINGS_I_GAIN_RA_ITEM->number.value, get_guide_cycle_time(device), min_error, drift_ra, avg_drift_ra);
 		}
 		if (correction_ra != 0) {
-			/* Limit correction_ra, so that we will not lose the stars in the slection if we apply it and let the next cycle complete complete it */
+			/* Limit correction_ra, so that we will not lose the stars in the selection if we apply it and let the next cycle complete it */
 			if ((AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value) && (fabs(correction_ra) > max_safe_correction)) {
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "RA correction = %.4fpx will lose stars with radius = %.2fpx, reduced RA correction = %.4fpx", correction_ra, AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value, copysign(1.0, correction_ra) * max_safe_correction);
 				correction_ra = copysign(1.0, correction_ra) * max_safe_correction;
@@ -2951,8 +2950,9 @@ static bool guide(indigo_device *device) {
 				correction_ra = 0;
 			}
 		}
-
 		// Dec correction
+		/* Dec speed is read once per cycle, so that the zero check, the Dec correction and the backlash below use the same value; get_dec_speed() reads the property and applies the meridian flip reversal */
+		double speed_dec = get_dec_speed(device);
 		if (AGENT_GUIDER_CORRECTION_MODE_DEC_PI_ITEM->sw.value) {
 			correction_dec = indigo_guider_pi_response(AGENT_GUIDER_SETTINGS_AGG_DEC_ITEM->number.value / 100, AGENT_GUIDER_SETTINGS_I_GAIN_DEC_ITEM->number.value, get_guide_cycle_time(device), min_error, drift_dec, avg_drift_dec);
 		} else if (AGENT_GUIDER_CORRECTION_MODE_DEC_HYSTERESIS_ITEM->sw.value) {
@@ -2966,12 +2966,18 @@ static bool guide(indigo_device *device) {
 			correction_dec = indigo_guider_pi_response(AGENT_GUIDER_SETTINGS_AGG_DEC_ITEM->number.value / 100, AGENT_GUIDER_SETTINGS_I_GAIN_DEC_ITEM->number.value, get_guide_cycle_time(device), min_error, drift_dec, avg_drift_dec);
 		}
 		if (correction_dec != 0) {
-			/* Limit correction_dec, so that we will not lose the stars in the slection if we apply it and let the next cycle complete complete it */
+			/* Limit correction_dec, so that we will not lose the stars in the selection if we apply it and let the next cycle complete it */
 			if ((AGENT_GUIDER_DETECTION_SELECTION_ITEM->sw.value || AGENT_GUIDER_DETECTION_WEIGHTED_SELECTION_ITEM->sw.value) && (fabs(correction_dec) > max_safe_correction)) {
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dec correction = %.4fpx will lose stars with radius = %.2fpx, reduced Dec correction = %.4fpx", correction_dec, AGENT_GUIDER_SELECTION_RADIUS_ITEM->number.value, copysign(1.0, correction_dec) * max_safe_correction);
 				correction_dec = copysign(1.0, correction_dec) * max_safe_correction;
 			}
-			correction_dec = correction_dec / get_dec_speed(device);
+			if (speed_dec == 0) {
+				/* Dec correction / Dec speed would be infinite, as in guide_ao() no Dec pulse is sent */
+				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dec speed is 0px/s, no Dec correction applied: correction_dec = %.4fpx", correction_dec);
+				correction_dec = 0;
+			} else {
+				correction_dec = correction_dec / speed_dec;
+			}
 			if (correction_dec > max_pulse) {
 				correction_dec = max_pulse;
 			} else if (correction_dec < -max_pulse) {
@@ -2987,19 +2993,18 @@ static bool guide(indigo_device *device) {
 		} else if (AGENT_GUIDER_DEC_MODE_SOUTH_ITEM->sw.value && correction_dec > 0) {
 			correction_dec = 0;
 		}
-
 		AGENT_GUIDER_STATS_CORR_RA_ITEM->number.value = round(1000 * correction_ra) / 1000;
 		AGENT_GUIDER_STATS_CORR_DEC_ITEM->number.value = round(1000 * correction_dec) / 1000;
-		/* Apply DEC backlash. It is after AGENT_GUIDER_STATS_CORR_DEC_ITEM asignment, so that it will not show on the correction graph. */
+		/* Apply DEC backlash. It is after AGENT_GUIDER_STATS_CORR_DEC_ITEM assignment, so that it will not show on the correction graph. */
 		if (AGENT_GUIDER_APPLY_DEC_BACKLASH_ENABLED_ITEM->sw.value) {
 			if ((prev_correction_dec <= 0 && correction_dec <= 0) || (prev_correction_dec >= 0 && correction_dec >= 0)) {
 				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(-) No Dec backlash applied: prev_correction_dec = %.3fs, correction_dec = %.3fs", prev_correction_dec, correction_dec);
-			} else if (AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0 || AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value == 0) {
-				/* Backlash / Dec speed would be infinite or zero */
-				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(-) No Dec backlash applied: speed_dec = %.3fpx/s, backlash = %.3fpx", AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value, AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value);
+			} else if (AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value == 0) {
+				/* Backlash / Dec speed would be zero. speed_dec cannot be 0 here: for a zero speed_dec the Dec correction above is set to 0, so the first branch is taken, and the division below uses the same speed_dec value. */
+				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(-) No Dec backlash applied: Dec backlash is 0");
 			} else {
-				double backlash = fabs(AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value / AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value);
-				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(+) Dec backlash appled: prev_correction_dec = %.3fs, correction_dec = %.3fs, backlash = %.3fs", prev_correction_dec, correction_dec, backlash);
+				double backlash = fabs(AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value / speed_dec);
+				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(+) Dec backlash applied: prev_correction_dec = %.3fs, correction_dec = %.3fs, backlash = %.3fs", prev_correction_dec, correction_dec, backlash);
 				/* apply backlash only if correction_dec != 0 (+0 or -0 are excluded too) */
 				if (correction_dec > 0) {
 					correction_dec += backlash;
@@ -3010,7 +3015,7 @@ static bool guide(indigo_device *device) {
 			}
 		}
 		/* save current dec correction as previous dec correction only if it will be applied */
-		/* It is saved regardless if BL is apllied or not because we need to be able to turn BL on and off any time */
+		/* It is saved regardless if BL is applied or not because we need to be able to turn BL on and off any time */
 		if (fabs(correction_dec) > 0) {
 			prev_correction_dec = correction_dec;
 		}
@@ -3079,7 +3084,6 @@ static bool guide(indigo_device *device) {
 			}
 			INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Dithering frames in stack = %lu, stack size = %d", DEVICE_PRIVATE_DATA->rmse_count, (int)AGENT_GUIDER_SETTINGS_DITH_LIMIT_ITEM->number.value);
 		}
-
 		double rmse_ra = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_ra_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
 		double rmse_dec = round(1000 * sqrt(DEVICE_PRIVATE_DATA->rmse_dec_sum / DEVICE_PRIVATE_DATA->rmse_count)) / 1000;
 		if (dithering_active != 0) { /* During dithering, RMSE values are used to determine when it settles. Do not show them to the user. */
@@ -3658,7 +3662,9 @@ static bool guide_ao(indigo_device *device) {
 				double min_pulse = AGENT_GUIDER_SETTINGS_MIN_PULSE_ITEM->number.value;
 				double max_pulse = AGENT_GUIDER_SETTINGS_MAX_PULSE_ITEM->number.value;
 				pulse_ra = fmax(-max_pulse, fmin(max_pulse, move_ra / (AGENT_GUIDER_SETTINGS_SPEED_RA_ITEM->number.value * cos_dec)));
-				pulse_dec = AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value == 0 ? 0 : fmax(-max_pulse, fmin(max_pulse, move_dec / get_dec_speed(device)));
+				/* Dec speed is read once per offload pulse, so that the zero check, the Dec pulse and the backlash below use the same value; get_dec_speed() reads the property and applies the meridian flip reversal, and == 0 also matches -0 */
+				double speed_dec = get_dec_speed(device);
+				pulse_dec = speed_dec == 0 ? 0 : fmax(-max_pulse, fmin(max_pulse, move_dec / speed_dec));
 				if (fabs(pulse_ra) < min_pulse) {
 					pulse_ra = 0;
 				}
@@ -3680,11 +3686,14 @@ static bool guide_ao(indigo_device *device) {
 				   in full before the mount moves, and ao_bump() derives bump_end and bump_deadline from the pulse actually sent, so the
 				   next offload pulse and the stall check of the offload episode wait for the whole extended pulse. */
 				double bump_dec = pulse_dec;
-				if (AGENT_GUIDER_APPLY_DEC_BACKLASH_ENABLED_ITEM->sw.value && bump_dec != 0 && AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value != 0 && AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value != 0) {
+				if (AGENT_GUIDER_APPLY_DEC_BACKLASH_ENABLED_ITEM->sw.value && bump_dec != 0) {
 					if ((DEVICE_PRIVATE_DATA->bump_prev_dec <= 0 && bump_dec < 0) || (DEVICE_PRIVATE_DATA->bump_prev_dec >= 0 && bump_dec > 0)) {
 						INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(-) No Dec backlash applied to AO offload: prev_pulse_dec = %.3fs, pulse_dec = %.3fs", DEVICE_PRIVATE_DATA->bump_prev_dec, bump_dec);
+					} else if (AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value == 0) {
+						/* Backlash / Dec speed would be zero. speed_dec cannot be 0 here: for a zero speed_dec pulse_dec above is set to 0, so the bump_dec != 0 guard excludes it, and the division below uses the same speed_dec value. */
+						INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(-) No Dec backlash applied to AO offload: Dec backlash is 0");
 					} else {
-						double backlash = fabs(AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value / AGENT_GUIDER_SETTINGS_SPEED_DEC_ITEM->number.value);
+						double backlash = fabs(AGENT_GUIDER_SETTINGS_BACKLASH_ITEM->number.value / speed_dec);
 						bump_dec += bump_dec > 0 ? backlash : -backlash;
 						INDIGO_DRIVER_DEBUG(DRIVER_NAME, "(+) Dec backlash applied to AO offload: prev_pulse_dec = %.3fs, pulse_dec = %.3fs, backlash = %.3fs, pulse_dec + backlash = %.3fs", DEVICE_PRIVATE_DATA->bump_prev_dec, pulse_dec, backlash, bump_dec);
 					}

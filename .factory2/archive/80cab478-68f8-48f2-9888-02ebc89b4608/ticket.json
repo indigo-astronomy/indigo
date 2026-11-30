@@ -1,0 +1,441 @@
+{
+  "schema_version": 1,
+  "ticket_id": "80cab478-68f8-48f2-9888-02ebc89b4608",
+  "revision": 20,
+  "title": "indigo_agent_guider: classic guide() divides the Dec correction by a zero Dec speed and sends full Max-pulse Dec pulses",
+  "description": "Found in ticket ce9b294e (2026-11-29). In classic guide() (indigo_drivers/agent_guider/indigo_agent_guider.c, ~line 2974) correction_dec = correction_dec / get_dec_speed(device). When AGENT_GUIDER_SETTINGS_SPEED_DEC is 0 the result is +-infinity; the min/max pulse limits then clamp it to +-MAX_PULSE, so the agent sends full-length Dec pulses instead of none. Calibration already fails with 'DEC speed is 0 px/s' (~line 2154), so this happens only with manually set or restored calibration values.\n\nRequired change: when SPEED_DEC is 0, set correction_dec = 0 (no Dec pulse), as the AO offload path in guide_ao() already does (~line 3661), with an INDIGO_DRIVER_DEBUG line. RA and the rest of guide() unchanged. Bump the guider agent DRIVER_VERSION. Add an integration case in indigo_test/integration/test_agent_guider.c that fails on the current code (classic guiding with SPEED_DEC 0 sends Dec pulses) and passes with the fix; check that the existing 'backlash with zero Dec speed' case (backlash_zero_dec_speed) still holds and adjust its expectations only if they relied on the old behaviour, with justification. Build the agent and run the targeted guider tests.\n\nDone when: reviewed, the guider agent builds, the targeted tests pass.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-29T20:13:08.538337Z",
+  "status": "closed",
+  "branch": "ticket/80cab478-68f8-48f2-9888-02ebc89b4608",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "64a6cedc-5459-41a9-87a1-5b13cb9c8eaf",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T20:13:17.855437Z",
+          "last_activity_at": "2026-11-29T20:27:57.888358Z",
+          "ended_at": "2026-11-29T20:27:57.888358Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 880032.921,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T20:13:17.855437Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/80cab478-68f8-48f2-9888-02ebc89b4608"
+        },
+        {
+          "at": "2026-11-29T20:27:57.888358Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 880032.921,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "41170c91-9b8e-4333-8f65-5071a9acd3fd",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d8c52d70-8183-4c3e-9134-b0ac8ea2d9cf",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-29T20:27:57.888548Z",
+          "last_activity_at": "2026-11-29T20:30:13.639496Z",
+          "ended_at": "2026-11-29T20:30:13.639496Z",
+          "outcome": {
+            "summary": "No defects. indigo_agent_guider.c:2974-2980: with SPEED_DEC 0, correction_dec is now 0 and a debug line is logged, the same as guide_ao() at :3667. The RA path is unchanged. Downstream: the min/max clamps keep 0; the Dec mode filters keep 0; STATS CORR_DEC shows 0 instead of Max; the backlash block takes the same-sign branch, so its SPEED_DEC==0 guard can no longer be reached from guide() but still protects the division; prev_correction_dec is not updated because fabs(0) is not > 0; pulse_guide(ra, 0) sends no Dec request and does not wait for Dec state (:1457, :1465, :1472); dither and RMSE use drift values, not the correction. DRIVER_VERSION goes 0x03000040 -> 0x03000041, a single bump. Formatting follows the rules; braces present. Diff touches only the agent .c and test_agent_guider.c, no README. The new test zero_dec_speed_no_dec_pulses checks CORR_DEC 0, RA pulses > 0 and Dec pulses == 0. Cases run in forked children (:5613), so the counters are isolated. Passed 3/3 repeats. The implementer's note records the failure on the old code (CORR_DEC 0.1). The backlash_zero_dec_speed expectation changed from dec > 0 to 0. That is justified: dec > 0 only held because of the defect (the infinite correction was clamped to Max). The assertions that pulses stay finite and <= Max, which guard the no-infinite-pulse contract, are kept. Ran: test_agent_guider 'zero Dec speed' 2/2 and 'backlash' 4/4 passed; binary newer than the source.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 135750.948,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T20:27:57.888548Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T20:30:13.639496Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "No defects. indigo_agent_guider.c:2974-2980: with SPEED_DEC 0, correction_dec is now 0 and a debug line is logged, the same as guide_ao() at :3667. The RA path is unchanged. Downstream: the min/max clamps keep 0; the Dec mode filters keep 0; STATS CORR_DEC shows 0 instead of Max; the backlash block takes the same-sign branch, so its SPEED_DEC==0 guard can no longer be reached from guide() but still protects the division; prev_correction_dec is not updated because fabs(0) is not > 0; pulse_guide(ra, 0) sends no Dec request and does not wait for Dec state (:1457, :1465, :1472); dither and RMSE use drift values, not the correction. DRIVER_VERSION goes 0x03000040 -> 0x03000041, a single bump. Formatting follows the rules; braces present. Diff touches only the agent .c and test_agent_guider.c, no README. The new test zero_dec_speed_no_dec_pulses checks CORR_DEC 0, RA pulses > 0 and Dec pulses == 0. Cases run in forked children (:5613), so the counters are isolated. Passed 3/3 repeats. The implementer's note records the failure on the old code (CORR_DEC 0.1). The backlash_zero_dec_speed expectation changed from dec > 0 to 0. That is justified: dec > 0 only held because of the defect (the infinite correction was clamped to Max). The assertions that pulses stay finite and <= Max, which guard the no-infinite-pulse contract, are kept. Ran: test_agent_guider 'zero Dec speed' 2/2 and 'backlash' 4/4 passed; binary newer than the source."
+        }
+      ],
+      "result": {
+        "summary": "No defects. indigo_agent_guider.c:2974-2980: with SPEED_DEC 0, correction_dec is now 0 and a debug line is logged, the same as guide_ao() at :3667. The RA path is unchanged. Downstream: the min/max clamps keep 0; the Dec mode filters keep 0; STATS CORR_DEC shows 0 instead of Max; the backlash block takes the same-sign branch, so its SPEED_DEC==0 guard can no longer be reached from guide() but still protects the division; prev_correction_dec is not updated because fabs(0) is not > 0; pulse_guide(ra, 0) sends no Dec request and does not wait for Dec state (:1457, :1465, :1472); dither and RMSE use drift values, not the correction. DRIVER_VERSION goes 0x03000040 -> 0x03000041, a single bump. Formatting follows the rules; braces present. Diff touches only the agent .c and test_agent_guider.c, no README. The new test zero_dec_speed_no_dec_pulses checks CORR_DEC 0, RA pulses > 0 and Dec pulses == 0. Cases run in forked children (:5613), so the counters are isolated. Passed 3/3 repeats. The implementer's note records the failure on the old code (CORR_DEC 0.1). The backlash_zero_dec_speed expectation changed from dec > 0 to 0. That is justified: dec > 0 only held because of the defect (the infinite correction was clamped to Max). The assertions that pulses stay finite and <= Max, which guard the no-infinite-pulse contract, are kept. Ran: test_agent_guider 'zero Dec speed' 2/2 and 'backlash' 4/4 passed; binary newer than the source.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 135750.948,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "35c7d9f8-993d-4abb-882a-8d35ae7fbdca",
+      "event": "ticket/created",
+      "at": "2026-11-29T20:13:08.539619Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d1948a18-2e1f-475e-9225-32e0622b164e",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T20:13:13.024511Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7c14c860-653c-45eb-a099-2c1c95e6d1e3",
+      "event": "task/progress",
+      "at": "2026-11-29T20:13:17.855673Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Implementation started on branch ticket/80cab478-68f8-48f2-9888-02ebc89b4608"
+    },
+    {
+      "event_id": "01d199b5-939b-4421-baed-52d6ab3035cf",
+      "event": "ticket/started",
+      "at": "2026-11-29T20:13:17.857241Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/80cab478-68f8-48f2-9888-02ebc89b4608",
+      "base": "master"
+    },
+    {
+      "event_id": "da284d2b-3b5b-4ac0-8146-e799c6b1121c",
+      "event": "task/progress",
+      "at": "2026-11-29T20:13:34.242527Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Implementer started",
+      "attempt_id": "64a6cedc-5459-41a9-87a1-5b13cb9c8eaf",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6eeb9147-764a-412c-aa05-b97220e28f8d",
+      "event": "task/progress",
+      "at": "2026-11-29T20:14:27.944277Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Writing zero Dec speed reproduction case in test_agent_guider.c"
+    },
+    {
+      "event_id": "f8bcc0e1-9afc-46b8-b650-ecf4a0f2377a",
+      "event": "task/progress",
+      "at": "2026-11-29T20:15:38.017417Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Running test_agent_guider 'zero Dec speed' on unfixed code (reproduction)"
+    },
+    {
+      "event_id": "48a566f7-4701-4c9f-a5c7-fc56a33cd1f7",
+      "event": "task/progress",
+      "at": "2026-11-29T20:16:47.453238Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Running test_agent_guider filters: zero Dec speed, backlash, AO both offload"
+    },
+    {
+      "event_id": "99008304-ef53-4b0e-bbf7-d3721c60581b",
+      "event": "ticket/note",
+      "at": "2026-11-29T20:22:06.750522Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction and fix. New integration case 'zero Dec speed sends no Dec pulses' (zero_dec_speed_no_dec_pulses): classic guiding, SPEED_DEC 0, frozen motion, image moved by (2, 2) px. Before the fix (unchanged indigo_agent_guider.c, DRIVER_VERSION 0x03000040): FAIL, AGENT_GUIDER_STATS CORR_DEC = 0.1 s (the Max pulse 0.1 s, i.e. +-inf clamped), and with the pulse-count assertion first 5 Dec pulses were sent instead of 0. Fix in guide(): when SETTINGS SPEED_DEC is 0 the Dec correction is set to 0 with a debug line instead of being divided by the Dec speed, mirroring guide_ao(); DRIVER_VERSION 0x03000041. After the fix: 'zero Dec speed' 2/2, 'backlash' 4/4, 'AO both offload' 20/20 cases passed. Changed expectation: backlash_zero_dec_speed asserted dec_commands > 0, which held only because the zero-speed Dec correction became a Max-length pulse; with the fix no Dec pulse is sent, so it now asserts 0 Dec pulses (no-backlash and finite-pulse assertions unchanged). The SPEED_DEC == 0 / BACKLASH == 0 backlash skip from ce9b294e is kept: its BACKLASH == 0 half is still reachable, its SPEED_DEC == 0 half is now unreachable in guide() (correction_dec is 0, so the same-sign branch is taken) but harmless as a division guard; removing it is not simpler.",
+      "tokens": null
+    },
+    {
+      "event_id": "59a76721-619e-47ce-9c66-9885d039d59d",
+      "event": "task/progress",
+      "at": "2026-11-29T20:22:07.089906Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8841bd27-9dde-46cd-8343-ec937bb40dd5",
+      "event": "task/progress",
+      "at": "2026-11-29T20:22:07.113030Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "810770c7-74b6-4ebd-8e35-82df8bf73337",
+      "event": "check/passed",
+      "at": "2026-11-29T20:22:07.114643Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "23e5cb62af75e145fd564e718ed34ad0a7a7a410",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "40e0ea92-b4f2-4a87-b785-2697e15229f0",
+      "event": "task/progress",
+      "at": "2026-11-29T20:22:13.961951Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indi"
+    },
+    {
+      "event_id": "e9c701cb-b7af-457f-aa60-e23e38938924",
+      "event": "task/progress",
+      "at": "2026-11-29T20:27:16.196062Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "8ea30942-5963-4d75-bb51-8aac39c22edb",
+      "event": "check/passed",
+      "at": "2026-11-29T20:27:16.199481Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "23e5cb62af75e145fd564e718ed34ad0a7a7a410",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "96a7bb1f-b738-4436-8d37-aeadcd96cec4",
+      "event": "task/progress",
+      "at": "2026-11-29T20:27:57.778502Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fcb4f0d0-73be-44b7-8ac0-cfa745d207c4",
+      "text": "Reviewer started",
+      "attempt_id": "64a6cedc-5459-41a9-87a1-5b13cb9c8eaf",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1e785473-8d32-4a41-b59f-f8c70b77dc19",
+      "event": "task/progress",
+      "at": "2026-11-29T20:27:57.888630Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "41170c91-9b8e-4333-8f65-5071a9acd3fd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7221cbcc-e0fb-4ac7-b20a-ce2c8cc653ee",
+      "event": "review/started",
+      "at": "2026-11-29T20:27:57.889901Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "95e21b24-c18c-4a06-b0b4-009ad542cb14",
+      "event": "task/progress",
+      "at": "2026-11-29T20:28:21.092803Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "41170c91-9b8e-4333-8f65-5071a9acd3fd",
+      "text": "Running guider tests: zero Dec speed, backlash"
+    },
+    {
+      "event_id": "71eaca09-89e4-49cb-b7fc-e675d935c5d3",
+      "event": "task/progress",
+      "at": "2026-11-29T20:30:13.639601Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "41170c91-9b8e-4333-8f65-5071a9acd3fd",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a14b526a-d5c4-4e5f-a693-8f60ab43cc7c",
+      "event": "review/passed",
+      "at": "2026-11-29T20:30:13.640880Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "41170c91-9b8e-4333-8f65-5071a9acd3fd",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "23e5cb62af75e145fd564e718ed34ad0a7a7a410"
+    },
+    {
+      "event_id": "0ed3449d-1b95-4023-8b34-f69377be2ac9",
+      "event": "ticket/closed",
+      "at": "2026-11-29T20:30:30.506847Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T20:30:30.506817Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "54959e0d1fc9e710b97e3f25ecb8311aa169d861"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "23e5cb62af75e145fd564e718ed34ad0a7a7a410",
+        "tree": "1d38de5db37c7b9b596eed9ce1b15cdd655b6d03",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T20:22:07.112394Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/80cab478-68f8-48f2-9888-02ebc89b4608/1d38de5db37c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_guider && indigo_test/build/integration/test_agent_guider 'zero Dec speed' && indigo_test/build/integration/test_agent_guider 'backlash' && indigo_test/build/integration/test_agent_guider 'AO both offload'",
+        "commit": "23e5cb62af75e145fd564e718ed34ad0a7a7a410",
+        "tree": "1d38de5db37c7b9b596eed9ce1b15cdd655b6d03",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T20:27:16.193979Z",
+        "duration_s": 302.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/80cab478-68f8-48f2-9888-02ebc89b4608/1d38de5db37c-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "No defects. indigo_agent_guider.c:2974-2980: with SPEED_DEC 0, correction_dec is now 0 and a debug line is logged, the same as guide_ao() at :3667. The RA path is unchanged. Downstream: the min/max clamps keep 0; the Dec mode filters keep 0; STATS CORR_DEC shows 0 instead of Max; the backlash block takes the same-sign branch, so its SPEED_DEC==0 guard can no longer be reached from guide() but still protects the division; prev_correction_dec is not updated because fabs(0) is not > 0; pulse_guide(ra, 0) sends no Dec request and does not wait for Dec state (:1457, :1465, :1472); dither and RMSE use drift values, not the correction. DRIVER_VERSION goes 0x03000040 -> 0x03000041, a single bump. Formatting follows the rules; braces present. Diff touches only the agent .c and test_agent_guider.c, no README. The new test zero_dec_speed_no_dec_pulses checks CORR_DEC 0, RA pulses > 0 and Dec pulses == 0. Cases run in forked children (:5613), so the counters are isolated. Passed 3/3 repeats. The implementer's note records the failure on the old code (CORR_DEC 0.1). The backlash_zero_dec_speed expectation changed from dec > 0 to 0. That is justified: dec > 0 only held because of the defect (the infinite correction was clamped to Max). The assertions that pulses stay finite and <= Max, which guard the no-infinite-pulse contract, are kept. Ran: test_agent_guider 'zero Dec speed' 2/2 and 'backlash' 4/4 passed; binary newer than the source.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "23e5cb62af75e145fd564e718ed34ad0a7a7a410",
+        "tree": "1d38de5db37c7b9b596eed9ce1b15cdd655b6d03",
+        "at": "2026-11-29T20:30:13.639347Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T20:22:06.749217Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction and fix. New integration case 'zero Dec speed sends no Dec pulses' (zero_dec_speed_no_dec_pulses): classic guiding, SPEED_DEC 0, frozen motion, image moved by (2, 2) px. Before the fix (unchanged indigo_agent_guider.c, DRIVER_VERSION 0x03000040): FAIL, AGENT_GUIDER_STATS CORR_DEC = 0.1 s (the Max pulse 0.1 s, i.e. +-inf clamped), and with the pulse-count assertion first 5 Dec pulses were sent instead of 0. Fix in guide(): when SETTINGS SPEED_DEC is 0 the Dec correction is set to 0 with a debug line instead of being divided by the Dec speed, mirroring guide_ao(); DRIVER_VERSION 0x03000041. After the fix: 'zero Dec speed' 2/2, 'backlash' 4/4, 'AO both offload' 20/20 cases passed. Changed expectation: backlash_zero_dec_speed asserted dec_commands > 0, which held only because the zero-speed Dec correction became a Max-length pulse; with the fix no Dec pulse is sent, so it now asserts 0 Dec pulses (no-backlash and finite-pulse assertions unchanged). The SPEED_DEC == 0 / BACKLASH == 0 backlash skip from ce9b294e is kept: its BACKLASH == 0 half is still reachable, its SPEED_DEC == 0 half is now unreachable in guide() (correction_dec is 0, so the same-sign branch is taken) but harmless as a division guard; removing it is not simpler.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "54959e0d1fc9e710b97e3f25ecb8311aa169d861",
+      "tree": "1d38de5db37c7b9b596eed9ce1b15cdd655b6d03",
+      "base": "master",
+      "at": "2026-11-29T20:30:30.392429Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T20:13:08.538337Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-29T20:13:13.024401Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1015783.869,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "0be32536f6c8cfcc86f5888a792d53751a8ae8a9eee1aea528557aa06221df74"
+  }
+}

@@ -657,7 +657,7 @@ With a task text of at most 16 KiB and 128 tasks, the file stays below about 2 M
 
 ## Scheduling
 
-All scheduler work runs on the agent's handler queue, so it is serialised without a lock. Property changes are copied and queued, and the agent never sends a request to another agent while holding a lock. This matters because the Scripting Agent calls into other agents while holding its JavaScript lock. Updates from other agents, such as `SEQUENCE_STATE`, arrive on client threads and are recorded under a small mutex of their own.
+All scheduler work runs on the agent's handler queue, so it is serialised without a lock. Property changes are copied and queued, and the agent never sends a request to another agent while holding a lock. This matters because the Scripting Agent calls into other agents while holding its JavaScript lock. Updates from other agents, such as `SEQUENCE_STATE`, arrive on client threads and are recorded under a small mutex of their own. At shutdown the queue stops first: requests and the periodic scheduling pass are no longer queued, pending ones are dropped, and the agent's client is freed only after the device and its queue are gone.
 
 ### Ephemeris grid
 

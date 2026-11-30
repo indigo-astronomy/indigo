@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000032
+#define DRIVER_VERSION 0x03000033
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -610,14 +610,17 @@ indigo_result indigo_agent_scheduler(indigo_driver_action action, indigo_driver_
 			}
 			if (agent_client != NULL) {
 				indigo_detach_client(agent_client);
-				free(agent_client);
-				agent_client = NULL;
 			}
 			if (agent_device != NULL) {
 				indigo_device *device = agent_device;
 				agent_device = NULL;
 				indigo_detach_device(device);
 				free(device);
+			}
+			// freed only after the device queue is deleted, so no handler can use freed memory
+			if (agent_client != NULL) {
+				free(agent_client);
+				agent_client = NULL;
 			}
 			if (private_data != NULL) {
 				free(private_data);

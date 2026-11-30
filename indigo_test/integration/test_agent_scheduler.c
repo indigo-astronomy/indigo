@@ -44,7 +44,12 @@
 #include <indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.h>
 #include <indigo_drivers/agent_auxiliary/indigo_agent_auxiliary.h>
 
-#if defined(__SANITIZE_ADDRESS__)
+// GCC defines __SANITIZE_ADDRESS__, Clang answers __has_feature(address_sanitizer)
+#ifndef __has_feature
+#define __has_feature(x) 0
+#endif
+
+#if defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer)
 #include <sanitizer/lsan_interface.h>
 #endif
 
@@ -4519,13 +4524,40 @@ static void commands_queued_at_shutdown_are_released(void) {
 	stop_scheduler();
 	// a request sent after the agent is gone does not reach it
 	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_TASK_NAME_PROPERTY_NAME, 1, items, values);
-#if defined(__SANITIZE_ADDRESS__)
+#if defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer)
 	// the case runs in a child that ends with _exit(), so the leak check is made here
 	ASSERT_EQ_INT(0, __lsan_do_recoverable_leak_check());
 #endif
 	REQUIRE(start_scheduler());
 	char label[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(task_label("Kept", label, NULL));
+}
+
+// a shutdown while a task runs and requests keep the handler busy stops the queue before the client is freed; under the sanitizer build a handler using the freed client or a leaked request fails the case
+static void repeated_shutdown_during_a_running_task(void) {
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	const char *items[] = { AGENT_SCHEDULER_TASK_NAME_NAME_ITEM_NAME };
+	const char *values[] = { "Long" };
+	for (int round = 0; round < 3; round++) {
+		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+		for (int i = 0; i < 200; i++) {
+			indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_TASK_NAME_PROPERTY_NAME, 1, items, values);
+		}
+		stop_scheduler();
+		// the sequence the scheduler started keeps running in the Scripting Agent, the next round starts it again
+		indigo_change_switch_property_1(&observer, SCRIPTING_AGENT_NAME, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+		for (int i = 0; i < 1000 && sequence_state() == INDIGO_BUSY_STATE; i++) {
+			indigo_usleep(10000);
+		}
+		ASSERT_TRUE(sequence_state() != INDIGO_BUSY_STATE);
+#if defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer)
+		ASSERT_EQ_INT(0, __lsan_do_recoverable_leak_check());
+#endif
+		REQUIRE(start_scheduler());
+	}
+	char label[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(task_label("Long", label, NULL));
 }
 
 static void shutdown_hook_runs_when_stop_is_pending(void) {
@@ -6970,6 +7002,7 @@ static const indigo_test_case cases[] = {
 	{ "urgent_insertion_retries_the_preempted_task", urgent_insertion_retries_the_preempted_task },
 	{ "urgent_insertion_fails_the_preempted_task", urgent_insertion_fails_the_preempted_task },
 	{ "commands_queued_at_shutdown_are_released", commands_queued_at_shutdown_are_released },
+	{ "repeated_shutdown_during_a_running_task", repeated_shutdown_during_a_running_task },
 	{ "night_hooks_run_at_dusk_and_dawn", night_hooks_run_at_dusk_and_dawn },
 	{ "running_startup_hook_is_in_the_plan", running_startup_hook_is_in_the_plan },
 	{ "running_night_start_hook_replaces_its_planned_item", running_night_start_hook_replaces_its_planned_item },
@@ -7178,5 +7211,5 @@ int main(int argc, char **argv) {
 		nftw(fixture_dir, remove_entry, 16, FTW_DEPTH | FTW_PHYS);
 	}
 	printf("Scheduler Agent: %d run, %d passed, %d failed\n", run, passed, failed);
-	return failed || run == 0 ? 1 : 0;
+	return parallel_case_exit_status(run, failed);
 }

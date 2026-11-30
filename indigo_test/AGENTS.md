@@ -138,6 +138,12 @@ such cases several at a time.
   order, so a parallel run reads exactly like a serial one. Do not print a case
   result from the parent; use the optional `report` callback when a suite needs
   something other than `FAIL <name>`, as the known-defect modes do.
+- `INDIGO_TEST_CASE_FILTER` selects the cases whose name contains it, on top
+  of the runner's own `selected` callback; a case it rejects is neither forked
+  nor counted, and the filter is recorded with the plan. Return
+  `parallel_case_exit_status()` from `main()`: a failed case or no case run is
+  `1`, a filtered run that selected no case is `INDIGO_TEST_SKIP` (77), as in
+  `indigo_run_tests()`.
 - `INDIGO_TEST_JOBS` overrides the degree of parallelism; the default follows
   the processor count, capped at 8. Use `INDIGO_TEST_JOBS=1` to serialize a run
   when measuring timing or bisecting a flaky case.

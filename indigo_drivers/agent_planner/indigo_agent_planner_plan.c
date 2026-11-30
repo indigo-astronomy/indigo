@@ -264,8 +264,11 @@ static void occupy_fixed(plan_run *run, planner_store *store) {
 	if (run->horizon.no_night || !night->found) {
 		return;
 	}
-	if (!night->open_start) {
-		occupy(run, night->start, night->start + night_start_reserve);
+	// In EXECUTE_PLAN nothing is reserved at the start of a night whose NIGHT_START occurrence has begun: its hooks run as
+	// RUNNING records or have ended. In a night that started before t0 without it, the occurrence runs right after t0.
+	if (!night->open_start && !(run->settings->executing && night->start == run->settings->night_start_done)) {
+		time_t start = run->settings->executing && night->start < run->t0 ? run->t0 : night->start;
+		occupy(run, start, start + night_start_reserve);
 	}
 	if (!night->open_end) {
 		occupy(run, night->end - night_end_reserve, night->end);
@@ -920,8 +923,27 @@ static int compare_kept(const void *a, const void *b) {
 	return strcmp(x->uuid, y->uuid);
 }
 
+// The earliest time a kept record of the candidate may follow at: the end of the records kept before it (follow), the
+// earliest start of the task and the spacing after its records kept before it (4.6, 6.3).
+static time_t kept_from(const altitude_search *search, int candidate, time_t follow) {
+	const plan_candidate *subject = search->run->candidate + candidate;
+	time_t from = follow > subject->first_earliest ? follow : subject->first_earliest;
+	time_t spacing = (time_t)llround(subject->task->spacing * 60.0);
+	for (int i = 0; i < search->count && spacing > 0; i++) {
+		if (search->item[i].candidate == candidate && search->item[i].start + spacing > from) {
+			from = search->item[i].start + spacing;
+		}
+	}
+	return from;
+}
+
 // The stability seed: the PLANNED records of the candidates in start order, each kept as a fixed item of its own record
-// while it is still feasible with the records kept before it.
+// while it is still feasible with the records kept before it. A record that starts before t0, before the end of the
+// record kept before it, as the successor of a run that ended late or of a run whose measured duration grew, or within
+// the spacing after a record of its task that moved, follows at the earliest such time when it moves by at most
+// shift_limit, so the chain behind a late run moves as far as it must and gaps absorb the delay. After a run that ended
+// early, the record that started at its planned end (progress_end) starts at t0. A record that is not feasible at its
+// shifted start is left to the search.
 static void seed_kept(altitude_search *search) {
 	plan_run *run = search->run;
 	int count = 0, allocated = 16;
@@ -942,10 +964,20 @@ static void seed_kept(altitude_search *search) {
 		}
 	}
 	qsort(records, count, sizeof(kept_record), compare_kept);
+	time_t follow = run->t0;
 	for (int i = 0; i < count; i++) {
 		int c = records[i].candidate;
-		if (search->placed[c] < run->candidate[c].slots && item_feasible(search, c, records[i].start, -1, -1)) {
-			add_item(search, c, records[i].start, run_value(run, run->candidate + c, records[i].start), records[i].record, search->next_id++);
+		time_t start = records[i].start, from = kept_from(search, c, follow);
+		if (start < from && from - start <= run->settings->shift_limit) {
+			start = from;
+		} else if (run->settings->progress_end > run->t0 && start == run->settings->progress_end && item_feasible(search, c, run->t0, -1, -1)) {
+			start = run->t0;
+		}
+		if (search->placed[c] < run->candidate[c].slots && item_feasible(search, c, start, -1, -1)) {
+			add_item(search, c, start, run_value(run, run->candidate + c, start), records[i].record, search->next_id++);
+			if (start + run->candidate[c].duration > follow) {
+				follow = start + run->candidate[c].duration;
+			}
 		}
 	}
 	indigo_safe_free(records);

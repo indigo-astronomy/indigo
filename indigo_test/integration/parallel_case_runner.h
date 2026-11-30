@@ -33,6 +33,12 @@
 // The degree of parallelism comes from INDIGO_TEST_JOBS, or from the runner's
 // own `jobs` field when it is set; 1 restores fully serial execution, which is
 // what a timing measurement or a bisect of a flaky case wants.
+//
+// INDIGO_TEST_CASE_FILTER selects the cases whose name contains it, on top of
+// the runner's own `selected` callback, exactly as indigo_run_tests() does for
+// a suite that runs its cases in one process. A case it does not select is
+// neither run nor counted, and parallel_case_exit_status() turns a filtered run
+// that selected nothing into INDIGO_TEST_SKIP instead of a success.
 
 #ifndef PARALLEL_CASE_RUNNER_H
 #define PARALLEL_CASE_RUNNER_H
@@ -87,7 +93,8 @@ typedef struct {
 	int jobs;
 	// Case name for the reports.
 	const char *(*name)(int index);
-	// Cases to run; NULL runs all of them.
+	// Cases to run; NULL runs all of them. INDIGO_TEST_CASE_FILTER narrows the
+	// selection further, see parallel_case_selected().
 	bool (*selected)(int index);
 	// Watchdog for one case in seconds; NULL or 0 lets the case run freely.
 	unsigned (*timeout)(int index);
@@ -137,6 +144,33 @@ static int parallel_case_runner_jobs(const parallel_case_runner *runner) {
 		jobs = PARALLEL_CASE_RUNNER_MAX_JOBS;
 	}
 	return jobs;
+}
+
+// A case runs when the runner selects it and its name contains
+// INDIGO_TEST_CASE_FILTER, the filter the child's indigo_run_tests() applies to
+// the same name. Without the second condition every case the filter rejects
+// would run a child that skips it with INDIGO_TEST_SKIP, a nonzero exit status
+// the runner would count as a failure.
+static bool parallel_case_selected(const parallel_case_runner *runner, int index) {
+	const char *filter = getenv("INDIGO_TEST_CASE_FILTER");
+	if (runner->selected != NULL && !runner->selected(index)) {
+		return false;
+	}
+	return filter == NULL || strstr(runner->name(index), filter) != NULL;
+}
+
+// Exit status of a suite from the counters of run_parallel_cases(): 1 when a
+// case failed or none ran, except that a run INDIGO_TEST_CASE_FILTER left
+// without a case is INDIGO_TEST_SKIP, which aggregate runners skip like any
+// filtered suite with no selected cases. Neither is a success.
+static int parallel_case_exit_status(int run, int failed) {
+	if (failed != 0) {
+		return 1;
+	}
+	if (run == 0) {
+		return getenv("INDIGO_TEST_CASE_FILTER") != NULL ? INDIGO_TEST_SKIP : 1;
+	}
+	return 0;
 }
 
 static void parallel_case_fixture(const parallel_case_runner *runner, int index, char *buffer, size_t size) {
@@ -230,11 +264,11 @@ static int run_parallel_cases(const parallel_case_runner *runner, int *run_count
 	}
 	int selected = 0;
 	for (int index = 0; index < runner->count; index++) {
-		if (runner->selected == NULL || runner->selected(index)) {
+		if (parallel_case_selected(runner, index)) {
 			selected++;
 		}
 	}
-	indigo_test_plan(runner->label, selected, NULL);
+	indigo_test_plan(runner->label, selected, getenv("INDIGO_TEST_CASE_FILTER"));
 	for (int slot = 0; slot < jobs; slot++) {
 		slots[slot].pid = 0;
 		slots[slot].index = -1;
@@ -243,7 +277,7 @@ static int run_parallel_cases(const parallel_case_runner *runner, int *run_count
 	while (true) {
 		while (active < jobs && next < runner->count) {
 			int index = next++;
-			if (runner->selected != NULL && !runner->selected(index)) {
+			if (!parallel_case_selected(runner, index)) {
 				finished[index] = true;
 				continue;
 			}
@@ -302,7 +336,7 @@ static int run_parallel_cases(const parallel_case_runner *runner, int *run_count
 		// Emit every case whose predecessors have all finished, so the log keeps
 		// the registration order however the children interleave.
 		while (reported < runner->count && finished[reported]) {
-			if (runner->selected == NULL || runner->selected(reported)) {
+			if (parallel_case_selected(runner, reported)) {
 				parallel_case_replay(runner, reported);
 				parallel_case_report(runner, reported, failure[reported], duration[reported]);
 			}
@@ -310,7 +344,7 @@ static int run_parallel_cases(const parallel_case_runner *runner, int *run_count
 		}
 	}
 	while (reported < runner->count) {
-		if (finished[reported] && (runner->selected == NULL || runner->selected(reported))) {
+		if (finished[reported] && parallel_case_selected(runner, reported)) {
 			parallel_case_replay(runner, reported);
 			parallel_case_report(runner, reported, failure[reported], duration[reported]);
 		}

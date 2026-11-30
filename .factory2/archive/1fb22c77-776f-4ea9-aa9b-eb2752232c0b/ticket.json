@@ -1,0 +1,751 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1fb22c77-776f-4ea9-aa9b-eb2752232c0b",
+  "revision": 39,
+  "title": "indigo_test: INDIGO_TEST_CASE_FILTER with the parallel case runner reports every non-matching case as FAIL",
+  "description": "Found in review of ticket 3002bd75 (2026-11-17). Running indigo_test/build/integration/test_agent_scheduler with INDIGO_TEST_CASE_FILTER set (e.g. INDIGO_TEST_CASE_FILTER=running_) runs the matching cases correctly, but every case that does not match is reported as FAIL and the process exits 1, so a filtered run cannot pass.\n\nLikely cause (source inspection, to confirm): test_agent_scheduler.c uses indigo_test/integration/parallel_case_runner.h with its own filter (argv[1] or SCHEDULER_TEST_FILTER, see main() at the end of the file). Each forked child apparently still applies the generic INDIGO_TEST_CASE_FILTER of indigo_test/test_runner.h (indigo_run_tests), which returns INDIGO_TEST_SKIP (77) with \"SKIP ...: no test cases matched the filter\" for a non-matching case; parallel_case_runner.h counts any nonzero child exit status as a failure (~line 289).\n\nExpected: INDIGO_TEST_CASE_FILTER selects cases in the parallel runner like in other suites (non-matching cases are not run and not counted), or a child exit 77 is counted as skipped, not failed; a run whose selected cases all pass exits 0, and a filter matching nothing does not report success. Check the other users of parallel_case_runner.h (test_dome_nexdome3_simulator.c, test_system_alpaca_omnisim.c, test_system_alpaca_simulator.c) and tools/run_driver_test.py / the recording contract (indigo_test/AGENTS.md, test_harness_verdicts.py, test_custom_harness_integrity.py) so verdict recording stays correct. Reproduce first; add a harness test (indigo_test/unit/test_harness_verdicts.py or similar) for a filtered parallel-runner suite.",
+  "type": "bug",
+  "discovered_at": "2026-11-17T12:00:00Z",
+  "created_at": "2026-11-17T02:10:31.140704Z",
+  "status": "closed",
+  "branch": "ticket/1fb22c77-776f-4ea9-aa9b-eb2752232c0b",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7499101d-ead9-4795-8f53-5dbca733b8da",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T21:03:03.072512Z",
+          "last_activity_at": "2026-11-29T21:16:29.174209Z",
+          "ended_at": "2026-11-29T21:16:29.174209Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 806101.697,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T21:03:03.072512Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/1fb22c77-776f-4ea9-aa9b-eb2752232c0b"
+        },
+        {
+          "at": "2026-11-29T21:16:29.174209Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 806101.697,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1cf76d22-8eda-49c6-8d92-60961ab83404",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T21:16:29.174442Z",
+          "last_activity_at": "2026-11-29T21:19:55.761304Z",
+          "ended_at": "2026-11-29T21:19:55.761304Z",
+          "outcome": {
+            "summary": "Independent review of 6c0e4682a (diff master...HEAD, no uncommitted changes). Correct: parallel_case_selected() applies INDIGO_TEST_CASE_FILTER on runner->name(), which equals the name the child passes to indigo_run_tests() in all five users (scheduler, nexdome3, alpaca simulator, omnisim, sbig), used consistently at count, fork and report; plan carries the filter (alpaca duplicate filter records removed, same record order). parallel_case_exit_status(): failure or unfiltered no-run 1, filtered no-match 77, never 0. Guider loop skips cases the variable rejects, 77 on filtered no-match, argv unchanged (no-match 2). Recording contract intact: run_driver_test.py counts any nonzero exit as failure and refuses to record with a filter variable set; make aggregates skip 77 but fail on zero executed. Behaviour changes judged in scope: 1->77 only with INDIGO_TEST_CASE_FILTER set, matches indigo_run_tests() and the ticket's expected result; nexdome3 NEXDOME3_TEST_FILTER no-match 0->1 removes a false success the ticket asks to prevent, falls out of the shared helper; owner should be told. Ran: make -C indigo_test test-harness-verdicts (19+5+6 OK); mutation check on a scratch copy of the header: ignoring the filter, 77->0, dropping the filter record and unfiltered no-run 1->0 each fail at least one new test. Scheduler: env filter 0 (plan 1, filter, pass), no-match 77 (plan 0), argv 0, argv no-match 1, argv+env no-match 77. Guider: env filter 0 (1/1), no-match 77, argv 0, argv no-match 2. Formatting ok, git diff --check clean, indigo_drivers/ and README untouched. Minor open points, not blocking: nexdome3 --known-defects and alpaca SYSTEM_ALPACA_TEST_NO_FORK still return 0 on filtered no-match (pre-existing, debug modes); guider filtered no-match writes no filter/plan record and prints '0/0 cases passed' before SKIP; alpaca/omnisim/sbig case_selected now applies INDIGO_TEST_CASE_FILTER a second time (harmless redundancy); pre-existing plan label 'Scheduler Agent' vs pass suite 't",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 206586.862,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f613da2d-f9d8-42ec-b726-47f5aeab4448",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-29T21:22:50.984746Z",
+          "last_activity_at": "2026-11-29T21:23:12.522792Z",
+          "ended_at": "2026-11-29T21:23:12.522792Z",
+          "outcome": {
+            "summary": "Final-tree review of fb645a6c1 (tree fdf3480bc, no uncommitted changes). git diff 6c0e4682a HEAD touches only indigo_test/AGENTS.md (5 lines removed: the INDIGO_TEST_CASE_FILTER / parallel_case_exit_status() paragraph), and git diff master -- indigo_test/AGENTS.md is empty, so the doc change is fully moved out to ticket 02fc201b as the owner decided. The product diff against master is unchanged from the previously passed review (8 files: parallel_case_runner.h, the six suites, test_harness_verdicts.py). flow status: whitespace and unit passed on the current tree fdf3480bc; command-1 and command-2 passed on 6c0e4682a, whose code is identical. No dangling reference: parallel_case_exit_status appears in indigo_test and indigo_docs only in the header, the five suite sources and test_harness_verdicts.py, in no .md file. No unit or tool test reads the removed paragraph. Open point: the runner's INDIGO_TEST_CASE_FILTER and exit-status contract stays undocumented until 02fc201b lands; earlier non-blocking points stay as recorded in the owner notes.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 21538.046,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T21:16:29.174442Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T21:19:55.761304Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of 6c0e4682a (diff master...HEAD, no uncommitted changes). Correct: parallel_case_selected() applies INDIGO_TEST_CASE_FILTER on runner->name(), which equals the name the child passes to indigo_run_tests() in all five users (scheduler, nexdome3, alpaca simulator, omnisim, sbig), used consistently at count, fork and report; plan carries the filter (alpaca duplicate filter records removed, same record order). parallel_case_exit_status(): failure or unfiltered no-run 1, filtered no-match 77, never 0. Guider loop skips cases the variable rejects, 77 on filtered no-match, argv unchanged (no-match 2). Recording contract intact: run_driver_test.py counts any nonzero exit as failure and refuses to record with a filter variable set; make aggregates skip 77 but fail on zero executed. Behaviour changes judged in scope: 1->77 only with INDIGO_TEST_CASE_FILTER set, matches indigo_run_tests() and the ticket's expected result; nexdome3 NEXDOME3_TEST_FILTER no-match 0->1 removes a false success the ticket asks to prevent, falls out of the shared helper; owner should be told. Ran: make -C indigo_test test-harness-verdicts (19+5+6 OK); mutation check on a scratch copy of the header: ignoring the filter, 77->0, dropping the filter record and unfiltered no-run 1->0 each fail at least one new test. Scheduler: env filter 0 (plan 1, filter, pass), no-match 77 (plan 0), argv 0, argv no-match 1, argv+env no-match 77. Guider: env filter 0 (1/1), no-match 77, argv 0, argv no-match 2. Formatting ok, git diff --check clean, indigo_drivers/ and README untouched. Minor open points, not blocking: nexdome3 --known-defects and alpaca SYSTEM_ALPACA_TEST_NO_FORK still return 0 on filtered no-match (pre-existing, debug modes); guider filtered no-match writes no filter/plan record and prints '0/0 cases passed' before SKIP; alpaca/omnisim/sbig case_selected now applies INDIGO_TEST_CASE_FILTER a second time (harmless redundancy); pre-existing plan label 'Scheduler Agent' vs pass suite 't"
+        },
+        {
+          "at": "2026-11-29T21:22:50.984746Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-29T21:23:12.522792Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Final-tree review of fb645a6c1 (tree fdf3480bc, no uncommitted changes). git diff 6c0e4682a HEAD touches only indigo_test/AGENTS.md (5 lines removed: the INDIGO_TEST_CASE_FILTER / parallel_case_exit_status() paragraph), and git diff master -- indigo_test/AGENTS.md is empty, so the doc change is fully moved out to ticket 02fc201b as the owner decided. The product diff against master is unchanged from the previously passed review (8 files: parallel_case_runner.h, the six suites, test_harness_verdicts.py). flow status: whitespace and unit passed on the current tree fdf3480bc; command-1 and command-2 passed on 6c0e4682a, whose code is identical. No dangling reference: parallel_case_exit_status appears in indigo_test and indigo_docs only in the header, the five suite sources and test_harness_verdicts.py, in no .md file. No unit or tool test reads the removed paragraph. Open point: the runner's INDIGO_TEST_CASE_FILTER and exit-status contract stays undocumented until 02fc201b lands; earlier non-blocking points stay as recorded in the owner notes."
+        }
+      ],
+      "result": {
+        "summary": "Final-tree review of fb645a6c1 (tree fdf3480bc, no uncommitted changes). git diff 6c0e4682a HEAD touches only indigo_test/AGENTS.md (5 lines removed: the INDIGO_TEST_CASE_FILTER / parallel_case_exit_status() paragraph), and git diff master -- indigo_test/AGENTS.md is empty, so the doc change is fully moved out to ticket 02fc201b as the owner decided. The product diff against master is unchanged from the previously passed review (8 files: parallel_case_runner.h, the six suites, test_harness_verdicts.py). flow status: whitespace and unit passed on the current tree fdf3480bc; command-1 and command-2 passed on 6c0e4682a, whose code is identical. No dangling reference: parallel_case_exit_status appears in indigo_test and indigo_docs only in the header, the five suite sources and test_harness_verdicts.py, in no .md file. No unit or tool test reads the removed paragraph. Open point: the runner's INDIGO_TEST_CASE_FILTER and exit-status contract stays undocumented until 02fc201b lands; earlier non-blocking points stay as recorded in the owner notes.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 228124.908,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ba547062-8841-486e-a241-4ed22a0775e0",
+      "event": "ticket/created",
+      "at": "2026-11-17T02:10:31.141372Z",
+      "actor": "human/owner",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4d0d65f9-f009-4a1f-a195-60c0d574e289",
+      "event": "ticket/confirmed",
+      "at": "2026-11-17T02:11:01.902433Z",
+      "actor": "human/owner",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "37c780f7-1c84-46d1-aac8-6b2075b7d48c",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:02:57.080356Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29, from ticket 3bfe1a83): include indigo_test/integration/test_agent_guider (fork-per-case runner): with INDIGO_TEST_CASE_FILTER set, every non-matching case is reported as 'Failed case' and make test-agent-guider exits 1; only the argv filter works. Fix it together with the parallel_case_runner.h users so INDIGO_TEST_CASE_FILTER selects cases correctly in both.",
+      "tokens": null
+    },
+    {
+      "event_id": "44ea0742-0aed-4075-8479-e539e4e6a4f2",
+      "event": "task/progress",
+      "at": "2026-11-29T21:03:03.072893Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Implementation started on branch ticket/1fb22c77-776f-4ea9-aa9b-eb2752232c0b"
+    },
+    {
+      "event_id": "6a1c493a-80a1-42d2-a003-ec6132b8f03d",
+      "event": "ticket/started",
+      "at": "2026-11-29T21:03:03.075070Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/1fb22c77-776f-4ea9-aa9b-eb2752232c0b",
+      "base": "master"
+    },
+    {
+      "event_id": "ca1f3b24-0f54-48b2-b4b6-d81b90935dff",
+      "event": "task/progress",
+      "at": "2026-11-29T21:03:30.602310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Implementer started",
+      "attempt_id": "7499101d-ead9-4795-8f53-5dbca733b8da",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7a0baeb2-7df2-40fa-8681-30021548d2d4",
+      "event": "task/progress",
+      "at": "2026-11-29T21:05:23.868399Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Building libindigo and scheduler/ccd_simulator archives for reproduction"
+    },
+    {
+      "event_id": "a93fe742-cb77-4a71-8217-49b0a593b3ab",
+      "event": "task/progress",
+      "at": "2026-11-29T21:10:45.314559Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Running harness tests: test_harness_verdicts.py"
+    },
+    {
+      "event_id": "b1e183f3-2cfd-4e7b-8a77-0878baf804e3",
+      "event": "task/progress",
+      "at": "2026-11-29T21:11:51.235836Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Running filtered suites after the fix (scheduler, guider, nexdome3, alpaca, sbig)"
+    },
+    {
+      "event_id": "015172d4-c775-4c59-be2d-3c9e7a863439",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:12:51.502759Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction before the fix (macOS arm64, ticket worktree build): INDIGO_TEST_CASE_FILTER=lock_released_on_abort build/integration/test_agent_scheduler -> exit 1, 'Scheduler Agent: 205 run, 1 passed, 204 failed', 204 children printed 'SKIP ...: no test cases matched the filter' and were counted FAIL; results: plan 205, 1 pass, no filter record. INDIGO_TEST_CASE_FILTER='output default and persistence' build/integration/test_agent_guider -> exit 1 after 2.5 min, 'Guider Agent: 1/164 cases passed', 163 'Failed case' lines (each child ran setup() and then exited 77). Cause: parallel_case_runner.h and the guider fork loop selected only by their own filters (argv / SCHEDULER_TEST_FILTER / NEXDOME3_TEST_FILTER) and counted the child's INDIGO_TEST_SKIP as failure. Fix: run_parallel_cases() applies INDIGO_TEST_CASE_FILTER by case name on top of the selected callback, records it with the plan, and parallel_case_exit_status() returns 1 for a failure or no case run, 77 for a filtered run selecting nothing; used by scheduler, nexdome3, alpaca simulator, alpaca omnisim, sbig fake SDK (the two alpaca suites no longer write their own duplicate filter record). test_agent_guider skips cases the variable rejects and exits 77 when it selects none; argv filter unchanged. After the fix: scheduler filtered exit 0 (1 run, 1 passed; plan 1, filter, pass), no match exit 77 (plan 0), argv filter exit 0; guider filtered exit 0 (1/1), no match 77, argv exit 0, argv no match 2 (unchanged); nexdome3 connect_sequence 0, no match 77, NEXDOME3_TEST_FILTER no match now 1 (was 0, false success); alpaca simulator safety_properties 0, no match 77; sbig D23_relay_failure 0, no match 77; omnisim NOT RUN (no OmniSim installed). New harness tests in indigo_test/unit/test_harness_verdicts.py (parallel probe): 3 of 4 fail against the old header, all 19 pass after the fix; test_custom_harness_integrity.py 5/5 OK.",
+      "tokens": null
+    },
+    {
+      "event_id": "f8efb677-b8f8-49ec-bc0f-cec7a8598def",
+      "event": "task/progress",
+      "at": "2026-11-29T21:12:51.875862Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dca01958-ff0a-434c-a667-f36d3222e7a6",
+      "event": "task/progress",
+      "at": "2026-11-29T21:12:51.899301Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "038a3c2c-0f9a-4105-a790-3af4a703c18b",
+      "event": "task/progress",
+      "at": "2026-11-29T21:12:51.900808Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "1723f60e-1895-494c-9575-f5b3788382ac",
+      "event": "task/progress",
+      "at": "2026-11-29T21:15:01.835917Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ec0baf00-3b0e-46b4-884d-7e7527adb45a",
+      "event": "check/passed",
+      "at": "2026-11-29T21:15:01.840125Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6c0e4682a0bff80b3823294c05cba375e082c7de",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "11fabd9e-f2e3-4d50-99d0-2c6176d0cd7e",
+      "event": "task/progress",
+      "at": "2026-11-29T21:15:17.405505Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Check command-1 started: make -C indigo_test test-harness-verdicts"
+    },
+    {
+      "event_id": "da9a30cd-32e2-45ac-aeac-f7bc5628d7b1",
+      "event": "task/progress",
+      "at": "2026-11-29T21:15:22.150306Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Check command-1 passed: 30 tests"
+    },
+    {
+      "event_id": "c6101e5b-8a74-4229-a011-eb67748dc4ba",
+      "event": "task/progress",
+      "at": "2026-11-29T21:15:22.152204Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Check command-2 started: make -C indigo_test check-lib build/integration/test_agent_scheduler build/integration/test_agent_guider build/integration/test_dome_nexdome3_simulato"
+    },
+    {
+      "event_id": "fb59f039-dcca-4200-a488-8d37123da912",
+      "event": "task/progress",
+      "at": "2026-11-29T21:15:39.447157Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6a412ddb-57bf-4425-acf7-381554594616",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "fa59c36f-511f-4cad-98c9-48c097347727",
+      "event": "check/passed",
+      "at": "2026-11-29T21:15:39.450033Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6c0e4682a0bff80b3823294c05cba375e082c7de",
+      "checks": "command-1 passed, command-2 passed"
+    },
+    {
+      "event_id": "54f3a74d-e7ea-46e2-9a74-a1e52e19e1f6",
+      "event": "task/progress",
+      "at": "2026-11-29T21:16:29.174528Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a6dacc57-8c91-4ade-a26c-a81f901641a7",
+      "event": "review/started",
+      "at": "2026-11-29T21:16:29.175865Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "9b597f8f-2a34-4ad5-bc15-416bf3f805f4",
+      "event": "task/progress",
+      "at": "2026-11-29T21:16:33.948331Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "text": "Reviewer started",
+      "attempt_id": "1cf76d22-8eda-49c6-8d92-60961ab83404",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e3e0293f-de48-484a-a63b-00d5f3cb6d94",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:17:07.428488Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29): OmniSim is not available on this host; the omnisim suite stays compile-only verified, no further action.",
+      "tokens": null
+    },
+    {
+      "event_id": "a9f955f6-b643-4582-af4a-dfd65e049a3b",
+      "event": "task/progress",
+      "at": "2026-11-29T21:17:38.375351Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "text": "Running test-harness-verdicts and filtered scheduler/guider runs"
+    },
+    {
+      "event_id": "d4fcf6d3-354d-4f92-a08f-78cbe75410e4",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:18:22.231199Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29): (3) keep the exit-code alignment (nexdome3 no-match 0->1, no-match 1->77 in the other suites); (4) the indigo_test/AGENTS.md change moves to ticket 02fc201b (Factory-artifact commit) and is removed here; (5) pre-existing points recorded, no change: argv and *_TEST_FILTER filtered runs write no filter record; the guider fork loop writes no parent plan; the scheduler plan record uses suite label 'Scheduler Agent' vs 'test_agent_scheduler' in pass records; SYSTEM_ALPACA_TEST_NO_FORK returns 0 when the filter selects nothing.",
+      "tokens": null
+    },
+    {
+      "event_id": "d5a0a462-f6f4-4072-8e82-c2cf71765f0c",
+      "event": "task/progress",
+      "at": "2026-11-29T21:19:55.761414Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c08fd360-e81d-4a3c-bc11-1ab172353c58",
+      "event": "review/passed",
+      "at": "2026-11-29T21:19:55.762899Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6c0e4682a0bff80b3823294c05cba375e082c7de"
+    },
+    {
+      "event_id": "c7eff088-5ef5-4201-9957-9aff653a0887",
+      "event": "task/progress",
+      "at": "2026-11-29T21:20:21.412323Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f6916ec8-291b-42a3-949a-3272112f0cc4",
+      "event": "task/progress",
+      "at": "2026-11-29T21:20:21.435398Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "17b4831a-fc6e-441e-b6ef-3aff781311a4",
+      "event": "check/passed",
+      "at": "2026-11-29T21:20:21.437340Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "fb645a6c193e45687a66b376be608955fb539a55",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "89e379fc-7d65-4b74-8143-f26265515a9d",
+      "event": "task/progress",
+      "at": "2026-11-29T21:20:27.460267Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "828051eb-f47b-4d3c-adf4-913ef7ec8629",
+      "event": "task/progress",
+      "at": "2026-11-29T21:20:27.483087Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bbcea671-7094-47bc-af74-d7f61554ca44",
+      "event": "task/progress",
+      "at": "2026-11-29T21:20:27.485280Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e5d7c8a1-8081-44cb-b0d7-1af7e5b8fcc9",
+      "event": "task/progress",
+      "at": "2026-11-29T21:22:35.232353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a1e9b104-e559-4fad-8482-117c4bafd0a5",
+      "event": "check/passed",
+      "at": "2026-11-29T21:22:35.234999Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "fb645a6c193e45687a66b376be608955fb539a55",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "256fdc45-4304-4905-b1ee-b3ad79270d9d",
+      "event": "task/progress",
+      "at": "2026-11-29T21:22:50.984999Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "eb624c03-0a9c-4a08-b9c8-8a3d1eb339ec",
+      "event": "review/started",
+      "at": "2026-11-29T21:22:50.986447Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "accb783a-2bfb-4388-849c-78d58ff619b6",
+      "event": "task/progress",
+      "at": "2026-11-29T21:22:51.106115Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "text": "Final-tree reviewer started",
+      "attempt_id": "f613da2d-f9d8-42ec-b726-47f5aeab4448",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "089e61de-c37e-403f-b311-6296d1f6f24c",
+      "event": "task/progress",
+      "at": "2026-11-29T21:23:12.522909Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "26d245f7-283d-4edc-85ea-a548938b60e0",
+      "event": "review/passed",
+      "at": "2026-11-29T21:23:12.524693Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "97b5951f-2d89-477a-b6eb-38408765757f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "fb645a6c193e45687a66b376be608955fb539a55"
+    },
+    {
+      "event_id": "91c88bf7-710c-4deb-a1bc-89327d9cf81e",
+      "event": "ticket/note",
+      "at": "2026-11-29T21:24:47.963137Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision (2026-11-29), final open points: (9) nexdome3 NEXDOME3_TEST_FILTER no-match 0->1 confirmed; (10) recorded, no change: nexdome3 --known-defects always exits 0, the guider fork loop writes no filter/plan record on a no-match, alpaca suites check INDIGO_TEST_CASE_FILTER twice (harmless); (13) recorded, no change: tools/run_driver_test.py --dry-run still runs the whole suite and only skips recording, despite its name.",
+      "tokens": null
+    },
+    {
+      "event_id": "cd454178-db13-47ab-ab60-0b99f211ff4d",
+      "event": "ticket/closed",
+      "at": "2026-11-29T21:25:05.678596Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-29T21:25:05.678571Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "591910b957d68073b8266e818d30b407628a964e"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6c0e4682a0bff80b3823294c05cba375e082c7de",
+        "tree": "f3a4d91722e3cab02b350dc5c95c57ab964e5c86",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:12:51.898653Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1fb22c77-776f-4ea9-aa9b-eb2752232c0b/f3a4d91722e3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6c0e4682a0bff80b3823294c05cba375e082c7de",
+        "tree": "f3a4d91722e3cab02b350dc5c95c57ab964e5c86",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:15:01.834221Z",
+        "duration_s": 129.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1fb22c77-776f-4ea9-aa9b-eb2752232c0b/f3a4d91722e3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-harness-verdicts",
+        "commit": "6c0e4682a0bff80b3823294c05cba375e082c7de",
+        "tree": "f3a4d91722e3cab02b350dc5c95c57ab964e5c86",
+        "exit_code": 0,
+        "counts": {
+          "executed": 30,
+          "failed": 0,
+          "skipped": 0
+        },
+        "passed": true,
+        "at": "2026-11-29T21:15:22.149468Z",
+        "duration_s": 4.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1fb22c77-776f-4ea9-aa9b-eb2752232c0b/f3a4d91722e3-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test check-lib build/integration/test_agent_scheduler build/integration/test_agent_guider build/integration/test_dome_nexdome3_simulator build/integration/test_system_alpaca_simulator build/integration/test_ccd_sbig_sdk && cd indigo_test && INDIGO_TEST_CASE_FILTER=lock_released_on_abort ./build/integration/test_agent_scheduler && INDIGO_TEST_CASE_FILTER='output default and persistence' ./build/integration/test_agent_guider && INDIGO_TEST_CASE_FILTER=connect_sequence ./build/integration/test_dome_nexdome3_simulator && INDIGO_TEST_CASE_FILTER=safety_properties ./build/integration/test_system_alpaca_simulator && INDIGO_TEST_CASE_FILTER=D23_relay_failure ./build/integration/test_ccd_sbig_sdk && { INDIGO_TEST_CASE_FILTER=no_such_case ./build/integration/test_agent_scheduler; test $? -eq 77; } && { INDIGO_TEST_CASE_FILTER=no_such_case ./build/integration/test_agent_guider; test $? -eq 77; }",
+        "commit": "6c0e4682a0bff80b3823294c05cba375e082c7de",
+        "tree": "f3a4d91722e3cab02b350dc5c95c57ab964e5c86",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:15:39.445760Z",
+        "duration_s": 17.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1fb22c77-776f-4ea9-aa9b-eb2752232c0b/f3a4d91722e3-command-2.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fb645a6c193e45687a66b376be608955fb539a55",
+        "tree": "fdf3480bccec79a62a8553de7bb0b8bcd3411137",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:20:27.482223Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1fb22c77-776f-4ea9-aa9b-eb2752232c0b/fdf3480bccec-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "fb645a6c193e45687a66b376be608955fb539a55",
+        "tree": "fdf3480bccec79a62a8553de7bb0b8bcd3411137",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-29T21:22:35.230912Z",
+        "duration_s": 127.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/1fb22c77-776f-4ea9-aa9b-eb2752232c0b/fdf3480bccec-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of 6c0e4682a (diff master...HEAD, no uncommitted changes). Correct: parallel_case_selected() applies INDIGO_TEST_CASE_FILTER on runner->name(), which equals the name the child passes to indigo_run_tests() in all five users (scheduler, nexdome3, alpaca simulator, omnisim, sbig), used consistently at count, fork and report; plan carries the filter (alpaca duplicate filter records removed, same record order). parallel_case_exit_status(): failure or unfiltered no-run 1, filtered no-match 77, never 0. Guider loop skips cases the variable rejects, 77 on filtered no-match, argv unchanged (no-match 2). Recording contract intact: run_driver_test.py counts any nonzero exit as failure and refuses to record with a filter variable set; make aggregates skip 77 but fail on zero executed. Behaviour changes judged in scope: 1->77 only with INDIGO_TEST_CASE_FILTER set, matches indigo_run_tests() and the ticket's expected result; nexdome3 NEXDOME3_TEST_FILTER no-match 0->1 removes a false success the ticket asks to prevent, falls out of the shared helper; owner should be told. Ran: make -C indigo_test test-harness-verdicts (19+5+6 OK); mutation check on a scratch copy of the header: ignoring the filter, 77->0, dropping the filter record and unfiltered no-run 1->0 each fail at least one new test. Scheduler: env filter 0 (plan 1, filter, pass), no-match 77 (plan 0), argv 0, argv no-match 1, argv+env no-match 77. Guider: env filter 0 (1/1), no-match 77, argv 0, argv no-match 2. Formatting ok, git diff --check clean, indigo_drivers/ and README untouched. Minor open points, not blocking: nexdome3 --known-defects and alpaca SYSTEM_ALPACA_TEST_NO_FORK still return 0 on filtered no-match (pre-existing, debug modes); guider filtered no-match writes no filter/plan record and prints '0/0 cases passed' before SKIP; alpaca/omnisim/sbig case_selected now applies INDIGO_TEST_CASE_FILTER a second time (harmless redundancy); pre-existing plan label 'Scheduler Agent' vs pass suite 'test_agent_scheduler'.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "6c0e4682a0bff80b3823294c05cba375e082c7de",
+        "tree": "f3a4d91722e3cab02b350dc5c95c57ab964e5c86",
+        "at": "2026-11-29T21:19:55.761120Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Final-tree review of fb645a6c1 (tree fdf3480bc, no uncommitted changes). git diff 6c0e4682a HEAD touches only indigo_test/AGENTS.md (5 lines removed: the INDIGO_TEST_CASE_FILTER / parallel_case_exit_status() paragraph), and git diff master -- indigo_test/AGENTS.md is empty, so the doc change is fully moved out to ticket 02fc201b as the owner decided. The product diff against master is unchanged from the previously passed review (8 files: parallel_case_runner.h, the six suites, test_harness_verdicts.py). flow status: whitespace and unit passed on the current tree fdf3480bc; command-1 and command-2 passed on 6c0e4682a, whose code is identical. No dangling reference: parallel_case_exit_status appears in indigo_test and indigo_docs only in the header, the five suite sources and test_harness_verdicts.py, in no .md file. No unit or tool test reads the removed paragraph. Open point: the runner's INDIGO_TEST_CASE_FILTER and exit-status contract stays undocumented until 02fc201b lands; earlier non-blocking points stay as recorded in the owner notes.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "fb645a6c193e45687a66b376be608955fb539a55",
+        "tree": "fdf3480bccec79a62a8553de7bb0b8bcd3411137",
+        "at": "2026-11-29T21:23:12.522584Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T21:02:57.078652Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29, from ticket 3bfe1a83): include indigo_test/integration/test_agent_guider (fork-per-case runner): with INDIGO_TEST_CASE_FILTER set, every non-matching case is reported as 'Failed case' and make test-agent-guider exits 1; only the argv filter works. Fix it together with the parallel_case_runner.h users so INDIGO_TEST_CASE_FILTER selects cases correctly in both.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T21:12:51.500935Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction before the fix (macOS arm64, ticket worktree build): INDIGO_TEST_CASE_FILTER=lock_released_on_abort build/integration/test_agent_scheduler -> exit 1, 'Scheduler Agent: 205 run, 1 passed, 204 failed', 204 children printed 'SKIP ...: no test cases matched the filter' and were counted FAIL; results: plan 205, 1 pass, no filter record. INDIGO_TEST_CASE_FILTER='output default and persistence' build/integration/test_agent_guider -> exit 1 after 2.5 min, 'Guider Agent: 1/164 cases passed', 163 'Failed case' lines (each child ran setup() and then exited 77). Cause: parallel_case_runner.h and the guider fork loop selected only by their own filters (argv / SCHEDULER_TEST_FILTER / NEXDOME3_TEST_FILTER) and counted the child's INDIGO_TEST_SKIP as failure. Fix: run_parallel_cases() applies INDIGO_TEST_CASE_FILTER by case name on top of the selected callback, records it with the plan, and parallel_case_exit_status() returns 1 for a failure or no case run, 77 for a filtered run selecting nothing; used by scheduler, nexdome3, alpaca simulator, alpaca omnisim, sbig fake SDK (the two alpaca suites no longer write their own duplicate filter record). test_agent_guider skips cases the variable rejects and exits 77 when it selects none; argv filter unchanged. After the fix: scheduler filtered exit 0 (1 run, 1 passed; plan 1, filter, pass), no match exit 77 (plan 0), argv filter exit 0; guider filtered exit 0 (1/1), no match 77, argv exit 0, argv no match 2 (unchanged); nexdome3 connect_sequence 0, no match 77, NEXDOME3_TEST_FILTER no match now 1 (was 0, false success); alpaca simulator safety_properties 0, no match 77; sbig D23_relay_failure 0, no match 77; omnisim NOT RUN (no OmniSim installed). New harness tests in indigo_test/unit/test_harness_verdicts.py (parallel probe): 3 of 4 fail against the old header, all 19 pass after the fix; test_custom_harness_integrity.py 5/5 OK.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T21:17:07.427053Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29): OmniSim is not available on this host; the omnisim suite stays compile-only verified, no further action.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T21:18:22.229959Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29): (3) keep the exit-code alignment (nexdome3 no-match 0->1, no-match 1->77 in the other suites); (4) the indigo_test/AGENTS.md change moves to ticket 02fc201b (Factory-artifact commit) and is removed here; (5) pre-existing points recorded, no change: argv and *_TEST_FILTER filtered runs write no filter record; the guider fork loop writes no parent plan; the scheduler plan record uses suite label 'Scheduler Agent' vs 'test_agent_scheduler' in pass records; SYSTEM_ALPACA_TEST_NO_FORK returns 0 when the filter selects nothing.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T21:24:47.961646Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision (2026-11-29), final open points: (9) nexdome3 NEXDOME3_TEST_FILTER no-match 0->1 confirmed; (10) recorded, no change: nexdome3 --known-defects always exits 0, the guider fork loop writes no filter/plan record on a no-match, alpaca suites check INDIGO_TEST_CASE_FILTER twice (harmless); (13) recorded, no change: tools/run_driver_test.py --dry-run still runs the whole suite and only skips recording, despite its name.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "591910b957d68073b8266e818d30b407628a964e",
+      "tree": "fdf3480bccec79a62a8553de7bb0b8bcd3411137",
+      "base": "master",
+      "at": "2026-11-29T21:25:05.586575Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-17T02:10:31.140704Z",
+    "actor": "human/owner",
+    "confirmed_at": "2026-11-17T02:11:01.902404Z",
+    "confirmed_by": "human/owner"
+  },
+  "metrics": {
+    "duration_ms": 1034226.605,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 49,
+    "sha256": "5b2c6b6c17d356a5ce46e935c1ecf82b8c09fbf334a616a780684695a21579ee"
+  }
+}

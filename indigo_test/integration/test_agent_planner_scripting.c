@@ -49,6 +49,20 @@
 #include <indigo_drivers/agent_scripting/duktape.h>
 #include <indigo_drivers/agent_planner/indigo_agent_planner_internal.h>
 
+// GCC defines __SANITIZE_ADDRESS__; Clang answers __has_feature(address_sanitizer). Apple Clang has no leak detector:
+// the recoverable leak check returns 0 there.
+#if defined(__SANITIZE_ADDRESS__)
+#define PLANNER_TEST_LSAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define PLANNER_TEST_LSAN 1
+#endif
+#endif
+
+#ifdef PLANNER_TEST_LSAN
+#include <sanitizer/lsan_interface.h>
+#endif
+
 #include "../test_runner.h"
 
 #define AGENT					PLANNER_AGENT_NAME
@@ -1505,7 +1519,9 @@ static void missed_window_keeps_the_uuid(void) {
 	stop_agents();
 }
 
-static void slip_and_run_length_make_the_plan_dirty(void) {
+// 6.9: a slip beyond SLIP_TOLERANCE makes the plan dirty; a run that ends off its planned end is progress within
+// SLIP_TOLERANCE and makes the plan dirty beyond it.
+static void slip_and_run_length_change_the_plan(void) {
 	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SLIP_TOLERANCE_ITEM_NAME, 1));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Slipped", 1));
@@ -1529,7 +1545,8 @@ static void slip_and_run_length_make_the_plan_dirty(void) {
 	ASSERT_TRUE(planner_parse_timestamp(before.start, &planned_start) && planner_parse_timestamp(after.start, &actual_start));
 	ASSERT_TRUE(actual_start >= planned_start + 120);
 	ASSERT_TRUE(has_message("Planned 1 of 1 outstanding executions until "));
-	// A run that ends 10 s or more away from its planned end makes the plan dirty: @duration 1 min, a 1 s body.
+	// A run that ends 10 s or more away from its planned end but within SLIP_TOLERANCE is progress, the plan stays VALID:
+	// @duration 1 min, a 1 s body, about 59 s early.
 	ASSERT_TRUE(set_feature(AGENT_PLANNER_AUTO_RESCHEDULE_FEATURE_ITEM_NAME, false));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Short\n// @twilight none\n// @duration 1\n\n" "var s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
@@ -1537,6 +1554,15 @@ static void slip_and_run_length_make_the_plan_dirty(void) {
 	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
 	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
 	ASSERT_TRUE(task_contains("Short", " SUCCEEDED "));
+	indigo_usleep(500000);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "VALID", 5));
+	// Farther away than SLIP_TOLERANCE the plan is dirty: @duration 2 min, about 119 s early.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Shorter\n// @twilight none\n// @duration 2\n\n" "var s = new Sequence(planner_task.name);\ns.wait(1);\ns.start();"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "VALID", 5));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	ASSERT_TRUE(task_contains("Shorter", " SUCCEEDED "));
 	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "DIRTY", 5));
 	stop_agents();
 }
@@ -1776,6 +1802,26 @@ static void scripting_agent_lost(void) {
 	stop_agents();
 }
 
+// A shutdown during a running execution, with the executor's ticks and many requests queued, stops the handlers before
+// the client is detached and releases what never ran; the restarted agent finds the RUNNING record. A leak checker
+// (leaks --atExit on macOS, LeakSanitizer elsewhere) reports the copies of the dropped requests otherwise.
+static void shutdown_during_a_running_execution(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	char uuid[64];
+	ASSERT_TRUE(running_execution("Busy", 30, uuid));
+	for (int i = 0; i < 1000; i++) {
+		indigo_change_switch_property_1(&test_client, AGENT, FEATURES, AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, i % 2 == 0);
+	}
+	ASSERT_TRUE(restart_planner());
+	ASSERT_TRUE(wait_task("Busy", uuid, 5));
+	ASSERT_TRUE(task_contains("Busy", " RUNNING "));
+	stop_agents();
+#ifdef PLANNER_TEST_LSAN
+	// The released requests are gone once the agent is stopped; a leak checker run here names this case.
+	ASSERT_EQ_INT(0, __lsan_do_recoverable_leak_check());
+#endif
+}
+
 // -------------------------------------------------------------------------------- Concurrency
 
 static volatile bool enumerating;
@@ -1872,12 +1918,13 @@ int main(void) {
 		{ "stop_and_abort_items", stop_and_abort_items },
 		{ "pause_holds_dispatch_and_pauses_the_sequence", pause_holds_dispatch_and_pauses_the_sequence },
 		{ "missed_window_keeps_the_uuid", missed_window_keeps_the_uuid },
-		{ "slip_and_run_length_make_the_plan_dirty", slip_and_run_length_make_the_plan_dirty },
+		{ "slip_and_run_length_change_the_plan", slip_and_run_length_change_the_plan },
 		{ "multi_night_continuation_and_automatic_stop", multi_night_continuation_and_automatic_stop },
 		{ "restart_reconciliation", restart_reconciliation },
 		{ "estimate_during_a_run_keeps_planner_task", estimate_during_a_run_keeps_planner_task },
 		{ "estimate_sent_again_after_relating_again", estimate_sent_again_after_relating_again },
 		{ "scripting_agent_lost", scripting_agent_lost },
+		{ "shutdown_during_a_running_execution", shutdown_during_a_running_execution },
 		{ "requests_during_execution_do_not_hang", requests_during_execution_do_not_hang }
 	};
 	int result = indigo_run_tests("Planner Agent scripting and executor integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
