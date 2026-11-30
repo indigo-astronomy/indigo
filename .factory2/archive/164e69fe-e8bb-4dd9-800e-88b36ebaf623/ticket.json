@@ -1,0 +1,450 @@
+{
+  "schema_version": 1,
+  "ticket_id": "164e69fe-e8bb-4dd9-800e-88b36ebaf623",
+  "revision": 20,
+  "title": "indigo_test: add ASan/LSan builds of the planner integration suites so the shutdown leak cases fail on leaks",
+  "description": "Follow-up of ticket b968cc37 (closed 2026-11-30, commit 2093c00a6), point raised by its implementer and reviewer. requests_queued_at_shutdown_are_released (test_agent_planner_config.c) and shutdown_during_a_running_execution (test_agent_planner_scripting.c) detect the leak fixed in b968cc37 only under a leak checker; without one they also pass on the old code. The scheduler suite has _asan targets and calls __lsan_do_recoverable_leak_check() (commands_queued_at_shutdown_are_released in indigo_test/integration/test_agent_scheduler.c; other _asan targets in indigo_test/Makefile around 688-712). Add _asan variants of the planner integration suites (at least config and scripting) on platforms where LeakSanitizer exists, call the recoverable leak check in the two cases, and wire them like the scheduler's. Apple Clang has no LSan: document the macOS fallback (MallocStackLogging=1 leaks --atExit with INDIGO_TEST_CASE_FILTER) in indigo_test/AGENTS.md only if the owner approves. Verify the cases fail on 0x03000007 (pre-b968cc37) and pass now.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T11:18:16.705605Z",
+  "status": "closed",
+  "branch": "ticket/164e69fe-e8bb-4dd9-800e-88b36ebaf623",
+  "related_ticket_id": "b968cc37-d883-41f2-a080-06da5ef182a0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d1d160b5-36ab-4ac2-adc8-442176f4ed8b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T12:40:58.518123Z",
+          "last_activity_at": "2026-11-30T12:55:05.575122Z",
+          "ended_at": "2026-11-30T12:55:05.575122Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 847056.999,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T12:40:58.518123Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/164e69fe-e8bb-4dd9-800e-88b36ebaf623"
+        },
+        {
+          "at": "2026-11-30T12:55:05.575122Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 847056.999,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "6ca6b0c0-99a3-4eac-9842-d1f70ca2b9f9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a8aed9c3-a854-4a62-aff6-a202387a0b65",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T12:55:05.575567Z",
+          "last_activity_at": "2026-11-30T13:01:09.336143Z",
+          "ended_at": "2026-11-30T13:01:09.336143Z",
+          "outcome": {
+            "summary": "Pass. Makefile (indigo_test/Makefile:2734-2740, 2761-2762): _asan rules compile the five planner sources into the test with -O1 -fsanitize=address,undefined like test_agent_scheduler_asan; dependencies list all planner .c files and both headers they include (make -n -W on indigo_agent_planner_exec.c, _internal.h and .h rebuilds both targets); not in INTEGRATION_TESTS or OPT_IN_DRIVER_TESTS, and tools/run_driver_test.py skips *_asan via SANITIZER_KINDS. Like the scheduler rule, no Makefile prerequisite, so a change of PLANNER_ASAN_FLAGS does not rebuild (consistent, not blocking). Guard (test_agent_planner_config.c:39-51, test_agent_planner_scripting.c:52-64) mirrors parallel_case_runner.h: __SANITIZE_ADDRESS__ for GCC, nested __has_feature for Clang, safe on compilers without __has_feature; plain Apple Clang builds compile it out. Leak check placement: after stop_planner()/stop_agents() at the end of the cases, correct. The check is whole-process and indigo_run_tests does not fork, so a leak from an earlier case would be reported in these cases; acceptable because any leak in the _asan build is a defect and LSan's exit check would fail the binary anyway, but the comment 'a leak checker run here names this case' slightly overstates attribution (non-blocking). No new files, so no Xcode registration; formatting OK. Ran in the worktree (Apple clang 21, arm64): fresh _asan builds without warnings; config 14/14 plain and _asan, scripting 21/21 plain and _asan, exit 0, ASAN/UBSAN halt_on_error=1, no reports. LSan path itself not exercised (no Linux/GCC host).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 363760.576,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T12:55:05.575567Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T13:01:09.336143Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. Makefile (indigo_test/Makefile:2734-2740, 2761-2762): _asan rules compile the five planner sources into the test with -O1 -fsanitize=address,undefined like test_agent_scheduler_asan; dependencies list all planner .c files and both headers they include (make -n -W on indigo_agent_planner_exec.c, _internal.h and .h rebuilds both targets); not in INTEGRATION_TESTS or OPT_IN_DRIVER_TESTS, and tools/run_driver_test.py skips *_asan via SANITIZER_KINDS. Like the scheduler rule, no Makefile prerequisite, so a change of PLANNER_ASAN_FLAGS does not rebuild (consistent, not blocking). Guard (test_agent_planner_config.c:39-51, test_agent_planner_scripting.c:52-64) mirrors parallel_case_runner.h: __SANITIZE_ADDRESS__ for GCC, nested __has_feature for Clang, safe on compilers without __has_feature; plain Apple Clang builds compile it out. Leak check placement: after stop_planner()/stop_agents() at the end of the cases, correct. The check is whole-process and indigo_run_tests does not fork, so a leak from an earlier case would be reported in these cases; acceptable because any leak in the _asan build is a defect and LSan's exit check would fail the binary anyway, but the comment 'a leak checker run here names this case' slightly overstates attribution (non-blocking). No new files, so no Xcode registration; formatting OK. Ran in the worktree (Apple clang 21, arm64): fresh _asan builds without warnings; config 14/14 plain and _asan, scripting 21/21 plain and _asan, exit 0, ASAN/UBSAN halt_on_error=1, no reports. LSan path itself not exercised (no Linux/GCC host)."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Makefile (indigo_test/Makefile:2734-2740, 2761-2762): _asan rules compile the five planner sources into the test with -O1 -fsanitize=address,undefined like test_agent_scheduler_asan; dependencies list all planner .c files and both headers they include (make -n -W on indigo_agent_planner_exec.c, _internal.h and .h rebuilds both targets); not in INTEGRATION_TESTS or OPT_IN_DRIVER_TESTS, and tools/run_driver_test.py skips *_asan via SANITIZER_KINDS. Like the scheduler rule, no Makefile prerequisite, so a change of PLANNER_ASAN_FLAGS does not rebuild (consistent, not blocking). Guard (test_agent_planner_config.c:39-51, test_agent_planner_scripting.c:52-64) mirrors parallel_case_runner.h: __SANITIZE_ADDRESS__ for GCC, nested __has_feature for Clang, safe on compilers without __has_feature; plain Apple Clang builds compile it out. Leak check placement: after stop_planner()/stop_agents() at the end of the cases, correct. The check is whole-process and indigo_run_tests does not fork, so a leak from an earlier case would be reported in these cases; acceptable because any leak in the _asan build is a defect and LSan's exit check would fail the binary anyway, but the comment 'a leak checker run here names this case' slightly overstates attribution (non-blocking). No new files, so no Xcode registration; formatting OK. Ran in the worktree (Apple clang 21, arm64): fresh _asan builds without warnings; config 14/14 plain and _asan, scripting 21/21 plain and _asan, exit 0, ASAN/UBSAN halt_on_error=1, no reports. LSan path itself not exercised (no Linux/GCC host).",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 363760.576,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b8e6abe1-37c3-48cd-8476-e27741a71301",
+      "event": "ticket/created",
+      "at": "2026-11-30T11:18:16.706514Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "81500b51-51e4-4295-ae05-19e95a7da040",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:18:50.314037Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "9227d922-481a-4160-adfc-7b7b8b1c65b7",
+      "event": "task/progress",
+      "at": "2026-11-30T12:40:58.518833Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Implementation started on branch ticket/164e69fe-e8bb-4dd9-800e-88b36ebaf623"
+    },
+    {
+      "event_id": "21c276ea-0080-41df-8eda-98b2d6631f53",
+      "event": "ticket/started",
+      "at": "2026-11-30T12:40:58.522928Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/164e69fe-e8bb-4dd9-800e-88b36ebaf623",
+      "base": "master"
+    },
+    {
+      "event_id": "4dc3b180-ea0d-48d3-9f5b-8e4f687f6779",
+      "event": "task/progress",
+      "at": "2026-11-30T12:41:24.054672Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Implementer launched",
+      "attempt_id": "d1d160b5-36ab-4ac2-adc8-442176f4ed8b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "73017f31-1f29-4dd1-9529-be923ba4cb06",
+      "event": "task/progress",
+      "at": "2026-11-30T12:42:11.107781Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Adding planner config/scripting _asan targets and leak checks"
+    },
+    {
+      "event_id": "7163c7be-c1b1-4dd5-bd44-ac7e01baa35e",
+      "event": "task/progress",
+      "at": "2026-11-30T12:42:55.648387Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "27382324-867f-460a-8a15-eff0ee3267a5",
+      "event": "task/progress",
+      "at": "2026-11-30T12:42:55.730317Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d24421ae-def7-486f-b8ca-e56438d50de6",
+      "event": "task/progress",
+      "at": "2026-11-30T12:42:55.732427Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "8e1e2ce6-682a-4fb1-b718-2cac8664a4f1",
+      "event": "task/progress",
+      "at": "2026-11-30T12:48:50.466762Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ffb6eb70-b526-468c-924d-251f044cc3ae",
+      "event": "check/passed",
+      "at": "2026-11-30T12:48:50.471481Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d1a9e89bc4a6d800ddf57abe4342d0898bf7c685",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "2b096390-961f-49c2-8f9b-0d5ee883e02a",
+      "event": "task/progress",
+      "at": "2026-11-30T12:48:59.714847Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Building planner _asan suites and the non-ASan suites"
+    },
+    {
+      "event_id": "4bc0efe0-a30e-4646-bd33-08f0f4384b1a",
+      "event": "task/progress",
+      "at": "2026-11-30T12:50:13.794135Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "Running planner config/scripting suites, plain and _asan builds"
+    },
+    {
+      "event_id": "1191900f-a37d-41f5-99d0-6e2aadf9e5fe",
+      "event": "task/progress",
+      "at": "2026-11-30T12:53:53.414643Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d0a25e32-5628-4e97-8b71-92e7d25ba5c4",
+      "text": "macOS leaks --atExit on the two cases, pre-fix and current planner"
+    },
+    {
+      "event_id": "2756236a-10e5-44fb-ad66-348e23f6a1d7",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:54:32.828499Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementation: indigo_test/Makefile gains test_agent_planner_config_asan and test_agent_planner_scripting_asan (planner sources compiled into the test with -O1 -fsanitize=address,undefined, like test_agent_scheduler_asan; not in INTEGRATION_TESTS, and tools/run_driver_test.py skips *_asan by SANITIZER_KINDS, same as the scheduler). requests_queued_at_shutdown_are_released and shutdown_during_a_running_execution call __lsan_do_recoverable_leak_check() at their end, guarded by __SANITIZE_ADDRESS__ or __has_feature(address_sanitizer) as in parallel_case_runner.h (the scheduler's __SANITIZE_ADDRESS__-only guard is never true with Apple Clang 21, verified). Verification on macOS (Apple clang 21, no LSan; ASAN_OPTIONS=detect_leaks=1 aborts with 'detect_leaks is not supported on this platform'): all four binaries build without warnings; full suites pass: config 14/14 plain and _asan, scripting 21/21 plain and _asan (ASAN/UBSAN halt_on_error=1, no reports). Reproduction with MallocStackLogging=1 leaks --atExit and INDIGO_TEST_CASE_FILTER on builds of the current planner sources with the 2093c00a6 change to indigo_agent_planner.c reverted (pre-fix): config case 3966 leaks / 8185824 bytes, scripting case 1958 leaks / 4041312 bytes (leaks exit 1); current sources: 0 leaks for both (exit 0). The pre-fix _asan build passes on macOS because the LSan check is a no-op there. Not run: the LSan path itself (no Linux/GCC/LLVM-clang host available); the in-case check is unverified against false positives from Duktape or libindigo, and since indigo_run_tests does not fork, a leak left by an earlier case of the same suite would also fail these cases.",
+      "tokens": null
+    },
+    {
+      "event_id": "7fee1816-7fe5-4572-9315-3633c9cffe54",
+      "event": "task/progress",
+      "at": "2026-11-30T12:55:05.575717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ca6b0c0-99a3-4eac-9842-d1f70ca2b9f9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "79100419-aafc-41e6-8755-d0705f355fa9",
+      "event": "review/started",
+      "at": "2026-11-30T12:55:05.578126Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "feb851c9-af02-492e-8529-9f7caa805a2b",
+      "event": "task/progress",
+      "at": "2026-11-30T12:55:19.118008Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ca6b0c0-99a3-4eac-9842-d1f70ca2b9f9",
+      "text": "Reviewer launched",
+      "attempt_id": "a8aed9c3-a854-4a62-aff6-a202387a0b65",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "51af591d-8903-4989-b07e-42be4a57b0f0",
+      "event": "task/progress",
+      "at": "2026-11-30T12:56:14.332185Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ca6b0c0-99a3-4eac-9842-d1f70ca2b9f9",
+      "text": "Reviewer building and running plain and _asan planner config/scripting suites in the worktree"
+    },
+    {
+      "event_id": "9a31579e-bb8c-499c-99ce-a891201f5139",
+      "event": "task/progress",
+      "at": "2026-11-30T13:01:09.336313Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ca6b0c0-99a3-4eac-9842-d1f70ca2b9f9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ad193d99-2153-4eb9-9764-dab5ec1a6bb3",
+      "event": "review/passed",
+      "at": "2026-11-30T13:01:09.339445Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6ca6b0c0-99a3-4eac-9842-d1f70ca2b9f9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d1a9e89bc4a6d800ddf57abe4342d0898bf7c685"
+    },
+    {
+      "event_id": "fb313f4c-d893-477a-9a58-46b1fd4ab2c1",
+      "event": "ticket/closed",
+      "at": "2026-11-30T13:44:57.728438Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-30T13:44:57.728399Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9b4b73763235369048c9cb15ad3b9a8462ad4b36"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d1a9e89bc4a6d800ddf57abe4342d0898bf7c685",
+        "tree": "72c31800e97a4e368f2ff1b68c6ba6ff7c0494af",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T12:42:55.729405Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/164e69fe-e8bb-4dd9-800e-88b36ebaf623/72c31800e97a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d1a9e89bc4a6d800ddf57abe4342d0898bf7c685",
+        "tree": "72c31800e97a4e368f2ff1b68c6ba6ff7c0494af",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T12:48:50.462059Z",
+        "duration_s": 354.7,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/164e69fe-e8bb-4dd9-800e-88b36ebaf623/72c31800e97a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Makefile (indigo_test/Makefile:2734-2740, 2761-2762): _asan rules compile the five planner sources into the test with -O1 -fsanitize=address,undefined like test_agent_scheduler_asan; dependencies list all planner .c files and both headers they include (make -n -W on indigo_agent_planner_exec.c, _internal.h and .h rebuilds both targets); not in INTEGRATION_TESTS or OPT_IN_DRIVER_TESTS, and tools/run_driver_test.py skips *_asan via SANITIZER_KINDS. Like the scheduler rule, no Makefile prerequisite, so a change of PLANNER_ASAN_FLAGS does not rebuild (consistent, not blocking). Guard (test_agent_planner_config.c:39-51, test_agent_planner_scripting.c:52-64) mirrors parallel_case_runner.h: __SANITIZE_ADDRESS__ for GCC, nested __has_feature for Clang, safe on compilers without __has_feature; plain Apple Clang builds compile it out. Leak check placement: after stop_planner()/stop_agents() at the end of the cases, correct. The check is whole-process and indigo_run_tests does not fork, so a leak from an earlier case would be reported in these cases; acceptable because any leak in the _asan build is a defect and LSan's exit check would fail the binary anyway, but the comment 'a leak checker run here names this case' slightly overstates attribution (non-blocking). No new files, so no Xcode registration; formatting OK. Ran in the worktree (Apple clang 21, arm64): fresh _asan builds without warnings; config 14/14 plain and _asan, scripting 21/21 plain and _asan, exit 0, ASAN/UBSAN halt_on_error=1, no reports. LSan path itself not exercised (no Linux/GCC host).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d1a9e89bc4a6d800ddf57abe4342d0898bf7c685",
+        "tree": "72c31800e97a4e368f2ff1b68c6ba6ff7c0494af",
+        "at": "2026-11-30T13:01:09.335826Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T12:54:32.826241Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementation: indigo_test/Makefile gains test_agent_planner_config_asan and test_agent_planner_scripting_asan (planner sources compiled into the test with -O1 -fsanitize=address,undefined, like test_agent_scheduler_asan; not in INTEGRATION_TESTS, and tools/run_driver_test.py skips *_asan by SANITIZER_KINDS, same as the scheduler). requests_queued_at_shutdown_are_released and shutdown_during_a_running_execution call __lsan_do_recoverable_leak_check() at their end, guarded by __SANITIZE_ADDRESS__ or __has_feature(address_sanitizer) as in parallel_case_runner.h (the scheduler's __SANITIZE_ADDRESS__-only guard is never true with Apple Clang 21, verified). Verification on macOS (Apple clang 21, no LSan; ASAN_OPTIONS=detect_leaks=1 aborts with 'detect_leaks is not supported on this platform'): all four binaries build without warnings; full suites pass: config 14/14 plain and _asan, scripting 21/21 plain and _asan (ASAN/UBSAN halt_on_error=1, no reports). Reproduction with MallocStackLogging=1 leaks --atExit and INDIGO_TEST_CASE_FILTER on builds of the current planner sources with the 2093c00a6 change to indigo_agent_planner.c reverted (pre-fix): config case 3966 leaks / 8185824 bytes, scripting case 1958 leaks / 4041312 bytes (leaks exit 1); current sources: 0 leaks for both (exit 0). The pre-fix _asan build passes on macOS because the LSan check is a no-op there. Not run: the LSan path itself (no Linux/GCC/LLVM-clang host available); the in-case check is unverified against false positives from Duktape or libindigo, and since indigo_run_tests does not fork, a leak left by an earlier case of the same suite would also fail these cases.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9b4b73763235369048c9cb15ad3b9a8462ad4b36",
+      "tree": "72c31800e97a4e368f2ff1b68c6ba6ff7c0494af",
+      "base": "master",
+      "at": "2026-11-30T13:44:57.572318Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T11:18:16.705605Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T11:18:50.313791Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1210817.575,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "ad4092786e940d415cbd054a569891f425dc679c12b6b7df2d36047081ccba17"
+  }
+}
