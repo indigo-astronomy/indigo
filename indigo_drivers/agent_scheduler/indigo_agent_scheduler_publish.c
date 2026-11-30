@@ -439,7 +439,7 @@ void update_plan(indigo_device *device, time_t now) {
 	// no run is planned inside the unsafe hold, which ends SAFE_DELAY after the latest unsafe report at the earliest
 	time_t hold_end = 0;
 	if (PRIVATE_DATA->started && PRIVATE_DATA->hold != HOLD_NONE) {
-		hold_end = (PRIVATE_DATA->unsafe_now ? now : PRIVATE_DATA->last_unsafe) + (time_t)(SETTINGS_SAFE_DELAY_ITEM->number.value * 60);
+		hold_end = (PRIVATE_DATA->safety.unsafe_now ? now : PRIVATE_DATA->safety.last_unsafe) + (time_t)(SETTINGS_SAFE_DELAY_ITEM->number.value * 60);
 	}
 	int count = 0;
 	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {

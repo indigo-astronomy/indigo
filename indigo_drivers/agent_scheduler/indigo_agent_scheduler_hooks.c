@@ -182,50 +182,30 @@ bool process_night(indigo_device *device, time_t now, int slot) {
 
 // -------------------------------------------------------------------------------- Unsafe hold
 
-// reduces AGENT_AUX_SAFETY of the Auxiliary Agent to safe or unsafe and keeps the time of the latest unsafe report; runs at every pass, also while the scheduler is stopped
+// evaluates AGENT_AUX_SAFETY of the Auxiliary Agent at every pass, also while the scheduler is stopped
 void evaluate_safety(indigo_device *device, time_t now) {
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	scheduler_safety_input input;
 	pthread_mutex_lock(&observed->mutex);
-	bool defined = observed->safety_defined;
-	bool seen = observed->safety_seen;
-	indigo_property_state light = observed->safety_light;
-	unsigned alerts = observed->safety_alerts;
+	input.defined = observed->safety_defined;
+	input.seen = observed->safety_seen;
+	input.light = observed->safety_light;
+	input.alerts = observed->safety_alerts;
 	pthread_mutex_unlock(&observed->mutex);
-	// IDLE is no information, BUSY is no safety value; both count as missing like an absent property
-	bool missing = !defined || light == INDIGO_IDLE_STATE || light == INDIGO_BUSY_STATE;
-	// an ALERT reverted to OK between two passes still counts
-	bool alerted = light == INDIGO_ALERT_STATE || alerts != PRIVATE_DATA->safety_alerts_seen;
-	bool unsafe = alerted || (missing && SAFETY_MISSING_UNSAFE_ITEM->sw.value);
-	PRIVATE_DATA->safety_alerts_seen = alerts;
-	// before the first Ok or Alert since the attach, e.g. after a restart, the scheduler holds until the safety is available, but the wait starts no SAFE_DELAY
-	bool awaited = unsafe && !alerted && !seen;
-	if (unsafe && !awaited) {
-		PRIVATE_DATA->last_unsafe = now;
-	}
-	bool unsafe_missing = unsafe && !alerted;
-	if (unsafe != PRIVATE_DATA->unsafe_now || unsafe_missing != PRIVATE_DATA->unsafe_missing || awaited != PRIVATE_DATA->safety_awaited) {
-		PRIVATE_DATA->unsafe_now = unsafe;
-		PRIVATE_DATA->unsafe_missing = unsafe_missing;
-		PRIVATE_DATA->safety_awaited = awaited;
+	if (scheduler_safety_evaluate(&PRIVATE_DATA->safety, &input, SAFETY_MISSING_UNSAFE_ITEM->sw.value, now)) {
 		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
 		schedule_save(device);
 	}
 }
 
-// the seconds until the hold may end, SAFE_DELAY after the latest unsafe report
-static double hold_remaining(indigo_device *device, time_t now) {
-	double remaining = (double)(PRIVATE_DATA->last_unsafe - now) + SETTINGS_SAFE_DELAY_ITEM->number.value * 60;
-	return remaining > 0 ? remaining : 0;
-}
-
 // the conditions have been safe for SAFE_DELAY
 bool hold_safe(indigo_device *device, time_t now) {
-	return !PRIVATE_DATA->unsafe_now && hold_remaining(device, now) <= 0;
+	return scheduler_safety_hold_safe(&PRIVATE_DATA->safety, SETTINGS_SAFE_DELAY_ITEM->number.value, now);
 }
 
 // enters the hold while the scheduler runs: everything that runs is aborted except the hooks that put the equipment away
 void enter_hold(indigo_device *device) {
-	if (PRIVATE_DATA->unsafe_missing) {
+	if (PRIVATE_DATA->safety.unsafe_missing) {
 		indigo_send_message(device, NULL, "No safety information, treated as unsafe, the scheduler holds");
 	} else {
 		indigo_send_message(device, NULL, "Unsafe conditions, the scheduler holds");
@@ -331,10 +311,10 @@ bool process_hold(indigo_device *device, time_t now, bool occupied) {
 	if (hold_safe(device, now)) {
 		return end_hold(device, now);
 	}
-	if (PRIVATE_DATA->unsafe_now) {
-		set_reason(device, PRIVATE_DATA->unsafe_missing ? "no safety information, treated as unsafe" : "unsafe conditions");
+	if (PRIVATE_DATA->safety.unsafe_now) {
+		set_reason(device, PRIVATE_DATA->safety.unsafe_missing ? "no safety information, treated as unsafe" : "unsafe conditions");
 	} else {
-		double remaining = hold_remaining(device, now);
+		double remaining = scheduler_safety_hold_remaining(&PRIVATE_DATA->safety, SETTINGS_SAFE_DELAY_ITEM->number.value, now);
 		char reason[INDIGO_VALUE_SIZE];
 		snprintf(reason, sizeof(reason), "unsafe hold ends in %d min", (int)ceil(remaining / 60));
 		set_reason(device, reason);

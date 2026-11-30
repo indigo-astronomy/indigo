@@ -49,15 +49,12 @@
 #include "indigo_agent_scheduler_task.h"
 #include "indigo_agent_scheduler_history.h"
 #include "indigo_agent_scheduler_script.h"
+#include "indigo_agent_scheduler_observe.h"
+#include "indigo_agent_scheduler_safety.h"
 
 #define MAX_TASKS									128
 #define TASKS_GROUP								"Tasks"
 #define AGENTS_GROUP							"Agents"
-#define MERIDIAN_FLIP_PROPERTY		"MERIDIAN_FLIP"
-#define SEQUENCER_OWNER_PROPERTY	"SEQUENCER_OWNER"
-// the names of indigo_agent_auxiliary.h, defined here as for the other agents
-#define AUX_SAFETY_PROPERTY				"AGENT_AUX_SAFETY"
-#define AUX_SAFETY_SAFE_ITEM			"SAFE"
 #define ESTIMATE_TIMEOUT					10
 #define MAX_PLAN_RUNS							256
 #define MAX_PLAN_ITEMS						MAX_PLAN_RUNS
@@ -70,17 +67,8 @@
 #define NIGHT_NOTICE_HORIZON			86400
 // a run or hook that ends this many seconds or more before or after its planned end changes the plan
 #define RUN_END_TOLERANCE					10
-// the agents of one role listed by its selector
-#define MAX_ROLE_AGENTS						16
 // the take or release of the sequencer is sent again after this many seconds while it has no effect
 #define OWNER_RETRY_INTERVAL			5
-// the takes and releases sent whose effect on SEQUENCER_OWNER is still to be matched
-#define MAX_OWNER_SCRIPTS					32
-
-#define AGENT_IMAGER_BUSY					0x01
-#define AGENT_MOUNT_BUSY					0x02
-#define AGENT_GUIDER_BUSY					0x04
-#define AGENT_SOLVER_BUSY					0x08
 
 #define PRIVATE_DATA							((scheduler_private_data *)device->private_data)
 
@@ -168,27 +156,6 @@
 #define AGENTS_PROPERTY						(PRIVATE_DATA->agents_property)
 #define AGENT_LIST_PROPERTY(role)	(PRIVATE_DATA->agent_list_properties[role])
 
-// the agents the scheduler works with, the items of AGENT_SCHEDULER_AGENTS in this order
-typedef enum {
-	ROLE_SCRIPTING = 0,
-	ROLE_IMAGER,
-	ROLE_MOUNT,
-	ROLE_GUIDER,
-	ROLE_AUX,
-	ROLE_SOLVER,
-	ROLE_COUNT
-} agent_role;
-
-// the items of SEQUENCER_OWNER of the Scripting Agent
-typedef enum {
-	OWNER_NAME = 0,
-	OWNER_IMAGER,
-	OWNER_MOUNT,
-	OWNER_GUIDER,
-	OWNER_SOLVER,
-	OWNER_COUNT
-} owner_item;
-
 typedef enum {
 	RUN_IDLE = 0,
 	RUN_STARTING,
@@ -221,71 +188,6 @@ typedef enum {
 	HOLD_START,
 	HOLD_RUN
 } hold_kind;
-
-// bus state observed by the client callbacks, guarded by its own mutex
-typedef struct {
-	pthread_mutex_t mutex;
-	bool scripting_present;
-	// incremented whenever the configured Scripting Agent appears, that is when its AGENT_SCRIPTING_RUN_SCRIPT is defined after it was not
-	unsigned scripting_appearances;
-	bool sequencer_present;
-	// the token of the last load script, 0 once its result is read; library_missing is the appearance of the Scripting Agent that reported no embedded library, 0 for none
-	int library_token;
-	unsigned library_missing;
-	indigo_property_state sequence_state;
-	unsigned busy_events;
-	unsigned finish_events;
-	indigo_property_state finish_state;
-	char finish_message[INDIGO_VALUE_SIZE];
-	// SEQUENCE_FAILURE.MESSAGE of the Scripting Agent, the reason of the failure that ended the sequence Alert, which Sequencer.js publishes before that update
-	char failure_message[INDIGO_VALUE_SIZE];
-	// results of the run and of the estimate are kept apart by their tokens
-	int run_token;
-	bool run_received;
-	bool run_ok;
-	char run_message[INDIGO_VALUE_SIZE];
-	int estimate_token;
-	bool estimate_received;
-	bool estimate_ok;
-	char estimate_message[INDIGO_VALUE_SIZE];
-	bool estimate_counts;
-	double estimate_values[6];
-	bool site_known;
-	double latitude, longitude, elevation;
-	unsigned agents_busy;
-	// CCD_LOCAL_MODE of the Imager Agent
-	bool imager_known;
-	char imager_dir[INDIGO_VALUE_SIZE];
-	char imager_object[INDIGO_VALUE_SIZE];
-	// MERIDIAN_FLIP of the Scripting Agent (Sequencer.js); disabled until defined and after its deletion
-	bool flip_enabled;
-	double flip_offset;
-	// incremented when flip_enabled or flip_offset changes
-	unsigned flip_generation;
-	// AGENT_AUX_SAFETY of the Auxiliary Agent: whether it is defined, the light of its SAFE item (IDLE when the item is absent) and the count of ALERT reports, which keeps an ALERT shorter than a tick
-	bool safety_defined;
-	indigo_property_state safety_light;
-	unsigned safety_alerts;
-	// AGENT_AUX_SAFETY has reported Ok or Alert at least once since the agent attached; until then the missing information is awaited, not reported as unsafe
-	bool safety_seen;
-	// the configured agents, written by the handler
-	char agents[ROLE_COUNT][INDIGO_NAME_SIZE];
-	// the agents of each role on the bus, recognised by their INFO; agents_generation changes with them
-	char present[ROLE_COUNT][MAX_ROLE_AGENTS][INDIGO_NAME_SIZE];
-	int present_count[ROLE_COUNT];
-	bool present_full[ROLE_COUNT];
-	unsigned agents_generation;
-	// SEQUENCER_OWNER of the Scripting Agent (Sequencer.js), all empty until defined and after its deletion
-	bool owner_defined;
-	char owner[OWNER_COUNT][INDIGO_NAME_SIZE];
-	// the takes ('T') and releases ('R') the scheduler sent and their tokens, oldest first, written by the handler before it sends them; the Scripting Agent runs them
-	// in this order and reports each token in SCHEDULER_RESULT after its effect on SEQUENCER_OWNER, so a reported token ends the scripts up to it; the end of the
-	// scheduler's ownership is its own release when a release is the next script not ended, otherwise a release by hand
-	char owner_scripts[MAX_OWNER_SCRIPTS];
-	int owner_script_tokens[MAX_OWNER_SCRIPTS];
-	int owner_script_count;
-	unsigned manual_releases;
-} scheduler_observed;
 
 typedef struct {
 	indigo_property *add_task_property;
@@ -426,14 +328,9 @@ typedef struct {
 	char reason[INDIGO_VALUE_SIZE];
 	// the reason names the plan's next task run and follows every new plan until another reason replaces it
 	bool reason_follows_plan;
-	// the safety: the time of the latest unsafe report (0 = never, saved), the last evaluation and the baseline of the ALERT count
-	time_t last_unsafe;
-	bool unsafe_now;
-	bool unsafe_missing;
-	// the first safety information since the attach is awaited, and whether the saved state was unsafe, which the wait keeps when it saves
-	bool safety_awaited;
+	// the safety evaluation, whose time of the latest unsafe report is saved, and whether the saved state was unsafe, which the wait for the first safety information keeps when it saves
+	scheduler_safety safety;
 	bool saved_unsafe;
-	unsigned safety_alerts_seen;
 	// the unsafe hold, whether its UNSAFE hook was handled and whether a sequence started by hand was aborted when it began
 	hold_kind hold;
 	bool unsafe_hook_done;
@@ -454,7 +351,6 @@ typedef struct scheduler_command {
 
 extern const char *role_item_names[ROLE_COUNT];
 extern const char *role_item_labels[ROLE_COUNT];
-extern const char *role_nouns[ROLE_COUNT];
 extern const agent_role owner_item_roles[OWNER_COUNT];
 extern indigo_client *agent_client;
 
@@ -465,8 +361,6 @@ extern int find_task(indigo_device *device, const char *name);
 extern bool name_taken(indigo_device *device, const char *name, int except);
 extern int order_index(indigo_device *device, int slot);
 extern const char *agent_name(indigo_device *device, agent_role role);
-extern bool role_matches(agent_role role, const char *name);
-extern bool has_control_character(const char *name);
 
 // indigo_agent_scheduler_persist.c
 extern void save_config(indigo_device *device);
@@ -496,7 +390,6 @@ extern void stop_commands(indigo_device *device);
 extern void command_handler(indigo_device *device, void *data);
 
 // indigo_agent_scheduler_exec.c
-extern void remove_owner_scripts(scheduler_observed *observed, int count);
 extern void release_owner(indigo_device *device);
 extern void set_reason(indigo_device *device, const char *reason);
 extern void request_stop(indigo_device *device, indigo_property_state state, const char *text);

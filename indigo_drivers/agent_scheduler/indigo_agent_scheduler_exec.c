@@ -27,13 +27,6 @@
 
 // -------------------------------------------------------------------------------- Sequencer owner
 
-// removes the oldest scripts; called with the mutex locked
-void remove_owner_scripts(scheduler_observed *observed, int count) {
-	observed->owner_script_count -= count;
-	memmove(observed->owner_scripts, observed->owner_scripts + count, observed->owner_script_count);
-	memmove(observed->owner_script_tokens, observed->owner_script_tokens + count, observed->owner_script_count * sizeof(int));
-}
-
 // SEQUENCER_OWNER names the scheduler and the configured agents as the Scripting Agent knows them; the solver counts only when one is configured
 static bool owner_matches(indigo_device *device, char owner[OWNER_COUNT][INDIGO_NAME_SIZE]) {
 	if (strcmp(owner[OWNER_NAME], device->name)) {
@@ -1200,7 +1193,7 @@ void process(indigo_device *device) {
 		update_task_states(device, now);
 	}
 	evaluate_safety(device, now);
-	if (PRIVATE_DATA->started && PRIVATE_DATA->hold == HOLD_NONE && PRIVATE_DATA->unsafe_now) {
+	if (PRIVATE_DATA->started && PRIVATE_DATA->hold == HOLD_NONE && PRIVATE_DATA->safety.unsafe_now) {
 		enter_hold(device);
 	}
 	// a stop finished in this pass lets late updates of the aborted sequence arrive before the next start

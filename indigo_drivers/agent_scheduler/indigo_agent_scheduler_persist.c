@@ -62,8 +62,8 @@ void save_config(indigo_device *device) {
 	indigo_save_property(device, NULL, SAFETY_MISSING_PROPERTY);
 	indigo_save_property(device, NULL, TIMELINE_HISTORY_WINDOW_PROPERTY);
 	// a hold that only awaits the first safety information is no unsafe report, it keeps the saved state
-	bool unsafe = PRIVATE_DATA->safety_awaited ? PRIVATE_DATA->saved_unsafe : PRIVATE_DATA->unsafe_now;
-	char *entries = scheduler_history_text(&PRIVATE_DATA->history, PRIVATE_DATA->last_unsafe, unsafe);
+	bool unsafe = PRIVATE_DATA->safety.safety_awaited ? PRIVATE_DATA->saved_unsafe : PRIVATE_DATA->safety.unsafe_now;
+	char *entries = scheduler_history_text(&PRIVATE_DATA->history, PRIVATE_DATA->safety.last_unsafe, unsafe);
 	indigo_property *history = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_HISTORY_PROPERTY_NAME, SCHEDULER_GROUP, "Restore history", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
 	indigo_init_text_item_raw(history->items, AGENT_SCHEDULER_RESTORE_HISTORY_ENTRIES_ITEM_NAME, "Entries", entries);
 	indigo_save_property(device, NULL, history);
