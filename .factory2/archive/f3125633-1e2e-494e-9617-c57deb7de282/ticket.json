@@ -1,0 +1,761 @@
+{
+  "schema_version": 1,
+  "ticket_id": "f3125633-1e2e-494e-9617-c57deb7de282",
+  "revision": 42,
+  "title": "agent_planner: overhead changes do not recompute estimates, an overrunning RUNNING record frees time still in use, descriptions are cut inside a UTF-8 character",
+  "description": "Found on 2026-11-30 by comparing indigo_agent_planner with the defects fixed in indigo_agent_scheduler (owner request). Three small defects.\n\n1. Overheads (analogue of the overhead point of scheduler ticket dd4ec12f): planner_estimate_apply() turns the counts into seconds with the FRAME_OVERHEAD and OPERATION_OVERHEAD current at that moment (indigo_agent_planner_exec.c:329-330); only the seconds are kept and persisted (// @estimate, indigo_agent_planner_task.c:2057). settings_handler() (indigo_agent_planner.c:922-942) only dirties the plan. Raising FRAME_OVERHEAD from 10 to 30 s for a 200-frame task keeps the old duration until the body is edited, also across restarts; DESIGN.md 7.9 and the guide do not say so. Fix: store the raw counts in @estimate and compute the duration at use, or re-request estimates when an overhead changes.\n2. Running time (analogue of scheduler ticket 3002bd75): occupy_fixed() (indigo_agent_planner_plan.c:241-250) occupies [start, start + effective duration] of a RUNNING record without extending it to now. A monitored orphan after a restart that has run past its expected end lets RESCHEDULE_PLAN place the next execution at t0 while the sequence still runs. Fix: occupy until max(start + d, now + 60 s).\n3. UTF-8: copy_description() (indigo_agent_planner_task.c:290-297) cuts at INDIGO_VALUE_SIZE - 1 bytes regardless of UTF-8, so a long non-ASCII SEQUENCE_FAILURE message or reason leaves a dangling lead byte that is published in AGENT_PLANNER_TASKS and stored; store-mode @record parsing does not re-validate it. Fix: cut at a character boundary.\n\nTests: unit test for the estimate after an overhead change (test_agent_planner_exec.c); unit test for an overrunning RUNNING record (test_agent_planner_plan.c, next to running_execution_occupies_its_time); unit test that planner_copy_text() of 600 bytes of a two-byte character gives valid UTF-8 of at most 511 bytes, plus a store-form and .config round trip of a valid non-ASCII @name and body. Bump the driver version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-30T10:53:04.275874Z",
+  "status": "closed",
+  "branch": "ticket/f3125633-1e2e-494e-9617-c57deb7de282",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "19961d1a-087e-46e6-a096-17c3a5891d3a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T16:02:32.208525Z",
+          "last_activity_at": "2026-11-30T16:22:49.436600Z",
+          "ended_at": "2026-11-30T16:22:49.436600Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1217228.075,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T16:02:32.208525Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/f3125633-1e2e-494e-9617-c57deb7de282"
+        },
+        {
+          "at": "2026-11-30T16:22:49.436600Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1217228.075,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a3cf09b7-cd03-4876-be17-9013c3dbb369",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T16:22:49.436760Z",
+          "last_activity_at": "2026-11-30T16:27:05.348011Z",
+          "ended_at": "2026-11-30T16:27:05.348011Z",
+          "outcome": {
+            "summary": "All three points are fixed in ce70f8a20. (1) planner_estimate_apply() keeps the counts; planner_estimate_overheads() computes the duration from them. settings_handler() recomputes every known estimate, republishes when one changed and saves. add_task_handler() recomputes a replayed task, so the order of settings and task replay does not matter. The store form writes the counts and the parser is strict. A pre-upgrade known @estimate without counts is read as NONE and estimated again (documented in DESIGN 4.4). settings_handler runs on the single planner job queue, like add/estimate_answer, so no new race. (2) occupy_fixed() extends a RUNNING record to max(start+d, t0+60). (3) copy_description() drops a trailing partial UTF-8 character; every description/estimate_message path goes through it. The tests target the contract: overrunning_execution_occupies_until_after_t0 expects 19:01 (19:00 before the fix), the scripting test follows FRAME_OVERHEAD 17 and OPERATION_OVERHEAD 35, the UTF-8 cut and non-ASCII store/.config round trips are covered, and the unit exec test covers counts in the store form and a legacy line. DESIGN.md (4.3, 4.4, 6.1, 7.9, table) and the guide are updated. DRIVER_VERSION 0x0300000A -> 0x0300000B. Formatting conforms. Reviewer reruns in the worktree: unit task/plan/exec, integration test_agent_planner_config (also the ASan build) and test_agent_planner_scripting all pass. No blocking defects. Out of scope: other INDIGO_COPY_VALUE text copies (end_message, hook_failure, plan_failure, exec_reason) can still cut inside a UTF-8 character. After an upgrade, tasks use the 60 min default until they are estimated again. No integration case restarts with changed overheads; the restore path is covered only through the unit-level planner_estimate_overheads() after parse.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 255911.251,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e42e91e1-0d7f-4f1c-aef6-18c61c53d03e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-30T16:44:59.732614Z",
+          "last_activity_at": "2026-11-30T16:44:59.732709Z",
+          "ended_at": "2026-11-30T16:44:59.732709Z",
+          "outcome": {
+            "summary": "Re-review of bf0e4bec1 (since ce70f8a20). (4) The reasoning holds. execution->end = now + d (exec.c:441) reaches planned_end only, and planned_end is used only in the end-of-run comparison (planner.c:2371-2377). Planning occupancy comes from occupy_fixed(), which uses start + effective_duration and not execution->end, so leaving it unchanged is correct. (5) The INDIGO_AGENTS.md sentence is accurate. (6) planner_copy_value() is correct, and end_at_character() is shared with copy_description(). Every call passes sizeof() of the real target. INDIGO_COPY_VALUE always memset INDIGO_VALUE_SIZE bytes whatever the target size, so the replacement is also safer. Nothing depends on the zero-filled tail: the only memcmp uses compare planner_site and the night sky, which receive none of these copies; labels, values and dispatch fields are used as C strings; slot->dispatch is memset before reuse. No INDIGO_COPY_VALUE use remains in the planner. Unit assertions cover 600 bytes of U+00E9 giving 510 bytes of valid UTF-8, an 8-byte buffer keeping a tab and dropping a partial euro sign, and a short copy. (8) restored_estimate_follows_the_overheads checks the restored duration from the counts with FRAME_OVERHEAD 30 and OPERATION_OVERHEAD 60, the change to 10, the saved 950 s with counts, and the duration after a restart. The implementer's ablation shows it fails without the add_task_handler recompute. The Makefile now lists the internal header. Formatting conforms and git diff --check is clean. Reviewer reruns after a rebuild: unit task/plan/exec, integration test_agent_planner_config (normal and ASan/UBSan) and test_agent_planner_scripting all pass. No defects.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.095,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T16:22:49.436760Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T16:27:05.348011Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "All three points are fixed in ce70f8a20. (1) planner_estimate_apply() keeps the counts; planner_estimate_overheads() computes the duration from them. settings_handler() recomputes every known estimate, republishes when one changed and saves. add_task_handler() recomputes a replayed task, so the order of settings and task replay does not matter. The store form writes the counts and the parser is strict. A pre-upgrade known @estimate without counts is read as NONE and estimated again (documented in DESIGN 4.4). settings_handler runs on the single planner job queue, like add/estimate_answer, so no new race. (2) occupy_fixed() extends a RUNNING record to max(start+d, t0+60). (3) copy_description() drops a trailing partial UTF-8 character; every description/estimate_message path goes through it. The tests target the contract: overrunning_execution_occupies_until_after_t0 expects 19:01 (19:00 before the fix), the scripting test follows FRAME_OVERHEAD 17 and OPERATION_OVERHEAD 35, the UTF-8 cut and non-ASCII store/.config round trips are covered, and the unit exec test covers counts in the store form and a legacy line. DESIGN.md (4.3, 4.4, 6.1, 7.9, table) and the guide are updated. DRIVER_VERSION 0x0300000A -> 0x0300000B. Formatting conforms. Reviewer reruns in the worktree: unit task/plan/exec, integration test_agent_planner_config (also the ASan build) and test_agent_planner_scripting all pass. No blocking defects. Out of scope: other INDIGO_COPY_VALUE text copies (end_message, hook_failure, plan_failure, exec_reason) can still cut inside a UTF-8 character. After an upgrade, tasks use the 60 min default until they are estimated again. No integration case restarts with changed overheads; the restore path is covered only through the unit-level planner_estimate_overheads() after parse."
+        },
+        {
+          "at": "2026-11-30T16:44:59.732614Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T16:44:59.732709Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of bf0e4bec1 (since ce70f8a20). (4) The reasoning holds. execution->end = now + d (exec.c:441) reaches planned_end only, and planned_end is used only in the end-of-run comparison (planner.c:2371-2377). Planning occupancy comes from occupy_fixed(), which uses start + effective_duration and not execution->end, so leaving it unchanged is correct. (5) The INDIGO_AGENTS.md sentence is accurate. (6) planner_copy_value() is correct, and end_at_character() is shared with copy_description(). Every call passes sizeof() of the real target. INDIGO_COPY_VALUE always memset INDIGO_VALUE_SIZE bytes whatever the target size, so the replacement is also safer. Nothing depends on the zero-filled tail: the only memcmp uses compare planner_site and the night sky, which receive none of these copies; labels, values and dispatch fields are used as C strings; slot->dispatch is memset before reuse. No INDIGO_COPY_VALUE use remains in the planner. Unit assertions cover 600 bytes of U+00E9 giving 510 bytes of valid UTF-8, an 8-byte buffer keeping a tab and dropping a partial euro sign, and a short copy. (8) restored_estimate_follows_the_overheads checks the restored duration from the counts with FRAME_OVERHEAD 30 and OPERATION_OVERHEAD 60, the change to 10, the saved 950 s with counts, and the duration after a restart. The implementer's ablation shows it fails without the add_task_handler recompute. The Makefile now lists the internal header. Formatting conforms and git diff --check is clean. Reviewer reruns after a rebuild: unit task/plan/exec, integration test_agent_planner_config (normal and ASan/UBSan) and test_agent_planner_scripting all pass. No defects."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of bf0e4bec1 (since ce70f8a20). (4) The reasoning holds. execution->end = now + d (exec.c:441) reaches planned_end only, and planned_end is used only in the end-of-run comparison (planner.c:2371-2377). Planning occupancy comes from occupy_fixed(), which uses start + effective_duration and not execution->end, so leaving it unchanged is correct. (5) The INDIGO_AGENTS.md sentence is accurate. (6) planner_copy_value() is correct, and end_at_character() is shared with copy_description(). Every call passes sizeof() of the real target. INDIGO_COPY_VALUE always memset INDIGO_VALUE_SIZE bytes whatever the target size, so the replacement is also safer. Nothing depends on the zero-filled tail: the only memcmp uses compare planner_site and the night sky, which receive none of these copies; labels, values and dispatch fields are used as C strings; slot->dispatch is memset before reuse. No INDIGO_COPY_VALUE use remains in the planner. Unit assertions cover 600 bytes of U+00E9 giving 510 bytes of valid UTF-8, an 8-byte buffer keeping a tab and dropping a partial euro sign, and a short copy. (8) restored_estimate_follows_the_overheads checks the restored duration from the counts with FRAME_OVERHEAD 30 and OPERATION_OVERHEAD 60, the change to 10, the saved 950 s with counts, and the duration after a restart. The implementer's ablation shows it fails without the add_task_handler recompute. The Makefile now lists the internal header. Formatting conforms and git diff --check is clean. Reviewer reruns after a rebuild: unit task/plan/exec, integration test_agent_planner_config (normal and ASan/UBSan) and test_agent_planner_scripting all pass. No defects.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 255911.346,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "97d998d8-905c-4ec1-ad9a-43f3a7ea89d8",
+      "event": "ticket/created",
+      "at": "2026-11-30T10:53:04.276534Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e000360b-24fa-4eb3-8e8c-a08fac9b34f7",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T10:53:47.122744Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ad8e48c0-1e1a-4dd2-9691-d627a9bd1a7a",
+      "event": "task/progress",
+      "at": "2026-11-30T16:02:32.208823Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Implementation started on branch ticket/f3125633-1e2e-494e-9617-c57deb7de282"
+    },
+    {
+      "event_id": "9dc039e4-d8cc-43f9-bd53-f02da3f897b9",
+      "event": "ticket/started",
+      "at": "2026-11-30T16:02:32.210769Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/f3125633-1e2e-494e-9617-c57deb7de282",
+      "base": "master"
+    },
+    {
+      "event_id": "fb2abadd-9ac2-4b3e-a72b-33a992d97492",
+      "event": "task/progress",
+      "at": "2026-11-30T16:02:52.572273Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Implementer launched; reading agent_planner sources",
+      "attempt_id": "19961d1a-087e-46e6-a096-17c3a5891d3a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "636b3486-eac5-4306-87b0-ccc2e1da5876",
+      "event": "task/progress",
+      "at": "2026-11-30T16:04:46.574542Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Writing reproduction tests for the three defects"
+    },
+    {
+      "event_id": "f6915baa-1bf0-407a-bb67-03e85927895c",
+      "event": "task/progress",
+      "at": "2026-11-30T16:05:43.412116Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Building and running reproduction: planner task/plan unit tests, scripting integration"
+    },
+    {
+      "event_id": "8f26d82b-2088-48a2-82d6-5b53f7c4b54f",
+      "event": "task/progress",
+      "at": "2026-11-30T16:08:59.483353Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Running planner unit tests after the fix"
+    },
+    {
+      "event_id": "ffdda359-5730-4049-807d-d4e330d40cbc",
+      "event": "task/progress",
+      "at": "2026-11-30T16:11:40.874380Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Running planner config and scripting integration tests"
+    },
+    {
+      "event_id": "c32da716-19e3-4e00-bd3f-0555fbd4f805",
+      "event": "task/progress",
+      "at": "2026-11-30T16:15:45.096927Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "78dec677-8251-4514-a0a8-3096cad0ef9b",
+      "event": "task/progress",
+      "at": "2026-11-30T16:15:45.121194Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "58510b20-eca9-409f-bbd1-ad6aaf34e2da",
+      "event": "task/progress",
+      "at": "2026-11-30T16:15:45.123073Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "055e6340-3de5-47bc-9852-33b23d1f59f3",
+      "event": "task/progress",
+      "at": "2026-11-30T16:17:58.425950Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "51bfee05-23ed-4cf3-a4fa-cfeaf1169533",
+      "event": "check/passed",
+      "at": "2026-11-30T16:17:58.430322Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "ce70f8a20d48f963a99002899b5627378b96c409",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0b685f74-c297-429d-93a3-83d42521ce5f",
+      "event": "task/progress",
+      "at": "2026-11-30T16:18:05.268683Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Running planner reschedule, hooks and safety integration tests"
+    },
+    {
+      "event_id": "50a67fe1-f662-46c8-9583-5a6780bddd56",
+      "event": "ticket/note",
+      "at": "2026-11-30T16:21:16.318299Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction and verification (implementer, 2026-11-30).\nBefore the fix (new tests on the unchanged code):\n1. Overheads: test_agent_planner_scripting estimates_through_the_scripting_agent, after the estimate 00:02:11 with FRAME_OVERHEAD 7, setting FRAME_OVERHEAD 17 kept 00:02:11; failed at 'estimated(\"Counted\", \"00:02:41\")'.\n2. Running time: test_agent_planner_plan overrunning_execution_occupies_until_after_t0 (RUNNING started 17:00, 60 min, t0 19:00) placed the next task at t0: 'expected time 1795892460, got 1795892400'.\n3. UTF-8: test_agent_planner_task long_descriptions_are_cut_at_a_character failed (511 bytes ending in a lead byte), and non_ascii_text_survives_the_store_form failed: the store form with the dangling byte was refused on restore (restored == NULL).\nFix: (1) a known estimate keeps the counts of estimate() (planner_task estimate_exposure/frames/operations/waits); planner_estimate_overheads() computes the duration from them; settings_handler() recomputes every known estimate and republishes, the ADD replay recomputes a restored task; @estimate stores '<hash> <seconds> exposure= frames= operations= waits='; a known @estimate without counts (earlier format) is read as no estimate, so the body is estimated again. (2) occupy_fixed() occupies a RUNNING record until max(start + d, t0 + 60 s). (3) copy_description() drops a partial UTF-8 character at the end, also one left by an earlier snprintf cut. DRIVER_VERSION 0x0300000A -> 0x0300000B. DESIGN.md (4.4, 4.x description, 6.1 occupied time, 7.9, table 16) and INDIGO_PLANNER_GUIDE.md updated.\nAfter the fix: unit test_agent_planner_task/plan/exec/altitude/sky all pass (exec adds overhead recompute, store round trip of counts, legacy line re-estimated); integration test_agent_planner_config (fixture @estimate updated to the counts form, non-ASCII @name and body .config round trip added) passes; test_agent_planner_scripting passes (estimate follows FRAME_OVERHEAD 17 -> 00:02:41 and OPERATION_OVERHEAD 35 -> 00:0",
+      "tokens": null
+    },
+    {
+      "event_id": "d3cff8e1-7a35-47ac-8dd0-4f128cfed16a",
+      "event": "task/progress",
+      "at": "2026-11-30T16:22:20.454952Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c8b9ea56-9ed5-4ebb-9ff9-5a562c583547",
+      "text": "Done: flow check passed; planner unit and all planner integration suites pass"
+    },
+    {
+      "event_id": "e86d31b4-a876-44f2-96ac-5335e6171964",
+      "event": "ticket/note",
+      "at": "2026-11-30T16:22:20.537951Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Additional runs after the fix: integration test_agent_planner_hooks and test_agent_planner_safety pass.",
+      "tokens": null
+    },
+    {
+      "event_id": "5cc6e653-7780-41e4-b696-980ff128380c",
+      "event": "task/progress",
+      "at": "2026-11-30T16:22:49.436822Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "646bf3d9-7e8a-404a-8d77-0f63a0f306d4",
+      "event": "review/started",
+      "at": "2026-11-30T16:22:49.437966Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "565c4e1c-3e39-4004-a1d9-3d992b31a10a",
+      "event": "task/progress",
+      "at": "2026-11-30T16:22:57.361864Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "text": "Reviewer started: reading the diff against master",
+      "attempt_id": "a3cf09b7-cd03-4876-be17-9013c3dbb369",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "67d3285a-3cdf-4123-945e-04cf30b8eccd",
+      "event": "task/progress",
+      "at": "2026-11-30T16:24:10.777669Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "text": "Running planner unit tests and test_agent_planner_config/scripting in the worktree"
+    },
+    {
+      "event_id": "3adb1fa8-a70f-4d15-8716-1d3d78823387",
+      "event": "task/progress",
+      "at": "2026-11-30T16:27:05.348139Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bfc6f08a-a924-4f9e-ad78-f25a73f073a7",
+      "event": "review/passed",
+      "at": "2026-11-30T16:27:05.349555Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ce70f8a20d48f963a99002899b5627378b96c409"
+    },
+    {
+      "event_id": "0e99208e-19e2-4b8b-95c7-bc8a26a367f6",
+      "event": "question/asked",
+      "at": "2026-11-30T16:27:25.306546Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open points before close, for each: resolve in this ticket, note, or drop? 1 flaky requests_during_execution_do_not_hang; 2 long FAILED/UNPLANNED descriptions shortened on restore (pre-existing); 3 estimates >18 digits refused on restore (pre-existing); 4 executor end of RUNNING record (now + d) overrun not checked; 5 INDIGO_AGENTS.md does not mention overhead change applies immediately; 6 other INDIGO_COPY_VALUE text copies (end_message, hook_failure, plan_failure, exec_reason, stop_message) can still cut inside UTF-8; 7 old-format @estimate dropped after upgrade (documented); 8 no integration test of restart with changed overheads."
+    },
+    {
+      "event_id": "7823f730-13c1-4e3e-8686-556c65fa2f8c",
+      "event": "question/answered",
+      "at": "2026-11-30T16:28:57.211424Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner agrees with the proposal: resolve in this ticket 4 (check/fix executor end of RUNNING record overrun), 5 (INDIGO_AGENTS.md sentence), 6 (UTF-8-safe cut for other INDIGO_COPY_VALUE texts), 8 (integration test of restart with changed overheads); record 1 and 2 as notes; drop 3 and 7."
+    },
+    {
+      "event_id": "f6358b77-cb0c-4914-b573-2c406dbede71",
+      "event": "ticket/note",
+      "at": "2026-11-30T16:28:57.305631Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: keep as note): test_agent_planner_scripting requests_during_execution_do_not_hang failed once in a full-suite run (ADD did not settle within 5 s); passed 3/3 alone and the full suite passed on rerun; unrelated to this change, likely a timing flake.",
+      "tokens": null
+    },
+    {
+      "event_id": "e10f6273-4db3-4611-b5c2-604b3f3d98e8",
+      "event": "ticket/note",
+      "at": "2026-11-30T16:28:57.398657Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: keep as note, pre-existing): published @execution description of a FAILED or UNPLANNED record carries a prefix/suffix (e.g. 'final: ') and is cut to 511 bytes, so a description near the limit comes back shorter after a store round trip; now always valid UTF-8 but not restored byte for byte.",
+      "tokens": null
+    },
+    {
+      "event_id": "cd9bc9c7-7855-46ba-a64e-f47f157bd2ae",
+      "event": "task/progress",
+      "at": "2026-11-30T16:29:08.596548Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Follow-up: executor running end, INDIGO_AGENTS.md, UTF-8 safe copies, restore test"
+    },
+    {
+      "event_id": "acf81e32-d71b-439c-8d42-4808ead12fd1",
+      "event": "task/progress",
+      "at": "2026-11-30T16:32:02.665587Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running planner unit and config integration tests for the follow-up"
+    },
+    {
+      "event_id": "354e2f74-9327-496e-959a-8e466885794e",
+      "event": "task/progress",
+      "at": "2026-11-30T16:33:11.203836Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0d41b5c3-b060-42d2-b832-a0542873218a",
+      "event": "task/progress",
+      "at": "2026-11-30T16:33:11.259534Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9e927c93-afc3-4096-8c4e-9f2f7b990e82",
+      "event": "task/progress",
+      "at": "2026-11-30T16:33:11.262067Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "dfb74755-3e5a-4d93-aad4-18bdcdc2e967",
+      "event": "task/progress",
+      "at": "2026-11-30T16:35:08.969761Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "eb9a1665-631e-49be-a771-bdb7f4e1e4f0",
+      "event": "check/passed",
+      "at": "2026-11-30T16:35:08.975758Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "bf0e4bec175e08a36487f9e33c4a80de3a5c4085",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "340788c1-5183-4e5c-a356-53705cec90cc",
+      "event": "ticket/note",
+      "at": "2026-11-30T16:35:23.914110Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Follow-up on owner points 4, 5, 6 and 8 (implementer, 2026-11-30).\nPoint 4 (executor end of a RUNNING record): no overrun defect, no change. planner_exec_run() sets execution->end = now + duration as the expected end of the run. It is published in the @execution line, and dispatch() and the orphan adoption copy it to planned_end. planned_end is only compared with the actual end to decide whether the run ended on time (within PLANNER_RUN_END_TOLERANCE), was progress (within SLIP_TOLERANCE) or dirties the plan. Extending it past t0 would hide an overrun from that comparison: an overrunning orphan would count as on time instead of making the plan dirty. The time a RUNNING record occupies for planning is decided only in occupy_fixed(), already fixed. No other place computes a running execution's end.\nPoint 5: INDIGO_AGENTS.md durations summary now says that a change of FRAME_OVERHEAD or OPERATION_OVERHEAD applies to the known estimates immediately.\nPoint 6: reproduced in a scratch program: INDIGO_COPY_VALUE of 600 bytes of U+00E9 gives 511 bytes ending in lead byte 0xC3. Fix: new planner_copy_value(target, size, source) in indigo_agent_planner_task.c shares the end-at-character trimming with copy_description() but keeps control characters. It replaces all 19 INDIGO_COPY_VALUE uses in indigo_agent_planner.c (end_message, hook_failure, adopted_failure, plan_failure, exec_reason, stop_message, slot->failure, observed property text values, task labels, local message copies), the 5 task->reason copies in indigo_agent_planner_plan.c and the snprintf in planner_dispatch_set() (result and warning of the Scripting Agent). New unit assertions in long_descriptions_are_cut_at_a_character: 510 valid bytes from 600 bytes of U+00E9, an 8-byte buffer keeps a tab and drops a partial euro sign.\nPoint 8: new integration case restored_estimate_follows_the_overheads in test_agent_planner_config.c. The stored config has FRAME_OVERHEAD 30, OPERATION_OVERHEAD 60 and a task @estimate with store",
+      "tokens": null
+    },
+    {
+      "event_id": "7cecfcdf-84d4-4605-b8ba-b095df613141",
+      "event": "ticket/note",
+      "at": "2026-11-30T16:41:22.534606Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Follow-up runs on the final code: integration test_agent_planner_scripting, test_agent_planner_reschedule, test_agent_planner_hooks and test_agent_planner_safety all pass.",
+      "tokens": null
+    },
+    {
+      "event_id": "76d2dd78-0af7-4f89-8710-73df9218379b",
+      "event": "task/progress",
+      "at": "2026-11-30T16:41:22.645488Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Follow-up done: flow check passed, all planner unit and integration suites pass"
+    },
+    {
+      "event_id": "476a95a6-e04d-48e4-8dbd-10fea2f3ee10",
+      "event": "task/progress",
+      "at": "2026-11-30T16:42:19.583800Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "text": "Re-review: running planner unit tests and config/scripting integration tests",
+      "attempt_id": "a3cf09b7-cd03-4876-be17-9013c3dbb369",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9dffd112-0c51-43d6-96a9-bb94740f085b",
+      "event": "task/progress",
+      "at": "2026-11-30T16:44:59.732878Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8911a635-18f3-4a74-97a7-9380915e2e9c",
+      "event": "review/passed",
+      "at": "2026-11-30T16:44:59.735491Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "adffd182-883b-427f-b68c-b228f5c3e76e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "bf0e4bec175e08a36487f9e33c4a80de3a5c4085"
+    },
+    {
+      "event_id": "0aad4912-09d0-4476-97aa-2729e154b92e",
+      "event": "question/asked",
+      "at": "2026-11-30T16:45:13.746563Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Round 2 open points: A planner_copy_value() does not zero-fill the buffer tail (reviewer: nothing depends on it) - proposal drop; B INDIGO_COPY_VALUE in other agents/drivers still cuts inside UTF-8 - proposal note; C remaining snprintf %s copies between same-size buffers (task->reason) - proposal drop. Then close."
+    },
+    {
+      "event_id": "ad077ca3-9df1-4f69-a4b9-fd5a68120f87",
+      "event": "question/answered",
+      "at": "2026-11-30T19:01:41.737098Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: handle round-2 points as proposed (A drop, B note, C drop) and close."
+    },
+    {
+      "event_id": "20980fc4-bfa4-476a-a188-fdf9132bc669",
+      "event": "ticket/note",
+      "at": "2026-11-30T19:01:41.840906Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: keep as note, out of scope): INDIGO_COPY_VALUE in other agents and drivers still cuts inside a UTF-8 character; the planner now uses planner_copy_value(). No framework change made.",
+      "tokens": null
+    },
+    {
+      "event_id": "90b75abf-55b4-401f-a4b9-191d1e7f4205",
+      "event": "ticket/closed",
+      "at": "2026-11-30T19:01:42.222147Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-30T19:01:42.222119Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "dd116863e9b4beaa76f90185ac983cef7c0ff20e"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ce70f8a20d48f963a99002899b5627378b96c409",
+        "tree": "364ff6dc07200e62d3944aee3c48fccd96615147",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T16:15:45.120429Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/f3125633-1e2e-494e-9617-c57deb7de282/364ff6dc0720-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ce70f8a20d48f963a99002899b5627378b96c409",
+        "tree": "364ff6dc07200e62d3944aee3c48fccd96615147",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T16:17:58.423299Z",
+        "duration_s": 133.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/f3125633-1e2e-494e-9617-c57deb7de282/364ff6dc0720-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bf0e4bec175e08a36487f9e33c4a80de3a5c4085",
+        "tree": "22d42c95c8c6c58b65986d8c3164dc5ce6453f7f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T16:33:11.258446Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/f3125633-1e2e-494e-9617-c57deb7de282/22d42c95c8c6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "bf0e4bec175e08a36487f9e33c4a80de3a5c4085",
+        "tree": "22d42c95c8c6c58b65986d8c3164dc5ce6453f7f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T16:35:08.966590Z",
+        "duration_s": 117.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/f3125633-1e2e-494e-9617-c57deb7de282/22d42c95c8c6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "All three points are fixed in ce70f8a20. (1) planner_estimate_apply() keeps the counts; planner_estimate_overheads() computes the duration from them. settings_handler() recomputes every known estimate, republishes when one changed and saves. add_task_handler() recomputes a replayed task, so the order of settings and task replay does not matter. The store form writes the counts and the parser is strict. A pre-upgrade known @estimate without counts is read as NONE and estimated again (documented in DESIGN 4.4). settings_handler runs on the single planner job queue, like add/estimate_answer, so no new race. (2) occupy_fixed() extends a RUNNING record to max(start+d, t0+60). (3) copy_description() drops a trailing partial UTF-8 character; every description/estimate_message path goes through it. The tests target the contract: overrunning_execution_occupies_until_after_t0 expects 19:01 (19:00 before the fix), the scripting test follows FRAME_OVERHEAD 17 and OPERATION_OVERHEAD 35, the UTF-8 cut and non-ASCII store/.config round trips are covered, and the unit exec test covers counts in the store form and a legacy line. DESIGN.md (4.3, 4.4, 6.1, 7.9, table) and the guide are updated. DRIVER_VERSION 0x0300000A -> 0x0300000B. Formatting conforms. Reviewer reruns in the worktree: unit task/plan/exec, integration test_agent_planner_config (also the ASan build) and test_agent_planner_scripting all pass. No blocking defects. Out of scope: other INDIGO_COPY_VALUE text copies (end_message, hook_failure, plan_failure, exec_reason) can still cut inside a UTF-8 character. After an upgrade, tasks use the 60 min default until they are estimated again. No integration case restarts with changed overheads; the restore path is covered only through the unit-level planner_estimate_overheads() after parse.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "ce70f8a20d48f963a99002899b5627378b96c409",
+        "tree": "364ff6dc07200e62d3944aee3c48fccd96615147",
+        "at": "2026-11-30T16:27:05.347799Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of bf0e4bec1 (since ce70f8a20). (4) The reasoning holds. execution->end = now + d (exec.c:441) reaches planned_end only, and planned_end is used only in the end-of-run comparison (planner.c:2371-2377). Planning occupancy comes from occupy_fixed(), which uses start + effective_duration and not execution->end, so leaving it unchanged is correct. (5) The INDIGO_AGENTS.md sentence is accurate. (6) planner_copy_value() is correct, and end_at_character() is shared with copy_description(). Every call passes sizeof() of the real target. INDIGO_COPY_VALUE always memset INDIGO_VALUE_SIZE bytes whatever the target size, so the replacement is also safer. Nothing depends on the zero-filled tail: the only memcmp uses compare planner_site and the night sky, which receive none of these copies; labels, values and dispatch fields are used as C strings; slot->dispatch is memset before reuse. No INDIGO_COPY_VALUE use remains in the planner. Unit assertions cover 600 bytes of U+00E9 giving 510 bytes of valid UTF-8, an 8-byte buffer keeping a tab and dropping a partial euro sign, and a short copy. (8) restored_estimate_follows_the_overheads checks the restored duration from the counts with FRAME_OVERHEAD 30 and OPERATION_OVERHEAD 60, the change to 10, the saved 950 s with counts, and the duration after a restart. The implementer's ablation shows it fails without the add_task_handler recompute. The Makefile now lists the internal header. Formatting conforms and git diff --check is clean. Reviewer reruns after a rebuild: unit task/plan/exec, integration test_agent_planner_config (normal and ASan/UBSan) and test_agent_planner_scripting all pass. No defects.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "bf0e4bec175e08a36487f9e33c4a80de3a5c4085",
+        "tree": "22d42c95c8c6c58b65986d8c3164dc5ce6453f7f",
+        "at": "2026-11-30T16:44:59.732037Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T16:21:16.317087Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction and verification (implementer, 2026-11-30).\nBefore the fix (new tests on the unchanged code):\n1. Overheads: test_agent_planner_scripting estimates_through_the_scripting_agent, after the estimate 00:02:11 with FRAME_OVERHEAD 7, setting FRAME_OVERHEAD 17 kept 00:02:11; failed at 'estimated(\"Counted\", \"00:02:41\")'.\n2. Running time: test_agent_planner_plan overrunning_execution_occupies_until_after_t0 (RUNNING started 17:00, 60 min, t0 19:00) placed the next task at t0: 'expected time 1795892460, got 1795892400'.\n3. UTF-8: test_agent_planner_task long_descriptions_are_cut_at_a_character failed (511 bytes ending in a lead byte), and non_ascii_text_survives_the_store_form failed: the store form with the dangling byte was refused on restore (restored == NULL).\nFix: (1) a known estimate keeps the counts of estimate() (planner_task estimate_exposure/frames/operations/waits); planner_estimate_overheads() computes the duration from them; settings_handler() recomputes every known estimate and republishes, the ADD replay recomputes a restored task; @estimate stores '<hash> <seconds> exposure= frames= operations= waits='; a known @estimate without counts (earlier format) is read as no estimate, so the body is estimated again. (2) occupy_fixed() occupies a RUNNING record until max(start + d, t0 + 60 s). (3) copy_description() drops a partial UTF-8 character at the end, also one left by an earlier snprintf cut. DRIVER_VERSION 0x0300000A -> 0x0300000B. DESIGN.md (4.4, 4.x description, 6.1 occupied time, 7.9, table 16) and INDIGO_PLANNER_GUIDE.md updated.\nAfter the fix: unit test_agent_planner_task/plan/exec/altitude/sky all pass (exec adds overhead recompute, store round trip of counts, legacy line re-estimated); integration test_agent_planner_config (fixture @estimate updated to the counts form, non-ASCII @name and body .config round trip added) passes; test_agent_planner_scripting passes (estimate follows FRAME_OVERHEAD 17 -> 00:02:41 and OPERATION_OVERHEAD 35 -> 00:02:26); test_agent_planner_reschedule passes. flow check (whitespace, unit) passed on tree 364ff6dc.\nLimitation: one full run of test_agent_planner_scripting failed once in requests_during_execution_do_not_hang (ADD not settled within 5 s under the enumeration loop); the case passed 3/3 alone and the full suite passed on rerun; it does not touch the changed code paths and looks like a timing flake.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T16:22:20.536771Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Additional runs after the fix: integration test_agent_planner_hooks and test_agent_planner_safety pass.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T16:28:57.304324Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: keep as note): test_agent_planner_scripting requests_during_execution_do_not_hang failed once in a full-suite run (ADD did not settle within 5 s); passed 3/3 alone and the full suite passed on rerun; unrelated to this change, likely a timing flake.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T16:28:57.397327Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: keep as note, pre-existing): published @execution description of a FAILED or UNPLANNED record carries a prefix/suffix (e.g. 'final: ') and is cut to 511 bytes, so a description near the limit comes back shorter after a store round trip; now always valid UTF-8 but not restored byte for byte.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T16:35:23.911332Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Follow-up on owner points 4, 5, 6 and 8 (implementer, 2026-11-30).\nPoint 4 (executor end of a RUNNING record): no overrun defect, no change. planner_exec_run() sets execution->end = now + duration as the expected end of the run. It is published in the @execution line, and dispatch() and the orphan adoption copy it to planned_end. planned_end is only compared with the actual end to decide whether the run ended on time (within PLANNER_RUN_END_TOLERANCE), was progress (within SLIP_TOLERANCE) or dirties the plan. Extending it past t0 would hide an overrun from that comparison: an overrunning orphan would count as on time instead of making the plan dirty. The time a RUNNING record occupies for planning is decided only in occupy_fixed(), already fixed. No other place computes a running execution's end.\nPoint 5: INDIGO_AGENTS.md durations summary now says that a change of FRAME_OVERHEAD or OPERATION_OVERHEAD applies to the known estimates immediately.\nPoint 6: reproduced in a scratch program: INDIGO_COPY_VALUE of 600 bytes of U+00E9 gives 511 bytes ending in lead byte 0xC3. Fix: new planner_copy_value(target, size, source) in indigo_agent_planner_task.c shares the end-at-character trimming with copy_description() but keeps control characters. It replaces all 19 INDIGO_COPY_VALUE uses in indigo_agent_planner.c (end_message, hook_failure, adopted_failure, plan_failure, exec_reason, stop_message, slot->failure, observed property text values, task labels, local message copies), the 5 task->reason copies in indigo_agent_planner_plan.c and the snprintf in planner_dispatch_set() (result and warning of the Scripting Agent). New unit assertions in long_descriptions_are_cut_at_a_character: 510 valid bytes from 600 bytes of U+00E9, an 8-byte buffer keeps a tab and drops a partial euro sign.\nPoint 8: new integration case restored_estimate_follows_the_overheads in test_agent_planner_config.c. The stored config has FRAME_OVERHEAD 30, OPERATION_OVERHEAD 60 and a task @estimate with stored seconds 1000 and counts 600/20/2/30. Checks: restored duration 00:22:30; FRAME_OVERHEAD set to 10 gives 00:15:50; the saved @estimate is 950 with the counts; after a restart the duration is still 00:15:50. Ablation: with the add_task_handler recompute removed the case fails at the 00:22:30 assertion (the stored 1000 s is used); restored, it passes. The test now includes indigo_agent_planner_internal.h to compute the body hash; the Makefile rule lists that header.\nAfter the fix: unit test_agent_planner_task, test_agent_planner_plan and test_agent_planner_exec pass; integration test_agent_planner_config passes; flow check (whitespace, unit) passed on tree 22d42c95.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T16:41:22.532438Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Follow-up runs on the final code: integration test_agent_planner_scripting, test_agent_planner_reschedule, test_agent_planner_hooks and test_agent_planner_safety all pass.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T19:01:41.839375Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: keep as note, out of scope): INDIGO_COPY_VALUE in other agents and drivers still cuts inside a UTF-8 character; the planner now uses planner_copy_value(). No framework change made.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Open points before close, for each: resolve in this ticket, note, or drop? 1 flaky requests_during_execution_do_not_hang; 2 long FAILED/UNPLANNED descriptions shortened on restore (pre-existing); 3 estimates >18 digits refused on restore (pre-existing); 4 executor end of RUNNING record (now + d) overrun not checked; 5 INDIGO_AGENTS.md does not mention overhead change applies immediately; 6 other INDIGO_COPY_VALUE text copies (end_message, hook_failure, plan_failure, exec_reason, stop_message) can still cut inside UTF-8; 7 old-format @estimate dropped after upgrade (documented); 8 no integration test of restart with changed overheads.",
+        "at": "2026-11-30T16:27:25.305162Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner agrees with the proposal: resolve in this ticket 4 (check/fix executor end of RUNNING record overrun), 5 (INDIGO_AGENTS.md sentence), 6 (UTF-8-safe cut for other INDIGO_COPY_VALUE texts), 8 (integration test of restart with changed overheads); record 1 and 2 as notes; drop 3 and 7.",
+        "answered_at": "2026-11-30T16:28:57.209997Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": "Round 2 open points: A planner_copy_value() does not zero-fill the buffer tail (reviewer: nothing depends on it) - proposal drop; B INDIGO_COPY_VALUE in other agents/drivers still cuts inside UTF-8 - proposal note; C remaining snprintf %s copies between same-size buffers (task->reason) - proposal drop. Then close.",
+        "at": "2026-11-30T16:45:13.744464Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: handle round-2 points as proposed (A drop, B note, C drop) and close.",
+        "answered_at": "2026-11-30T19:01:41.735051Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "dd116863e9b4beaa76f90185ac983cef7c0ff20e",
+      "tree": "22d42c95c8c6c58b65986d8c3164dc5ce6453f7f",
+      "base": "master",
+      "at": "2026-11-30T19:01:42.075477Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T10:53:04.275874Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T10:53:47.122591Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1473139.421,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 50,
+    "sha256": "e3b2cfac12888730912d9a42635da68ef8c68c572fa20e7698409c6364db1ebe"
+  }
+}
