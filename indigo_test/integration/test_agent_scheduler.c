@@ -6211,10 +6211,12 @@ static char remote_scripts[262144];
 static bool remote_attached;
 // the stand-in answers the task and estimate scripts with SCHEDULER_RESULT, a task script also makes its sequence Busy
 static bool remote_responds;
+// the stand-in is a Scripting Agent of an older INDIGO: no Sequencer.js is loaded and none is embedded, the load script reports its error as the Scripting Agent would
+static bool remote_without_library;
 
 static indigo_result remote_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
 	indigo_property *properties[] = { remote_info, remote_run_property, remote_state_property, remote_owner_property };
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < (remote_without_library ? 2 : 4); i++) {
 		if (indigo_property_match(properties[i], property)) {
 			indigo_define_property(device, properties[i], NULL);
 		}
@@ -6232,6 +6234,17 @@ static indigo_result remote_change(indigo_device *device, indigo_client *client,
 		}
 		pthread_mutex_unlock(&cache_mutex);
 		indigo_update_property(device, remote_run_property, NULL);
+		const char *load_token = strstr(script, "TOKEN: \"");
+		if (remote_without_library && strstr(script, "if (typeof indigo_sequencer_source === \"string\")") && load_token) {
+			char value[32];
+			snprintf(value, sizeof(value), "%d", atoi(load_token + 8));
+			indigo_property *result = indigo_init_text_property(NULL, device->name, "SCHEDULER_RESULT", "Scheduler", "Scheduler result", INDIGO_ALERT_STATE, INDIGO_RO_PERM, 3);
+			indigo_init_text_item(result->items + 0, "TOKEN", "Token", value);
+			indigo_init_text_item(result->items + 1, "RESULT", "Result", "error");
+			indigo_init_text_item(result->items + 2, "MESSAGE", "Message", "no embedded Sequencer library");
+			indigo_define_property(device, result, NULL);
+			indigo_release_property(result);
+		}
 		const char *token = strstr(script, "token: ");
 		if (remote_responds && strstr(script, "scheduler_report") && token) {
 			char value[32];
@@ -6829,6 +6842,48 @@ static void release_after_an_unseen_take_is_no_manual_release(void) {
 	ASSERT_TRUE(wait_message("The sequencer was released on the Scripting Agent, the scheduler leaves the agents to the tasks until the next START", 1, 5));
 }
 
+#define LIBRARY_MISSING_MESSAGE		"The Scripting Agent '" REMOTE_SCRIPTING "' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client"
+
+static bool wait_remote_loads(int count, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		if (count_remote_scripts("(0, eval)(indigo_sequencer_source);") >= count) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for %d loads of the library, scripts:\n%s\n", count, remote_scripts);
+	return false;
+}
+
+// a Scripting Agent of an older INDIGO has no embedded Sequencer.js: told once per appearance, REASON stays, the load is retried every 30 s
+static void missing_embedded_library_is_told_once_per_appearance(void) {
+	remote_without_library = true;
+	REQUIRE(attach_scripting_standin());
+	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_remote_loads(1, 5));
+	ASSERT_TRUE(wait_message(LIBRARY_MISSING_MESSAGE, 1, 5));
+	ASSERT_TRUE(wait_reason("loading Sequencer.js", 5));
+	// the retry is not told again
+	ASSERT_TRUE(wait_remote_loads(2, 35));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(1, count_messages(LIBRARY_MISSING_MESSAGE));
+	ASSERT_TRUE(wait_reason("loading Sequencer.js", 1));
+	// the Scripting Agent disappears with all its properties and appears again, still without the library
+	indigo_delete_property(&remote_scripting, remote_info, NULL);
+	indigo_delete_property(&remote_scripting, remote_run_property, NULL);
+	indigo_detach_device(&remote_scripting);
+	remote_attached = false;
+	indigo_usleep(500000);
+	REQUIRE(indigo_attach_device(&remote_scripting) == INDIGO_OK);
+	remote_attached = true;
+	remote_enumerate(&remote_scripting, NULL, NULL);
+	ASSERT_TRUE(wait_remote_loads(3, 35));
+	ASSERT_TRUE(wait_message(LIBRARY_MISSING_MESSAGE, 2, 5));
+	ASSERT_EQ_INT(2, count_messages(LIBRARY_MISSING_MESSAGE));
+	ASSERT_EQ_INT(0, count_remote_scripts("scheduler_report"));
+}
+
 // additional instances of the filter agents are named "<agent> #<n>", also with " @ host"
 static void additional_agent_instances_are_accepted(void) {
 	char message[INDIGO_VALUE_SIZE];
@@ -7061,6 +7116,7 @@ static const indigo_test_case cases[] = {
 	{ "remote_solver_busy_is_tracked", remote_solver_busy_is_tracked },
 	{ "manual_release_detected_after_a_release_without_effect", manual_release_detected_after_a_release_without_effect },
 	{ "release_after_an_unseen_take_is_no_manual_release", release_after_an_unseen_take_is_no_manual_release },
+	{ "missing_embedded_library_is_told_once_per_appearance", missing_embedded_library_is_told_once_per_appearance },
 	{ "additional_agent_instances_are_accepted", additional_agent_instances_are_accepted },
 };
 

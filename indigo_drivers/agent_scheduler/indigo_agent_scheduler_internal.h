@@ -234,7 +234,12 @@ typedef enum {
 typedef struct {
 	pthread_mutex_t mutex;
 	bool scripting_present;
+	// incremented whenever the configured Scripting Agent appears, that is when its AGENT_SCRIPTING_RUN_SCRIPT is defined after it was not
+	unsigned scripting_appearances;
 	bool sequencer_present;
+	// the token of the last load script, 0 once its result is read; library_missing is the appearance of the Scripting Agent that reported no embedded library, 0 for none
+	int library_token;
+	unsigned library_missing;
 	indigo_property_state sequence_state;
 	unsigned busy_events;
 	unsigned finish_events;
@@ -420,6 +425,8 @@ typedef struct {
 	int estimate_slot;
 	double estimate_deadline;
 	double library_sent;
+	// the appearance of the Scripting Agent for which the missing library was told
+	unsigned library_missing_told;
 	bool dirty;
 	double next_check;
 	double save_due;
@@ -457,7 +464,6 @@ extern const char *role_item_names[ROLE_COUNT];
 extern const char *role_item_labels[ROLE_COUNT];
 extern const char *role_nouns[ROLE_COUNT];
 extern const agent_role owner_item_roles[OWNER_COUNT];
-extern char sequencer_js[];
 extern indigo_client *agent_client;
 
 // indigo_agent_scheduler.c

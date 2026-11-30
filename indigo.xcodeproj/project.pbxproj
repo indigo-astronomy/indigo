@@ -17742,7 +17742,6 @@
 			buildConfigurationList = 598A1C9A259BA94A00C0B34C /* Build configuration list for PBXNativeTarget "indigo_m1" */;
 			buildPhases = (
 				598A1B52259BA94A00C0B34C /* ShellScript */,
-				F18BD98C4D8F82BE34AC9E6A /* ShellScript */,
 				A1D4C0DE5EED000000000002 /* ShellScript */,
 				598A1B53259BA94A00C0B34C /* Sources */,
 				598A1C01259BA94A00C0B34C /* Frameworks */,
@@ -17783,7 +17782,6 @@
 			buildConfigurationList = 599C9A491DA022C0008BBCC1 /* Build configuration list for PBXNativeTarget "indigo" */;
 			buildPhases = (
 				5910D9EA2582010B0015D915 /* ShellScript */,
-				42F3CCA37367850CFE821910 /* ShellScript */,
 				A1D4C0DE5EED000000000001 /* ShellScript */,
 				599C9A441DA022C0008BBCC1 /* Sources */,
 				599C9A451DA022C0008BBCC1 /* Frameworks */,
@@ -17932,24 +17930,6 @@
 /* End PBXProject section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		42F3CCA37367850CFE821910 /* ShellScript */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				indigo_drivers/agent_scripting/library/Sequencer.js,
-			);
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_drivers/agent_scripting/library/Sequencer.js indigo_drivers/agent_scheduler/Sequencer.js.dat\n";
-		};
 		5910D9EA2582010B0015D915 /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -18094,24 +18074,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/README.md indigo_drivers/agent_mcp/mcp_help_text_0.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/instructions.md indigo_drivers/agent_mcp/mcp_help_text_1.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/server-and-devices.md indigo_drivers/agent_mcp/mcp_help_text_2.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agent-catalog.md indigo_drivers/agent_mcp/mcp_help_text_3.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/acceptance-scenarios.md indigo_drivers/agent_mcp/mcp_help_text_4.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/imager.md indigo_drivers/agent_mcp/mcp_help_text_5.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/guider.md indigo_drivers/agent_mcp/mcp_help_text_6.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/mount.md indigo_drivers/agent_mcp/mcp_help_text_7.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/platesolver.md indigo_drivers/agent_mcp/mcp_help_text_8.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/astrometry.md indigo_drivers/agent_mcp/mcp_help_text_9.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/configuration.md indigo_drivers/agent_mcp/mcp_help_text_10.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/auxiliary.md indigo_drivers/agent_mcp/mcp_help_text_11.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/scripting.md indigo_drivers/agent_mcp/mcp_help_text_12.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/sequencer.md indigo_drivers/agent_mcp/mcp_help_text_13.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/alpaca.md indigo_drivers/agent_mcp/mcp_help_text_14.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/mcp.md indigo_drivers/agent_mcp/mcp_help_text_15.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_docs/mcp/agents/test.md indigo_drivers/agent_mcp/mcp_help_text_16.md.dat\n\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_drivers/agent_scripting/library/Sequencer.md indigo_drivers/agent_mcp/mcp_help_text_17.md.dat\n";
-		};
-		F18BD98C4D8F82BE34AC9E6A /* ShellScript */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				indigo_drivers/agent_scripting/library/Sequencer.js,
-			);
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${BUILT_PRODUCTS_DIR}/indigo_hexdump\" indigo_drivers/agent_scripting/library/Sequencer.js indigo_drivers/agent_scheduler/Sequencer.js.dat\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

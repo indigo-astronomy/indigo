@@ -99,6 +99,10 @@ extern char *take_script(const char *scripting_agent, const char *name, const ch
  */
 extern char *release_script(const char *scripting_agent, const char *name, int token);
 
+/** The script that loads the Sequencer.js embedded in the Scripting Agent (indigo_sequencer_source) or, when it has none, reports RESULT "error" with the token; the result is allocated.
+ */
+extern char *load_script(const char *scripting_agent, int token);
+
 /** The outcome of an estimate: a script error when the result says so, a duration in seconds, clamped to 0 .. MAX_DURATION, when the counts are supported, known and finite, and no estimate otherwise, also when no result came.
  */
 extern estimate_outcome estimate_result(bool received, bool ok, bool counted, const double values[ESTIMATE_VALUE_COUNT], double frame_overhead, double operation_overhead, int *duration);

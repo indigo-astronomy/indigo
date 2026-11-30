@@ -31,7 +31,7 @@
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_task.h"
 
-// the size of the buffer of a take or release script, the longer text is cut
+// the size of the buffer of a take, release or load script, the longer text is cut
 #define OWNER_SCRIPT_SIZE				8192
 
 // -------------------------------------------------------------------------------- Names
@@ -168,6 +168,17 @@ char *release_script(const char *scripting_agent, const char *name, int token) {
 	char *script = indigo_safe_malloc(OWNER_SCRIPT_SIZE);
 	snprintf(script, OWNER_SCRIPT_SIZE, "if (typeof indigo_sequencer_release == \"function\") { indigo_sequencer_release(%s); }%s", json_name, report);
 	free(json_name);
+	return script;
+}
+
+// the library embedded in the Scripting Agent, evaluated in global scope as if its text were sent; an older Scripting Agent without it reports an error under the token
+char *load_script(const char *scripting_agent, int token) {
+	char view[INDIGO_NAME_SIZE];
+	scripting_view(scripting_agent, scripting_agent, view);
+	char *scripting = json_string(view);
+	char *script = indigo_safe_malloc(OWNER_SCRIPT_SIZE);
+	snprintf(script, OWNER_SCRIPT_SIZE, "if (typeof indigo_sequencer_source === \"string\") {\n\t(0, eval)(indigo_sequencer_source);\n} else {\n\tindigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: \"error\", MESSAGE: \"no embedded Sequencer library\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Alert\", \"RO\");\n}\n", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);
+	free(scripting);
 	return script;
 }
 

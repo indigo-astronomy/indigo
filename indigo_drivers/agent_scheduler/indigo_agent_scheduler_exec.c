@@ -605,12 +605,19 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	free(script);
 }
 
+// the Scripting Agent evaluates its embedded Sequencer.js; the script is sent only while SEQUENCE_STATE is not defined, so no sequence of the library runs
 static void load_library(indigo_device *device) {
 	PRIVATE_DATA->library_sent = indigo_monotonic_time();
 	INDIGO_DRIVER_LOG(DRIVER_NAME, "Loading Sequencer.js into %s", agent_name(device, ROLE_SCRIPTING));
+	int token = ++PRIVATE_DATA->token;
+	char *script = load_script(agent_name(device, ROLE_SCRIPTING), token);
+	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+	PRIVATE_DATA->observed.library_token = token;
+	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
 	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
-	const char *values[] = { sequencer_js };
+	const char *values[] = { script };
 	indigo_change_text_property(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
+	free(script);
 }
 
 // -------------------------------------------------------------------------------- Selection
@@ -1103,7 +1110,14 @@ static void process_library(indigo_device *device) {
 	pthread_mutex_lock(&observed->mutex);
 	bool scripting = observed->scripting_present;
 	bool sequencer = observed->sequencer_present;
+	unsigned missing = observed->library_missing;
 	pthread_mutex_unlock(&observed->mutex);
+	// an older Scripting Agent has no embedded library, told once per its appearance; the load is retried in case a client loads Sequencer.js
+	if (missing != 0 && missing != PRIVATE_DATA->library_missing_told) {
+		PRIVATE_DATA->library_missing_told = missing;
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "The Scripting Agent '%s' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client", agent_name(device, ROLE_SCRIPTING));
+		indigo_send_message(device, NULL, "The Scripting Agent '%s' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client", agent_name(device, ROLE_SCRIPTING));
+	}
 	if (!scripting || sequencer) {
 		return;
 	}

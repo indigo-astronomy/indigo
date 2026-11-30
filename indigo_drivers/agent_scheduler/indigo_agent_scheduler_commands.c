@@ -168,6 +168,7 @@ static void apply_agent_changes(indigo_device *device, const bool *changed) {
 	if (changed[ROLE_SCRIPTING]) {
 		observed->scripting_present = false;
 		observed->sequencer_present = false;
+		observed->library_token = 0;
 		observed->sequence_state = INDIGO_IDLE_STATE;
 		observed->owner_defined = false;
 		memset(observed->owner, 0, sizeof(observed->owner));

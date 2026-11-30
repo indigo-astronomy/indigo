@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000031
+#define DRIVER_VERSION 0x03000032
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -47,11 +47,6 @@ static const char *role_list_labels[ROLE_COUNT] = { "Scripting agents", "Imager 
 static const char *owner_item_names[OWNER_COUNT] = { "OWNER", "IMAGER", "MOUNT", "GUIDER", "SOLVER" };
 
 const agent_role owner_item_roles[OWNER_COUNT] = { ROLE_SCRIPTING, ROLE_IMAGER, ROLE_MOUNT, ROLE_GUIDER, ROLE_SOLVER };
-
-char sequencer_js[] = {
-#include "Sequencer.js.dat"
-	0
-};
 
 static indigo_device *agent_device = NULL;
 indigo_client *agent_client = NULL;
@@ -681,6 +676,9 @@ static void observe_property(indigo_property *property) {
 	}
 	if (!strcmp(property->device, observed->agents[ROLE_SCRIPTING])) {
 		if (!strcmp(property->name, AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME)) {
+			if (!observed->scripting_present) {
+				observed->scripting_appearances++;
+			}
 			observed->scripting_present = true;
 		} else if (!strcmp(property->name, "SEQUENCE_STATE")) {
 			observed->sequencer_present = true;
@@ -708,7 +706,13 @@ static void observe_property(indigo_property *property) {
 				// every script, also a task or an estimate, runs after the scripts sent before it
 				end_owner_scripts(observed, value);
 				const char *text = result_message ? indigo_get_text_item_value(result_message) : "";
-				if (value == observed->run_token) {
+				if (observed->library_token != 0 && value == observed->library_token) {
+					// a loaded library answers with SEQUENCE_STATE, only a Scripting Agent without the embedded one reports
+					observed->library_token = 0;
+					if (!ok) {
+						observed->library_missing = observed->scripting_appearances;
+					}
+				} else if (value == observed->run_token) {
 					observed->run_received = true;
 					observed->run_ok = ok;
 					INDIGO_COPY_VALUE(observed->run_message, text);

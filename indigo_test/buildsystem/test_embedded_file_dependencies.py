@@ -81,9 +81,6 @@ class EmbeddedFileDependencyTests(unittest.TestCase):
 		self.place(directory + "/" + source, NEW)
 		self.assertFalse(self.up_to_date(directory, generated, makefile=makefile))
 
-	def test_scheduler_object_follows_sequencer_dat(self):
-		self.check_driver("agent_scheduler", "../agent_scripting/library/Sequencer.js", "Sequencer.js.dat")
-
 	def test_scripting_object_follows_boot_dat(self):
 		self.check_driver("agent_scripting", "boot.js", "boot.js.dat", others=[("library/Sequencer.js", "library/Sequencer.js.dat")])
 
