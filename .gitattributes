@@ -1,5 +1,6 @@
 *.dat -whitespace
 *.vcxproj whitespace=cr-at-eol
+*.vcxproj.filters whitespace=cr-at-eol
 indigo_drivers/agent_scripting/boot.js eol=lf
 indigo_drivers/agent_scripting/library/Sequencer.js eol=lf
 indigo_docs/mcp/*.md eol=lf

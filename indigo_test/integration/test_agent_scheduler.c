@@ -1843,6 +1843,8 @@ static void pending_rename_reserves_the_name(void) {
 
 static void hooks_run_at_start_idle_and_stop(void) {
 	char future[32];
+	// the plan lasts until the sunrise that ends the night (see target_below_horizon_waits); at noon that is the sunrise after the next sunset, about 18 hours ahead, so the window of Later opens within the plan at any time of day
+	set_site(0, longitude_at_hour(12));
 	time_t now = time(NULL);
 	utc(now - now % 60 + 7200, future);
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, 0));
@@ -3599,10 +3601,11 @@ static void visibility_waits_for_the_plan(void) {
 static void visibility_starts_at_the_planned_time(void) {
 	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
 	set_site(0, longitude_at_hour(20));
-	// a rising target and a window that ends two minutes after the next point of the 5 minute sky grid: the best start is that point, COMPACT starts in the grid step before it, lower
+	// a rising target and a window that ends two minutes after the next point of the 5 minute sky grid at least two minutes ahead: the best start is that point, COMPACT starts in the grid step before it, lower
+	// a run planned less than a minute after now starts at once instead (Constraints in Strategies of SCHEDULER.md); two minutes keep that minute and the time to upload and start free wherever in the grid step the case begins
 	time_t now = time(NULL);
 	time_t best = now - now % 300 + 300;
-	if (best < now + 30) {
+	if (best < now + 120) {
 		best += 300;
 	}
 	char end[32], header[128];
@@ -3614,7 +3617,8 @@ static void visibility_starts_at_the_planned_time(void) {
 	ASSERT_TRUE(wait_planned("Target", &start));
 	ASSERT_EQ_INT((int)((best % 86400) / 60), start);
 	ASSERT_TRUE(wait_task_state("Target", "QUEUED", 5));
-	time_t started = wait_start("Target", 1, 400);
+	// the planned start is up to seven minutes ahead: the wait follows it, not the time the case began
+	time_t started = wait_start("Target", 1, (double)(best - time(NULL)) + 60);
 	REQUIRE(started > 0);
 	printf("planned %ld, started %ld\n", (long)best, (long)started);
 	ASSERT_TRUE(started >= best && started <= best + 2);
@@ -3635,12 +3639,13 @@ static void visibility_due_run_starts_after_a_run(void) {
 	utc(best + 120, end);
 	snprintf(header, sizeof(header), "// @duration 1\n// @window .. %s\n", end);
 	REQUIRE(upload_placed("Target", -2, 0, header));
-	// a task without @target, planned for a minute before Target, that runs until a second after its planned start
-	snprintf(text, sizeof(text), "// @task Before\n// @duration 1\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(%d);\nsequence.start();\n", (int)(best + 1 - time(NULL)));
+	// a task without @target, planned for a minute before Target, that runs until a second after its planned start; the wait is computed when the body runs, so the time to upload and start the task does not delay its end
+	snprintf(text, sizeof(text), "// @task Before\n// @duration 1\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(%ld - Math.floor(Date.now() / 1000));\nsequence.start();\n", (long)(best + 1));
 	REQUIRE(upload(text));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	REQUIRE(wait_start("Before", 1, 15) > 0);
-	time_t started = wait_start("Target", 1, 400);
+	// Target starts up to seven minutes ahead: the wait follows its planned start, not the time the case began
+	time_t started = wait_start("Target", 1, (double)(best - time(NULL)) + 60);
 	REQUIRE(started > 0);
 	printf("planned %ld, started %ld\n", (long)best, (long)started);
 	ASSERT_TRUE(started >= best && started <= best + 5);
@@ -6208,10 +6213,12 @@ static char remote_scripts[262144];
 static bool remote_attached;
 // the stand-in answers the task and estimate scripts with SCHEDULER_RESULT, a task script also makes its sequence Busy
 static bool remote_responds;
+// the stand-in is a Scripting Agent of an older INDIGO: no Sequencer.js is loaded and none is embedded, the load script reports its error as the Scripting Agent would
+static bool remote_without_library;
 
 static indigo_result remote_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
 	indigo_property *properties[] = { remote_info, remote_run_property, remote_state_property, remote_owner_property };
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < (remote_without_library ? 2 : 4); i++) {
 		if (indigo_property_match(properties[i], property)) {
 			indigo_define_property(device, properties[i], NULL);
 		}
@@ -6229,6 +6236,17 @@ static indigo_result remote_change(indigo_device *device, indigo_client *client,
 		}
 		pthread_mutex_unlock(&cache_mutex);
 		indigo_update_property(device, remote_run_property, NULL);
+		const char *load_token = strstr(script, "TOKEN: \"");
+		if (remote_without_library && strstr(script, "if (typeof indigo_sequencer_source === \"string\")") && load_token) {
+			char value[32];
+			snprintf(value, sizeof(value), "%d", atoi(load_token + 8));
+			indigo_property *result = indigo_init_text_property(NULL, device->name, "SCHEDULER_RESULT", "Scheduler", "Scheduler result", INDIGO_ALERT_STATE, INDIGO_RO_PERM, 3);
+			indigo_init_text_item(result->items + 0, "TOKEN", "Token", value);
+			indigo_init_text_item(result->items + 1, "RESULT", "Result", "error");
+			indigo_init_text_item(result->items + 2, "MESSAGE", "Message", "no embedded Sequencer library");
+			indigo_define_property(device, result, NULL);
+			indigo_release_property(result);
+		}
 		const char *token = strstr(script, "token: ");
 		if (remote_responds && strstr(script, "scheduler_report") && token) {
 			char value[32];
@@ -6332,7 +6350,11 @@ static void agents_default_to_the_fixed_names(void) {
 	ASSERT_TRUE(agent_is(AGENT_SCHEDULER_AGENTS_SOLVER_ITEM_NAME, ""));
 	const char *lists[] = { AGENT_SCHEDULER_SCRIPTING_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_IMAGER_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_MOUNT_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_GUIDER_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_AUX_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_SOLVER_AGENT_LIST_PROPERTY_NAME };
 	for (int i = 0; i < 6; i++) {
-		indigo_property *list = snapshot(lists[i]);
+		// a selector is deleted and defined again whenever the agents on the bus change, as they do while the stand-ins and agents appear after the start
+		indigo_property *list = NULL;
+		for (int t = 0; t < 500 && (list = snapshot(lists[i])) == NULL; t++) {
+			indigo_usleep(10000);
+		}
 		REQUIRE(list != NULL);
 		ASSERT_EQ_INT(INDIGO_SWITCH_VECTOR, list->type);
 		ASSERT_EQ_INT(INDIGO_RW_PERM, list->perm);
@@ -6826,6 +6848,48 @@ static void release_after_an_unseen_take_is_no_manual_release(void) {
 	ASSERT_TRUE(wait_message("The sequencer was released on the Scripting Agent, the scheduler leaves the agents to the tasks until the next START", 1, 5));
 }
 
+#define LIBRARY_MISSING_MESSAGE		"The Scripting Agent '" REMOTE_SCRIPTING "' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client"
+
+static bool wait_remote_loads(int count, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		if (count_remote_scripts("(0, eval)(indigo_sequencer_source);") >= count) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for %d loads of the library, scripts:\n%s\n", count, remote_scripts);
+	return false;
+}
+
+// a Scripting Agent of an older INDIGO has no embedded Sequencer.js: told once per appearance, REASON stays, the load is retried every 30 s
+static void missing_embedded_library_is_told_once_per_appearance(void) {
+	remote_without_library = true;
+	REQUIRE(attach_scripting_standin());
+	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_remote_loads(1, 5));
+	ASSERT_TRUE(wait_message(LIBRARY_MISSING_MESSAGE, 1, 5));
+	ASSERT_TRUE(wait_reason("loading Sequencer.js", 5));
+	// the retry is not told again
+	ASSERT_TRUE(wait_remote_loads(2, 35));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(1, count_messages(LIBRARY_MISSING_MESSAGE));
+	ASSERT_TRUE(wait_reason("loading Sequencer.js", 1));
+	// the Scripting Agent disappears with all its properties and appears again, still without the library
+	indigo_delete_property(&remote_scripting, remote_info, NULL);
+	indigo_delete_property(&remote_scripting, remote_run_property, NULL);
+	indigo_detach_device(&remote_scripting);
+	remote_attached = false;
+	indigo_usleep(500000);
+	REQUIRE(indigo_attach_device(&remote_scripting) == INDIGO_OK);
+	remote_attached = true;
+	remote_enumerate(&remote_scripting, NULL, NULL);
+	ASSERT_TRUE(wait_remote_loads(3, 35));
+	ASSERT_TRUE(wait_message(LIBRARY_MISSING_MESSAGE, 2, 5));
+	ASSERT_EQ_INT(2, count_messages(LIBRARY_MISSING_MESSAGE));
+	ASSERT_EQ_INT(0, count_remote_scripts("scheduler_report"));
+}
+
 // additional instances of the filter agents are named "<agent> #<n>", also with " @ host"
 static void additional_agent_instances_are_accepted(void) {
 	char message[INDIGO_VALUE_SIZE];
@@ -7058,6 +7122,7 @@ static const indigo_test_case cases[] = {
 	{ "remote_solver_busy_is_tracked", remote_solver_busy_is_tracked },
 	{ "manual_release_detected_after_a_release_without_effect", manual_release_detected_after_a_release_without_effect },
 	{ "release_after_an_unseen_take_is_no_manual_release", release_after_an_unseen_take_is_no_manual_release },
+	{ "missing_embedded_library_is_told_once_per_appearance", missing_embedded_library_is_told_once_per_appearance },
 	{ "additional_agent_instances_are_accepted", additional_agent_instances_are_accepted },
 };
 
@@ -7072,9 +7137,9 @@ static bool case_selected(int index) {
 }
 
 static unsigned case_timeout(int index) {
-	// the planned start lies up to 5.5 minutes ahead
+	// the planned start lies up to seven minutes ahead, the wait for it ends a minute later
 	if (!strcmp(cases[index].name, "visibility_starts_at_the_planned_time") || !strcmp(cases[index].name, "visibility_due_run_starts_after_a_run")) {
-		return 480;
+		return 600;
 	}
 	return 150;
 }

@@ -31,9 +31,6 @@ EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_planner", "indigo_drivers\agent_planner\indigo_agent_planner.vcxproj", "{D1F7DCD8-29B6-4B80-8755-1D5B16EF5C6B}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_scheduler", "indigo_drivers\agent_scheduler\indigo_agent_scheduler.vcxproj", "{F258F247-5ED1-48FA-AA38-27A86414F19A}"
-	ProjectSection(ProjectDependencies) = postProject
-		{A7C874E3-0FB9-4A9E-B193-179C7783FEC6} = {A7C874E3-0FB9-4A9E-B193-179C7783FEC6}
-	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "indigo_agent_config", "indigo_drivers\agent_config\indigo_agent_config.vcxproj", "{619339BE-BFCC-41FE-B258-EA9DB15CB26C}"
 EndProject

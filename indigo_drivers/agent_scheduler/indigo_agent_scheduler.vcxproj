@@ -82,10 +82,6 @@
       <Command>
       </Command>
     </PostBuildEvent>
-    <PreBuildEvent>
-      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.js" "$(MSBuildProjectDirectory)\Sequencer.js.dat"</Command>
-      <Message>Generating Sequencer.js.dat with indigo_hexdump</Message>
-    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -112,10 +108,6 @@
       <Command>
       </Command>
     </PostBuildEvent>
-    <PreBuildEvent>
-      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.js" "$(MSBuildProjectDirectory)\Sequencer.js.dat"</Command>
-      <Message>Generating Sequencer.js.dat with indigo_hexdump</Message>
-    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
     <ClCompile>
@@ -138,10 +130,6 @@
       <Command>
       </Command>
     </PostBuildEvent>
-    <PreBuildEvent>
-      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.js" "$(MSBuildProjectDirectory)\Sequencer.js.dat"</Command>
-      <Message>Generating Sequencer.js.dat with indigo_hexdump</Message>
-    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
     <ClCompile>
@@ -168,10 +156,6 @@
       <Command>
       </Command>
     </PostBuildEvent>
-    <PreBuildEvent>
-      <Command>"$(MSBuildProjectDirectory)\..\..\build\$(Configuration)\x64\indigo_hexdump.exe" "$(MSBuildProjectDirectory)\..\agent_scripting\library\Sequencer.js" "$(MSBuildProjectDirectory)\Sequencer.js.dat"</Command>
-      <Message>Generating Sequencer.js.dat with indigo_hexdump</Message>
-    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\indigo_windows\dllmain.cpp" />
@@ -180,6 +164,18 @@
     <ClCompile Include="indigo_agent_scheduler_sky.c" />
     <ClCompile Include="indigo_agent_scheduler_plan.c" />
     <ClCompile Include="indigo_agent_scheduler_night.c" />
+    <ClCompile Include="indigo_agent_scheduler_task.c" />
+    <ClCompile Include="indigo_agent_scheduler_history.c" />
+    <ClCompile Include="indigo_agent_scheduler_script.c" />
+    <ClCompile Include="indigo_agent_scheduler_observe.c" />
+    <ClCompile Include="indigo_agent_scheduler_safety.c" />
+    <ClCompile Include="indigo_agent_scheduler_select.c" />
+    <ClCompile Include="indigo_agent_scheduler_phase.c" />
+    <ClCompile Include="indigo_agent_scheduler_commands.c" />
+    <ClCompile Include="indigo_agent_scheduler_persist.c" />
+    <ClCompile Include="indigo_agent_scheduler_exec.c" />
+    <ClCompile Include="indigo_agent_scheduler_hooks.c" />
+    <ClCompile Include="indigo_agent_scheduler_publish.c" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\indigo_libs\indigo.vcxproj">
@@ -192,6 +188,14 @@
     <ClInclude Include="indigo_agent_scheduler_sky.h" />
     <ClInclude Include="indigo_agent_scheduler_plan.h" />
     <ClInclude Include="indigo_agent_scheduler_night.h" />
+    <ClInclude Include="indigo_agent_scheduler_task.h" />
+    <ClInclude Include="indigo_agent_scheduler_history.h" />
+    <ClInclude Include="indigo_agent_scheduler_script.h" />
+    <ClInclude Include="indigo_agent_scheduler_observe.h" />
+    <ClInclude Include="indigo_agent_scheduler_safety.h" />
+    <ClInclude Include="indigo_agent_scheduler_select.h" />
+    <ClInclude Include="indigo_agent_scheduler_phase.h" />
+    <ClInclude Include="indigo_agent_scheduler_internal.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -441,7 +441,8 @@ def main():
 				assert len(run.frames("burst")) == 2, "expected 2 urgent frames, found %d" % len(run.frames("burst"))
 				assert long_frames < 40, "the preempted capture was not interrupted"
 				client.wait(lambda: client.message_count("Starting task 'Long'") == 2, 60, "preempted task restarted")
-				assert "retries left 1" in client.task_label("Long"), "the preemption used a retry: " + client.task_label("Long")
+				# the label changes with the restart, AGENT_SCHEDULER_TASK_STATE may be between its delete and define just now
+				client.wait(lambda: "retries left 1" in client.task_label("Long"), 10, "a retry left after the preemption (label '" + client.task_label("Long") + "')")
 				run.control("ABORT")
 				run.wait_task("Long", "RETRY", 60)
 				client.wait(lambda: client.state("Imager Agent", "AGENT_START_PROCESS") != "Busy", 60, "imager idle after abort")

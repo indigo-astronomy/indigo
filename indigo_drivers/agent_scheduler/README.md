@@ -22,11 +22,11 @@ indigo_server indigo_agent_scripting indigo_agent_scheduler ...
 
 ## Notes
 
-- The agent needs the Scripting Agent. It loads `Sequencer.js` into it when the library is not loaded yet.
-- Task bodies run with the default agents of `Sequence.start()`: "Imager Agent", "Mount Agent" and "Guider Agent". The site coordinates for the sky constraints come from the Mount Agent.
-- Safety handling (a weather or safety device) is not implemented yet.
+- The agent needs the Scripting Agent. When the library is not loaded yet, it loads the `Sequencer.js` embedded in the Scripting Agent; a Scripting Agent without an embedded copy (an older INDIGO on a remote host) is reported once, and a client can load the library instead.
+- The agents the scheduler works with are configured in `AGENT_SCHEDULER_AGENTS` or selected in the `AGENT_SCHEDULER_<role>_AGENT_LIST` properties; the defaults are "Scripting Agent", "Imager Agent", "Mount Agent", "Guider Agent", "Auxiliary Agent" and an automatic plate solver. The site coordinates for the sky constraints come from the Mount Agent.
+- Weather and safety come from the Auxiliary Agent's `AGENT_AUX_SAFETY`: unsafe conditions put the scheduler into an unsafe hold with `UNSAFE` and `SAFE` hooks, see [SCHEDULER.md](doc/SCHEDULER.md#unsafe-hold).
 
 ## Testing
 
 - 2026-11-13 02:27 3.0.0.5 linux arm64 simulator 43/43 OK
-- 2026-11-14 12:54 3.0.0.9 linux x64 simulator 82/82 OK
+- 2026-11-30 13:38 3.0.0.50 linux x64 simulator 228/228 OK

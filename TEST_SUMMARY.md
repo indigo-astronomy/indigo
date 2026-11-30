@@ -43,7 +43,7 @@
 | agent_platesolver | 2026-10-30 13:43 | 3.0.0.25 | linux x64 | simulator | 154 / 154 | ✅ OK |
 |  | 2026-11-01 21:08 | 3.0.0.27 | mac arm64 | simulator | 159 / 159 | ✅ OK |
 | agent_scheduler | 2026-11-13 02:27 | 3.0.0.5 | linux arm64 | simulator | 43 / 43 | ✅ OK |
-|  | 2026-11-14 12:54 | 3.0.0.9 | linux x64 | simulator | 82 / 82 | ✅ OK |
+|  | 2026-11-30 13:38 | 3.0.0.50 | linux x64 | simulator | 228 / 228 | ✅ OK |
 | agent_scripting | 2026-09-24 12:56 | 3.0.0.13 | linux x64 | simulator | 60 / 60 | ✅ OK |
 |  | 2026-11-13 00:36 | 3.0.0.17 | linux arm64 | simulator | 238 / 236 | ❌ Failed |
 |  | 2026-11-28 21:19 | 3.0.0.23 | mac arm64 | simulator | 272 / 272 | ✅ OK |
