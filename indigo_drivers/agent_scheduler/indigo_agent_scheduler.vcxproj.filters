@@ -39,6 +39,12 @@
     <ClCompile Include="indigo_agent_scheduler_night.c">
       <Filter>Source Files\indigo</Filter>
     </ClCompile>
+    <ClCompile Include="indigo_agent_scheduler_task.c">
+      <Filter>Source Files\indigo</Filter>
+    </ClCompile>
+    <ClCompile Include="indigo_agent_scheduler_history.c">
+      <Filter>Source Files\indigo</Filter>
+    </ClCompile>
     <ClCompile Include="indigo_agent_scheduler_commands.c">
       <Filter>Source Files\indigo</Filter>
     </ClCompile>
@@ -69,6 +75,12 @@
       <Filter>Header Files\indigo</Filter>
     </ClInclude>
     <ClInclude Include="indigo_agent_scheduler_night.h">
+      <Filter>Header Files\indigo</Filter>
+    </ClInclude>
+    <ClInclude Include="indigo_agent_scheduler_task.h">
+      <Filter>Header Files\indigo</Filter>
+    </ClInclude>
+    <ClInclude Include="indigo_agent_scheduler_history.h">
       <Filter>Header Files\indigo</Filter>
     </ClInclude>
     <ClInclude Include="indigo_agent_scheduler_internal.h">

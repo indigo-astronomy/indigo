@@ -144,11 +144,11 @@ static void update_counters(indigo_device *device) {
 			failed++;
 		}
 	}
-	if (STATE_DONE_ITEM->number.value != done || STATE_FAILED_ITEM->number.value != failed || STATE_URGENT_DONE_ITEM->number.value != PRIVATE_DATA->urgent_done || STATE_URGENT_FAILED_ITEM->number.value != PRIVATE_DATA->urgent_failed || STATE_TOTAL_ITEM->number.value != PRIVATE_DATA->order_count) {
+	if (STATE_DONE_ITEM->number.value != done || STATE_FAILED_ITEM->number.value != failed || STATE_URGENT_DONE_ITEM->number.value != PRIVATE_DATA->history.urgent_done || STATE_URGENT_FAILED_ITEM->number.value != PRIVATE_DATA->history.urgent_failed || STATE_TOTAL_ITEM->number.value != PRIVATE_DATA->order_count) {
 		STATE_DONE_ITEM->number.value = done;
 		STATE_FAILED_ITEM->number.value = failed;
-		STATE_URGENT_DONE_ITEM->number.value = PRIVATE_DATA->urgent_done;
-		STATE_URGENT_FAILED_ITEM->number.value = PRIVATE_DATA->urgent_failed;
+		STATE_URGENT_DONE_ITEM->number.value = PRIVATE_DATA->history.urgent_done;
+		STATE_URGENT_FAILED_ITEM->number.value = PRIVATE_DATA->history.urgent_failed;
 		STATE_TOTAL_ITEM->number.value = PRIVATE_DATA->order_count;
 		indigo_update_property(device, STATE_PROPERTY, NULL);
 	}
@@ -166,6 +166,17 @@ static void update_current(indigo_device *device) {
 		indigo_set_text_item_value(CURRENT_REASON_ITEM, PRIVATE_DATA->reason);
 		indigo_update_property(device, CURRENT_PROPERTY, NULL);
 	}
+}
+
+// the history is published as one line per run, oldest first; the timeline follows it
+void update_history_property(indigo_device *device) {
+	char *text = scheduler_history_lines(&PRIVATE_DATA->history);
+	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
+	indigo_set_text_item_value(HISTORY_ENTRIES_ITEM, text);
+	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+	free(text);
+	indigo_update_property(device, HISTORY_PROPERTY, NULL);
+	PRIVATE_DATA->timeline_dirty = true;
 }
 
 void refresh(indigo_device *device) {
@@ -343,17 +354,7 @@ void update_timeline(indigo_device *device) {
 	indigo_property_state *states = PRIVATE_DATA->timeline_build_states;
 	double window = TIMELINE_HISTORY_WINDOW_HOURS_ITEM->number.value;
 	time_t now = time(NULL);
-	int count = 0;
-	if (window != 0) {
-		for (int i = PRIVATE_DATA->history_count - 1; i >= 0; i--) {
-			history_entry *entry = PRIVATE_DATA->history + i;
-			if (window > 0 && (double)entry->end < (double)now - window * 3600) {
-				continue;
-			}
-			history_label(entry, labels[count], INDIGO_VALUE_SIZE);
-			states[count++] = history_light(entry->result);
-		}
-	}
+	int count = scheduler_history_timeline(&PRIVATE_DATA->history, now, window, labels, states);
 	for (int i = 0; i < PRIVATE_DATA->plan_count; i++) {
 		strcpy(labels[count], PRIVATE_DATA->plan_labels[i]);
 		states[count++] = PRIVATE_DATA->plan_states[i];

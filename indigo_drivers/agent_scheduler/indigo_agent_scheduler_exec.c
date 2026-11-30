@@ -319,6 +319,21 @@ void stop_scheduler(indigo_device *device, indigo_property_state state, const ch
 	set_scheduler_state(device, state, message);
 }
 
+// records the end of the current run with the run and priority columns the plan shows for it
+static void add_history(indigo_device *device, scheduler_task *task, run_result result, const char *reason) {
+	char mark = PRIVATE_DATA->kind != RUN_TASK ? 'H' : is_urgent(task) ? 'U' : ' ';
+	char priority[48], text[48];
+	int repeat = 0;
+	if (PRIVATE_DATA->kind != RUN_TASK) {
+		snprintf(priority, sizeof(priority), "hook %s", plan_hook_name(PRIVATE_DATA->kind));
+	} else {
+		snprintf(priority, sizeof(priority), "%s", task_priority_text(device, task, text, sizeof(text)));
+		repeat = task->header.repeat;
+	}
+	scheduler_history_insert(&PRIVATE_DATA->history, task->header.name, PRIVATE_DATA->run_number, repeat, priority, PRIVATE_DATA->run_start, time(NULL), result, mark, reason);
+	update_history_property(device);
+}
+
 // a run or hook that ends RUN_END_TOLERANCE or more before or after its planned end changes the plan, which is computed anew from its end; one that ends on time keeps it
 static void check_run_end(indigo_device *device, scheduler_task *task, time_t now) {
 	time_t planned = PRIVATE_DATA->run_start + task_duration(task, NULL);
@@ -397,11 +412,11 @@ static void finish_hook(indigo_device *device, run_result result, const char *me
 // a one-off urgent task that ends leaves the task list, its outcome is counted apart
 static void count_urgent(indigo_device *device, bool success) {
 	if (success) {
-		if (PRIVATE_DATA->urgent_done < MAX_URGENT_COUNT) {
-			PRIVATE_DATA->urgent_done++;
+		if (PRIVATE_DATA->history.urgent_done < MAX_URGENT_COUNT) {
+			PRIVATE_DATA->history.urgent_done++;
 		}
-	} else if (PRIVATE_DATA->urgent_failed < MAX_URGENT_COUNT) {
-		PRIVATE_DATA->urgent_failed++;
+	} else if (PRIVATE_DATA->history.urgent_failed < MAX_URGENT_COUNT) {
+		PRIVATE_DATA->history.urgent_failed++;
 	}
 }
 

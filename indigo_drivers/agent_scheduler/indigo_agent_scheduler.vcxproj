@@ -180,6 +180,8 @@
     <ClCompile Include="indigo_agent_scheduler_sky.c" />
     <ClCompile Include="indigo_agent_scheduler_plan.c" />
     <ClCompile Include="indigo_agent_scheduler_night.c" />
+    <ClCompile Include="indigo_agent_scheduler_task.c" />
+    <ClCompile Include="indigo_agent_scheduler_history.c" />
     <ClCompile Include="indigo_agent_scheduler_commands.c" />
     <ClCompile Include="indigo_agent_scheduler_persist.c" />
     <ClCompile Include="indigo_agent_scheduler_exec.c" />
@@ -197,6 +199,8 @@
     <ClInclude Include="indigo_agent_scheduler_sky.h" />
     <ClInclude Include="indigo_agent_scheduler_plan.h" />
     <ClInclude Include="indigo_agent_scheduler_night.h" />
+    <ClInclude Include="indigo_agent_scheduler_task.h" />
+    <ClInclude Include="indigo_agent_scheduler_history.h" />
     <ClInclude Include="indigo_agent_scheduler_internal.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

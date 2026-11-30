@@ -689,8 +689,7 @@ void command_handler(indigo_device *device, void *data) {
 		}
 		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
 	} else if (indigo_property_match_changeable(CLEAR_HISTORY_PROPERTY, request)) {
-		PRIVATE_DATA->history_count = 0;
-		PRIVATE_DATA->urgent_done = PRIVATE_DATA->urgent_failed = 0;
+		scheduler_history_clear(&PRIVATE_DATA->history);
 		update_history_property(device);
 		CLEAR_HISTORY_ITEM->sw.value = false;
 		CLEAR_HISTORY_PROPERTY->state = INDIGO_OK_STATE;
@@ -707,7 +706,8 @@ void command_handler(indigo_device *device, void *data) {
 	} else if (indigo_property_match_changeable(RESTORE_HISTORY_PROPERTY, request)) {
 		if (command->config_reader) {
 			indigo_item *item = indigo_get_item(request, AGENT_SCHEDULER_RESTORE_HISTORY_ENTRIES_ITEM_NAME);
-			restore_history(device, item ? indigo_get_text_item_value(item) : "");
+			scheduler_history_restore(&PRIVATE_DATA->history, item ? indigo_get_text_item_value(item) : "", time(NULL), &PRIVATE_DATA->saved_unsafe, &PRIVATE_DATA->last_unsafe);
+			update_history_property(device);
 			RESTORE_HISTORY_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, RESTORE_HISTORY_PROPERTY, NULL);
 		} else {

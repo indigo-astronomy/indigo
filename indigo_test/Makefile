@@ -48,6 +48,8 @@ UNIT_TESTS = \
 	$(UNIT_BUILD)/test_agent_scheduler_sky \
 	$(UNIT_BUILD)/test_agent_scheduler_plan \
 	$(UNIT_BUILD)/test_agent_scheduler_night \
+	$(UNIT_BUILD)/test_agent_scheduler_task \
+	$(UNIT_BUILD)/test_agent_scheduler_history \
 	$(UNIT_BUILD)/test_agent_planner_task \
 	$(UNIT_BUILD)/test_agent_planner_sky \
 	$(UNIT_BUILD)/test_agent_planner_plan \
@@ -573,6 +575,12 @@ $(UNIT_BUILD)/test_agent_scheduler_plan: unit/test_agent_scheduler_plan.c test_r
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
 
 $(UNIT_BUILD)/test_agent_scheduler_night: unit/test_agent_scheduler_night.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_task: unit/test_agent_scheduler_task.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_task.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_history: unit/test_agent_scheduler_history.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_history.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
 
 $(UNIT_BUILD)/test_agent_planner_task: unit/test_agent_planner_task.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(UNIT_BUILD)

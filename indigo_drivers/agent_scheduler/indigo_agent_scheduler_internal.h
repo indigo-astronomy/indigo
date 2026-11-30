@@ -46,6 +46,8 @@
 #include "indigo_agent_scheduler_sky.h"
 #include "indigo_agent_scheduler_plan.h"
 #include "indigo_agent_scheduler_night.h"
+#include "indigo_agent_scheduler_task.h"
+#include "indigo_agent_scheduler_history.h"
 
 #define MAX_TASKS									128
 #define SCHEDULER_GROUP						"Scheduler"
@@ -58,12 +60,7 @@
 // the names of indigo_agent_auxiliary.h, defined here as for the other agents
 #define AUX_SAFETY_PROPERTY				"AGENT_AUX_SAFETY"
 #define AUX_SAFETY_SAFE_ITEM			"SAFE"
-#define MAX_HISTORY								200
-// the fields of a saved history entry: task, run, start, end, result, mark, reason, repeat and priority
-#define HISTORY_FIELDS						9
-#define MAX_URGENT_COUNT					1000000
 #define ESTIMATE_TIMEOUT					10
-#define MAX_DURATION							86400
 #define MAX_PLAN_RUNS							256
 #define MAX_PLAN_ITEMS						MAX_PLAN_RUNS
 // the timeline lists the history entries inside the window followed by the night plan
@@ -195,17 +192,6 @@ typedef enum {
 } owner_item;
 
 typedef enum {
-	TASK_QUEUED = 0,
-	TASK_WAITING,
-	TASK_RUNNING,
-	TASK_RETRY,
-	TASK_REPEAT,
-	TASK_DONE,
-	TASK_FAILED,
-	TASK_EXPIRED
-} task_state;
-
-typedef enum {
 	RUN_IDLE = 0,
 	RUN_STARTING,
 	RUN_RUNNING,
@@ -232,26 +218,6 @@ typedef enum {
 } night_notice;
 
 typedef enum {
-	RESULT_SUCCEEDED = 0,
-	RESULT_FAILED,
-	RESULT_PREEMPTED,
-	RESULT_ABORTED,
-	RESULT_UNSAFE
-} run_result;
-
-typedef struct {
-	char task[SCHEDULER_TASK_NAME_SIZE];
-	int run;
-	time_t start, end;
-	run_result result;
-	char mark;
-	char reason[INDIGO_VALUE_SIZE];
-	// the repeat count of the task (0 for a hook and a restored entry without it) and the priority column of the plan
-	int repeat;
-	char priority[48];
-} history_entry;
-
-typedef enum {
 	STOP_PREEMPT = 0,
 	STOP_ABORT,
 	STOP_DELETE,
@@ -265,36 +231,6 @@ typedef enum {
 	HOLD_START,
 	HOLD_RUN
 } hold_kind;
-
-typedef struct {
-	bool used;
-	bool stored;
-	char *text;
-	scheduler_header header;
-	char *pending_text;
-	scheduler_header pending_header;
-	task_state state;
-	int runs;
-	int retries_used;
-	bool disabled;
-	time_t delay_until;
-	unsigned long urgent_order;
-	int measured;
-	bool estimate_needed;
-	bool estimated;
-	int estimate;
-	bool script_error;
-	// why the target can never stand within the altitude limits, empty when it can
-	char unreachable[INDIGO_VALUE_SIZE];
-	// set by the latest plan for a task that could run but has no run in it, with the reason
-	bool unplanned;
-	char unplanned_reason[INDIGO_VALUE_SIZE];
-	// why the task was WAITING at the last selection, shown in the task list only while it is WAITING
-	char waiting_reason[128];
-	scheduler_target_grid target;
-	scheduler_task_points points;
-	indigo_property *property;
-} scheduler_task;
 
 // bus state observed by the client callbacks, guarded by its own mutex
 typedef struct {
@@ -422,11 +358,8 @@ typedef struct {
 	bool context_fits;
 	// bit i set when the data header i of data_headers was set for the run
 	int context_headers;
-	history_entry history[MAX_HISTORY];
-	int history_count;
-	// finished one-off urgent tasks, which leave the task list; saved and cleared with the history
-	int urgent_done;
-	int urgent_failed;
+	// the run history and the finished one-off urgent tasks, which leave the task list
+	scheduler_history history;
 	scheduler_task tasks[MAX_TASKS];
 	int order[MAX_TASKS];
 	int order_count;
@@ -526,40 +459,21 @@ extern const char *role_item_names[ROLE_COUNT];
 extern const char *role_item_labels[ROLE_COUNT];
 extern const char *role_nouns[ROLE_COUNT];
 extern const agent_role owner_item_roles[OWNER_COUNT];
-extern const char *task_state_names[];
-extern const char *run_result_names[];
 extern char sequencer_js[];
 extern indigo_client *agent_client;
 
 // indigo_agent_scheduler.c
-extern bool is_urgent(scheduler_task *task);
-extern bool is_selectable_state(task_state state);
-extern bool is_terminal_state(task_state state);
-extern bool is_enabled(scheduler_task *task);
-extern bool is_unreachable(scheduler_task *task);
-extern bool is_unplanned(scheduler_task *task);
 extern run_kind hook_kind(indigo_device *device, scheduler_task *task);
 extern bool is_hook(indigo_device *device, scheduler_task *task);
-extern int task_duration(scheduler_task *task, const char **source);
 extern int find_task(indigo_device *device, const char *name);
 extern bool name_taken(indigo_device *device, const char *name, int except);
 extern int order_index(indigo_device *device, int slot);
-extern void join_label(char *label, size_t size, int count, const char **columns);
-extern void time_range(time_t start_time, time_t end_time, char *text, size_t size);
 extern char *json_string(const char *text);
 extern const char *agent_name(indigo_device *device, agent_role role);
 extern bool role_matches(agent_role role, const char *name);
 extern bool has_control_character(const char *name);
 extern void scripting_view(indigo_device *device, const char *name, char *result);
 extern char *wrapper_script(indigo_device *device, scheduler_task *task, int token, bool estimate);
-extern void status_string(scheduler_task *task, char *status, size_t size);
-extern void apply_status(scheduler_task *task, const char *status);
-extern indigo_property_state history_light(run_result result);
-extern void history_label(history_entry *entry, char *label, size_t size);
-extern void update_history_property(indigo_device *device);
-extern void add_history(indigo_device *device, scheduler_task *task, run_result result, const char *reason);
-extern char *history_text(indigo_device *device);
-extern void restore_history(indigo_device *device, const char *text);
 
 // indigo_agent_scheduler_persist.c
 extern void save_config(indigo_device *device);
@@ -569,6 +483,7 @@ extern void schedule_save(indigo_device *device);
 extern void define_task_property(indigo_device *device, int slot);
 extern const char *task_priority_text(indigo_device *device, scheduler_task *task, char *text, size_t size);
 extern void set_scheduler_state(indigo_device *device, indigo_property_state state, const char *message);
+extern void update_history_property(indigo_device *device);
 extern void refresh(indigo_device *device);
 extern int compare_names(const void *a, const void *b);
 extern void update_selector(indigo_device *device, agent_role role);
