@@ -6350,7 +6350,11 @@ static void agents_default_to_the_fixed_names(void) {
 	ASSERT_TRUE(agent_is(AGENT_SCHEDULER_AGENTS_SOLVER_ITEM_NAME, ""));
 	const char *lists[] = { AGENT_SCHEDULER_SCRIPTING_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_IMAGER_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_MOUNT_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_GUIDER_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_AUX_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_SOLVER_AGENT_LIST_PROPERTY_NAME };
 	for (int i = 0; i < 6; i++) {
-		indigo_property *list = snapshot(lists[i]);
+		// a selector is deleted and defined again whenever the agents on the bus change, as they do while the stand-ins and agents appear after the start
+		indigo_property *list = NULL;
+		for (int t = 0; t < 500 && (list = snapshot(lists[i])) == NULL; t++) {
+			indigo_usleep(10000);
+		}
 		REQUIRE(list != NULL);
 		ASSERT_EQ_INT(INDIGO_SWITCH_VECTOR, list->type);
 		ASSERT_EQ_INT(INDIGO_RW_PERM, list->perm);
