@@ -387,6 +387,7 @@ extern planner_sky_check planner_sky_check_point(const planner_task *task, const
 extern void planner_sky_check_text(planner_sky_check check, const planner_task *task, time_t horizon_end, bool later, char *buffer, size_t size);
 extern bool planner_sky_reachable(const planner_task *task, const planner_sky_target *target, const planner_sky_settings *settings, double latitude, char *reason, size_t size);
 extern bool planner_sky_find_night(const planner_site *site, const planner_sky_settings *settings, time_t time, planner_night *night);
+extern bool planner_sky_same_night(const planner_night *night, time_t start, time_t end);
 extern void planner_sky_horizon(const planner_site *site, const planner_sky_settings *settings, time_t t0, planner_horizon *horizon);
 extern planner_sky_grid *planner_sky_grid_new(const planner_site *site, time_t start, time_t end);
 extern void planner_sky_grid_free(planner_sky_grid *grid);
@@ -418,6 +419,7 @@ typedef struct {
 	long budget;													// evaluated starts of the ALTITUDE search, 0 is PLANNER_ALTITUDE_BUDGET
 	bool executing;												// the run plans for EXECUTE_PLAN, whose executor runs the NIGHT_START hooks (9.2)
 	time_t night_start_done;							// EXECUTE_PLAN: start of the night whose NIGHT_START occurrence has begun, 0 for none
+	time_t night_done_end;								// EXECUTE_PLAN: its end; a night overlapping [night_start_done, night_done_end) is that night
 	time_t progress_end;									// keep_planned after a run ended off its planned end: that planned end, 0 for none (6.5, 6.9)
 	time_t shift_limit;										// keep_planned: seconds a kept start may move later to follow the run before it (6.5)
 } planner_plan_settings;

@@ -699,6 +699,130 @@ static void night_start_skipped_without_work(void) {
 	stop_agents();
 }
 
+#define LONGYEARBYEN_LATITUDE		78.22
+#define LONGYEARBYEN_LONGITUDE	15.65
+#define POLARIS_EVERY_6_HOURS		"// @target 02:31:49 +89:15:51\n// @executions 1000 every 360\n"
+
+// The offset that places the agent's clock at a timestamp.
+static long offset_of(const char *timestamp) {
+	time_t at = 0;
+	planner_parse_timestamp(timestamp, &at);
+	return (long)(at - time(NULL));
+}
+
+// Moves the agent's clock forward by seconds and waits until the task has run once more: the decision that dispatched it
+// evaluated the night triggers at the new time first, and a hook occurrence they started ran before it.
+static bool advance_past_a_run(const char *name, long seconds) {
+	int count = count_lines(name, " SUCCEEDED ");
+	advance_clock(seconds);
+	REQUIRE(wait_succeeded(name, count + 1, 20));
+	return true;
+}
+
+// A civil polar night at Longyearbyen is one night: NIGHT_START runs once, and neither the passing of the night sky scan
+// nor a change of a night setting in the middle of it starts a new night or ends the old one.
+static void polar_night_runs_night_start_once(void) {
+	ASSERT_TRUE(start_agents_at(offset_of("2026-12-21T12:00:00Z"), false));
+	ASSERT_TRUE(set_site(LONGYEARBYEN_LATITUDE, LONGYEARBYEN_LONGITUDE, 10));
+	ASSERT_TRUE(set_feature(AGENT_PLANNER_NIGHT_CIVIL_FEATURE_ITEM_NAME, true));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dusk", "NIGHT_START", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dawn", "NIGHT_END", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Polaris", 1, POLARIS_EVERY_6_HOURS));
+	ASSERT_TRUE(estimated("Polaris", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_message("The Sun does not rise above the night limit, the night does not end", 15));
+	ASSERT_TRUE(wait_succeeded("Dusk", 1, 30));
+	ASSERT_TRUE(wait_succeeded("Polaris", 1, 30));
+	// 54 h: past the end of the scan of the night computed at the start (52 h 1 min).
+	ASSERT_TRUE(advance_past_a_run("Polaris", 27 * 3600));
+	ASSERT_TRUE(advance_past_a_run("Polaris", 27 * 3600));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, 30));
+	ASSERT_TRUE(advance_past_a_run("Polaris", 6 * 3600 + 60));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, -30));
+	ASSERT_TRUE(advance_past_a_run("Polaris", 6 * 3600 + 60));
+	ASSERT_EQ_INT(1, count_messages("NIGHT_START: "));
+	ASSERT_EQ_INT(0, count_messages("NIGHT_END: "));
+	ASSERT_EQ_INT(1, records("Dusk"));
+	ASSERT_EQ_INT(0, records("Dawn"));
+	ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+	stop_agents();
+}
+
+// A polar day at Longyearbyen has no nautical night: the planning run says the night hooks do not run, and they do not.
+static void polar_day_runs_no_night_hook(void) {
+	ASSERT_TRUE(start_agents_at(offset_of("2026-06-21T12:00:00Z"), false));
+	ASSERT_TRUE(set_site(LONGYEARBYEN_LATITUDE, LONGYEARBYEN_LONGITUDE, 10));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dusk", "NIGHT_START", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dawn", "NIGHT_END", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Polaris", 1, POLARIS_EVERY_6_HOURS));
+	ASSERT_TRUE(estimated("Polaris", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_message("No night starts within 24 h, the night hooks do not run", 15));
+	ASSERT_TRUE(wait_succeeded("Polaris", 1, 30));
+	ASSERT_TRUE(advance_past_a_run("Polaris", 18 * 3600));
+	ASSERT_TRUE(advance_past_a_run("Polaris", 18 * 3600));
+	ASSERT_EQ_INT(0, count_messages("NIGHT_START: "));
+	ASSERT_EQ_INT(0, count_messages("NIGHT_END: "));
+	ASSERT_EQ_INT(0, count_messages("No task can run tonight"));
+	ASSERT_EQ_INT(0, count_messages("the night does not end"));
+	ASSERT_EQ_INT(0, records("Dusk"));
+	ASSERT_EQ_INT(0, records("Dawn"));
+	ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+	stop_agents();
+}
+
+// A night offset changed in the middle of a night moves its ends but keeps the night: NIGHT_START does not run again, and
+// NIGHT_END runs at the new, later end.
+static void night_offsets_changed_during_the_night(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dusk", "NIGHT_START", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dawn", "NIGHT_END", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Hourly", 1, "// @executions 100 every 60\n"));
+	ASSERT_TRUE(estimated("Hourly", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_succeeded("Dusk", 1, 30));
+	ASSERT_TRUE(wait_succeeded("Hourly", 1, 30));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, -30));
+	ASSERT_TRUE(advance_past_a_run("Hourly", 3660));
+	ASSERT_EQ_INT(1, count_messages("NIGHT_START: "));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, 60));
+	// The old end has passed, the new one has not.
+	ASSERT_TRUE(advance_past_a_run("Hourly", (long)(night.end + 1800 - test_clock())));
+	ASSERT_EQ_INT(0, count_messages("NIGHT_END: "));
+	advance_clock((long)(night.end + 3660 - test_clock()));
+	ASSERT_TRUE(wait_succeeded("Dawn", 1, 20));
+	ASSERT_EQ_INT(1, count_messages("NIGHT_START: "));
+	ASSERT_EQ_INT(1, count_messages("NIGHT_END: "));
+	ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+	stop_agents();
+}
+
+// NIGHT_END_OFFSET moving the end of the current night before now ends the night at once.
+static void night_end_moved_before_now_ends_the_night(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dusk", "NIGHT_START", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dawn", "NIGHT_END", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("Hourly", 1, "// @executions 100 every 60\n"));
+	ASSERT_TRUE(estimated("Hourly", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_succeeded("Dusk", 1, 30));
+	ASSERT_TRUE(wait_succeeded("Hourly", 1, 30));
+	ASSERT_TRUE(advance_past_a_run("Hourly", (long)(night.end - 1800 - test_clock())));
+	ASSERT_EQ_INT(0, count_messages("NIGHT_END: "));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, -60));
+	ASSERT_TRUE(wait_succeeded("Dawn", 1, 20));
+	ASSERT_EQ_INT(1, count_messages("NIGHT_START: "));
+	ASSERT_EQ_INT(1, count_messages("NIGHT_END: "));
+	ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
+	stop_agents();
+}
+
 // IDLE runs once per idle period, IDLE_DELAY after the start, and starts the standby; a reported IDLE failure does not
 // skip the other IDLE hooks; RESUME runs before the next dispatch, its summed @duration ahead of the planned start.
 static void idle_standby_and_resume(void) {
@@ -945,6 +1069,10 @@ int main(void) {
 		{ "hook_records_kept_and_deleted_hooks", hook_records_kept_and_deleted_hooks },
 		{ "night_start_after_startup_and_night_end", night_start_after_startup_and_night_end },
 		{ "night_start_skipped_without_work", night_start_skipped_without_work },
+		{ "polar_night_runs_night_start_once", polar_night_runs_night_start_once },
+		{ "polar_day_runs_no_night_hook", polar_day_runs_no_night_hook },
+		{ "night_offsets_changed_during_the_night", night_offsets_changed_during_the_night },
+		{ "night_end_moved_before_now_ends_the_night", night_end_moved_before_now_ends_the_night },
 		{ "idle_standby_and_resume", idle_standby_and_resume },
 		{ "night_hook_durations_are_reserved", night_hook_durations_are_reserved },
 		{ "night_start_hook_shorter_than_its_duration", night_start_hook_shorter_than_its_duration },

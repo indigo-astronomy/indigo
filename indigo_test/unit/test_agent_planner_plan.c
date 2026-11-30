@@ -423,14 +423,17 @@ static void reserved_night_hook_time_follows_the_executor(void) {
 	ASSERT_EQ_TIME(t0 + 45 * 60, first_start(task));
 	// The occurrence of another night does not serve this one.
 	settings.night_start_done = night.start - 86400;
+	settings.night_done_end = night.end - 86400;
 	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
 	planner_plan_result_free(&result);
 	ASSERT_EQ_TIME(t0 + 45 * 60, first_start(task));
 	ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &result));
 	planner_plan_result_free(&result);
 	ASSERT_EQ_TIME(night.start + 45 * 60, first_start(task));
-	// The occurrence of this night has begun: nothing is reserved at the night start, and the NIGHT_END reservation stays.
-	settings.night_start_done = night.start;
+	// The occurrence of this night has begun, also when it was computed with another NIGHT_START_OFFSET (the same night by
+	// overlap): nothing is reserved at the night start, and the NIGHT_END reservation stays.
+	settings.night_start_done = night.start - 1800;
+	settings.night_done_end = night.end;
 	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
 	planner_plan_result_free(&result);
 	int count = planned_starts(task, starts);

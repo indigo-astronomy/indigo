@@ -227,6 +227,57 @@ static void horizon_and_polar_fallback(void) {
 	ASSERT_FALSE(horizon.polar_night);
 }
 
+// The nights the executor tells apart over hours of recomputation, by the identity rule of the night hooks: a night
+// computed again that overlaps the handled one is that night, with its ends moved (planner_sky_same_night()).
+static int distinct_nights(const planner_site *site, const planner_sky_settings *settings, time_t from, time_t to) {
+	int count = 0;
+	time_t start = 0, end = 0;
+	for (time_t time = from; time < to; time += 3600) {
+		planner_night night;
+		if (!planner_sky_find_night(site, settings, time, &night) || night.start > time) {
+			continue;
+		}
+		if (!planner_sky_same_night(&night, start, end)) {
+			count++;
+		}
+		start = night.start;
+		end = night.end;
+	}
+	return count;
+}
+
+// The ends of an open polar night are the ends of its scan and move with the reference time, but every recomputation
+// overlaps the last one, so the polar night is one night; ordinary nights stay apart, and a night computed with other
+// offsets is the same night.
+static void polar_night_is_one_night_by_overlap(void) {
+	time_t midwinter = at("2026-12-21T12:00:00Z");
+	planner_sky_settings settings = settings_of(PLANNER_SKY_CIVIL, 0, 0);
+	planner_night first, later;
+	ASSERT_TRUE(planner_sky_find_night(&longyearbyen, &settings, midwinter, &first));
+	ASSERT_TRUE(first.open_start && first.open_end);
+	ASSERT_TRUE(planner_sky_find_night(&longyearbyen, &settings, midwinter + 3600, &later));
+	ASSERT_TRUE(later.open_start && later.open_end);
+	ASSERT_EQ_TIME(first.start + 3600, later.start);
+	ASSERT_TRUE(planner_sky_same_night(&later, first.start, first.end));
+	ASSERT_EQ_INT(1, distinct_nights(&longyearbyen, &settings, midwinter, midwinter + 10 * PLANNER_SKY_DAY));
+	// three ordinary nights at Bratislava
+	time_t noon = at("2026-11-28T12:00:00Z");
+	settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	ASSERT_EQ_INT(3, distinct_nights(&bratislava, &settings, noon, noon + 3 * PLANNER_SKY_DAY));
+	// the same night with other offsets, and not the next one
+	ASSERT_TRUE(planner_sky_find_night(&bratislava, &settings, noon, &first));
+	planner_sky_settings shifted = settings_of(PLANNER_SKY_NAUTICAL, -30, 60);
+	ASSERT_TRUE(planner_sky_find_night(&bratislava, &shifted, first.start + 3600, &later));
+	ASSERT_EQ_TIME(first.start - 1800, later.start);
+	ASSERT_TRUE(planner_sky_same_night(&later, first.start, first.end));
+	ASSERT_TRUE(planner_sky_find_night(&bratislava, &settings, first.end, &later));
+	ASSERT_FALSE(planner_sky_same_night(&later, first.start, first.end));
+	// nothing is the same night as no night
+	ASSERT_FALSE(planner_sky_same_night(&first, 0, 0));
+	memset(&later, 0, sizeof(later));
+	ASSERT_FALSE(planner_sky_same_night(&later, first.start, first.end));
+}
+
 static void moon_illumination_at_full_and_new_moon(void) {
 	// published instants of two lunations (UTC)
 	const char *full[] = { "2024-01-25T17:54:00Z", "2024-02-24T12:30:00Z" };
@@ -799,6 +850,7 @@ int main(void) {
 		{ "night_boundaries_with_offsets_match_a_fine_scan", night_boundaries_with_offsets_match_a_fine_scan },
 		{ "overlapping_nights_are_one_night", overlapping_nights_are_one_night },
 		{ "horizon_and_polar_fallback", horizon_and_polar_fallback },
+		{ "polar_night_is_one_night_by_overlap", polar_night_is_one_night_by_overlap },
 		{ "moon_illumination_at_full_and_new_moon", moon_illumination_at_full_and_new_moon },
 		{ "lorentzian_moon_limit", lorentzian_moon_limit },
 		{ "every_constraint_on_both_sides_of_its_threshold", every_constraint_on_both_sides_of_its_threshold },

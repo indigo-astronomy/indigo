@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x0300000B
+#define DRIVER_VERSION 0x0300000C
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -259,9 +259,11 @@ typedef struct {
 	planner_night exec_night;								// the current or next planner night, for the night hooks
 	planner_sky_settings exec_night_sky;		// the settings it was computed with
 	time_t exec_night_at;										// when it was computed, 0 when it must be computed again
-	time_t night_start_done;								// start of the night whose NIGHT_START occurred
+	time_t night_start_done;								// start of the night whose NIGHT_START occurred, as last computed
+	time_t night_done_end;									// its end; a night overlapping [night_start_done, night_done_end) is that night
 	time_t night_end_due;										// end of the night in which a NIGHT_START occurrence began, 0 without one
-	time_t night_skip_reported;							// start of the night for which the skip of NIGHT_START was reported
+	time_t night_skip_start;								// start of the night for which the skip of NIGHT_START was reported, as last computed
+	time_t night_skip_end;									// its end
 	time_t idle_since;											// the last start, the last night hook or the start of the process (9.2 IDLE)
 	bool idle_ran;													// IDLE ran in this idle period
 	// Safety (10), owned by the queue.
@@ -1310,6 +1312,7 @@ static void plan_settings(indigo_device *device, planner_plan_settings *settings
 	// 7.1: the NIGHT_START reservation follows the executor; RESCHEDULE_PLAN outside EXECUTE_PLAN reserves at the night start.
 	settings->executing = DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE;
 	settings->night_start_done = settings->executing ? DEVICE_PRIVATE_DATA->night_start_done : 0;
+	settings->night_done_end = settings->executing ? DEVICE_PRIVATE_DATA->night_done_end : 0;
 }
 
 // -------------------------------------------------------------------------------- Observed remote state (2.4)
@@ -1603,6 +1606,8 @@ static bool run_planning(indigo_device *device, char *message, size_t size) {
 	DEVICE_PRIVATE_DATA->horizon_end = result.horizon.end;
 	if (result.horizon.no_night) {
 		indigo_send_message(device, NULL, "No night starts within 24 h, the night hooks do not run");
+	} else if (result.horizon.night.open_end) {
+		indigo_send_message(device, NULL, "The Sun does not rise above the night limit, the night does not end");
 	}
 	save_config(device, false);
 	publish_plan(device, result.records_removed);
@@ -1813,7 +1818,8 @@ static void reset_hooks(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->occurrence_count = DEVICE_PRIVATE_DATA->occurrence_next = DEVICE_PRIVATE_DATA->occurrence_declared = DEVICE_PRIVATE_DATA->served_count = 0;
 	DEVICE_PRIVATE_DATA->occurrence_failed = DEVICE_PRIVATE_DATA->started_up = DEVICE_PRIVATE_DATA->startup_done = DEVICE_PRIVATE_DATA->standby = DEVICE_PRIVATE_DATA->idle_ran = false;
 	DEVICE_PRIVATE_DATA->hold = DEVICE_PRIVATE_DATA->hold_reported = false;
-	DEVICE_PRIVATE_DATA->night_start_done = DEVICE_PRIVATE_DATA->night_end_due = DEVICE_PRIVATE_DATA->night_skip_reported = 0;
+	DEVICE_PRIVATE_DATA->night_start_done = DEVICE_PRIVATE_DATA->night_done_end = DEVICE_PRIVATE_DATA->night_end_due = 0;
+	DEVICE_PRIVATE_DATA->night_skip_start = DEVICE_PRIVATE_DATA->night_skip_end = 0;
 	DEVICE_PRIVATE_DATA->exec_night_at = 0;
 	DEVICE_PRIVATE_DATA->hook_failure[0] = 0;
 }
@@ -2511,18 +2517,34 @@ static void evaluate_triggers(indigo_device *device, time_t now) {
 		return;
 	}
 	const planner_night *night = exec_night(device, now);
-	if (DEVICE_PRIVATE_DATA->night_end_due && now >= DEVICE_PRIVATE_DATA->night_end_due) {
+	// The handled night computed again, with moved ends, is the same night (6.2): it keeps its NIGHT_START, and NIGHT_END
+	// follows its end. It is over when the current night is another one, also after an offset moved its end before now, and
+	// without a night (no site) at its last end.
+	bool handled = planner_sky_same_night(night, DEVICE_PRIVATE_DATA->night_start_done, DEVICE_PRIVATE_DATA->night_done_end);
+	if (handled) {
+		DEVICE_PRIVATE_DATA->night_start_done = night->start;
+		DEVICE_PRIVATE_DATA->night_done_end = night->end;
+		if (DEVICE_PRIVATE_DATA->night_end_due) {
+			DEVICE_PRIVATE_DATA->night_end_due = night->end;
+		}
+	} else if (DEVICE_PRIVATE_DATA->night_end_due && (night->found || now >= DEVICE_PRIVATE_DATA->night_end_due)) {
 		DEVICE_PRIVATE_DATA->night_end_due = 0;
 		DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_END);
 	}
-	if (DEVICE_PRIVATE_DATA->hold || DEVICE_PRIVATE_DATA->ending || !in_night(night, now) || DEVICE_PRIVATE_DATA->night_start_done == night->start) {
+	if (planner_sky_same_night(night, DEVICE_PRIVATE_DATA->night_skip_start, DEVICE_PRIVATE_DATA->night_skip_end)) {
+		DEVICE_PRIVATE_DATA->night_skip_start = night->start;
+		DEVICE_PRIVATE_DATA->night_skip_end = night->end;
+	}
+	if (DEVICE_PRIVATE_DATA->hold || DEVICE_PRIVATE_DATA->ending || !in_night(night, now) || handled) {
 		return;
 	}
 	if (work_in_night(device, night)) {
 		DEVICE_PRIVATE_DATA->night_start_done = night->start;
+		DEVICE_PRIVATE_DATA->night_done_end = night->end;
 		DEVICE_PRIVATE_DATA->pending |= PLANNER_TRIGGER_BIT(PLANNER_TRIGGER_NIGHT_START);
-	} else if ((!DEVICE_PRIVATE_DATA->plan_dirty || !AGENT_PLANNER_AUTO_RESCHEDULE_ITEM->sw.value) && DEVICE_PRIVATE_DATA->night_skip_reported != night->start && planner_hook_declared(&DEVICE_PRIVATE_DATA->store, PLANNER_TRIGGER_NIGHT_START)) {
-		DEVICE_PRIVATE_DATA->night_skip_reported = night->start;
+	} else if ((!DEVICE_PRIVATE_DATA->plan_dirty || !AGENT_PLANNER_AUTO_RESCHEDULE_ITEM->sw.value) && !planner_sky_same_night(night, DEVICE_PRIVATE_DATA->night_skip_start, DEVICE_PRIVATE_DATA->night_skip_end) && planner_hook_declared(&DEVICE_PRIVATE_DATA->store, PLANNER_TRIGGER_NIGHT_START)) {
+		DEVICE_PRIVATE_DATA->night_skip_start = night->start;
+		DEVICE_PRIVATE_DATA->night_skip_end = night->end;
 		indigo_send_message(device, NULL, "No task can run tonight, the night start hook is skipped");
 	}
 }

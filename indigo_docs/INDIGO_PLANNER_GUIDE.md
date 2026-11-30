@@ -351,7 +351,7 @@ Exactly one item is on. Turning one on turns the others off.
 
 The night is the frame for the hooks: `NIGHT_START`, `NIGHT_END` and the time they reserve. It is not a constraint of the tasks. When a task runs is decided by its own `@twilight`, which is `astronomical` by default for a task with a target. With the default nautical night, the hooks therefore prepare the observatory at nautical dusk, and targets start at astronomical dusk.
 
-**The horizon.** A planning run plans from now to the later of the next sunrise and the end of the coming night. Without a night within 24 hours (a polar summer) it plans 24 hours and reports that the night hooks do not run.
+**The horizon.** A planning run plans from now to the later of the next sunrise and the end of the coming night. Without a night within 24 hours (a polar summer) it plans 24 hours and reports that the night hooks do not run. In a polar winter, when the night does not end, it plans 24 hours and reports that the night does not end; the polar night is one night for the hooks: `NIGHT_START` runs once and `NIGHT_END` only when the night ends. A change of `NIGHT_START_OFFSET` or `NIGHT_END_OFFSET` during a night moves its ends but keeps the night: `NIGHT_START` does not run again, and `NIGHT_END` runs at the new end, at once when the new end has already passed.
 
 ### Priorities and strategies
 
@@ -756,6 +756,7 @@ The running execution is the `RUNNING` record of the running task, and the next 
 | `Execution <uuid> was aborted by another client, the planner is paused` | someone aborted the planner's sequence |
 | `No task can run tonight, the night start hook is skipped` | a night without planned work |
 | `No night starts within 24 h, the night hooks do not run` | polar summer |
+| `The Sun does not rise above the night limit, the night does not end` | polar winter |
 | `<TRIGGER> hook <uuid> is disabled` | a disabled hook was skipped |
 | `The <triggers> hook <uuid> failed` | a hook failed |
 | `Unsafe conditions, the unsafe hold starts` | the hold started |

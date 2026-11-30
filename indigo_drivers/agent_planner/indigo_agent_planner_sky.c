@@ -501,6 +501,12 @@ bool planner_sky_find_night(const planner_site *site, const planner_sky_settings
 	return found;
 }
 
+// A night computed again is the same night as [start, end) when they overlap: the ends of a night recomputed later, after
+// a change of the offsets or of an open night whose ends are the ends of its scan, move, but it is still that night.
+bool planner_sky_same_night(const planner_night *night, time_t start, time_t end) {
+	return night->found && start < end && night->start < end && start < night->end;
+}
+
 void planner_sky_horizon(const planner_site *site, const planner_sky_settings *settings, time_t t0, planner_horizon *horizon) {
 	memset(horizon, 0, sizeof(*horizon));
 	horizon->start = t0;
