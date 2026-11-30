@@ -2731,6 +2731,14 @@ $(INTEGRATION_BUILD)/test_agent_planner_config: integration/test_agent_planner_c
 test-agent-planner-config: check-lib $(INTEGRATION_BUILD)/test_agent_planner_config
 	$(INTEGRATION_BUILD)/test_agent_planner_config
 
+# AddressSanitizer builds of the Planner Agent suites, with the agent compiled into the test. With LeakSanitizer (GCC,
+# Linux Clang; ASAN_OPTIONS=detect_leaks=1) the shutdown cases check for leaks themselves; Apple Clang has no leak detector.
+PLANNER_ASAN_SOURCES = ../indigo_drivers/agent_planner/indigo_agent_planner.c ../indigo_drivers/agent_planner/indigo_agent_planner_exec.c ../indigo_drivers/agent_planner/indigo_agent_planner_plan.c ../indigo_drivers/agent_planner/indigo_agent_planner_sky.c ../indigo_drivers/agent_planner/indigo_agent_planner_task.c
+PLANNER_ASAN_FLAGS = -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
+
+$(INTEGRATION_BUILD)/test_agent_planner_config_asan: integration/test_agent_planner_config.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(PLANNER_ASAN_SOURCES) | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) $(PLANNER_ASAN_FLAGS) -o $@ $< $(PLANNER_ASAN_SOURCES) $(TEST_LDFLAGS) -lindigocat -fsanitize=address,undefined
+
 $(INTEGRATION_BUILD)/test_agent_planner_reschedule: integration/test_agent_planner_reschedule.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a $(TEST_LDFLAGS) -lindigocat
 
@@ -2749,6 +2757,9 @@ $(INTEGRATION_BUILD)/test_agent_planner_scripting: integration/test_agent_planne
 .PHONY: test-agent-planner-scripting
 test-agent-planner-scripting: check-lib $(INTEGRATION_BUILD)/test_agent_planner_scripting
 	$(INTEGRATION_BUILD)/test_agent_planner_scripting
+
+$(INTEGRATION_BUILD)/test_agent_planner_scripting_asan: integration/test_agent_planner_scripting.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(PLANNER_ASAN_SOURCES) $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) $(PLANNER_ASAN_FLAGS) -o $@ $< $(PLANNER_ASAN_SOURCES) $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_mount.a $(TEST_LDFLAGS) -lindigocat -fsanitize=address,undefined
 
 # Urgent tasks, hooks and the unsafe hold of the Planner Agent, with the same build of the Scripting Agent.
 $(INTEGRATION_BUILD)/test_agent_planner_hooks: integration/test_agent_planner_hooks.c integration/planner_test_common.h test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(INTEGRATION_BUILD)/agent_scripting_duktape.o $(INTEGRATION_BUILD)/planner_scripting.o $(BUILD_DRIVERS)/indigo_agent_planner.a $(BUILD_DRIVERS)/indigo_agent_mount.a | $(INTEGRATION_BUILD)

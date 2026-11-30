@@ -36,6 +36,20 @@
 
 #include <indigo_drivers/agent_planner/indigo_agent_planner.h>
 
+// GCC defines __SANITIZE_ADDRESS__; Clang answers __has_feature(address_sanitizer). Apple Clang has no leak detector:
+// the recoverable leak check returns 0 there.
+#if defined(__SANITIZE_ADDRESS__)
+#define PLANNER_TEST_LSAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define PLANNER_TEST_LSAN 1
+#endif
+#endif
+
+#ifdef PLANNER_TEST_LSAN
+#include <sanitizer/lsan_interface.h>
+#endif
+
 #include "../test_runner.h"
 
 #define AGENT					PLANNER_AGENT_NAME
@@ -1210,6 +1224,10 @@ static void requests_queued_at_shutdown_are_released(void) {
 	free(before);
 	free(after);
 	stop_planner();
+#ifdef PLANNER_TEST_LSAN
+	// The released requests are gone once the agent is stopped; a leak checker run here names this case.
+	ASSERT_EQ_INT(0, __lsan_do_recoverable_leak_check());
+#endif
 }
 
 int main(void) {
