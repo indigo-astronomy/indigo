@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000007
+#define DRIVER_VERSION 0x03000008
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -298,6 +298,11 @@ typedef struct {
 	// client callbacks that observe other agents only copy what they need and hand it to the queue.
 	pthread_mutex_t property_mutex;
 	unsigned abort_generation;
+	// Handlers queued with data by the bus thread and the client callbacks (queue_job()). stop_jobs() sets shutting_down,
+	// after which new ones are ignored, and releases the data of those that never ran.
+	pthread_mutex_t job_mutex;
+	struct planner_job *jobs;
+	bool shutting_down;
 } planner_agent_private_data;
 
 #define PROPERTY_LOCK													pthread_mutex_lock(&DEVICE_PRIVATE_DATA->property_mutex)
@@ -342,6 +347,82 @@ static bool validate_related_agent(indigo_device *device, indigo_property *info_
 	return agent_role(info_property->device) >= 0;
 }
 
+// -------------------------------------------------------------------------------- Jobs
+
+// A handler queued by the bus thread or a client callback. The handler owns and frees its data; the data of a job that
+// never ran is freed with release by stop_jobs(), because the queue frees only its own task when it is cancelled.
+typedef struct planner_job planner_job;
+
+struct planner_job {
+	void (*handler)(indigo_device *device, void *data);
+	void *data;
+	void (*release)(void *data);
+	planner_job *previous;
+	planner_job *next;
+};
+
+static void run_job(indigo_device *device, void *data) {
+	planner_job *job = data;
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	if (job->previous != NULL) {
+		job->previous->next = job->next;
+	} else {
+		DEVICE_PRIVATE_DATA->jobs = job->next;
+	}
+	if (job->next != NULL) {
+		job->next->previous = job->previous;
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+	job->handler(device, job->data);
+	indigo_safe_free(job);
+}
+
+// The job is listed and queued under the lock, so stop_jobs() either finds it or it was never queued.
+static void queue_job(indigo_device *device, int priority, void (*handler)(indigo_device *device, void *data), void *data, void (*release)(void *data)) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	if (DEVICE_PRIVATE_DATA->shutting_down) {
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+		if (release != NULL) {
+			release(data);
+		}
+		return;
+	}
+	planner_job *job = indigo_safe_malloc(sizeof(planner_job));
+	job->handler = handler;
+	job->data = data;
+	job->release = release;
+	job->next = DEVICE_PRIVATE_DATA->jobs;
+	if (job->next != NULL) {
+		job->next->previous = job;
+	}
+	DEVICE_PRIVATE_DATA->jobs = job;
+	indigo_execute_priority_handler_with_data(device, priority, run_job, job);
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+}
+
+// Stops the handler queue before the client is detached: new jobs are ignored, the pending handlers are cancelled after
+// a running one has finished, and the data of the jobs that never ran is released.
+static void stop_jobs(indigo_device *device) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	DEVICE_PRIVATE_DATA->shutting_down = true;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+	indigo_cancel_pending_handlers(device);
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	while (DEVICE_PRIVATE_DATA->jobs != NULL) {
+		planner_job *job = DEVICE_PRIVATE_DATA->jobs;
+		DEVICE_PRIVATE_DATA->jobs = job->next;
+		if (job->release != NULL) {
+			job->release(job->data);
+		}
+		indigo_safe_free(job);
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+}
+
+static void free_data(void *data) {
+	indigo_safe_free(data);
+}
+
 // -------------------------------------------------------------------------------- Requests
 
 static planner_request *copy_request(indigo_property *property, bool replay) {
@@ -351,7 +432,8 @@ static planner_request *copy_request(indigo_property *property, bool replay) {
 	return request;
 }
 
-static void release_request(planner_request *request) {
+static void release_request(void *data) {
+	planner_request *request = data;
 	indigo_release_property(request->property);
 	indigo_safe_free(request);
 }
@@ -365,7 +447,7 @@ static void run_request(indigo_device *device, void *data) {
 static void queue_request(indigo_device *device, indigo_property *property, bool replay, void (*handler)(indigo_device *device, planner_request *request)) {
 	planner_request *request = copy_request(property, replay);
 	request->handler = handler;
-	indigo_execute_handler_with_data(device, run_request, request);
+	queue_job(device, INDIGO_TASK_PRIORITY_TIME, run_request, request, release_request);
 }
 
 // Sets the state of a queue-owned property under the lock and publishes it after the unlock. A refusal forces every item,
@@ -1144,6 +1226,10 @@ static void binding_handler(indigo_device *device) {
 	}
 	try_reconcile(device);
 	release_stale(device);
+}
+
+static void binding_job(indigo_device *device, void *data) {
+	binding_handler(device);
 }
 
 // -------------------------------------------------------------------------------- Processes (5.2)
@@ -3395,6 +3481,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		pthread_mutexattr_settype(&attributes, PTHREAD_MUTEX_RECURSIVE);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->property_mutex, &attributes);
 		pthread_mutexattr_destroy(&attributes);
+		pthread_mutex_init(&DEVICE_PRIVATE_DATA->job_mutex, NULL);
 		FILTER_DEVICE_CONTEXT->validate_related_agent = validate_related_agent;
 		FILTER_RELATED_AGENT_LIST_PROPERTY->hidden = false;
 		// -------------------------------------------------------------------------------- Process properties
@@ -3497,7 +3584,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 
 static indigo_result agent_device_detach(indigo_device *device) {
 	assert(device != NULL);
-	indigo_cancel_pending_handlers(device);
+	stop_jobs(device);
 	indigo_cancel_all_timers(device);
 	indigo_result result = indigo_filter_device_detach(device);
 	indigo_release_property(AGENT_START_PROCESS_PROPERTY);
@@ -3511,6 +3598,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	planner_store_clear(&DEVICE_PRIVATE_DATA->store);
 	clear_refused(device);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->property_mutex);
+	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->job_mutex);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return result;
 }
@@ -3561,7 +3649,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 				DEVICE_PRIVATE_DATA->load_queued = true;
 				CONFIG_PROPERTY->state = INDIGO_BUSY_STATE;
 			}
-			indigo_execute_handler_with_data(device, config_handler, copy_request(property, false));
+			queue_job(device, INDIGO_TASK_PRIORITY_TIME, config_handler, copy_request(property, false), release_request);
 			return INDIGO_OK;
 		}
 	} else if (indigo_property_match(PROFILE_PROPERTY, property) && PROFILE_PROPERTY->hidden) {
@@ -3579,13 +3667,13 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 			if (list->items[i].sw.value && agent_role(list->items[i].name) == ROLE_SCRIPTING) {
 				for (int j = 0; j < property->count; j++) {
 					if (!strcmp(property->items[j].name, list->items[i].name) && !property->items[j].sw.value) {
-						indigo_execute_handler_with_data(device, scripting_unbound_handler, indigo_safe_malloc_copy(strlen(list->items[i].name) + 1, list->items[i].name));
+						queue_job(device, INDIGO_TASK_PRIORITY_TIME, scripting_unbound_handler, indigo_safe_malloc_copy(strlen(list->items[i].name) + 1, list->items[i].name), free_data);
 					}
 				}
 			}
 		}
 		indigo_result result = indigo_filter_change_property(device, client, property);
-		indigo_execute_handler(device, binding_handler);
+		queue_job(device, INDIGO_TASK_PRIORITY_TIME, binding_job, NULL, NULL);
 		return result;
 	} else if (add_request) {
 		// -------------------------------------------------------------------------------- AGENT_PLANNER_ADD_TASK
@@ -3612,7 +3700,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		request->generation = DEVICE_PRIVATE_DATA->abort_generation;
 		PROPERTY_UNLOCK;
 		request->handler = start_handler;
-		indigo_execute_handler_with_data(device, run_request, request);
+		queue_job(device, INDIGO_TASK_PRIORITY_TIME, run_request, request, release_request);
 		return INDIGO_OK;
 	} else if (abort_request) {
 		// -------------------------------------------------------------------------------- AGENT_ABORT_PROCESS
@@ -3624,13 +3712,13 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		}
 		planner_request *request = copy_request(property, false);
 		request->handler = abort_handler;
-		indigo_execute_priority_handler_with_data(device, INDIGO_TASK_PRIORITY_URGENT, run_request, request);
+		queue_job(device, INDIGO_TASK_PRIORITY_URGENT, run_request, request, release_request);
 		return INDIGO_OK;
 	} else if (pause_request) {
 		// -------------------------------------------------------------------------------- AGENT_PAUSE_PROCESS
 		planner_request *request = copy_request(property, false);
 		request->handler = pause_handler;
-		indigo_execute_priority_handler_with_data(device, INDIGO_TASK_PRIORITY_URGENT, run_request, request);
+		queue_job(device, INDIGO_TASK_PRIORITY_URGENT, run_request, request, release_request);
 		return INDIGO_OK;
 	}
 	return indigo_filter_change_property(device, client, property);
@@ -3641,7 +3729,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 // Related agents appear and disappear with their INFO property; the binding follows the related agent list.
 static void schedule_binding(indigo_client *client, indigo_device *device, indigo_property *property) {
 	if ((!*property->name || !strcmp(property->name, INFO_PROPERTY_NAME)) && agent_role(property->device) >= 0) {
-		indigo_execute_handler(FILTER_CLIENT_CONTEXT->device, binding_handler);
+		queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, binding_job, NULL, NULL);
 	}
 }
 
@@ -3670,7 +3758,7 @@ static void observe_site(indigo_client *client, indigo_property *property, bool 
 			report->site.elevation = item->number.value;
 		}
 	}
-	indigo_execute_handler_with_data(FILTER_CLIENT_CONTEXT->device, site_handler, report);
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, site_handler, report, free_data);
 }
 
 // MERIDIAN_FLIP of every agent of the Scripting role is copied and handed to the queue, which uses the one of the related
@@ -3695,7 +3783,7 @@ static void observe_flip(indigo_client *client, indigo_property *property, bool 
 			report->offset = item->number.value;
 		}
 	}
-	indigo_execute_handler_with_data(FILTER_CLIENT_CONTEXT->device, flip_handler, report);
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, flip_handler, report, free_data);
 }
 
 // AGENT_AUX_SAFETY of every agent of the Auxiliary role, copied by a client callback (10).
@@ -3765,7 +3853,7 @@ static void observe_safety(indigo_client *client, indigo_property *property, boo
 			report->light = property->items[i].light.value;
 		}
 	}
-	indigo_execute_handler_with_data(FILTER_CLIENT_CONTEXT->device, safety_handler, report);
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, safety_handler, report, free_data);
 }
 
 // The properties of the Scripting role and AGENT_START_PROCESS of the Imager, Guider, Solver and Mount roles that the
@@ -3808,7 +3896,7 @@ static void observe_remote(indigo_client *client, indigo_property *property, boo
 		INDIGO_COPY_VALUE(event->values[event->count], indigo_get_text_item_value(property->items + i));
 		event->count++;
 	}
-	indigo_execute_handler_with_data(FILTER_CLIENT_CONTEXT->device, remote_handler, event);
+	queue_job(FILTER_CLIENT_CONTEXT->device, INDIGO_TASK_PRIORITY_TIME, remote_handler, event, free_data);
 }
 
 static indigo_result agent_define_property(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
@@ -3882,15 +3970,22 @@ indigo_result indigo_agent_planner(indigo_driver_action action, indigo_driver_in
 			break;
 		case INDIGO_DRIVER_SHUTDOWN:
 			last_action = action;
+			// The handlers use the client, so they stop before it is detached. The client is freed only after the device
+			// queue is deleted, so a delayed handler that a handler running during stop_jobs() queued never uses freed memory.
+			if (agent_device != NULL) {
+				stop_jobs(agent_device);
+			}
 			if (agent_client != NULL) {
 				indigo_detach_client(agent_client);
-				free(agent_client);
-				agent_client = NULL;
 			}
 			if (agent_device != NULL) {
 				indigo_detach_device(agent_device);
 				free(agent_device);
 				agent_device = NULL;
+			}
+			if (agent_client != NULL) {
+				free(agent_client);
+				agent_client = NULL;
 			}
 			if (private_data != NULL) {
 				free(private_data);

@@ -1184,6 +1184,34 @@ static void enumeration_during_changes(void) {
 	stop_planner();
 }
 
+// Requests still queued when the agent shuts down are released, and the agent comes back with its saved state. A leak
+// checker (leaks --atExit on macOS, LeakSanitizer elsewhere) reports the copies of the dropped requests otherwise.
+static void requests_queued_at_shutdown_are_released(void) {
+	remove_config_files();
+	ASSERT_TRUE(start_planner());
+	char uuid[64];
+	ASSERT_TRUE(add_named("Kept", uuid));
+	char *before = task_text(uuid);
+	ASSERT_TRUE(before != NULL);
+	// Every ADD request is checked, stored and saved on the queue, so many are still queued when the shutdown starts.
+	for (int i = 0; i < 2000; i++) {
+		indigo_change_text_property_1(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, "%s", "// @name Flood\n\n" BODY);
+	}
+	indigo_agent_planner(INDIGO_DRIVER_SHUTDOWN, NULL);
+	// A request sent after the agent is gone does not reach it.
+	indigo_change_text_property_1(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, "%s", "// @name Late\n\n" BODY);
+	stop_planner();
+	ASSERT_TRUE(start_planner());
+	int count = task_count();
+	ASSERT_TRUE(count >= 1 && count <= PLANNER_MAX_TASKS_FOR_TEST);
+	char *after = task_text(uuid);
+	ASSERT_TRUE(after != NULL);
+	ASSERT_STREQ(before, after);
+	free(before);
+	free(after);
+	stop_planner();
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1203,7 +1231,8 @@ int main(void) {
 		{ "config_load_and_remove", config_load_and_remove },
 		{ "profile_switch_switches_the_task_list", profile_switch_switches_the_task_list },
 		{ "features_and_settings", features_and_settings },
-		{ "enumeration_during_changes", enumeration_during_changes }
+		{ "enumeration_during_changes", enumeration_during_changes },
+		{ "requests_queued_at_shutdown_are_released", requests_queued_at_shutdown_are_released }
 	};
 	int result = indigo_run_tests("Planner Agent configuration integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	if (planner_running) {

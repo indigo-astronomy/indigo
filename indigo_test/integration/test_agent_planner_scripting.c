@@ -1776,6 +1776,22 @@ static void scripting_agent_lost(void) {
 	stop_agents();
 }
 
+// A shutdown during a running execution, with the executor's ticks and many requests queued, stops the handlers before
+// the client is detached and releases what never ran; the restarted agent finds the RUNNING record. A leak checker
+// (leaks --atExit on macOS, LeakSanitizer elsewhere) reports the copies of the dropped requests otherwise.
+static void shutdown_during_a_running_execution(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	char uuid[64];
+	ASSERT_TRUE(running_execution("Busy", 30, uuid));
+	for (int i = 0; i < 1000; i++) {
+		indigo_change_switch_property_1(&test_client, AGENT, FEATURES, AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, i % 2 == 0);
+	}
+	ASSERT_TRUE(restart_planner());
+	ASSERT_TRUE(wait_task("Busy", uuid, 5));
+	ASSERT_TRUE(task_contains("Busy", " RUNNING "));
+	stop_agents();
+}
+
 // -------------------------------------------------------------------------------- Concurrency
 
 static volatile bool enumerating;
@@ -1878,6 +1894,7 @@ int main(void) {
 		{ "estimate_during_a_run_keeps_planner_task", estimate_during_a_run_keeps_planner_task },
 		{ "estimate_sent_again_after_relating_again", estimate_sent_again_after_relating_again },
 		{ "scripting_agent_lost", scripting_agent_lost },
+		{ "shutdown_during_a_running_execution", shutdown_during_a_running_execution },
 		{ "requests_during_execution_do_not_hang", requests_during_execution_do_not_hang }
 	};
 	int result = indigo_run_tests("Planner Agent scripting and executor integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));

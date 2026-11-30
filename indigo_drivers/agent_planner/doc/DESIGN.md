@@ -1,12 +1,12 @@
 # INDIGO Planner Agent - Design
 
-Revision: 29.11.2026
+Revision: 30.11.2026
 
 Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000006`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000008`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -67,6 +67,7 @@ The agent follows the structure of the small filter agents: `agent_device_attach
 - **The model owner is the device queue.** Every handler that changes tasks, records, plan or process state runs on the device queue. A planning run never sees a concurrent mutation; requests that arrive meanwhile wait.
 - **`agent_change_property()`** matches the request, copies it (`copy_request()`), sets the property Busy and queues the handler with the copy (`queue_request()`). ABORT, STOP and PAUSE are queued with `INDIGO_TASK_PRIORITY_URGENT`.
 - **Client callbacks** copy the few remote values the planner needs into the private data under a mutex and queue `executor_event()`. No bus call is made under that mutex.
+- **Jobs.** The handlers that `agent_change_property()` and the client callbacks queue, with their copied data, go through `queue_job()`, which lists them under `job_mutex`; `run_job()` takes a job off the list before its handler runs. `stop_jobs()` sets `shutting_down`, after which new jobs are ignored and their data freed, cancels the pending handlers, which waits for a running one, and frees the data of the listed jobs that never ran, because a cancelled queue task does not free its data. `INDIGO_DRIVER_SHUTDOWN` calls it before the client is detached, since the handlers use the client, and frees the client only after the device, and with it the queue, is detached; `agent_device_detach()` calls it as well.
 - **No blocking wait.** Planned starts, timeouts, the safe delay, the stop wait and the periodic check are delayed handlers. `executor_tick()` is the decision point; every event cancels the pending tick and schedules an immediate one (`schedule_tick()`). The longest handler is one planning run, bounded by its counted budget.
 - **Related agents** can't change while a process runs: the filter base checks `running_process` only for device lists, so `agent_change_property()` refuses `FILTER_RELATED_AGENT_LIST` itself (`related_agents_refused()`).
 
