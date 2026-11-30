@@ -1454,6 +1454,16 @@ indigo_result indigo_stop() {
 	return INDIGO_OK;
 }
 
+// a reused text property owns the long values of its items; release them before the initialisation clears the items
+static void release_long_text_values(indigo_property *property) {
+	if (property->type == INDIGO_TEXT_VECTOR) {
+		for (int i = 0; i < property->allocated_count; i++) {
+			indigo_safe_free(property->items[i].text.long_value);
+			property->items[i].text.long_value = NULL;
+		}
+	}
+}
+
 indigo_property *indigo_init_text_property(indigo_property *property, const char *device, const char *name, const char *group, const char *label, indigo_property_state state, indigo_property_perm perm, int count) {
 	assert(device != NULL);
 	assert(name != NULL);
@@ -1462,6 +1472,7 @@ indigo_property *indigo_init_text_property(indigo_property *property, const char
 	if (property == NULL) {
 		property = indigo_safe_malloc(size);
 	} else {
+		release_long_text_values(property);
 		property = indigo_resize_property(property, count);
 		allocated_count = property->allocated_count;
 	}
@@ -1487,6 +1498,7 @@ indigo_property *indigo_init_number_property(indigo_property *property, const ch
 	if (property == NULL) {
 		property = indigo_safe_malloc(size);
 	} else {
+		release_long_text_values(property);
 		property = indigo_resize_property(property, count);
 		allocated_count = property->allocated_count;
 	}
@@ -1512,6 +1524,7 @@ indigo_property *indigo_init_switch_property(indigo_property *property, const ch
 	if (property == NULL) {
 		property = indigo_safe_malloc(size);
 	} else {
+		release_long_text_values(property);
 		property = indigo_resize_property(property, count);
 		allocated_count = property->allocated_count;
 	}
@@ -1538,6 +1551,7 @@ indigo_property *indigo_init_light_property(indigo_property *property, const cha
 	if (property == NULL) {
 		property = indigo_safe_malloc(size);
 	} else {
+		release_long_text_values(property);
 		property = indigo_resize_property(property, count);
 		allocated_count = property->allocated_count;
 	}
@@ -1570,6 +1584,7 @@ indigo_property *indigo_init_blob_property_p(indigo_property *property, const ch
 	if (property == NULL) {
 		property = indigo_safe_malloc(size);
 	} else {
+		release_long_text_values(property);
 		property = indigo_resize_property(property, count);
 		allocated_count = property->allocated_count;
 	}
