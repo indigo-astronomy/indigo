@@ -373,7 +373,6 @@ extern indigo_client *agent_client;
 
 // indigo_agent_scheduler.c
 extern void build_model(indigo_device *device, scheduler_model *model);
-extern run_kind hook_kind(indigo_device *device, scheduler_task *task);
 extern bool is_hook(indigo_device *device, scheduler_task *task);
 extern int find_task(indigo_device *device, const char *name);
 extern bool name_taken(indigo_device *device, const char *name, int except);

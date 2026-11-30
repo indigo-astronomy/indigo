@@ -987,6 +987,36 @@ static void test_visibility_dp_exact(void) {
 	}
 }
 
+// a spacing over VIS_MAX_UNITS minutes across a span with another run between is counted in units of several minutes; the arrangement still equals the enumeration of all start minutes
+static void test_visibility_dp_spacing_in_units(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t now = dark_from(T_NOVEMBER_NOON) + 3600;
+	now -= now % 60;
+	time_t end = now + 230 * 60;
+	add_target_task(0, "A", 0, 40, 10);
+	add_target_task(1, "B", 18, 40, 25);
+	headers[0].twilight = headers[1].twilight = SCHEDULER_TWILIGHT_NONE;
+	headers[0].repeat = 2;
+	tasks[0].runs_left = 2;
+	build_task(0);
+	build_task(1);
+	tasks[0].duration = 10 * 60;
+	tasks[1].duration = 25 * 60;
+	// A, B, A: the second A starts at least 180 minutes after the first ends, 155 minutes after B ends, two minutes per unit
+	headers[0].repeat_every = 180;
+	int order[] = { 0, 1, 0 };
+	time_t starts[3];
+	double value = indigo_scheduler_plan_order(&sky, tasks, 2, NULL, 0, now, end, order, 3, starts);
+	double best = enumerate_best(order, 3, 0, starts, now, 230, NULL, 0, now, end);
+	printf("    dynamic programme %.6f, enumeration %.6f\n", value, best);
+	ASSERT_TRUE(best > 0);
+	ASSERT_NEAR(best, value, 1e-6);
+	// the starts found are valid and give the value
+	ASSERT_NEAR(value, enumerate_best(order, 3, 3, starts, now, 230, NULL, 0, now, end), 1e-6);
+	ASSERT_TRUE(starts[2] >= starts[0] + (10 + 180) * 60);
+	headers[0].repeat_every = 0;
+}
+
 // urgent runs keep their COMPACT starts, the others are arranged around them
 static void test_visibility_urgent(void) {
 	owner_night();
@@ -1951,6 +1981,7 @@ int main(void) {
 		{ "visibility_never_fewer_runs", test_visibility_never_fewer_runs },
 		{ "visibility_constraints_hold", test_visibility_constraints_hold },
 		{ "visibility_dp_exact", test_visibility_dp_exact },
+		{ "visibility_dp_spacing_in_units", test_visibility_dp_spacing_in_units },
 		{ "visibility_urgent", test_visibility_urgent },
 		{ "visibility_windows", test_visibility_windows },
 		{ "visibility_hooks", test_visibility_hooks },

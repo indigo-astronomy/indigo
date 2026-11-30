@@ -69,13 +69,6 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->run_start = PRIVATE_DATA->run_start;
 }
 
-// the hook a task serves, RUN_TASK for an ordinary task
-run_kind hook_kind(indigo_device *device, scheduler_task *task) {
-	scheduler_model model;
-	build_model(device, &model);
-	return scheduler_hook_kind(&model, task);
-}
-
 // a task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task
 bool is_hook(indigo_device *device, scheduler_task *task) {
 	scheduler_model model;

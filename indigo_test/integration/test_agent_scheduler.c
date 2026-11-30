@@ -399,13 +399,17 @@ static bool urgent(const char *text) {
 	return change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, text, INDIGO_OK_STATE, NULL);
 }
 
-static bool command(const char *task, const char *item) {
+static bool command_with_reply(const char *task, const char *item, indigo_property_state expected, char *message) {
 	if (!change_text(AGENT_SCHEDULER_TASK_NAME_PROPERTY_NAME, AGENT_SCHEDULER_TASK_NAME_NAME_ITEM_NAME, task, INDIGO_OK_STATE, NULL)) {
 		return false;
 	}
 	unsigned before = revision(AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME);
 	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME, item, true);
-	return wait_property_state(AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+	return wait_property_state(AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME, before, expected, message);
+}
+
+static bool command(const char *task, const char *item) {
+	return command_with_reply(task, item, INDIGO_OK_STATE, NULL);
 }
 
 static bool control(const char *item) {
@@ -6247,6 +6251,15 @@ static bool remote_attached;
 static bool remote_responds;
 // the stand-in is a Scripting Agent of an older INDIGO: no Sequencer.js is loaded and none is embedded, the load script reports its error as the Scripting Agent would
 static bool remote_without_library;
+// how the responding stand-in answers a task script: with the result and a Busy sequence, with the Busy sequence only, or not yet; estimates are always answered
+typedef enum {
+	REMOTE_TASK_RESULT,
+	REMOTE_TASK_BUSY_ONLY,
+	REMOTE_TASK_SILENT
+} remote_task_reply;
+static remote_task_reply remote_task_mode = REMOTE_TASK_RESULT;
+// the AGENT_ABORT_PROCESS requests that reached the stand-in
+static atomic_int remote_aborts;
 
 static indigo_result remote_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
 	indigo_property *properties[] = { remote_info, remote_run_property, remote_state_property, remote_owner_property };
@@ -6259,6 +6272,10 @@ static indigo_result remote_enumerate(indigo_device *device, indigo_client *clie
 }
 
 static indigo_result remote_change(indigo_device *device, indigo_client *client, indigo_property *property) {
+	if (!strcmp(property->device, device->name) && !strcmp(property->name, AGENT_ABORT_PROCESS_PROPERTY_NAME)) {
+		atomic_fetch_add(&remote_aborts, 1);
+		return INDIGO_OK;
+	}
 	if (indigo_property_match_changeable(remote_run_property, property)) {
 		const char *script = indigo_get_text_item_value(property->items);
 		pthread_mutex_lock(&cache_mutex);
@@ -6280,12 +6297,16 @@ static indigo_result remote_change(indigo_device *device, indigo_client *client,
 			indigo_release_property(result);
 		}
 		const char *token = strstr(script, "token: ");
-		if (remote_responds && strstr(script, "scheduler_report") && token) {
+		bool estimate = strstr(script, "estimate: true") != NULL;
+		if (remote_responds && strstr(script, "scheduler_report") && token && (estimate || remote_task_mode != REMOTE_TASK_SILENT)) {
 			char value[32];
 			snprintf(value, sizeof(value), "%d", atoi(token + 7));
-			if (!strstr(script, "estimate: true")) {
+			if (!estimate) {
 				remote_state_property->state = INDIGO_BUSY_STATE;
 				indigo_update_property(device, remote_state_property, NULL);
+				if (remote_task_mode == REMOTE_TASK_BUSY_ONLY) {
+					return INDIGO_OK;
+				}
 			}
 			indigo_property *result = indigo_init_text_property(NULL, device->name, "SCHEDULER_RESULT", "Scheduler", "Scheduler result", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
 			indigo_init_text_item(result->items + 0, "TOKEN", "Token", value);
@@ -6949,6 +6970,485 @@ static void additional_agent_instances_are_accepted(void) {
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Instance", 0, 5) >= 0);
 }
 
+// -------------------------------------------------------------------------------- Stops in progress, Scripting Agent failures and request validation
+
+// the guider stand-in ignores aborts and stays Busy, which keeps a stop of the scheduler waiting until it is released
+static void hold_guider(bool hold) {
+	atomic_store(&guider_stubborn, hold);
+	set_guiding(hold);
+}
+
+// the task runs, the guider holds the stop, and the urgent task Flash preempts it: the preemption stop waits until hold_guider(false)
+static bool start_preemption_stop(const char *name, const char *header) {
+	char text[512];
+	snprintf(text, sizeof(text), "// @task %s\n%s" BODY_WAIT(30), name, header);
+	CHECK(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	CHECK(upload(text));
+	CHECK(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	CHECK(wait_task_state(name, "RUNNING", 15));
+	hold_guider(true);
+	indigo_usleep(1500000);
+	CHECK(urgent("// @task Flash\n" BODY_WAIT(1)));
+	CHECK(wait_reason("stopping the running sequence", 10));
+	return true;
+}
+
+// ABORT while a preemption stop waits: the stop becomes an abort, the task is aborted, not preempted, and the urgent task does not start
+static void abort_during_a_preemption_stop_aborts_the_task(void) {
+	REQUIRE(start_preemption_stop("Long", "// @retry 1\n"));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, count_messages("Task 'Long' aborted"));
+	hold_guider(false);
+	ASSERT_TRUE(wait_message("Task 'Long' aborted", 1, 10));
+	ASSERT_EQ_INT(0, count_messages("preempted"));
+	ASSERT_TRUE(history_has("Long #1", "| run 1/1 | normal 50 | ABORTED | -"));
+	ASSERT_TRUE(wait_task_state("Long", "RETRY", 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Flash'"));
+}
+
+// an unsafe report while a preemption stop waits: the urgent task waits for the end of the hold, the run counts as unsafe and @preempted fail applies
+static void unsafe_report_during_a_preemption_stop_counts_as_unsafe(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(start_preemption_stop("Long", "// @retry 1\n// @preempted fail\n"));
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 5));
+	hold_guider(false);
+	ASSERT_TRUE(wait_message("Task 'Long' aborted by unsafe conditions and failed", 1, 10));
+	ASSERT_EQ_INT(0, count_messages("preempted"));
+	ASSERT_TRUE(history_has("Long #1", "| run 1/1 | normal 50 | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(wait_task_state("Long", "FAILED", 5));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Flash'"));
+	set_safety(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Long'"));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+}
+
+// DELETE of a task whose stop already waits, after an abort and after a preemption: the task is aborted and deleted when the stop completes
+static void delete_of_a_task_that_is_already_stopping(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(upload("// @task First\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Second\n// @priority low\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("First", "RUNNING", 15));
+	hold_guider(true);
+	indigo_usleep(1000000);
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "First", INDIGO_OK_STATE, NULL));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, count_messages("Task 'First' aborted"));
+	hold_guider(false);
+	ASSERT_TRUE(wait_message("Task 'First' aborted and deleted", 1, 10));
+	ASSERT_TRUE(wait_task_gone("First", 5));
+	ASSERT_TRUE(history_has("First #1", "| ABORTED | deleted"));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Second", "RUNNING", 15));
+	hold_guider(true);
+	indigo_usleep(1000000);
+	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Second", INDIGO_OK_STATE, NULL));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, count_messages("Task 'Second' aborted"));
+	hold_guider(false);
+	ASSERT_TRUE(wait_message("Task 'Second' aborted and deleted", 1, 10));
+	ASSERT_EQ_INT(0, count_messages("preempted"));
+	ASSERT_TRUE(wait_task_gone("Second", 5));
+	ASSERT_TRUE(history_has("Second #1", "| ABORTED | deleted"));
+	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+}
+
+// the scheduler uses the remote stand-in, which answers task scripts as mode says
+static bool use_remote_scripting(remote_task_reply mode) {
+	remote_responds = true;
+	remote_task_mode = mode;
+	CHECK(attach_scripting_standin());
+	CHECK(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
+	return true;
+}
+
+static void set_remote_sequence(indigo_property_state state) {
+	remote_state_property->state = state;
+	indigo_update_property(&remote_scripting, remote_state_property, NULL);
+}
+
+static bool wait_remote_aborts(int count, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		if (atomic_load(&remote_aborts) >= count) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for %d aborts of the remote Scripting Agent, %d seen\n", count, atomic_load(&remote_aborts));
+	return false;
+}
+
+// the sequence of the body starts but no result comes before START_TIMEOUT: the sequence is aborted, then the task fails
+static void started_sequence_without_a_result_fails_the_task(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_BUSY_ONLY));
+	REQUIRE(upload("// @task Mute\n// @duration 1\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Mute", "RUNNING", 15));
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
+	ASSERT_TRUE(wait_remote_aborts(1, 5));
+	indigo_usleep(500000);
+	ASSERT_EQ_INT(0, count_messages("Task 'Mute' failed"));
+	set_remote_sequence(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Task 'Mute' failed: no result from the Scripting Agent", 1, 10));
+	ASSERT_TRUE(history_has("Mute #1", "| FAILED | no result from the Scripting Agent"));
+	ASSERT_TRUE(wait_task_state("Mute", "FAILED", 5));
+	ASSERT_EQ_INT(0, count_messages("did not stop in time"));
+}
+
+// SEQUENCE_STATE disappears while the task runs: the task fails and the library is loaded again
+static void sequencer_disappearing_fails_the_running_task(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(upload("// @task Work\n// @duration 1\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, count_messages("Task 'Work' failed"));
+	indigo_delete_property(&remote_scripting, remote_state_property, NULL);
+	ASSERT_TRUE(wait_message("Task 'Work' failed: the Scripting Agent or Sequencer.js disappeared", 1, 10));
+	ASSERT_TRUE(history_has("Work #1", "| FAILED | the Scripting Agent or Sequencer.js disappeared"));
+	ASSERT_TRUE(wait_reason("loading Sequencer.js", 10));
+	ASSERT_TRUE(wait_remote_script("(0, eval)(indigo_sequencer_source);", 5));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+}
+
+// ABORT before the body reported: its sequence may still start, so the stop waits for it and for its end
+static void stop_before_the_body_reported_waits_for_its_sequence(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, 60));
+	REQUIRE(use_remote_scripting(REMOTE_TASK_SILENT));
+	REQUIRE(upload("// @task Late\n// @duration 1\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Late", "RUNNING", 15));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("stopping the running sequence", 5));
+	ASSERT_TRUE(wait_remote_aborts(1, 5));
+	// SEQUENCE_STATE is not Busy, yet the stop waits
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(0, count_messages("Task 'Late' aborted"));
+	// the sequence starts late and is then aborted
+	set_remote_sequence(INDIGO_BUSY_STATE);
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, count_messages("Task 'Late' aborted"));
+	set_remote_sequence(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Task 'Late' aborted", 1, 10));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages("did not stop in time"));
+}
+
+// a sequence started by hand before the scheduler is loaded
+static bool start_sequence_by_hand(void) {
+	CHECK(wait_sequence_state(INDIGO_OK_STATE, 15) || wait_sequence_state(INDIGO_IDLE_STATE, 1));
+	run_scripting("var manual = new Sequence(\"Manual\");\nmanual.wait(30);\nmanual.start();\n");
+	CHECK(wait_sequence_state(INDIGO_BUSY_STATE, 5));
+	return true;
+}
+
+static void abort_sequence_by_hand(void) {
+	indigo_change_switch_property_1(&observer, SCRIPTING_AGENT_NAME, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+}
+
+// the startup hook waits while a sequence started by hand runs, then it runs before the first task
+static void startup_hook_waits_for_another_sequence(void) {
+	REQUIRE(upload("// @task Prep\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prep", "", ""));
+	REQUIRE(send_sequencer_library());
+	REQUIRE(start_sequence_by_hand());
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("another sequence is running", 10));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Prep'"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
+	abort_sequence_by_hand();
+	ASSERT_TRUE(wait_message("Hook 'Prep' completed", 1, 15));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	ASSERT_TRUE(message_position("Hook 'Prep' completed") < message_position("Starting task 'Work'"));
+}
+
+// STOP while a sequence started by hand runs: the shutdown hook cannot run and that is told; a shutdown hook naming no task is told too
+static void shutdown_hook_that_cannot_run_is_reported(void) {
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(start_sequence_by_hand());
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message("The shutdown hook 'Close' could not run, another sequence is running", 1, 10));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
+	abort_sequence_by_hand();
+	ASSERT_TRUE(wait_sequence_state(INDIGO_ALERT_STATE, 10) || wait_sequence_state(INDIGO_OK_STATE, 1));
+	REQUIRE(set_hooks("", "Nope", ""));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	indigo_usleep(1500000);
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message("The shutdown hook 'Nope' names no task", 1, 10));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages("Starting hook"));
+}
+
+// an edit that renames a task to the name of another one is rejected and leaves the task unchanged
+static void edit_to_the_name_of_another_task_is_rejected(void) {
+	REQUIRE(upload("// @task Alpha\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Beta\n" BODY_WAIT(1)));
+	char message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task beta\n" BODY_WAIT(2), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "Edit rejected: a task named 'beta' already exists") != NULL);
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_0");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ("Alpha", task->label);
+	indigo_release_property(task);
+	char label[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(task_label("Alpha", label, NULL));
+	ASSERT_TRUE(task_label("Beta", label, NULL));
+	ASSERT_EQ_INT(2, task_count());
+}
+
+// an urgent task with an invalid header or the name of a stored task is rejected
+static void urgent_task_with_an_invalid_header_or_a_taken_name_is_rejected(void) {
+	REQUIRE(upload("// @task Stored\n" BODY_WAIT(1)));
+	char message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task Bad\n// @duration 0\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "Urgent task rejected: line 2: @duration") != NULL);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task stored\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "Urgent task rejected: a task named 'stored' already exists") != NULL);
+	ASSERT_EQ_INT(1, task_count());
+	char label[INDIGO_VALUE_SIZE];
+	ASSERT_FALSE(task_label("Bad", label, NULL));
+}
+
+// RESET of a running task is rejected; a reset stored urgent task is queued behind the urgent tasks before it
+static void reset_rejected_while_running_and_queues_an_urgent_task_again(void) {
+	REQUIRE(upload("// @task First\n// @priority urgent\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Second\n// @priority urgent\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Long\n// @priority low\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 30));
+	ASSERT_TRUE(wait_task_state("First", "DONE", 5));
+	ASSERT_TRUE(wait_task_state("Second", "DONE", 5));
+	ASSERT_TRUE(message_position("Starting task 'First'") < message_position("Starting task 'Second'"));
+	char message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(command_with_reply("Long", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME, INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "Task 'Long' is running and cannot be reset") != NULL);
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 1));
+	REQUIRE(command("Second", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME));
+	REQUIRE(command("First", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Long' preempted by an urgent task, it will be retried", 1, 15));
+	ASSERT_TRUE(wait_message("Task 'First' completed", 2, 20));
+	ASSERT_TRUE(wait_message("Task 'Second' completed", 2, 20));
+	ASSERT_TRUE(message_position_last("Starting task 'Second'") < message_position_last("Starting task 'First'"));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+}
+
+// -------------------------------------------------------------------------------- VISIBILITY limits
+
+#define VISIBILITY_TOO_LARGE_MESSAGE	"The night has too many task runs or lasts too long for the VISIBILITY strategy, the COMPACT plan is used"
+
+// more task runs than VISIBILITY arranges: the COMPACT plan is used, which is told once a night
+static void visibility_too_many_runs_uses_the_compact_plan(void) {
+	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	set_site(0, longitude_at_hour(20));
+	char start[32], text[256];
+	utc(minute_ahead(3600), start);
+	snprintf(text, sizeof(text), "// @task Many\n// @duration 1\n// @repeat 70\n// @window %s ..\n" BODY_WAIT(1), start);
+	REQUIRE(upload(text));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message(VISIBILITY_TOO_LARGE_MESSAGE, 1, 15));
+	ASSERT_TRUE(wait_plan_contains("| Many | run 1/70 |", true, 10));
+	char labels[1][INDIGO_VALUE_SIZE];
+	indigo_property_state states[1];
+	ASSERT_EQ_INT(70, plan_items(labels, states, 1));
+	// a change plans the night again, the notice is not repeated
+	snprintf(text, sizeof(text), "// @task Other\n// @priority high\n// @duration 1\n// @window %s ..\n" BODY_WAIT(1), start);
+	REQUIRE(upload(text));
+	ASSERT_TRUE(wait_plan_contains("| Other | run 1/1 |", true, 10));
+	indigo_usleep(2500000);
+	ASSERT_EQ_INT(1, count_messages(VISIBILITY_TOO_LARGE_MESSAGE));
+	ASSERT_EQ_INT(0, count_messages("Starting task"));
+}
+
+// the night begins in an hour and the target culminates in four: COMPACT runs it before the night, VISIBILITY moves it into the night, whose hooks the plan then lists
+static void visibility_run_moved_into_the_night_brings_its_hooks(void) {
+	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	REQUIRE(upload("// @task Evening\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Morning\n" BODY_WAIT(1)));
+	REQUIRE(set_night_hooks("Evening", "Morning", ""));
+	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 3600, false));
+	REQUIRE(upload_placed("Target", -4, 0, "// @duration 5\n"));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | ", true, 15));
+	ASSERT_TRUE(wait_plan_contains(" | Morning | - | hook night end | ", true, 5));
+	int start;
+	ASSERT_TRUE(wait_planned("Target", &start));
+	int minutes = (int)((time(NULL) % 86400) / 60);
+	ASSERT_TRUE(minutes_between(minutes, start) > 120);
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Target'"));
+}
+
+// -------------------------------------------------------------------------------- Night, hook and agent notices
+
+// at the pole in its winter the night does not end within the computed days, which is told; around an equinox no place has such a night and the coming day has no night at all, which is told instead
+static void endless_night_is_reported(void) {
+	static scheduler_nights nights;
+	time_t now = time(NULL);
+	double latitude = 0;
+	for (int i = 0; i < 2 && latitude == 0; i++) {
+		double candidate = i == 0 ? 89.9 : -89.9;
+		indigo_scheduler_nights_build(&nights, now, candidate, 17.11, NIGHT_ELEVATION, -6, 0, 0);
+		const scheduler_night *night = indigo_scheduler_night_next(&nights, now);
+		if (night != NULL && !night->end_known && night->start < now + 86400) {
+			latitude = candidate;
+		}
+	}
+	REQUIRE(upload("// @task Evening\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_night_limit(AGENT_SCHEDULER_NIGHT_CIVIL_ITEM_NAME));
+	REQUIRE(set_night_hooks("Evening", "", ""));
+	if (latitude != 0) {
+		set_site(latitude, 17.11);
+		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		ASSERT_TRUE(wait_message("The Sun does not rise above the night limit, the night does not end", 1, 15));
+		ASSERT_EQ_INT(0, count_messages("The Sun does not go below the night limit"));
+		ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	} else {
+		printf("No place has an endless night at the civil limit today, the notice of a day without night is checked\n");
+		set_site(89.9, 17.11);
+		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		ASSERT_TRUE(wait_message("The Sun does not go below the night limit within a day, the night hooks do not run", 1, 15));
+	}
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(1, count_messages("The Sun does not"));
+}
+
+// the night ends while the idle hook runs and the night end hook names the same task: it does not run again, the equipment stays put away
+static void night_end_hook_after_the_same_idle_hook_runs_once(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Park\n" BODY_WAIT(4)));
+	REQUIRE(start_in_night("Park", ""));
+	REQUIRE(set_hooks("", "", "Park"));
+	ASSERT_TRUE(wait_message("Starting hook 'Park'", 1, 15));
+	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 2, true));
+	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
+	indigo_usleep(4000000);
+	ASSERT_EQ_INT(1, count_messages("Starting hook 'Park'"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Later'"));
+	char label[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(history_label("Park", 0, label));
+	ASSERT_TRUE(strstr(label, "| Park | - | hook idle | SUCCEEDED | -") != NULL);
+	ASSERT_FALSE(history_label("Park", 1, label));
+}
+
+// the safe hook names no task: told when the hold ends at night with work, the scheduler continues in standby
+static void missing_safe_hook_task_is_reported(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
+	REQUIRE(set_safety_hooks("", "Nope"));
+	site_in_night();
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(start_with_work_running());
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Task 'Work' aborted by unsafe conditions, it will be retried", 1, 10));
+	set_safety(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("The safe hook 'Nope' names no task", 1, 10));
+	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends, the scheduler continues in standby", 1, 5));
+	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
+	ASSERT_EQ_INT(1, count_messages("The safe hook 'Nope' names no task"));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+}
+
+// another Scripting Agent forgets the meridian flip of the old one; the flip is learnt again from the agent that publishes it
+static void scripting_agent_change_forgets_the_meridian_flip(void) {
+	REQUIRE(start_with_crossing_task());
+	ASSERT_TRUE(set_flip(true, 0));
+	ASSERT_TRUE(wait_plan_contains("meridian flip", true, 10));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
+	REQUIRE(attach_scripting_standin());
+	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
+	ASSERT_TRUE(wait_plan_contains("meridian flip", false, 10));
+	ASSERT_TRUE(wait_plan_contains("| Crossing | run 1/1 |", true, 5));
+	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, SCRIPTING_AGENT_NAME));
+	ASSERT_TRUE(wait_plan_contains("meridian flip", true, 10));
+}
+
+// a hook task with a script error: the label is that of a hook, unchanged, the light turns Alert
+static void hook_with_a_script_error_has_an_alert_light(void) {
+	REQUIRE(set_hooks("Broken", "", ""));
+	REQUIRE(upload("// @task Broken\nvar = ;\n"));
+	char label[INDIGO_VALUE_SIZE], before[INDIGO_VALUE_SIZE];
+	indigo_property_state state = INDIGO_IDLE_STATE;
+	ASSERT_TRUE(wait_task_state("Broken", "| HOOK | hook startup |", 5));
+	ASSERT_TRUE(task_label("Broken", before, &state));
+	ASSERT_TRUE(wait_message("Task 'Broken' has a script error: SyntaxError", 1, 20));
+	for (int i = 0; i < 500 && !(task_label("Broken", label, &state) && state == INDIGO_ALERT_STATE); i++) {
+		indigo_usleep(10000);
+	}
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state);
+	ASSERT_STREQ(before, label);
+}
+
+// -------------------------------------------------------------------------------- Configuration
+
+static char log_lines[16384];
+static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static void capture_log(indigo_log_levels level, const char *message) {
+	pthread_mutex_lock(&log_mutex);
+	if (strlen(log_lines) + strlen(message) + 2 < sizeof(log_lines)) {
+		strcat(log_lines, message);
+		strcat(log_lines, "\n");
+	}
+	pthread_mutex_unlock(&log_mutex);
+}
+
+static bool wait_log(const char *text, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		pthread_mutex_lock(&log_mutex);
+		bool found = strstr(log_lines, text) != NULL;
+		pthread_mutex_unlock(&log_mutex);
+		if (found) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the log line '%s', log:\n%s\n", text, log_lines);
+	return false;
+}
+
+// a configuration that cannot be written is logged, the next change is saved again once it can
+static void configuration_that_cannot_be_saved_is_logged(void) {
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/Scheduler_Agent.config", indigo_uni_config_folder());
+	remove(path);
+	// a directory in place of the file makes the save fail
+	REQUIRE(mkdir(path, 0700) == 0);
+	indigo_log_message_handler = capture_log;
+	REQUIRE(upload("// @task Unsaved\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_log("Failed to save the configuration", 10));
+	indigo_log_message_handler = NULL;
+	REQUIRE(rmdir(path) == 0);
+	REQUIRE(command("Unsaved", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
+	struct stat info;
+	bool saved = false;
+	for (int i = 0; i < 1000 && !saved; i++) {
+		saved = stat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(saved);
+}
+
 static const indigo_test_case cases[] = {
 	{ "store_edit_and_delete", store_edit_and_delete },
 	{ "commands_and_order", commands_and_order },
@@ -7157,6 +7657,25 @@ static const indigo_test_case cases[] = {
 	{ "release_after_an_unseen_take_is_no_manual_release", release_after_an_unseen_take_is_no_manual_release },
 	{ "missing_embedded_library_is_told_once_per_appearance", missing_embedded_library_is_told_once_per_appearance },
 	{ "additional_agent_instances_are_accepted", additional_agent_instances_are_accepted },
+	{ "abort_during_a_preemption_stop_aborts_the_task", abort_during_a_preemption_stop_aborts_the_task },
+	{ "unsafe_report_during_a_preemption_stop_counts_as_unsafe", unsafe_report_during_a_preemption_stop_counts_as_unsafe },
+	{ "delete_of_a_task_that_is_already_stopping", delete_of_a_task_that_is_already_stopping },
+	{ "started_sequence_without_a_result_fails_the_task", started_sequence_without_a_result_fails_the_task },
+	{ "sequencer_disappearing_fails_the_running_task", sequencer_disappearing_fails_the_running_task },
+	{ "stop_before_the_body_reported_waits_for_its_sequence", stop_before_the_body_reported_waits_for_its_sequence },
+	{ "startup_hook_waits_for_another_sequence", startup_hook_waits_for_another_sequence },
+	{ "shutdown_hook_that_cannot_run_is_reported", shutdown_hook_that_cannot_run_is_reported },
+	{ "edit_to_the_name_of_another_task_is_rejected", edit_to_the_name_of_another_task_is_rejected },
+	{ "urgent_task_with_an_invalid_header_or_a_taken_name_is_rejected", urgent_task_with_an_invalid_header_or_a_taken_name_is_rejected },
+	{ "reset_rejected_while_running_and_queues_an_urgent_task_again", reset_rejected_while_running_and_queues_an_urgent_task_again },
+	{ "visibility_too_many_runs_uses_the_compact_plan", visibility_too_many_runs_uses_the_compact_plan },
+	{ "visibility_run_moved_into_the_night_brings_its_hooks", visibility_run_moved_into_the_night_brings_its_hooks },
+	{ "endless_night_is_reported", endless_night_is_reported },
+	{ "night_end_hook_after_the_same_idle_hook_runs_once", night_end_hook_after_the_same_idle_hook_runs_once },
+	{ "missing_safe_hook_task_is_reported", missing_safe_hook_task_is_reported },
+	{ "scripting_agent_change_forgets_the_meridian_flip", scripting_agent_change_forgets_the_meridian_flip },
+	{ "hook_with_a_script_error_has_an_alert_light", hook_with_a_script_error_has_an_alert_light },
+	{ "configuration_that_cannot_be_saved_is_logged", configuration_that_cannot_be_saved_is_logged },
 };
 
 static const char *case_filter = NULL;

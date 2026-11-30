@@ -146,6 +146,7 @@ static void update_task_state_property(indigo_device *device) {
 		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 		publish(device, PUBLISH_TASK_STATE_DEFINE);
 	} else {
+		// the label of a hook names no state, so a script error found by its estimate changes only the light
 		bool changed = false;
 		for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
 			indigo_property_state state = scheduler_task_light(&model, PRIVATE_DATA->tasks + PRIVATE_DATA->order[i]);
