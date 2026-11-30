@@ -1,0 +1,521 @@
+{
+  "schema_version": 1,
+  "ticket_id": "fd811c21-f8a8-48c2-9b94-010c05894c53",
+  "revision": 25,
+  "title": "agent_planner: NIGHT_START reservation of a manual RESCHEDULE_PLAN during a paused EXECUTE_PLAN or across a running execution",
+  "description": "Follow-up of ticket 51bd929b (closed 2026-11-30, commit f3b27475b), edge cases raised by its reviewer.\n\noccupy_fixed() (indigo_drivers/agent_planner/indigo_agent_planner_plan.c:267-272) skips the NIGHT_START reservation in EXECUTE_PLAN once settings->night_start_done equals the horizon night start, and reserves [t0, t0 + reserve] when the night began before t0. plan_settings() (indigo_agent_planner.c:1292-1294) passes DEVICE_PRIVATE_DATA->night_start_done, which evaluate_triggers() sets when NIGHT_START becomes pending, not when its hooks have begun.\n\n1. A manual RESCHEDULE_PLAN while EXECUTE_PLAN is paused, with NIGHT_START pending but held, reserves nothing although the hooks have not run; the plan then places work where the hooks will run after the resume. Fix direction: treat the occurrence as served only once its first hook record exists (or none of its hooks is runnable), or keep a separate 'begun' flag.\n2. A manual replan while an ordinary execution runs across dusk reserves [t0, t0 + reserve] overlapping the RUNNING record instead of after its end; the hooks can run only after that execution. Fix direction: start the reservation at max(t0, end of the RUNNING occupancy). Coordinate with ticket f3125633 (RUNNING occupancy extended to now).\n\nTests: unit cases in indigo_test/unit/test_agent_planner_plan.c next to reserved_night_hook_time_follows_the_executor; an integration case in test_agent_planner_hooks.c for the paused RESCHEDULE_PLAN. Bump the driver version and update DESIGN.md 7.1 if the rule changes.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-30T11:46:31.572765Z",
+  "status": "closed",
+  "branch": "ticket/fd811c21-f8a8-48c2-9b94-010c05894c53",
+  "related_ticket_id": "51bd929b-2c94-4f3e-bcd0-528f6d3f455d",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8acd1fa2-6e87-4ca5-9610-3f12587cda36",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T21:20:16.300700Z",
+          "last_activity_at": "2026-11-30T21:33:18.257097Z",
+          "ended_at": "2026-11-30T21:33:18.257097Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 781956.397,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T21:20:16.300700Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/fd811c21-f8a8-48c2-9b94-010c05894c53"
+        },
+        {
+          "at": "2026-11-30T21:33:18.257097Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 781956.397,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "dd15a010-baff-46e7-bbc5-eca0d1cd2d35",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cfe98530-3537-474a-85bd-a40ddb3e0ac9",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T21:33:18.257258Z",
+          "last_activity_at": "2026-11-30T21:38:25.179743Z",
+          "ended_at": "2026-11-30T21:38:25.179743Z",
+          "outcome": {
+            "summary": "Pass. Reachability confirmed: run_planning() is the only planner_plan() caller (indigo_agent_planner.c:1589); start_handler() refuses RESCHEDULE_PLAN during a process (:3399-3401); decide() runs only in EXEC_WAITING (:2674), step 6 returns while paused (:2738) before step 9 (:2797), and hook_step() begins a pending NIGHT_START before step 9 unless paused/hold; enter_hold() cancels a pending NIGHT_START (UNSAFE_CANCELS) leaving night_start_done set, so after the hold nothing is reserved and NIGHT_START is not raised again - unchanged and consistent. The only planning with NIGHT_START pending is the pre-STARTUP run (:2707) (and paused-at-start, where the hooks also run later); plan_settings() (:1315) now reserves [max(t0,running_end), +reserve] there. Shared STARTUP+NIGHT_START hook: the pre-STARTUP plan reserves its duration at t0, where it actually runs as STARTUP; plan after the occurrence reserves nothing - shared_startup_and_night_start_hook_does_not_delay_the_first_run still passes. occupy_fixed() running_end includes the RUNNING_MARGIN extension (plan.c:252-259, 281-289); outside EXECUTE_PLAN unchanged. Unit test arithmetic fails on master's rule (t0+2700 / night.start+2700 vs running_end+2700); integration test asserts the plan while STARTUP runs, bounded waits only, no printf. DESIGN.md 7.1 matches; DRIVER_VERSION 0x0300000D. Reviewer runs in worktree: test_agent_planner_plan 20/20 PASS, test_agent_planner_hooks 29/29 PASS. Master-failure of the new tests verified by reasoning, not rerun.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 306922.485,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T21:33:18.257258Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T21:38:25.179743Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. Reachability confirmed: run_planning() is the only planner_plan() caller (indigo_agent_planner.c:1589); start_handler() refuses RESCHEDULE_PLAN during a process (:3399-3401); decide() runs only in EXEC_WAITING (:2674), step 6 returns while paused (:2738) before step 9 (:2797), and hook_step() begins a pending NIGHT_START before step 9 unless paused/hold; enter_hold() cancels a pending NIGHT_START (UNSAFE_CANCELS) leaving night_start_done set, so after the hold nothing is reserved and NIGHT_START is not raised again - unchanged and consistent. The only planning with NIGHT_START pending is the pre-STARTUP run (:2707) (and paused-at-start, where the hooks also run later); plan_settings() (:1315) now reserves [max(t0,running_end), +reserve] there. Shared STARTUP+NIGHT_START hook: the pre-STARTUP plan reserves its duration at t0, where it actually runs as STARTUP; plan after the occurrence reserves nothing - shared_startup_and_night_start_hook_does_not_delay_the_first_run still passes. occupy_fixed() running_end includes the RUNNING_MARGIN extension (plan.c:252-259, 281-289); outside EXECUTE_PLAN unchanged. Unit test arithmetic fails on master's rule (t0+2700 / night.start+2700 vs running_end+2700); integration test asserts the plan while STARTUP runs, bounded waits only, no printf. DESIGN.md 7.1 matches; DRIVER_VERSION 0x0300000D. Reviewer runs in worktree: test_agent_planner_plan 20/20 PASS, test_agent_planner_hooks 29/29 PASS. Master-failure of the new tests verified by reasoning, not rerun."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Reachability confirmed: run_planning() is the only planner_plan() caller (indigo_agent_planner.c:1589); start_handler() refuses RESCHEDULE_PLAN during a process (:3399-3401); decide() runs only in EXEC_WAITING (:2674), step 6 returns while paused (:2738) before step 9 (:2797), and hook_step() begins a pending NIGHT_START before step 9 unless paused/hold; enter_hold() cancels a pending NIGHT_START (UNSAFE_CANCELS) leaving night_start_done set, so after the hold nothing is reserved and NIGHT_START is not raised again - unchanged and consistent. The only planning with NIGHT_START pending is the pre-STARTUP run (:2707) (and paused-at-start, where the hooks also run later); plan_settings() (:1315) now reserves [max(t0,running_end), +reserve] there. Shared STARTUP+NIGHT_START hook: the pre-STARTUP plan reserves its duration at t0, where it actually runs as STARTUP; plan after the occurrence reserves nothing - shared_startup_and_night_start_hook_does_not_delay_the_first_run still passes. occupy_fixed() running_end includes the RUNNING_MARGIN extension (plan.c:252-259, 281-289); outside EXECUTE_PLAN unchanged. Unit test arithmetic fails on master's rule (t0+2700 / night.start+2700 vs running_end+2700); integration test asserts the plan while STARTUP runs, bounded waits only, no printf. DESIGN.md 7.1 matches; DRIVER_VERSION 0x0300000D. Reviewer runs in worktree: test_agent_planner_plan 20/20 PASS, test_agent_planner_hooks 29/29 PASS. Master-failure of the new tests verified by reasoning, not rerun.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 306922.485,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "76f0bd92-2a9d-44cd-87a1-3fb475f7da74",
+      "event": "ticket/created",
+      "at": "2026-11-30T11:46:31.573646Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d4796ada-e44c-4c0a-951c-550715102577",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:48:15.510490Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2694c4af-4c29-4f4b-b043-8f3d63ead97a",
+      "event": "task/progress",
+      "at": "2026-11-30T21:20:16.300985Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Implementation started on branch ticket/fd811c21-f8a8-48c2-9b94-010c05894c53"
+    },
+    {
+      "event_id": "0cb7db6c-be83-40a0-9d38-b92a3543991b",
+      "event": "ticket/started",
+      "at": "2026-11-30T21:20:16.302653Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/fd811c21-f8a8-48c2-9b94-010c05894c53",
+      "base": "master"
+    },
+    {
+      "event_id": "16fd735b-a182-4c7d-9539-1327e286e476",
+      "event": "task/progress",
+      "at": "2026-11-30T21:20:37.306470Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Implementer launched; reading planner code",
+      "attempt_id": "8acd1fa2-6e87-4ca5-9610-3f12587cda36",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a622d5c6-5a29-47f3-8751-bb93c34cb1e7",
+      "event": "task/progress",
+      "at": "2026-11-30T21:21:45.720019Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Building and running test_agent_planner_plan to reproduce point 2"
+    },
+    {
+      "event_id": "f1c8851d-9649-46c8-8e07-c45ab5fac8db",
+      "event": "task/progress",
+      "at": "2026-11-30T21:24:57.039557Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Reproducing point 1: test_agent_planner_hooks new case against master planner code"
+    },
+    {
+      "event_id": "197a777b-2ba9-486f-87dc-a36944f3487e",
+      "event": "task/progress",
+      "at": "2026-11-30T21:26:07.283667Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "67fa09f7-5a77-4dbb-9797-80646da03fd4",
+      "event": "task/progress",
+      "at": "2026-11-30T21:26:07.308161Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b26310da-6e67-474d-8e22-2a8d06d43016",
+      "event": "task/progress",
+      "at": "2026-11-30T21:26:07.309693Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a2e6db9c-47aa-4026-9294-cb2b955604a9",
+      "event": "task/progress",
+      "at": "2026-11-30T21:28:34.957448Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "be80546d-45b1-4a33-9339-fbd4a84b3895",
+      "event": "check/passed",
+      "at": "2026-11-30T21:28:34.961714Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "2ca6549be6fd8767a5590e4f1fdd64224d32b18b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a14398d6-c2dc-4452-94e2-82af85dbea32",
+      "event": "task/progress",
+      "at": "2026-11-30T21:28:38.775038Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "aeb79857-1436-44c4-911c-3e26dc5a1930",
+      "text": "Running test-agent-planner-hooks and test-agent-planner-reschedule"
+    },
+    {
+      "event_id": "28af85e9-f004-48ba-8a74-41c301a15bfa",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:31:47.154418Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction and fix (implementer). Reachability: a manual RESCHEDULE_PLAN cannot run during EXECUTE_PLAN (start_handler() answers 'A process is already running'), and the executor never plans while paused (decide() step 6 returns before step 9) or while one of its records runs (decide() runs only in EXEC_WAITING). So both points as written are not reachable through run_planning() today. The reachable form of point 1: at a start of EXECUTE_PLAN during a night in which the stored plan has work, evaluate_triggers() makes NIGHT_START pending and sets night_start_done in the same decide() pass, before the planning that precedes STARTUP; that plan reserved nothing although the NIGHT_START hooks run after STARTUP. Point 1 fix (plan_settings()): night_start_done/night_done_end are passed only while NIGHT_START is not pending, i.e. once begin_occurrence() has run (which dispatches the first hook at once or completes when none is runnable); this is the smallest rule, needs no new state and also covers a NIGHT_START held by a pause. Point 2 fix (occupy_fixed()): in EXECUTE_PLAN the NIGHT_START reservation starts at max(night start or t0, end of the RUNNING occupancy incl. the f3125633 t0+60 s extension); defensive with today's executor. Before fix (master planner sources): unit reserved_night_hook_time_follows_a_running_execution FAIL at test_agent_planner_plan.c:471 (expected night.start+4500, got t0+2700 = night.start+3300); integration pending_night_start_is_reserved_before_startup FAIL at test_agent_planner_hooks.c:1066 (first run planned at t0, not t0+30 min, while STARTUP runs). After fix: both PASS; DRIVER_VERSION 0x0300000D; DESIGN.md 7.1 updated, guide unchanged (its wording 'kept free from the start, when the hooks run' still holds).",
+      "tokens": null
+    },
+    {
+      "event_id": "feb82aa3-214a-46cf-aed4-f181016ed0d8",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:32:48.833769Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Verification (implementer): plain flow check passed (whitespace, unit) on tree 57ccdf548595; make test-agent-planner-hooks (incl. new pending_night_start_is_reserved_before_startup) and make test-agent-planner-reschedule: all tests passed; test_agent_planner_plan 20/20 PASS.",
+      "tokens": null
+    },
+    {
+      "event_id": "c607ec59-195f-4df0-8c21-163a51840897",
+      "event": "task/progress",
+      "at": "2026-11-30T21:33:18.257322Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd15a010-baff-46e7-bbc5-eca0d1cd2d35",
+      "text": "Review started"
+    },
+    {
+      "event_id": "70a7c93a-9233-4c13-b1e1-c9ac473a50a6",
+      "event": "review/started",
+      "at": "2026-11-30T21:33:18.258435Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ae628adc-2714-4ad4-b75a-ecb68eb4bb5a",
+      "event": "task/progress",
+      "at": "2026-11-30T21:33:18.364099Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd15a010-baff-46e7-bbc5-eca0d1cd2d35",
+      "text": "Reviewing",
+      "attempt_id": "cfe98530-3537-474a-85bd-a40ddb3e0ac9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4aafd1f7-c12e-4a15-9a83-51ac03bc8956",
+      "event": "task/progress",
+      "at": "2026-11-30T21:34:25.456152Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd15a010-baff-46e7-bbc5-eca0d1cd2d35",
+      "text": "Building and running test_agent_planner_plan and test_agent_planner_hooks"
+    },
+    {
+      "event_id": "bd6fe5d0-8fba-4957-aa1e-82c295d6bce3",
+      "event": "task/progress",
+      "at": "2026-11-30T21:38:25.179837Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd15a010-baff-46e7-bbc5-eca0d1cd2d35",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "801e740d-7645-4c62-b405-65926bfea1b3",
+      "event": "review/passed",
+      "at": "2026-11-30T21:38:25.181074Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "dd15a010-baff-46e7-bbc5-eca0d1cd2d35",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "2ca6549be6fd8767a5590e4f1fdd64224d32b18b"
+    },
+    {
+      "event_id": "b4d37526-571d-40e8-8b52-21a3486f0f3c",
+      "event": "question/asked",
+      "at": "2026-11-30T21:38:42.038926Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open points before close: 1 point 2 and point 1 as written are unreachable today; occupy_fixed() change is defensive only - proposal note; 2 a pause after the first NIGHT_START hook began leaves remaining hooks' @duration unreserved (not observable, nothing plans while paused) - proposal note; 3 hook declared for both STARTUP and NIGHT_START counted before STARTUP (correct) - drop; 4 an unsafe hold that cancels a pending NIGHT_START leaves night_start_done set, so NIGHT_START never runs that night (pre-existing; DESIGN 7.1 wording does not mention the cancelled case) - proposal note."
+    },
+    {
+      "event_id": "c9fb7906-3011-4b27-a47e-3c541e2fad73",
+      "event": "question/answered",
+      "at": "2026-11-30T22:16:47.410189Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: as proposed (1, 2, 4 notes; 3 drop) and close."
+    },
+    {
+      "event_id": "94cc3059-36c9-4569-9aac-8414c438ddae",
+      "event": "ticket/note",
+      "at": "2026-11-30T22:16:47.516093Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): the ticket's scenarios as written are unreachable today (manual RESCHEDULE_PLAN is refused during EXECUTE_PLAN; the executor does not plan while paused or while its own record runs). The occupy_fixed() floor at the end of the RUNNING occupancy is defensive only; the reachable form of point 1 (planning before STARTUP with NIGHT_START pending) is fixed and tested.",
+      "tokens": null
+    },
+    {
+      "event_id": "a23d5107-ec58-4388-8aa6-440eb368d957",
+      "event": "ticket/note",
+      "at": "2026-11-30T22:16:47.616357Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): when a pause stops a NIGHT_START occurrence after its first hook began, the @duration of its remaining hooks is not reserved; not observable today because nothing plans while paused.",
+      "tokens": null
+    },
+    {
+      "event_id": "5d181bed-9f89-482e-ba69-481083cf6e15",
+      "event": "ticket/note",
+      "at": "2026-11-30T22:16:47.719039Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note, pre-existing): when an unsafe hold cancels a pending NIGHT_START, night_start_done stays set, so NIGHT_START does not run that night; DESIGN.md 7.1 ('an occurrence still pending has not begun') does not mention the cancelled case.",
+      "tokens": null
+    },
+    {
+      "event_id": "fe1b487b-47fa-4a5e-9316-138bb5ae278f",
+      "event": "ticket/closed",
+      "at": "2026-11-30T22:16:48.098192Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-30T22:16:48.098163Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8e1a20e99a43711c250d5a76697a337282ace372"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2ca6549be6fd8767a5590e4f1fdd64224d32b18b",
+        "tree": "57ccdf548595327e2db2e3a4e8f0a22d658aafd1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:26:07.307418Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/fd811c21-f8a8-48c2-9b94-010c05894c53/57ccdf548595-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "2ca6549be6fd8767a5590e4f1fdd64224d32b18b",
+        "tree": "57ccdf548595327e2db2e3a4e8f0a22d658aafd1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:28:34.954884Z",
+        "duration_s": 147.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/fd811c21-f8a8-48c2-9b94-010c05894c53/57ccdf548595-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Reachability confirmed: run_planning() is the only planner_plan() caller (indigo_agent_planner.c:1589); start_handler() refuses RESCHEDULE_PLAN during a process (:3399-3401); decide() runs only in EXEC_WAITING (:2674), step 6 returns while paused (:2738) before step 9 (:2797), and hook_step() begins a pending NIGHT_START before step 9 unless paused/hold; enter_hold() cancels a pending NIGHT_START (UNSAFE_CANCELS) leaving night_start_done set, so after the hold nothing is reserved and NIGHT_START is not raised again - unchanged and consistent. The only planning with NIGHT_START pending is the pre-STARTUP run (:2707) (and paused-at-start, where the hooks also run later); plan_settings() (:1315) now reserves [max(t0,running_end), +reserve] there. Shared STARTUP+NIGHT_START hook: the pre-STARTUP plan reserves its duration at t0, where it actually runs as STARTUP; plan after the occurrence reserves nothing - shared_startup_and_night_start_hook_does_not_delay_the_first_run still passes. occupy_fixed() running_end includes the RUNNING_MARGIN extension (plan.c:252-259, 281-289); outside EXECUTE_PLAN unchanged. Unit test arithmetic fails on master's rule (t0+2700 / night.start+2700 vs running_end+2700); integration test asserts the plan while STARTUP runs, bounded waits only, no printf. DESIGN.md 7.1 matches; DRIVER_VERSION 0x0300000D. Reviewer runs in worktree: test_agent_planner_plan 20/20 PASS, test_agent_planner_hooks 29/29 PASS. Master-failure of the new tests verified by reasoning, not rerun.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "2ca6549be6fd8767a5590e4f1fdd64224d32b18b",
+        "tree": "57ccdf548595327e2db2e3a4e8f0a22d658aafd1",
+        "at": "2026-11-30T21:38:25.179585Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T21:31:47.153198Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction and fix (implementer). Reachability: a manual RESCHEDULE_PLAN cannot run during EXECUTE_PLAN (start_handler() answers 'A process is already running'), and the executor never plans while paused (decide() step 6 returns before step 9) or while one of its records runs (decide() runs only in EXEC_WAITING). So both points as written are not reachable through run_planning() today. The reachable form of point 1: at a start of EXECUTE_PLAN during a night in which the stored plan has work, evaluate_triggers() makes NIGHT_START pending and sets night_start_done in the same decide() pass, before the planning that precedes STARTUP; that plan reserved nothing although the NIGHT_START hooks run after STARTUP. Point 1 fix (plan_settings()): night_start_done/night_done_end are passed only while NIGHT_START is not pending, i.e. once begin_occurrence() has run (which dispatches the first hook at once or completes when none is runnable); this is the smallest rule, needs no new state and also covers a NIGHT_START held by a pause. Point 2 fix (occupy_fixed()): in EXECUTE_PLAN the NIGHT_START reservation starts at max(night start or t0, end of the RUNNING occupancy incl. the f3125633 t0+60 s extension); defensive with today's executor. Before fix (master planner sources): unit reserved_night_hook_time_follows_a_running_execution FAIL at test_agent_planner_plan.c:471 (expected night.start+4500, got t0+2700 = night.start+3300); integration pending_night_start_is_reserved_before_startup FAIL at test_agent_planner_hooks.c:1066 (first run planned at t0, not t0+30 min, while STARTUP runs). After fix: both PASS; DRIVER_VERSION 0x0300000D; DESIGN.md 7.1 updated, guide unchanged (its wording 'kept free from the start, when the hooks run' still holds).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T21:32:48.832522Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Verification (implementer): plain flow check passed (whitespace, unit) on tree 57ccdf548595; make test-agent-planner-hooks (incl. new pending_night_start_is_reserved_before_startup) and make test-agent-planner-reschedule: all tests passed; test_agent_planner_plan 20/20 PASS.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T22:16:47.514581Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): the ticket's scenarios as written are unreachable today (manual RESCHEDULE_PLAN is refused during EXECUTE_PLAN; the executor does not plan while paused or while its own record runs). The occupy_fixed() floor at the end of the RUNNING occupancy is defensive only; the reachable form of point 1 (planning before STARTUP with NIGHT_START pending) is fixed and tested.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T22:16:47.614958Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): when a pause stops a NIGHT_START occurrence after its first hook began, the @duration of its remaining hooks is not reserved; not observable today because nothing plans while paused.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T22:16:47.717516Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note, pre-existing): when an unsafe hold cancels a pending NIGHT_START, night_start_done stays set, so NIGHT_START does not run that night; DESIGN.md 7.1 ('an occurrence still pending has not begun') does not mention the cancelled case.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Open points before close: 1 point 2 and point 1 as written are unreachable today; occupy_fixed() change is defensive only - proposal note; 2 a pause after the first NIGHT_START hook began leaves remaining hooks' @duration unreserved (not observable, nothing plans while paused) - proposal note; 3 hook declared for both STARTUP and NIGHT_START counted before STARTUP (correct) - drop; 4 an unsafe hold that cancels a pending NIGHT_START leaves night_start_done set, so NIGHT_START never runs that night (pre-existing; DESIGN 7.1 wording does not mention the cancelled case) - proposal note.",
+        "at": "2026-11-30T21:38:42.037706Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: as proposed (1, 2, 4 notes; 3 drop) and close.",
+        "answered_at": "2026-11-30T22:16:47.406546Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "8e1a20e99a43711c250d5a76697a337282ace372",
+      "tree": "57ccdf548595327e2db2e3a4e8f0a22d658aafd1",
+      "base": "master",
+      "at": "2026-11-30T22:16:48.017918Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T11:46:31.572765Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T11:48:15.510091Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1088878.882,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "904b4dfbe56625c35bd9591178d33edf502290f5abb672e1fb74f69ff6d5df17"
+  }
+}
