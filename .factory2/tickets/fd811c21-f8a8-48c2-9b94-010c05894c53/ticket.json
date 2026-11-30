@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "ticket_id": "fd811c21-f8a8-48c2-9b94-010c05894c53",
+  "revision": 2,
+  "title": "agent_planner: NIGHT_START reservation of a manual RESCHEDULE_PLAN during a paused EXECUTE_PLAN or across a running execution",
+  "description": "Follow-up of ticket 51bd929b (closed 2026-11-30, commit f3b27475b), edge cases raised by its reviewer.\n\noccupy_fixed() (indigo_drivers/agent_planner/indigo_agent_planner_plan.c:267-272) skips the NIGHT_START reservation in EXECUTE_PLAN once settings->night_start_done equals the horizon night start, and reserves [t0, t0 + reserve] when the night began before t0. plan_settings() (indigo_agent_planner.c:1292-1294) passes DEVICE_PRIVATE_DATA->night_start_done, which evaluate_triggers() sets when NIGHT_START becomes pending, not when its hooks have begun.\n\n1. A manual RESCHEDULE_PLAN while EXECUTE_PLAN is paused, with NIGHT_START pending but held, reserves nothing although the hooks have not run; the plan then places work where the hooks will run after the resume. Fix direction: treat the occurrence as served only once its first hook record exists (or none of its hooks is runnable), or keep a separate 'begun' flag.\n2. A manual replan while an ordinary execution runs across dusk reserves [t0, t0 + reserve] overlapping the RUNNING record instead of after its end; the hooks can run only after that execution. Fix direction: start the reservation at max(t0, end of the RUNNING occupancy). Coordinate with ticket f3125633 (RUNNING occupancy extended to now).\n\nTests: unit cases in indigo_test/unit/test_agent_planner_plan.c next to reserved_night_hook_time_follows_the_executor; an integration case in test_agent_planner_hooks.c for the paused RESCHEDULE_PLAN. Bump the driver version and update DESIGN.md 7.1 if the rule changes.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-30T11:46:31.572765Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": "51bd929b-2c94-4f3e-bcd0-528f6d3f455d",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "76f0bd92-2a9d-44cd-87a1-3fb475f7da74",
+      "event": "ticket/created",
+      "at": "2026-11-30T11:46:31.573646Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d4796ada-e44c-4c0a-951c-550715102577",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:48:15.510490Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    }
+  ],
+  "closure": null,
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T11:46:31.572765Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T11:48:15.510091Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 2,
+    "sha256": "084f52f61b71766592cc15853a4ee5ae0002e62818b641e07f72e987ebb23d07"
+  }
+}

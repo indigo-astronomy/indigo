@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "ticket_id": "6fe3b18a-1b04-4737-b862-e3d8e2f5a407",
+  "revision": 2,
+  "title": "agent_planner: a handler running during detach can queue a tick that runs while the filter properties are released",
+  "description": "Follow-up of ticket b968cc37 (closed 2026-11-30, commit 2093c00a6), point raised by its implementer and reviewer. agent_device_detach() (indigo_drivers/agent_planner/indigo_agent_planner.c:3585-3589) calls stop_jobs(), which sets shutting_down and cancels pending handlers after a running one finishes, then indigo_cancel_all_timers() and indigo_filter_device_detach(). Handlers without data such as executor_tick() are not routed through queue_job(), so one that runs during the cancel can schedule an immediate tick (schedule_tick()) or a delayed handler after the cancel. That tick can then run while indigo_filter_device_detach() releases the filter properties (indigo_libs/indigo_filter.c:671-689) and the planner releases its own properties, before indigo_device_detach() deletes the queue. Existed before b968cc37.\n\nFix direction: make schedule_tick() and the other data-less handler/timer submissions check shutting_down under job_mutex, or cancel pending handlers and timers again after the last handler finished, before releasing properties. Also reset or initialise shutting_down explicitly in agent_device_attach() (today it relies on zeroed private data). Test: shutdown while executor ticks are being scheduled at a high rate (e.g. during EXECUTE_PLAN with short CHECK_INTERVAL), repeated many times, under ASan. Bump the driver version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-30T11:18:16.801871Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": "b968cc37-d883-41f2-a080-06da5ef182a0",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "404a4f4e-f2b7-4e0c-a37d-7c990a20dfaf",
+      "event": "ticket/created",
+      "at": "2026-11-30T11:18:16.802540Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "7d2fceaf-78aa-4c64-a828-3a7114e7cb66",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:18:50.419209Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    }
+  ],
+  "closure": null,
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T11:18:16.801871Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T11:18:50.419056Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 2,
+    "sha256": "96a1d061ffd8972d303e92902370f996b6fa3d41e135ee9605e24bbcb4bcddf7"
+  }
+}
