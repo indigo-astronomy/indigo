@@ -130,7 +130,7 @@ void update_history_property(indigo_device *device) {
 	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 	free(text);
 	indigo_update_property(device, HISTORY_PROPERTY, NULL);
-	PRIVATE_DATA->timeline_dirty = true;
+	PRIVATE_DATA->due.timeline_dirty = true;
 }
 
 void refresh(indigo_device *device) {
@@ -299,7 +299,7 @@ static void publish_list(indigo_device *device, indigo_property *property, const
 
 static void publish_plan(indigo_device *device, char (*labels)[INDIGO_VALUE_SIZE], indigo_property_state *states, int count) {
 	publish_list(device, PLAN_PROPERTY, AGENT_SCHEDULER_PLAN_ITEM_NAME, PRIVATE_DATA->plan_labels, PRIVATE_DATA->plan_states, &PRIVATE_DATA->plan_count, labels, states, count);
-	PRIVATE_DATA->timeline_dirty = true;
+	PRIVATE_DATA->due.timeline_dirty = true;
 }
 
 // the history entries whose run ended inside the window, oldest first, followed by the published night plan; called after a change of either and on every check, when entries leave the window
@@ -313,7 +313,7 @@ void update_timeline(indigo_device *device) {
 		strcpy(labels[count], PRIVATE_DATA->plan_labels[i]);
 		states[count++] = PRIVATE_DATA->plan_states[i];
 	}
-	PRIVATE_DATA->timeline_dirty = false;
+	PRIVATE_DATA->due.timeline_dirty = false;
 	publish_list(device, TIMELINE_PROPERTY, AGENT_SCHEDULER_TIMELINE_ITEM_NAME, PRIVATE_DATA->timeline_labels, PRIVATE_DATA->timeline_states, &PRIVATE_DATA->timeline_count, labels, states, count);
 }
 
@@ -346,7 +346,7 @@ static int visibility_previous(indigo_device *device, int count, scheduler_plan_
 				memset(previous + result, 0, sizeof(scheduler_plan_run));
 				previous[result].task = i;
 				previous[result].hook = -1;
-				previous[result].start = PRIVATE_DATA->plan_changed ? 0 : PRIVATE_DATA->visibility_starts[k];
+				previous[result].start = PRIVATE_DATA->due.plan_changed ? 0 : PRIVATE_DATA->visibility_starts[k];
 				result++;
 				break;
 			}
@@ -508,7 +508,7 @@ void update_plan(indigo_device *device, time_t now) {
 			tasks_changed = true;
 		}
 	}
-	PRIVATE_DATA->plan_changed = false;
+	PRIVATE_DATA->due.plan_changed = false;
 	publish_plan(device, labels, states, items);
 	if (tasks_changed) {
 		update_task_state_property(device);
@@ -539,15 +539,13 @@ void set_next_run_reason(indigo_device *device) {
 int select_planned(indigo_device *device, time_t now, const bool *candidates, int best) {
 	// a planned run that is due starts when its task can start and no input of the plan changed, before the plan is computed again: a plan computed at its start or a second after it may move it later
 	int due = plan_first_task_run(device, PRIVATE_DATA->plan_run_count);
-	if (!PRIVATE_DATA->plan_changed && due >= 0 && now >= PRIVATE_DATA->plan_runs[due].start && candidates[PRIVATE_DATA->plan_slots[PRIVATE_DATA->plan_runs[due].task]]) {
+	if (!PRIVATE_DATA->due.plan_changed && due >= 0 && now >= PRIVATE_DATA->plan_runs[due].start && candidates[PRIVATE_DATA->plan_slots[PRIVATE_DATA->plan_runs[due].task]]) {
 		return PRIVATE_DATA->plan_slots[PRIVATE_DATA->plan_runs[due].task];
 	}
 	// a planned run that cannot start when it is due, for example after a missed start, is planned once more; without a startable plan the best task starts
 	for (int attempt = 0; attempt < 2; attempt++) {
-		if (PRIVATE_DATA->plan_dirty) {
-			update_plan(device, now);
-			PRIVATE_DATA->plan_dirty = false;
-			PRIVATE_DATA->plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+		if (PRIVATE_DATA->due.plan_dirty) {
+			plan_now(device, now);
 		}
 		int first = plan_first_task_run(device, PRIVATE_DATA->plan_run_count);
 		if (first < 0) {
@@ -559,22 +557,22 @@ int select_planned(indigo_device *device, time_t now, const bool *candidates, in
 			set_next_run_reason(device);
 			// the next check comes at the planned start, so the run starts on time
 			double check = indigo_monotonic_time() + (double)(start - now);
-			if (check < PRIVATE_DATA->next_check) {
-				PRIVATE_DATA->next_check = check;
+			if (check < PRIVATE_DATA->due.next_check) {
+				PRIVATE_DATA->due.next_check = check;
 			}
 			return -1;
 		}
 		if (candidates[slot]) {
 			return slot;
 		}
-		PRIVATE_DATA->plan_dirty = true;
+		PRIVATE_DATA->due.plan_dirty = true;
 	}
 	return best;
 }
 
 // the VISIBILITY plan stays while nothing changes and its first run starts after the running task or hook is expected to end
 bool visibility_plan_valid(indigo_device *device, time_t now) {
-	if (PRIVATE_DATA->plan_dirty || !visibility_plan_kept(device) || PRIVATE_DATA->plan_first_run == 0) {
+	if (PRIVATE_DATA->due.plan_dirty || !visibility_plan_kept(device) || PRIVATE_DATA->plan_first_run == 0) {
 		return false;
 	}
 	time_t from = now;

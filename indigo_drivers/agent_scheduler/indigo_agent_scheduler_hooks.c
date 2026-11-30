@@ -69,21 +69,21 @@ void refresh_nights(indigo_device *device, time_t now) {
 	if (!known) {
 		if (nights->valid) {
 			nights->valid = false;
-			PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+			PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 		}
 		return;
 	}
 	double limit = night_limit(device);
 	int start_offset = (int)SETTINGS_NIGHT_START_OFFSET_ITEM->number.value, end_offset = (int)SETTINGS_NIGHT_END_OFFSET_ITEM->number.value;
-	// a new site, limit or offset changes the plan; the hourly rebuild only moves the time, so it keeps a VISIBILITY plan, see process()
+	// a new site, limit or offset changes the plan; the hourly rebuild only moves the time, so it keeps a VISIBILITY plan, see scheduler_pass()
 	bool changed = indigo_scheduler_nights_changed(nights, latitude, longitude, elevation, limit, start_offset, end_offset);
 	if (!changed && now - nights->built < SKY_REFRESH_INTERVAL) {
 		return;
 	}
 	indigo_scheduler_nights_build(nights, now, latitude, longitude, elevation, limit, start_offset, end_offset);
 	if (changed || !visibility_plan_kept(device)) {
-		PRIVATE_DATA->plan_dirty = true;
-		PRIVATE_DATA->plan_changed = PRIVATE_DATA->plan_changed || changed;
+		PRIVATE_DATA->due.plan_dirty = true;
+		PRIVATE_DATA->due.plan_changed = PRIVATE_DATA->due.plan_changed || changed;
 	}
 }
 
@@ -141,10 +141,8 @@ bool process_night(indigo_device *device, time_t now, int slot) {
 		return false;
 	}
 	// whether the night has work comes from the plan, which must include the latest changes
-	if (PRIVATE_DATA->plan_dirty) {
-		update_plan(device, now);
-		PRIVATE_DATA->plan_dirty = false;
-		PRIVATE_DATA->plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+	if (PRIVATE_DATA->due.plan_dirty) {
+		plan_now(device, now);
 	}
 	night_notice_check(device, now);
 	// at most an end and a start can be due at one decision
@@ -164,13 +162,13 @@ bool process_night(indigo_device *device, time_t now, int slot) {
 				}
 				return false;
 			case SCHEDULER_NIGHT_END:
-				PRIVATE_DATA->plan_dirty = true;
+				PRIVATE_DATA->due.plan_dirty = true;
 				if (start_night_hook(device, HOOKS_NIGHT_END_ITEM, RUN_NIGHT_END_HOOK)) {
 					return true;
 				}
 				break;
 			case SCHEDULER_NIGHT_START:
-				PRIVATE_DATA->plan_dirty = true;
+				PRIVATE_DATA->due.plan_dirty = true;
 				if (start_night_hook(device, HOOKS_NIGHT_START_ITEM, RUN_NIGHT_START_HOOK)) {
 					return true;
 				}
@@ -193,7 +191,7 @@ void evaluate_safety(indigo_device *device, time_t now) {
 	input.alerts = observed->safety_alerts;
 	pthread_mutex_unlock(&observed->mutex);
 	if (scheduler_safety_evaluate(&PRIVATE_DATA->safety, &input, SAFETY_MISSING_UNSAFE_ITEM->sw.value, now)) {
-		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 		schedule_save(device);
 	}
 }
@@ -205,6 +203,7 @@ bool hold_safe(indigo_device *device, time_t now) {
 
 // enters the hold while the scheduler runs: everything that runs is aborted except the hooks that put the equipment away
 void enter_hold(indigo_device *device) {
+	scheduler_process_state from = process_state(device);
 	if (PRIVATE_DATA->safety.unsafe_missing) {
 		indigo_send_message(device, NULL, "No safety information, treated as unsafe, the scheduler holds");
 	} else {
@@ -218,7 +217,7 @@ void enter_hold(indigo_device *device) {
 	PRIVATE_DATA->idle_since = 0;
 	PRIVATE_DATA->idle_hook_done = false;
 	PRIVATE_DATA->idle_hook_reported = false;
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	schedule_save(device);
 	if (PRIVATE_DATA->phase == RUN_STARTING || PRIVATE_DATA->phase == RUN_RUNNING) {
 		run_kind kind = PRIVATE_DATA->kind;
@@ -227,18 +226,21 @@ void enter_hold(indigo_device *device) {
 		}
 	} else if (PRIVATE_DATA->phase == RUN_STOPPING && PRIVATE_DATA->stop == STOP_PREEMPT) {
 		// the preempting urgent task cannot start during the hold, the run counts as unsafe and its @preempted applies
-		PRIVATE_DATA->stop = STOP_UNSAFE;
+		set_stop_reason(device, STOP_UNSAFE);
 	}
+	check_process_transition(device, from);
 }
 
 // ends the hold at a decision; true when the safe hook was started
 static bool end_hold(indigo_device *device, time_t now) {
+	scheduler_process_state from = process_state(device);
 	hold_kind kind = PRIVATE_DATA->hold;
 	PRIVATE_DATA->hold = HOLD_NONE;
+	check_process_transition(device, from);
 	PRIVATE_DATA->idle_since = 0;
 	PRIVATE_DATA->idle_hook_done = false;
 	PRIVATE_DATA->idle_hook_reported = false;
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	schedule_save(device);
 	if (PRIVATE_DATA->startup_pending || kind == HOLD_START) {
 		// a postponed start or a startup hook interrupted by the hold: the startup hook prepares, then the night start hook
@@ -246,9 +248,7 @@ static bool end_hold(indigo_device *device, time_t now) {
 		return false;
 	}
 	// whether the night has work comes from the plan made without the hold
-	update_plan(device, now);
-	PRIVATE_DATA->plan_dirty = false;
-	PRIVATE_DATA->plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+	plan_now(device, now);
 	int slot = select_task(device, now);
 	const scheduler_night *night = PRIVATE_DATA->nights.valid ? indigo_scheduler_night_at(&PRIVATE_DATA->nights, now) : NULL;
 	// without a site there is no night, the whole time counts as night
@@ -302,7 +302,7 @@ bool process_hold(indigo_device *device, time_t now, bool occupied) {
 	// the night end hook puts the equipment away at its boundary; a night start waits for the end of the hold
 	if (PRIVATE_DATA->nights.valid && PRIVATE_DATA->night_state.handled && PRIVATE_DATA->night_state.started) {
 		if (indigo_scheduler_night_decide(&PRIVATE_DATA->night_state, &PRIVATE_DATA->nights, now, false) == SCHEDULER_NIGHT_END) {
-			PRIVATE_DATA->plan_dirty = true;
+			PRIVATE_DATA->due.plan_dirty = true;
 			if (start_night_hook(device, HOOKS_NIGHT_END_ITEM, RUN_NIGHT_END_HOOK)) {
 				return true;
 			}
@@ -320,8 +320,8 @@ bool process_hold(indigo_device *device, time_t now, bool occupied) {
 		set_reason(device, reason);
 		// the next check comes when the delay ends
 		double check = indigo_monotonic_time() + remaining;
-		if (check < PRIVATE_DATA->next_check) {
-			PRIVATE_DATA->next_check = check;
+		if (check < PRIVATE_DATA->due.next_check) {
+			PRIVATE_DATA->due.next_check = check;
 		}
 	}
 	// a decision without a hook ends a chain of hooks

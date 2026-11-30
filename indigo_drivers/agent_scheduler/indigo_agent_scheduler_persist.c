@@ -29,12 +29,12 @@
 
 void save_config(indigo_device *device) {
 	if (CONFIG_PROPERTY->state == INDIGO_BUSY_STATE) {
-		PRIVATE_DATA->save_due = indigo_monotonic_time() + SAVE_DELAY;
+		PRIVATE_DATA->due.save_due = indigo_monotonic_time() + SAVE_DELAY;
 		return;
 	}
-	PRIVATE_DATA->save_due = 0;
+	PRIVATE_DATA->due.save_due = 0;
 	if (pthread_mutex_trylock(&DEVICE_CONTEXT->config_mutex) != 0) {
-		PRIVATE_DATA->save_due = indigo_monotonic_time() + SAVE_DELAY;
+		PRIVATE_DATA->due.save_due = indigo_monotonic_time() + SAVE_DELAY;
 		return;
 	}
 	pthread_mutex_unlock(&DEVICE_CONTEXT->config_mutex);
@@ -77,5 +77,5 @@ void save_config(indigo_device *device) {
 }
 
 void schedule_save(indigo_device *device) {
-	PRIVATE_DATA->save_due = indigo_monotonic_time() + SAVE_DELAY;
+	PRIVATE_DATA->due.save_due = indigo_monotonic_time() + SAVE_DELAY;
 }

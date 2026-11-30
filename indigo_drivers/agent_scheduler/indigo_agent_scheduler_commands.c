@@ -43,7 +43,7 @@ static void update_reachability(indigo_device *device, scheduler_task *task) {
 			indigo_send_message(device, NULL, "Task '%s' can never run: %s%s", task->header.name, prefixes[reachability], reason);
 		}
 		INDIGO_COPY_VALUE(task->unreachable, reason);
-		PRIVATE_DATA->dirty = true;
+		PRIVATE_DATA->due.dirty = true;
 	}
 }
 
@@ -56,7 +56,7 @@ void build_target(indigo_device *device, scheduler_task *task) {
 	}
 	indigo_scheduler_points_build(&PRIVATE_DATA->sky, &task->target, &task->header, &task->points);
 	update_reachability(device, task);
-	PRIVATE_DATA->plan_dirty = true;
+	PRIVATE_DATA->due.plan_dirty = true;
 }
 
 static int create_task(indigo_device *device, const char *text, scheduler_header *header, bool stored) {
@@ -192,7 +192,7 @@ static void apply_agent_changes(indigo_device *device, const bool *changed) {
 		memset(&all_properties, 0, sizeof(all_properties));
 		indigo_enumerate_properties(agent_client, &all_properties);
 	}
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
 // a change of AGENT_SCHEDULER_AGENTS, typed or made by a selector, which is answered with Alert when the change is refused; nothing is applied then
@@ -306,7 +306,7 @@ static void change_settings(indigo_device *device, indigo_property *request, boo
 			}
 		}
 	}
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
 static void add_task(indigo_device *device, indigo_property *request, bool config_reader) {
@@ -344,7 +344,7 @@ static void add_task(indigo_device *device, indigo_property *request, bool confi
 	}
 	ADD_TASK_PROPERTY->state = INDIGO_OK_STATE;
 	indigo_update_property(device, ADD_TASK_PROPERTY, NULL);
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
 static void edit_task(indigo_device *device, int slot, indigo_property *request) {
@@ -371,7 +371,7 @@ static void edit_task(indigo_device *device, int slot, indigo_property *request)
 	}
 	replace_text(device, slot, text, &header);
 	schedule_save(device);
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
 static void delete_task(indigo_device *device, indigo_property *request) {
@@ -385,7 +385,7 @@ static void delete_task(indigo_device *device, indigo_property *request) {
 	}
 	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current == slot) {
 		if (PRIVATE_DATA->phase == RUN_STOPPING) {
-			PRIVATE_DATA->stop = STOP_DELETE;
+			set_stop_reason(device, STOP_DELETE);
 		} else {
 			begin_stop(device, STOP_DELETE);
 		}
@@ -395,7 +395,7 @@ static void delete_task(indigo_device *device, indigo_property *request) {
 	}
 	DELETE_TASK_PROPERTY->state = INDIGO_OK_STATE;
 	indigo_update_property(device, DELETE_TASK_PROPERTY, NULL);
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
 static void urgent_task(indigo_device *device, indigo_property *request) {
@@ -424,7 +424,7 @@ static void urgent_task(indigo_device *device, indigo_property *request) {
 	}
 	URGENT_TASK_PROPERTY->state = INDIGO_OK_STATE;
 	indigo_update_property(device, URGENT_TASK_PROPERTY, PRIVATE_DATA->started ? NULL : "Urgent task queued, but the scheduler is not running");
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
 static bool task_is_running(indigo_device *device, int slot) {
@@ -496,7 +496,7 @@ static void task_command(indigo_device *device, indigo_property *request) {
 			delete_all_tasks(device);
 		}
 		schedule_save(device);
-		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 		return;
 	}
 	int slot = find_task(device, name);
@@ -527,10 +527,11 @@ static void task_command(indigo_device *device, indigo_property *request) {
 	TASK_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
 	indigo_update_property(device, TASK_COMMAND_PROPERTY, NULL);
 	schedule_save(device);
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
 static void control(indigo_device *device, indigo_property *request) {
+	scheduler_process_state from = process_state(device);
 	indigo_property_copy_values(CONTROL_PROPERTY, request, false);
 	bool start = CONTROL_START_ITEM->sw.value, stop = CONTROL_STOP_ITEM->sw.value, abort = CONTROL_ABORT_ITEM->sw.value;
 	CONTROL_START_ITEM->sw.value = CONTROL_STOP_ITEM->sw.value = CONTROL_ABORT_ITEM->sw.value = false;
@@ -585,7 +586,7 @@ static void control(indigo_device *device, indigo_property *request) {
 		if (PRIVATE_DATA->phase == RUN_STARTING || PRIVATE_DATA->phase == RUN_RUNNING) {
 			begin_stop(device, STOP_ABORT);
 		} else if (PRIVATE_DATA->phase == RUN_STOPPING && PRIVATE_DATA->stop == STOP_PREEMPT) {
-			PRIVATE_DATA->stop = STOP_ABORT;
+			set_stop_reason(device, STOP_ABORT);
 		}
 		if (PRIVATE_DATA->started) {
 			request_stop(device, INDIGO_ALERT_STATE, "Scheduler aborted");
@@ -593,7 +594,8 @@ static void control(indigo_device *device, indigo_property *request) {
 			stop_scheduler(device, INDIGO_ALERT_STATE, "Scheduler aborted");
 		}
 	}
-	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	check_process_transition(device, from);
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
 // stops the handler queue; requests that never ran are released and new ones are ignored
@@ -658,7 +660,7 @@ void command_handler(indigo_device *device, void *data) {
 				update_reachability(device, PRIVATE_DATA->tasks + i);
 			}
 		}
-		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	} else if (indigo_property_match_changeable(CLEAR_HISTORY_PROPERTY, request)) {
 		scheduler_history_clear(&PRIVATE_DATA->history);
 		update_history_property(device);
@@ -673,7 +675,7 @@ void command_handler(indigo_device *device, void *data) {
 		if (!command->config_reader) {
 			schedule_save(device);
 		}
-		PRIVATE_DATA->timeline_dirty = true;
+		PRIVATE_DATA->due.timeline_dirty = true;
 	} else if (indigo_property_match_changeable(RESTORE_HISTORY_PROPERTY, request)) {
 		if (command->config_reader) {
 			indigo_item *item = indigo_get_item(request, AGENT_SCHEDULER_RESTORE_HISTORY_ENTRIES_ITEM_NAME);
@@ -691,7 +693,7 @@ void command_handler(indigo_device *device, void *data) {
 		if (!command->config_reader) {
 			schedule_save(device);
 		}
-		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	} else if (indigo_property_match_changeable(STRATEGY_PROPERTY, request)) {
 		indigo_property_copy_values(STRATEGY_PROPERTY, request, false);
 		STRATEGY_PROPERTY->state = INDIGO_OK_STATE;
@@ -700,7 +702,7 @@ void command_handler(indigo_device *device, void *data) {
 			schedule_save(device);
 		}
 		PRIVATE_DATA->visibility_count = 0;
-		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	} else if (indigo_property_match_changeable(SAFETY_MISSING_PROPERTY, request)) {
 		indigo_property_copy_values(SAFETY_MISSING_PROPERTY, request, false);
 		SAFETY_MISSING_PROPERTY->state = INDIGO_OK_STATE;
@@ -708,7 +710,7 @@ void command_handler(indigo_device *device, void *data) {
 		if (!command->config_reader) {
 			schedule_save(device);
 		}
-		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	} else if (indigo_property_match_changeable(SETTINGS_PROPERTY, request)) {
 		change_settings(device, request, command->config_reader);
 	} else if (indigo_property_match_changeable(DATA_PROPERTY, request)) {
@@ -745,5 +747,5 @@ void command_handler(indigo_device *device, void *data) {
 	}
 	indigo_release_property(request);
 	free(command);
-	process(device);
+	scheduler_pass(device);
 }

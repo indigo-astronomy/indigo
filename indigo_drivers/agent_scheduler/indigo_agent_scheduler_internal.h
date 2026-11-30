@@ -52,6 +52,7 @@
 #include "indigo_agent_scheduler_observe.h"
 #include "indigo_agent_scheduler_safety.h"
 #include "indigo_agent_scheduler_select.h"
+#include "indigo_agent_scheduler_phase.h"
 
 #define TASKS_GROUP								"Tasks"
 #define AGENTS_GROUP							"Agents"
@@ -163,12 +164,21 @@ typedef enum {
 	NIGHT_NOTICE_ENDLESS
 } night_notice;
 
-// the unsafe hold: none, a START postponed until the conditions are safe, or entered while the scheduler runs
-typedef enum {
-	HOLD_NONE = 0,
-	HOLD_START,
-	HOLD_RUN
-} hold_kind;
+// what the passes have to do: a decision now or at the next check, the plan now or at its regular check, the timeline and the save of the configuration
+typedef struct {
+	// a decision is due at the next pass, otherwise at next_check
+	bool dirty;
+	double next_check;
+	// the plan is computed at the next pass, otherwise at plan_due
+	bool plan_dirty;
+	double plan_due;
+	// an input of the plan changed since the last plan, not only the time or the progress of the runs: the last VISIBILITY plan seeds the next one but is not kept as it is
+	bool plan_changed;
+	// the history or the plan changed since the timeline was published
+	bool timeline_dirty;
+	// the configuration is saved at save_due, 0 when nothing is to be saved
+	double save_due;
+} scheduler_due;
 
 typedef struct {
 	indigo_property *add_task_property;
@@ -207,13 +217,10 @@ typedef struct {
 	char plan_labels[MAX_PLAN_ITEMS][INDIGO_VALUE_SIZE];
 	indigo_property_state plan_states[MAX_PLAN_ITEMS];
 	int plan_count;
-	bool plan_dirty;
-	// the published timeline, and whether the history or the plan changed since it was published
+	// the published timeline
 	char timeline_labels[MAX_TIMELINE_ITEMS][INDIGO_VALUE_SIZE];
 	indigo_property_state timeline_states[MAX_TIMELINE_ITEMS];
 	int timeline_count;
-	bool timeline_dirty;
-	double plan_due;
 	// the input and the runs of the last plan, the hooks it was made with and the labels built for the plan and the timeline before they are published
 	scheduler_plan_task plan_tasks[MAX_TASKS];
 	int plan_slots[MAX_TASKS];
@@ -277,8 +284,6 @@ typedef struct {
 	int visibility_slots[SCHEDULER_VISIBILITY_MAX_RUNS];
 	time_t visibility_starts[SCHEDULER_VISIBILITY_MAX_RUNS];
 	int visibility_count;
-	// an input of the plan changed since the last plan, not only the time or the progress of the runs: the last VISIBILITY plan seeds the next one but is not kept as it is
-	bool plan_changed;
 	// the plan end for which a VISIBILITY plan too large to arrange was told
 	time_t visibility_notice;
 	// the meridian flip the current plan was made with and the generation of MERIDIAN_FLIP it was read from
@@ -302,9 +307,7 @@ typedef struct {
 	double library_sent;
 	// the appearance of the Scripting Agent for which the missing library was told
 	unsigned library_missing_told;
-	bool dirty;
-	double next_check;
-	double save_due;
+	scheduler_due due;
 	scheduler_sky_grid sky;
 	char reason[INDIGO_VALUE_SIZE];
 	// the reason names the plan's next task run and follows every new plan until another reason replaces it
@@ -372,6 +375,9 @@ extern void stop_commands(indigo_device *device);
 extern void command_handler(indigo_device *device, void *data);
 
 // indigo_agent_scheduler_exec.c
+extern void set_stop_reason(indigo_device *device, stop_reason reason);
+extern scheduler_process_state process_state(indigo_device *device);
+extern void check_process_transition(indigo_device *device, scheduler_process_state from);
 extern void release_owner(indigo_device *device);
 extern void set_reason(indigo_device *device, const char *reason);
 extern void request_stop(indigo_device *device, indigo_property_state state, const char *text);
@@ -381,7 +387,8 @@ extern void begin_stop(indigo_device *device, stop_reason reason);
 extern void start_task(indigo_device *device, int slot, run_kind kind);
 extern bool visibility_plan_kept(indigo_device *device);
 extern int select_task(indigo_device *device, time_t now);
-extern void process(indigo_device *device);
+extern void plan_now(indigo_device *device, time_t now);
+extern void scheduler_pass(indigo_device *device);
 extern void tick_handler(indigo_device *device);
 
 // indigo_agent_scheduler_hooks.c

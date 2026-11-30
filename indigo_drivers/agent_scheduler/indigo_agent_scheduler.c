@@ -349,7 +349,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		PRIVATE_DATA->current = -1;
 		PRIVATE_DATA->estimate_slot = -1;
 		PRIVATE_DATA->chain_slot = -1;
-		PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 		// the live properties are defined here, before any handler can change them
 		indigo_define_property(device, ADD_TASK_PROPERTY, NULL);
 		indigo_define_property(device, DELETE_TASK_PROPERTY, NULL);
@@ -485,7 +485,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	assert(device != NULL);
 	stop_commands(device);
 	// a change made less than SAVE_DELAY before the shutdown is still written
-	if (PRIVATE_DATA->save_due > 0) {
+	if (PRIVATE_DATA->due.save_due > 0) {
 		save_config(device);
 	}
 	indigo_release_property(ADD_TASK_PROPERTY);
