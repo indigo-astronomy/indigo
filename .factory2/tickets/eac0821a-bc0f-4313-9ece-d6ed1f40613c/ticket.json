@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "eac0821a-bc0f-4313-9ece-d6ed1f40613c",
+  "revision": 1,
+  "title": "indigo_agent_mount: the observatory site is intermittently lost from the saved configuration",
+  "description": "Reported by the owner in INDIGO A1 (embedded server, sandboxed config folder ~/Library/Containers/eu.cloudmakers.INDIGO-A1/Data/.indigo) on 2026-11-30: the Mount Agent site (GEOGRAPHIC_COORDINATES, source HOST) was set to Bratislava, and after Cmd-Q and a restart it was 0/0 with the alert 'The site is 0 N, 0 E, most likely not set'. Twice (21:08 and 21:26) Mount_Agent.config was found rewritten with all agent defaults (site 0/0, AGENT_MOUNT_FOV 0, MAKE_*_PERSISTENT Off), as if saved by an agent that had not restored its configuration. In two later identical runs (mount selected and connected, Cmd-Q, restart) the site was kept. The same container also holds files with corrupted device names (Mount Agentt.config, Mount__gent.common), which suggests a race in configuration saving.\n\nEvidence so far:\n- on a plain indigo_server (isolated HOME) set, agent detach/reattach, initial server start with an existing config and SIGINT shutdown with the mount selected all keep the site;\n- INDIGO A1 writes the agent site only from the geocoder bookmark (MountAgentMasterView.swift:435) and does not unload drivers on quit;\n- with source HOST the saved value is the user's target (handle_site_change copies target to value; indigo_save_property writes number.value);\n- suspect: save_config() in indigo_agent_mount.c only probes config_mutex (trylock + unlock) and then saves property by property through the shared DEVICE_CONTEXT->property_save_file_handle without holding the lock; concurrent saves or a save concurrent with load_properties()/value changes could interleave or write an unrestored state. Not proven.\n\nWork: reproduce deterministically first (stress test of concurrent saves/loads around mount selection, connection and restart, ideally an automated test in indigo_test), find the actual cause, fix it in the agent and/or indigo_driver.c, and verify the original scenario. Do not touch IndigoApps6.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T20:32:11.248557Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "22538840-271f-4715-8257-45a0734b3efa",
+      "event": "ticket/created",
+      "at": "2026-11-30T20:32:11.249336Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-30T20:32:11.248557Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "66c209242c007045fdaec436fd0086d84649c245b3b2b0086a603245d9fa5c40"
+  }
+}
