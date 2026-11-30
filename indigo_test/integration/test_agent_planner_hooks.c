@@ -790,6 +790,53 @@ static void night_hook_durations_are_reserved(void) {
 	stop_agents();
 }
 
+// 7.1: the time of a NIGHT_START occurrence that has run is not reserved again. A hook shorter than its @duration is
+// followed by a plan that starts the first execution at once, not at the night start plus the @duration.
+static void night_start_hook_shorter_than_its_duration(void) {
+	planner_night night;
+	long offset = night_offset(false, -30, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dusk", "NIGHT_START", 1, "// @duration 30\n"));
+	char header[128];
+	window_header((long)(night.start - test_clock()), 86400, header, sizeof(header));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, header));
+	ASSERT_TRUE(estimated("T", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_phase("WAITING", 15));
+	// Before the night the @duration of the hook is reserved at the night start.
+	ASSERT_TRUE(labs((long)(next_start() - night.start - 1800)) <= 60);
+	advance_clock((long)(night.start + 10 - test_clock()));
+	ASSERT_TRUE(wait_succeeded("Dusk", 1, 20));
+	ASSERT_TRUE(wait_succeeded("T", 1, 20));
+	ASSERT_TRUE(test_clock() < night.start + 600);
+	ASSERT_TRUE(hook_log_is("Dusk;T;"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(end_message_is("All tasks finished"));
+	stop_agents();
+}
+
+// 7.1, 9.2: at a start during the night a hook that declares STARTUP and NIGHT_START runs once for both, and its @duration
+// does not hold the first execution after it ends.
+static void shared_startup_and_night_start_hook_does_not_delay_the_first_run(void) {
+	planner_night night;
+	long offset = night_offset(false, 300, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Both", "STARTUP NIGHT_START", 1, "// @duration 30\n"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, NULL));
+	ASSERT_TRUE(estimated("T", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_succeeded("T", 1, 30));
+	ASSERT_TRUE(test_clock() < night.start + 900);
+	ASSERT_TRUE(hook_log_is("Both;T;"));
+	ASSERT_EQ_INT(1, records("Both"));
+	ASSERT_TRUE(record_description_is("Both", 0, "STARTUP NIGHT_START"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(end_message_is("All tasks finished"));
+	stop_agents();
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -817,7 +864,9 @@ int main(void) {
 		{ "night_start_after_startup_and_night_end", night_start_after_startup_and_night_end },
 		{ "night_start_skipped_without_work", night_start_skipped_without_work },
 		{ "idle_standby_and_resume", idle_standby_and_resume },
-		{ "night_hook_durations_are_reserved", night_hook_durations_are_reserved }
+		{ "night_hook_durations_are_reserved", night_hook_durations_are_reserved },
+		{ "night_start_hook_shorter_than_its_duration", night_start_hook_shorter_than_its_duration },
+		{ "shared_startup_and_night_start_hook_does_not_delay_the_first_run", shared_startup_and_night_start_hook_does_not_delay_the_first_run }
 	};
 	int result = indigo_run_tests("Planner Agent urgent task and hook integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	if (agents_running) {

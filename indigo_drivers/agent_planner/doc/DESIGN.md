@@ -6,7 +6,7 @@ Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000008`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000009`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -286,7 +286,7 @@ The planner's own properties are named `AGENT_PLANNER_*`, following the agent co
 - their records, effective durations, spacing, retry delays and windows;
 - the site, now (`t0`), the settings, the strategy, `MERIDIAN_FLIP`;
 - a `RUNNING` execution, which occupies `[started, started + duration]`;
-- the reservation of night hooks: the summed explicit `@duration` of the enabled hooks that declare `NIGHT_START`, at the night start, and `NIGHT_END`, at its end. A hook without `@duration` reserves nothing.
+- the reservation of night hooks: the summed explicit `@duration` of the enabled hooks that declare `NIGHT_START`, at the night start, and `NIGHT_END`, at its end. A hook without `@duration` reserves nothing. In `EXECUTE_PLAN` the `NIGHT_START` reservation follows the executor (`plan_settings()` passes `executing` and `night_start_done`, `occupy_fixed()`): once the `NIGHT_START` occurrence of the night has begun nothing is reserved at its start, since a running hook occupies its own time as a `RUNNING` record and an ended one needs none; in a night that started before `t0` without that occurrence the reservation is `[t0, t0 + reserve]`, because the hooks run right after `STARTUP` or as soon as the night has work. A coming night and the `NIGHT_END` reservation are unchanged. `RESCHEDULE_PLAN` outside `EXECUTE_PLAN` always reserves at the night start.
 
 Urgent tasks and hooks are never planned. `RESCHEDULE_PLAN` first waits for pending estimates of its candidates, at most 10 s each (`await_estimates()`, PHASE `ESTIMATING`), then calls `planner_plan()` once (`run_planning()`). A stored `RUNNING` record that is still unresolved after a restart is failed first (`reconcile_at_start()`).
 

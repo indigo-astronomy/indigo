@@ -396,6 +396,57 @@ static void reserved_night_hook_time(void) {
 	planner_store_clear(&store);
 }
 
+// In EXECUTE_PLAN the NIGHT_START reservation follows the executor: none once the occurrence of this night has begun, a
+// RUNNING hook record occupies its own time, and in a night that started before t0 without it the reservation starts at
+// t0. RESCHEDULE_PLAN outside EXECUTE_PLAN and an occurrence of another night keep it at the night start; NIGHT_END keeps
+// its reservation.
+static void reserved_night_hook_time_follows_the_executor(void) {
+	planner_store store = { 0 };
+	planner_night night = fixture_night();
+	planner_task *dusk = make_task(&store, 1, "2026-11-01T00:00:00Z", "// @kind hook\n// @trigger NIGHT_START\n// @duration 30\n");
+	make_task(&store, 2, "2026-11-01T00:00:01Z", "// @kind hook\n// @trigger STARTUP NIGHT_START\n// @duration 15\n");
+	make_task(&store, 3, "2026-11-01T00:00:02Z", "// @kind hook\n// @trigger NIGHT_END\n// @duration 40\n");
+	planner_task *task = make_task(&store, 4, "2026-11-02T00:00:00Z", "// @executions 30\n// @duration 60\n// @twilight nautical\n");
+	ASSERT_TRUE(dusk != NULL && task != NULL);
+	time_t t0 = night.start + 600;
+	planner_plan_settings settings = settings_of(&bratislava);
+	planner_plan_result result;
+	time_t starts[MAX_STARTS];
+	// RESCHEDULE_PLAN outside EXECUTE_PLAN: at the night start, as before.
+	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	ASSERT_EQ_TIME(night.start + 45 * 60, first_start(task));
+	// EXECUTE_PLAN in a night that started before t0 without its occurrence: the hooks run right after t0.
+	settings.executing = true;
+	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	ASSERT_EQ_TIME(t0 + 45 * 60, first_start(task));
+	// The occurrence of another night does not serve this one.
+	settings.night_start_done = night.start - 86400;
+	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	ASSERT_EQ_TIME(t0 + 45 * 60, first_start(task));
+	ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	ASSERT_EQ_TIME(night.start + 45 * 60, first_start(task));
+	// The occurrence of this night has begun: nothing is reserved at the night start, and the NIGHT_END reservation stays.
+	settings.night_start_done = night.start;
+	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	int count = planned_starts(task, starts);
+	ASSERT_TRUE(count >= 10);
+	ASSERT_EQ_TIME(t0, starts[0]);
+	ASSERT_TRUE(starts[count - 1] + 3600 <= night.end - 40 * 60);
+	ASSERT_TRUE(starts[count - 1] + 2 * 3600 > night.end - 40 * 60);
+	// A RUNNING hook of that occurrence occupies its own time once, not in addition to a reservation.
+	planner_execution *execution = planner_task_add_execution(dusk, PLANNER_RUNNING);
+	execution->started = execution->start = execution->timestamp = t0;
+	ASSERT_TRUE(planner_plan(&store, &settings, t0, NULL, NULL, &result));
+	planner_plan_result_free(&result);
+	ASSERT_EQ_TIME(t0 + 30 * 60, first_start(task));
+	planner_store_clear(&store);
+}
+
 static void running_execution_occupies_its_time(void) {
 	planner_store store = { 0 };
 	planner_task *running = make_task(&store, 1, "2026-11-01T00:00:00Z", "// @kind urgent\n// @duration 120\n");
@@ -784,6 +835,7 @@ int main(void) {
 		{ "spacing_and_retry_delay", spacing_and_retry_delay },
 		{ "latest_start_is_the_end_of_the_feasible_run", latest_start_is_the_end_of_the_feasible_run },
 		{ "reserved_night_hook_time", reserved_night_hook_time },
+		{ "reserved_night_hook_time_follows_the_executor", reserved_night_hook_time_follows_the_executor },
 		{ "running_execution_occupies_its_time", running_execution_occupies_its_time },
 		{ "record_reuse", record_reuse },
 		{ "withdrawal_with_and_without_data", withdrawal_with_and_without_data },

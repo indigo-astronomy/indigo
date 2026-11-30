@@ -414,6 +414,8 @@ typedef struct {
 	double flip_penalty;									// FLIP_PENALTY, minutes
 	bool keep_planned;										// nothing but time changed since the last plan: ALTITUDE keeps the PLANNED times still feasible (6.5)
 	long budget;													// evaluated starts of the ALTITUDE search, 0 is PLANNER_ALTITUDE_BUDGET
+	bool executing;												// the run plans for EXECUTE_PLAN, whose executor runs the NIGHT_START hooks (9.2)
+	time_t night_start_done;							// EXECUTE_PLAN: start of the night whose NIGHT_START occurrence has begun, 0 for none
 } planner_plan_settings;
 
 // Checked between placement steps; true stops the run, which then restores every record it changed (6.7).

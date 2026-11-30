@@ -1,6 +1,6 @@
 # INDIGO Planner Agent - User Guide
 
-Revision: 29.11.2026 (draft)
+Revision: 30.11.2026 (draft)
 
 Author: **Peter Polakovic**
 
@@ -486,7 +486,7 @@ sequence.start();
 - **Hooks never interrupt** a running execution. A hook that becomes due during a run runs after it.
 - **Records.** Each run of a hook is a new record that names its triggers. Hooks have no retries, and the last 16 records are kept.
 - **Inert hooks.** A hook without `@trigger` never runs; its `@reason` is `no trigger`. Upload a hook this way, check it, and then add its triggers by an edit. A disabled hook is skipped with `<TRIGGER> hook <uuid> is disabled`.
-- **Reserved time.** The `@duration` of the enabled `NIGHT_START` and `NIGHT_END` hooks is kept free at the ends of the night, and `RESUME` hooks start their summed `@duration` ahead of the planned start. A hook without `@duration` reserves nothing.
+- **Reserved time.** The `@duration` of the enabled `NIGHT_START` and `NIGHT_END` hooks is kept free at the ends of the night, and `RESUME` hooks start their summed `@duration` ahead of the planned start. A hook without `@duration` reserves nothing. While the plan is executed, the `NIGHT_START` time is kept free only until those hooks have run: after them the work starts at once, also when they took less than their `@duration`. Started during the night, the time is kept free from the start, when the hooks run.
 - **Standby.** After `IDLE` or `NIGHT_END` hooks ran, the planner is in standby (`PHASE` `STANDBY`): it assumes the equipment is put away, and runs `RESUME` before the next work. Standby ends when `NIGHT_START`, `RESUME` or `SAFE` hooks succeed, or work starts.
 
 When several events are due at the same time they run in this order: `UNSAFE`, `NIGHT_END`, `SHUTDOWN`, `SAFE`, `STARTUP`, `NIGHT_START`, `RESUME`, `IDLE`.

@@ -264,8 +264,11 @@ static void occupy_fixed(plan_run *run, planner_store *store) {
 	if (run->horizon.no_night || !night->found) {
 		return;
 	}
-	if (!night->open_start) {
-		occupy(run, night->start, night->start + night_start_reserve);
+	// In EXECUTE_PLAN nothing is reserved at the start of a night whose NIGHT_START occurrence has begun: its hooks run as
+	// RUNNING records or have ended. In a night that started before t0 without it, the occurrence runs right after t0.
+	if (!night->open_start && !(run->settings->executing && night->start == run->settings->night_start_done)) {
+		time_t start = run->settings->executing && night->start < run->t0 ? run->t0 : night->start;
+		occupy(run, start, start + night_start_reserve);
 	}
 	if (!night->open_end) {
 		occupy(run, night->end - night_end_reserve, night->end);

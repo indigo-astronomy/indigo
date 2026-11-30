@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000008
+#define DRIVER_VERSION 0x03000009
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -1289,6 +1289,9 @@ static void plan_settings(indigo_device *device, planner_plan_settings *settings
 	// 6.5 stability: a plan that is not dirty changed by nothing but time. The executor makes the plan dirty when a new
 	// night begins and when a run ends 10 s or more away from its planned end (6.9).
 	settings->keep_planned = !DEVICE_PRIVATE_DATA->plan_dirty && DEVICE_PRIVATE_DATA->planned_at != 0;
+	// 7.1: the NIGHT_START reservation follows the executor; RESCHEDULE_PLAN outside EXECUTE_PLAN reserves at the night start.
+	settings->executing = DEVICE_PRIVATE_DATA->process == PROCESS_EXECUTE;
+	settings->night_start_done = settings->executing ? DEVICE_PRIVATE_DATA->night_start_done : 0;
 }
 
 // -------------------------------------------------------------------------------- Observed remote state (2.4)
