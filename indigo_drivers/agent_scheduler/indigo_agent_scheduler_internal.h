@@ -180,6 +180,38 @@ typedef struct {
 	double save_due;
 } scheduler_due;
 
+// the message-less publications a pass collects, SCHEDULER.md "Publishing": the values are applied to the properties where they change, the bus learns them once at the end of the pass in the order of the bits
+typedef enum {
+	PUBLISH_TASKS = 1 << 0,
+	PUBLISH_TASK_STATE_DEFINE = 1 << 1,
+	PUBLISH_TASK_STATE_UPDATE = 1 << 2,
+	PUBLISH_STATE = 1 << 3,
+	PUBLISH_CURRENT = 1 << 4,
+	PUBLISH_PLAN_DEFINE = 1 << 5,
+	PUBLISH_PLAN_UPDATE = 1 << 6,
+	PUBLISH_TIMELINE_DEFINE = 1 << 7,
+	PUBLISH_TIMELINE_UPDATE = 1 << 8,
+	// two bits per role, define and update, from PUBLISH_SELECTORS on
+	PUBLISH_SELECTORS = 1 << 9
+} publish_bit;
+
+#define PUBLISH_SELECTOR_DEFINE(role)	(PUBLISH_SELECTORS << (2 * (role)))
+#define PUBLISH_SELECTOR_UPDATE(role)	(PUBLISH_SELECTORS << (2 * (role) + 1))
+
+// what a task property still owes the bus, in this order
+typedef enum {
+	TASK_PUBLISH_DELETE = 1 << 0,
+	TASK_PUBLISH_DEFINE = 1 << 1,
+	TASK_PUBLISH_UPDATE = 1 << 2
+} task_publish_bit;
+
+typedef struct {
+	// inside a pass the publications wait for its end; outside, every publication is made at once
+	bool deferred;
+	unsigned mask;
+	unsigned char tasks[MAX_TASKS];
+} scheduler_publication;
+
 typedef struct {
 	indigo_property *add_task_property;
 	indigo_property *delete_task_property;
@@ -308,6 +340,7 @@ typedef struct {
 	// the appearance of the Scripting Agent for which the missing library was told
 	unsigned library_missing_told;
 	scheduler_due due;
+	scheduler_publication publication;
 	scheduler_sky_grid sky;
 	char reason[INDIGO_VALUE_SIZE];
 	// the reason names the plan's next task run and follows every new plan until another reason replaces it
@@ -353,6 +386,8 @@ extern void schedule_save(indigo_device *device);
 
 // indigo_agent_scheduler_publish.c
 extern void define_task_property(indigo_device *device, int slot);
+extern void publish_task_property(indigo_device *device, int slot, task_publish_bit bit);
+extern void publish_pending(indigo_device *device);
 extern const char *task_priority_text(indigo_device *device, scheduler_task *task, char *text, size_t size);
 extern void set_scheduler_state(indigo_device *device, indigo_property_state state, const char *message);
 extern void update_history_property(indigo_device *device);

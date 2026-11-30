@@ -1319,6 +1319,7 @@ static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, s
 
 void scheduler_pass(indigo_device *device) {
 	scheduler_pass_state pass = { time(NULL), false, false };
+	PRIVATE_DATA->publication.deferred = true;
 	for (int i = 0; i < (int)(sizeof(pass_steps) / sizeof(pass_steps[0])); i++) {
 		pass_steps[i](device, &pass);
 	}
@@ -1333,6 +1334,8 @@ void scheduler_pass(indigo_device *device) {
 	if (pass.plan || PRIVATE_DATA->due.timeline_dirty) {
 		update_timeline(device);
 	}
+	PRIVATE_DATA->publication.deferred = false;
+	publish_pending(device);
 	if (PRIVATE_DATA->due.save_due > 0 && indigo_monotonic_time() >= PRIVATE_DATA->due.save_due) {
 		save_config(device);
 	}

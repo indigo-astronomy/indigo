@@ -25,6 +25,80 @@
 
 #include "indigo_agent_scheduler_internal.h"
 
+// -------------------------------------------------------------------------------- Publication
+
+// a message-less publication: the values are already in the property, the bus learns them at the end of the pass or, outside a pass, at once
+static void publish(indigo_device *device, unsigned bits) {
+	PRIVATE_DATA->publication.mask |= bits;
+	if (!PRIVATE_DATA->publication.deferred) {
+		publish_pending(device);
+	}
+}
+
+// a task property defined, deleted or updated: a delete of a definition the bus has not seen drops it, a define carries the values of an update
+void publish_task_property(indigo_device *device, int slot, task_publish_bit bit) {
+	unsigned char *pending = PRIVATE_DATA->publication.tasks + slot;
+	switch (bit) {
+		case TASK_PUBLISH_DELETE:
+			*pending = *pending == TASK_PUBLISH_DEFINE ? 0 : TASK_PUBLISH_DELETE;
+			break;
+		case TASK_PUBLISH_DEFINE:
+			*pending = (*pending & TASK_PUBLISH_DELETE) | TASK_PUBLISH_DEFINE;
+			break;
+		case TASK_PUBLISH_UPDATE:
+			if (!(*pending & TASK_PUBLISH_DEFINE)) {
+				*pending |= TASK_PUBLISH_UPDATE;
+			}
+			break;
+	}
+	publish(device, PUBLISH_TASKS);
+}
+
+static void publish_list_property(indigo_device *device, indigo_property *property, unsigned define_bit, unsigned update_bit) {
+	if (PRIVATE_DATA->publication.mask & define_bit) {
+		indigo_delete_property(device, property, NULL);
+		indigo_define_property(device, property, NULL);
+	} else if (PRIVATE_DATA->publication.mask & update_bit) {
+		indigo_update_property(device, property, NULL);
+	}
+}
+
+// each pending property once, in the order of SCHEDULER.md "Publishing"; a list whose items changed is deleted and defined again
+void publish_pending(indigo_device *device) {
+	unsigned mask = PRIVATE_DATA->publication.mask;
+	if (mask == 0) {
+		return;
+	}
+	if (mask & PUBLISH_TASKS) {
+		for (int slot = 0; slot < MAX_TASKS; slot++) {
+			unsigned char pending = PRIVATE_DATA->publication.tasks[slot];
+			indigo_property *property = PRIVATE_DATA->tasks[slot].property;
+			PRIVATE_DATA->publication.tasks[slot] = 0;
+			if (pending & TASK_PUBLISH_DELETE) {
+				indigo_delete_property(device, property, NULL);
+			}
+			if (pending & TASK_PUBLISH_DEFINE) {
+				indigo_define_property(device, property, NULL);
+			} else if (pending & TASK_PUBLISH_UPDATE) {
+				indigo_update_property(device, property, NULL);
+			}
+		}
+	}
+	publish_list_property(device, TASK_STATE_PROPERTY, PUBLISH_TASK_STATE_DEFINE, PUBLISH_TASK_STATE_UPDATE);
+	if (mask & PUBLISH_STATE) {
+		indigo_update_property(device, STATE_PROPERTY, NULL);
+	}
+	if (mask & PUBLISH_CURRENT) {
+		indigo_update_property(device, CURRENT_PROPERTY, NULL);
+	}
+	publish_list_property(device, PLAN_PROPERTY, PUBLISH_PLAN_DEFINE, PUBLISH_PLAN_UPDATE);
+	publish_list_property(device, TIMELINE_PROPERTY, PUBLISH_TIMELINE_DEFINE, PUBLISH_TIMELINE_UPDATE);
+	for (int role = 0; role < ROLE_COUNT; role++) {
+		publish_list_property(device, AGENT_LIST_PROPERTY(role), PUBLISH_SELECTOR_DEFINE(role), PUBLISH_SELECTOR_UPDATE(role));
+	}
+	PRIVATE_DATA->publication.mask = 0;
+}
+
 // -------------------------------------------------------------------------------- Task properties
 
 void define_task_property(indigo_device *device, int slot) {
@@ -35,7 +109,7 @@ void define_task_property(indigo_device *device, int slot) {
 	indigo_set_text_item_value(property->items, task->text);
 	property->state = INDIGO_OK_STATE;
 	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
-	indigo_define_property(device, property, NULL);
+	publish_task_property(device, slot, TASK_PUBLISH_DEFINE);
 }
 
 const char *task_priority_text(indigo_device *device, scheduler_task *task, char *text, size_t size) {
@@ -58,7 +132,6 @@ static void update_task_state_property(indigo_device *device) {
 		}
 	}
 	if (redefine) {
-		indigo_delete_property(device, TASK_STATE_PROPERTY, NULL);
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 		for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
 			char name[INDIGO_NAME_SIZE];
@@ -70,7 +143,7 @@ static void update_task_state_property(indigo_device *device) {
 		TASK_STATE_PROPERTY->count = PRIVATE_DATA->order_count;
 		PRIVATE_DATA->task_state_count = PRIVATE_DATA->order_count;
 		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
-		indigo_define_property(device, TASK_STATE_PROPERTY, NULL);
+		publish(device, PUBLISH_TASK_STATE_DEFINE);
 	} else {
 		bool changed = false;
 		for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
@@ -83,7 +156,7 @@ static void update_task_state_property(indigo_device *device) {
 			}
 		}
 		if (changed) {
-			indigo_update_property(device, TASK_STATE_PROPERTY, NULL);
+			publish(device, PUBLISH_TASK_STATE_UPDATE);
 		}
 	}
 }
@@ -104,13 +177,15 @@ static void update_counters(indigo_device *device) {
 		STATE_URGENT_DONE_ITEM->number.value = PRIVATE_DATA->history.urgent_done;
 		STATE_URGENT_FAILED_ITEM->number.value = PRIVATE_DATA->history.urgent_failed;
 		STATE_TOTAL_ITEM->number.value = PRIVATE_DATA->order_count;
-		indigo_update_property(device, STATE_PROPERTY, NULL);
+		publish(device, PUBLISH_STATE);
 	}
 }
 
+// the update with the message stays where the state changes; it carries the counters, which then owe the bus nothing more
 void set_scheduler_state(indigo_device *device, indigo_property_state state, const char *message) {
 	STATE_PROPERTY->state = state;
 	indigo_update_property(device, STATE_PROPERTY, message);
+	PRIVATE_DATA->publication.mask &= ~PUBLISH_STATE;
 }
 
 static void update_current(indigo_device *device) {
@@ -118,11 +193,11 @@ static void update_current(indigo_device *device) {
 	if (strcmp(indigo_get_text_item_value(CURRENT_CURRENT_ITEM), current) || strcmp(indigo_get_text_item_value(CURRENT_REASON_ITEM), PRIVATE_DATA->reason)) {
 		indigo_set_text_item_value(CURRENT_CURRENT_ITEM, current);
 		indigo_set_text_item_value(CURRENT_REASON_ITEM, PRIVATE_DATA->reason);
-		indigo_update_property(device, CURRENT_PROPERTY, NULL);
+		publish(device, PUBLISH_CURRENT);
 	}
 }
 
-// the history is published as one line per run, oldest first; the timeline follows it
+// the history is published as one line per run, oldest first; the timeline follows it. It is published at once, also inside a pass: the entry of a run comes before the message of its end, which clients read together
 void update_history_property(indigo_device *device) {
 	char *text = scheduler_history_lines(&PRIVATE_DATA->history);
 	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
@@ -153,7 +228,6 @@ void update_selector(indigo_device *device, agent_role role) {
 		redefine = strcmp(property->items[first + i].name, PRIVATE_DATA->listed[role][i]) != 0;
 	}
 	if (redefine) {
-		indigo_delete_property(device, property, NULL);
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 		for (int i = 0; i < count; i++) {
 			indigo_init_switch_item(property->items + first + i, PRIVATE_DATA->listed[role][i], PRIVATE_DATA->listed[role][i], false);
@@ -175,9 +249,9 @@ void update_selector(indigo_device *device, agent_role role) {
 	property->state = INDIGO_OK_STATE;
 	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 	if (redefine) {
-		indigo_define_property(device, property, NULL);
+		publish(device, PUBLISH_SELECTOR_DEFINE(role));
 	} else if (changed) {
-		indigo_update_property(device, property, NULL);
+		publish(device, PUBLISH_SELECTOR_UPDATE(role));
 	}
 }
 
@@ -258,8 +332,8 @@ static void plan_run_label(indigo_device *device, scheduler_plan_run *run, char 
 	join_label(label, size, 6, columns);
 }
 
-// publishes a light list: redefined only when its items or labels change, updated in place when only the lights change; published holds what clients have
-static void publish_list(indigo_device *device, indigo_property *property, const char *item_format, char (*published)[INDIGO_VALUE_SIZE], indigo_property_state *published_states, int *published_count, char (*labels)[INDIGO_VALUE_SIZE], indigo_property_state *states, int count) {
+// publishes a light list: redefined only when its items or labels change, updated in place when only the lights change; published holds what clients have after the publication
+static void publish_list(indigo_device *device, indigo_property *property, const char *item_format, char (*published)[INDIGO_VALUE_SIZE], indigo_property_state *published_states, int *published_count, char (*labels)[INDIGO_VALUE_SIZE], indigo_property_state *states, int count, unsigned define_bit, unsigned update_bit) {
 	bool redefine = count != *published_count;
 	bool changed = false;
 	for (int i = 0; i < count && !redefine; i++) {
@@ -268,9 +342,6 @@ static void publish_list(indigo_device *device, indigo_property *property, const
 		} else if (states[i] != published_states[i]) {
 			changed = true;
 		}
-	}
-	if (redefine) {
-		indigo_delete_property(device, property, NULL);
 	}
 	if (redefine || changed) {
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
@@ -291,14 +362,14 @@ static void publish_list(indigo_device *device, indigo_property *property, const
 		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 	}
 	if (redefine) {
-		indigo_define_property(device, property, NULL);
+		publish(device, define_bit);
 	} else if (changed) {
-		indigo_update_property(device, property, NULL);
+		publish(device, update_bit);
 	}
 }
 
 static void publish_plan(indigo_device *device, char (*labels)[INDIGO_VALUE_SIZE], indigo_property_state *states, int count) {
-	publish_list(device, PLAN_PROPERTY, AGENT_SCHEDULER_PLAN_ITEM_NAME, PRIVATE_DATA->plan_labels, PRIVATE_DATA->plan_states, &PRIVATE_DATA->plan_count, labels, states, count);
+	publish_list(device, PLAN_PROPERTY, AGENT_SCHEDULER_PLAN_ITEM_NAME, PRIVATE_DATA->plan_labels, PRIVATE_DATA->plan_states, &PRIVATE_DATA->plan_count, labels, states, count, PUBLISH_PLAN_DEFINE, PUBLISH_PLAN_UPDATE);
 	PRIVATE_DATA->due.timeline_dirty = true;
 }
 
@@ -314,7 +385,7 @@ void update_timeline(indigo_device *device) {
 		states[count++] = PRIVATE_DATA->plan_states[i];
 	}
 	PRIVATE_DATA->due.timeline_dirty = false;
-	publish_list(device, TIMELINE_PROPERTY, AGENT_SCHEDULER_TIMELINE_ITEM_NAME, PRIVATE_DATA->timeline_labels, PRIVATE_DATA->timeline_states, &PRIVATE_DATA->timeline_count, labels, states, count);
+	publish_list(device, TIMELINE_PROPERTY, AGENT_SCHEDULER_TIMELINE_ITEM_NAME, PRIVATE_DATA->timeline_labels, PRIVATE_DATA->timeline_states, &PRIVATE_DATA->timeline_count, labels, states, count, PUBLISH_TIMELINE_DEFINE, PUBLISH_TIMELINE_UPDATE);
 }
 
 // whether a planned task run starts within from and end

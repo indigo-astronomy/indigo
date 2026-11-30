@@ -87,7 +87,7 @@ static int create_task(indigo_device *device, const char *text, scheduler_header
 void remove_task(indigo_device *device, int slot) {
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	if (task->stored) {
-		indigo_delete_property(device, task->property, NULL);
+		publish_task_property(device, slot, TASK_PUBLISH_DELETE);
 	}
 	free(task->text);
 	free(task->pending_text);
@@ -115,14 +115,14 @@ void replace_text(indigo_device *device, int slot, const char *text, scheduler_h
 	}
 	build_target(device, task);
 	if (renamed) {
-		indigo_delete_property(device, task->property, NULL);
+		publish_task_property(device, slot, TASK_PUBLISH_DELETE);
 		define_task_property(device, slot);
 	} else {
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 		indigo_set_text_item_value(task->property->items, task->text);
 		task->property->state = INDIGO_OK_STATE;
 		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
-		indigo_update_property(device, task->property, NULL);
+		publish_task_property(device, slot, TASK_PUBLISH_UPDATE);
 	}
 }
 
@@ -134,6 +134,8 @@ static void reject(indigo_device *device, indigo_property *property, const char 
 	va_start(args, format);
 	vsnprintf(message, sizeof(message), format, args);
 	va_end(args);
+	// only a request is rejected, outside a pass nothing waits for publication
+	assert(!PRIVATE_DATA->publication.deferred);
 	property->state = INDIGO_ALERT_STATE;
 	indigo_update_property(device, property, "%s", message);
 }
