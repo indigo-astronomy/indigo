@@ -45,7 +45,7 @@ static bool owner_matches(indigo_device *device, char owner[OWNER_COUNT][INDIGO_
 			continue;
 		}
 		char expected[INDIGO_NAME_SIZE];
-		scripting_view(device, agent_name(device, role), expected);
+		scripting_view(agent_name(device, ROLE_SCRIPTING), agent_name(device, role), expected);
 		if (strcmp(owner[i], expected)) {
 			return false;
 		}
@@ -63,31 +63,9 @@ static bool owner_is_current(indigo_device *device) {
 
 // takes the sequencer for the scheduler with the configured agents, or releases it; a Scripting Agent with an older Sequencer.js ignores both
 static void send_owner_script(indigo_device *device, bool take) {
-	char script[8192];
-	char *name = json_string(device->name);
 	int token = ++PRIVATE_DATA->token;
-	char view[INDIGO_NAME_SIZE];
-	scripting_view(device, agent_name(device, ROLE_SCRIPTING), view);
-	char *scripting = json_string(view);
-	// the report follows the effect of the script on SEQUENCER_OWNER, both are published by the Scripting Agent in this order
-	char report[1024];
-	snprintf(report, sizeof(report), " indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: \"ok\", MESSAGE: \"\" }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, \"Ok\", \"RO\");", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);
-	free(scripting);
-	if (take) {
-		char *names[OWNER_COUNT] = { NULL };
-		for (int i = OWNER_IMAGER; i < OWNER_COUNT; i++) {
-			char view[INDIGO_NAME_SIZE];
-			scripting_view(device, agent_name(device, owner_item_roles[i]), view);
-			names[i] = json_string(view);
-		}
-		snprintf(script, sizeof(script), "if (typeof indigo_sequencer_take == \"function\") { indigo_sequencer_take({ name: %s, imager: %s, mount: %s, guider: %s, solver: %s }); }%s", name, names[OWNER_IMAGER], names[OWNER_MOUNT], names[OWNER_GUIDER], names[OWNER_SOLVER], report);
-		for (int i = OWNER_IMAGER; i < OWNER_COUNT; i++) {
-			free(names[i]);
-		}
-	} else {
-		snprintf(script, sizeof(script), "if (typeof indigo_sequencer_release == \"function\") { indigo_sequencer_release(%s); }%s", name, report);
-	}
-	free(name);
+	const char *scripting = agent_name(device, ROLE_SCRIPTING);
+	char *script = take ? take_script(scripting, device->name, agent_name(device, owner_item_roles[OWNER_IMAGER]), agent_name(device, owner_item_roles[OWNER_MOUNT]), agent_name(device, owner_item_roles[OWNER_GUIDER]), agent_name(device, owner_item_roles[OWNER_SOLVER]), token) : release_script(scripting, device->name, token);
 	// recorded before it is sent, so that its effect always finds it; a script like the last one recorded adds nothing to match, it only extends that one to its token
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	char kind = take ? 'T' : 'R';
@@ -105,6 +83,7 @@ static void send_owner_script(indigo_device *device, bool take) {
 	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
 	const char *values[] = { script };
 	indigo_change_text_property(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
+	free(script);
 }
 
 // the release at the end of a run; a release by hand lasts until the next START, the scheduler then releases nothing
@@ -567,10 +546,16 @@ void begin_stop(indigo_device *device, stop_reason reason) {
 	send_abort(device);
 }
 
+// the wrapper script of a task, the run number is that of its next run
+static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate) {
+	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1 };
+	return wrapper_script(agent_name(device, ROLE_SCRIPTING), &script_task, token, estimate);
+}
+
 void start_task(indigo_device *device, int slot, run_kind kind) {
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	int token = ++PRIVATE_DATA->token;
-	char *script = wrapper_script(device, task, token, false);
+	char *script = task_script(device, task, token, false);
 	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
 	PRIVATE_DATA->busy_baseline = PRIVATE_DATA->observed.busy_events;
 	PRIVATE_DATA->finish_baseline = PRIVATE_DATA->observed.finish_events;
@@ -1054,7 +1039,7 @@ static void process_estimation(indigo_device *device) {
 	bool result = observed->estimate_received;
 	bool ok = observed->estimate_ok;
 	bool counted = observed->estimate_counts;
-	double values[6];
+	double values[ESTIMATE_VALUE_COUNT];
 	memcpy(values, observed->estimate_values, sizeof(values));
 	char message[INDIGO_VALUE_SIZE];
 	INDIGO_COPY_VALUE(message, observed->estimate_message);
@@ -1066,16 +1051,17 @@ static void process_estimation(indigo_device *device) {
 			return;
 		}
 		PRIVATE_DATA->estimate_slot = -1;
-		if (result && !ok) {
+		int duration = 0;
+		estimate_outcome outcome = estimate_result(result, ok, counted, values, SETTINGS_FRAME_OVERHEAD_ITEM->number.value, SETTINGS_OPERATION_OVERHEAD_ITEM->number.value, &duration);
+		if (outcome == ESTIMATE_SCRIPT_ERROR) {
 			// the body cannot run, the task stays out of the schedule until it is edited or reset
 			task->script_error = true;
 			task->estimated = false;
 			indigo_send_message(device, NULL, "Task '%s' has a script error: %s", task->header.name, message);
-		} else if (result && counted && values[0] > 0 && values[5] == 0 && isfinite(values[1] + values[2] * SETTINGS_FRAME_OVERHEAD_ITEM->number.value + values[3] * SETTINGS_OPERATION_OVERHEAD_ITEM->number.value + values[4])) {
-			double estimate = values[1] + values[2] * SETTINGS_FRAME_OVERHEAD_ITEM->number.value + values[3] * SETTINGS_OPERATION_OVERHEAD_ITEM->number.value + values[4];
+		} else if (outcome == ESTIMATE_DURATION) {
 			task->script_error = false;
 			task->estimated = true;
-			task->estimate = (int)(estimate < 0 ? 0 : estimate > MAX_DURATION ? MAX_DURATION : estimate);
+			task->estimate = duration;
 		} else {
 			task->script_error = false;
 			task->estimated = false;
@@ -1094,7 +1080,7 @@ static void process_estimation(indigo_device *device) {
 		if (task->estimate_needed && task->state != TASK_RUNNING) {
 			task->estimate_needed = false;
 			int token = ++PRIVATE_DATA->token;
-			char *script = wrapper_script(device, task, token, true);
+			char *script = task_script(device, task, token, true);
 			pthread_mutex_lock(&observed->mutex);
 			observed->estimate_token = token;
 			observed->estimate_received = false;

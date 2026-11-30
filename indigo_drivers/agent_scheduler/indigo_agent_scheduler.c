@@ -125,40 +125,6 @@ int order_index(indigo_device *device, int slot) {
 	return -1;
 }
 
-// JSON string literal, the result is allocated
-char *json_string(const char *text) {
-	size_t length = strlen(text);
-	char *result = indigo_safe_malloc(length * 6 + 3);
-	char *out = result;
-	*out++ = '"';
-	for (const unsigned char *in = (const unsigned char *)text; *in; in++) {
-		if (*in == '"' || *in == '\\') {
-			*out++ = '\\';
-			*out++ = *in;
-		} else if (*in == '\n') {
-			*out++ = '\\';
-			*out++ = 'n';
-		} else if (*in == '\r') {
-			*out++ = '\\';
-			*out++ = 'r';
-		} else if (*in == '\t') {
-			*out++ = '\\';
-			*out++ = 't';
-		} else if (*in < 0x20 || *in == 0x7f) {
-			out += sprintf(out, "\\u%04x", *in);
-		} else if (in[0] == 0xE2 && in[1] == 0x80 && (in[2] == 0xA8 || in[2] == 0xA9)) {
-			// line and paragraph separators are not allowed in ES5 string literals
-			out += sprintf(out, "\\u%04x", in[2] == 0xA8 ? 0x2028 : 0x2029);
-			in += 2;
-		} else {
-			*out++ = *in;
-		}
-	}
-	*out++ = '"';
-	*out = 0;
-	return result;
-}
-
 // -------------------------------------------------------------------------------- Agents
 
 // the configured agent of a role, read by the handler
@@ -202,65 +168,6 @@ bool has_control_character(const char *name) {
 		}
 	}
 	return false;
-}
-
-// the " @ host" suffix of a device name, empty for a local one
-static const char *host_suffix(const char *name) {
-	const char *at = strstr(name, " @ ");
-	return at ? at : "";
-}
-
-// the name of an agent as the Scripting Agent knows it: the suffix of the Scripting Agent's own host is stripped, other names stay as they are
-void scripting_view(indigo_device *device, const char *name, char *result) {
-	const char *suffix = host_suffix(agent_name(device, ROLE_SCRIPTING));
-	const char *own = host_suffix(name);
-	int length = *suffix && !strcmp(own, suffix) ? (int)(own - name) : (int)strlen(name);
-	snprintf(result, INDIGO_NAME_SIZE, "%.*s", length, name);
-}
-
-// the script that runs a task or, in estimation mode, only builds its sequence and reports the counts of estimate()
-char *wrapper_script(indigo_device *device, scheduler_task *task, int token, bool estimate) {
-	char view[INDIGO_NAME_SIZE];
-	// the script defines its properties under the local name of the Scripting Agent, a JSON string literal like every name sent in a script
-	scripting_view(device, agent_name(device, ROLE_SCRIPTING), view);
-	char *scripting = json_string(view);
-	char *body = json_string(task->text);
-	char *name = json_string(task->header.name);
-	char target[128] = "";
-	if (task->header.has_target) {
-		snprintf(target, sizeof(target), " ra: %.8f, dec: %.8f,", task->header.ra, task->header.dec);
-	}
-	char report[2048];
-	snprintf(report, sizeof(report), "var scheduler_report = function(result, message) { indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);
-	char counts[3072] = "";
-	char restore[128] = "";
-	if (estimate) {
-		snprintf(counts, sizeof(counts), "var scheduler_start = Sequence.prototype.start;\nSequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; indigo_define_number_property(%s, \"%s\", \"%s\", \"Scheduler estimate\", { TOKEN: %d, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0 }, { TOKEN: { label: \"Token\", format: \"%%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%%g\", min: 0, max: 1, step: 1 }}, \"Ok\", \"RO\"); };\n", scripting, SCHEDULER_ESTIMATE_PROPERTY, SCHEDULER_GROUP, token);
-		strcpy(restore, "Sequence.prototype.start = scheduler_start;\n");
-	}
-	const char *format =
-		"(function() {\n"
-		"var scheduler_task = { name: %s,%s run: %d, token: %d%s };\n"
-		"%s"
-		"try {\n"
-		"%s"
-		"try {\n"
-		"(function(scheduler_task) { eval(%s); })(scheduler_task);\n"
-		"} finally {\n"
-		"%s"
-		"}\n"
-		"scheduler_report(\"ok\", \"\");\n"
-		"} catch (error) {\n"
-		"scheduler_report(\"error\", String(error));\n"
-		"}\n"
-		"})();\n";
-	size_t size = strlen(format) + strlen(body) + strlen(name) + strlen(target) + strlen(report) + strlen(counts) + strlen(restore) + 256;
-	char *script = indigo_safe_malloc(size);
-	snprintf(script, size, format, name, target, task->runs + 1, token, estimate ? ", estimate: true" : "", report, counts, body, restore);
-	free(body);
-	free(name);
-	free(scripting);
-	return script;
 }
 
 // -------------------------------------------------------------------------------- INDIGO agent device implementation

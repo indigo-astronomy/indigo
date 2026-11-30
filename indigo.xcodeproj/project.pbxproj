@@ -194,6 +194,8 @@
 		593EC66530A9D85600E972EF /* indigo_agent_scheduler_history.c in Sources */ = {isa = PBXBuildFile; fileRef = 593EC66330A9D7BC00E972EF /* indigo_agent_scheduler_history.c */; };
 		593EC66630A9D85600E972EF /* indigo_agent_scheduler_task.c in Sources */ = {isa = PBXBuildFile; fileRef = 593EC66130A9D7BC00E972EF /* indigo_agent_scheduler_task.c */; };
 		593EC66730A9D85600E972EF /* indigo_agent_scheduler_history.c in Sources */ = {isa = PBXBuildFile; fileRef = 593EC66330A9D7BC00E972EF /* indigo_agent_scheduler_history.c */; };
+		593EC66C30A9D85600E972EF /* indigo_agent_scheduler_script.c in Sources */ = {isa = PBXBuildFile; fileRef = 593EC66B30A9D7BC00E972EF /* indigo_agent_scheduler_script.c */; };
+		593EC66D30A9D85600E972EF /* indigo_agent_scheduler_script.c in Sources */ = {isa = PBXBuildFile; fileRef = 593EC66B30A9D7BC00E972EF /* indigo_agent_scheduler_script.c */; };
 		593EC65630A9D85600E972EF /* indigo_agent_scheduler_commands.c in Sources */ = {isa = PBXBuildFile; fileRef = 593EC65130A9D7BC00E972EF /* indigo_agent_scheduler_commands.c */; };
 		593EC65730A9D85600E972EF /* indigo_agent_scheduler_persist.c in Sources */ = {isa = PBXBuildFile; fileRef = 593EC65230A9D7BC00E972EF /* indigo_agent_scheduler_persist.c */; };
 		593EC65830A9D85600E972EF /* indigo_agent_scheduler_exec.c in Sources */ = {isa = PBXBuildFile; fileRef = 593EC65330A9D7BC00E972EF /* indigo_agent_scheduler_exec.c */; };
@@ -1661,6 +1663,8 @@
 		593EC66130A9D7BC00E972EF /* indigo_agent_scheduler_task.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_agent_scheduler_task.c; sourceTree = "<group>"; };
 		593EC66230A9D7BC00E972EF /* indigo_agent_scheduler_history.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigo_agent_scheduler_history.h; sourceTree = "<group>"; };
 		593EC66330A9D7BC00E972EF /* indigo_agent_scheduler_history.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_agent_scheduler_history.c; sourceTree = "<group>"; };
+		593EC66A30A9D7BC00E972EF /* indigo_agent_scheduler_script.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigo_agent_scheduler_script.h; sourceTree = "<group>"; };
+		593EC66B30A9D7BC00E972EF /* indigo_agent_scheduler_script.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_agent_scheduler_script.c; sourceTree = "<group>"; };
 		593EC63930A9D7BC00E972EF /* indigo_agent_scheduler_plan.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigo_agent_scheduler_plan.h; sourceTree = "<group>"; };
 		593EC63A30A9D7BC00E972EF /* indigo_agent_scheduler_plan.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_agent_scheduler_plan.c; sourceTree = "<group>"; };
 		593EC63C30A9D7BC00E972EF /* indigo_agent_scheduler_sky.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigo_agent_scheduler_sky.h; sourceTree = "<group>"; };
@@ -5202,6 +5206,7 @@
 		95E699C360BEDC3088EF4E40 /* test_agent_scheduler_night.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_night.c; sourceTree = "<group>"; };
 		593EC66830A9D7BC00E972EF /* test_agent_scheduler_task.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_task.c; sourceTree = "<group>"; };
 		593EC66930A9D7BC00E972EF /* test_agent_scheduler_history.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_history.c; sourceTree = "<group>"; };
+		593EC66E30A9D7BC00E972EF /* test_agent_scheduler_script.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_script.c; sourceTree = "<group>"; };
 		9664C6C95BD6AB4220114A5E /* test_wheel_manual.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_wheel_manual.c; sourceTree = "<group>"; };
 		9B2B121EFA1F4F77BCDD8053 /* test_aux_mgbox_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_aux_mgbox_simulator.c; sourceTree = "<group>"; };
 		9D035EBE299E695E00226FC7 /* NYX101.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = NYX101.pdf; sourceTree = "<group>"; };
@@ -7564,6 +7569,8 @@
 				593EC66130A9D7BC00E972EF /* indigo_agent_scheduler_task.c */,
 				593EC66230A9D7BC00E972EF /* indigo_agent_scheduler_history.h */,
 				593EC66330A9D7BC00E972EF /* indigo_agent_scheduler_history.c */,
+				593EC66A30A9D7BC00E972EF /* indigo_agent_scheduler_script.h */,
+				593EC66B30A9D7BC00E972EF /* indigo_agent_scheduler_script.c */,
 				593EC63930A9D7BC00E972EF /* indigo_agent_scheduler_plan.h */,
 				593EC63A30A9D7BC00E972EF /* indigo_agent_scheduler_plan.c */,
 				593EC63C30A9D7BC00E972EF /* indigo_agent_scheduler_sky.h */,
@@ -14468,6 +14475,7 @@
 				95E699C360BEDC3088EF4E40 /* test_agent_scheduler_night.c */,
 				593EC66830A9D7BC00E972EF /* test_agent_scheduler_task.c */,
 				593EC66930A9D7BC00E972EF /* test_agent_scheduler_history.c */,
+				593EC66E30A9D7BC00E972EF /* test_agent_scheduler_script.c */,
 				12EFCEF3C4647D7E4A966820 /* test_agent_planner_task.c */,
 				DE3656C78B3AD53848132B73 /* test_agent_planner_sky.c */,
 				1A3A965983D39D93A71B0DDA /* test_agent_planner_plan.c */,
@@ -18358,6 +18366,7 @@
 				593EC64E30A9D85600E972EF /* indigo_agent_scheduler_night.c in Sources */,
 				593EC66630A9D85600E972EF /* indigo_agent_scheduler_task.c in Sources */,
 				593EC66730A9D85600E972EF /* indigo_agent_scheduler_history.c in Sources */,
+				593EC66D30A9D85600E972EF /* indigo_agent_scheduler_script.c in Sources */,
 				593EC65B30A9D85600E972EF /* indigo_agent_scheduler_commands.c in Sources */,
 				593EC65C30A9D85600E972EF /* indigo_agent_scheduler_persist.c in Sources */,
 				593EC65D30A9D85600E972EF /* indigo_agent_scheduler_exec.c in Sources */,
@@ -18531,6 +18540,7 @@
 				593EC64930A9D85600E972EF /* indigo_agent_scheduler_night.c in Sources */,
 				593EC66430A9D85600E972EF /* indigo_agent_scheduler_task.c in Sources */,
 				593EC66530A9D85600E972EF /* indigo_agent_scheduler_history.c in Sources */,
+				593EC66C30A9D85600E972EF /* indigo_agent_scheduler_script.c in Sources */,
 				593EC65630A9D85600E972EF /* indigo_agent_scheduler_commands.c in Sources */,
 				593EC65730A9D85600E972EF /* indigo_agent_scheduler_persist.c in Sources */,
 				593EC65830A9D85600E972EF /* indigo_agent_scheduler_exec.c in Sources */,

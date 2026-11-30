@@ -48,13 +48,11 @@
 #include "indigo_agent_scheduler_night.h"
 #include "indigo_agent_scheduler_task.h"
 #include "indigo_agent_scheduler_history.h"
+#include "indigo_agent_scheduler_script.h"
 
 #define MAX_TASKS									128
-#define SCHEDULER_GROUP						"Scheduler"
 #define TASKS_GROUP								"Tasks"
 #define AGENTS_GROUP							"Agents"
-#define SCHEDULER_RESULT_PROPERTY	"SCHEDULER_RESULT"
-#define SCHEDULER_ESTIMATE_PROPERTY	"SCHEDULER_ESTIMATE"
 #define MERIDIAN_FLIP_PROPERTY		"MERIDIAN_FLIP"
 #define SEQUENCER_OWNER_PROPERTY	"SEQUENCER_OWNER"
 // the names of indigo_agent_auxiliary.h, defined here as for the other agents
@@ -468,12 +466,9 @@ extern bool is_hook(indigo_device *device, scheduler_task *task);
 extern int find_task(indigo_device *device, const char *name);
 extern bool name_taken(indigo_device *device, const char *name, int except);
 extern int order_index(indigo_device *device, int slot);
-extern char *json_string(const char *text);
 extern const char *agent_name(indigo_device *device, agent_role role);
 extern bool role_matches(agent_role role, const char *name);
 extern bool has_control_character(const char *name);
-extern void scripting_view(indigo_device *device, const char *name, char *result);
-extern char *wrapper_script(indigo_device *device, scheduler_task *task, int token, bool estimate);
 
 // indigo_agent_scheduler_persist.c
 extern void save_config(indigo_device *device);
