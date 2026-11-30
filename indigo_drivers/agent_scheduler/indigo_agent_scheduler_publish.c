@@ -35,7 +35,8 @@ static void publish(indigo_device *device, unsigned bits) {
 	}
 }
 
-// a task property defined, deleted or updated: a delete of a definition the bus has not seen drops it, a define carries the values of an update
+// a task property defined, deleted or updated: a delete of a definition the bus has not seen drops it, a define carries the values of an update.
+// The drop is defensive: no known path deletes a task property within the pass that defined it.
 void publish_task_property(indigo_device *device, int slot, task_publish_bit bit) {
 	unsigned char *pending = PRIVATE_DATA->publication.tasks + slot;
 	switch (bit) {

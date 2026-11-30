@@ -94,7 +94,7 @@ void release_owner(indigo_device *device) {
 
 // -------------------------------------------------------------------------------- Run phase and process
 
-// the run phase changes only here and in begin_stop(); the debug check that the change is listed has no side effect
+// the run phase changes only here and in begin_stop(), the stop reason of a STOPPING run in set_stop_reason() and begin_stop(); the debug check that the change is listed has no side effect
 static void set_phase(indigo_device *device, run_phase phase) {
 	assert(scheduler_phase_transition_listed(PRIVATE_DATA->phase, PRIVATE_DATA->stop, phase, PRIVATE_DATA->stop));
 	PRIVATE_DATA->phase = phase;
@@ -1214,7 +1214,7 @@ static bool idle_hook(indigo_device *device, scheduler_idle *idle) {
 	return true;
 }
 
-// the idle decision, SCHEDULER.md "When a decision is made": the steps in this order, the first that decides ends it
+// the idle decision, SCHEDULER.md "The decision point": the steps in this order, the first that decides ends it
 static const scheduler_idle_step idle_steps[] = { idle_not_started, idle_cancel_automatic_stop, idle_stop_requested, idle_throttle, idle_scripting_missing, idle_library_missing, idle_hold, idle_startup_hook, idle_all_finished, idle_select, idle_foreign_sequence, idle_night_hooks, idle_task, idle_hook };
 
 // -------------------------------------------------------------------------------- Pass
@@ -1314,7 +1314,7 @@ static void step_idle(indigo_device *device, scheduler_pass_state *pass) {
 	}
 }
 
-// the pass, SCHEDULER.md "When a decision is made": the steps in this order, then the publication
+// the pass, SCHEDULER.md "The decision point": the steps in this order, then the publication
 static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, step_agents, step_library, step_owner, step_estimation, step_task_timers, step_safety, step_phase, step_idle };
 
 void scheduler_pass(indigo_device *device) {

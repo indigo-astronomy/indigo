@@ -115,6 +115,131 @@ From `START` until the stop, also while the scheduler is idle, in standby or in 
 
 The scheduler sends `indigo_sequencer_release(name)` when it stops (`STOP`, `ABORT`, all tasks finished, stop timeout, failed hooks) and when the driver shuts down, before its client is detached. A stopped scheduler that finds itself named in `SEQUENCER_OWNER`, for example after a restart, releases it, at most every 5 seconds. The take and release scripts end with a `SCHEDULER_RESULT` report of their token, which the Scripting Agent publishes after their effect on `SEQUENCER_OWNER`; the scheduler keeps the takes and releases it sent in order until a report of the same or a later token ends them, matches a change of `OWNER` to the scheduler with the first take still open and a change from the scheduler to empty with the next open release, with the takes before it. When `SEQUENCER_OWNER.OWNER` changes from the scheduler to empty while the Scripting Agent stayed present and no release of its own is open, the sequencer was released by hand (`SEQUENCER_RELEASE`) or by another script: the scheduler says so once and does not take the sequencer again until the next `START`; it keeps using its configured agents for the abort, the busy tracking, the safety, the site and the data, and its stop sends no release. A restart of the Scripting Agent deletes `SEQUENCER_OWNER` first, so it is no release; the library is loaded again and the sequencer taken again. Two Scheduler Agents with the same name that use one Scripting Agent are not supported.
 
+### Implementation
+
+This section describes the code in `indigo_drivers/agent_scheduler/` as it is. The property API, the behaviour and the saved configuration are those of the other sections.
+
+#### Modules
+
+The pure modules contain no `indigo_device`, no client, no property definition, update or message and no private data of the agent; they may use libindigo helpers such as `indigo_safe_malloc()` and `indigo_gmtime()`, and every time is a parameter. Their headers are included by the bus-side files and by the unit tests, which link the driver archive and pull only these objects.
+
+| Pure module | Owns |
+|---|---|
+| `indigo_agent_scheduler_header.c` | the task header parser and its validation (`scheduler_header`) |
+| `indigo_agent_scheduler_sky.c` | the [ephemeris grid](#ephemeris-grid), the per-task constraint tables and the reachability within the altitude limits |
+| `indigo_agent_scheduler_plan.c` | the score and the [night plan](#night-plan-preview) of both [strategies](#strategies) |
+| `indigo_agent_scheduler_night.c` | the nights at the night limit and the decisions of the [night hooks](#night-hooks) |
+| `indigo_agent_scheduler_history.c` | the run history (`run_result`, `history_entry`, `scheduler_history`): insertion and the limit of 200 entries, the `AGENT_SCHEDULER_HISTORY` lines, the timeline labels, the saved `RESTORE_HISTORY` text with its `#urgent` and `#safety` lines and its restore, including the entries of older versions, and the label helpers `join_label()`, `time_range()` and `history_label()`. `run_result` lives here, not in the task module, because a history entry needs it |
+| `indigo_agent_scheduler_task.c` | the task record `scheduler_task`, `task_state`, `stop_reason`, the predicates, `task_duration()`, the [task state transitions](#task-state-transitions) (`scheduler_task_create()`, `scheduler_task_edit()`, `scheduler_task_select()`, `scheduler_task_start()`, `scheduler_task_finish_run()`, `scheduler_task_finish_stop()`, `scheduler_task_tick()`, `scheduler_task_reset()`) and the saved `STATUS` (`status_string()`, `apply_status()`). A transition returns a `scheduler_task_outcome`: the new state, the message that applies and whether the task leaves the list. The message texts, the history entries and the removal stay with the agent |
+| `indigo_agent_scheduler_script.c` | the scripting protocol as text: `json_string()`, `host_suffix()` and `scripting_view()` (an agent name as the Scripting Agent knows it), `wrapper_script()` for a task and its estimate, `take_script()`, `release_script()`, `load_script()` (the library from `indigo_sequencer_source`) and `estimate_result()`, which turns the estimate counts into a duration, `UNKNOWN`, unsupported or a script error |
+| `indigo_agent_scheduler_observe.c` | `scheduler_observed`, the bus state seen by the client callbacks, and its reducers `scheduler_observe_property()` and `scheduler_observe_delete()`: the sequence transitions and their counters, the result and estimate tokens, the library load and the missing library, `MERIDIAN_FLIP`, `SEQUENCER_OWNER` and the matching of the takes and releases sent, the busy bits of the agents, the present agents per role (at most `MAX_ROLE_AGENTS`, 16) and the naming rules of the roles (`role_matches()`, `has_control_character()`). The reducers take a non-const `indigo_property *`, because `indigo_get_item()` does |
+| `indigo_agent_scheduler_safety.c` | `scheduler_safety_evaluate()`, which reduces the observed `AGENT_AUX_SAFETY` (`scheduler_safety_input`) to safe or unsafe in `scheduler_safety` (`last_unsafe`, `unsafe_now`, `unsafe_missing`, `safety_awaited`, `safety_alerts_seen`), and the timing of the hold, `scheduler_safety_hold_remaining()` and `scheduler_safety_hold_safe()` |
+| `indigo_agent_scheduler_select.c` | the selection over a `scheduler_model` (the tasks, the order, the hook names by `run_kind`, the sky, the weights, the strategy and the run in progress): `scheduler_hook_kind()`, `scheduler_is_hook()`, `scheduler_estimate_pending()`, `scheduler_select_urgent()`, `scheduler_select_task()`, which fills a `scheduler_selection` with a slot and a `scheduler_selection_reason` and neither plans nor publishes, `scheduler_all_tasks_finished()`, `scheduler_plan_input()` and the task list labels and lights. Its header also defines `MAX_TASKS`, `run_phase`, `run_kind` and `RUN_KIND_COUNT` |
+| `indigo_agent_scheduler_phase.c` | the tables of the [run phase and process transitions](#run-phase-and-process-transitions), the checks `scheduler_phase_transition_listed()` and `scheduler_process_transition_listed()`, and `scheduler_process_state_of()` |
+
+| Bus-side file | Owns |
+|---|---|
+| `indigo_agent_scheduler_internal.h` | `scheduler_private_data`, the property macros, `scheduler_due`, the publication mask and the prototypes shared by the bus-side files; they are hidden, so the driver library neither exports nor interposes them |
+| `indigo_agent_scheduler.c` | the entry point, the attach with every `indigo_init_*_property()` call, the enumeration of copies, the queuing of requests in `agent_change_property()`, the detach, the client callbacks and `build_model()`, which fills the `scheduler_model` of the selection |
+| `indigo_agent_scheduler_commands.c` | `command_handler()` and every request: tasks and task commands, control, settings, agents and selectors, hooks, history, night, strategy and data; the task store (`create_task()`, `remove_task()`, `replace_text()`) and the restore paths of the configuration reader (a task with `STATUS`, `RESTORE_HISTORY`) |
+| `indigo_agent_scheduler_persist.c` | `save_config()` and `schedule_save()`, which saves `SAVE_DELAY` seconds after the last change |
+| `indigo_agent_scheduler_exec.c` | the pass and the idle decision, the run phase (`start_task()`, the starting, running and stopping steps, `finish_task()`, `finish_hook()`, `finish_stop()`, `begin_stop()`), the stop of the scheduler (`request_stop()`, `stop_scheduler()`), the estimates, the library load, the ownership of the sequencer and the [observation data](#observation-data) |
+| `indigo_agent_scheduler_hooks.c` | `hook_slot()`, the hook notices, the night hooks (`refresh_nights()`, `start_night_hook()`, `process_night()`) and the actions of the unsafe hold (`evaluate_safety()`, `enter_hold()`, `process_hold()`) on top of the safety module |
+| `indigo_agent_scheduler_publish.c` | the task properties, the task list, the counters, `CURRENT`, the history, the night plan (`update_plan()`) and the timeline, the agent selectors, the VISIBILITY selection (`select_planned()`) and the publication described below |
+
+#### Threads and locks
+
+Everything that reads or writes the model, the tasks, the order, the history, the run phase, the process flags, the plan and the published values, runs on the handler queue of the device: `command_handler()` for every request and `tick_handler()`, which runs a pass and queues itself again after `TICK_INTERVAL` (0.5 s). No wait blocks the queue: every timeout and delay is a monotonic deadline that a later pass checks, such as `START_TIMEOUT`, `STOP_TIMEOUT`, the estimate timeout, the library and ownership retries and the save delay.
+
+- `agent_change_property()` only copies the request into a list guarded by `command_mutex` and queues `command_handler()`; the list is released at shutdown by `stop_commands()`.
+- `agent_enumerate_properties()` only defines copies under `property_mutex`, which guards the task texts and the task list; it is never held while calling the bus.
+- The client callbacks lock `observed.mutex`, call one reducer of the observation module and unlock; they make no bus call. The reducers stay in the callbacks because the handler would otherwise miss transitions between two passes, such as a short Busy sequence, an Alert shorter than a pass, or a take followed by a release. The handler reads `scheduler_observed` under the same mutex where it needs it, and writes there only the configured agents and the tokens and owner scripts it is about to send.
+
+#### The decision point
+
+`scheduler_pass()` in `indigo_agent_scheduler_exec.c` is the only decision point. `command_handler()` runs it after every request and `tick_handler()` at every tick. It runs the steps of `pass_steps[]` in this order:
+
+1. `step_flip`: a changed `MERIDIAN_FLIP` makes the plan dirty; the plan is due when it is dirty or at its regular check;
+2. `step_sky`, `step_nights`: the sky grid and the nights are rebuilt every hour and when the site, or for the nights the night limit or an offset, changes;
+3. `step_agents`, `step_library`, `step_owner`: the agent selectors from the agents on the bus, the library load and the take or release of the sequencer;
+4. `step_estimation`: the duration estimate of the next task without one;
+5. `step_task_timers`: delays and expiry (`scheduler_task_tick()`), at every idle pass and at the checks while a task runs;
+6. `step_safety`: the safety evaluation, and the start of the unsafe hold;
+7. `step_phase`: the starting, running or stopping run;
+8. `step_idle`: the idle decision, unless a run is in progress or a stop finished in this pass.
+
+The idle decision runs the steps of `idle_steps[]` in this order, and the first that decides ends it: `idle_not_started`, `idle_cancel_automatic_stop`, `idle_stop_requested` (the shutdown hook and the stop), `idle_throttle` (nothing to decide before the next `IDLE_CHECK_INTERVAL` unless something changed), `idle_scripting_missing`, `idle_library_missing`, `idle_hold`, `idle_startup_hook`, `idle_all_finished`, `idle_select`, `idle_foreign_sequence`, `idle_night_hooks`, `idle_task` (with the resume hook first in standby) and `idle_hook`.
+
+After the steps the pass refreshes the task list, the counters and `CURRENT`, computes the plan when it is due (a valid VISIBILITY plan is kept instead), the timeline when the plan was due or the history changed, publishes, and saves the configuration when the save is due. What is due is kept in `scheduler_due`: a decision at the next pass or at `next_check`, the plan at the next pass or at `plan_due`, whether an input of the plan changed, the timeline and the time of the save. Every computation of the plan goes through `plan_now()`, which clears `plan_dirty` and sets the next regular check; it is called at the end of the pass, by the selection when the tasks wait for their constraints, by the VISIBILITY selection, by the night hooks, and at the end of the unsafe hold.
+
+#### Publishing
+
+A request is answered at once: `command_handler()` publishes Busy for the changed property and its handler Ok or Alert, and the properties it changes before the pass that follows are published where they change. Messages, and updates that carry a message such as `AGENT_SCHEDULER_STATE` with `Scheduler started`, are sent where the event happens, so the message log keeps its order. `AGENT_SCHEDULER_HISTORY` is also published at once, so the entry of a run arrives before the message of its end.
+
+Inside a pass the other updates without a message are collected in a mask, and the values are set in the properties where they change. At the end of the pass each property is published at most once, in this order: the task properties `AGENT_SCHEDULER_TASK_<n>` (delete, define or update), `AGENT_SCHEDULER_TASK_STATE`, the counters of `AGENT_SCHEDULER_STATE`, `AGENT_SCHEDULER_CURRENT`, `AGENT_SCHEDULER_PLAN`, `AGENT_SCHEDULER_TIMELINE` and the agent selectors. Within a pass they may therefore arrive after a message sent during it. A list whose items or labels changed is deleted and defined again; a define carries the values of a pending update. An update with a message carries the current values of its property.
+
+#### Task state transitions
+
+`scheduler_task_transitions[]` in `indigo_agent_scheduler_task.c` lists every transition, and every transition function checks with `assert()` that the one it made is listed; a call that changes neither the state nor sends a message nor removes the task needs no row. Hooks run outside this machine: `finish_hook()` changes no task state. `DISABLED`, `SCRIPT ERROR`, `UNREACHABLE`, `UNPLANNED` and `HOOK` are labels of the task list, not states. The removal column gives the stored task first, then the one-off urgent task; a removed one-off urgent task is counted in `URGENT_DONE` (done) or `URGENT_FAILED` (failed).
+
+| Event | From | To | Message | Removal |
+|---|---|---|---|---|
+| `CREATE`: upload, urgent submission, restore without `STATUS` | new record | QUEUED | — | kept / kept |
+| `RESTORE`: restore with `STATUS` (RUNNING saved as RETRY, WAITING as QUEUED, the delay cleared) | any | QUEUED, RETRY, REPEAT, DONE, FAILED or EXPIRED | — | kept / kept |
+| `SELECT`: constraints fail at a selection | QUEUED | WAITING | — | kept / kept |
+| `SELECT`: constraints hold at a selection | WAITING | QUEUED | — | kept / kept |
+| `EDIT`: new text | WAITING | QUEUED | — | kept / kept |
+| `START`: started as an ordinary task | QUEUED, WAITING | RUNNING | — | kept / kept |
+| `SUCCESS`, no runs left | RUNNING | DONE | `Task '<name>' completed` | kept / done |
+| `SUCCESS`, runs left | RUNNING | REPEAT | `Task '<name>' completed run <n> of <m>` | kept / done |
+| `FAILURE`, also after the start through `STOP_FAILURE`, retries left | RUNNING | RETRY | `Task '<name>' failed: <reason>, it will be retried` | kept / failed |
+| `FAILURE`, no retries left | RUNNING | FAILED | `Task '<name>' failed: <reason>` | kept / failed |
+| `PREEMPT`, `@preempted retry` | RUNNING | RETRY | `Task '<name>' preempted by an urgent task, it will be retried` | kept / removed |
+| `PREEMPT`, `@preempted fail` | RUNNING | FAILED | `Task '<name>' preempted by an urgent task and failed` | kept / removed |
+| `ABORT` | RUNNING | RETRY | `Task '<name>' aborted` | kept / removed |
+| `UNSAFE`, `@preempted retry` | RUNNING | RETRY | `Task '<name>' aborted by unsafe conditions, it will be retried` | kept / kept |
+| `UNSAFE`, `@preempted fail` | RUNNING | FAILED | `Task '<name>' aborted by unsafe conditions and failed` | kept / failed |
+| `DELETE` of the running task | RUNNING | (removed) | `Task '<name>' aborted and deleted` | removed / removed |
+| `DELAY_PASSED`, with a new urgent order | RETRY, REPEAT | QUEUED | — | kept / kept |
+| `EXPIRE`: the absolute window ended | QUEUED, WAITING, RETRY, REPEAT | EXPIRED | `Task '<name>' expired` | kept / failed |
+| `RESET`, `RESET_ALL`: counters cleared, a script error estimated again | any but RUNNING | QUEUED | — | kept / kept |
+
+A retry delay (`@retry after`) follows a failure and a preemption, a repeat delay (`@repeat every`) a success with runs left; `ABORT` and `UNSAFE` set no delay, and only a failure uses a retry.
+
+#### Run phase and process transitions
+
+`indigo_agent_scheduler_phase.c` holds both tables. The executor checks every change of the run phase and of the stop reason of a STOPPING run (`set_phase()`, `set_stop_reason()`, `begin_stop()`), and every change of the process state, with `assert()` against them; a change that changes nothing needs no row.
+
+**Run phase** of a task or hook run (`run_phase`), with the stop reason (`stop_reason`) of the STOPPING phase:
+
+| From | To | Trigger |
+|---|---|---|
+| IDLE | STARTING | a task or hook is started |
+| IDLE | STOPPING `PREEMPT` or `UNSAFE`, no current task | an eligible urgent task while a sequence started by hand runs; the hold begins while one runs |
+| STARTING | RUNNING | the `ok` result and a Busy transition seen |
+| STARTING | IDLE | the `error` result before a start; the deadline without a start |
+| STARTING | STOPPING `FAILURE` | the `error` result after the start; the deadline after the start |
+| STARTING, RUNNING | STOPPING `ABORT`, `DELETE` or `UNSAFE` | `ABORT`; the delete of the running task; the hold (not for the `SHUTDOWN`, `NIGHT_END` and `UNSAFE` hooks) |
+| RUNNING | IDLE | the sequence ended, Ok as a success and Alert as a failure; the Scripting Agent or the library is gone |
+| RUNNING | STOPPING `PREEMPT` | an eligible urgent task preempts a task that is not urgent |
+| STOPPING `PREEMPT` | STOPPING `ABORT` or `UNSAFE` | `ABORT`; the hold |
+| STOPPING, any reason | STOPPING `DELETE` | the delete of the running task |
+| STOPPING, any reason | IDLE | the sequence and the agents are idle; the deadline, after which the scheduler stops with Alert |
+
+**Process state** (`scheduler_process_state`), derived by `scheduler_process_state_of()` from whether the scheduler is started, a stop is requested, the stop is automatic, and the hold: STOPPED when not started, otherwise STOP_REQUESTED or AUTOMATIC_STOP while a stop is requested, otherwise HOLD_START or HOLD_RUN during the hold, otherwise RUNNING.
+
+| From | To | Trigger |
+|---|---|---|
+| STOPPED | RUNNING | `START`, safe for `SAFE_DELAY` |
+| STOPPED | HOLD_START | `START` otherwise, the start waits for safe conditions |
+| RUNNING | HOLD_RUN | unsafe at a pass |
+| HOLD_START, HOLD_RUN | RUNNING | safe for `SAFE_DELAY` at a decision |
+| RUNNING, HOLD_START, HOLD_RUN, AUTOMATIC_STOP | STOP_REQUESTED | `STOP`, `ABORT`, a failed `NIGHT_START`, `RESUME`, `SAFE` or `UNSAFE` hook |
+| RUNNING | AUTOMATIC_STOP | all tasks finished |
+| AUTOMATIC_STOP | RUNNING, HOLD_RUN | a task becomes runnable before the shutdown hook ran, also after the hold began |
+| STOP_REQUESTED, AUTOMATIC_STOP | RUNNING, HOLD_START, HOLD_RUN | `START` before the stop completed, for example while the shutdown hook runs |
+| any started state | STOPPED | the shutdown hook finished or none can run; a failed `STARTUP` hook; the stop timeout |
+
 ## Task format
 
 A task is a JavaScript text. It starts with a header of `// @key value` comment lines, followed by the body. Because the header consists only of comments, the whole task is valid JavaScript, and existing sequence editors can open it.
@@ -430,7 +555,7 @@ All properties belong to the device "Scheduler Agent". Task storage follows the 
 
 Changing the number of items of a list property requires deleting and defining it again, which clients see as the list being rebuilt. INDIGO cannot change an item label with an update either. The agent therefore redefines `AGENT_SCHEDULER_TASK_STATE`, `AGENT_SCHEDULER_PLAN` and `AGENT_SCHEDULER_TIMELINE` only when their items or labels change, and updates them in place when only the lights change. `AGENT_SCHEDULER_HISTORY` is a text property with one item, which is updated whenever the history changes; its value holds the whole history, up to 200 lines. `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES"` prints it in whole; without `-f` the tool shows only the first 80 characters of a text.
 
-**Publishing.** A request is answered at once, and the properties its handler changes before the decision that follows every request are published where they change. Messages, and updates that carry a message such as `AGENT_SCHEDULER_STATE` with `Scheduler started`, are sent where the event happens, so the message log keeps its order. `AGENT_SCHEDULER_HISTORY` is also published at once, so the entry of a run arrives before the message of its end. The other properties a decision of the agent changes without a message, the task properties `AGENT_SCHEDULER_TASK_<n>`, `AGENT_SCHEDULER_TASK_STATE`, the counters of `AGENT_SCHEDULER_STATE`, `AGENT_SCHEDULER_CURRENT`, `AGENT_SCHEDULER_PLAN`, `AGENT_SCHEDULER_TIMELINE` and the agent selectors, are published at most once per decision, at its end and in this order; within a decision they may therefore arrive after a message sent during it. An update with a message carries the current values of its property.
+**Publishing.** Requests are answered at once; how the updates of a decision reach the bus is described in [Publishing](#publishing).
 
 ### Editing tasks
 
@@ -681,6 +806,8 @@ While no task is running, the agent selects the next task:
 - every `IDLE_CHECK_INTERVAL` while it waits for constraints.
 
 While a task is running, the agent checks every `IDLE_CHECK_INTERVAL` only whether an urgent task is pending and eligible; see [Urgent preemption](#urgent-preemption). It makes no other scheduling decisions. Limits inside a task, such as the target setting below the horizon, are the task body's job, through `Sequencer.js` steps like `break_if_target_altitude_below()` and `break_at()`.
+
+In the code every decision is made by one pass of the agent's handler, see [The decision point](#the-decision-point).
 
 ### Selection
 
@@ -941,7 +1068,7 @@ A sequence started by hand, outside the scheduler, keeps `SEQUENCE_STATE` Busy. 
 
 ## Implementation phases
 
-Phases 1, 2, 3, 5 and 6 are implemented. Phases 4 and 7 are planned.
+Phases 1 to 6 and 8 are implemented. Phase 7 is planned.
 
 1. This design document.
 2. Scheduler Agent core in `indigo_drivers/agent_scheduler/`, built in this order:
@@ -964,17 +1091,18 @@ Phases 1, 2, 3, 5 and 6 are implemented. Phases 4 and 7 are planned.
    - image grading;
    - mosaics;
    - a GCN/VOEvent bridge that writes `AGENT_SCHEDULER_URGENT_TASK`.
+8. Internal structure: the agent split into pure, unit-tested modules and bus-side files, with one decision point, the publication at the end of a pass and the transition tables in the code, and the library taken from the Scripting Agent's embedded `Sequencer.js`, as described in [Implementation](#implementation). The property API, the behaviour and the saved configuration did not change.
 
 ## Testing
 
-- Unit tests for the header parser cover:
+- Unit tests for the header parser (`test_agent_scheduler_header`) cover:
   - every key and its defaults;
   - case-insensitivity, whitespace, CRLF and byte-order mark handling;
   - every invalid input.
-- Unit tests for the constraint engine use fixed dates and sites with known sun, moon and target positions, including the Lorentzian limit, a polar site and nightly windows across midnight.
+- Unit tests for the constraint engine (`test_agent_scheduler_sky`) use fixed dates and sites with known sun, moon and target positions, including the Lorentzian limit, a polar site and nightly windows across midnight.
 - Unit tests of the global altitude limits (`test_agent_scheduler_sky`): the global minimum beating a lower `@altitude` and the reverse, the maximum rejecting points, tasks without `@target` unaffected, and the reachability cases (horizon, empty range, upper culmination below the effective minimum, lower culmination above the maximum) in both hemispheres and without a site.
-- Unit tests compare the per-task constraint tables with a direct evaluation of the constraints for random tasks and times, including the failure reasons.
-- Unit tests for the night plan simulation cover the score, the order and times, ties, urgent tasks first, the running task first, repeats with intervals, unschedulable tasks, windows, the end of the night and the run limit.
+- Unit tests (`test_agent_scheduler_sky`) compare the per-task constraint tables with a direct evaluation of the constraints for random tasks and times, including the failure reasons.
+- Unit tests for the night plan simulation (`test_agent_scheduler_plan`) cover the score, the order and times, ties, urgent tasks first, the running task first, repeats with intervals, unschedulable tasks, windows, the end of the night and the run limit.
 - Unit tests of the [strategies](#strategies) (`test_agent_scheduler_plan`): the run quality; the COMPACT plan equal, run for run, to an independent greedy reference on random queues of 4 to 128 tasks; the owner's night of 19 November 2026 planned for visibility with all six runs, each at least 90 % and a mean of at least 95 %, and Jellyfish centred on its transit within half an hour; 250 seeded random queues (200 of 3 to 10 tasks, 50 crowded ones of 12 to 20) never planning fewer runs per task than COMPACT nor a lower `J` at the same runs; on the same queues every run eligible over its whole duration, after its delay, without overlap and with the repeat spacing; the dynamic programme equal to the enumeration of all start minutes for an implied spacing, adjacent runs, a span across another run and a hook within a gap; urgent runs at their COMPACT starts; a plan with odd-second durations and start time starting each run either at the end of the previous one or on a whole minute at least a minute later, a plan computed at odd seconds through the night starting its first run exactly now, and on 400 random nights with the flip enabled no run moved before its whole minute flipping where the whole minute does not; an absolute window, a nightly window and `@ha` bounding the starts; night hooks and a running hook; the running task first and its repeat delay; a task without `@target` at its earliest start in its place; on 60 seeded queues a plan computed again after every planned run keeping the rest of the plan unless it finds more runs; on 60 seeded queues with every priority class, a plan computed again every 1003 s while the scheduler waits, at the planned start and a second after it, keeping its first run and start (the start becomes now once it is due); the 39th of these queues, at the moment its COMPACT plan has a higher `J`, keeping its plan when passed with starts and replacing it when passed as an order alone; a kept plan in a worse order than the best one keeping its order and starts; a kept plan whose run fits only at a start 30 s past a minute keeping that run; the owner's night with a running task that ends 6 minutes early or 2 minutes late, planned again from the order alone, starting the next run at the real end; the same plan for the same inputs and the previous plan winning a tie; more than 64 runs giving the COMPACT plan and an order with two overlapping spans not arranged; and 64 targets of 5 minutes with and without windows, 128 tasks and the random queues within the work budget and two seconds. A unit test of the night computation checks that a rebuild with the same site, limit and offsets counts as no change, which keeps a VISIBILITY plan over the hourly rebuild.
 - The benchmark `bench_scheduler_plan` (`make -C indigo_test benchmark`) executes 1000 seeded random nights with both strategies, planning again after every run, and reports the runs, the mean and weighted quality, the nights with fewer runs than COMPACT, the constraint violations of the executed runs, the plan changes and the plan time.
 - Unit tests of the task record (`test_agent_scheduler_task`): the saved `STATUS` format and its round trip, `RUNNING` saved and restored as `RETRY` and `WAITING` as `QUEUED`, unknown keys and values ignored, the duration sources in order (`@duration`, measured, estimated, default) and the clamp to 1 minute and 24 hours, the state predicates, and every transition of [Task states](#task-states): creation with a copy of the text, an edit, a selection, a start, a success with and without runs left, a failure with and without retries left, each stop reason with and without `@preempted fail`, the delays and the retry counting, the expiry at the end of an absolute window, `RESET`, the removal and counting of a one-off urgent task, and that the transition table in `indigo_agent_scheduler_task.c` lists exactly the transitions the functions make.
@@ -994,11 +1122,12 @@ Phases 1, 2, 3, 5 and 6 are implemented. Phases 4 and 7 are planned.
   - The server acceptance test adds one night with the simulators: a night without work does not run `NIGHT_START`; a task uploaded in the night makes `NIGHT_START` turn the CCD cooler on at 20 °C and unpark the mount; moving the site to noon ends the night, and `NIGHT_END` turns the cooler off and parks the mount.
 - A two-server stress test (`make -C indigo_test test-scheduler-two-servers`, `integration/run_scheduler_two_servers.py`) runs the Scheduler Agent in one private `indigo_server` and the Imager Agent and the CCD simulator in a second one, connected with the remote-server option through a relay of the test, once with the Scripting Agent on the second server and once on the first. The agents are configured in `AGENT_SCHEDULER_AGENTS` with their ` @ host` names. Each topology runs a queue of 12 short capture tasks to completion, with one start, one completion, one `SUCCEEDED` history entry and the expected frames in each task folder, whose `SCHTASK` keyword names the task; starts and aborts the queue four times during captures, without a used retry, and then completes it; and cuts the link during a run: a remote Scripting Agent fails the run with `the Scripting Agent or Sequencer.js disappeared` and the retry runs after the reconnection, once the cut-off run, which goes on in the second server where nothing can abort it, has captured all its frames, so the task folder holds the frames of both runs, while a local Scripting Agent keeps the run, which completes with the batch that went on in the second server. Both servers must exit with 0 and leave no process, bound port or partial file.
 - A performance test computes the night plan for 128 tasks and checks that it completes within one second on a Raspberry Pi 4.
-- Integration tests run the Scheduler Agent with the Scripting Agent and stand-in Mount and Guider Agents; a server acceptance test runs it in `indigo_server` with the Imager, Mount, Guider and Auxiliary Agents and the CCD, mount and aux simulators. Together they cover:
+- Integration tests (`test_agent_scheduler`, 206 cases, also built with AddressSanitizer as `test_agent_scheduler_asan`) run the Scheduler Agent with the Scripting Agent and stand-in Mount and Guider Agents; a server acceptance test runs it in `indigo_server` with the Imager, Mount, Guider and Auxiliary Agents and the CCD, mount and aux simulators. Together they cover:
   - upload, download, edit, rename and persistence across restarts, including restored counters, measured durations and history, and a saved task that no longer validates;
   - a body that throws or has a syntax error being marked `SCRIPT ERROR` by its estimate and never run;
   - a task name containing quotes and backslashes reaching the body unchanged;
   - a client loading `Sequencer.js` and running a script while a scheduled sequence runs, without disturbing it;
+  - the library loaded from the Scripting Agent's embedded `Sequencer.js`, and a Scripting Agent of an older INDIGO without it: the message told once per appearance of the agent, `REASON` staying `loading Sequencer.js` and the load retried every 30 seconds;
   - task ordering, and a task uploaded during a run not interrupting it;
   - a task waiting for its window, and a task not started when its duration does not fit;
   - urgent preemption, with the simulators for both `@preempted retry` and `@preempted fail`: the exposure is aborted, guiding stops, the agents become idle, the urgent task runs, and the preempted task becomes RETRY and later reruns, or becomes FAILED and never runs again;

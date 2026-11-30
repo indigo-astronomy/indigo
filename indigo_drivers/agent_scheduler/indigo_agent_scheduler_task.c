@@ -93,7 +93,7 @@ int task_duration(scheduler_task *task, const char **source) {
 #define STATE_BIT(state)					(1u << (state))
 #define ANY_STATE									(STATE_BIT(TASK_STATE_COUNT) - 1)
 
-// the task state transitions, SCHEDULER.md "Task states"; hooks run outside this machine
+// the task state transitions, SCHEDULER.md "Task state transitions"; hooks run outside this machine
 const scheduler_task_transition scheduler_task_transitions[] = {
 	// upload, urgent submission, restore without STATUS
 	{ TASK_EVENT_CREATE, 0, TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },

@@ -63,7 +63,7 @@ typedef enum {
 	STOP_UNSAFE
 } stop_reason;
 
-// the triggers of the task state transitions, see SCHEDULER.md "Task states"
+// the triggers of the task state transitions, see SCHEDULER.md "Task state transitions"
 typedef enum {
 	TASK_EVENT_CREATE = 0,
 	TASK_EVENT_RESTORE,

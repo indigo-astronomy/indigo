@@ -20,7 +20,7 @@
 
 // The observation of the Scheduler Agent: the reducers its client callbacks call for every definition, update and
 // deletion of another device's property, and the naming rules of the agent roles, see
-// indigo_drivers/agent_scheduler/doc/SCHEDULER.md "Architecture". The reducers keep what the handler would miss
+// indigo_drivers/agent_scheduler/doc/SCHEDULER.md "Threads and locks". The reducers keep what the handler would miss
 // between two passes: a Busy sequence and its end, a stale result, the take and release of the sequencer.
 
 #include <stdio.h>
