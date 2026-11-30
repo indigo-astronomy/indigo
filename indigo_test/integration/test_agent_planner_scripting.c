@@ -733,7 +733,8 @@ typedef enum {
 	FAKE_START = 0,				// the sequence starts and runs until fake_end()
 	FAKE_SILENT,					// no answer at all
 	FAKE_NO_LIBRARY,			// refused by an agent without the embedded library
-	FAKE_ANOTHER					// a foreign sequence started between the check and the dispatch
+	FAKE_ANOTHER,					// a foreign sequence started between the check and the dispatch
+	FAKE_HELD							// the dispatch and every later request are held until fake_flush(), see below
 } fake_mode;
 
 static fake_mode fake_modes[8];
@@ -742,6 +743,19 @@ static int fake_aborts = 0;
 static int fake_estimates_ignored = 0;		// estimates the stand-in leaves without an answer
 static int fake_estimates = 0;						// estimates it received
 static indigo_device *fake_device = NULL;
+// A remote Scripting Agent behind a slow link: the requests it receives are held and processed later in the order they
+// were sent, so the planner sees neither the answer nor the BUSY of a start before its own next requests are on the way.
+// FAKE_HELD holds a dispatch, fake_hold_prepare the next prepare script; fake_flush() processes what is held.
+typedef struct {
+	bool abort;
+	char *script;
+} fake_request;
+static pthread_mutex_t fake_mutex = PTHREAD_MUTEX_INITIALIZER;
+static fake_request fake_held[16];
+static int fake_held_count = 0;
+static bool fake_holding = false;
+static bool fake_hold_prepare = false;
+static int fake_releases_while_busy = 0;	// releases processed while the sequence was still BUSY
 static indigo_property *fake_run = NULL, *fake_state = NULL, *fake_failure = NULL, *fake_owner = NULL, *fake_abort = NULL, *fake_pause = NULL, *fake_dispatch = NULL;
 
 static indigo_result fake_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
@@ -806,57 +820,139 @@ static void fake_set_owner(const char *owner) {
 	indigo_update_property(fake_device, fake_owner, NULL);
 }
 
+static void fake_hold(bool abort, const char *script) {
+	pthread_mutex_lock(&fake_mutex);
+	if (fake_held_count < (int)(sizeof(fake_held) / sizeof(fake_held[0]))) {
+		fake_held[fake_held_count].abort = abort;
+		fake_held[fake_held_count].script = script ? strdup(script) : NULL;
+		fake_held_count++;
+	}
+	pthread_mutex_unlock(&fake_mutex);
+}
+
+static int fake_held_requests(void) {
+	pthread_mutex_lock(&fake_mutex);
+	int count = fake_held_count;
+	pthread_mutex_unlock(&fake_mutex);
+	return count;
+}
+
+static bool wait_held(int count, double seconds) {
+	for (double waited = 0; waited < seconds; waited += STEP / 1e6) {
+		if (fake_held_requests() >= count) {
+			return true;
+		}
+		indigo_usleep(STEP);
+	}
+	fprintf(stderr, "%d requests held, %d expected\n", fake_held_requests(), count);
+	return false;
+}
+
 // Answers the planner's scripts by the token they carry, as the dispatch wrapper of 2.6 would.
+static void fake_run_script(const char *script, bool flushing) {
+	const char *start = strstr(script, "token = \"");
+	char token[INDIGO_VALUE_SIZE] = "";
+	if (start != NULL) {
+		start += strlen("token = \"");
+		const char *end = strchr(start, '"');
+		snprintf(token, sizeof(token), "%.*s", end ? (int)(end - start) : 0, start);
+	}
+	if (strstr(script, "indigo_sequencer_release(") && start == NULL) {
+		if (fake_state->state == INDIGO_BUSY_STATE) {
+			fake_releases_while_busy++;
+		}
+		fake_set_owner("");
+	} else if (!strncmp(token, PLANNER_TOKEN_PREPARE, strlen(PLANNER_TOKEN_PREPARE))) {
+		fake_set_owner(AGENT);
+		fake_answer(token, "prepare", "", false);
+	} else if (!strncmp(token, PLANNER_TOKEN_ESTIMATE, strlen(PLANNER_TOKEN_ESTIMATE))) {
+		fake_estimates++;
+		if (fake_estimates_ignored > 0) {
+			fake_estimates_ignored--;
+		} else {
+			fake_answer(token, "estimate", "", true);
+		}
+	} else if (*token) {
+		fake_mode mode = flushing ? FAKE_START : fake_mode_next < fake_mode_count ? fake_modes[fake_mode_next++] : FAKE_START;
+		switch (mode) {
+			case FAKE_START:
+				fake_set_state(INDIGO_BUSY_STATE, "");
+				fake_answer(token, "run", "", false);
+				break;
+			case FAKE_NO_LIBRARY:
+				fake_answer(token, "run", PLANNER_RESULT_NO_LIBRARY, false);
+				break;
+			case FAKE_ANOTHER:
+				fake_set_state(INDIGO_BUSY_STATE, "");
+				fake_answer(token, "run", PLANNER_RESULT_ANOTHER_SEQUENCE, false);
+				break;
+			default:
+				break;
+		}
+	}
+	fake_run->state = INDIGO_OK_STATE;
+	indigo_update_property(fake_device, fake_run, NULL);
+}
+
+static void fake_abort_request(void) {
+	fake_aborts++;
+	if (fake_state->state == INDIGO_BUSY_STATE) {
+		fake_set_state(INDIGO_ALERT_STATE, "");
+	}
+	indigo_update_property(fake_device, fake_abort, NULL);
+}
+
+// Processes the held requests in their order; a held dispatch starts its sequence.
+static void fake_flush(void) {
+	pthread_mutex_lock(&fake_mutex);
+	fake_holding = false;
+	int count = fake_held_count;
+	fake_request requests[sizeof(fake_held) / sizeof(fake_held[0])];
+	memcpy(requests, fake_held, sizeof(fake_request) * count);
+	fake_held_count = 0;
+	pthread_mutex_unlock(&fake_mutex);
+	for (int i = 0; i < count; i++) {
+		if (requests[i].abort) {
+			fake_abort_request();
+		} else {
+			fake_run_script(requests[i].script, true);
+			free(requests[i].script);
+		}
+	}
+}
+
 static indigo_result fake_change(indigo_device *device, indigo_client *client, indigo_property *property) {
 	if (indigo_property_match(fake_run, property)) {
 		const char *script = indigo_get_text_item_value(property->items);
-		const char *start = strstr(script, "token = \"");
-		char token[INDIGO_VALUE_SIZE] = "";
-		if (start != NULL) {
-			start += strlen("token = \"");
-			const char *end = strchr(start, '"');
-			snprintf(token, sizeof(token), "%.*s", end ? (int)(end - start) : 0, start);
-		}
-		if (strstr(script, "indigo_sequencer_release(") && start == NULL) {
-			fake_set_owner("");
-		} else if (!strncmp(token, PLANNER_TOKEN_PREPARE, strlen(PLANNER_TOKEN_PREPARE))) {
-			fake_set_owner(AGENT);
-			fake_answer(token, "prepare", "", false);
-		} else if (!strncmp(token, PLANNER_TOKEN_ESTIMATE, strlen(PLANNER_TOKEN_ESTIMATE))) {
-			fake_estimates++;
-			if (fake_estimates_ignored > 0) {
-				fake_estimates_ignored--;
+		pthread_mutex_lock(&fake_mutex);
+		bool prepare = strstr(script, "token = \"" PLANNER_TOKEN_PREPARE) != NULL;
+		bool dispatch = !prepare && strstr(script, "kind = \"run\"") != NULL;
+		if (!fake_holding && ((prepare && fake_hold_prepare) || (dispatch && fake_mode_next < fake_mode_count && fake_modes[fake_mode_next] == FAKE_HELD))) {
+			fake_holding = true;
+			if (prepare) {
+				fake_hold_prepare = false;
 			} else {
-				fake_answer(token, "estimate", "", true);
-			}
-		} else if (*token) {
-			fake_mode mode = fake_mode_next < fake_mode_count ? fake_modes[fake_mode_next++] : FAKE_START;
-			switch (mode) {
-				case FAKE_START:
-					fake_set_state(INDIGO_BUSY_STATE, "");
-					fake_answer(token, "run", "", false);
-					break;
-				case FAKE_NO_LIBRARY:
-					fake_answer(token, "run", PLANNER_RESULT_NO_LIBRARY, false);
-					break;
-				case FAKE_ANOTHER:
-					fake_set_state(INDIGO_BUSY_STATE, "");
-					fake_answer(token, "run", PLANNER_RESULT_ANOTHER_SEQUENCE, false);
-					break;
-				default:
-					break;
+				fake_mode_next++;
 			}
 		}
-		fake_run->state = INDIGO_OK_STATE;
-		indigo_update_property(device, fake_run, NULL);
+		bool held = fake_holding;
+		pthread_mutex_unlock(&fake_mutex);
+		if (held) {
+			fake_hold(false, script);
+		} else {
+			fake_run_script(script, false);
+		}
 		return INDIGO_OK;
 	}
 	if (indigo_property_match(fake_abort, property)) {
-		fake_aborts++;
-		if (fake_state->state == INDIGO_BUSY_STATE) {
-			fake_set_state(INDIGO_ALERT_STATE, "");
+		pthread_mutex_lock(&fake_mutex);
+		bool held = fake_holding;
+		pthread_mutex_unlock(&fake_mutex);
+		if (held) {
+			fake_hold(true, NULL);
+		} else {
+			fake_abort_request();
 		}
-		indigo_update_property(device, fake_abort, NULL);
 		return INDIGO_OK;
 	}
 	return indigo_device_change_property(device, client, property);
@@ -975,6 +1071,11 @@ static bool start_agents(scripting_kind scripting, bool stand_ins) {
 	guider_behaviour = GUIDER_OBEYS;
 	guider_aborts = imager_requests = fake_aborts = fake_estimates = fake_estimates_ignored = 0;
 	fake_mode_count = fake_mode_next = 0;
+	for (int i = 0; i < fake_held_count; i++) {
+		free(fake_held[i].script);
+	}
+	fake_held_count = fake_releases_while_busy = 0;
+	fake_holding = fake_hold_prepare = false;
 	REQUIRE(indigo_start() == INDIGO_OK);
 	REQUIRE(indigo_attach_client(&test_client) == INDIGO_OK);
 	REQUIRE(indigo_agent_mount(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
@@ -1368,6 +1469,114 @@ static void user_abort_and_the_stopping_procedure(void) {
 	ASSERT_STREQ("The running sequence did not stop in time", message);
 	ASSERT_TRUE(has_message("did not stop within STOP_TIMEOUT"));
 	ASSERT_TRUE(task_contains("Stuck", " retry pending: aborted by user\n"));
+	stop_agents();
+}
+
+// The start is not confirmed when the ABORT arrives: the dispatch is on its way, its answer and the BUSY of its sequence
+// have not reached the planner. The Scripting Agent processes the dispatch, the ABORT and the release in this order, so
+// the late sequence is aborted before the ownership is released; the record keeps the ABORT failure and the next
+// EXECUTE_PLAN dispatches it again. A STOP in the same situation lets the late run finish.
+static void abort_and_stop_while_the_dispatch_is_unanswered(void) {
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	// One retry lets the next EXECUTE_PLAN run the task again once the ABORT failure is settled as retried.
+	char text[512];
+	snprintf(text, sizeof(text), "// @name Late\n// @twilight none\n// @retry 1\n\n" WAIT_BODY, 2);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task(text));
+	ASSERT_TRUE(estimated("Late", "00:00:02"));
+	fake_modes[0] = FAKE_HELD;
+	fake_mode_count = 1;
+	fake_mode_next = 0;
+	int aborts = fake_aborts;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Late", " RUNNING ", 10));
+	ASSERT_TRUE(wait_held(1, 5));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STARTING", 5));
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(10));
+	char message[INDIGO_VALUE_SIZE];
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("Plan execution aborted", message);
+	record_line record;
+	ASSERT_TRUE(record_of("Late", 0, &record));
+	ASSERT_STREQ("FAILED", record.state);
+	ASSERT_STREQ("retry pending: aborted by user", record.description);
+	// The dispatch, the abort of its sequence and the release are held, in this order.
+	ASSERT_TRUE(wait_held(3, 5));
+	ASSERT_EQ_INT(3, fake_held_requests());
+	ASSERT_TRUE(fake_held[1].abort);
+	ASSERT_TRUE(fake_held[2].script != NULL && strstr(fake_held[2].script, "indigo_sequencer_release(") != NULL);
+	fake_flush();
+	// The late sequence started and was aborted before the release; the late answer and states change nothing.
+	ASSERT_EQ_INT(aborts + 1, fake_aborts);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, fake_state->state);
+	ASSERT_EQ_INT(0, fake_releases_while_busy);
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
+	indigo_usleep(500000);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, property_state(AGENT, START));
+	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "IDLE"));
+	ASSERT_TRUE(record_of("Late", 0, &record));
+	ASSERT_STREQ("retry pending: aborted by user", record.description);
+	// A STOP while the retry's dispatch is unanswered: the late run is confirmed, finishes and the process ends OK.
+	fake_modes[1] = FAKE_HELD;
+	fake_mode_count = 2;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Late", " RUNNING ", 10));
+	ASSERT_TRUE(wait_held(1, 5));
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_PLANNER_STOP_ITEM_NAME, true);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING", 5));
+	fake_flush();
+	ASSERT_TRUE(wait_state(SCRIPTING, STATE, INDIGO_BUSY_STATE, 5));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING", 5));
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("Plan execution stopped", message);
+	ASSERT_TRUE(record_of("Late", 0, &record));
+	ASSERT_STREQ("retried: aborted by user", record.description);
+	ASSERT_TRUE(task_contains("Late", " SUCCEEDED "));
+	ASSERT_EQ_INT(aborts + 1, fake_aborts);
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
+	stop_agents();
+}
+
+// ABORT and STOP while the prepare script is unanswered: nothing was dispatched, the process ends at once and its release
+// follows the held prepare, so the late take does not leave the sequencer owned; the next EXECUTE_PLAN runs the plan.
+static void abort_and_stop_while_the_prepare_is_unanswered(void) {
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Prepared", 2));
+	ASSERT_TRUE(estimated("Prepared", "00:00:02"));
+	const char *items[] = { AGENT_ABORT_PROCESS_ITEM_NAME, AGENT_PLANNER_STOP_ITEM_NAME };
+	const indigo_property_state ends[] = { INDIGO_ALERT_STATE, INDIGO_OK_STATE };
+	const char *messages[] = { "Plan execution aborted", "Plan execution stopped" };
+	for (int i = 0; i < 2; i++) {
+		fake_hold_prepare = true;
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_held(1, 5));
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STARTING", 5));
+		indigo_change_switch_property_1(&test_client, AGENT, ABORT, items[i], true);
+		ASSERT_EQ_INT(ends[i], wait_process_end(10));
+		char message[INDIGO_VALUE_SIZE];
+		start_message(message, sizeof(message));
+		ASSERT_STREQ(messages[i], message);
+		ASSERT_TRUE(wait_held(2, 5));
+		ASSERT_FALSE(fake_held[1].abort);
+		ASSERT_TRUE(fake_held[1].script != NULL && strstr(fake_held[1].script, "indigo_sequencer_release(") != NULL);
+		fake_flush();
+		ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
+		indigo_usleep(500000);
+		ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "IDLE"));
+		ASSERT_EQ_INT(ends[i], property_state(AGENT, START));
+		ASSERT_FALSE(task_contains("Prepared", " RUNNING ") || task_contains("Prepared", " FAILED "));
+	}
+	ASSERT_EQ_INT(0, fake_aborts);
+	// The next EXECUTE_PLAN takes the sequencer and runs the plan.
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Prepared", " RUNNING ", 10));
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", AGENT, 5));
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	ASSERT_TRUE(task_contains("Prepared", " SUCCEEDED "));
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
 	stop_agents();
 }
 
@@ -1920,6 +2129,8 @@ int main(void) {
 		{ "external_abort_pauses_the_planner", external_abort_pauses_the_planner },
 		{ "outcomes_of_a_stand_in_scripting_agent", outcomes_of_a_stand_in_scripting_agent },
 		{ "user_abort_and_the_stopping_procedure", user_abort_and_the_stopping_procedure },
+		{ "abort_and_stop_while_the_dispatch_is_unanswered", abort_and_stop_while_the_dispatch_is_unanswered },
+		{ "abort_and_stop_while_the_prepare_is_unanswered", abort_and_stop_while_the_prepare_is_unanswered },
 		{ "stop_and_abort_items", stop_and_abort_items },
 		{ "pause_holds_dispatch_and_pauses_the_sequence", pause_holds_dispatch_and_pauses_the_sequence },
 		{ "missed_window_keeps_the_uuid", missed_window_keeps_the_uuid },
