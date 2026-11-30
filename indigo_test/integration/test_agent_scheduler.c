@@ -1843,6 +1843,8 @@ static void pending_rename_reserves_the_name(void) {
 
 static void hooks_run_at_start_idle_and_stop(void) {
 	char future[32];
+	// the plan lasts until the sunrise that ends the night (see target_below_horizon_waits); at noon that is the sunrise after the next sunset, about 18 hours ahead, so the window of Later opens within the plan at any time of day
+	set_site(0, longitude_at_hour(12));
 	time_t now = time(NULL);
 	utc(now - now % 60 + 7200, future);
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, 0));
