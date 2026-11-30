@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000031
+#define DRIVER_VERSION 0x03000032
 #define DRIVER_NAME	"indigo_agent_scheduler"
 
 #include <stdio.h>
@@ -3401,12 +3401,20 @@ static void process(indigo_device *device) {
 	}
 }
 
+// the next tick is queued under command_mutex like a request, so stop_commands() either removes it or it is not queued at all
 static void tick_handler(indigo_device *device) {
-	if (PRIVATE_DATA->shutting_down) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	bool shutting_down = PRIVATE_DATA->shutting_down;
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+	if (shutting_down) {
 		return;
 	}
 	process(device);
-	indigo_execute_handler_in(device, TICK_INTERVAL, tick_handler);
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	if (!PRIVATE_DATA->shutting_down) {
+		indigo_execute_handler_in(device, TICK_INTERVAL, tick_handler);
+	}
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
 }
 
 // -------------------------------------------------------------------------------- Commands
@@ -4776,14 +4784,17 @@ indigo_result indigo_agent_scheduler(indigo_driver_action action, indigo_driver_
 			}
 			if (agent_client != NULL) {
 				indigo_detach_client(agent_client);
-				free(agent_client);
-				agent_client = NULL;
 			}
 			if (agent_device != NULL) {
 				indigo_device *device = agent_device;
 				agent_device = NULL;
 				indigo_detach_device(device);
 				free(device);
+			}
+			// freed only after the device queue is deleted, so no handler can use freed memory
+			if (agent_client != NULL) {
+				free(agent_client);
+				agent_client = NULL;
 			}
 			if (private_data != NULL) {
 				free(private_data);
