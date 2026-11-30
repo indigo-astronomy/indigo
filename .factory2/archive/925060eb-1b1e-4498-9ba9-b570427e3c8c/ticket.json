@@ -1,0 +1,452 @@
+{
+  "schema_version": 1,
+  "ticket_id": "925060eb-1b1e-4498-9ba9-b570427e3c8c",
+  "revision": 20,
+  "title": "agent_planner: verify ABORT and STOP while the start is not confirmed (prepare unanswered, dispatch sent but sequence not yet Busy)",
+  "description": "Found on 2026-11-30 by comparing indigo_agent_planner with the defects fixed in indigo_agent_scheduler (owner request). Suspected, not yet reproduced.\n\nstop_check() (indigo_agent_planner.c:1832-1850) treats a dispatched run as not yet seen only for an URGENT or UNSAFE cause and only when not aborting. On a user ABORT it finishes as soon as agents_idle() is true, which may be before the dispatched sequence ever became Busy; send_release() follows, so a sequence that starts afterwards could run without an owner. The same question applies to an ABORT or STOP while the prepare/take is unanswered.\n\nTest in indigo_test/integration/test_agent_planner_scripting.c with the stand-in Scripting Agent delaying the dispatch answer and the Busy state: the late sequence is aborted or never runs, the record is FAILED 'retry pending: aborted by user', the ownership is released only after the agents are idle, and a following EXECUTE_PLAN works; same for ABORT and STOP during an unanswered prepare. Fix if it fails, bump the driver version.",
+  "type": "check",
+  "discovered_at": null,
+  "created_at": "2026-11-30T10:53:04.458070Z",
+  "status": "closed",
+  "branch": "ticket/925060eb-1b1e-4498-9ba9-b570427e3c8c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "8764714f-592c-4f3a-8b8b-b51c375208d5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d5f5f558-509d-4950-aa41-ae96bdce72c6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T19:01:52.627604Z",
+          "last_activity_at": "2026-11-30T19:09:53.314088Z",
+          "ended_at": "2026-11-30T19:09:53.314088Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 480686.484,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T19:01:52.627604Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/925060eb-1b1e-4498-9ba9-b570427e3c8c"
+        },
+        {
+          "at": "2026-11-30T19:09:53.314088Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 480686.484,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "4875dae2-6b20-403f-a4a0-966da7e9fc90",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "98596bc9-77ad-4b01-9be2-7d4000c4d257",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T19:09:53.314440Z",
+          "last_activity_at": "2026-11-30T19:18:07.230217Z",
+          "ended_at": "2026-11-30T19:18:07.230217Z",
+          "outcome": {
+            "summary": "Conclusion holds. ABORT in STARTING: execute_abort -> stop_sequence sends AGENT_ABORT_PROCESS, stop_check (aborting, so no 'unseen' wait) finishes at once and finish_execute sends the release; the planner sends dispatch, abort, release in this order from its serialized queue over one client connection. The Scripting Agent runs RUN_SCRIPT (execute_script) and the Sequencer's on_change_property synchronously in agent_change_property, and Sequence.start() sets indigo_sequencer.sequence and SEQUENCE_STATE Busy synchronously inside the dispatch script, so the abort always finds the late sequence and the release follows it. STOP: execute_stop keeps a STARTING run, the late answer is accepted and the run finishes. Prepare unanswered (exec not STARTING/RUNNING/STOPPING): ABORT and STOP end at once and the release follows the held take. Tests exercise the window: they assert the held order dispatch/abort/release (would fail if the release preceded the abort or no abort/release were sent), that the late sequence is aborted before the release (fake_releases_while_busy == 0), record FAILED 'retry pending: aborted by user', owner empty, and that the next EXECUTE_PLAN works. Formatting follows the rules. Ran test_agent_planner_scripting in the worktree 4 times: 23/23 each. Open point assessed: the real Sequencer's abort runs on a 0 s timer while the first step timer is 0.1 s and abort() bumps timer_generation and uses this.devices set from the owner at start; a release does not change devices, so the late sequence is aborted on the owner's agents; harmless. Out of scope: fake_flush clears fake_holding before replaying, so a request sent by the planner during the replay would be processed ahead of the remaining held ones (no such request occurs in these cases).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 493915.777,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T19:09:53.314440Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T19:18:07.230217Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Conclusion holds. ABORT in STARTING: execute_abort -> stop_sequence sends AGENT_ABORT_PROCESS, stop_check (aborting, so no 'unseen' wait) finishes at once and finish_execute sends the release; the planner sends dispatch, abort, release in this order from its serialized queue over one client connection. The Scripting Agent runs RUN_SCRIPT (execute_script) and the Sequencer's on_change_property synchronously in agent_change_property, and Sequence.start() sets indigo_sequencer.sequence and SEQUENCE_STATE Busy synchronously inside the dispatch script, so the abort always finds the late sequence and the release follows it. STOP: execute_stop keeps a STARTING run, the late answer is accepted and the run finishes. Prepare unanswered (exec not STARTING/RUNNING/STOPPING): ABORT and STOP end at once and the release follows the held take. Tests exercise the window: they assert the held order dispatch/abort/release (would fail if the release preceded the abort or no abort/release were sent), that the late sequence is aborted before the release (fake_releases_while_busy == 0), record FAILED 'retry pending: aborted by user', owner empty, and that the next EXECUTE_PLAN works. Formatting follows the rules. Ran test_agent_planner_scripting in the worktree 4 times: 23/23 each. Open point assessed: the real Sequencer's abort runs on a 0 s timer while the first step timer is 0.1 s and abort() bumps timer_generation and uses this.devices set from the owner at start; a release does not change devices, so the late sequence is aborted on the owner's agents; harmless. Out of scope: fake_flush clears fake_holding before replaying, so a request sent by the planner during the replay would be processed ahead of the remaining held ones (no such request occurs in these cases)."
+        }
+      ],
+      "result": {
+        "summary": "Conclusion holds. ABORT in STARTING: execute_abort -> stop_sequence sends AGENT_ABORT_PROCESS, stop_check (aborting, so no 'unseen' wait) finishes at once and finish_execute sends the release; the planner sends dispatch, abort, release in this order from its serialized queue over one client connection. The Scripting Agent runs RUN_SCRIPT (execute_script) and the Sequencer's on_change_property synchronously in agent_change_property, and Sequence.start() sets indigo_sequencer.sequence and SEQUENCE_STATE Busy synchronously inside the dispatch script, so the abort always finds the late sequence and the release follows it. STOP: execute_stop keeps a STARTING run, the late answer is accepted and the run finishes. Prepare unanswered (exec not STARTING/RUNNING/STOPPING): ABORT and STOP end at once and the release follows the held take. Tests exercise the window: they assert the held order dispatch/abort/release (would fail if the release preceded the abort or no abort/release were sent), that the late sequence is aborted before the release (fake_releases_while_busy == 0), record FAILED 'retry pending: aborted by user', owner empty, and that the next EXECUTE_PLAN works. Formatting follows the rules. Ran test_agent_planner_scripting in the worktree 4 times: 23/23 each. Open point assessed: the real Sequencer's abort runs on a 0 s timer while the first step timer is 0.1 s and abort() bumps timer_generation and uses this.devices set from the owner at start; a release does not change devices, so the late sequence is aborted on the owner's agents; harmless. Out of scope: fake_flush clears fake_holding before replaying, so a request sent by the planner during the replay would be processed ahead of the remaining held ones (no such request occurs in these cases).",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 493915.777,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "496d8b15-0830-4cb4-8ef7-3c3bad4ced63",
+      "event": "ticket/created",
+      "at": "2026-11-30T10:53:04.458707Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "fc2ab032-cffd-4762-9d32-d2ff3de87b60",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T10:53:47.335285Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7a95ed55-304d-45c6-a863-fafcdc4c4f1e",
+      "event": "task/progress",
+      "at": "2026-11-30T19:01:52.627853Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8764714f-592c-4f3a-8b8b-b51c375208d5",
+      "text": "Implementation started on branch ticket/925060eb-1b1e-4498-9ba9-b570427e3c8c"
+    },
+    {
+      "event_id": "67128977-1585-44fa-9fd4-51509641926a",
+      "event": "ticket/started",
+      "at": "2026-11-30T19:01:52.629273Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/925060eb-1b1e-4498-9ba9-b570427e3c8c",
+      "base": "master"
+    },
+    {
+      "event_id": "3e3fbe93-dd69-4b05-8ec4-a2980bfc56c9",
+      "event": "task/progress",
+      "at": "2026-11-30T19:02:08.724497Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8764714f-592c-4f3a-8b8b-b51c375208d5",
+      "text": "Reading planner stop/abort code and the scripting integration test",
+      "attempt_id": "d5f5f558-509d-4950-aa41-ae96bdce72c6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "56815476-3d8f-4106-9d58-edae55d76fa8",
+      "event": "task/progress",
+      "at": "2026-11-30T19:05:03.130416Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8764714f-592c-4f3a-8b8b-b51c375208d5",
+      "text": "Building and running test_agent_planner_scripting new held-start cases"
+    },
+    {
+      "event_id": "aec9f13f-a1f8-49c9-a6bf-2cecfffd2a81",
+      "event": "task/progress",
+      "at": "2026-11-30T19:07:14.033258Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8764714f-592c-4f3a-8b8b-b51c375208d5",
+      "text": "Repeating new cases 6x and running full test_agent_planner_scripting"
+    },
+    {
+      "event_id": "b586ec2a-7d9b-42a5-8e07-c01365665c95",
+      "event": "task/progress",
+      "at": "2026-11-30T19:09:17.997776Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8764714f-592c-4f3a-8b8b-b51c375208d5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "631f231d-dfef-4d85-bd55-214d789d6515",
+      "event": "task/progress",
+      "at": "2026-11-30T19:09:18.020618Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8764714f-592c-4f3a-8b8b-b51c375208d5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d5649b81-64ef-4f44-99d7-09834f268dfc",
+      "event": "check/passed",
+      "at": "2026-11-30T19:09:18.022087Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "071cb461e489d6bc8417564d3a9792ce78429071",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1103e16b-1f43-40dd-9f68-57e8740dd2d8",
+      "event": "ticket/note",
+      "at": "2026-11-30T19:09:28.058903Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Check result: defect NOT reproduced; no production change, DRIVER_VERSION stays 0x0300000B, DESIGN.md/INDIGO_PLANNER_GUIDE.md unchanged. Tests added to indigo_test/integration/test_agent_planner_scripting.c as regression coverage: the stand-in Scripting Agent gained a held-request mode (FAKE_HELD for a dispatch, fake_hold_prepare for a prepare) that models a remote agent behind a slow link: requests are held and processed later in the order sent (fake_flush). Case abort_and_stop_while_the_dispatch_is_unanswered: ABORT in STARTING ends the process ALERT 'Plan execution aborted' at once, the record is FAILED 'retry pending: aborted by user'; the held requests are dispatch, AGENT_ABORT_PROCESS, release in this order, so after the flush the late sequence started and was aborted before the release (owner empty, no release while BUSY), the late answer/states change nothing; the next EXECUTE_PLAN settles it 'retried: aborted by user' and runs the retry; a STOP while that dispatch is unanswered lets the late run finish SUCCEEDED and ends OK 'Plan execution stopped'. Case abort_and_stop_while_the_prepare_is_unanswered: ABORT (ALERT) and STOP (OK) during an unanswered prepare end at once, the held release follows the held prepare so the late take leaves no owner, nothing is dispatched or aborted, and the next EXECUTE_PLAN runs the task. Evidence: new cases 7/7 runs pass, ASan build of the new cases passes, full test_agent_planner_scripting 23/23 pass, flow check whitespace passed. Limitation: the real Sequencer completes an AGENT_ABORT_PROCESS through a zero-delay timer, so in the latency case the release script can be processed while the aborted late sequence is finishing; the release does not change the agents of a running sequence, so the sequence is still aborted and no sequence runs without an owner. The planner itself cannot observe idleness before releasing in that case.",
+      "tokens": null
+    },
+    {
+      "event_id": "feb8a3cb-daed-49a1-8c63-2c0f1cf1fe22",
+      "event": "task/progress",
+      "at": "2026-11-30T19:09:53.314535Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4875dae2-6b20-403f-a4a0-966da7e9fc90",
+      "text": "Review started"
+    },
+    {
+      "event_id": "bebedb36-8a67-40e5-8940-537f0980b506",
+      "event": "review/started",
+      "at": "2026-11-30T19:09:53.316384Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "5d639228-56f6-4c3f-96d0-7651d63ca940",
+      "event": "task/progress",
+      "at": "2026-11-30T19:09:56.131498Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4875dae2-6b20-403f-a4a0-966da7e9fc90",
+      "text": "Reviewing diff against planner stop_check/send_release",
+      "attempt_id": "98596bc9-77ad-4b01-9be2-7d4000c4d257",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "64c72c9e-4681-4b93-a017-818f2166fcf8",
+      "event": "task/progress",
+      "at": "2026-11-30T19:11:39.546706Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4875dae2-6b20-403f-a4a0-966da7e9fc90",
+      "text": "Building and running test_agent_planner_scripting in the worktree"
+    },
+    {
+      "event_id": "033c6773-ca3e-4e04-8439-d240927b3de9",
+      "event": "task/progress",
+      "at": "2026-11-30T19:18:07.230318Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4875dae2-6b20-403f-a4a0-966da7e9fc90",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3e108795-a802-42ae-89f6-e0aadb46a0a0",
+      "event": "review/passed",
+      "at": "2026-11-30T19:18:07.231877Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4875dae2-6b20-403f-a4a0-966da7e9fc90",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "071cb461e489d6bc8417564d3a9792ce78429071"
+    },
+    {
+      "event_id": "2cfb4862-b033-47a1-91c5-3f2806f3120b",
+      "event": "question/asked",
+      "at": "2026-11-30T19:18:22.332962Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open points before close: 1 release may be processed while the late aborted sequence finishes its 0 s abort timer (reviewer: harmless, abort uses the sequence's own devices) - proposal note, no behaviour change; 2 stand-in abort is synchronous, test checks order only - proposal note; 3 fake_flush clears fake_holding before replaying held requests (no current case affected) - proposal drop; 4 step timer could fire in microseconds between release and abort timer on a slow link, only select_*_agent step could change an agent - proposal drop."
+    },
+    {
+      "event_id": "98f13106-10f6-416a-83cf-02e235971f7d",
+      "event": "question/answered",
+      "at": "2026-11-30T19:42:50.031512Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: handle as proposed (1 note, 2 note, 3 drop, 4 drop) and close."
+    },
+    {
+      "event_id": "81081884-10ab-455c-9937-9c82c1831552",
+      "event": "ticket/note",
+      "at": "2026-11-30T19:42:50.140765Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: keep as note, no behaviour change): with the real Scripting Agent the Sequencer finishes an abort on a 0 s timer, so on a slow link the planner's release can be processed while the aborted late sequence is still finishing. Harmless: abort() works on the sequence's own this.devices, which the release does not change.",
+      "tokens": null
+    },
+    {
+      "event_id": "f375301c-89bd-41e6-8b5b-396a5e4fc6eb",
+      "event": "ticket/note",
+      "at": "2026-11-30T19:42:50.246731Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: keep as note): the stand-in Scripting Agent aborts synchronously, so the 'no release while BUSY' assertion verifies the order abort-before-release only, not the real agent's timer-based abort.",
+      "tokens": null
+    },
+    {
+      "event_id": "e093c8de-4424-4435-b949-d61b2c4b1109",
+      "event": "ticket/closed",
+      "at": "2026-11-30T19:42:50.573909Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-11-30T19:42:50.573872Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "53b4452ebff759d1b87fec3a1225ddc74038d006"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "071cb461e489d6bc8417564d3a9792ce78429071",
+        "tree": "6f02f711c61574239ba23e4a623de065310d47c3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T19:09:18.020018Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/925060eb-1b1e-4498-9ba9-b570427e3c8c/6f02f711c615-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Conclusion holds. ABORT in STARTING: execute_abort -> stop_sequence sends AGENT_ABORT_PROCESS, stop_check (aborting, so no 'unseen' wait) finishes at once and finish_execute sends the release; the planner sends dispatch, abort, release in this order from its serialized queue over one client connection. The Scripting Agent runs RUN_SCRIPT (execute_script) and the Sequencer's on_change_property synchronously in agent_change_property, and Sequence.start() sets indigo_sequencer.sequence and SEQUENCE_STATE Busy synchronously inside the dispatch script, so the abort always finds the late sequence and the release follows it. STOP: execute_stop keeps a STARTING run, the late answer is accepted and the run finishes. Prepare unanswered (exec not STARTING/RUNNING/STOPPING): ABORT and STOP end at once and the release follows the held take. Tests exercise the window: they assert the held order dispatch/abort/release (would fail if the release preceded the abort or no abort/release were sent), that the late sequence is aborted before the release (fake_releases_while_busy == 0), record FAILED 'retry pending: aborted by user', owner empty, and that the next EXECUTE_PLAN works. Formatting follows the rules. Ran test_agent_planner_scripting in the worktree 4 times: 23/23 each. Open point assessed: the real Sequencer's abort runs on a 0 s timer while the first step timer is 0.1 s and abort() bumps timer_generation and uses this.devices set from the owner at start; a release does not change devices, so the late sequence is aborted on the owner's agents; harmless. Out of scope: fake_flush clears fake_holding before replaying, so a request sent by the planner during the replay would be processed ahead of the remaining held ones (no such request occurs in these cases).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "071cb461e489d6bc8417564d3a9792ce78429071",
+        "tree": "6f02f711c61574239ba23e4a623de065310d47c3",
+        "at": "2026-11-30T19:18:07.230064Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T19:09:28.057698Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Check result: defect NOT reproduced; no production change, DRIVER_VERSION stays 0x0300000B, DESIGN.md/INDIGO_PLANNER_GUIDE.md unchanged. Tests added to indigo_test/integration/test_agent_planner_scripting.c as regression coverage: the stand-in Scripting Agent gained a held-request mode (FAKE_HELD for a dispatch, fake_hold_prepare for a prepare) that models a remote agent behind a slow link: requests are held and processed later in the order sent (fake_flush). Case abort_and_stop_while_the_dispatch_is_unanswered: ABORT in STARTING ends the process ALERT 'Plan execution aborted' at once, the record is FAILED 'retry pending: aborted by user'; the held requests are dispatch, AGENT_ABORT_PROCESS, release in this order, so after the flush the late sequence started and was aborted before the release (owner empty, no release while BUSY), the late answer/states change nothing; the next EXECUTE_PLAN settles it 'retried: aborted by user' and runs the retry; a STOP while that dispatch is unanswered lets the late run finish SUCCEEDED and ends OK 'Plan execution stopped'. Case abort_and_stop_while_the_prepare_is_unanswered: ABORT (ALERT) and STOP (OK) during an unanswered prepare end at once, the held release follows the held prepare so the late take leaves no owner, nothing is dispatched or aborted, and the next EXECUTE_PLAN runs the task. Evidence: new cases 7/7 runs pass, ASan build of the new cases passes, full test_agent_planner_scripting 23/23 pass, flow check whitespace passed. Limitation: the real Sequencer completes an AGENT_ABORT_PROCESS through a zero-delay timer, so in the latency case the release script can be processed while the aborted late sequence is finishing; the release does not change the agents of a running sequence, so the sequence is still aborted and no sequence runs without an owner. The planner itself cannot observe idleness before releasing in that case.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T19:42:50.139296Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: keep as note, no behaviour change): with the real Scripting Agent the Sequencer finishes an abort on a 0 s timer, so on a slow link the planner's release can be processed while the aborted late sequence is still finishing. Harmless: abort() works on the sequence's own this.devices, which the release does not change.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T19:42:50.245250Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: keep as note): the stand-in Scripting Agent aborts synchronously, so the 'no release while BUSY' assertion verifies the order abort-before-release only, not the real agent's timer-based abort.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Open points before close: 1 release may be processed while the late aborted sequence finishes its 0 s abort timer (reviewer: harmless, abort uses the sequence's own devices) - proposal note, no behaviour change; 2 stand-in abort is synchronous, test checks order only - proposal note; 3 fake_flush clears fake_holding before replaying held requests (no current case affected) - proposal drop; 4 step timer could fire in microseconds between release and abort timer on a slow link, only select_*_agent step could change an agent - proposal drop.",
+        "at": "2026-11-30T19:18:22.331617Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: handle as proposed (1 note, 2 note, 3 drop, 4 drop) and close.",
+        "answered_at": "2026-11-30T19:42:50.029469Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "53b4452ebff759d1b87fec3a1225ddc74038d006",
+      "tree": "6f02f711c61574239ba23e4a623de065310d47c3",
+      "base": "master",
+      "at": "2026-11-30T19:42:50.498708Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-30T10:53:04.458070Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T10:53:47.335136Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 974602.261,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "f2d9bb894671723b075ff96a4ba7d0de4ee9768a8cea447ea9ff8492d0883791"
+  }
+}
