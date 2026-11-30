@@ -399,6 +399,65 @@ static void count_urgent(indigo_device *device, bool success) {
 	}
 }
 
+// the message of a task state transition, sent right after the transition; message is the reason of a failure
+static void send_task_message(indigo_device *device, scheduler_task *task, scheduler_task_message kind, const char *message) {
+	switch (kind) {
+		case TASK_MESSAGE_NONE:
+			break;
+		case TASK_MESSAGE_COMPLETED:
+			indigo_send_message(device, NULL, "Task '%s' completed", task->header.name);
+			break;
+		case TASK_MESSAGE_COMPLETED_RUN:
+			indigo_send_message(device, NULL, "Task '%s' completed run %d of %d", task->header.name, task->runs, task->header.repeat);
+			break;
+		case TASK_MESSAGE_FAILED_RETRIED:
+			indigo_send_message(device, NULL, "Task '%s' failed%s%s, it will be retried", task->header.name, message && *message ? ": " : "", message ? message : "");
+			break;
+		case TASK_MESSAGE_FAILED:
+			indigo_send_message(device, NULL, "Task '%s' failed%s%s", task->header.name, message && *message ? ": " : "", message ? message : "");
+			break;
+		case TASK_MESSAGE_PREEMPTED_FAILED:
+			indigo_send_message(device, NULL, "Task '%s' preempted by an urgent task and failed", task->header.name);
+			break;
+		case TASK_MESSAGE_PREEMPTED_RETRIED:
+			indigo_send_message(device, NULL, "Task '%s' preempted by an urgent task, it will be retried", task->header.name);
+			break;
+		case TASK_MESSAGE_ABORTED:
+			indigo_send_message(device, NULL, "Task '%s' aborted", task->header.name);
+			break;
+		case TASK_MESSAGE_ABORTED_DELETED:
+			indigo_send_message(device, NULL, "Task '%s' aborted and deleted", task->header.name);
+			break;
+		case TASK_MESSAGE_UNSAFE_FAILED:
+			indigo_send_message(device, NULL, "Task '%s' aborted by unsafe conditions and failed", task->header.name);
+			break;
+		case TASK_MESSAGE_UNSAFE_RETRIED:
+			indigo_send_message(device, NULL, "Task '%s' aborted by unsafe conditions, it will be retried", task->header.name);
+			break;
+		case TASK_MESSAGE_EXPIRED:
+			indigo_send_message(device, NULL, "Task '%s' expired", task->header.name);
+			break;
+	}
+}
+
+// removes a task the transition took out of the list, a one-off urgent task is counted; returns whether the task was removed
+static bool remove_finished_task(indigo_device *device, int slot, scheduler_task_removal removal) {
+	switch (removal) {
+		case TASK_KEEP:
+			return false;
+		case TASK_REMOVE_DONE:
+			count_urgent(device, true);
+			break;
+		case TASK_REMOVE_FAILED:
+			count_urgent(device, false);
+			break;
+		case TASK_REMOVE:
+			break;
+	}
+	remove_task(device, slot);
+	return true;
+}
+
 static void finish_task(indigo_device *device, bool success, const char *message) {
 	if (PRIVATE_DATA->kind != RUN_TASK) {
 		finish_hook(device, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
@@ -410,34 +469,12 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	check_run_end(device, task, now);
 	restore_context(device);
 	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
-	if (success) {
-		task->runs++;
-		// the real duration includes what the estimate cannot know: flips, focusing retries, downloads
-		task->measured = (int)(now - PRIVATE_DATA->run_start);
-		if (task->runs >= task->header.repeat) {
-			task->state = TASK_DONE;
-			indigo_send_message(device, NULL, "Task '%s' completed", task->header.name);
-		} else {
-			task->state = TASK_REPEAT;
-			task->delay_until = now + task->header.repeat_every * 60;
-			indigo_send_message(device, NULL, "Task '%s' completed run %d of %d", task->header.name, task->runs, task->header.repeat);
-		}
-	} else if (task->retries_used < task->header.retry) {
-		task->retries_used++;
-		task->state = TASK_RETRY;
-		task->delay_until = now + task->header.retry_after * 60;
-		indigo_send_message(device, NULL, "Task '%s' failed%s%s, it will be retried", task->header.name, message && *message ? ": " : "", message ? message : "");
-	} else {
-		task->state = TASK_FAILED;
-		indigo_send_message(device, NULL, "Task '%s' failed%s%s", task->header.name, message && *message ? ": " : "", message ? message : "");
-	}
+	scheduler_task_outcome outcome = scheduler_task_finish_run(task, success, PRIVATE_DATA->run_start, now);
+	send_task_message(device, task, outcome.message, message);
 	PRIVATE_DATA->phase = RUN_IDLE;
 	PRIVATE_DATA->current = -1;
 	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = true;
-	if (!task->stored) {
-		count_urgent(device, success);
-		remove_task(device, slot);
-	} else {
+	if (!remove_finished_task(device, slot, outcome.removal)) {
 		apply_pending_edit(device, task, slot);
 	}
 	schedule_save(device);
@@ -472,54 +509,27 @@ static void finish_stop(indigo_device *device) {
 	PRIVATE_DATA->phase = RUN_IDLE;
 	PRIVATE_DATA->current = -1;
 	PRIVATE_DATA->dirty = PRIVATE_DATA->plan_dirty = PRIVATE_DATA->plan_changed = true;
+	// the history entry comes before the transition, its message right after it
 	switch (PRIVATE_DATA->stop) {
 		case STOP_DELETE:
 			add_history(device, task, RESULT_ABORTED, "deleted");
-			indigo_send_message(device, NULL, "Task '%s' aborted and deleted", task->header.name);
-			remove_task(device, slot);
 			break;
 		case STOP_PREEMPT:
 			add_history(device, task, RESULT_PREEMPTED, PRIVATE_DATA->stop_message);
-			if (task->header.preempted_fail) {
-				task->state = TASK_FAILED;
-				indigo_send_message(device, NULL, "Task '%s' preempted by an urgent task and failed", task->header.name);
-			} else {
-				task->state = TASK_RETRY;
-				task->delay_until = time(NULL) + task->header.retry_after * 60;
-				indigo_send_message(device, NULL, "Task '%s' preempted by an urgent task, it will be retried", task->header.name);
-			}
 			break;
 		case STOP_ABORT:
 			add_history(device, task, RESULT_ABORTED, PRIVATE_DATA->stop_message);
-			task->state = TASK_RETRY;
-			task->delay_until = 0;
-			indigo_send_message(device, NULL, "Task '%s' aborted", task->header.name);
 			break;
 		case STOP_UNSAFE:
-			// @preempted applies as after a preemption, but a retried task uses no retry and waits for no retry delay
 			add_history(device, task, RESULT_UNSAFE, "unsafe conditions");
-			if (task->header.preempted_fail) {
-				task->state = TASK_FAILED;
-				indigo_send_message(device, NULL, "Task '%s' aborted by unsafe conditions and failed", task->header.name);
-			} else {
-				task->state = TASK_RETRY;
-				task->delay_until = 0;
-				indigo_send_message(device, NULL, "Task '%s' aborted by unsafe conditions, it will be retried", task->header.name);
-			}
 			break;
 		case STOP_FAILURE:
 			break;
 	}
-	if (task->used) {
-		// a one-off urgent task retried after the unsafe hold stays in the list and runs after it
-		if (!task->stored && PRIVATE_DATA->stop == STOP_UNSAFE && task->state == TASK_FAILED) {
-			count_urgent(device, false);
-			remove_task(device, slot);
-		} else if (!task->stored && PRIVATE_DATA->stop != STOP_UNSAFE) {
-			remove_task(device, slot);
-		} else {
-			apply_pending_edit(device, task, slot);
-		}
+	scheduler_task_outcome outcome = scheduler_task_finish_stop(task, PRIVATE_DATA->stop, time(NULL));
+	send_task_message(device, task, outcome.message, NULL);
+	if (!remove_finished_task(device, slot, outcome.removal)) {
+		apply_pending_edit(device, task, slot);
 	}
 	schedule_save(device);
 }
@@ -574,7 +584,7 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->plan_dirty = true;
 	set_reason(device, "");
 	if (kind == RUN_TASK) {
-		task->state = TASK_RUNNING;
+		scheduler_task_start(task);
 		PRIVATE_DATA->idle_since = 0;
 		PRIVATE_DATA->idle_hook_done = false;
 		PRIVATE_DATA->idle_hook_reported = false;
@@ -689,19 +699,15 @@ static void update_task_states(indigo_device *device, time_t now) {
 		if (is_hook(device, task)) {
 			continue;
 		}
-		if ((task->state == TASK_RETRY || task->state == TASK_REPEAT) && now >= task->delay_until) {
-			task->state = TASK_QUEUED;
-			task->urgent_order = ++PRIVATE_DATA->urgent_counter;
+		scheduler_task_outcome outcome = scheduler_task_tick(task, now, &PRIVATE_DATA->urgent_counter);
+		if (outcome.requeued) {
 			PRIVATE_DATA->plan_dirty = true;
 		}
-		if (task->state != TASK_RUNNING && !is_terminal_state(task->state) && indigo_scheduler_window_expired(&task->header, now)) {
-			task->state = TASK_EXPIRED;
+		if (outcome.message == TASK_MESSAGE_EXPIRED) {
 			PRIVATE_DATA->plan_dirty = true;
-			indigo_send_message(device, NULL, "Task '%s' expired", task->header.name);
+			send_task_message(device, task, outcome.message, NULL);
 			schedule_save(device);
-			if (!task->stored) {
-				count_urgent(device, false);
-				remove_task(device, slot);
+			if (remove_finished_task(device, slot, outcome.removal)) {
 				i--;
 			}
 		}
@@ -745,15 +751,13 @@ int select_task(indigo_device *device, time_t now) {
 			PRIVATE_DATA->dirty = true;
 			continue;
 		}
-		if (!eligible_now(device, task, now, &reason, &later)) {
-			// the task list shows the change at the next refresh
-			task->state = TASK_WAITING;
-			snprintf(task->waiting_reason, sizeof(task->waiting_reason), "%s%s", reason, later ? " before the end of the run" : "");
+		bool eligible = eligible_now(device, task, now, &reason, &later);
+		// WAITING with the reason or QUEUED, the task list shows the change at the next refresh
+		scheduler_task_select(task, eligible, reason, later);
+		if (!eligible) {
 			waiting = true;
 			continue;
 		}
-		task->state = TASK_QUEUED;
-		task->waiting_reason[0] = 0;
 		if (best >= 0 && is_urgent(PRIVATE_DATA->tasks + best)) {
 			continue;
 		}

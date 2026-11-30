@@ -74,13 +74,8 @@ static int create_task(indigo_device *device, const char *text, scheduler_header
 	indigo_property *property = task->property;
 	memset(task, 0, sizeof(*task));
 	task->property = property;
-	task->used = true;
-	task->stored = stored;
-	task->text = indigo_safe_malloc_copy(strlen(text) + 1, (void *)text);
-	task->header = *header;
-	task->state = TASK_QUEUED;
-	task->urgent_order = ++PRIVATE_DATA->urgent_counter;
-	task->estimate_needed = true;
+	// the text is the client's value, the agent never alters it
+	scheduler_task_create(task, text, header, stored, ++PRIVATE_DATA->urgent_counter);
 	build_target(device, task);
 	PRIVATE_DATA->order[PRIVATE_DATA->order_count++] = slot;
 	if (stored) {
@@ -112,21 +107,8 @@ void remove_task(indigo_device *device, int slot) {
 void replace_text(indigo_device *device, int slot, const char *text, scheduler_header *header) {
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	bool renamed = strcmp(task->header.name, header->name) != 0;
-	free(task->text);
-	task->text = indigo_safe_malloc_copy(strlen(text) + 1, (void *)text);
-	task->header = *header;
-	// the measured and estimated durations belong to the old text
-	task->measured = 0;
-	task->estimated = false;
-	task->estimate_needed = true;
-	task->script_error = false;
-	// an edited task that still cannot run is told again
-	task->unreachable[0] = 0;
-	// the new text waits for its estimate as QUEUED, its constraints are checked at the next selection
-	if (task->state == TASK_WAITING) {
-		task->state = TASK_QUEUED;
-	}
-	task->waiting_reason[0] = 0;
+	// the text is the client's value, the agent never alters it; the durations of the old text are forgotten and WAITING becomes QUEUED
+	scheduler_task_edit(task, text, header);
 	// a result of the old text is ignored
 	if (PRIVATE_DATA->estimate_slot == slot) {
 		PRIVATE_DATA->estimate_slot = -1;
@@ -449,18 +431,6 @@ static bool task_is_running(indigo_device *device, int slot) {
 	return PRIVATE_DATA->tasks[slot].state == TASK_RUNNING || (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current == slot);
 }
 
-static void reset_task(scheduler_task *task) {
-	task->state = TASK_QUEUED;
-	task->waiting_reason[0] = 0;
-	task->runs = 0;
-	task->retries_used = 0;
-	task->delay_until = 0;
-	if (task->script_error) {
-		task->script_error = false;
-		task->estimate_needed = true;
-	}
-}
-
 // every task but a running one, the order of the urgent tasks is kept
 static void reset_all_tasks(indigo_device *device) {
 	int count = 0;
@@ -474,7 +444,7 @@ static void reset_all_tasks(indigo_device *device) {
 			running = task->header.name;
 			continue;
 		}
-		reset_task(task);
+		scheduler_task_reset(task);
 		count++;
 	}
 	TASK_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
@@ -541,7 +511,7 @@ static void task_command(indigo_device *device, indigo_property *request) {
 			reject(device, TASK_COMMAND_PROPERTY, "Task '%s' is running and cannot be reset", name);
 			return;
 		}
-		reset_task(task);
+		scheduler_task_reset(task);
 		task->urgent_order = ++PRIVATE_DATA->urgent_counter;
 	} else if (enable) {
 		task->disabled = false;

@@ -19,7 +19,7 @@
 // version history
 // 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
 
-/** INDIGO Scheduler agent task record, its predicates and its saved status
+/** INDIGO Scheduler agent task record, its predicates, its state transitions and its saved status
  \file indigo_agent_scheduler_task.h
  */
 
@@ -52,6 +52,59 @@ typedef enum {
 	TASK_EXPIRED
 } task_state;
 
+#define TASK_STATE_COUNT					8
+
+// why the running task or hook is stopped
+typedef enum {
+	STOP_PREEMPT = 0,
+	STOP_ABORT,
+	STOP_DELETE,
+	STOP_FAILURE,
+	STOP_UNSAFE
+} stop_reason;
+
+// the triggers of the task state transitions, see SCHEDULER.md "Task states"
+typedef enum {
+	TASK_EVENT_CREATE = 0,
+	TASK_EVENT_RESTORE,
+	TASK_EVENT_SELECT,
+	TASK_EVENT_EDIT,
+	TASK_EVENT_START,
+	TASK_EVENT_SUCCESS,
+	TASK_EVENT_FAILURE,
+	TASK_EVENT_PREEMPT,
+	TASK_EVENT_ABORT,
+	TASK_EVENT_UNSAFE,
+	TASK_EVENT_DELETE,
+	TASK_EVENT_DELAY_PASSED,
+	TASK_EVENT_EXPIRE,
+	TASK_EVENT_RESET
+} scheduler_task_event;
+
+// the message the agent sends for a transition; the texts stay with the agent
+typedef enum {
+	TASK_MESSAGE_NONE = 0,
+	TASK_MESSAGE_COMPLETED,
+	TASK_MESSAGE_COMPLETED_RUN,
+	TASK_MESSAGE_FAILED_RETRIED,
+	TASK_MESSAGE_FAILED,
+	TASK_MESSAGE_PREEMPTED_FAILED,
+	TASK_MESSAGE_PREEMPTED_RETRIED,
+	TASK_MESSAGE_ABORTED,
+	TASK_MESSAGE_ABORTED_DELETED,
+	TASK_MESSAGE_UNSAFE_FAILED,
+	TASK_MESSAGE_UNSAFE_RETRIED,
+	TASK_MESSAGE_EXPIRED
+} scheduler_task_message;
+
+// whether the task leaves the task list after a transition and how a one-off urgent task is counted
+typedef enum {
+	TASK_KEEP = 0,
+	TASK_REMOVE,
+	TASK_REMOVE_DONE,
+	TASK_REMOVE_FAILED
+} scheduler_task_removal;
+
 typedef struct {
 	bool used;
 	bool stored;
@@ -82,6 +135,26 @@ typedef struct {
 	indigo_property *property;
 } scheduler_task;
 
+/** The result of a transition: the new state, the message that applies and whether the task leaves the list; requeued is set when a delay passed and the task got a new urgent order.
+ */
+typedef struct {
+	task_state state;
+	scheduler_task_message message;
+	scheduler_task_removal removal;
+	bool requeued;
+} scheduler_task_outcome;
+
+/** A row of the task state transition table: the event, the states it applies to as a mask of 1 << state (0 for a new record), the new state, the message and the removal of a stored and of a one-off (urgent) task.
+ */
+typedef struct {
+	scheduler_task_event event;
+	unsigned from;
+	task_state to;
+	scheduler_task_message message;
+	scheduler_task_removal stored_removal;
+	scheduler_task_removal one_off_removal;
+} scheduler_task_transition;
+
 // the functions are internal to the agent; hidden, so a loaded driver library neither exports nor interposes them
 #if defined(__GNUC__)
 #pragma GCC visibility push(hidden)
@@ -101,6 +174,47 @@ extern bool is_unplanned(scheduler_task *task);
 /** Effective duration in seconds, clamped to 60 .. MAX_DURATION; source is set to "set", "measured", "estimated" or "default" when not NULL.
  */
 extern int task_duration(scheduler_task *task, const char **source);
+
+/** The task state transition table; every transition the functions below make is listed, checked by assert().
+ */
+extern const scheduler_task_transition scheduler_task_transitions[];
+extern const int scheduler_task_transition_count;
+
+/** Whether the table lists the transition; one without a change of state, message and removal is always listed.
+ */
+extern bool scheduler_task_transition_listed(scheduler_task_event event, task_state from, task_state to, scheduler_task_message message, scheduler_task_removal removal, bool stored);
+
+/** A new task, QUEUED with the urgent order given and waiting for its estimate; the record is expected cleared. The text is a copy of the client's value and is never altered by the agent.
+ */
+extern void scheduler_task_create(scheduler_task *task, const char *text, const scheduler_header *header, bool stored, unsigned long urgent_order);
+
+/** A new text from the client: the text is replaced by a copy of the client's value, the measured and estimated durations, the script error, the unreachability and the waiting reason are cleared and WAITING becomes QUEUED.
+ */
+extern scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *text, const scheduler_header *header);
+
+/** A selection: a task whose constraints fail becomes WAITING with the reason (" before the end of the run" appended when later is set), one whose constraints hold becomes QUEUED.
+ */
+extern scheduler_task_outcome scheduler_task_select(scheduler_task *task, bool eligible, const char *reason, bool later);
+
+/** A start as an ordinary task: RUNNING.
+ */
+extern scheduler_task_outcome scheduler_task_start(scheduler_task *task);
+
+/** The end of a run: a success counts the run and measures it from run_start, then DONE or REPEAT after @repeat every; a failure uses a retry and becomes RETRY after @retry after, or FAILED without retries left. A one-off urgent task leaves the list and is counted.
+ */
+extern scheduler_task_outcome scheduler_task_finish_run(scheduler_task *task, bool success, time_t run_start, time_t now);
+
+/** The end of a stopped run: PREEMPT is RETRY after @retry after without a retry used, or FAILED with @preempted fail; ABORT is RETRY without a delay; UNSAFE is as PREEMPT without a delay, a one-off urgent task retried stays in the list; DELETE removes the task; FAILURE follows the retry rules of a failed run.
+ */
+extern scheduler_task_outcome scheduler_task_finish_stop(scheduler_task *task, stop_reason reason, time_t now);
+
+/** The delay and the window at now: RETRY and REPEAT whose delay passed become QUEUED with the next urgent order from urgent_counter, a task neither RUNNING nor finished whose absolute window ended becomes EXPIRED, a one-off urgent task leaves the list and counts as failed.
+ */
+extern scheduler_task_outcome scheduler_task_tick(scheduler_task *task, time_t now, unsigned long *urgent_counter);
+
+/** RESET: QUEUED with cleared counters, delay and waiting reason; a script error is cleared and the task estimated again.
+ */
+extern scheduler_task_outcome scheduler_task_reset(scheduler_task *task);
 
 /** The saved runtime status of a task, the STATUS item of a saved AGENT_SCHEDULER_ADD_TASK: RUNNING is saved as RETRY and WAITING as QUEUED.
  */

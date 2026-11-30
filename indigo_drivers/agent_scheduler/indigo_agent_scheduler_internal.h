@@ -215,14 +215,6 @@ typedef enum {
 	NIGHT_NOTICE_ENDLESS
 } night_notice;
 
-typedef enum {
-	STOP_PREEMPT = 0,
-	STOP_ABORT,
-	STOP_DELETE,
-	STOP_FAILURE,
-	STOP_UNSAFE
-} stop_reason;
-
 // the unsafe hold: none, a START postponed until the conditions are safe, or entered while the scheduler runs
 typedef enum {
 	HOLD_NONE = 0,
