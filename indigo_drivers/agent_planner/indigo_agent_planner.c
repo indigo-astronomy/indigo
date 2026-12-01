@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x0300000D
+#define DRIVER_VERSION 0x0300000E
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -304,8 +304,9 @@ typedef struct {
 	// client callbacks that observe other agents only copy what they need and hand it to the queue.
 	pthread_mutex_t property_mutex;
 	unsigned abort_generation;
-	// Handlers queued with data by the bus thread and the client callbacks (queue_job()). stop_jobs() sets shutting_down,
-	// after which new ones are ignored, and releases the data of those that never ran.
+	// Handlers queued with data by the bus thread and the client callbacks (queue_job()) and handlers without data
+	// (queue_handler()). stop_jobs() sets shutting_down, after which new ones are ignored, and releases the data of those
+	// that never ran.
 	pthread_mutex_t job_mutex;
 	struct planner_job *jobs;
 	bool shutting_down;
@@ -406,8 +407,18 @@ static void queue_job(indigo_device *device, int priority, void (*handler)(indig
 	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
 }
 
-// Stops the handler queue before the client is detached: new jobs are ignored, the pending handlers are cancelled after
-// a running one has finished, and the data of the jobs that never ran is released.
+// A handler without data (the executor tick, the timeouts and the finalizers) is queued under the same lock, so a handler
+// that runs while stop_jobs() cancels the queue can't queue another one that runs while the agent is being detached.
+static void queue_handler(indigo_device *device, int priority, double delay, indigo_timer_callback handler) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
+	if (!DEVICE_PRIVATE_DATA->shutting_down) {
+		indigo_execute_priority_handler_in(device, priority, delay, handler);
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->job_mutex);
+}
+
+// Stops the handler queue before the client is detached: new jobs and handlers are ignored, the pending handlers are
+// cancelled after a running one has finished, and the data of the jobs that never ran is released.
 static void stop_jobs(indigo_device *device) {
 	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->job_mutex);
 	DEVICE_PRIVATE_DATA->shutting_down = true;
@@ -708,7 +719,7 @@ static void keep_refused(indigo_device *device, const char *text) {
 // Polls the base restore on the queue; CONFIG is hidden, so its end is not observable as an update.
 static void config_load_finalizer(indigo_device *device) {
 	if (CONFIG_PROPERTY->state == INDIGO_BUSY_STATE) {
-		indigo_execute_priority_handler_in(device, INDIGO_TASK_PRIORITY_NORMAL, 0.1, config_load_finalizer);
+		queue_handler(device, INDIGO_TASK_PRIORITY_NORMAL, 0.1, config_load_finalizer);
 		return;
 	}
 	if (CONFIG_PROPERTY->state == INDIGO_ALERT_STATE) {
@@ -1424,7 +1435,7 @@ static void executor_tick(indigo_device *device);
 
 static void schedule_tick(indigo_device *device, double delay) {
 	indigo_cancel_pending_handler(device, executor_tick);
-	indigo_execute_handler_in(device, delay > 0 ? delay : 0, executor_tick);
+	queue_handler(device, INDIGO_TASK_PRIORITY_TIME, delay > 0 ? delay : 0, executor_tick);
 }
 
 // An event that may change a decision: an immediate tick while the executor waits or a sequence of the planner runs,
@@ -1458,7 +1469,7 @@ static void estimator_kick(indigo_device *device) {
 	planner_estimate_token(task, DEVICE_PRIVATE_DATA->estimate_token, sizeof(DEVICE_PRIVATE_DATA->estimate_token));
 	DEVICE_PRIVATE_DATA->estimate_until = indigo_monotonic_time() + PLANNER_ESTIMATE_WAIT;
 	indigo_cancel_pending_handler(device, estimate_timeout);
-	indigo_execute_handler_in(device, PLANNER_ESTIMATE_WAIT, estimate_timeout);
+	queue_handler(device, INDIGO_TASK_PRIORITY_TIME, PLANNER_ESTIMATE_WAIT, estimate_timeout);
 	char *script = planner_script_run(task, -1, device->name, DEVICE_PRIVATE_DATA->estimate_token);
 	send_script(device, script);
 	indigo_safe_free(script);
@@ -1683,7 +1694,7 @@ static void try_reconcile(indigo_device *device) {
 	if (!observed && DEVICE_PRIVATE_DATA->reconcile_until == 0) {
 		DEVICE_PRIVATE_DATA->reconcile_until = now + SETTING(SETTING_START_TIMEOUT);
 		indigo_cancel_pending_handler(device, reconcile_timer);
-		indigo_execute_handler_in(device, SETTING(SETTING_START_TIMEOUT), reconcile_timer);
+		queue_handler(device, INDIGO_TASK_PRIORITY_TIME, SETTING(SETTING_START_TIMEOUT), reconcile_timer);
 		return;
 	}
 	if (!observed && now < DEVICE_PRIVATE_DATA->reconcile_until - 0.05) {
@@ -1720,7 +1731,7 @@ static void reschedule_finalizer(indigo_device *device) {
 		return;
 	}
 	if (await_estimates(device)) {
-		indigo_execute_priority_handler_in(device, INDIGO_TASK_PRIORITY_NORMAL, 0.1, reschedule_finalizer);
+		queue_handler(device, INDIGO_TASK_PRIORITY_NORMAL, 0.1, reschedule_finalizer);
 		return;
 	}
 	DEVICE_PRIVATE_DATA->phase = "PLANNING";
@@ -3552,6 +3563,8 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->property_mutex, &attributes);
 		pthread_mutexattr_destroy(&attributes);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->job_mutex, NULL);
+		DEVICE_PRIVATE_DATA->jobs = NULL;
+		DEVICE_PRIVATE_DATA->shutting_down = false;
 		FILTER_DEVICE_CONTEXT->validate_related_agent = validate_related_agent;
 		FILTER_RELATED_AGENT_LIST_PROPERTY->hidden = false;
 		// -------------------------------------------------------------------------------- Process properties

@@ -2036,6 +2036,31 @@ static void shutdown_during_a_running_execution(void) {
 #endif
 }
 
+// Shutdowns while every request asks the executor for an immediate tick: a tick or a request running while the queue
+// is cancelled queues no further handler, so none runs while the agent's and the filter's properties are released. Each
+// round adopts the still running sequence again. Under the sanitizer build a handler using released memory fails the case.
+static void repeated_shutdown_during_executor_ticks(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	char uuid[64];
+	ASSERT_TRUE(running_execution("Ticks", 59, uuid));
+	for (int round = 0; round < 5; round++) {
+		for (int i = 0; i < 200; i++) {
+			indigo_change_switch_property_1(&test_client, AGENT, FEATURES, AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME, i % 2 == 0);
+		}
+		ASSERT_TRUE(restart_planner());
+		ASSERT_TRUE(relate(SCRIPTING));
+		ASSERT_TRUE(wait_message_count("still runs after the restart and is monitored", round + 1, 5));
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+		ASSERT_TRUE(wait_message_count("the running execution", round + 1, 5));
+		ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+		ASSERT_TRUE(task_contains("Ticks", uuid));
+	}
+	stop_agents();
+#ifdef PLANNER_TEST_LSAN
+	ASSERT_EQ_INT(0, __lsan_do_recoverable_leak_check());
+#endif
+}
+
 // -------------------------------------------------------------------------------- Concurrency
 
 static volatile bool enumerating;
@@ -2141,6 +2166,7 @@ int main(void) {
 		{ "estimate_sent_again_after_relating_again", estimate_sent_again_after_relating_again },
 		{ "scripting_agent_lost", scripting_agent_lost },
 		{ "shutdown_during_a_running_execution", shutdown_during_a_running_execution },
+		{ "repeated_shutdown_during_executor_ticks", repeated_shutdown_during_executor_ticks },
 		{ "requests_during_execution_do_not_hang", requests_during_execution_do_not_hang }
 	};
 	int result = indigo_run_tests("Planner Agent scripting and executor integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
