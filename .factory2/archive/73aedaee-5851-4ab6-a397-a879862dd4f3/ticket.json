@@ -1,0 +1,1647 @@
+{
+  "schema_version": 1,
+  "ticket_id": "73aedaee-5851-4ab6-a397-a879862dd4f3",
+  "revision": 80,
+  "title": "indigo_agent_scheduler: add the design of the new data model (task and run IDs, text-table views, history log)",
+  "description": "Add the design document indigo_drivers/agent_scheduler/doc/SCHEDULER_DATA_MODEL.md and add it to the agent_scheduler doc group of indigo.xcodeproj/project.pbxproj next to SCHEDULER.md and SCHEDULER_COMPARISON.md. Documentation only; no code or behaviour changes.\n\nThe design, agreed with the owner in conversation:\n- task ID #42 assigned by the agent, never reused; run ID #42.3 counting every start; event IDs E17 for unsafe holds and stops;\n- the task text is never changed by the agent; AGENT_SCHEDULER_TASK_<id> stays as now (item TASK, label = name) with the task ID instead of the slot number;\n- MOVE_UP and MOVE_DOWN removed, ties broken by the lower ID;\n- one internal record store as the single source of truth, all views built from it by one function per pass (idea from the Planner Agent); strict ISO 8601 UTC times (idea from the Planner Agent);\n- AGENT_SCHEDULER_TASKS text table with one item per task (STATE = state machine only, FLAGS for disabled, script error, unreachable, hook, unplanned) replacing AGENT_SCHEDULER_TASK_STATE;\n- PLAN, TIMELINE and HISTORY as text properties with HEADER and one ENTRIES item, sharing one row format separated by ' | ';\n- history as an append-only log file per profile with a window in the property and a query property;\n- migration of the current configuration and the path to 1024 tasks.\n\nThe source draft is in the session scratchpad (scheduler_data_model.md). Open decisions are listed in its section 9.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T23:04:34.535840Z",
+  "status": "closed",
+  "branch": "ticket/73aedaee-5851-4ab6-a397-a879862dd4f3",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a8790cde-59b0-4c18-9f6b-1858b2c45a1f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:05:39.893659Z",
+          "last_activity_at": "2026-12-01T23:06:31.233146Z",
+          "ended_at": "2026-12-01T23:06:31.233146Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 51339.487,
+          "tokens": null
+        },
+        {
+          "attempt_id": "9328e975-189f-41dd-abe8-dc54569e9ede",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:08:20.251161Z",
+          "last_activity_at": "2026-12-01T23:09:44.437681Z",
+          "ended_at": "2026-12-01T23:09:44.437681Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 84186.52,
+          "tokens": null
+        },
+        {
+          "attempt_id": "fa6c8947-56e5-4342-9759-67b886756d52",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:16:24.849644Z",
+          "last_activity_at": "2026-12-01T23:23:28.586324Z",
+          "ended_at": "2026-12-01T23:23:28.586324Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 423736.68,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cf18819a-70d4-4706-8493-75824b5c04f8",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:23:28.586435Z",
+          "last_activity_at": "2026-12-01T23:26:52.589918Z",
+          "ended_at": "2026-12-01T23:26:52.589918Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 204003.483,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ff920234-bc75-4491-abbc-b2ae74f732c5",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:26:52.590033Z",
+          "last_activity_at": "2026-12-01T23:27:27.501670Z",
+          "ended_at": "2026-12-01T23:27:27.501670Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 34911.637,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T23:05:39.893659Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/73aedaee-5851-4ab6-a397-a879862dd4f3"
+        },
+        {
+          "at": "2026-12-01T23:06:31.233146Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-01T23:08:20.251161Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-01T23:09:44.437681Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-01T23:16:24.849644Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-01T23:23:28.586324Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-01T23:23:28.586435Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-01T23:26:52.589918Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-01T23:26:52.590033Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-01T23:27:27.501670Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 798177.807,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 5
+        }
+      }
+    },
+    {
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "63380ae8-31f5-41b0-a273-d3ddfa72256b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-01T23:06:31.233197Z",
+          "last_activity_at": "2026-12-01T23:08:20.251072Z",
+          "ended_at": "2026-12-01T23:08:20.251072Z",
+          "outcome": {
+            "summary": "pbxproj entry, whitespace and English OK; row/column counts and ISO times consistent. Defects in SCHEDULER_DATA_MODEL.md: (1) 5.1 says one item per task in ID order, but the example lists #12, #42, #7, #51; reorder to #7, #12, #42, #51. (2) Section 1 goal 'The number of properties does not depend on the number of tasks' contradicts 5.2, 5.7 (last line) and 7 (one AGENT_SCHEDULER_TASK_<id> per task); reword to 'Apart from one text property per task, which changes only when the task is edited, ...'. (3) 6.1 relies on the #urgent and #safety lines, but today they are part of the RESTORE_HISTORY text (indigo_agent_scheduler_history.c:183-190), and 5.7/6.1 remove RESTORE_HISTORY and the history from the configuration; state where the urgent counters (AGENT_SCHEDULER_STATE URGENT_DONE/URGENT_FAILED) and the last unsafe time used for SAFE_DELAY after a restart are saved (e.g. on the counters line). (4) 2.1 'unique among stored tasks, as now' is wrong: names are unique among stored and urgent tasks, compared case-insensitively (SCHEDULER.md:314), and '|' is already refused today (indigo_agent_scheduler_header.c:325); fix the wording, and in 6.3 drop or restate the bullet about stored task names that contain '|', since the current format can't hold one. (5) Section 3: 'builds the four views from the store and the task table from the tasks' - the store produces three views (PLAN, TIMELINE, HISTORY); Section 1 point 1 also says all views come from the store. Say 'the three run views from the store and the task list from the task table'. (6) 5.3 'so it is one text item' while the property has HEADER, NIGHT and ENTRIES; say the rows are one item, ENTRIES.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 109017.875,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a08fef4b-c02f-4ce8-ada0-b4859d2d3378",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:09:44.437692Z",
+          "last_activity_at": "2026-12-01T23:09:44.437715Z",
+          "ended_at": "2026-12-01T23:09:44.437715Z",
+          "outcome": {
+            "summary": "Re-review at 6263faac8: all six defects fixed (5.1 rows in ID order; goal in section 1 allows one property per task; 6.1 keeps the urgent counters and the safety state on the counters line; 2.1 matches the current name rules and the 6.3 '|' bullet is gone; sections 1 and 3 say three run views from the store plus the task list; 5.3 names ENTRIES). 'interrupted' in 2.2 is now 'unsafe runs', which matches the UNSAFE state. No new contradiction; whitespace and pbxproj unchanged and correct. Optional wording: 6.3 could say that the old #urgent and #safety lines move to the new counters line.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        },
+        {
+          "attempt_id": "91b7610b-c169-4070-b448-ec1157298382",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-01T23:16:24.849542Z",
+          "last_activity_at": "2026-12-01T23:16:24.849568Z",
+          "ended_at": "2026-12-01T23:16:24.849568Z",
+          "outcome": {
+            "summary": "Owner decisions at f50803f99, reviewed for consistency only. Correct: the current parser allows names starting with '#' and refuses only control characters and '|' (indigo_agent_scheduler_header.c:325). Resolving '#<n>' as an ID first agrees with 2.1. The #urgent/#safety migration bullet agrees with 6.1. Defects: (1) 6.2 crash bullet: the agent writes the run at the next start, ending 'at the time the agent last saved, or at the run's start time', but the design does not persist either time. Today STATUS holds only state, runs, retries, disabled and measured (task.c status_value; RUNNING is restored as RETRY, task.c:100), and 6.1 adds only id and next_run. The log gets a row only when a record ends (6.2), and section 3 keeps the running record only in memory. Correction: in 6.1, state what is saved for this, e.g. STATUS of the running task gains the run start time (UTC) and the counters line gains the time of the save, and say that a start schedules a save; otherwise name the source, e.g. the modification time of the configuration file. (2) 2.1 vs 6.3: 2.1 refuses names starting with '#' 'at upload', and 6.3 keeps migrated '#' names. Say whether an edit of such a task that keeps its '#' name is accepted or must rename the task, since an edit re-parses @task. Everything else is consistent; whitespace is clean.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0a085ac4-5014-41e7-b317-4e978162afb0",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-01T23:23:28.586336Z",
+          "last_activity_at": "2026-12-01T23:23:28.586360Z",
+          "ended_at": "2026-12-01T23:23:28.586360Z",
+          "outcome": {
+            "summary": "Final review at ae846bd1e. The pbxproj entry is unchanged and correct, whitespace is clean, and nothing remains of 6.3, the migration or the old crash-time wording. 2.1, section 3 (end '-'), 6.1 and 6.2 agree with each other, and end '-' fits section 4 ('Empty columns are -'). One factual error, in 6.1 line 190: 'The start of a run is a task state transition and is saved already, so this needs no extra writes' is wrong for the current code. start_task() (indigo_agent_scheduler_exec.c:588) calls scheduler_task_start() but not schedule_save(); saves are scheduled only by finishes, ticks that expire tasks, commands and hooks. Correction: 'The start of a run schedules a save (written SAVE_DELAY, 2 s, later), one write per run start', and state that a crash within that delay leaves no record of the run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3c42bb4a-673d-472e-bed9-55143f15a54b",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-01T23:26:52.589930Z",
+          "last_activity_at": "2026-12-01T23:26:52.589954Z",
+          "ended_at": "2026-12-01T23:26:52.589954Z",
+          "outcome": {
+            "summary": "Re-review at 56c68e605. The reverts are clean: section 3 end, 6.1 STATUS and the 6.2 crash sentence. The pbxproj entry and whitespace are unchanged and correct. One new contradiction: 6.2 line 201 says 'A run lost in a crash leaves no history line', but 2.2 still states absolutes. Line 33: the run number 'is saved with the task and is never reused'. Line 34: 'The history therefore has no gaps'. Line 36: 'Every frame leads to exactly one history line'. The frames of a crashed run carry SCHRUN #42.n with no history line. The start of a run is not saved (start_task(), indigo_agent_scheduler_exec.c:588, schedules no save), so after a crash next_run either comes back unchanged and the number is reused, or was saved by a later save and the history has a gap. Correction: add the crash exception to 2.2, e.g. 'A run lost in a crash is the exception: it has no history line, its frames lead to none, and its run number may be given again, because the start of a run is not saved (section 6.2).'",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1149bfd9-640d-41cb-817b-aa0397ae8a72",
+          "number": 6,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:27:27.501682Z",
+          "last_activity_at": "2026-12-01T23:27:27.501706Z",
+          "ended_at": "2026-12-01T23:27:27.501706Z",
+          "outcome": {
+            "summary": "Re-review at 0956bcf20: the 2.2 crash exception matches 6.2 ('A run lost in a crash leaves no history line') and the current code (start_task() schedules no save). It qualifies the 'never reused', 'no gaps' and 'exactly one history line' statements of 2.2. No other change since 56c68e605; whole diff consistent, examples match the formats, pbxproj entry correct, whitespace clean.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        },
+        {
+          "attempt_id": "019f40a4-86d5-4676-8662-32b6b6d1463e",
+          "number": 7,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:42:39.084679Z",
+          "last_activity_at": "2026-12-01T23:42:39.084706Z",
+          "ended_at": "2026-12-01T23:42:39.084706Z",
+          "outcome": {
+            "summary": "Review at b987aa15d of AGENT_SCHEDULER_RESTORE_STATE and the ID load rule. Sections 2.1, 2.3, 5.7, 6.1, 6.2 and 8 agree with each other. The 'never reused while the configuration is kept' wording in 2.1/2.3 fits the load rule in 6.1 and the gap the owner accepted (renamed log copies are not read). The current-behaviour statements in 6.1 match the code and SCHEDULER.md: the file is Scheduler_Agent.config and the #persistence anchor exists (SCHEDULER.md:607-611); RESTORE_HISTORY is defined empty, rejects client changes, is accepted only from the configuration reader (indigo_agent_scheduler_commands.c:681-689) and is saved as a temporary copy (indigo_agent_scheduler_persist.c:67-69); adding a task schedules a save. The log path in 6.2 (<config without extension>.history) agrees with 6.1. Whitespace and pbxproj are unchanged and correct. Note, not a defect: today CLEAR_HISTORY also resets the urgent counters (SCHEDULER.md:980), and the document does not say whether it still does once they live in RESTORE_STATE.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.027,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4dc795b3-12a5-49fa-bbb4-8cbc27d0f150",
+          "number": 8,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:46:38.848592Z",
+          "last_activity_at": "2026-12-01T23:46:38.848619Z",
+          "ended_at": "2026-12-01T23:46:38.848619Z",
+          "outcome": {
+            "summary": "Review at 24579a694: the added clause in 6.1, ' resets them to 0, as today', is correct (SCHEDULER.md:980: CLEAR_HISTORY resets the urgent counters of AGENT_SCHEDULER_STATE). It agrees with 2.1 (IDs survive CLEAR_HISTORY), 5.5 and 6.2 (the log is renamed). It does not touch the ID counters or SAFETY; today CLEAR_HISTORY also keeps the #safety line. No other change since b987aa15d; whitespace and pbxproj correct; no open points.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.027,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3a46a5b5-8ccd-4d8c-b0f5-7a92c661b9ac",
+          "number": 9,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:46:43.745276Z",
+          "last_activity_at": "2026-12-01T23:46:43.745301Z",
+          "ended_at": "2026-12-01T23:46:43.745301Z",
+          "outcome": {
+            "summary": "Review at 24579a694 (re-recorded; the previous note lost a word to shell quoting): the added clause in 6.1, \"CLEAR_HISTORY resets them to 0, as today\", is correct (SCHEDULER.md:980: CLEAR_HISTORY resets the urgent counters of AGENT_SCHEDULER_STATE). It agrees with 2.1 (IDs survive CLEAR_HISTORY), 5.5 and 6.2 (the log is renamed). It does not touch the ID counters or SAFETY; today CLEAR_HISTORY also keeps the #safety line. No other change since b987aa15d; whitespace and pbxproj correct; no open points.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T23:06:31.233197Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:08:20.251072Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "pbxproj entry, whitespace and English OK; row/column counts and ISO times consistent. Defects in SCHEDULER_DATA_MODEL.md: (1) 5.1 says one item per task in ID order, but the example lists #12, #42, #7, #51; reorder to #7, #12, #42, #51. (2) Section 1 goal 'The number of properties does not depend on the number of tasks' contradicts 5.2, 5.7 (last line) and 7 (one AGENT_SCHEDULER_TASK_<id> per task); reword to 'Apart from one text property per task, which changes only when the task is edited, ...'. (3) 6.1 relies on the #urgent and #safety lines, but today they are part of the RESTORE_HISTORY text (indigo_agent_scheduler_history.c:183-190), and 5.7/6.1 remove RESTORE_HISTORY and the history from the configuration; state where the urgent counters (AGENT_SCHEDULER_STATE URGENT_DONE/URGENT_FAILED) and the last unsafe time used for SAFE_DELAY after a restart are saved (e.g. on the counters line). (4) 2.1 'unique among stored tasks, as now' is wrong: names are unique among stored and urgent tasks, compared case-insensitively (SCHEDULER.md:314), and '|' is already refused today (indigo_agent_scheduler_header.c:325); fix the wording, and in 6.3 drop or restate the bullet about stored task names that contain '|', since the current format can't hold one. (5) Section 3: 'builds the four views from the store and the task table from the tasks' - the store produces three views (PLAN, TIMELINE, HISTORY); Section 1 point 1 also says all views come from the store. Say 'the three run views from the store and the task list from the task table'. (6) 5.3 'so it is one text item' while the property has HEADER, NIGHT and ENTRIES; say the rows are one item, ENTRIES."
+        },
+        {
+          "at": "2026-12-01T23:09:44.437692Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:09:44.437715Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review at 6263faac8: all six defects fixed (5.1 rows in ID order; goal in section 1 allows one property per task; 6.1 keeps the urgent counters and the safety state on the counters line; 2.1 matches the current name rules and the 6.3 '|' bullet is gone; sections 1 and 3 say three run views from the store plus the task list; 5.3 names ENTRIES). 'interrupted' in 2.2 is now 'unsafe runs', which matches the UNSAFE state. No new contradiction; whitespace and pbxproj unchanged and correct. Optional wording: 6.3 could say that the old #urgent and #safety lines move to the new counters line."
+        },
+        {
+          "at": "2026-12-01T23:16:24.849542Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:16:24.849568Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Owner decisions at f50803f99, reviewed for consistency only. Correct: the current parser allows names starting with '#' and refuses only control characters and '|' (indigo_agent_scheduler_header.c:325). Resolving '#<n>' as an ID first agrees with 2.1. The #urgent/#safety migration bullet agrees with 6.1. Defects: (1) 6.2 crash bullet: the agent writes the run at the next start, ending 'at the time the agent last saved, or at the run's start time', but the design does not persist either time. Today STATUS holds only state, runs, retries, disabled and measured (task.c status_value; RUNNING is restored as RETRY, task.c:100), and 6.1 adds only id and next_run. The log gets a row only when a record ends (6.2), and section 3 keeps the running record only in memory. Correction: in 6.1, state what is saved for this, e.g. STATUS of the running task gains the run start time (UTC) and the counters line gains the time of the save, and say that a start schedules a save; otherwise name the source, e.g. the modification time of the configuration file. (2) 2.1 vs 6.3: 2.1 refuses names starting with '#' 'at upload', and 6.3 keeps migrated '#' names. Say whether an edit of such a task that keeps its '#' name is accepted or must rename the task, since an edit re-parses @task. Everything else is consistent; whitespace is clean."
+        },
+        {
+          "at": "2026-12-01T23:23:28.586336Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:23:28.586360Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Final review at ae846bd1e. The pbxproj entry is unchanged and correct, whitespace is clean, and nothing remains of 6.3, the migration or the old crash-time wording. 2.1, section 3 (end '-'), 6.1 and 6.2 agree with each other, and end '-' fits section 4 ('Empty columns are -'). One factual error, in 6.1 line 190: 'The start of a run is a task state transition and is saved already, so this needs no extra writes' is wrong for the current code. start_task() (indigo_agent_scheduler_exec.c:588) calls scheduler_task_start() but not schedule_save(); saves are scheduled only by finishes, ticks that expire tasks, commands and hooks. Correction: 'The start of a run schedules a save (written SAVE_DELAY, 2 s, later), one write per run start', and state that a crash within that delay leaves no record of the run."
+        },
+        {
+          "at": "2026-12-01T23:26:52.589930Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:26:52.589954Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review at 56c68e605. The reverts are clean: section 3 end, 6.1 STATUS and the 6.2 crash sentence. The pbxproj entry and whitespace are unchanged and correct. One new contradiction: 6.2 line 201 says 'A run lost in a crash leaves no history line', but 2.2 still states absolutes. Line 33: the run number 'is saved with the task and is never reused'. Line 34: 'The history therefore has no gaps'. Line 36: 'Every frame leads to exactly one history line'. The frames of a crashed run carry SCHRUN #42.n with no history line. The start of a run is not saved (start_task(), indigo_agent_scheduler_exec.c:588, schedules no save), so after a crash next_run either comes back unchanged and the number is reused, or was saved by a later save and the history has a gap. Correction: add the crash exception to 2.2, e.g. 'A run lost in a crash is the exception: it has no history line, its frames lead to none, and its run number may be given again, because the start of a run is not saved (section 6.2).'"
+        },
+        {
+          "at": "2026-12-01T23:27:27.501682Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:27:27.501706Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review at 0956bcf20: the 2.2 crash exception matches 6.2 ('A run lost in a crash leaves no history line') and the current code (start_task() schedules no save). It qualifies the 'never reused', 'no gaps' and 'exactly one history line' statements of 2.2. No other change since 56c68e605; whole diff consistent, examples match the formats, pbxproj entry correct, whitespace clean."
+        },
+        {
+          "at": "2026-12-01T23:42:39.084679Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:42:39.084706Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review at b987aa15d of AGENT_SCHEDULER_RESTORE_STATE and the ID load rule. Sections 2.1, 2.3, 5.7, 6.1, 6.2 and 8 agree with each other. The 'never reused while the configuration is kept' wording in 2.1/2.3 fits the load rule in 6.1 and the gap the owner accepted (renamed log copies are not read). The current-behaviour statements in 6.1 match the code and SCHEDULER.md: the file is Scheduler_Agent.config and the #persistence anchor exists (SCHEDULER.md:607-611); RESTORE_HISTORY is defined empty, rejects client changes, is accepted only from the configuration reader (indigo_agent_scheduler_commands.c:681-689) and is saved as a temporary copy (indigo_agent_scheduler_persist.c:67-69); adding a task schedules a save. The log path in 6.2 (<config without extension>.history) agrees with 6.1. Whitespace and pbxproj are unchanged and correct. Note, not a defect: today CLEAR_HISTORY also resets the urgent counters (SCHEDULER.md:980), and the document does not say whether it still does once they live in RESTORE_STATE."
+        },
+        {
+          "at": "2026-12-01T23:46:38.848592Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:46:38.848619Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review at 24579a694: the added clause in 6.1, ' resets them to 0, as today', is correct (SCHEDULER.md:980: CLEAR_HISTORY resets the urgent counters of AGENT_SCHEDULER_STATE). It agrees with 2.1 (IDs survive CLEAR_HISTORY), 5.5 and 6.2 (the log is renamed). It does not touch the ID counters or SAFETY; today CLEAR_HISTORY also keeps the #safety line. No other change since b987aa15d; whitespace and pbxproj correct; no open points."
+        },
+        {
+          "at": "2026-12-01T23:46:43.745276Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T23:46:43.745301Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review at 24579a694 (re-recorded; the previous note lost a word to shell quoting): the added clause in 6.1, \"CLEAR_HISTORY resets them to 0, as today\", is correct (SCHEDULER.md:980: CLEAR_HISTORY resets the urgent counters of AGENT_SCHEDULER_STATE). It agrees with 2.1 (IDs survive CLEAR_HISTORY), 5.5 and 6.2 (the log is renamed). It does not touch the ID counters or SAFETY; today CLEAR_HISTORY also keeps the #safety line. No other change since b987aa15d; whitespace and pbxproj correct; no open points."
+        }
+      ],
+      "result": {
+        "summary": "Review at 24579a694 (re-recorded; the previous note lost a word to shell quoting): the added clause in 6.1, \"CLEAR_HISTORY resets them to 0, as today\", is correct (SCHEDULER.md:980: CLEAR_HISTORY resets the urgent counters of AGENT_SCHEDULER_STATE). It agrees with 2.1 (IDs survive CLEAR_HISTORY), 5.5 and 6.2 (the log is renamed). It does not touch the ID counters or SAFETY; today CLEAR_HISTORY also keeps the #safety line. No other change since b987aa15d; whitespace and pbxproj correct; no open points.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 109018.075,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 9
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4a4a3a94-0b47-4c24-b586-e650e0b5d9dc",
+      "event": "ticket/created",
+      "at": "2026-12-01T23:04:34.536928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2a833e93-eb73-434a-bb07-c805873e66a1",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T23:05:30.166714Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "1a862df6-6132-432c-ba32-0295d6106504",
+      "event": "task/progress",
+      "at": "2026-12-01T23:05:39.895481Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Implementation started on branch ticket/73aedaee-5851-4ab6-a397-a879862dd4f3"
+    },
+    {
+      "event_id": "b197c83f-a6a7-4ca2-b036-1cdde1e0161e",
+      "event": "ticket/started",
+      "at": "2026-12-01T23:05:39.896930Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/73aedaee-5851-4ab6-a397-a879862dd4f3",
+      "base": "master"
+    },
+    {
+      "event_id": "2eb5ea5a-33c1-41f8-9265-7272914e77a1",
+      "event": "task/progress",
+      "at": "2026-12-01T23:06:02.443475Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Implementer launched: adding SCHEDULER_DATA_MODEL.md",
+      "attempt_id": "a8790cde-59b0-4c18-9f6b-1858b2c45a1f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "43776406-5c3c-46bc-a3ea-41979ffc3d27",
+      "event": "task/progress",
+      "at": "2026-12-01T23:06:17.062132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4a712449-66bd-4041-8fa6-1a738dc46df2",
+      "event": "task/progress",
+      "at": "2026-12-01T23:06:17.099168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8cdcfa84-4f52-4f48-a3b8-58b1e70d4a45",
+      "event": "check/passed",
+      "at": "2026-12-01T23:06:17.107811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d5ef7dbb248b3777032b49141626fa18d0d52124",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "90cf2cec-94e5-4e43-8338-e7553abaa6c0",
+      "event": "task/progress",
+      "at": "2026-12-01T23:06:31.233280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b30dc832-a84d-4f5f-98fa-f99969a54cec",
+      "event": "review/started",
+      "at": "2026-12-01T23:06:31.234081Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ef347807-ad05-457b-bb72-111282a51641",
+      "event": "task/progress",
+      "at": "2026-12-01T23:06:45.332620Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Reviewer launched",
+      "attempt_id": "63380ae8-31f5-41b0-a273-d3ddfa72256b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "af227291-6b2a-4eed-bb89-e35d5cfe7e7c",
+      "event": "task/progress",
+      "at": "2026-12-01T23:08:20.251151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "10f962b1-9a71-4053-9197-4af6a8725bbd",
+      "event": "task/progress",
+      "at": "2026-12-01T23:08:20.251189Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "0b9fc17b-6400-43e1-b2d7-976ba8ec6b78",
+      "event": "review/changes_requested",
+      "at": "2026-12-01T23:08:20.251794Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "d5ef7dbb248b3777032b49141626fa18d0d52124"
+    },
+    {
+      "event_id": "9f9bf1a9-9099-4a32-b15e-4e9f53ed3236",
+      "event": "task/progress",
+      "at": "2026-12-01T23:08:55.880475Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Fixing review defects"
+    },
+    {
+      "event_id": "004ad622-c47f-40f3-ab6d-003c31c396fb",
+      "event": "task/progress",
+      "at": "2026-12-01T23:09:10.757459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3ce36d62-a40a-459c-b4dd-2936b1e74340",
+      "event": "task/progress",
+      "at": "2026-12-01T23:09:10.794858Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c037e204-249c-4cc8-8658-964513d2ecd1",
+      "event": "check/passed",
+      "at": "2026-12-01T23:09:10.800162Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6263faac81dd58019e252322c2d591988dec02ab",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "89ee7512-7dfd-4b67-8d9c-c66ecb957ccf",
+      "event": "task/progress",
+      "at": "2026-12-01T23:09:32.522300Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Re-review after fixes"
+    },
+    {
+      "event_id": "d1af4cab-9e95-4f07-9da2-9d26cf31d77d",
+      "event": "task/progress",
+      "at": "2026-12-01T23:09:44.437779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8b5050f1-0804-49a1-a360-84be66cb882c",
+      "event": "review/passed",
+      "at": "2026-12-01T23:09:44.438447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6263faac81dd58019e252322c2d591988dec02ab"
+    },
+    {
+      "event_id": "9db2b8e1-256b-46a5-99d8-6f0023a02548",
+      "event": "ticket/note",
+      "at": "2026-12-01T23:15:10.469601Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on the open points after review round 2: (1) task names starting with '#' are refused at upload, so '#<n>' always means a task ID; (2) a run still in progress when the agent shuts down is recorded as ABORTED with reason 'agent stopped', after a crash at the next start; (3) section 6.3 states that the old #urgent and #safety history lines move to the new counters line. All three are resolved in this ticket. Commit and merge not yet authorized.",
+      "tokens": null
+    },
+    {
+      "event_id": "3cee95e8-9ca7-4161-999b-99fa05dd2ead",
+      "event": "task/progress",
+      "at": "2026-12-01T23:15:22.244899Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Applying owner decisions"
+    },
+    {
+      "event_id": "b72a537e-a458-4b9a-a196-1efba9d482d9",
+      "event": "task/progress",
+      "at": "2026-12-01T23:15:32.337421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c66a0b5d-c554-44b6-a53a-d2eaff0e6b46",
+      "event": "task/progress",
+      "at": "2026-12-01T23:15:32.375144Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9b59f5a6-ca49-48ec-a924-cd27fe0237e7",
+      "event": "check/passed",
+      "at": "2026-12-01T23:15:32.380861Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f50803f9935826ef484ebe730fdf1586fe2b4809",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b8f6f2c3-011e-4f9f-bb53-0af5952ce9af",
+      "event": "task/progress",
+      "at": "2026-12-01T23:15:51.326401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review of owner decisions"
+    },
+    {
+      "event_id": "9a27bbe6-6f16-4810-923a-138ffafa10ac",
+      "event": "task/progress",
+      "at": "2026-12-01T23:16:24.849636Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "fa6517f8-ef24-44c4-b19c-d359da126dd2",
+      "event": "task/progress",
+      "at": "2026-12-01T23:16:24.849672Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "9e8cd15a-2a03-48b6-904a-bf3b8ad9473f",
+      "event": "review/changes_requested",
+      "at": "2026-12-01T23:16:24.850355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "f50803f9935826ef484ebe730fdf1586fe2b4809"
+    },
+    {
+      "event_id": "e7929a04-6ce7-494e-a14f-9952cdc9bab4",
+      "event": "question/asked",
+      "at": "2026-12-01T23:16:41.488929Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Second review round asking for changes. (1) After a crash, which end time is recorded for the run that was in progress? Neither the run start nor a later time is saved in the current design. (2) May an edit keep a migrated task name that starts with '#', or must such an edit rename the task?"
+    },
+    {
+      "event_id": "adcb883e-0b1a-45e2-b9c7-f41789324fd6",
+      "event": "question/answered",
+      "at": "2026-12-01T23:20:16.517515Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: (1) save the run start time in STATUS at the run start; after a crash log the run as ABORTED with end '-' and reason 'agent stopped, end unknown'. (2) The agent has not been released, so no stored tasks with names starting with '#' exist: drop the migration bullet about such names; names starting with '#' are simply refused. Continue with the implementer and one more review."
+    },
+    {
+      "event_id": "a5a57f4c-e13a-4105-9030-26c49e0576f4",
+      "event": "task/progress",
+      "at": "2026-12-01T23:20:19.434703Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Applying owner answers"
+    },
+    {
+      "event_id": "c1eeeada-b368-4fb5-a334-bce4e7c65303",
+      "event": "task/progress",
+      "at": "2026-12-01T23:20:26.823031Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7fbc1e9a-0ca3-447d-a734-435d1ba00d23",
+      "event": "task/progress",
+      "at": "2026-12-01T23:20:26.861204Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "64ded12f-01d0-4b52-8d5f-a4eab7dec8e0",
+      "event": "check/passed",
+      "at": "2026-12-01T23:20:26.866859Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "80360f09b49512a8212019868501537771674b8c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6886e33c-4cb8-4b24-9b39-6586dd3e932a",
+      "event": "task/progress",
+      "at": "2026-12-01T23:20:44.635764Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Marking unknown end in the record table"
+    },
+    {
+      "event_id": "450b01f0-a183-4bfb-bb53-06fcff4a751f",
+      "event": "task/progress",
+      "at": "2026-12-01T23:20:44.920653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "baa50aa6-df4c-47d4-8ece-bc9c1ad54bf1",
+      "event": "task/progress",
+      "at": "2026-12-01T23:20:44.958729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c3330d09-ff17-430b-8232-58def5002587",
+      "event": "check/passed",
+      "at": "2026-12-01T23:20:44.964527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "00e47ae6a59f0058e8d1ae1f8d9cdf523ee38109",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "4e3b4caf-28fd-4a7b-a6b4-d3a86c76c84d",
+      "event": "ticket/note",
+      "at": "2026-12-01T23:22:24.041098Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: remove section 6.3 (migration) entirely; the agent has not been released, so no configuration in the current format needs migrating. Remove the references and tests that depend on it.",
+      "tokens": null
+    },
+    {
+      "event_id": "e6d4d081-568c-422f-a43c-e82ed02a3b62",
+      "event": "task/progress",
+      "at": "2026-12-01T23:22:27.396071Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Removing the migration section"
+    },
+    {
+      "event_id": "74d40873-a7ca-47ce-b4e0-ff2b7f4bee3f",
+      "event": "task/progress",
+      "at": "2026-12-01T23:22:36.634851Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "51c662cd-370f-42df-b408-1b6b11085038",
+      "event": "task/progress",
+      "at": "2026-12-01T23:22:36.673704Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3af4e85c-55a2-490e-9eae-e590e9c9ba9d",
+      "event": "check/passed",
+      "at": "2026-12-01T23:22:36.679594Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ae846bd1e253b734ddb18163ec155c85a8fe6fcc",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2b32fe88-b742-4d14-9eb6-e0ffd0407c1f",
+      "event": "task/progress",
+      "at": "2026-12-01T23:23:03.860659Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Final review"
+    },
+    {
+      "event_id": "6f4141cc-4eac-4c17-9f14-759820a80448",
+      "event": "task/progress",
+      "at": "2026-12-01T23:23:28.586427Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "dd1fff55-04f3-40be-819d-8236dc12d7fd",
+      "event": "task/progress",
+      "at": "2026-12-01T23:23:28.586462Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "9ee30045-761e-4761-bb77-45e8bca675d4",
+      "event": "review/changes_requested",
+      "at": "2026-12-01T23:23:28.587219Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ae846bd1e253b734ddb18163ec155c85a8fe6fcc"
+    },
+    {
+      "event_id": "fcbc19da-f5f4-425e-8752-6466e175af22",
+      "event": "question/asked",
+      "at": "2026-12-01T23:23:46.167788Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Final review: a run start is not saved today (start_task() schedules no save), contrary to section 6.1. Keeping the crash rule needs one save per run start (SAVE_DELAY 2 s later); a crash within that delay leaves no record. Accept this, or choose another way?"
+    },
+    {
+      "event_id": "ad26702c-fa02-4a8a-8ec6-128a2196389e",
+      "event": "question/answered",
+      "at": "2026-12-01T23:26:14.686059Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: no crash record. No extra save at run start; a run lost in a crash leaves no history line. Only a clean shutdown records the running run as ABORTED 'agent stopped'. Remove the saved run start from 6.1, the crash sentence from 6.2 and the unknown end from section 3."
+    },
+    {
+      "event_id": "1b03d81f-9670-4c43-b7b4-93d7b981090f",
+      "event": "task/progress",
+      "at": "2026-12-01T23:26:21.638168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Removing the crash record"
+    },
+    {
+      "event_id": "10b20b0a-c3d5-4156-a4b5-53fb13484732",
+      "event": "task/progress",
+      "at": "2026-12-01T23:26:21.923968Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9609f793-7a0e-4c8f-8bf9-ab1c6be51f92",
+      "event": "task/progress",
+      "at": "2026-12-01T23:26:21.962825Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0acc56e0-7a68-436a-882e-d1ebbed5f3ff",
+      "event": "check/passed",
+      "at": "2026-12-01T23:26:21.968983Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "56c68e6055e21eeb7bc91a379fcc93da34158d2e",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e3ec5576-1d4c-4ac9-b0af-af7735bedc75",
+      "event": "task/progress",
+      "at": "2026-12-01T23:26:37.137020Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Re-review after crash record removal"
+    },
+    {
+      "event_id": "8e506850-4c91-4cb1-bb0f-390768a62f61",
+      "event": "task/progress",
+      "at": "2026-12-01T23:26:52.590025Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "09df508c-180c-4b99-9632-6219e36c37ac",
+      "event": "task/progress",
+      "at": "2026-12-01T23:26:52.590060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "13835735-036f-4540-ad58-0403d3f26987",
+      "event": "review/changes_requested",
+      "at": "2026-12-01T23:26:52.590857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "56c68e6055e21eeb7bc91a379fcc93da34158d2e"
+    },
+    {
+      "event_id": "e6861696-8d52-4f8f-8804-e72f1de35fa1",
+      "event": "task/progress",
+      "at": "2026-12-01T23:27:12.173660Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Adding the crash exception to 2.2"
+    },
+    {
+      "event_id": "e9b28e10-1768-4a9c-ade6-631b9f24fec7",
+      "event": "task/progress",
+      "at": "2026-12-01T23:27:12.459495Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7a103bdc-93fb-473d-8a24-239fdb3bc50f",
+      "event": "task/progress",
+      "at": "2026-12-01T23:27:12.498274Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5e9e2ae6-3abb-4ddf-9ade-bb01235edb4d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d23c7b0f-0d5c-4040-9319-0de1f82f2175",
+      "event": "check/passed",
+      "at": "2026-12-01T23:27:12.504859Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0956bcf206424e83f265dd86196236cdda361abe",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b341fda5-0205-4ee9-a720-0bebdd0797d3",
+      "event": "task/progress",
+      "at": "2026-12-01T23:27:23.049118Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Re-review of the 2.2 crash exception"
+    },
+    {
+      "event_id": "3a6a2cf4-d43b-45a7-bca5-b301d12fc98f",
+      "event": "task/progress",
+      "at": "2026-12-01T23:27:27.501769Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c92fea54-a521-436e-b794-417fcc522475",
+      "event": "review/passed",
+      "at": "2026-12-01T23:27:27.502607Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0956bcf206424e83f265dd86196236cdda361abe"
+    },
+    {
+      "event_id": "adfb10f9-5edc-4de2-bd4c-4ec8672a8d3b",
+      "event": "ticket/note",
+      "at": "2026-12-01T23:35:21.710828Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner approved: (1) the counters are carried by a restore-only property AGENT_SCHEDULER_RESTORE_STATE (text: NEXT_TASK_ID, NEXT_EVENT_ID, URGENT_DONE, URGENT_FAILED, SAFETY), saved like RESTORE_HISTORY today, published empty, client changes rejected; (2) at load the next task ID is the largest of the saved counter, the highest stored task ID + 1 and the highest task ID in the log file + 1; the same rule for event IDs.",
+      "tokens": null
+    },
+    {
+      "event_id": "a9d0972f-ce2c-41c3-9b4c-6e6e9909e984",
+      "event": "task/progress",
+      "at": "2026-12-01T23:35:25.515733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Adding RESTORE_STATE and the ID load rule"
+    },
+    {
+      "event_id": "7dc137bb-ab3a-4a0c-ad58-d16ec318e2d4",
+      "event": "task/progress",
+      "at": "2026-12-01T23:35:42.511228Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f85b403f-ef12-487d-9c0d-eed7b3ad246d",
+      "event": "task/progress",
+      "at": "2026-12-01T23:35:42.550264Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "77c695d2-0531-49ac-a76c-87868526c571",
+      "event": "check/passed",
+      "at": "2026-12-01T23:35:42.557575Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a949097d9d0bff99d1db10db292ab1bbc3e7620b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f501bdfe-c17b-44eb-ac4b-20f27030133c",
+      "event": "ticket/note",
+      "at": "2026-12-01T23:41:34.149059Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: accept the gap after CLEAR_HISTORY and document it. Clearing the history and also removing the configuration can give IDs from before the clear again; the load rule reads only the current log file.",
+      "tokens": null
+    },
+    {
+      "event_id": "cac07b0c-10e8-41c1-8feb-8699437ad39b",
+      "event": "task/progress",
+      "at": "2026-12-01T23:41:42.427671Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Documenting the ID gap after a history clear"
+    },
+    {
+      "event_id": "da3214c0-80bb-4a76-a381-aa32ec9c1a93",
+      "event": "task/progress",
+      "at": "2026-12-01T23:41:42.717341Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3f7dce53-df8b-4f1b-98b7-d0ab97afd822",
+      "event": "task/progress",
+      "at": "2026-12-01T23:41:42.756819Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b59bce70-2f70-4fac-a7e1-38bf62b3b252",
+      "event": "check/passed",
+      "at": "2026-12-01T23:41:42.763493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "814146376bddfb2fcdfe37260c580430311d96dc",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "0ae2f87a-4af0-404c-9b92-991a15abe41f",
+      "event": "task/progress",
+      "at": "2026-12-01T23:42:01.076075Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Tidying the ID reuse wording in 2.1 and 2.3"
+    },
+    {
+      "event_id": "4980daba-e64b-4632-a776-a16e8bde869b",
+      "event": "task/progress",
+      "at": "2026-12-01T23:42:01.364393Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "042cdf90-aa81-48a6-a869-2094eb5c7ea2",
+      "event": "task/progress",
+      "at": "2026-12-01T23:42:01.404002Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e4233a01-0cba-4918-975c-dfa37724b06c",
+      "event": "check/passed",
+      "at": "2026-12-01T23:42:01.411044Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b987aa15d1ce2cb796cec8f387259e6e614602bf",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "53c63f5f-41d5-4ac1-bda1-cd12edb8ae37",
+      "event": "task/progress",
+      "at": "2026-12-01T23:42:16.733511Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review of RESTORE_STATE and the ID load rule"
+    },
+    {
+      "event_id": "acc1ef1f-3bac-4dba-bc97-d92315646cdb",
+      "event": "task/progress",
+      "at": "2026-12-01T23:42:39.084775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "1515b617-9006-4442-a06c-23188e630ce1",
+      "event": "review/passed",
+      "at": "2026-12-01T23:42:39.085689Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b987aa15d1ce2cb796cec8f387259e6e614602bf"
+    },
+    {
+      "event_id": "2a8e040e-4a24-44c6-90c3-2ee4200643d8",
+      "event": "ticket/note",
+      "at": "2026-12-01T23:46:14.341352Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions: CLEAR_HISTORY keeps resetting the urgent counters URGENT_DONE and URGENT_FAILED, as today; the document says so. After that change passes check and review, the owner authorized closing with flow close --commit --merge (no push).",
+      "tokens": null
+    },
+    {
+      "event_id": "cdc3d8ed-9922-4199-860b-620ba03aa4cb",
+      "event": "task/progress",
+      "at": "2026-12-01T23:46:20.396478Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Noting the urgent counter reset by CLEAR_HISTORY"
+    },
+    {
+      "event_id": "e3381cbf-d0dd-4b0d-b4cc-184f03490a4b",
+      "event": "task/progress",
+      "at": "2026-12-01T23:46:20.681913Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "25336cc5-ef4a-49c9-b871-0c5048c02742",
+      "event": "task/progress",
+      "at": "2026-12-01T23:46:20.721780Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "840a9c1a-c6d2-4241-a00a-ee8bbe89ffba",
+      "event": "check/passed",
+      "at": "2026-12-01T23:46:20.729073Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "24579a6948e73b7ae6dd56fb587dfe86bc515218",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f8b78cc9-0148-4303-89a8-08bc6c57c74b",
+      "event": "task/progress",
+      "at": "2026-12-01T23:46:33.296729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review of the urgent counter reset"
+    },
+    {
+      "event_id": "5047d6f8-4327-4ff5-82a8-0861522ee2c3",
+      "event": "task/progress",
+      "at": "2026-12-01T23:46:38.848684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "22cedc1a-2819-483f-aa78-aaff9cca8845",
+      "event": "review/passed",
+      "at": "2026-12-01T23:46:38.849609Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "24579a6948e73b7ae6dd56fb587dfe86bc515218"
+    },
+    {
+      "event_id": "10240077-0f6a-47ca-b6dd-068273cacef0",
+      "event": "task/progress",
+      "at": "2026-12-01T23:46:43.745369Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3b9ff5fc-61fb-4cf4-bdc5-8bedfe52bc82",
+      "event": "review/passed",
+      "at": "2026-12-01T23:46:43.746314Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c3fa6156-4003-43f3-b589-f222ae086b94",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "24579a6948e73b7ae6dd56fb587dfe86bc515218"
+    },
+    {
+      "event_id": "5a8cf717-5cc9-4f1c-9a4d-cc9ceab4da39",
+      "event": "ticket/closed",
+      "at": "2026-12-01T23:46:54.364632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-01T23:46:54.364582Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "35ffd5fbfdc6a159341617f2f8caf09595d7a768"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d5ef7dbb248b3777032b49141626fa18d0d52124",
+        "tree": "588a020cb7246d2fb2027acb8fcad4b2436dd1be",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:06:17.098482Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/588a020cb724-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6263faac81dd58019e252322c2d591988dec02ab",
+        "tree": "906e06cc7707b531e224516166640bafffb902cb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:09:10.794013Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/906e06cc7707-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f50803f9935826ef484ebe730fdf1586fe2b4809",
+        "tree": "453e2ee9540073e6b41b60094b5c828564bca6b2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:15:32.374183Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/453e2ee95400-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "80360f09b49512a8212019868501537771674b8c",
+        "tree": "6532845b341e8f9f9504204bd35d4abe2464db07",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:20:26.860096Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/6532845b341e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "00e47ae6a59f0058e8d1ae1f8d9cdf523ee38109",
+        "tree": "6eb8bbe49974ce42c195a18bb558e17fd63fbb6d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:20:44.957641Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/6eb8bbe49974-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ae846bd1e253b734ddb18163ec155c85a8fe6fcc",
+        "tree": "9f783adffdabba3520add7c687a1ef141aeda503",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:22:36.672569Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/9f783adffdab-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "56c68e6055e21eeb7bc91a379fcc93da34158d2e",
+        "tree": "75014a2987a41addef2b018ad9542f38f7392e24",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:26:21.961566Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/75014a2987a4-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0956bcf206424e83f265dd86196236cdda361abe",
+        "tree": "970726bce9b605d78b8cc737599c27885975205c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:27:12.496902Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/970726bce9b6-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a949097d9d0bff99d1db10db292ab1bbc3e7620b",
+        "tree": "b43b6a3860b61a329ebbfd2c791531616059ab4c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:35:42.548670Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/b43b6a3860b6-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "814146376bddfb2fcdfe37260c580430311d96dc",
+        "tree": "71271f47832de7cbf21fac067986b276a938314c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:41:42.755328Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/71271f47832d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b987aa15d1ce2cb796cec8f387259e6e614602bf",
+        "tree": "2a9ccf31a9c35467d51035c72b8bbd2c9b16cec0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:42:01.402471Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/2a9ccf31a9c3-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "24579a6948e73b7ae6dd56fb587dfe86bc515218",
+        "tree": "dcf67dc349dac33c274c103453e1077fb15421ea",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T23:46:20.720019Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/73aedaee-5851-4ab6-a397-a879862dd4f3/dcf67dc349da-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "pbxproj entry, whitespace and English OK; row/column counts and ISO times consistent. Defects in SCHEDULER_DATA_MODEL.md: (1) 5.1 says one item per task in ID order, but the example lists #12, #42, #7, #51; reorder to #7, #12, #42, #51. (2) Section 1 goal 'The number of properties does not depend on the number of tasks' contradicts 5.2, 5.7 (last line) and 7 (one AGENT_SCHEDULER_TASK_<id> per task); reword to 'Apart from one text property per task, which changes only when the task is edited, ...'. (3) 6.1 relies on the #urgent and #safety lines, but today they are part of the RESTORE_HISTORY text (indigo_agent_scheduler_history.c:183-190), and 5.7/6.1 remove RESTORE_HISTORY and the history from the configuration; state where the urgent counters (AGENT_SCHEDULER_STATE URGENT_DONE/URGENT_FAILED) and the last unsafe time used for SAFE_DELAY after a restart are saved (e.g. on the counters line). (4) 2.1 'unique among stored tasks, as now' is wrong: names are unique among stored and urgent tasks, compared case-insensitively (SCHEDULER.md:314), and '|' is already refused today (indigo_agent_scheduler_header.c:325); fix the wording, and in 6.3 drop or restate the bullet about stored task names that contain '|', since the current format can't hold one. (5) Section 3: 'builds the four views from the store and the task table from the tasks' - the store produces three views (PLAN, TIMELINE, HISTORY); Section 1 point 1 also says all views come from the store. Say 'the three run views from the store and the task list from the task table'. (6) 5.3 'so it is one text item' while the property has HEADER, NIGHT and ENTRIES; say the rows are one item, ENTRIES.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "d5ef7dbb248b3777032b49141626fa18d0d52124",
+        "tree": "588a020cb7246d2fb2027acb8fcad4b2436dd1be",
+        "at": "2026-12-01T23:08:20.251044Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review at 6263faac8: all six defects fixed (5.1 rows in ID order; goal in section 1 allows one property per task; 6.1 keeps the urgent counters and the safety state on the counters line; 2.1 matches the current name rules and the 6.3 '|' bullet is gone; sections 1 and 3 say three run views from the store plus the task list; 5.3 names ENTRIES). 'interrupted' in 2.2 is now 'unsafe runs', which matches the UNSAFE state. No new contradiction; whitespace and pbxproj unchanged and correct. Optional wording: 6.3 could say that the old #urgent and #safety lines move to the new counters line.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "6263faac81dd58019e252322c2d591988dec02ab",
+        "tree": "906e06cc7707b531e224516166640bafffb902cb",
+        "at": "2026-12-01T23:09:44.437660Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Owner decisions at f50803f99, reviewed for consistency only. Correct: the current parser allows names starting with '#' and refuses only control characters and '|' (indigo_agent_scheduler_header.c:325). Resolving '#<n>' as an ID first agrees with 2.1. The #urgent/#safety migration bullet agrees with 6.1. Defects: (1) 6.2 crash bullet: the agent writes the run at the next start, ending 'at the time the agent last saved, or at the run's start time', but the design does not persist either time. Today STATUS holds only state, runs, retries, disabled and measured (task.c status_value; RUNNING is restored as RETRY, task.c:100), and 6.1 adds only id and next_run. The log gets a row only when a record ends (6.2), and section 3 keeps the running record only in memory. Correction: in 6.1, state what is saved for this, e.g. STATUS of the running task gains the run start time (UTC) and the counters line gains the time of the save, and say that a start schedules a save; otherwise name the source, e.g. the modification time of the configuration file. (2) 2.1 vs 6.3: 2.1 refuses names starting with '#' 'at upload', and 6.3 keeps migrated '#' names. Say whether an edit of such a task that keeps its '#' name is accepted or must rename the task, since an edit re-parses @task. Everything else is consistent; whitespace is clean.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f50803f9935826ef484ebe730fdf1586fe2b4809",
+        "tree": "453e2ee9540073e6b41b60094b5c828564bca6b2",
+        "at": "2026-12-01T23:16:24.849517Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Final review at ae846bd1e. The pbxproj entry is unchanged and correct, whitespace is clean, and nothing remains of 6.3, the migration or the old crash-time wording. 2.1, section 3 (end '-'), 6.1 and 6.2 agree with each other, and end '-' fits section 4 ('Empty columns are -'). One factual error, in 6.1 line 190: 'The start of a run is a task state transition and is saved already, so this needs no extra writes' is wrong for the current code. start_task() (indigo_agent_scheduler_exec.c:588) calls scheduler_task_start() but not schedule_save(); saves are scheduled only by finishes, ticks that expire tasks, commands and hooks. Correction: 'The start of a run schedules a save (written SAVE_DELAY, 2 s, later), one write per run start', and state that a crash within that delay leaves no record of the run.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ae846bd1e253b734ddb18163ec155c85a8fe6fcc",
+        "tree": "9f783adffdabba3520add7c687a1ef141aeda503",
+        "at": "2026-12-01T23:23:28.586302Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Re-review at 56c68e605. The reverts are clean: section 3 end, 6.1 STATUS and the 6.2 crash sentence. The pbxproj entry and whitespace are unchanged and correct. One new contradiction: 6.2 line 201 says 'A run lost in a crash leaves no history line', but 2.2 still states absolutes. Line 33: the run number 'is saved with the task and is never reused'. Line 34: 'The history therefore has no gaps'. Line 36: 'Every frame leads to exactly one history line'. The frames of a crashed run carry SCHRUN #42.n with no history line. The start of a run is not saved (start_task(), indigo_agent_scheduler_exec.c:588, schedules no save), so after a crash next_run either comes back unchanged and the number is reused, or was saved by a later save and the history has a gap. Correction: add the crash exception to 2.2, e.g. 'A run lost in a crash is the exception: it has no history line, its frames lead to none, and its run number may be given again, because the start of a run is not saved (section 6.2).'",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "56c68e6055e21eeb7bc91a379fcc93da34158d2e",
+        "tree": "75014a2987a41addef2b018ad9542f38f7392e24",
+        "at": "2026-12-01T23:26:52.589897Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review at 0956bcf20: the 2.2 crash exception matches 6.2 ('A run lost in a crash leaves no history line') and the current code (start_task() schedules no save). It qualifies the 'never reused', 'no gaps' and 'exactly one history line' statements of 2.2. No other change since 56c68e605; whole diff consistent, examples match the formats, pbxproj entry correct, whitespace clean.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0956bcf206424e83f265dd86196236cdda361abe",
+        "tree": "970726bce9b605d78b8cc737599c27885975205c",
+        "at": "2026-12-01T23:27:27.501649Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Review at b987aa15d of AGENT_SCHEDULER_RESTORE_STATE and the ID load rule. Sections 2.1, 2.3, 5.7, 6.1, 6.2 and 8 agree with each other. The 'never reused while the configuration is kept' wording in 2.1/2.3 fits the load rule in 6.1 and the gap the owner accepted (renamed log copies are not read). The current-behaviour statements in 6.1 match the code and SCHEDULER.md: the file is Scheduler_Agent.config and the #persistence anchor exists (SCHEDULER.md:607-611); RESTORE_HISTORY is defined empty, rejects client changes, is accepted only from the configuration reader (indigo_agent_scheduler_commands.c:681-689) and is saved as a temporary copy (indigo_agent_scheduler_persist.c:67-69); adding a task schedules a save. The log path in 6.2 (<config without extension>.history) agrees with 6.1. Whitespace and pbxproj are unchanged and correct. Note, not a defect: today CLEAR_HISTORY also resets the urgent counters (SCHEDULER.md:980), and the document does not say whether it still does once they live in RESTORE_STATE.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b987aa15d1ce2cb796cec8f387259e6e614602bf",
+        "tree": "2a9ccf31a9c35467d51035c72b8bbd2c9b16cec0",
+        "at": "2026-12-01T23:42:39.084654Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Review at 24579a694: the added clause in 6.1, ' resets them to 0, as today', is correct (SCHEDULER.md:980: CLEAR_HISTORY resets the urgent counters of AGENT_SCHEDULER_STATE). It agrees with 2.1 (IDs survive CLEAR_HISTORY), 5.5 and 6.2 (the log is renamed). It does not touch the ID counters or SAFETY; today CLEAR_HISTORY also keeps the #safety line. No other change since b987aa15d; whitespace and pbxproj correct; no open points.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "24579a6948e73b7ae6dd56fb587dfe86bc515218",
+        "tree": "dcf67dc349dac33c274c103453e1077fb15421ea",
+        "at": "2026-12-01T23:46:38.848569Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Review at 24579a694 (re-recorded; the previous note lost a word to shell quoting): the added clause in 6.1, \"CLEAR_HISTORY resets them to 0, as today\", is correct (SCHEDULER.md:980: CLEAR_HISTORY resets the urgent counters of AGENT_SCHEDULER_STATE). It agrees with 2.1 (IDs survive CLEAR_HISTORY), 5.5 and 6.2 (the log is renamed). It does not touch the ID counters or SAFETY; today CLEAR_HISTORY also keeps the #safety line. No other change since b987aa15d; whitespace and pbxproj correct; no open points.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "24579a6948e73b7ae6dd56fb587dfe86bc515218",
+        "tree": "dcf67dc349dac33c274c103453e1077fb15421ea",
+        "at": "2026-12-01T23:46:43.745252Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-01T23:15:10.468972Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on the open points after review round 2: (1) task names starting with '#' are refused at upload, so '#<n>' always means a task ID; (2) a run still in progress when the agent shuts down is recorded as ABORTED with reason 'agent stopped', after a crash at the next start; (3) section 6.3 states that the old #urgent and #safety history lines move to the new counters line. All three are resolved in this ticket. Commit and merge not yet authorized.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T23:22:24.040387Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: remove section 6.3 (migration) entirely; the agent has not been released, so no configuration in the current format needs migrating. Remove the references and tests that depend on it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T23:35:21.709957Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner approved: (1) the counters are carried by a restore-only property AGENT_SCHEDULER_RESTORE_STATE (text: NEXT_TASK_ID, NEXT_EVENT_ID, URGENT_DONE, URGENT_FAILED, SAFETY), saved like RESTORE_HISTORY today, published empty, client changes rejected; (2) at load the next task ID is the largest of the saved counter, the highest stored task ID + 1 and the highest task ID in the log file + 1; the same rule for event IDs.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T23:41:34.147788Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: accept the gap after CLEAR_HISTORY and document it. Clearing the history and also removing the configuration can give IDs from before the clear again; the load rule reads only the current log file.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T23:46:14.340384Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions: CLEAR_HISTORY keeps resetting the urgent counters URGENT_DONE and URGENT_FAILED, as today; the document says so. After that change passes check and review, the owner authorized closing with flow close --commit --merge (no push).",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Second review round asking for changes. (1) After a crash, which end time is recorded for the run that was in progress? Neither the run start nor a later time is saved in the current design. (2) May an edit keep a migrated task name that starts with '#', or must such an edit rename the task?",
+        "at": "2026-12-01T23:16:41.487756Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner: (1) save the run start time in STATUS at the run start; after a crash log the run as ABORTED with end '-' and reason 'agent stopped, end unknown'. (2) The agent has not been released, so no stored tasks with names starting with '#' exist: drop the migration bullet about such names; names starting with '#' are simply refused. Continue with the implementer and one more review.",
+        "answered_at": "2026-12-01T23:20:16.516807Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      },
+      {
+        "text": "Final review: a run start is not saved today (start_task() schedules no save), contrary to section 6.1. Keeping the crash rule needs one save per run start (SAVE_DELAY 2 s later); a crash within that delay leaves no record. Accept this, or choose another way?",
+        "at": "2026-12-01T23:23:46.166793Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner: no crash record. No extra save at run start; a run lost in a crash leaves no history line. Only a clean shutdown records the running run as ABORTED 'agent stopped'. Remove the saved run start from 6.1, the crash sentence from 6.2 and the unknown end from section 3.",
+        "answered_at": "2026-12-01T23:26:14.685289Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "35ffd5fbfdc6a159341617f2f8caf09595d7a768",
+      "tree": "dcf67dc349dac33c274c103453e1077fb15421ea",
+      "base": "master",
+      "at": "2026-12-01T23:46:54.265616Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T23:04:34.535840Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-01T23:05:30.166644Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 907195.882,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 14
+    }
+  },
+  "journal": {
+    "entries": 112,
+    "sha256": "febf2bf59620af01a949545db9abb3531e7b057707a4540bdaef717ffbdb9c0b"
+  }
+}
