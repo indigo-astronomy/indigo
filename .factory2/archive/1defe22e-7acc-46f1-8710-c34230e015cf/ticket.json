@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1defe22e-7acc-46f1-8710-c34230e015cf",
+  "revision": 5,
+  "title": "indigo_test: scheduler case hooks_run_at_start_idle_and_stop depends on the time of day",
+  "description": "test_agent_scheduler, case hooks_run_at_start_idle_and_stop, waits for a plan line with 'Later' and failed at about 04:51 UTC on 2026-11-30 because the plan had 0 runs. It failed the same way at that hour on builds of scheduler_rework and of master c21fd6190 (before the scheduler rework ce145b65), and passed at 05:15 UTC. The test depends on the wall-clock time (probably twilight or the night boundary at the test site). Make it independent of the time of day without weakening its assertions.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T05:32:52.231722Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "113f4329-3803-4150-a81e-d8ff5847e318",
+      "event": "ticket/created",
+      "at": "2026-11-30T05:32:52.234237Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "f9c809ab-25df-4395-b333-94adb401fdb4",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:57:07.354498Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "348808e5-dc68-4846-bdde-936f341ad17e",
+      "event": "ticket/started",
+      "at": "2026-11-30T12:03:40.129878Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "c028b333-2559-4555-95f4-5e1e52f0c267",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:26:53.512344Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Cause (test, not an agent defect): the case runs at the default site 48.15 N 17.11 E and uploads Later with a window opening two hours ahead. The plan is the forecast of the rest of the night: update_plan() (indigo_agent_scheduler_publish.c) ends it at indigo_scheduler_night_end(), the sunrise ending the current night, or at the end of the coming night once the current one is over. Between about two hours before sunrise and the nautical dawn (at the site about 04:15-05:10 UTC in late November) the plan still belongs to the current night and ends at sunrise, before the window of Later opens, so the plan had 0 runs; after the dawn the plan covers the next night and Later is planned. Fix: the case sets the site to latitude 0 at local noon, set_site(0, longitude_at_hour(12)), as target_below_horizon_waits does; at noon the plan lasts until the sunrise after the next sunset (about 18 h), so the window two hours ahead is always inside it. All assertions unchanged. Files: indigo_test/integration/test_agent_scheduler.c. Evidence: with a temporary site at local 04:30 at the equator (before nautical dawn, sunrise within two hours) the unchanged case failed twice exactly as reported (test_agent_scheduler.c plan wait, 'found 0'); with the fix the case passed 3 of 3 runs; configured flow check passed. Tree after the fix: 664cfa7970ea2e1e636e5914a0df8e9cd718c4f5.",
+      "tokens": null
+    },
+    {
+      "event_id": "5c07f50d-b298-4eb7-9e94-2c1b8609e06d",
+      "event": "ticket/closed",
+      "at": "2026-11-30T13:14:49.199747Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "fixed and committed on branch scheduler_rework (parent ce145b65 worktree); independent review pass; gate and ASan 206/206 on the final tree",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T13:14:49.199721Z",
+    "reason": "fixed and committed on branch scheduler_rework (parent ce145b65 worktree); independent review pass; gate and ASan 206/206 on the final tree",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "low",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T12:26:53.511861Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Cause (test, not an agent defect): the case runs at the default site 48.15 N 17.11 E and uploads Later with a window opening two hours ahead. The plan is the forecast of the rest of the night: update_plan() (indigo_agent_scheduler_publish.c) ends it at indigo_scheduler_night_end(), the sunrise ending the current night, or at the end of the coming night once the current one is over. Between about two hours before sunrise and the nautical dawn (at the site about 04:15-05:10 UTC in late November) the plan still belongs to the current night and ends at sunrise, before the window of Later opens, so the plan had 0 runs; after the dawn the plan covers the next night and Later is planned. Fix: the case sets the site to latitude 0 at local noon, set_site(0, longitude_at_hour(12)), as target_below_horizon_waits does; at noon the plan lasts until the sunrise after the next sunset (about 18 h), so the window two hours ahead is always inside it. All assertions unchanged. Files: indigo_test/integration/test_agent_scheduler.c. Evidence: with a temporary site at local 04:30 at the equator (before nautical dawn, sunrise within two hours) the unchanged case failed twice exactly as reported (test_agent_scheduler.c plan wait, 'found 0'); with the fix the case passed 3 of 3 runs; configured flow check passed. Tree after the fix: 664cfa7970ea2e1e636e5914a0df8e9cd718c4f5.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T05:32:52.231722Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-30T11:57:07.354458Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "a371f21bcd72e5873417380b8a91c84f3b5f1760fb4dbef2b7d5ee36bc73e97c"
+  }
+}

@@ -138,6 +138,30 @@ ifneq ($(strip $(DRIVER_O) $(DRIVER_MAIN_O)),)
 $(DRIVER_O) $(DRIVER_MAIN_O): | $(MAKE_SDK)
 endif
 
+# -MD records the headers each object includes in a .d file next to it, so a change of a driver header
+# rebuilds the objects that include it and the archive no longer mixes objects compiled against
+# different struct layouts. -MMD would skip the indigo headers, which come in via -isystem; -MP adds an
+# empty rule per header, so a deleted header does not break the build. A missing .d (an object built
+# before this rule) forces one rebuild. The touch keeps the object newer than its .d. The recipes are
+# make's built-in ones; a driver rule with its own recipe for an object still replaces them.
+DRIVER_DEPS = $(addsuffix .d, $(basename $(DRIVER_O) $(DRIVER_MAIN_O)))
+
+%.o: %.c %.d
+	$(COMPILE.c) -MD -MP $(OUTPUT_OPTION) $<
+	@touch $@
+
+%.o: %.cpp %.d
+	$(COMPILE.cpp) -MD -MP $(OUTPUT_OPTION) $<
+	@touch $@
+
+ifdef COMPILE.m
+%.o: %.m %.d
+	$(COMPILE.m) -MD -MP $(OUTPUT_OPTION) $<
+	@touch $@
+endif
+
+$(DRIVER_DEPS):
+
 $(DRIVER_A): $(DRIVER_O) | $(MAKE_SDK)
 	$(AR) $(ARFLAGS) $@ $^
 ifneq ($(SDK_LIB_SO),)
@@ -183,7 +207,7 @@ ifneq ($(SDK_LIB_SO),)
 endif
 
 clean: status
-	rm -f $(DRIVER_O) $(DRIVER_MAIN_O) $(DRIVER_A) $(DRIVER_SO) $(DRIVER_EXECUTABLE)
+	rm -f $(DRIVER_O) $(DRIVER_MAIN_O) $(DRIVER_DEPS) $(DRIVER_A) $(DRIVER_SO) $(DRIVER_EXECUTABLE)
 ifneq ($(wildcard $(SDK_DIR)/Makefile),)
 	$(MAKE) -C $(SDK_DIR) clean
 ifneq ($(SDK_LIB_A),)
@@ -242,3 +266,6 @@ endif
 
 $(SDK_DIR)/configure: $(SDK_CONFIGURE_IN) $(SDK_HOST_STAMP)
 	cd $(SDK_DIR); autoreconf -fiv
+
+# Last, so that no object from a .d file becomes the default goal.
+-include $(DRIVER_DEPS)

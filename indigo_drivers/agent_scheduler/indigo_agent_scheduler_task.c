@@ -1,0 +1,387 @@
+// Copyright (c) 2026 Rumen G. Bogdanovski
+// All rights reserved.
+//
+// You can use this software under the terms of 'INDIGO Astronomy
+// open-source license' (see LICENSE.md).
+//
+// THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
+// OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+// GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+// WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+// NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+// version history
+// 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
+
+/** INDIGO Scheduler agent task record, its predicates, its state transitions and its saved status
+ \file indigo_agent_scheduler_task.c
+ */
+
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "indigo_agent_scheduler_task.h"
+
+const char *task_state_names[] = { "QUEUED", "WAITING", "RUNNING", "RETRY", "REPEAT", "DONE", "FAILED", "EXPIRED" };
+
+// -------------------------------------------------------------------------------- Predicates
+
+bool is_urgent(scheduler_task *task) {
+	return task->header.priority_class == SCHEDULER_PRIORITY_URGENT;
+}
+
+bool is_selectable_state(task_state state) {
+	return state == TASK_QUEUED || state == TASK_WAITING;
+}
+
+bool is_terminal_state(task_state state) {
+	return state == TASK_DONE || state == TASK_FAILED || state == TASK_EXPIRED;
+}
+
+bool is_enabled(scheduler_task *task) {
+	return task->header.enabled && !task->disabled;
+}
+
+// a task that can never run within the altitude limits; a running or finished task keeps its state
+bool is_unreachable(scheduler_task *task) {
+	return *task->unreachable && task->state != TASK_RUNNING && !is_terminal_state(task->state);
+}
+
+// a task without a run in the latest plan that could run otherwise; a running or finished task keeps its state
+bool is_unplanned(scheduler_task *task) {
+	return task->unplanned && is_enabled(task) && !task->script_error && !is_unreachable(task) && task->state != TASK_RUNNING && !is_terminal_state(task->state);
+}
+
+// effective duration in seconds: @duration, the measured duration, the estimate, or the default
+int task_duration(scheduler_task *task, const char **source) {
+	int duration;
+	const char *from;
+	if (task->header.has_duration) {
+		duration = task->header.duration * 60;
+		from = "set";
+	} else if (task->measured > 0) {
+		duration = task->measured;
+		from = "measured";
+	} else if (task->estimated) {
+		duration = task->estimate;
+		from = "estimated";
+	} else {
+		duration = SCHEDULER_DEFAULT_DURATION * 60;
+		from = "default";
+	}
+	if (source) {
+		*source = from;
+	}
+	if (duration < 60) {
+		duration = 60;
+	} else if (duration > MAX_DURATION) {
+		duration = MAX_DURATION;
+	}
+	return duration;
+}
+
+// -------------------------------------------------------------------------------- Transitions
+
+#define STATE_BIT(state)					(1u << (state))
+#define ANY_STATE									(STATE_BIT(TASK_STATE_COUNT) - 1)
+
+// the task state transitions, SCHEDULER.md "Task state transitions"; hooks run outside this machine
+const scheduler_task_transition scheduler_task_transitions[] = {
+	// upload, urgent submission, restore without STATUS
+	{ TASK_EVENT_CREATE, 0, TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// restore with STATUS: RUNNING is restored as RETRY, WAITING as QUEUED
+	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_RETRY, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_REPEAT, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_DONE, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_FAILED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_RESTORE, ANY_STATE, TASK_EXPIRED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// constraints fail or hold at a selection
+	{ TASK_EVENT_SELECT, STATE_BIT(TASK_QUEUED), TASK_WAITING, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_SELECT, STATE_BIT(TASK_WAITING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// edit of the text
+	{ TASK_EVENT_EDIT, STATE_BIT(TASK_WAITING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// started as an ordinary task
+	{ TASK_EVENT_START, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING), TASK_RUNNING, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// success, no runs left or runs left
+	{ TASK_EVENT_SUCCESS, STATE_BIT(TASK_RUNNING), TASK_DONE, TASK_MESSAGE_COMPLETED, TASK_KEEP, TASK_REMOVE_DONE },
+	{ TASK_EVENT_SUCCESS, STATE_BIT(TASK_RUNNING), TASK_REPEAT, TASK_MESSAGE_COMPLETED_RUN, TASK_KEEP, TASK_REMOVE_DONE },
+	// failure, also after the start through STOP_FAILURE, with or without retries left
+	{ TASK_EVENT_FAILURE, STATE_BIT(TASK_RUNNING), TASK_RETRY, TASK_MESSAGE_FAILED_RETRIED, TASK_KEEP, TASK_REMOVE_FAILED },
+	{ TASK_EVENT_FAILURE, STATE_BIT(TASK_RUNNING), TASK_FAILED, TASK_MESSAGE_FAILED, TASK_KEEP, TASK_REMOVE_FAILED },
+	// urgent preemption, @preempted retry or fail
+	{ TASK_EVENT_PREEMPT, STATE_BIT(TASK_RUNNING), TASK_RETRY, TASK_MESSAGE_PREEMPTED_RETRIED, TASK_KEEP, TASK_REMOVE },
+	{ TASK_EVENT_PREEMPT, STATE_BIT(TASK_RUNNING), TASK_FAILED, TASK_MESSAGE_PREEMPTED_FAILED, TASK_KEEP, TASK_REMOVE },
+	// ABORT
+	{ TASK_EVENT_ABORT, STATE_BIT(TASK_RUNNING), TASK_RETRY, TASK_MESSAGE_ABORTED, TASK_KEEP, TASK_REMOVE },
+	// unsafe hold, @preempted retry or fail; a one-off urgent task retried stays and runs after the hold
+	{ TASK_EVENT_UNSAFE, STATE_BIT(TASK_RUNNING), TASK_RETRY, TASK_MESSAGE_UNSAFE_RETRIED, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_UNSAFE, STATE_BIT(TASK_RUNNING), TASK_FAILED, TASK_MESSAGE_UNSAFE_FAILED, TASK_KEEP, TASK_REMOVE_FAILED },
+	// DELETE of the running task
+	{ TASK_EVENT_DELETE, STATE_BIT(TASK_RUNNING), TASK_RUNNING, TASK_MESSAGE_ABORTED_DELETED, TASK_REMOVE, TASK_REMOVE },
+	// the delay passed, a new urgent order
+	{ TASK_EVENT_DELAY_PASSED, STATE_BIT(TASK_RETRY) | STATE_BIT(TASK_REPEAT), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// the absolute window ended
+	{ TASK_EVENT_EXPIRE, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING) | STATE_BIT(TASK_RETRY) | STATE_BIT(TASK_REPEAT), TASK_EXPIRED, TASK_MESSAGE_EXPIRED, TASK_KEEP, TASK_REMOVE_FAILED },
+	// RESET and RESET_ALL, counters cleared
+	{ TASK_EVENT_RESET, ANY_STATE & ~STATE_BIT(TASK_RUNNING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+};
+
+const int scheduler_task_transition_count = (int)(sizeof(scheduler_task_transitions) / sizeof(scheduler_task_transitions[0]));
+
+bool scheduler_task_transition_listed(scheduler_task_event event, task_state from, task_state to, scheduler_task_message message, scheduler_task_removal removal, bool stored) {
+	if (from == to && message == TASK_MESSAGE_NONE && removal == TASK_KEEP) {
+		return true;
+	}
+	for (int i = 0; i < scheduler_task_transition_count; i++) {
+		const scheduler_task_transition *transition = scheduler_task_transitions + i;
+		if (transition->event == event && (transition->from & STATE_BIT(from)) && transition->to == to && transition->message == message && (stored ? transition->stored_removal : transition->one_off_removal) == removal) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// the debug check that the transition made is listed; it has no side effect
+static scheduler_task_outcome outcome_of(scheduler_task *task, scheduler_task_event event, task_state from, scheduler_task_message message, scheduler_task_removal removal) {
+	scheduler_task_outcome outcome = { task->state, message, removal, false };
+	assert(scheduler_task_transition_listed(event, from, task->state, message, removal, task->stored));
+	(void)event;
+	(void)from;
+	return outcome;
+}
+
+// the task text is assigned only here and in scheduler_task_edit(), always as a copy of the client's value; the agent never alters it
+void scheduler_task_create(scheduler_task *task, const char *text, const scheduler_header *header, bool stored, unsigned long urgent_order) {
+	task->used = true;
+	task->stored = stored;
+	task->text = indigo_safe_malloc_copy(strlen(text) + 1, (void *)text);
+	task->header = *header;
+	task->state = TASK_QUEUED;
+	task->urgent_order = urgent_order;
+	task->estimate_needed = true;
+}
+
+scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *text, const scheduler_header *header) {
+	task_state from = task->state;
+	free(task->text);
+	task->text = indigo_safe_malloc_copy(strlen(text) + 1, (void *)text);
+	task->header = *header;
+	// the measured and estimated durations belong to the old text
+	task->measured = 0;
+	task->estimated = false;
+	task->estimate_needed = true;
+	task->script_error = false;
+	// an edited task that still cannot run is told again
+	task->unreachable[0] = 0;
+	// the new text waits for its estimate as QUEUED, its constraints are checked at the next selection
+	if (task->state == TASK_WAITING) {
+		task->state = TASK_QUEUED;
+	}
+	task->waiting_reason[0] = 0;
+	return outcome_of(task, TASK_EVENT_EDIT, from, TASK_MESSAGE_NONE, TASK_KEEP);
+}
+
+scheduler_task_outcome scheduler_task_select(scheduler_task *task, bool eligible, const char *reason, bool later) {
+	task_state from = task->state;
+	if (!eligible) {
+		task->state = TASK_WAITING;
+		snprintf(task->waiting_reason, sizeof(task->waiting_reason), "%s%s", reason, later ? " before the end of the run" : "");
+	} else {
+		task->state = TASK_QUEUED;
+		task->waiting_reason[0] = 0;
+	}
+	return outcome_of(task, TASK_EVENT_SELECT, from, TASK_MESSAGE_NONE, TASK_KEEP);
+}
+
+scheduler_task_outcome scheduler_task_start(scheduler_task *task) {
+	task_state from = task->state;
+	task->state = TASK_RUNNING;
+	return outcome_of(task, TASK_EVENT_START, from, TASK_MESSAGE_NONE, TASK_KEEP);
+}
+
+scheduler_task_outcome scheduler_task_finish_run(scheduler_task *task, bool success, time_t run_start, time_t now) {
+	task_state from = task->state;
+	scheduler_task_message message;
+	if (success) {
+		task->runs++;
+		// the real duration includes what the estimate cannot know: flips, focusing retries, downloads
+		task->measured = (int)(now - run_start);
+		if (task->runs >= task->header.repeat) {
+			task->state = TASK_DONE;
+			message = TASK_MESSAGE_COMPLETED;
+		} else {
+			task->state = TASK_REPEAT;
+			task->delay_until = now + task->header.repeat_every * 60;
+			message = TASK_MESSAGE_COMPLETED_RUN;
+		}
+	} else if (task->retries_used < task->header.retry) {
+		task->retries_used++;
+		task->state = TASK_RETRY;
+		task->delay_until = now + task->header.retry_after * 60;
+		message = TASK_MESSAGE_FAILED_RETRIED;
+	} else {
+		task->state = TASK_FAILED;
+		message = TASK_MESSAGE_FAILED;
+	}
+	// a one-off urgent task that ends leaves the task list, its outcome is counted apart
+	scheduler_task_removal removal = task->stored ? TASK_KEEP : success ? TASK_REMOVE_DONE : TASK_REMOVE_FAILED;
+	return outcome_of(task, success ? TASK_EVENT_SUCCESS : TASK_EVENT_FAILURE, from, message, removal);
+}
+
+scheduler_task_outcome scheduler_task_finish_stop(scheduler_task *task, stop_reason reason, time_t now) {
+	task_state from = task->state;
+	scheduler_task_event event = TASK_EVENT_DELETE;
+	scheduler_task_message message = TASK_MESSAGE_NONE;
+	scheduler_task_removal removal = TASK_KEEP;
+	switch (reason) {
+		case STOP_FAILURE:
+			// the sequence the failed body had started was aborted, the failure follows the retry rules
+			return scheduler_task_finish_run(task, false, 0, now);
+		case STOP_DELETE:
+			event = TASK_EVENT_DELETE;
+			message = TASK_MESSAGE_ABORTED_DELETED;
+			removal = TASK_REMOVE;
+			break;
+		case STOP_PREEMPT:
+			event = TASK_EVENT_PREEMPT;
+			if (task->header.preempted_fail) {
+				task->state = TASK_FAILED;
+				message = TASK_MESSAGE_PREEMPTED_FAILED;
+			} else {
+				task->state = TASK_RETRY;
+				task->delay_until = now + task->header.retry_after * 60;
+				message = TASK_MESSAGE_PREEMPTED_RETRIED;
+			}
+			removal = task->stored ? TASK_KEEP : TASK_REMOVE;
+			break;
+		case STOP_ABORT:
+			event = TASK_EVENT_ABORT;
+			task->state = TASK_RETRY;
+			task->delay_until = 0;
+			message = TASK_MESSAGE_ABORTED;
+			removal = task->stored ? TASK_KEEP : TASK_REMOVE;
+			break;
+		case STOP_UNSAFE:
+			// @preempted applies as after a preemption, but a retried task uses no retry and waits for no retry delay
+			event = TASK_EVENT_UNSAFE;
+			if (task->header.preempted_fail) {
+				task->state = TASK_FAILED;
+				message = TASK_MESSAGE_UNSAFE_FAILED;
+				removal = task->stored ? TASK_KEEP : TASK_REMOVE_FAILED;
+			} else {
+				task->state = TASK_RETRY;
+				task->delay_until = 0;
+				message = TASK_MESSAGE_UNSAFE_RETRIED;
+				// a one-off urgent task retried after the unsafe hold stays in the list and runs after it
+				removal = TASK_KEEP;
+			}
+			break;
+	}
+	return outcome_of(task, event, from, message, removal);
+}
+
+scheduler_task_outcome scheduler_task_tick(scheduler_task *task, time_t now, unsigned long *urgent_counter) {
+	bool requeued = false;
+	scheduler_task_outcome outcome;
+	if ((task->state == TASK_RETRY || task->state == TASK_REPEAT) && now >= task->delay_until) {
+		task_state from = task->state;
+		task->state = TASK_QUEUED;
+		task->urgent_order = ++*urgent_counter;
+		outcome_of(task, TASK_EVENT_DELAY_PASSED, from, TASK_MESSAGE_NONE, TASK_KEEP);
+		requeued = true;
+	}
+	if (task->state != TASK_RUNNING && !is_terminal_state(task->state) && indigo_scheduler_window_expired(&task->header, now)) {
+		task_state from = task->state;
+		task->state = TASK_EXPIRED;
+		outcome = outcome_of(task, TASK_EVENT_EXPIRE, from, TASK_MESSAGE_EXPIRED, task->stored ? TASK_KEEP : TASK_REMOVE_FAILED);
+	} else {
+		outcome = (scheduler_task_outcome){ task->state, TASK_MESSAGE_NONE, TASK_KEEP, false };
+	}
+	outcome.requeued = requeued;
+	return outcome;
+}
+
+scheduler_task_outcome scheduler_task_reset(scheduler_task *task) {
+	task_state from = task->state;
+	task->state = TASK_QUEUED;
+	task->waiting_reason[0] = 0;
+	task->runs = 0;
+	task->retries_used = 0;
+	task->delay_until = 0;
+	if (task->script_error) {
+		task->script_error = false;
+		task->estimate_needed = true;
+	}
+	return outcome_of(task, TASK_EVENT_RESET, from, TASK_MESSAGE_NONE, TASK_KEEP);
+}
+
+// -------------------------------------------------------------------------------- Saved status
+
+void status_string(scheduler_task *task, char *status, size_t size) {
+	task_state state = task->state;
+	if (state == TASK_RUNNING) {
+		state = TASK_RETRY;
+	} else if (state == TASK_WAITING) {
+		state = TASK_QUEUED;
+	}
+	snprintf(status, size, "state=%s runs=%d retries=%d disabled=%d measured=%d", task_state_names[state], task->runs, task->retries_used, task->disabled ? 1 : 0, task->measured);
+}
+
+static bool status_value(const char *status, const char *key, char *value, size_t size) {
+	const char *s = status;
+	size_t length = strlen(key);
+	while ((s = strstr(s, key)) != NULL) {
+		if ((s == status || s[-1] == ' ') && s[length] == '=') {
+			s += length + 1;
+			size_t n = strcspn(s, " ");
+			if (n >= size) {
+				n = size - 1;
+			}
+			memcpy(value, s, n);
+			value[n] = 0;
+			return true;
+		}
+		s += length;
+	}
+	return false;
+}
+
+void apply_status(scheduler_task *task, const char *status) {
+	task_state from = task->state;
+	char value[32];
+	if (status_value(status, "state", value, sizeof(value))) {
+		for (int i = 0; i < (int)(sizeof(task_state_names) / sizeof(task_state_names[0])); i++) {
+			if (!strcmp(value, task_state_names[i])) {
+				task->state = (task_state)i;
+			}
+		}
+	}
+	if (status_value(status, "runs", value, sizeof(value))) {
+		task->runs = atoi(value);
+	}
+	if (status_value(status, "retries", value, sizeof(value))) {
+		task->retries_used = atoi(value);
+	}
+	if (status_value(status, "disabled", value, sizeof(value))) {
+		task->disabled = atoi(value) != 0;
+	}
+	if (status_value(status, "measured", value, sizeof(value))) {
+		task->measured = atoi(value);
+	}
+	if (task->state == TASK_RUNNING) {
+		task->state = TASK_RETRY;
+	} else if (task->state == TASK_WAITING) {
+		task->state = TASK_QUEUED;
+	}
+	task->delay_until = 0;
+	outcome_of(task, TASK_EVENT_RESTORE, from, TASK_MESSAGE_NONE, TASK_KEEP);
+}

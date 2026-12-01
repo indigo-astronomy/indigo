@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "ticket_id": "7dbdd4ab-b2fc-4131-9070-c1bc390b6aba",
+  "revision": 6,
+  "title": "indigo_agent_scheduler: restructure S4 - load the Scripting Agent's embedded Sequencer.js and remove the scheduler's Sequencer.js.dat",
+  "description": "Part of parent ticket ce145b65-08a9-446c-b027-e0ea95a91280 (scheduler internal restructuring). Follow the approved design .factory2/tickets/ce145b65-08a9-446c-b027-e0ea95a91280/design.md, its section 5 row S4, together with sections 2-4 and 6 and the owner decisions recorded in the parent's notes (Q7: do not touch ticket a3b3c361). No code from agent_planner. API, config format, task text, plans and decisions stay unchanged (invariants I1-I6). All gates of section 6 that apply to this step must stay green.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T21:09:56.212192Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": "ce145b65-08a9-446c-b027-e0ea95a91280",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "47e75d92-107c-4735-aba4-59da233b0f4f",
+      "event": "ticket/created",
+      "at": "2026-11-29T21:09:56.212854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "763991b3-c86d-4175-9f60-4a84f894e18b",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T21:17:35.363762Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5eb9f74c-6e28-4479-9f24-5af83d861b9b",
+      "event": "ticket/started",
+      "at": "2026-11-30T03:29:53.473399Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "770e2feb-e546-40cb-b2e5-958203f3a633",
+      "event": "ticket/note",
+      "at": "2026-11-30T04:07:23.543397Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "S4 implemented in the parent worktree (tree ab56154e16667f96325bf6bcc9866e657b0a4341, wip commit 161ea65ee). load_library() now sends load_script() (indigo_agent_scheduler_script.c): if typeof indigo_sequencer_source === \"string\" then (0, eval)(indigo_sequencer_source), else define SCHEDULER_RESULT {TOKEN, RESULT error, MESSAGE no embedded Sequencer library} Alert under the local Scripting Agent name; same triggers and 30 s retry, only while SEQUENCE_STATE is undefined. New observed.library_token (matched before run/estimate tokens, nonzero only, consumed on result; reset on agent change), observed.scripting_appearances (incremented when AGENT_SCRIPTING_RUN_SCRIPT is defined after absence), observed.library_missing (appearance that reported the error) and private library_missing_told: the message 'The Scripting Agent '<name>' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client' is sent and logged (INDIGO_DRIVER_ERROR) once per appearance; REASON stays 'loading Sequencer.js'. Removed: sequencer_js[] and include, agent_scheduler/Makefile.inc rules (LDFLAGS kept), .gitignore lines, Xcode phases 42F3CCA3... and F18BD98C..., 4 vcxproj PreBuildEvents, sln hexdump dependency, indigo_test/Makefile .dat rule and ASan prerequisite, buildsystem test test_scheduler_object_follows_sequencer_dat, MAKEFILES.md lines. SCHEDULER.md Running a task and Design principles updated. DRIVER_VERSION 0x03000032. Tests: golden load scripts (local, remote with quotes) in test_agent_scheduler_script.c, U+2028 written as \\xe2\\x80\\xa8 (P2); new integration case missing_embedded_library_is_told_once_per_appearance (remote stand-in without SEQUENCE_STATE answering the load script with the error; checks message once across a retry, REASON, second message after re-appearance). Results: flow check whitespace+unit passed; gate passed (test-agent-scheduler 206/206, simulators 12/12, two servers 10/10, sandbox OK, buildsystem 24/24); ASan 205/206 with only the known",
+      "tokens": null
+    },
+    {
+      "event_id": "1f075f1c-ec0e-46e0-a0cb-abe93b3ba067",
+      "event": "ticket/note",
+      "at": "2026-11-30T04:14:43.723023Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Coordinator: the U+2028 golden input in test_agent_scheduler_script.c test_wrapper_keeps_the_task_text was rewritten from a literal U+2028 to \"a\\xe2\\x80\\xa8\" \"b\" (S3 review preference P2). Same bytes under a UTF-8 execution charset; the split literal keeps \\xa8 from absorbing the following b.",
+      "tokens": null
+    },
+    {
+      "event_id": "c8f418b7-a805-4ead-8d14-b1a1b46ff97e",
+      "event": "ticket/closed",
+      "at": "2026-11-30T04:14:44.046191Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "S4 done: library from indigo_sequencer_source, missing-library message, removal of the scheduler's Sequencer.js.dat, version 0x03000032; reviewed (pass), configured checks and gate passed on tree ab56154e16667f96325bf6bcc9866e657b0a4341; committed on scheduler_rework as b183d7e0cca412ce52f7ba4747786a521c463869.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T04:14:44.046164Z",
+    "reason": "S4 done: library from indigo_sequencer_source, missing-library message, removal of the scheduler's Sequencer.js.dat, version 0x03000032; reviewed (pass), configured checks and gate passed on tree ab56154e16667f96325bf6bcc9866e657b0a4341; committed on scheduler_rework as b183d7e0cca412ce52f7ba4747786a521c463869.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T04:07:23.542775Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "S4 implemented in the parent worktree (tree ab56154e16667f96325bf6bcc9866e657b0a4341, wip commit 161ea65ee). load_library() now sends load_script() (indigo_agent_scheduler_script.c): if typeof indigo_sequencer_source === \"string\" then (0, eval)(indigo_sequencer_source), else define SCHEDULER_RESULT {TOKEN, RESULT error, MESSAGE no embedded Sequencer library} Alert under the local Scripting Agent name; same triggers and 30 s retry, only while SEQUENCE_STATE is undefined. New observed.library_token (matched before run/estimate tokens, nonzero only, consumed on result; reset on agent change), observed.scripting_appearances (incremented when AGENT_SCRIPTING_RUN_SCRIPT is defined after absence), observed.library_missing (appearance that reported the error) and private library_missing_told: the message 'The Scripting Agent '<name>' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client' is sent and logged (INDIGO_DRIVER_ERROR) once per appearance; REASON stays 'loading Sequencer.js'. Removed: sequencer_js[] and include, agent_scheduler/Makefile.inc rules (LDFLAGS kept), .gitignore lines, Xcode phases 42F3CCA3... and F18BD98C..., 4 vcxproj PreBuildEvents, sln hexdump dependency, indigo_test/Makefile .dat rule and ASan prerequisite, buildsystem test test_scheduler_object_follows_sequencer_dat, MAKEFILES.md lines. SCHEDULER.md Running a task and Design principles updated. DRIVER_VERSION 0x03000032. Tests: golden load scripts (local, remote with quotes) in test_agent_scheduler_script.c, U+2028 written as \\xe2\\x80\\xa8 (P2); new integration case missing_embedded_library_is_told_once_per_appearance (remote stand-in without SEQUENCE_STATE answering the load script with the error; checks message once across a retry, REASON, second message after re-appearance). Results: flow check whitespace+unit passed; gate passed (test-agent-scheduler 206/206, simulators 12/12, two servers 10/10, sandbox OK, buildsystem 24/24); ASan 205/206 with only the known labels_have_uniform_columns 713-byte leak (8f32efce); strings I1 diff vs baseline: only the new indigo_send_message literal; bench_scheduler_plan identical. Clean Linux build of the scheduler without any Sequencer.js.dat: 0 warnings. Not verified: macOS/Xcode, Windows/MSBuild. Deferred: INDIGO_SCHEDULER_GUIDE.md troubleshooting table not updated with the new message (out of S4 doc scope).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T04:14:43.722510Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Coordinator: the U+2028 golden input in test_agent_scheduler_script.c test_wrapper_keeps_the_task_text was rewritten from a literal U+2028 to \"a\\xe2\\x80\\xa8\" \"b\" (S3 review preference P2). Same bytes under a UTF-8 execution charset; the split literal keeps \\xa8 from absorbing the following b.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T21:09:56.212192Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T21:17:35.363627Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 6,
+    "sha256": "f9926f93d2e51c33cc5d00565e9cb2739a3842f1da87d1eb6a41ef8c73eae742"
+  }
+}

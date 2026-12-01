@@ -214,6 +214,49 @@ static void test_rejected_headers(void) {
 	assert_rejected("// @task A|B\n" BODY, "line 1: @task");
 }
 
+// the line, key, @ha, sexagesimal and absolute window forms the other cases do not reach
+static void test_malformed_lines_and_values(void) {
+	// a header line of 256 characters or more is rejected, a body line of that length is not a header line
+	char text[1024];
+	snprintf(text, sizeof(text), "// @task A\n// @priority low %0300d\n" BODY, 0);
+	assert_rejected(text, "line 2: header line is longer than 255 characters");
+	snprintf(text, sizeof(text), "// @task A\n\n// %0300d\n" BODY, 0);
+	ASSERT_TRUE(parse(text));
+	assert_rejected("// @task A\n// @\n" BODY, "line 2: invalid key");
+	assert_rejected("// @task A\n// @ 10\n" BODY, "line 2: invalid key");
+	assert_rejected("// @task A\n// @pri$rity low\n" BODY, "line 2: invalid key");
+	assert_rejected("// @task A\n// @target 10 +10\n// @ha -3 4\n" BODY, "line 3: @ha: expected 'from .. to'");
+	assert_rejected("// @task A\n// @target 10 +10\n// @ha -3 .. 13\n" BODY, "line 3: @ha");
+	assert_rejected("// @task A\n// @target 10 +10\n// @moon 40\n" BODY, "line 3: @moon: expected '> degrees'");
+	assert_rejected("// @task A\n// @target 10 +10\n// @moon > 40 width\n" BODY, "line 3: @moon");
+	// RA 24 h is the same point as 0 h
+	ASSERT_TRUE(parse("// @task A\n// @target 24:00:00 +10\n" BODY));
+	ASSERT_NEAR(0, header.ra, 1e-12);
+	ASSERT_TRUE(parse("// @task A\n// @target 24 -10\n" BODY));
+	ASSERT_NEAR(0, header.ra, 1e-12);
+	// minutes and seconds stop at 59, only the last part has a fraction, at most three parts
+	assert_rejected("// @task A\n// @target 10:60:00 +10\n" BODY, "line 2: @target");
+	assert_rejected("// @task A\n// @target 10:00:60 +10\n" BODY, "line 2: @target");
+	assert_rejected("// @task A\n// @target 10:30.5:00 +10\n" BODY, "line 2: @target");
+	assert_rejected("// @task A\n// @target 10:00:00:00 +10\n" BODY, "line 2: @target");
+	assert_rejected("// @task A\n// @target 10: +10\n" BODY, "line 2: @target");
+	assert_rejected("// @task A\n// @target 1.2.3 +10\n" BODY, "line 2: @target");
+	assert_rejected("// @task A\n// @target 10 +1a\n" BODY, "line 2: @target");
+	ASSERT_TRUE(parse("// @task A\n// @target 10:30:15.5 -05:30\n" BODY));
+	ASSERT_NEAR(10 + 30 / 60.0 + 15.5 / 3600.0, header.ra, 1e-9);
+	ASSERT_NEAR(-5.5, header.dec, 1e-9);
+	// an absolute window needs a real date and clock, at most one '..' and two tokens per end
+	assert_rejected("// @task A\n// @window 2026-02-30 20:00 ..\n" BODY, "line 2: @window");
+	assert_rejected("// @task A\n// @window 2026-13-01 20:00 ..\n" BODY, "line 2: @window");
+	assert_rejected("// @task A\n// @window 2026/02/10 20:00 ..\n" BODY, "line 2: @window");
+	assert_rejected("// @task A\n// @window 2026-02-10 24:00 ..\n" BODY, "line 2: @window");
+	assert_rejected("// @task A\n// @window .. 2026-02-10 20:00 x\n" BODY, "line 2: @window");
+	assert_rejected("// @task A\n// @window 20:00 .. 04:00 .. 05:00\n" BODY, "line 2: @window");
+	assert_rejected("// @task A\n// @window 20:00 04:00\n" BODY, "line 2: @window");
+	ASSERT_TRUE(parse("// @task A\n// @window 2028-02-29 20:00 ..\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_WINDOW_ABSOLUTE, header.window_kind);
+}
+
 static void test_constraints_require_target(void) {
 	assert_rejected("// @task A\n// @altitude > 30\n" BODY, "require @target");
 	assert_rejected("// @task A\n// @moon > 30\n" BODY, "require @target");
@@ -319,6 +362,7 @@ int main(void) {
 		{ "target_twilight_default", test_target_twilight_default },
 		{ "windows", test_windows },
 		{ "rejected_headers", test_rejected_headers },
+		{ "malformed_lines_and_values", test_malformed_lines_and_values },
 		{ "constraints_require_target", test_constraints_require_target },
 		{ "empty_body_and_size_limit", test_empty_body_and_size_limit },
 		{ "folder_key", test_folder_key },

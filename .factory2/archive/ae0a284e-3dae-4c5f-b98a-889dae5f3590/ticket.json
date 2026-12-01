@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ae0a284e-3dae-4c5f-b98a-889dae5f3590",
+  "revision": 5,
+  "title": "indigo_agent_scheduler: restructure S3 - extract the scripting protocol texts into _script.c",
+  "description": "Part of parent ticket ce145b65-08a9-446c-b027-e0ea95a91280 (scheduler internal restructuring). Follow the approved design .factory2/tickets/ce145b65-08a9-446c-b027-e0ea95a91280/design.md, its section 5 row S3, together with sections 2-4 and 6 and the owner decisions recorded in the parent's notes (Q7: do not touch ticket a3b3c361). No code from agent_planner. API, config format, task text, plans and decisions stay unchanged (invariants I1-I6). All gates of section 6 that apply to this step must stay green.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T21:09:56.037206Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": "ce145b65-08a9-446c-b027-e0ea95a91280",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "b871e3fe-539a-4db9-8b07-034fd2a9b501",
+      "event": "ticket/created",
+      "at": "2026-11-29T21:09:56.037787Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d41dc335-7b29-45b8-a486-5304e348f0f9",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T21:17:35.169653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "8b22fe12-761f-417a-80a2-3b1bcfb80141",
+      "event": "ticket/started",
+      "at": "2026-11-30T02:48:32.209714Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "940017f6-e453-42c9-91ac-a6e4662e2021",
+      "event": "ticket/note",
+      "at": "2026-11-30T03:25:54.321579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "S3 implemented (tree 18f2257b5b1c48e79997cf361a8e2a11d97bfe56). New pure module indigo_agent_scheduler_script.c/.h (hidden visibility): json_string(), host_suffix(), scripting_view(scripting_agent, name, out), wrapper_script(scripting_agent, scheduler_script_task, token, estimate), take_script(), release_script(), estimate_result() (estimate answer -> ESTIMATE_NONE / ESTIMATE_DURATION clamped 0..MAX_DURATION / ESTIMATE_SCRIPT_ERROR). SCHEDULER_GROUP, SCHEDULER_RESULT_PROPERTY and SCHEDULER_ESTIMATE_PROPERTY moved from _internal.h to _script.h (included by _internal.h). Bus side: send_owner_script(), start_task()/process_estimation() (via static task_script()) and owner_matches() call the module and still send the scripts. Unit test test_agent_scheduler_script: 18 cases, golden scripts produced by the pre-S3 code. Equivalence harness (scratchpad/s3/eq, pre-S3 functions extracted verbatim) : 221370 scripts and 400000 estimate mappings identical, negative control detects changes. Strings inventory identical to baseline, --all only adds include names and extern C; bench_scheduler_plan identical; -Wall warning counts unchanged; nm -D no new exports. flow check (whitespace, unit) passed; gate passed (205/205, simulators 12/12, two servers 10/10, sandbox exit 0, buildsystem 25 OK). ASan: 205 run, 203 passed; labels_have_uniform_columns with the known 713-byte leak (8f32efce) and agents_default_to_the_fixed_names once (list property NULL at 0.3 s, startup race, not reproduced in 10 isolated ASan reruns and passing in the gate; no S3 code on that path).",
+      "tokens": null
+    },
+    {
+      "event_id": "8e07d938-bb53-4e7a-83fc-30cda310cdc4",
+      "event": "ticket/closed",
+      "at": "2026-11-30T03:29:53.354200Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "S3 done: script module with unit tests; reviewed (pass), configured checks and gate passed on tree 18f2257b5b1c48e79997cf361a8e2a11d97bfe56; committed on scheduler_rework as 8491344e5b36801f25d20f88a6bc763200d2acc5.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T03:29:53.354171Z",
+    "reason": "S3 done: script module with unit tests; reviewed (pass), configured checks and gate passed on tree 18f2257b5b1c48e79997cf361a8e2a11d97bfe56; committed on scheduler_rework as 8491344e5b36801f25d20f88a6bc763200d2acc5.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T03:25:54.321107Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "S3 implemented (tree 18f2257b5b1c48e79997cf361a8e2a11d97bfe56). New pure module indigo_agent_scheduler_script.c/.h (hidden visibility): json_string(), host_suffix(), scripting_view(scripting_agent, name, out), wrapper_script(scripting_agent, scheduler_script_task, token, estimate), take_script(), release_script(), estimate_result() (estimate answer -> ESTIMATE_NONE / ESTIMATE_DURATION clamped 0..MAX_DURATION / ESTIMATE_SCRIPT_ERROR). SCHEDULER_GROUP, SCHEDULER_RESULT_PROPERTY and SCHEDULER_ESTIMATE_PROPERTY moved from _internal.h to _script.h (included by _internal.h). Bus side: send_owner_script(), start_task()/process_estimation() (via static task_script()) and owner_matches() call the module and still send the scripts. Unit test test_agent_scheduler_script: 18 cases, golden scripts produced by the pre-S3 code. Equivalence harness (scratchpad/s3/eq, pre-S3 functions extracted verbatim) : 221370 scripts and 400000 estimate mappings identical, negative control detects changes. Strings inventory identical to baseline, --all only adds include names and extern C; bench_scheduler_plan identical; -Wall warning counts unchanged; nm -D no new exports. flow check (whitespace, unit) passed; gate passed (205/205, simulators 12/12, two servers 10/10, sandbox exit 0, buildsystem 25 OK). ASan: 205 run, 203 passed; labels_have_uniform_columns with the known 713-byte leak (8f32efce) and agents_default_to_the_fixed_names once (list property NULL at 0.3 s, startup race, not reproduced in 10 isolated ASan reruns and passing in the gate; no S3 code on that path).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T21:09:56.037206Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T21:17:35.169560Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "6704eb9cc85b9305b7aa0c8814129df5c2ee8ddf859bbb80753fc149aa1d0534"
+  }
+}

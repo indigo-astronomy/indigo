@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "ticket_id": "8d47f35a-d22f-48c1-baf8-b36dd4f34559",
+  "revision": 5,
+  "title": "indigo_test: scheduler simulator preemption case reads the task label while AGENT_SCHEDULER_TASK_STATE is being redefined",
+  "description": "run_scheduler_simulators.py, case 'urgent task preempts a guided capture' (line 444) asserts 'retries left 1' in client.task_label('Long') immediately after waiting for the second \"Starting task 'Long'\" message. The agent redefines AGENT_SCHEDULER_TASK_STATE (delete + define, indigo_agent_scheduler_publish.c) whenever a label changes, and the restart changes the Long label, so the read can fall between delete and define and return an empty label. Seen once on 2026-11-30 during the S2 gate of the scheduler rework ce145b65: 'the preemption used a retry: ' with the property null in the snapshot. Fix the test to wait for the label (client.wait) instead of reading it once; no agent change.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T02:34:49.145173Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "79f75314-903e-4f48-b523-2ac427b3daaf",
+      "event": "ticket/created",
+      "at": "2026-11-30T02:34:49.145789Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ac4f83e3-1301-4e7b-af0d-e44f25488c71",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:57:07.123483Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d638828d-205e-40c6-aa7f-bf7b6312652e",
+      "event": "ticket/started",
+      "at": "2026-11-30T12:03:40.018651Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "ae25cccc-5436-4dd8-9588-98b98e94cd39",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:20:38.274301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Cause: run_scheduler_simulators.py case 'urgent task preempts a guided capture' read client.task_label('Long') once right after the second \"Starting task 'Long'\" message; the restart changes the Long label, so the agent deletes and defines AGENT_SCHEDULER_TASK_STATE (publish_list_property in indigo_agent_scheduler_publish.c) and the read could fall between delete and define and return ''. Fix: the case now waits (client.wait, 10 s) for 'retries left 1' in the Long label; a used retry ('retries left 0') still fails the case with the label in the message. No agent change. Files: indigo_test/integration/run_scheduler_simulators.py. Evidence: make -C indigo_test test-scheduler-simulators 3 consecutive runs, 12/12 each; configured flow check (whitespace+unit) passed. Tree after the fix in the ce145b65 worktree: 18ae0f706907c3f051b399bb7080e2ccf9a9c25f.",
+      "tokens": null
+    },
+    {
+      "event_id": "5d56f330-cedf-4614-9223-73e52963d4ce",
+      "event": "ticket/closed",
+      "at": "2026-11-30T13:14:49.078256Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "fixed and committed on branch scheduler_rework (parent ce145b65 worktree); independent review pass; gate and ASan 206/206 on the final tree",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T13:14:49.078231Z",
+    "reason": "fixed and committed on branch scheduler_rework (parent ce145b65 worktree); independent review pass; gate and ASan 206/206 on the final tree",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "low",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T12:20:38.273810Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Cause: run_scheduler_simulators.py case 'urgent task preempts a guided capture' read client.task_label('Long') once right after the second \"Starting task 'Long'\" message; the restart changes the Long label, so the agent deletes and defines AGENT_SCHEDULER_TASK_STATE (publish_list_property in indigo_agent_scheduler_publish.c) and the read could fall between delete and define and return ''. Fix: the case now waits (client.wait, 10 s) for 'retries left 1' in the Long label; a used retry ('retries left 0') still fails the case with the label in the message. No agent change. Files: indigo_test/integration/run_scheduler_simulators.py. Evidence: make -C indigo_test test-scheduler-simulators 3 consecutive runs, 12/12 each; configured flow check (whitespace+unit) passed. Tree after the fix in the ce145b65 worktree: 18ae0f706907c3f051b399bb7080e2ccf9a9c25f.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T02:34:49.145173Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-30T11:57:07.123451Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "8b83e88e0536bf27789d45e4f3125193beecd51f8bbfdcad705c97731691226f"
+  }
+}

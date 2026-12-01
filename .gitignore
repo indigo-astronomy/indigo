@@ -2,6 +2,11 @@
 **/*.o
 indigo_libs/indigo_client/*.d
 indigo_libs/indigocat/*.d
+# header dependency files written by Makefile.drv next to driver objects
+/indigo_drivers/**/*.d
+/indigo_linux_drivers/**/*.d
+/indigo_mac_drivers/**/*.d
+/indigo_optional_drivers/**/*.d
 **/.hg
 **/.hgignore
 **/.DS_Store
@@ -31,8 +36,6 @@ indigo.xcodeproj/xcuserdata/
 indigo_server/ctrl.data
 indigo_server/resource/*.data
 indigo_server/resource/data/*.data
-# generated from indigo_drivers/agent_scripting/library/Sequencer.js by indigo_hexdump
-/indigo_drivers/agent_scheduler/Sequencer.js.dat
 # generated from indigo_docs/mcp and indigo_drivers/agent_scripting/library/Sequencer.md by indigo_hexdump
 /indigo_drivers/agent_mcp/mcp_help_text_*.md.dat
 /Makefile.inc

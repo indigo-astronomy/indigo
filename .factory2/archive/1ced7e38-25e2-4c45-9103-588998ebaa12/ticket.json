@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "ticket_id": "1ced7e38-25e2-4c45-9103-588998ebaa12",
+  "revision": 9,
+  "title": "indigo_test: scheduler integration suite fails intermittently on unchanged master, and the ASan build reports a leak in labels_have_uniform_columns",
+  "description": "Found on 2026-11-29 while taking baselines for ticket ce145b65 on the unchanged tree c21fd6190 (Linux x86_64).\n- test-agent-scheduler: 205 run, 204 passed; visibility_starts_at_the_planned_time failed intermittently and passed when rerun.\n- test_agent_scheduler_asan: 203 of 205 passed. visibility_due_run_starts_after_a_run failed intermittently (see archived ticket 1dc2b4a0). labels_have_uniform_columns fails every time with a 713-byte leak in indigo_set_text_item_value; no other sanitizer report.\nNext steps: reproduce the leak, find which text item is never freed (test or agent), and fix it. Make the two visibility cases deterministic: they depend on wall-clock timing under load and sanitizers.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-29T23:06:06.812909Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "40affde8-fcd2-4b1b-9b48-7297fe5e92ae",
+      "event": "ticket/created",
+      "at": "2026-11-29T23:06:06.813550Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "f4c37b56-2b37-47b9-b3a4-481770982634",
+      "event": "ticket/description_changed",
+      "at": "2026-11-29T23:06:12.445467Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "test",
+      "description": "Found on 2026-11-29 while taking baselines for ticket ce145b65 on the unchanged tree c21fd6190 (Linux x86_64).\n- test-agent-scheduler: 205 run, 204 passed; visibility_starts_at_the_planned_time failed intermittently and passed when rerun.\n- test_agent_scheduler_asan: 203 of 205 passed. visibility_due_run_starts_after_a_run failed intermittently (see archived ticket 1dc2b4a0). labels_have_uniform_columns fails every time with a 713-byte leak in indigo_set_text_item_value; no other sanitizer report.\nNext steps: reproduce the leak, find which text item is never freed (test or agent), and fix it. Make the two visibility cases deterministic: they depend on wall-clock timing under load and sanitizers."
+    },
+    {
+      "event_id": "ac2758e4-12f7-4ce0-8ddf-b4a830eca8f9",
+      "event": "ticket/note",
+      "at": "2026-11-29T23:15:30.359799Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "2026-11-29 23:15 UTC, S1 gate of ce145b65 (move-only tree): visibility_starts_at_the_planned_time failed at test_agent_scheduler.c:3614. The log shows: Timeout waiting for reason 'Target starts at ', reason is 'all tasks finished'. The task was already finished or expired when the plan reason was expected. The case builds its window from wall-clock time: it ends at best + 120 s, where best is the next 5-minute grid point.",
+      "tokens": null
+    },
+    {
+      "event_id": "c6e8f293-8676-46ce-839c-cc6ed97cae0e",
+      "event": "ticket/note",
+      "at": "2026-11-29T23:25:07.660649Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "2026-11-29, S1 gate rerun of ce145b65: visibility_due_run_starts_after_a_run failed at test_agent_scheduler.c:3644 with Timeout waiting for 'Starting task 'Target''. In two consecutive gate runs on the same tree, a different visibility case failed each time (204/205 both times).",
+      "tokens": null
+    },
+    {
+      "event_id": "0c7a910e-6e38-4565-b1fb-7bba937ceb21",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T23:26:59.832829Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d3effc16-4c80-4b00-aa3f-6a146b95ca32",
+      "event": "ticket/note",
+      "at": "2026-11-29T23:26:59.964633Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner instruction 2026-11-30: make the visibility cases deterministic before S2 of ce145b65. Scope: the intermittent visibility cases of test_agent_scheduler.c (visibility_starts_at_the_planned_time, visibility_due_run_starts_after_a_run, and any other wall-clock-dependent visibility case found). The work is done in the ce145b65 worktree and recorded as its own commit on branch scheduler_rework, which the owner approved. The ASan leak in labels_have_uniform_columns is not part of this instruction and stays open in this ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "3585a1e8-3c47-41f5-9be1-1ac8cc275da4",
+      "event": "ticket/started",
+      "at": "2026-11-29T23:27:00.099863Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "024dc8c9-7ddb-45db-a23a-4822ac1010d6",
+      "event": "ticket/note",
+      "at": "2026-11-30T01:22:29.322354Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Visibility cases made deterministic (test-only change in indigo_test/integration/test_agent_scheduler.c, ce145b65 worktree; no agent change). Root causes, reproduced by launching each case at fixed offsets of the 5-minute UTC grid (time % 300) on the unchanged tree: (1) visibility_starts_at_the_planned_time failed at every offset 245-268 s and passed at 225/235/275/285: best was only required to be 30 s ahead, but the VISIBILITY plan starts a run placed less than a minute after t0 at t0 when its constraints hold (vis_starts(), grid - grid_x < VIS_STEP; documented under Strategies/Constraints in SCHEDULER.md), so Target started at once and finished before wait_planned saw the reason - documented agent behaviour, test race. (2) visibility_due_run_starts_after_a_run failed at every offset 184-200 s and passed at 170/178/210: best lies up to 420 s ahead (best >= now + 120) and Target starts at best + 1, but wait_start had a fixed 400 s timeout counted from after the Before start, so it gave up seconds before the start. Fix: case (1) requires best >= now + 120 (keeps the one-minute rule plus upload/start time free at any offset); both cases wait for the Target start with a timeout derived from the planned start (best - time(NULL) + 60) instead of a fixed 400 s; case_timeout of both 480 -> 600 s; in case (2) the Before body computes its wait from Date.now() when it runs (best + 1 - now), so upload/start latency (ASan, load) no longer delays its end past best + 1. All assertions on the planned start (== best minute) and actual start (best..best+2 resp. best..best+5, started_before, single start) are unchanged. Audit of the other wall-clock cases (visibility_waits_for_the_plan, short_wait_keeps_the_idle_hook, slightly_early_end, wait_lets_urgent, replans_after_failure, shared startup hooks, window_wait_and_expiry, minute_ahead() night/idle cases): their windows/margins are protected by constraints or generous waits; no race found, unchanged. Verification: 15 offsets per cas",
+      "tokens": null
+    },
+    {
+      "event_id": "904397c6-7e30-4ade-b4a4-f98d1941108b",
+      "event": "ticket/closed",
+      "at": "2026-11-30T01:28:05.027640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Visibility test races fixed in indigo_test/integration/test_agent_scheduler.c; reviewed (pass), gate passed; committed on scheduler_rework as 8dba9abb6. The ASan leak in labels_have_uniform_columns remains open, see the notes.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T01:28:05.027614Z",
+    "reason": "Visibility test races fixed in indigo_test/integration/test_agent_scheduler.c; reviewed (pass), gate passed; committed on scheduler_rework as 8dba9abb6. The ASan leak in labels_have_uniform_columns remains open, see the notes.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T23:06:06.812909Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T23:26:59.832773Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 9,
+    "sha256": "e834b070d0233d03adfd00b92ceed62fafa741891d9ca7badda9df26c7b55a5f"
+  },
+  "flow": {
+    "profile": null,
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-29T23:15:30.359291Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "2026-11-29 23:15 UTC, S1 gate of ce145b65 (move-only tree): visibility_starts_at_the_planned_time failed at test_agent_scheduler.c:3614. The log shows: Timeout waiting for reason 'Target starts at ', reason is 'all tasks finished'. The task was already finished or expired when the plan reason was expected. The case builds its window from wall-clock time: it ends at best + 120 s, where best is the next 5-minute grid point.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T23:25:07.660135Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "2026-11-29, S1 gate rerun of ce145b65: visibility_due_run_starts_after_a_run failed at test_agent_scheduler.c:3644 with Timeout waiting for 'Starting task 'Target''. In two consecutive gate runs on the same tree, a different visibility case failed each time (204/205 both times).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-29T23:26:59.964108Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner instruction 2026-11-30: make the visibility cases deterministic before S2 of ce145b65. Scope: the intermittent visibility cases of test_agent_scheduler.c (visibility_starts_at_the_planned_time, visibility_due_run_starts_after_a_run, and any other wall-clock-dependent visibility case found). The work is done in the ce145b65 worktree and recorded as its own commit on branch scheduler_rework, which the owner approved. The ASan leak in labels_have_uniform_columns is not part of this instruction and stays open in this ticket.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T01:22:29.321838Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Visibility cases made deterministic (test-only change in indigo_test/integration/test_agent_scheduler.c, ce145b65 worktree; no agent change). Root causes, reproduced by launching each case at fixed offsets of the 5-minute UTC grid (time % 300) on the unchanged tree: (1) visibility_starts_at_the_planned_time failed at every offset 245-268 s and passed at 225/235/275/285: best was only required to be 30 s ahead, but the VISIBILITY plan starts a run placed less than a minute after t0 at t0 when its constraints hold (vis_starts(), grid - grid_x < VIS_STEP; documented under Strategies/Constraints in SCHEDULER.md), so Target started at once and finished before wait_planned saw the reason - documented agent behaviour, test race. (2) visibility_due_run_starts_after_a_run failed at every offset 184-200 s and passed at 170/178/210: best lies up to 420 s ahead (best >= now + 120) and Target starts at best + 1, but wait_start had a fixed 400 s timeout counted from after the Before start, so it gave up seconds before the start. Fix: case (1) requires best >= now + 120 (keeps the one-minute rule plus upload/start time free at any offset); both cases wait for the Target start with a timeout derived from the planned start (best - time(NULL) + 60) instead of a fixed 400 s; case_timeout of both 480 -> 600 s; in case (2) the Before body computes its wait from Date.now() when it runs (best + 1 - now), so upload/start latency (ASan, load) no longer delays its end past best + 1. All assertions on the planned start (== best minute) and actual start (best..best+2 resp. best..best+5, started_before, single start) are unchanged. Audit of the other wall-clock cases (visibility_waits_for_the_plan, short_wait_keeps_the_idle_hook, slightly_early_end, wait_lets_urgent, replans_after_failure, shared startup hooks, window_wait_and_expiry, minute_ahead() night/idle cases): their windows/margins are protected by constraints or generous waits; no race found, unchanged. Verification: 15 offsets per case incl. all failing ones 30/30; 4 waves x 10 runs of each case staggered 30 s over the grid beside a full suite each: 40/40 + 40/40, suites 4 x 205/205 (start - planned: 0 s 79x, 1 s 34x, 2 s 7x); make test-agent-scheduler 3 x 205/205 (2 standalone + gate); ASan suite 204/205, only the known labels_have_uniform_columns 713-byte leak (still open here); gate command (agent-scheduler, scheduler-simulators 12/12, two-servers 10/10, sandbox, buildsystem 25/25) passed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "ticket_id": "607f8658-132c-43be-92d1-77af565ee74a",
+  "revision": 5,
+  "title": "indigo_agent_scheduler: restructure S7 - extract the selection into _select.c",
+  "description": "Part of parent ticket ce145b65-08a9-446c-b027-e0ea95a91280 (scheduler internal restructuring). Follow the approved design .factory2/tickets/ce145b65-08a9-446c-b027-e0ea95a91280/design.md, its section 5 row S7, together with sections 2-4 and 6 and the owner decisions recorded in the parent's notes (Q7: do not touch ticket a3b3c361). No code from agent_planner. API, config format, task text, plans and decisions stay unchanged (invariants I1-I6). All gates of section 6 that apply to this step must stay green.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T21:09:56.679797Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": "ce145b65-08a9-446c-b027-e0ea95a91280",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "b9a39813-abc9-4165-b5f5-9c22f93045fd",
+      "event": "ticket/created",
+      "at": "2026-11-29T21:09:56.680709Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9450f177-7929-4bbb-bb25-0e1c8099e5e6",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T21:17:35.770008Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "52e6b5b0-9f98-4395-9ca6-fea803967db3",
+      "event": "ticket/started",
+      "at": "2026-11-30T06:40:08.776706Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "1873b490-f74a-4557-9b75-6461f06b47a3",
+      "event": "ticket/note",
+      "at": "2026-11-30T07:43:53.475525Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "S7 implemented on tree ca2dcca85ddbca3417e1a687b0186f1483ff8e3e (worktree HEAD after flow check wip commits). New pure module indigo_agent_scheduler_select.c/.h (hidden visibility, included by _internal.h): scheduler_model (tasks, order, hook names by run_kind, sky, setting/altitude weights, visibility, estimate_slot, phase/kind/current/run_start); scheduler_hook_kind/is_hook over the hook-name table, scheduler_estimate_pending, scheduler_select_urgent, scheduler_select_task (eligibility, scheduler_task_select state changes, score; returns slot, reason code SELECTION_TASK/PLANNED/NO_TASKS/ESTIMATING/WAITING/NOT_READY, estimating flag, candidates), scheduler_all_tasks_finished, scheduler_plan_input (plan_tasks[] of update_plan), scheduler_task_priority_text, scheduler_task_state_label, scheduler_task_light. run_phase, run_kind and MAX_TASKS moved from _internal.h to _select.h. Bus side: build_model() in indigo_agent_scheduler.c; hook_kind/is_hook/task_priority_text/select_urgent/all_tasks_finished/estimate_pending kept as thin wrappers; select_task() in _exec.c builds the model, sets dirty when estimating, calls select_planned for PLANNED, and for WAITING plans first (update_plan when plan_dirty, plan_due) and then set_next_run_reason, as before; update_plan and update_task_state_property use the pure functions. No planning or publishing in the module. Golden of the seeded regression (500 cases: slot, reason, urgent slot, all finished, hash of states/waiting reasons/candidates/labels/lights/hook kinds/plan input) recorded from the first extracted _select.c (md5 b9238a28) before any further edit; _select.c unchanged since, the only later edit was select_task() in _exec.c (one set_reason(\"\") site so the I1 inventory stays identical). Results: unit test_agent_scheduler_select 11/11; flow check whitespace+unit pass on ca2dcca8; gate first run: 206/206 integration, simulators 11/12 with the known 8d47f35a 'preemption used a retry', rerun on the same tree passed fully (206",
+      "tokens": null
+    },
+    {
+      "event_id": "61af46fe-a7a5-4bad-81ca-b61acf13acf3",
+      "event": "ticket/closed",
+      "at": "2026-11-30T07:50:21.293005Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "S7 done: select module with unit tests and seeded regression; reviewed (pass), configured checks and gate passed on tree ca2dcca85ddbca3417e1a687b0186f1483ff8e3e; committed on scheduler_rework as 91f35849125559e9b3fe9aba3de4544705c61215.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T07:50:21.292969Z",
+    "reason": "S7 done: select module with unit tests and seeded regression; reviewed (pass), configured checks and gate passed on tree ca2dcca85ddbca3417e1a687b0186f1483ff8e3e; committed on scheduler_rework as 91f35849125559e9b3fe9aba3de4544705c61215.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T07:43:53.475038Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "S7 implemented on tree ca2dcca85ddbca3417e1a687b0186f1483ff8e3e (worktree HEAD after flow check wip commits). New pure module indigo_agent_scheduler_select.c/.h (hidden visibility, included by _internal.h): scheduler_model (tasks, order, hook names by run_kind, sky, setting/altitude weights, visibility, estimate_slot, phase/kind/current/run_start); scheduler_hook_kind/is_hook over the hook-name table, scheduler_estimate_pending, scheduler_select_urgent, scheduler_select_task (eligibility, scheduler_task_select state changes, score; returns slot, reason code SELECTION_TASK/PLANNED/NO_TASKS/ESTIMATING/WAITING/NOT_READY, estimating flag, candidates), scheduler_all_tasks_finished, scheduler_plan_input (plan_tasks[] of update_plan), scheduler_task_priority_text, scheduler_task_state_label, scheduler_task_light. run_phase, run_kind and MAX_TASKS moved from _internal.h to _select.h. Bus side: build_model() in indigo_agent_scheduler.c; hook_kind/is_hook/task_priority_text/select_urgent/all_tasks_finished/estimate_pending kept as thin wrappers; select_task() in _exec.c builds the model, sets dirty when estimating, calls select_planned for PLANNED, and for WAITING plans first (update_plan when plan_dirty, plan_due) and then set_next_run_reason, as before; update_plan and update_task_state_property use the pure functions. No planning or publishing in the module. Golden of the seeded regression (500 cases: slot, reason, urgent slot, all finished, hash of states/waiting reasons/candidates/labels/lights/hook kinds/plan input) recorded from the first extracted _select.c (md5 b9238a28) before any further edit; _select.c unchanged since, the only later edit was select_task() in _exec.c (one set_reason(\"\") site so the I1 inventory stays identical). Results: unit test_agent_scheduler_select 11/11; flow check whitespace+unit pass on ca2dcca8; gate first run: 206/206 integration, simulators 11/12 with the known 8d47f35a 'preemption used a retry', rerun on the same tree passed fully (206/206, simulators 12/12, two servers 10/10, sandbox night script, buildsystem 24 OK); ASan 205/206 with only the known labels_have_uniform_columns 713-byte leak (8f32efce); strings.py inventory identical to scheduler_rework (--all differs only in #include names and extern \"C\"); bench_scheduler_plan identical to baseline except the timing line; _sky.c/_plan.c/_night.c/indigo_agent_scheduler.h unchanged; nm -D: only indigo_agent_scheduler and the pre-existing indigo_scheduler_* exports. Equivalence harness scratchpad/s7/eq (exec.c+publish.c+helpers of both trees, stubs for the rest): seeds 1..3000 x 20 steps, 0 differences (coverage: every reason, 5540 starts, 6289 'before the end of the run', 2937 planned-run reasons); 14 mutants all detected by the harness, 11 of them also by the unit test (the 3 others are bus-side). Project files: Makefile UNIT_TESTS + rule, Xcode both targets/group/unit tests group (5 new unique IDs, no .factory2), vcxproj/.filters CRLF/BOM, SCHEDULER.md Testing bullet.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T21:09:56.679797Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T21:17:35.769975Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "40376daca63b2fd7dfb84e2b0e81de5aec7c748d8118ef2ad570128775ec8fbc"
+  }
+}

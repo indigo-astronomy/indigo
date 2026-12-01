@@ -1,0 +1,425 @@
+{
+  "schema_version": 1,
+  "ticket_id": "47d14645-27b3-4efe-bf4b-70325d0b3aa9",
+  "revision": 19,
+  "title": "Makefile.drv: driver objects do not depend on driver headers, stale objects after a header change",
+  "description": "Found during scheduler rework S9 (parent ce145b65-08a9-446c-b027-e0ea95a91280). Makefile.drv builds driver objects without header dependencies, so after a change of a driver-private header such as indigo_drivers/agent_scheduler/indigo_agent_scheduler_internal.h, make keeps the old .o files in the driver archive. A struct layout change then produces a mixed archive; the scheduler integration suite failed 56 cases with 'free(): invalid pointer' until indigo_drivers/agent_scheduler/*.o were deleted by hand. Proposal: generate dependency files (-MMD -MP) in Makefile.drv and include them, or make the objects depend on the driver's headers; verify on Linux and macOS builds and with the buildsystem tests (make -C indigo_test test-buildsystem).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T10:57:41.861555Z",
+  "status": "closed",
+  "branch": "ticket/47d14645-27b3-4efe-bf4b-70325d0b3aa9",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0ce4727a-8f16-4631-bf99-10d4ca65ee88",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T14:39:34.060154Z",
+          "last_activity_at": "2026-11-30T14:46:25.394105Z",
+          "ended_at": "2026-11-30T14:46:25.394105Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 411333.951,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T14:39:34.060154Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/47d14645-27b3-4efe-bf4b-70325d0b3aa9"
+        },
+        {
+          "at": "2026-11-30T14:46:25.394105Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 411333.951,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "57c434c6-3361-4cca-8306-d598f878f60d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e238ec7f-8d1b-4069-a567-2f5faa16c539",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T14:46:25.394145Z",
+          "last_activity_at": "2026-11-30T14:49:32.841053Z",
+          "ended_at": "2026-11-30T14:49:32.841053Z",
+          "outcome": {
+            "summary": "No defects found. Makefile.drv: make -n -B with the old and new Makefile.drv gives identical compile lines apart from -MD -MP for C drivers (agent_scheduler, ccd_simulator, aux_dragonfly, mount_lx200) and C++ drivers (ccd_qhy, ccd_qhy2, ccd_qsi); the rules reuse the built-in COMPILE.c/COMPILE.cpp/OUTPUT_OPTION, so CFLAGS/CXXFLAGS/CPPFLAGS/TARGET_ARCH and target-specific variables apply as before. Recipe-less object rules in driver Makefile.inc files (aux_dragonfly, dome_dragonfly, agent_scheduler, agent_scripting) still add prerequisites; -include is last so the default goal is unchanged; .m keeps the built-in OBJC rule when COMPILE.m is missing (ifdef works in make 3.81). Built 6 drivers -j8 from clean (rc 0, .d written), second make: 0 compiles, no ar/link. Touching agent_scheduler_header.h rebuilt exactly the 4 including objects and the archive; touching aux_dragonfly/shared/dragonfly_shared.h rebuilt aux_ and dome_dragonfly objects; touching indigo_libs/indigo/indigo_names.h (-isystem) rebuilt mount_lx200 objects. make -C indigo_test test-buildsystem: 31 tests OK. New test is meaningful (first build, no-op, selective rebuild, deleted header, missing .d, clean), uses a TemporaryDirectory and explicit timestamps. No tracked .d files; .gitignore scope is the four driver trees only. Xcode ID unique, file reference in the buildsystem group, no build phase, no .factory2 reference. Docs in MAKEFILES.md accurate. Not verified: macOS (Apple make 3.81, Apple clang with -arch x86_64 -arch arm64 plus -MD); the same -MD scheme in indigocat/indigo_client already runs with those CFLAGS, so residual risk is low.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 187446.908,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T14:46:25.394145Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T14:49:32.841053Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "No defects found. Makefile.drv: make -n -B with the old and new Makefile.drv gives identical compile lines apart from -MD -MP for C drivers (agent_scheduler, ccd_simulator, aux_dragonfly, mount_lx200) and C++ drivers (ccd_qhy, ccd_qhy2, ccd_qsi); the rules reuse the built-in COMPILE.c/COMPILE.cpp/OUTPUT_OPTION, so CFLAGS/CXXFLAGS/CPPFLAGS/TARGET_ARCH and target-specific variables apply as before. Recipe-less object rules in driver Makefile.inc files (aux_dragonfly, dome_dragonfly, agent_scheduler, agent_scripting) still add prerequisites; -include is last so the default goal is unchanged; .m keeps the built-in OBJC rule when COMPILE.m is missing (ifdef works in make 3.81). Built 6 drivers -j8 from clean (rc 0, .d written), second make: 0 compiles, no ar/link. Touching agent_scheduler_header.h rebuilt exactly the 4 including objects and the archive; touching aux_dragonfly/shared/dragonfly_shared.h rebuilt aux_ and dome_dragonfly objects; touching indigo_libs/indigo/indigo_names.h (-isystem) rebuilt mount_lx200 objects. make -C indigo_test test-buildsystem: 31 tests OK. New test is meaningful (first build, no-op, selective rebuild, deleted header, missing .d, clean), uses a TemporaryDirectory and explicit timestamps. No tracked .d files; .gitignore scope is the four driver trees only. Xcode ID unique, file reference in the buildsystem group, no build phase, no .factory2 reference. Docs in MAKEFILES.md accurate. Not verified: macOS (Apple make 3.81, Apple clang with -arch x86_64 -arch arm64 plus -MD); the same -MD scheme in indigocat/indigo_client already runs with those CFLAGS, so residual risk is low."
+        }
+      ],
+      "result": {
+        "summary": "No defects found. Makefile.drv: make -n -B with the old and new Makefile.drv gives identical compile lines apart from -MD -MP for C drivers (agent_scheduler, ccd_simulator, aux_dragonfly, mount_lx200) and C++ drivers (ccd_qhy, ccd_qhy2, ccd_qsi); the rules reuse the built-in COMPILE.c/COMPILE.cpp/OUTPUT_OPTION, so CFLAGS/CXXFLAGS/CPPFLAGS/TARGET_ARCH and target-specific variables apply as before. Recipe-less object rules in driver Makefile.inc files (aux_dragonfly, dome_dragonfly, agent_scheduler, agent_scripting) still add prerequisites; -include is last so the default goal is unchanged; .m keeps the built-in OBJC rule when COMPILE.m is missing (ifdef works in make 3.81). Built 6 drivers -j8 from clean (rc 0, .d written), second make: 0 compiles, no ar/link. Touching agent_scheduler_header.h rebuilt exactly the 4 including objects and the archive; touching aux_dragonfly/shared/dragonfly_shared.h rebuilt aux_ and dome_dragonfly objects; touching indigo_libs/indigo/indigo_names.h (-isystem) rebuilt mount_lx200 objects. make -C indigo_test test-buildsystem: 31 tests OK. New test is meaningful (first build, no-op, selective rebuild, deleted header, missing .d, clean), uses a TemporaryDirectory and explicit timestamps. No tracked .d files; .gitignore scope is the four driver trees only. Xcode ID unique, file reference in the buildsystem group, no build phase, no .factory2 reference. Docs in MAKEFILES.md accurate. Not verified: macOS (Apple make 3.81, Apple clang with -arch x86_64 -arch arm64 plus -MD); the same -MD scheme in indigocat/indigo_client already runs with those CFLAGS, so residual risk is low.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 187446.908,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "01dc924e-3b0d-4e23-a83d-870811702344",
+      "event": "ticket/created",
+      "at": "2026-11-30T10:57:41.862168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bed898d0-d84c-42b0-922e-a1c5a488fb56",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T14:39:22.634459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "dedcd2f8-77b7-4b2f-85be-30b4bc12e8ec",
+      "event": "task/progress",
+      "at": "2026-11-30T14:39:34.060316Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "text": "Implementation started on branch ticket/47d14645-27b3-4efe-bf4b-70325d0b3aa9"
+    },
+    {
+      "event_id": "3eabbc4f-62d8-4d82-8af7-2246b5824f91",
+      "event": "ticket/started",
+      "at": "2026-11-30T14:39:34.061545Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/47d14645-27b3-4efe-bf4b-70325d0b3aa9",
+      "base": "master"
+    },
+    {
+      "event_id": "71b927a7-4872-4cd7-8fac-798effd6fcf9",
+      "event": "task/progress",
+      "at": "2026-11-30T14:39:55.213981Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "text": "Implementer started",
+      "attempt_id": "0ce4727a-8f16-4631-bf99-10d4ca65ee88",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e73368ae-77f8-43ae-876d-e20f0e34039a",
+      "event": "task/progress",
+      "at": "2026-11-30T14:41:37.135141Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "text": "Building libindigo in worktree to reproduce stale driver objects"
+    },
+    {
+      "event_id": "e1ba26ca-6f8c-40ef-93c6-bf5f41664628",
+      "event": "task/progress",
+      "at": "2026-11-30T14:43:19.956933Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "text": "Running buildsystem tests after Makefile.drv change"
+    },
+    {
+      "event_id": "be903003-2f33-4825-96b4-bac0c1895944",
+      "event": "task/progress",
+      "at": "2026-11-30T14:44:25.578071Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "text": "Full tree build (make all) in the worktree"
+    },
+    {
+      "event_id": "e4569a9b-06f7-4cb1-871e-8ee4f42c825e",
+      "event": "task/progress",
+      "at": "2026-11-30T14:45:45.362762Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "text": "Running test-buildsystem and flow check"
+    },
+    {
+      "event_id": "f5b8338e-4ad1-4bea-b1d3-7dc0fed606f0",
+      "event": "task/progress",
+      "at": "2026-11-30T14:45:57.924729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4f6f4efd-2143-42b8-b254-052b78f28892",
+      "event": "task/progress",
+      "at": "2026-11-30T14:45:57.962108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42415854-e76b-49f0-8691-2d20c10aaaa6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "698e07bd-a38a-4096-8177-28094cd8f41d",
+      "event": "check/passed",
+      "at": "2026-11-30T14:45:57.967148Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e40b486a0b5690e2f8827befbfb5084eaf61edb7",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "0f79d5a6-d42d-4210-82ff-e350307d4f39",
+      "event": "ticket/note",
+      "at": "2026-11-30T14:46:04.923040Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (before fix, Linux gcc 13.3, GNU make 4.3): agent_scheduler built with Makefile.drv, header touched, make rebuilt nothing. Fix: Makefile.drv pattern rules for .c/.cpp/.m use make's built-in COMPILE.* plus -MD -MP, depend on the .d (missing .d forces one rebuild, as in indigocat/indigo_client), -include the .d at the end, clean removes them, .gitignore ignores *.d in the four driver trees. After fix: full 'make -j6 all' rc=0 (388 driver compiles with -MD -MP); second 'make all' compiled no driver object (libindigo's indigo_build.o/libindigo.a/so are relinked every run by the phony indigo_build_c target, pre-existing, out of scope); touching indigo_agent_scheduler_plan.h rebuilt only indigo_agent_scheduler.o and indigo_agent_scheduler_plan.o and re-archived indigo_agent_scheduler.a. New indigo_test/buildsystem/test_driver_header_dependencies.py (6 tests, 3 fail against the old Makefile.drv); test-buildsystem 31 tests OK; flow check passed (whitespace selected). Exceptions without .d: aux_joystick, ccd_ptp (own Makefile, ccd_ptp lists headers manually), optional ccd_andor and ccd_rpi, and .m sources on a make without built-in COMPILE.m. Not verified: clang (not installed here) and macOS (Apple make 3.81).",
+      "tokens": null
+    },
+    {
+      "event_id": "f27370b0-71e3-42ea-9328-40703d3a410b",
+      "event": "task/progress",
+      "at": "2026-11-30T14:46:25.394212Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57c434c6-3361-4cca-8306-d598f878f60d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1b3fc3fc-f369-4efe-99f9-e3e425cce3b8",
+      "event": "review/started",
+      "at": "2026-11-30T14:46:25.394792Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "cfefb6dc-9d99-4387-95e2-2c56c6e36d2f",
+      "event": "task/progress",
+      "at": "2026-11-30T14:46:42.828570Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57c434c6-3361-4cca-8306-d598f878f60d",
+      "text": "Reviewing Makefile.drv dependency-file diff",
+      "attempt_id": "e238ec7f-8d1b-4069-a567-2f5faa16c539",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cee5b101-b323-495e-8fce-f7d6017bcdcb",
+      "event": "task/progress",
+      "at": "2026-11-30T14:47:36.336758Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57c434c6-3361-4cca-8306-d598f878f60d",
+      "text": "Comparing make -n compile lines old vs new Makefile.drv"
+    },
+    {
+      "event_id": "d532c3d4-9fa7-4dfa-8862-debc84d521ab",
+      "event": "task/progress",
+      "at": "2026-11-30T14:47:49.482667Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57c434c6-3361-4cca-8306-d598f878f60d",
+      "text": "Clean/no-op/header-touch builds of sample drivers, -j8"
+    },
+    {
+      "event_id": "d0a491f1-6083-47bb-8dd7-ca18d0ca2a08",
+      "event": "task/progress",
+      "at": "2026-11-30T14:49:32.841132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57c434c6-3361-4cca-8306-d598f878f60d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f7a651aa-a04e-4e7a-a61a-bc83ecb220e1",
+      "event": "review/passed",
+      "at": "2026-11-30T14:49:32.841766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57c434c6-3361-4cca-8306-d598f878f60d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e40b486a0b5690e2f8827befbfb5084eaf61edb7"
+    },
+    {
+      "event_id": "50eca69e-6da4-4d5b-a269-4838bd771031",
+      "event": "ticket/closed",
+      "at": "2026-11-30T14:53:21.082427Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T14:53:21.082246Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "815f6114b6292ef33d129359f3803bc6bdb67b1f"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e40b486a0b5690e2f8827befbfb5084eaf61edb7",
+        "tree": "83e52ad600239807cdd2fbf6b3bb6ef77fb9aab9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T14:45:57.961417Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/47d14645-27b3-4efe-bf4b-70325d0b3aa9/83e52ad60023-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "No defects found. Makefile.drv: make -n -B with the old and new Makefile.drv gives identical compile lines apart from -MD -MP for C drivers (agent_scheduler, ccd_simulator, aux_dragonfly, mount_lx200) and C++ drivers (ccd_qhy, ccd_qhy2, ccd_qsi); the rules reuse the built-in COMPILE.c/COMPILE.cpp/OUTPUT_OPTION, so CFLAGS/CXXFLAGS/CPPFLAGS/TARGET_ARCH and target-specific variables apply as before. Recipe-less object rules in driver Makefile.inc files (aux_dragonfly, dome_dragonfly, agent_scheduler, agent_scripting) still add prerequisites; -include is last so the default goal is unchanged; .m keeps the built-in OBJC rule when COMPILE.m is missing (ifdef works in make 3.81). Built 6 drivers -j8 from clean (rc 0, .d written), second make: 0 compiles, no ar/link. Touching agent_scheduler_header.h rebuilt exactly the 4 including objects and the archive; touching aux_dragonfly/shared/dragonfly_shared.h rebuilt aux_ and dome_dragonfly objects; touching indigo_libs/indigo/indigo_names.h (-isystem) rebuilt mount_lx200 objects. make -C indigo_test test-buildsystem: 31 tests OK. New test is meaningful (first build, no-op, selective rebuild, deleted header, missing .d, clean), uses a TemporaryDirectory and explicit timestamps. No tracked .d files; .gitignore scope is the four driver trees only. Xcode ID unique, file reference in the buildsystem group, no build phase, no .factory2 reference. Docs in MAKEFILES.md accurate. Not verified: macOS (Apple make 3.81, Apple clang with -arch x86_64 -arch arm64 plus -MD); the same -MD scheme in indigocat/indigo_client already runs with those CFLAGS, so residual risk is low.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e40b486a0b5690e2f8827befbfb5084eaf61edb7",
+        "tree": "83e52ad600239807cdd2fbf6b3bb6ef77fb9aab9",
+        "at": "2026-11-30T14:49:32.841025Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T14:46:04.922501Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (before fix, Linux gcc 13.3, GNU make 4.3): agent_scheduler built with Makefile.drv, header touched, make rebuilt nothing. Fix: Makefile.drv pattern rules for .c/.cpp/.m use make's built-in COMPILE.* plus -MD -MP, depend on the .d (missing .d forces one rebuild, as in indigocat/indigo_client), -include the .d at the end, clean removes them, .gitignore ignores *.d in the four driver trees. After fix: full 'make -j6 all' rc=0 (388 driver compiles with -MD -MP); second 'make all' compiled no driver object (libindigo's indigo_build.o/libindigo.a/so are relinked every run by the phony indigo_build_c target, pre-existing, out of scope); touching indigo_agent_scheduler_plan.h rebuilt only indigo_agent_scheduler.o and indigo_agent_scheduler_plan.o and re-archived indigo_agent_scheduler.a. New indigo_test/buildsystem/test_driver_header_dependencies.py (6 tests, 3 fail against the old Makefile.drv); test-buildsystem 31 tests OK; flow check passed (whitespace selected). Exceptions without .d: aux_joystick, ccd_ptp (own Makefile, ccd_ptp lists headers manually), optional ccd_andor and ccd_rpi, and .m sources on a make without built-in COMPILE.m. Not verified: clang (not installed here) and macOS (Apple make 3.81).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "815f6114b6292ef33d129359f3803bc6bdb67b1f",
+      "tree": "83e52ad600239807cdd2fbf6b3bb6ef77fb9aab9",
+      "base": "master",
+      "at": "2026-11-30T14:53:20.949149Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-30T10:57:41.861555Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-30T14:39:22.634425Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 598780.859,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "26be75395768077d7cc357338556c52b7fd41cf29075ea06e55749526d3d2d2b"
+  }
+}

@@ -48,6 +48,13 @@ UNIT_TESTS = \
 	$(UNIT_BUILD)/test_agent_scheduler_sky \
 	$(UNIT_BUILD)/test_agent_scheduler_plan \
 	$(UNIT_BUILD)/test_agent_scheduler_night \
+	$(UNIT_BUILD)/test_agent_scheduler_task \
+	$(UNIT_BUILD)/test_agent_scheduler_history \
+	$(UNIT_BUILD)/test_agent_scheduler_script \
+	$(UNIT_BUILD)/test_agent_scheduler_observe \
+	$(UNIT_BUILD)/test_agent_scheduler_safety \
+	$(UNIT_BUILD)/test_agent_scheduler_select \
+	$(UNIT_BUILD)/test_agent_scheduler_phase \
 	$(UNIT_BUILD)/test_agent_planner_task \
 	$(UNIT_BUILD)/test_agent_planner_sky \
 	$(UNIT_BUILD)/test_agent_planner_plan \
@@ -573,6 +580,27 @@ $(UNIT_BUILD)/test_agent_scheduler_plan: unit/test_agent_scheduler_plan.c test_r
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
 
 $(UNIT_BUILD)/test_agent_scheduler_night: unit/test_agent_scheduler_night.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_task: unit/test_agent_scheduler_task.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_task.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_history: unit/test_agent_scheduler_history.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_history.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_script: unit/test_agent_scheduler_script.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_script.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_observe: unit/test_agent_scheduler_observe.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_observe.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_script.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_safety: unit/test_agent_scheduler_safety.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_safety.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_select: unit/test_agent_scheduler_select.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_select.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_task.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_phase: unit/test_agent_scheduler_phase.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_phase.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_task.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_select.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
 
 $(UNIT_BUILD)/test_agent_planner_task: unit/test_agent_planner_task.c test_runner.h ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(UNIT_BUILD)
@@ -2684,12 +2712,11 @@ SCHEDULER_TEST_FLAGS = -DSEQUENCER_JS_PATH='"$(abspath ../indigo_drivers/agent_s
 $(INTEGRATION_BUILD)/test_agent_scheduler: integration/test_agent_scheduler.c integration/parallel_case_runner.h test_runner.h ../indigo_drivers/agent_scripting/library/Sequencer.js $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(BUILD_DRIVERS)/indigo_agent_scripting.a $(BUILD_LIB)/libindigo.a $(BUILD_LIB)/libindigocat.a | $(INTEGRATION_BUILD)
 	$(CC) $(TEST_CFLAGS) $(SCHEDULER_TEST_FLAGS) $< -o $@ $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(BUILD_DRIVERS)/indigo_agent_scripting.a $(TEST_LDFLAGS) -lindigocat
 
-# Sequencer.js.dat is not checked in; the Scheduler Agent's own rule generates it with indigo_hexdump.
-../indigo_drivers/agent_scheduler/Sequencer.js.dat: ../indigo_drivers/agent_scripting/library/Sequencer.js
-	$(MAKE) -C ../indigo_drivers/agent_scheduler -f ../../Makefile.drv Sequencer.js.dat
+# every source of the agent, so that splitting a file needs no change here
+SCHEDULER_SOURCES = $(wildcard ../indigo_drivers/agent_scheduler/*.c)
 
-$(INTEGRATION_BUILD)/test_agent_scheduler_asan: integration/test_agent_scheduler.c integration/parallel_case_runner.h test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.c ../indigo_drivers/agent_scheduler/Sequencer.js.dat $(BUILD_DRIVERS)/indigo_agent_scripting.a | $(INTEGRATION_BUILD)
-	$(CC) $(TEST_CFLAGS) $(SCHEDULER_TEST_FLAGS) -I../indigo_drivers/agent_scheduler -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -o $@ $< ../indigo_drivers/agent_scheduler/indigo_agent_scheduler.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.c $(BUILD_DRIVERS)/indigo_agent_scripting.a $(TEST_LDFLAGS) -lindigocat -fsanitize=address,undefined
+$(INTEGRATION_BUILD)/test_agent_scheduler_asan: integration/test_agent_scheduler.c integration/parallel_case_runner.h test_runner.h $(SCHEDULER_SOURCES) $(wildcard ../indigo_drivers/agent_scheduler/*.h) $(BUILD_DRIVERS)/indigo_agent_scripting.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) $(SCHEDULER_TEST_FLAGS) -I../indigo_drivers/agent_scheduler -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -o $@ $< $(SCHEDULER_SOURCES) $(BUILD_DRIVERS)/indigo_agent_scripting.a $(TEST_LDFLAGS) -lindigocat -fsanitize=address,undefined
 
 # Opt-in native server acceptance: the Scheduler Agent runs capture, slew, guiding and urgent tasks
 # against the CCD and mount simulators, and the unsafe hold with the Auxiliary Agent and the aux simulator, in a private indigo_server.

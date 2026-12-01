@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "ticket_id": "680300ce-9ec4-431a-af9b-4313d7659b8b",
+  "revision": 5,
+  "title": "indigo_agent_scheduler: restructure S5 - task state transitions in _task.c",
+  "description": "Part of parent ticket ce145b65-08a9-446c-b027-e0ea95a91280 (scheduler internal restructuring). Follow the approved design .factory2/tickets/ce145b65-08a9-446c-b027-e0ea95a91280/design.md, its section 5 row S5, together with sections 2-4 and 6 and the owner decisions recorded in the parent's notes (Q7: do not touch ticket a3b3c361). No code from agent_planner. API, config format, task text, plans and decisions stay unchanged (invariants I1-I6). All gates of section 6 that apply to this step must stay green.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-29T21:09:56.362957Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": "ce145b65-08a9-446c-b027-e0ea95a91280",
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "45ed3ad6-87c6-4986-b9ec-efd557af0e00",
+      "event": "ticket/created",
+      "at": "2026-11-29T21:09:56.363568Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a4ac21d3-d9f0-4d01-862a-6a7883a24137",
+      "event": "ticket/confirmed",
+      "at": "2026-11-29T21:17:35.500097Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "59e6d1ef-f033-4d10-a098-522ef4b44042",
+      "event": "ticket/started",
+      "at": "2026-11-30T04:14:44.165901Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "d50d57c0-08e1-4074-a712-e5ae878ab493",
+      "event": "ticket/note",
+      "at": "2026-11-30T05:32:13.457800Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "S5 done on tree 37537cea323e871750b61c1fbd9eadb908d5b243 (worktree HEAD 49042633a). Changes: _task.h/_task.c get stop_reason (moved from _internal.h), scheduler_task_event, scheduler_task_message, scheduler_task_removal, scheduler_task_outcome, the static const table scheduler_task_transitions[] (24 rows of design 2.6, each with event, from-mask, to, message, removal of a stored and of a one-off task) and pure functions scheduler_task_create/edit/select/start/finish_run/finish_stop/tick/reset; apply_status checks its restore against the table. Every function asserts (side-effect free, pure lookup) that the transition made is listed. Call sites: create_task->scheduler_task_create, replace_text->scheduler_task_edit, select_task->scheduler_task_select, start_task->scheduler_task_start, finish_task->scheduler_task_finish_run, finish_stop->scheduler_task_finish_stop, update_task_states->scheduler_task_tick, RESET/RESET_ALL->scheduler_task_reset (static reset_task removed). Messages stay in _exec.c (send_task_message, same literals), urgent counting/removal in remove_finished_task; order kept: history entry, transition, message, phase/flags, removal or pending edit, save. run_result stays in _history.h: the outcome carries a message kind, not a run result (the history result is fixed by the stop reason before the transition). Unit tests: test_agent_scheduler_task 25 cases (12 existing unchanged + 13 new, incl. table-vs-functions check with negative control). Evidence: string inventory identical to pre-S5 (strings and --all), baseline diff only the S4 message; bench_scheduler_plan identical; equivalence harness (scratchpad s5/eq: real exec.c+commands.c of both trees with recording bus stubs, random add/urgent/restore/edit/estimate/select+start/finish/begin_stop/finish_stop/tick/reset/reset-all/delete/foreign-stop) 2000 seeds x 400 events identical, every task message kind covered; negative controls (history after message; preempt delay +1 s) differ in 100/100 and 27/100 se",
+      "tokens": null
+    },
+    {
+      "event_id": "17cf763e-8a16-4c48-8c2b-a244e49ee0be",
+      "event": "ticket/closed",
+      "at": "2026-11-30T05:44:10.950195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "S5 done: task transitions with table and unit tests; reviewed (pass), configured checks and gate passed on tree 37537cea323e871750b61c1fbd9eadb908d5b243; committed on scheduler_rework as 4c97de726f9b2956f17e7c7eb108df387ff301bd.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T05:44:10.950168Z",
+    "reason": "S5 done: task transitions with table and unit tests; reviewed (pass), configured checks and gate passed on tree 37537cea323e871750b61c1fbd9eadb908d5b243; committed on scheduler_rework as 4c97de726f9b2956f17e7c7eb108df387ff301bd.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T05:32:13.457322Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "S5 done on tree 37537cea323e871750b61c1fbd9eadb908d5b243 (worktree HEAD 49042633a). Changes: _task.h/_task.c get stop_reason (moved from _internal.h), scheduler_task_event, scheduler_task_message, scheduler_task_removal, scheduler_task_outcome, the static const table scheduler_task_transitions[] (24 rows of design 2.6, each with event, from-mask, to, message, removal of a stored and of a one-off task) and pure functions scheduler_task_create/edit/select/start/finish_run/finish_stop/tick/reset; apply_status checks its restore against the table. Every function asserts (side-effect free, pure lookup) that the transition made is listed. Call sites: create_task->scheduler_task_create, replace_text->scheduler_task_edit, select_task->scheduler_task_select, start_task->scheduler_task_start, finish_task->scheduler_task_finish_run, finish_stop->scheduler_task_finish_stop, update_task_states->scheduler_task_tick, RESET/RESET_ALL->scheduler_task_reset (static reset_task removed). Messages stay in _exec.c (send_task_message, same literals), urgent counting/removal in remove_finished_task; order kept: history entry, transition, message, phase/flags, removal or pending edit, save. run_result stays in _history.h: the outcome carries a message kind, not a run result (the history result is fixed by the stop reason before the transition). Unit tests: test_agent_scheduler_task 25 cases (12 existing unchanged + 13 new, incl. table-vs-functions check with negative control). Evidence: string inventory identical to pre-S5 (strings and --all), baseline diff only the S4 message; bench_scheduler_plan identical; equivalence harness (scratchpad s5/eq: real exec.c+commands.c of both trees with recording bus stubs, random add/urgent/restore/edit/estimate/select+start/finish/begin_stop/finish_stop/tick/reset/reset-all/delete/foreign-stop) 2000 seeds x 400 events identical, every task message kind covered; negative controls (history after message; preempt delay +1 s) differ in 100/100 and 27/100 seeds; I2 round trip of rt/synthetic.config byte-identical pre vs S5, unsafe variant identical after masking the run-time #safety time. Configured flow check passed (whitespace, unit). Gate: first run failed hooks_run_at_start_idle_and_stop (wait for plan with Later) at 04:51 UTC; the same case failed identically with pre-S5 and pre-S1 (c21fd6190) builds at that hour and passed again at 05:15 UTC: time-of-day dependent test, not S5; rest of gate passed; full gate rerun passed: test-agent-scheduler 206/206, simulators 12/12, two servers 10/10, sandbox OK, buildsystem OK. ASan: 205/206, only the known labels_have_uniform_columns 713-byte leak (8f32efce). Linux/macOS make builds have no NDEBUG, so the transition assert is live there (Windows Release defines NDEBUG).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-29T21:09:56.362957Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-29T21:17:35.500064Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "8027c22f281df6d12e25aa40f993f069e7f955eb54b650637ac090facd5a9d80"
+  }
+}

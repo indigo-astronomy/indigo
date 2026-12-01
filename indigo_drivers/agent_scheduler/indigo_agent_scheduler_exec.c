@@ -1,0 +1,1358 @@
+// Copyright (c) 2026 Rumen G. Bogdanovski
+// All rights reserved.
+//
+// You can use this software under the terms of 'INDIGO Astronomy
+// open-source license' (see LICENSE.md).
+//
+// THIS SOFTWARE IS PROVIDED BY THE AUTHORS 'AS IS' AND ANY EXPRESS
+// OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+// GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+// WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+// NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+// version history
+// 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
+
+/** INDIGO Scheduler agent, sequencer ownership, runs, observation data, selection, state machine and the pass
+ \file indigo_agent_scheduler_exec.c
+ */
+
+#include "indigo_agent_scheduler_internal.h"
+
+// -------------------------------------------------------------------------------- Sequencer owner
+
+// SEQUENCER_OWNER names the scheduler and the configured agents as the Scripting Agent knows them; the solver counts only when one is configured
+static bool owner_matches(indigo_device *device, char owner[OWNER_COUNT][INDIGO_NAME_SIZE]) {
+	if (strcmp(owner[OWNER_NAME], device->name)) {
+		return false;
+	}
+	for (int i = OWNER_IMAGER; i < OWNER_COUNT; i++) {
+		agent_role role = owner_item_roles[i];
+		if (role == ROLE_SOLVER && *agent_name(device, ROLE_SOLVER) == 0) {
+			continue;
+		}
+		char expected[INDIGO_NAME_SIZE];
+		scripting_view(agent_name(device, ROLE_SCRIPTING), agent_name(device, role), expected);
+		if (strcmp(owner[i], expected)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool owner_is_current(indigo_device *device) {
+	char owner[OWNER_COUNT][INDIGO_NAME_SIZE];
+	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+	memcpy(owner, PRIVATE_DATA->observed.owner, sizeof(owner));
+	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+	return owner_matches(device, owner);
+}
+
+// takes the sequencer for the scheduler with the configured agents, or releases it; a Scripting Agent with an older Sequencer.js ignores both
+static void send_owner_script(indigo_device *device, bool take) {
+	int token = ++PRIVATE_DATA->token;
+	const char *scripting = agent_name(device, ROLE_SCRIPTING);
+	char *script = take ? take_script(scripting, device->name, agent_name(device, owner_item_roles[OWNER_IMAGER]), agent_name(device, owner_item_roles[OWNER_MOUNT]), agent_name(device, owner_item_roles[OWNER_GUIDER]), agent_name(device, owner_item_roles[OWNER_SOLVER]), token) : release_script(scripting, device->name, token);
+	// recorded before it is sent, so that its effect always finds it; a script like the last one recorded adds nothing to match, it only extends that one to its token
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	char kind = take ? 'T' : 'R';
+	pthread_mutex_lock(&observed->mutex);
+	if (observed->owner_script_count == 0 || observed->owner_scripts[observed->owner_script_count - 1] != kind) {
+		if (observed->owner_script_count == MAX_OWNER_SCRIPTS) {
+			remove_owner_scripts(observed, 1);
+		}
+		observed->owner_scripts[observed->owner_script_count++] = kind;
+	}
+	observed->owner_script_tokens[observed->owner_script_count - 1] = token;
+	pthread_mutex_unlock(&observed->mutex);
+	PRIVATE_DATA->owner_sent = indigo_monotonic_time();
+	INDIGO_DRIVER_DEBUG(DRIVER_NAME, "%s the sequencer of %s", take ? "Taking" : "Releasing", agent_name(device, ROLE_SCRIPTING));
+	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
+	const char *values[] = { script };
+	indigo_change_text_property(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
+	free(script);
+}
+
+// the release at the end of a run; a release by hand lasts until the next START, the scheduler then releases nothing
+void release_owner(indigo_device *device) {
+	if (PRIVATE_DATA->owner_held && !PRIVATE_DATA->owner_released) {
+		pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+		bool present = PRIVATE_DATA->observed.scripting_present;
+		pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+		if (present) {
+			send_owner_script(device, false);
+		}
+	}
+	PRIVATE_DATA->owner_held = false;
+}
+
+// -------------------------------------------------------------------------------- Run phase and process
+
+// the run phase changes only here and in begin_stop(), the stop reason of a STOPPING run in set_stop_reason() and begin_stop(); the debug check that the change is listed has no side effect
+static void set_phase(indigo_device *device, run_phase phase) {
+	assert(scheduler_phase_transition_listed(PRIVATE_DATA->phase, PRIVATE_DATA->stop, phase, PRIVATE_DATA->stop));
+	PRIVATE_DATA->phase = phase;
+}
+
+// another reason of a stop already in progress
+void set_stop_reason(indigo_device *device, stop_reason reason) {
+	assert(scheduler_phase_transition_listed(PRIVATE_DATA->phase, PRIVATE_DATA->stop, PRIVATE_DATA->phase, reason));
+	PRIVATE_DATA->stop = reason;
+}
+
+scheduler_process_state process_state(indigo_device *device) {
+	return scheduler_process_state_of(PRIVATE_DATA->started, PRIVATE_DATA->stop_requested, PRIVATE_DATA->automatic_stop, PRIVATE_DATA->hold);
+}
+
+// the debug check that a change of the process state from the state given is listed; it has no side effect
+void check_process_transition(indigo_device *device, scheduler_process_state from) {
+	assert(scheduler_process_transition_listed(from, process_state(device)));
+	(void)device;
+	(void)from;
+}
+
+// -------------------------------------------------------------------------------- Running tasks
+
+void set_reason(indigo_device *device, const char *reason) {
+	INDIGO_COPY_VALUE(PRIVATE_DATA->reason, reason ? reason : "");
+	PRIVATE_DATA->reason_follows_plan = false;
+}
+
+static void apply_pending_edit(indigo_device *device, scheduler_task *task, int slot) {
+	if (task->pending_text) {
+		char *text = task->pending_text;
+		task->pending_text = NULL;
+		replace_text(device, slot, text, &task->pending_header);
+		free(text);
+	}
+}
+
+void request_stop(indigo_device *device, indigo_property_state state, const char *text) {
+	scheduler_process_state from = process_state(device);
+	PRIVATE_DATA->stop_requested = true;
+	PRIVATE_DATA->automatic_stop = false;
+	PRIVATE_DATA->stop_state = state;
+	INDIGO_COPY_VALUE(PRIVATE_DATA->stop_text, text);
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+	check_process_transition(device, from);
+}
+
+// -------------------------------------------------------------------------------- Observation data
+
+// the Imager Agent as it is before the scheduler labels a run, so that all folders hang off the same base
+void capture_original(indigo_device *device) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	PRIVATE_DATA->original_valid = observed->imager_known;
+	INDIGO_COPY_VALUE(PRIVATE_DATA->original_dir, observed->imager_dir);
+	INDIGO_COPY_VALUE(PRIVATE_DATA->original_object, observed->imager_object);
+	pthread_mutex_unlock(&observed->mutex);
+}
+
+// the characters the CCD driver keeps in a file name, anything else becomes an underscore
+static void sanitize_folder(const char *name, char *folder, size_t size) {
+	size_t length = 0;
+	for (; *name && length < size - 1; name++) {
+		unsigned char c = (unsigned char)*name;
+		folder[length++] = isalnum(c) || strchr("-_. ()[]{}+=@#$%&!~^", c) ? (char)c : '_';
+	}
+	folder[length] = 0;
+	if (!strcmp(folder, ".") || !strcmp(folder, "..")) {
+		strcpy(folder, "_");
+	}
+}
+
+// the folder of the task: the @folder key decides, the FOLDER setting gives every task its own folder named after it; a hook gets a folder only from @folder
+static bool data_directory(indigo_device *device, scheduler_task *task, bool hook, char *directory, size_t size) {
+	const char *name = task->header.name;
+	if (task->header.folder_none) {
+		return false;
+	} else if (*task->header.folder) {
+		name = task->header.folder;
+	} else if (hook || !DATA_FOLDER_ITEM->sw.value) {
+		return false;
+	}
+	const char *base = indigo_get_text_item_value(DATA_DIR_BASE_ITEM);
+	if (*base == 0) {
+		base = PRIVATE_DATA->original_dir;
+	}
+	char folder[SCHEDULER_TASK_NAME_SIZE];
+	sanitize_folder(name, folder, sizeof(folder));
+	size_t length = strlen(base);
+	bool terminated = length == 0 || base[length - 1] == '/' || base[length - 1] == INDIGO_PATH_SEPATATOR;
+	snprintf(directory, size, "%s%s%s%c", base, terminated ? "" : (char[]){ INDIGO_PATH_SEPATATOR, 0 }, folder, INDIGO_PATH_SEPATATOR);
+	return true;
+}
+
+// a FITS string value is quoted, a quote inside it is doubled, the whole value is at most 58 characters long
+static void fits_string(const char *text, char *value, size_t size) {
+	size_t length = 0;
+	value[length++] = '\'';
+	for (; *text; text++) {
+		size_t needed = *text == '\'' ? 2 : 1;
+		if (length + needed > 57 || length + needed + 2 > size) {
+			break;
+		}
+		while (needed--) {
+			value[length++] = *text;
+		}
+	}
+	value[length++] = '\'';
+	value[length] = 0;
+}
+
+static void set_fits_header(indigo_device *device, const char *keyword, const char *value) {
+	const char *items[] = { CCD_SET_FITS_HEADER_KEYWORD_ITEM_NAME, CCD_SET_FITS_HEADER_VALUE_ITEM_NAME };
+	const char *values[] = { keyword, value };
+	indigo_change_text_property(agent_client, agent_name(device, ROLE_IMAGER), CCD_SET_FITS_HEADER_PROPERTY_NAME, 2, items, values);
+}
+
+// the data headers a task can set, the bit of each one is its index
+static const struct {
+	const char *keyword;
+	size_t offset;
+} data_headers[] = {
+	{ "OBSERVER", offsetof(scheduler_header, observer) },
+	{ "PI_NAME", offsetof(scheduler_header, pi) },
+	{ "PROPID", offsetof(scheduler_header, project) }
+};
+
+// labels the data of a run with its task, before the script runs; nothing is applied when the Imager Agent is not known
+// a hook may deselect the camera, which takes CCD_LOCAL_MODE from the Imager Agent and loses the restore, so a hook is not labelled; only its @folder sets the folder
+static void apply_context(indigo_device *device, scheduler_task *task, int run_number) {
+	bool hook = PRIVATE_DATA->kind != RUN_TASK;
+	PRIVATE_DATA->context_applied = PRIVATE_DATA->context_fits = false;
+	PRIVATE_DATA->context_headers = 0;
+	if (!PRIVATE_DATA->original_valid) {
+		capture_original(device);
+	}
+	if (!PRIVATE_DATA->original_valid) {
+		return;
+	}
+	const char *items[2];
+	const char *values[2];
+	int count = 0;
+	char directory[INDIGO_VALUE_SIZE];
+	if (DATA_OBJECT_ITEM->sw.value && !hook) {
+		items[count] = CCD_LOCAL_MODE_OBJECT_ITEM_NAME;
+		values[count++] = task->header.name;
+	}
+	if (data_directory(device, task, hook, directory, sizeof(directory))) {
+		items[count] = CCD_LOCAL_MODE_DIR_ITEM_NAME;
+		values[count++] = directory;
+	}
+	if (count > 0) {
+		indigo_change_text_property(agent_client, agent_name(device, ROLE_IMAGER), CCD_LOCAL_MODE_PROPERTY_NAME, count, items, values);
+		PRIVATE_DATA->context_applied = true;
+	}
+	if (DATA_FITS_ITEM->sw.value && !hook) {
+		char value[INDIGO_VALUE_SIZE];
+		char night[32];
+		fits_string(task->header.name, value, sizeof(value));
+		set_fits_header(device, "SCHTASK", value);
+		snprintf(value, sizeof(value), "%d", run_number);
+		set_fits_header(device, "SCHRUN", value);
+		indigo_timetoisolocal(time(NULL) - 12 * 3600, night, sizeof(night));
+		night[10] = 0;
+		fits_string(night, value, sizeof(value));
+		set_fits_header(device, "SCHNIGHT", value);
+		for (int i = 0; i < 3; i++) {
+			const char *text = (const char *)&task->header + data_headers[i].offset;
+			if (*text) {
+				fits_string(text, value, sizeof(value));
+				set_fits_header(device, data_headers[i].keyword, value);
+				PRIVATE_DATA->context_headers |= 1 << i;
+			}
+		}
+		PRIVATE_DATA->context_applied = PRIVATE_DATA->context_fits = true;
+	}
+}
+
+// puts the Imager Agent back as it was found, after a run of any outcome
+static void restore_context(indigo_device *device) {
+	if (!PRIVATE_DATA->context_applied) {
+		return;
+	}
+	PRIVATE_DATA->context_applied = false;
+	const char *items[] = { CCD_LOCAL_MODE_DIR_ITEM_NAME, CCD_LOCAL_MODE_OBJECT_ITEM_NAME };
+	const char *values[] = { PRIVATE_DATA->original_dir, PRIVATE_DATA->original_object };
+	indigo_change_text_property(agent_client, agent_name(device, ROLE_IMAGER), CCD_LOCAL_MODE_PROPERTY_NAME, 2, items, values);
+	if (PRIVATE_DATA->context_fits) {
+		static const char *keywords[] = { "SCHTASK", "SCHRUN", "SCHNIGHT" };
+		for (int i = 0; i < 3; i++) {
+			indigo_change_text_property_1(agent_client, agent_name(device, ROLE_IMAGER), CCD_REMOVE_FITS_HEADERS_PROPERTY_NAME, CCD_REMOVE_FITS_HEADER_KEYWORD_ITEM_NAME, "%s", keywords[i]);
+		}
+		for (int i = 0; i < 3; i++) {
+			if (PRIVATE_DATA->context_headers & (1 << i)) {
+				indigo_change_text_property_1(agent_client, agent_name(device, ROLE_IMAGER), CCD_REMOVE_FITS_HEADERS_PROPERTY_NAME, CCD_REMOVE_FITS_HEADER_KEYWORD_ITEM_NAME, "%s", data_headers[i].keyword);
+			}
+		}
+		PRIVATE_DATA->context_headers = 0;
+		PRIVATE_DATA->context_fits = false;
+	}
+	// a stopped scheduler takes the Imager Agent as it is the next time
+	if (!PRIVATE_DATA->started) {
+		PRIVATE_DATA->original_valid = false;
+	}
+}
+
+void stop_scheduler(indigo_device *device, indigo_property_state state, const char *message) {
+	scheduler_process_state from = process_state(device);
+	release_owner(device);
+	PRIVATE_DATA->started = false;
+	if (!PRIVATE_DATA->context_applied) {
+		PRIVATE_DATA->original_valid = false;
+	}
+	PRIVATE_DATA->stop_requested = false;
+	PRIVATE_DATA->startup_pending = false;
+	PRIVATE_DATA->shutdown_ran = false;
+	// last_unsafe stays, a later START waits again if needed
+	PRIVATE_DATA->hold = HOLD_NONE;
+	// the last reason stays, a stopped scheduler does not follow the plan
+	PRIVATE_DATA->reason_follows_plan = false;
+	check_process_transition(device, from);
+	set_scheduler_state(device, state, message);
+}
+
+// records the end of the current run with the run and priority columns the plan shows for it
+static void add_history(indigo_device *device, scheduler_task *task, run_result result, const char *reason) {
+	char mark = PRIVATE_DATA->kind != RUN_TASK ? 'H' : is_urgent(task) ? 'U' : ' ';
+	char priority[48], text[48];
+	int repeat = 0;
+	if (PRIVATE_DATA->kind != RUN_TASK) {
+		snprintf(priority, sizeof(priority), "hook %s", plan_hook_name(PRIVATE_DATA->kind));
+	} else {
+		snprintf(priority, sizeof(priority), "%s", task_priority_text(device, task, text, sizeof(text)));
+		repeat = task->header.repeat;
+	}
+	scheduler_history_insert(&PRIVATE_DATA->history, task->header.name, PRIVATE_DATA->run_number, repeat, priority, PRIVATE_DATA->run_start, time(NULL), result, mark, reason);
+	update_history_property(device);
+}
+
+// a run or hook that ends RUN_END_TOLERANCE or more before or after its planned end changes the plan, which is computed anew from its end; one that ends on time keeps it
+static void check_run_end(indigo_device *device, scheduler_task *task, time_t now) {
+	time_t planned = PRIVATE_DATA->run_start + task_duration(task, NULL);
+	if (labs((long)(now - planned)) >= RUN_END_TOLERANCE) {
+		PRIVATE_DATA->due.plan_changed = true;
+	}
+}
+
+// a hook runs outside the state machine of its task
+static void finish_hook(indigo_device *device, run_result result, const char *message) {
+	int slot = PRIVATE_DATA->current;
+	scheduler_task *task = PRIVATE_DATA->tasks + slot;
+	run_kind kind = PRIVATE_DATA->kind;
+	check_run_end(device, task, time(NULL));
+	restore_context(device);
+	add_history(device, task, result, message);
+	set_phase(device, RUN_IDLE);
+	PRIVATE_DATA->current = -1;
+	PRIVATE_DATA->kind = RUN_TASK;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = true;
+	if (result == RESULT_UNSAFE) {
+		indigo_send_message(device, NULL, "Hook '%s' aborted by unsafe conditions", task->header.name);
+	} else if (result != RESULT_SUCCEEDED) {
+		indigo_send_message(device, NULL, "Hook '%s' %s%s%s", task->header.name, run_result_names[result], message && *message ? ": " : "", message ? message : "");
+	} else {
+		indigo_send_message(device, NULL, "Hook '%s' completed", task->header.name);
+	}
+	switch (kind) {
+		case RUN_STARTUP_HOOK:
+			if (result == RESULT_UNSAFE) {
+				// interrupted by the unsafe hold, the startup hook runs again after it
+				PRIVATE_DATA->startup_pending = true;
+			} else if (result != RESULT_SUCCEEDED && !PRIVATE_DATA->stop_requested) {
+				// an ABORT during the startup hook already requested the stop, which runs the shutdown hook
+				stop_scheduler(device, INDIGO_ALERT_STATE, "The startup hook failed, the scheduler stopped");
+			}
+			break;
+		case RUN_SHUTDOWN_HOOK:
+			if (PRIVATE_DATA->stop_requested) {
+				stop_scheduler(device, result == RESULT_SUCCEEDED ? PRIVATE_DATA->stop_state : INDIGO_ALERT_STATE, PRIVATE_DATA->stop_text);
+			} else {
+				// START during the shutdown hook continues scheduling, after the startup hook prepares again
+				PRIVATE_DATA->shutdown_ran = false;
+				PRIVATE_DATA->startup_pending = *indigo_get_text_item_value(HOOKS_STARTUP_ITEM) != 0;
+			}
+			break;
+		case RUN_IDLE_HOOK:
+			PRIVATE_DATA->idle_hook_done = true;
+			break;
+		case RUN_NIGHT_START_HOOK:
+		case RUN_RESUME_HOOK:
+		case RUN_SAFE_HOOK:
+			if (result == RESULT_SUCCEEDED) {
+				PRIVATE_DATA->standby = false;
+			} else if (result != RESULT_UNSAFE && !PRIVATE_DATA->stop_requested) {
+				// the equipment is half prepared, the shutdown hook puts it away; an unsafe hold leaves the standby as it is, the safe or resume hook prepares later
+				request_stop(device, INDIGO_ALERT_STATE, kind == RUN_NIGHT_START_HOOK ? "The night start hook failed, the scheduler stopped" : kind == RUN_RESUME_HOOK ? "The resume hook failed, the scheduler stopped" : "The safe hook failed, the scheduler stopped");
+			}
+			break;
+		case RUN_UNSAFE_HOOK:
+			if (result == RESULT_FAILED && !PRIVATE_DATA->stop_requested) {
+				request_stop(device, INDIGO_ALERT_STATE, "The unsafe hook failed, the scheduler stopped");
+			}
+			break;
+		case RUN_NIGHT_END_HOOK:
+		case RUN_TASK:
+			break;
+	}
+	// a hook interrupted by the unsafe hold ends no chain, a following hook naming the same task runs again
+	PRIVATE_DATA->chain_slot = result == RESULT_UNSAFE ? -1 : slot;
+	PRIVATE_DATA->chain_ok = result == RESULT_SUCCEEDED;
+	apply_pending_edit(device, task, slot);
+	schedule_save(device);
+}
+
+// a one-off urgent task that ends leaves the task list, its outcome is counted apart
+static void count_urgent(indigo_device *device, bool success) {
+	if (success) {
+		if (PRIVATE_DATA->history.urgent_done < MAX_URGENT_COUNT) {
+			PRIVATE_DATA->history.urgent_done++;
+		}
+	} else if (PRIVATE_DATA->history.urgent_failed < MAX_URGENT_COUNT) {
+		PRIVATE_DATA->history.urgent_failed++;
+	}
+}
+
+// the message of a task state transition, sent right after the transition; message is the reason of a failure
+static void send_task_message(indigo_device *device, scheduler_task *task, scheduler_task_message kind, const char *message) {
+	switch (kind) {
+		case TASK_MESSAGE_NONE:
+			break;
+		case TASK_MESSAGE_COMPLETED:
+			indigo_send_message(device, NULL, "Task '%s' completed", task->header.name);
+			break;
+		case TASK_MESSAGE_COMPLETED_RUN:
+			indigo_send_message(device, NULL, "Task '%s' completed run %d of %d", task->header.name, task->runs, task->header.repeat);
+			break;
+		case TASK_MESSAGE_FAILED_RETRIED:
+			indigo_send_message(device, NULL, "Task '%s' failed%s%s, it will be retried", task->header.name, message && *message ? ": " : "", message ? message : "");
+			break;
+		case TASK_MESSAGE_FAILED:
+			indigo_send_message(device, NULL, "Task '%s' failed%s%s", task->header.name, message && *message ? ": " : "", message ? message : "");
+			break;
+		case TASK_MESSAGE_PREEMPTED_FAILED:
+			indigo_send_message(device, NULL, "Task '%s' preempted by an urgent task and failed", task->header.name);
+			break;
+		case TASK_MESSAGE_PREEMPTED_RETRIED:
+			indigo_send_message(device, NULL, "Task '%s' preempted by an urgent task, it will be retried", task->header.name);
+			break;
+		case TASK_MESSAGE_ABORTED:
+			indigo_send_message(device, NULL, "Task '%s' aborted", task->header.name);
+			break;
+		case TASK_MESSAGE_ABORTED_DELETED:
+			indigo_send_message(device, NULL, "Task '%s' aborted and deleted", task->header.name);
+			break;
+		case TASK_MESSAGE_UNSAFE_FAILED:
+			indigo_send_message(device, NULL, "Task '%s' aborted by unsafe conditions and failed", task->header.name);
+			break;
+		case TASK_MESSAGE_UNSAFE_RETRIED:
+			indigo_send_message(device, NULL, "Task '%s' aborted by unsafe conditions, it will be retried", task->header.name);
+			break;
+		case TASK_MESSAGE_EXPIRED:
+			indigo_send_message(device, NULL, "Task '%s' expired", task->header.name);
+			break;
+	}
+}
+
+// removes a task the transition took out of the list, a one-off urgent task is counted; returns whether the task was removed
+static bool remove_finished_task(indigo_device *device, int slot, scheduler_task_removal removal) {
+	switch (removal) {
+		case TASK_KEEP:
+			return false;
+		case TASK_REMOVE_DONE:
+			count_urgent(device, true);
+			break;
+		case TASK_REMOVE_FAILED:
+			count_urgent(device, false);
+			break;
+		case TASK_REMOVE:
+			break;
+	}
+	remove_task(device, slot);
+	return true;
+}
+
+static void finish_task(indigo_device *device, bool success, const char *message) {
+	if (PRIVATE_DATA->kind != RUN_TASK) {
+		finish_hook(device, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
+		return;
+	}
+	int slot = PRIVATE_DATA->current;
+	scheduler_task *task = PRIVATE_DATA->tasks + slot;
+	time_t now = time(NULL);
+	check_run_end(device, task, now);
+	restore_context(device);
+	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
+	scheduler_task_outcome outcome = scheduler_task_finish_run(task, success, PRIVATE_DATA->run_start, now);
+	send_task_message(device, task, outcome.message, message);
+	set_phase(device, RUN_IDLE);
+	PRIVATE_DATA->current = -1;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = true;
+	if (!remove_finished_task(device, slot, outcome.removal)) {
+		apply_pending_edit(device, task, slot);
+	}
+	schedule_save(device);
+}
+
+static void finish_stop(indigo_device *device) {
+	int slot = PRIVATE_DATA->current;
+	if (slot < 0) {
+		set_phase(device, RUN_IDLE);
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+		return;
+	}
+	scheduler_task *task = PRIVATE_DATA->tasks + slot;
+	if (PRIVATE_DATA->stop == STOP_FAILURE) {
+		// the sequence the failed body had started was aborted, the failure follows the retry rules
+		finish_task(device, false, PRIVATE_DATA->stop_message);
+		return;
+	}
+	if (PRIVATE_DATA->kind != RUN_TASK) {
+		if (PRIVATE_DATA->stop == STOP_UNSAFE) {
+			finish_hook(device, RESULT_UNSAFE, "unsafe conditions");
+			return;
+		}
+		bool deleted = PRIVATE_DATA->stop == STOP_DELETE;
+		finish_hook(device, RESULT_ABORTED, deleted ? "deleted" : "");
+		if (deleted) {
+			remove_task(device, slot);
+		}
+		return;
+	}
+	restore_context(device);
+	set_phase(device, RUN_IDLE);
+	PRIVATE_DATA->current = -1;
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+	// the history entry comes before the transition, its message right after it
+	switch (PRIVATE_DATA->stop) {
+		case STOP_DELETE:
+			add_history(device, task, RESULT_ABORTED, "deleted");
+			break;
+		case STOP_PREEMPT:
+			add_history(device, task, RESULT_PREEMPTED, PRIVATE_DATA->stop_message);
+			break;
+		case STOP_ABORT:
+			add_history(device, task, RESULT_ABORTED, PRIVATE_DATA->stop_message);
+			break;
+		case STOP_UNSAFE:
+			add_history(device, task, RESULT_UNSAFE, "unsafe conditions");
+			break;
+		case STOP_FAILURE:
+			break;
+	}
+	scheduler_task_outcome outcome = scheduler_task_finish_stop(task, PRIVATE_DATA->stop, time(NULL));
+	send_task_message(device, task, outcome.message, NULL);
+	if (!remove_finished_task(device, slot, outcome.removal)) {
+		apply_pending_edit(device, task, slot);
+	}
+	schedule_save(device);
+}
+
+// the abort requests are sent from the handler without holding any lock of the agent
+static void send_abort(indigo_device *device) {
+	indigo_change_switch_property_1(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	indigo_change_switch_property_1(agent_client, agent_name(device, ROLE_GUIDER), AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+}
+
+void begin_stop(indigo_device *device, stop_reason reason) {
+	if (PRIVATE_DATA->phase == RUN_STARTING) {
+		// the Busy update of the sequence may still be queued in the Scripting Agent
+		pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+		PRIVATE_DATA->stop_waits_for_start = PRIVATE_DATA->observed.busy_events == PRIVATE_DATA->busy_baseline;
+		pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+	} else {
+		PRIVATE_DATA->stop_waits_for_start = false;
+	}
+	assert(scheduler_phase_transition_listed(PRIVATE_DATA->phase, PRIVATE_DATA->stop, RUN_STOPPING, reason));
+	PRIVATE_DATA->stop = reason;
+	PRIVATE_DATA->phase = RUN_STOPPING;
+	PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTINGS_STOP_TIMEOUT_ITEM->number.value;
+	set_reason(device, "stopping the running sequence");
+	send_abort(device);
+}
+
+// the wrapper script of a task, the run number is that of its next run
+static char *task_script(indigo_device *device, scheduler_task *task, int token, bool estimate) {
+	scheduler_script_task script_task = { task->header.name, task->text, task->header.has_target, task->header.ra, task->header.dec, task->runs + 1 };
+	return wrapper_script(agent_name(device, ROLE_SCRIPTING), &script_task, token, estimate);
+}
+
+void start_task(indigo_device *device, int slot, run_kind kind) {
+	scheduler_task *task = PRIVATE_DATA->tasks + slot;
+	int token = ++PRIVATE_DATA->token;
+	char *script = task_script(device, task, token, false);
+	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+	PRIVATE_DATA->busy_baseline = PRIVATE_DATA->observed.busy_events;
+	PRIVATE_DATA->finish_baseline = PRIVATE_DATA->observed.finish_events;
+	PRIVATE_DATA->observed.failure_message[0] = 0;
+	PRIVATE_DATA->observed.run_token = token;
+	PRIVATE_DATA->observed.run_received = false;
+	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+	PRIVATE_DATA->result_received = false;
+	PRIVATE_DATA->current = slot;
+	PRIVATE_DATA->kind = kind;
+	PRIVATE_DATA->run_start = time(NULL);
+	PRIVATE_DATA->run_number = kind == RUN_TASK ? task->runs + 1 : 1;
+	apply_context(device, task, PRIVATE_DATA->run_number);
+	set_phase(device, RUN_STARTING);
+	PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTINGS_START_TIMEOUT_ITEM->number.value;
+	PRIVATE_DATA->due.plan_dirty = true;
+	set_reason(device, "");
+	if (kind == RUN_TASK) {
+		scheduler_task_start(task);
+		PRIVATE_DATA->idle_since = 0;
+		PRIVATE_DATA->idle_hook_done = false;
+		PRIVATE_DATA->idle_hook_reported = false;
+		// a task start ends the standby, after the resume hook when there is one
+		PRIVATE_DATA->standby = false;
+		PRIVATE_DATA->chain_slot = -1;
+		indigo_send_message(device, NULL, "Starting task '%s'", task->header.name);
+	} else {
+		if (kind == RUN_IDLE_HOOK || kind == RUN_NIGHT_END_HOOK) {
+			PRIVATE_DATA->standby = true;
+		}
+		if (kind == RUN_NIGHT_START_HOOK || kind == RUN_NIGHT_END_HOOK) {
+			// the night hooks begin a new idle period
+			PRIVATE_DATA->idle_since = 0;
+			PRIVATE_DATA->idle_hook_done = false;
+			PRIVATE_DATA->idle_hook_reported = false;
+		}
+		indigo_send_message(device, NULL, "Starting hook '%s'", task->header.name);
+	}
+	refresh(device);
+	// the Scripting Agent runs the scripts in the order they are sent, the take comes before the task when the tick has not sent it yet
+	if (PRIVATE_DATA->started && !PRIVATE_DATA->owner_released && !owner_is_current(device)) {
+		send_owner_script(device, true);
+	}
+	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
+	const char *values[] = { script };
+	indigo_change_text_property(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
+	free(script);
+}
+
+// the Scripting Agent evaluates its embedded Sequencer.js; the script is sent only while SEQUENCE_STATE is not defined, so no sequence of the library runs
+static void load_library(indigo_device *device) {
+	PRIVATE_DATA->library_sent = indigo_monotonic_time();
+	INDIGO_DRIVER_LOG(DRIVER_NAME, "Loading Sequencer.js into %s", agent_name(device, ROLE_SCRIPTING));
+	int token = ++PRIVATE_DATA->token;
+	char *script = load_script(agent_name(device, ROLE_SCRIPTING), token);
+	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+	PRIVATE_DATA->observed.library_token = token;
+	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
+	const char *values[] = { script };
+	indigo_change_text_property(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
+	free(script);
+}
+
+// -------------------------------------------------------------------------------- Selection
+
+// a VISIBILITY plan is kept from one plan to the next while nothing changes, see scheduler_pass()
+bool visibility_plan_kept(indigo_device *device) {
+	return STRATEGY_VISIBILITY_ITEM->sw.value && PRIVATE_DATA->visibility_count > 0;
+}
+
+static void refresh_sky(indigo_device *device, time_t now) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	bool known = observed->site_known;
+	double latitude = observed->latitude, longitude = observed->longitude, elevation = observed->elevation;
+	pthread_mutex_unlock(&observed->mutex);
+	scheduler_sky_grid *sky = &PRIVATE_DATA->sky;
+	if (!known) {
+		if (sky->valid) {
+			sky->valid = false;
+			for (int i = 0; i < MAX_TASKS; i++) {
+				PRIVATE_DATA->tasks[i].target.valid = false;
+				PRIVATE_DATA->tasks[i].points.valid = false;
+			}
+			PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+		}
+		return;
+	}
+	if (sky->valid && sky->latitude == latitude && sky->longitude == longitude && sky->elevation == elevation && now - sky->start < SKY_REFRESH_INTERVAL) {
+		return;
+	}
+	// a new site changes the plan; the hourly rebuild only moves the grid, so it keeps a VISIBILITY plan, see scheduler_pass()
+	bool moved = !sky->valid || sky->latitude != latitude || sky->longitude != longitude || sky->elevation != elevation;
+	bool plan_dirty = PRIVATE_DATA->due.plan_dirty;
+	indigo_scheduler_sky_build(sky, now, latitude, longitude, elevation);
+	set_altitude_limits(device);
+	for (int i = 0; i < MAX_TASKS; i++) {
+		if (PRIVATE_DATA->tasks[i].used) {
+			build_target(device, PRIVATE_DATA->tasks + i);
+		}
+	}
+	if (!moved && visibility_plan_kept(device)) {
+		PRIVATE_DATA->due.plan_dirty = plan_dirty;
+	}
+	if (moved) {
+		PRIVATE_DATA->due.plan_changed = true;
+	}
+}
+
+// a task waits for its estimate, which also finds script errors before the first run
+static bool estimate_pending(indigo_device *device, int slot) {
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_estimate_pending(&model, slot);
+}
+
+// updates delays and expiry of all tasks
+static void update_task_states(indigo_device *device, time_t now) {
+	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
+		int slot = PRIVATE_DATA->order[i];
+		scheduler_task *task = PRIVATE_DATA->tasks + slot;
+		if (is_hook(device, task)) {
+			continue;
+		}
+		scheduler_task_outcome outcome = scheduler_task_tick(task, now, &PRIVATE_DATA->urgent_counter);
+		if (outcome.requeued) {
+			PRIVATE_DATA->due.plan_dirty = true;
+		}
+		if (outcome.message == TASK_MESSAGE_EXPIRED) {
+			PRIVATE_DATA->due.plan_dirty = true;
+			send_task_message(device, task, outcome.message, NULL);
+			schedule_save(device);
+			if (remove_finished_task(device, slot, outcome.removal)) {
+				i--;
+			}
+		}
+	}
+}
+
+// selects the eligible urgent task submitted first, -1 if none
+static int select_urgent(indigo_device *device, time_t now) {
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_select_urgent(&model, now);
+}
+
+// selects the task to run now, -1 if none; keeps why each task waits and publishes why nothing can run
+int select_task(indigo_device *device, time_t now) {
+	scheduler_model model;
+	build_model(device, &model);
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	// a task waiting for its estimate is checked again at the next pass
+	if (selection.estimating) {
+		PRIVATE_DATA->due.dirty = true;
+	}
+	int best = selection.slot;
+	// VISIBILITY starts the plan's first run at its planned time; urgent tasks never wait for it
+	if (selection.reason == SELECTION_PLANNED) {
+		best = select_planned(device, now, selection.candidates, best);
+		if (best < 0) {
+			// the reason names the planned run
+			return -1;
+		}
+	}
+	switch (selection.reason) {
+		case SELECTION_TASK:
+		case SELECTION_PLANNED:
+			set_reason(device, "");
+			return best;
+		case SELECTION_NO_TASKS:
+			set_reason(device, "no tasks");
+			break;
+		case SELECTION_ESTIMATING:
+			set_reason(device, "estimating the task duration");
+			break;
+		case SELECTION_WAITING:
+			// the tasks wait for their constraints, their reasons are in the task list; the plan made with the latest changes names the next run, so the plan comes first
+			if (PRIVATE_DATA->due.plan_dirty) {
+				plan_now(device, now);
+			}
+			set_next_run_reason(device);
+			break;
+		case SELECTION_NOT_READY:
+			set_reason(device, "no task is ready");
+			break;
+	}
+	return -1;
+}
+
+// an empty list keeps the scheduler running, ready for urgent tasks
+static bool all_tasks_finished(indigo_device *device) {
+	scheduler_model model;
+	build_model(device, &model);
+	return scheduler_all_tasks_finished(&model);
+}
+
+// -------------------------------------------------------------------------------- State machine
+
+static void process_starting(indigo_device *device) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	bool result = observed->run_received;
+	bool result_ok = observed->run_ok;
+	char message[INDIGO_VALUE_SIZE];
+	INDIGO_COPY_VALUE(message, observed->run_message);
+	bool started = observed->busy_events != PRIVATE_DATA->busy_baseline;
+	pthread_mutex_unlock(&observed->mutex);
+	if (result) {
+		PRIVATE_DATA->result_received = true;
+		if (!result_ok) {
+			if (started) {
+				// the body threw after starting its sequence, which must not keep running unowned
+				INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, message);
+				begin_stop(device, STOP_FAILURE);
+			} else {
+				finish_task(device, false, message);
+			}
+			return;
+		}
+	}
+	if (PRIVATE_DATA->result_received && started) {
+		set_phase(device, RUN_RUNNING);
+		return;
+	}
+	if (indigo_monotonic_time() > PRIVATE_DATA->deadline) {
+		if (started) {
+			INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "no result from the Scripting Agent");
+			begin_stop(device, STOP_FAILURE);
+		} else {
+			finish_task(device, false, PRIVATE_DATA->result_received ? "the sequence was not started" : "no result from the Scripting Agent");
+		}
+	}
+}
+
+static void process_running(indigo_device *device, time_t now) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	bool finished = observed->finish_events != PRIVATE_DATA->finish_baseline;
+	bool success = observed->finish_state == INDIGO_OK_STATE;
+	bool present = observed->scripting_present && observed->sequencer_present;
+	char message[INDIGO_VALUE_SIZE];
+	INDIGO_COPY_VALUE(message, observed->finish_message);
+	pthread_mutex_unlock(&observed->mutex);
+	if (finished) {
+		finish_task(device, success, message);
+		return;
+	}
+	if (!present) {
+		finish_task(device, false, "the Scripting Agent or Sequencer.js disappeared");
+		return;
+	}
+	scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->current;
+	if (PRIVATE_DATA->kind == RUN_TASK && !is_urgent(task) && (PRIVATE_DATA->due.dirty || indigo_monotonic_time() >= PRIVATE_DATA->due.next_check)) {
+		PRIVATE_DATA->due.dirty = false;
+		PRIVATE_DATA->due.next_check = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+		int urgent = PRIVATE_DATA->started && !PRIVATE_DATA->stop_requested ? select_urgent(device, now) : -1;
+		if (urgent >= 0) {
+			snprintf(PRIVATE_DATA->stop_message, sizeof(PRIVATE_DATA->stop_message), "by %s", PRIVATE_DATA->tasks[urgent].header.name);
+			begin_stop(device, STOP_PREEMPT);
+		}
+	}
+}
+
+static void process_stopping(indigo_device *device) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	bool started = observed->busy_events != PRIVATE_DATA->busy_baseline;
+	bool finished = observed->finish_events != PRIVATE_DATA->finish_baseline;
+	bool result = observed->run_received;
+	bool sequence_idle = observed->sequence_state != INDIGO_BUSY_STATE;
+	bool agents_idle = observed->agents_busy == 0;
+	pthread_mutex_unlock(&observed->mutex);
+	if (PRIVATE_DATA->current >= 0) {
+		if (started) {
+			// the state of the sequence may be stale, its end is counted
+			sequence_idle = finished;
+		} else if (PRIVATE_DATA->stop_waits_for_start && !result) {
+			// the body has not reported yet, its sequence may still start
+			sequence_idle = false;
+		}
+	}
+	if (sequence_idle && agents_idle) {
+		finish_stop(device);
+		return;
+	}
+	if (indigo_monotonic_time() > PRIVATE_DATA->deadline) {
+		if (PRIVATE_DATA->stop != STOP_FAILURE) {
+			INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "did not stop in time");
+		}
+		finish_stop(device);
+		// another task or hook cannot start while the old sequence runs
+		stop_scheduler(device, INDIGO_ALERT_STATE, "The sequence or an agent did not stop in time, the scheduler stopped");
+	}
+}
+
+// estimates run one at a time, also while a task runs, because they never start a sequence
+static void process_estimation(indigo_device *device) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	bool ready = observed->scripting_present && observed->sequencer_present;
+	bool result = observed->estimate_received;
+	bool ok = observed->estimate_ok;
+	bool counted = observed->estimate_counts;
+	double values[ESTIMATE_VALUE_COUNT];
+	memcpy(values, observed->estimate_values, sizeof(values));
+	char message[INDIGO_VALUE_SIZE];
+	INDIGO_COPY_VALUE(message, observed->estimate_message);
+	pthread_mutex_unlock(&observed->mutex);
+	int slot = PRIVATE_DATA->estimate_slot;
+	if (slot >= 0) {
+		scheduler_task *task = PRIVATE_DATA->tasks + slot;
+		if (!result && indigo_monotonic_time() < PRIVATE_DATA->estimate_deadline) {
+			return;
+		}
+		PRIVATE_DATA->estimate_slot = -1;
+		int duration = 0;
+		estimate_outcome outcome = estimate_result(result, ok, counted, values, SETTINGS_FRAME_OVERHEAD_ITEM->number.value, SETTINGS_OPERATION_OVERHEAD_ITEM->number.value, &duration);
+		if (outcome == ESTIMATE_SCRIPT_ERROR) {
+			// the body cannot run, the task stays out of the schedule until it is edited or reset
+			task->script_error = true;
+			task->estimated = false;
+			indigo_send_message(device, NULL, "Task '%s' has a script error: %s", task->header.name, message);
+		} else if (outcome == ESTIMATE_DURATION) {
+			task->script_error = false;
+			task->estimated = true;
+			task->estimate = duration;
+		} else {
+			task->script_error = false;
+			task->estimated = false;
+			if (!task->header.has_duration && !is_hook(device, task)) {
+				indigo_send_message(device, NULL, "The duration of task '%s' cannot be estimated, %d minutes are assumed until it has run; set @duration", task->header.name, SCHEDULER_DEFAULT_DURATION);
+			}
+		}
+		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+		return;
+	}
+	if (!ready) {
+		return;
+	}
+	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
+		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->order[i];
+		if (task->estimate_needed && task->state != TASK_RUNNING) {
+			task->estimate_needed = false;
+			int token = ++PRIVATE_DATA->token;
+			char *script = task_script(device, task, token, true);
+			pthread_mutex_lock(&observed->mutex);
+			observed->estimate_token = token;
+			observed->estimate_received = false;
+			observed->estimate_counts = false;
+			pthread_mutex_unlock(&observed->mutex);
+			PRIVATE_DATA->estimate_slot = PRIVATE_DATA->order[i];
+			PRIVATE_DATA->estimate_deadline = indigo_monotonic_time() + ESTIMATE_TIMEOUT;
+			const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
+			const char *values[] = { script };
+			indigo_change_text_property(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
+			free(script);
+			return;
+		}
+	}
+}
+
+// the library is loaded when the scheduler runs or a task needs an estimate
+static void process_library(indigo_device *device) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	bool scripting = observed->scripting_present;
+	bool sequencer = observed->sequencer_present;
+	unsigned missing = observed->library_missing;
+	pthread_mutex_unlock(&observed->mutex);
+	// an older Scripting Agent has no embedded library, told once per its appearance; the load is retried in case a client loads Sequencer.js
+	if (missing != 0 && missing != PRIVATE_DATA->library_missing_told) {
+		PRIVATE_DATA->library_missing_told = missing;
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "The Scripting Agent '%s' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client", agent_name(device, ROLE_SCRIPTING));
+		indigo_send_message(device, NULL, "The Scripting Agent '%s' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client", agent_name(device, ROLE_SCRIPTING));
+	}
+	if (!scripting || sequencer) {
+		return;
+	}
+	bool needed = PRIVATE_DATA->started;
+	for (int i = 0; i < PRIVATE_DATA->order_count && !needed; i++) {
+		needed = PRIVATE_DATA->tasks[PRIVATE_DATA->order[i]].estimate_needed;
+	}
+	if (needed && (PRIVATE_DATA->library_sent == 0 || indigo_monotonic_time() - PRIVATE_DATA->library_sent > LIBRARY_RETRY_INTERVAL)) {
+		load_library(device);
+	}
+}
+
+// the selectors follow the agents recorded by the client callbacks
+static void process_agents(indigo_device *device) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	bool changed = observed->agents_generation != PRIVATE_DATA->agents_generation;
+	if (changed) {
+		PRIVATE_DATA->agents_generation = observed->agents_generation;
+		memcpy(PRIVATE_DATA->listed, observed->present, sizeof(PRIVATE_DATA->listed));
+		memcpy(PRIVATE_DATA->listed_count, observed->present_count, sizeof(PRIVATE_DATA->listed_count));
+	}
+	pthread_mutex_unlock(&observed->mutex);
+	if (changed) {
+		for (int role = 0; role < ROLE_COUNT; role++) {
+			qsort(PRIVATE_DATA->listed[role], PRIVATE_DATA->listed_count[role], INDIGO_NAME_SIZE, compare_names);
+			update_selector(device, (agent_role)role);
+		}
+	}
+}
+
+// from START to the stop the scheduler owns the sequencer, taken again when it is lost; a stale ownership is released while the scheduler is stopped
+static void process_owner(indigo_device *device) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	char owner[OWNER_COUNT][INDIGO_NAME_SIZE];
+	pthread_mutex_lock(&observed->mutex);
+	bool present = observed->scripting_present && observed->sequencer_present;
+	unsigned manual = observed->manual_releases;
+	memcpy(owner, observed->owner, sizeof(owner));
+	pthread_mutex_unlock(&observed->mutex);
+	bool ours = !strcmp(owner[OWNER_NAME], device->name);
+	bool due = PRIVATE_DATA->owner_sent == 0 || indigo_monotonic_time() - PRIVATE_DATA->owner_sent >= OWNER_RETRY_INTERVAL;
+	if (PRIVATE_DATA->started) {
+		if (manual != PRIVATE_DATA->manual_release_baseline) {
+			PRIVATE_DATA->manual_release_baseline = manual;
+			if (!PRIVATE_DATA->owner_released) {
+				PRIVATE_DATA->owner_released = true;
+				indigo_send_message(device, NULL, "The sequencer was released on the Scripting Agent, the scheduler leaves the agents to the tasks until the next START");
+			}
+		}
+		if (!PRIVATE_DATA->owner_released && present && due && !owner_matches(device, owner)) {
+			send_owner_script(device, true);
+		}
+	} else if (present && ours && due) {
+		send_owner_script(device, false);
+	}
+}
+
+// -------------------------------------------------------------------------------- Idle decision
+
+// what the idle decision reads: the time of the pass, the Scripting Agent as observed, and the task selected
+typedef struct {
+	time_t now;
+	bool scripting;
+	bool sequencer;
+	bool occupied;
+	bool ready;
+	int slot;
+} scheduler_idle;
+
+// a step of the idle decision; true when it decided, which ends the decision
+typedef bool (*scheduler_idle_step)(indigo_device *device, scheduler_idle *idle);
+
+// a stopped scheduler decides nothing; a started one reads the Scripting Agent for the following steps
+static bool idle_not_started(indigo_device *device, scheduler_idle *idle) {
+	if (!PRIVATE_DATA->started) {
+		return true;
+	}
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	idle->scripting = observed->scripting_present;
+	idle->sequencer = observed->sequencer_present;
+	idle->occupied = observed->sequence_state == INDIGO_BUSY_STATE;
+	pthread_mutex_unlock(&observed->mutex);
+	idle->ready = idle->scripting && idle->sequencer && !idle->occupied;
+	return false;
+}
+
+// a task added before the automatic stop completed cancels it
+static bool idle_cancel_automatic_stop(indigo_device *device, scheduler_idle *idle) {
+	scheduler_process_state from = process_state(device);
+	if (PRIVATE_DATA->stop_requested && PRIVATE_DATA->automatic_stop && !PRIVATE_DATA->shutdown_ran && !all_tasks_finished(device)) {
+		PRIVATE_DATA->stop_requested = false;
+		PRIVATE_DATA->automatic_stop = false;
+	}
+	check_process_transition(device, from);
+	return false;
+}
+
+// every stop runs the shutdown hook once, when it can run
+static bool idle_stop_requested(indigo_device *device, scheduler_idle *idle) {
+	if (!PRIVATE_DATA->stop_requested) {
+		return false;
+	}
+	int slot = hook_slot(device, HOOKS_SHUTDOWN_ITEM);
+	if (slot >= 0 && slot == PRIVATE_DATA->chain_slot && PRIVATE_DATA->chain_ok) {
+		// the task has just run as the night end or idle hook, it runs once
+		PRIVATE_DATA->shutdown_ran = true;
+	}
+	if (slot >= 0 && !PRIVATE_DATA->shutdown_ran && idle->ready) {
+		PRIVATE_DATA->shutdown_ran = true;
+		start_task(device, slot, RUN_SHUTDOWN_HOOK);
+	} else {
+		if (slot < 0 && *indigo_get_text_item_value(HOOKS_SHUTDOWN_ITEM)) {
+			send_hook_notice(device, "shutdown", HOOKS_SHUTDOWN_ITEM);
+		} else if (slot >= 0 && !PRIVATE_DATA->shutdown_ran) {
+			indigo_send_message(device, NULL, "The shutdown hook '%s' could not run, %s", PRIVATE_DATA->tasks[slot].header.name, idle->occupied ? "another sequence is running" : "the Scripting Agent or Sequencer.js is missing");
+		}
+		stop_scheduler(device, PRIVATE_DATA->stop_state, PRIVATE_DATA->stop_text);
+	}
+	return true;
+}
+
+// the decision waits for a change or for the next check
+static bool idle_throttle(indigo_device *device, scheduler_idle *idle) {
+	if (!PRIVATE_DATA->due.dirty && indigo_monotonic_time() < PRIVATE_DATA->due.next_check) {
+		return true;
+	}
+	PRIVATE_DATA->due.dirty = false;
+	PRIVATE_DATA->due.next_check = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+	return false;
+}
+
+static bool idle_scripting_missing(indigo_device *device, scheduler_idle *idle) {
+	if (!idle->scripting) {
+		set_reason(device, "waiting for the Scripting Agent");
+		return true;
+	}
+	return false;
+}
+
+static bool idle_library_missing(indigo_device *device, scheduler_idle *idle) {
+	if (!idle->sequencer) {
+		set_reason(device, "loading Sequencer.js");
+		PRIVATE_DATA->due.dirty = true;
+		return true;
+	}
+	return false;
+}
+
+// during the unsafe hold no task, urgent task or hook other than the unsafe and night end hooks starts
+static bool idle_hold(indigo_device *device, scheduler_idle *idle) {
+	return PRIVATE_DATA->hold != HOLD_NONE && process_hold(device, idle->now, idle->occupied);
+}
+
+static bool idle_startup_hook(indigo_device *device, scheduler_idle *idle) {
+	if (PRIVATE_DATA->startup_pending) {
+		if (idle->occupied) {
+			set_reason(device, "another sequence is running");
+			return true;
+		}
+		PRIVATE_DATA->startup_pending = false;
+		int slot = hook_slot(device, HOOKS_STARTUP_ITEM);
+		if (slot >= 0) {
+			start_task(device, slot, RUN_STARTUP_HOOK);
+			return true;
+		}
+		send_hook_notice(device, "startup", HOOKS_STARTUP_ITEM);
+	}
+	return false;
+}
+
+static bool idle_all_finished(indigo_device *device, scheduler_idle *idle) {
+	if (all_tasks_finished(device)) {
+		scheduler_process_state from = process_state(device);
+		set_reason(device, "all tasks finished");
+		request_stop(device, INDIGO_OK_STATE, "All tasks finished, the scheduler stopped");
+		PRIVATE_DATA->automatic_stop = true;
+		check_process_transition(device, from);
+		return true;
+	}
+	return false;
+}
+
+static bool idle_select(indigo_device *device, scheduler_idle *idle) {
+	idle->slot = select_task(device, idle->now);
+	return false;
+}
+
+// a sequence started by hand occupies the Scripting Agent, only an urgent task may abort it
+static bool idle_foreign_sequence(indigo_device *device, scheduler_idle *idle) {
+	if (!idle->occupied) {
+		return false;
+	}
+	if (idle->slot >= 0 && is_urgent(PRIVATE_DATA->tasks + idle->slot)) {
+		PRIVATE_DATA->current = -1;
+		PRIVATE_DATA->kind = RUN_TASK;
+		INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "");
+		begin_stop(device, STOP_PREEMPT);
+	} else {
+		set_reason(device, "another sequence is running");
+	}
+	return true;
+}
+
+static bool idle_night_hooks(indigo_device *device, scheduler_idle *idle) {
+	return process_night(device, idle->now, idle->slot);
+}
+
+// the resume hook prepares what the idle or night end hook put away; the task is selected again after it
+static bool idle_task(indigo_device *device, scheduler_idle *idle) {
+	if (idle->slot < 0) {
+		return false;
+	}
+	if (PRIVATE_DATA->standby && start_night_hook(device, HOOKS_RESUME_ITEM, RUN_RESUME_HOOK)) {
+		return true;
+	}
+	start_task(device, idle->slot, RUN_TASK);
+	return true;
+}
+
+// a decision without a hook or a task ends a chain of hooks; the idle hook runs once per idle period, for example to park and close; waiting for estimates is not idle
+static bool idle_hook(indigo_device *device, scheduler_idle *idle) {
+	time_t now = idle->now;
+	PRIVATE_DATA->chain_slot = -1;
+	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
+		if (estimate_pending(device, PRIVATE_DATA->order[i])) {
+			PRIVATE_DATA->idle_since = 0;
+			return true;
+		}
+	}
+	if (PRIVATE_DATA->idle_since == 0) {
+		PRIVATE_DATA->idle_since = now;
+	}
+	int slot = hook_slot(device, HOOKS_IDLE_ITEM);
+	// in standby the equipment is already put away; with VISIBILITY a planned run within the idle time keeps it out
+	bool run_soon = STRATEGY_VISIBILITY_ITEM->sw.value && PRIVATE_DATA->plan_first_run > 0 && PRIVATE_DATA->plan_first_run - now <= SETTINGS_IDLE_HOOK_DELAY_ITEM->number.value * 60;
+	if (*indigo_get_text_item_value(HOOKS_IDLE_ITEM) && !PRIVATE_DATA->idle_hook_done && !PRIVATE_DATA->standby && !run_soon && now - PRIVATE_DATA->idle_since >= SETTINGS_IDLE_HOOK_DELAY_ITEM->number.value * 60) {
+		if (slot >= 0) {
+			start_task(device, slot, RUN_IDLE_HOOK);
+		} else if (!PRIVATE_DATA->idle_hook_reported) {
+			PRIVATE_DATA->idle_hook_reported = true;
+			send_hook_notice(device, "idle", HOOKS_IDLE_ITEM);
+		}
+	}
+	return true;
+}
+
+// the idle decision, SCHEDULER.md "The decision point": the steps in this order, the first that decides ends it
+static const scheduler_idle_step idle_steps[] = { idle_not_started, idle_cancel_automatic_stop, idle_stop_requested, idle_throttle, idle_scripting_missing, idle_library_missing, idle_hold, idle_startup_hook, idle_all_finished, idle_select, idle_foreign_sequence, idle_night_hooks, idle_task, idle_hook };
+
+// -------------------------------------------------------------------------------- Pass
+
+// what a pass reads at its start and carries from one step to the next: its time, whether the plan is due, and whether a stop finished in it
+typedef struct {
+	time_t now;
+	bool plan;
+	bool stopped_now;
+} scheduler_pass_state;
+
+// a step of the pass
+typedef void (*scheduler_step)(indigo_device *device, scheduler_pass_state *pass);
+
+// computes the plan: every plan entry clears plan_dirty and sets the next regular plan check
+void plan_now(indigo_device *device, time_t now) {
+	update_plan(device, now);
+	PRIVATE_DATA->due.plan_dirty = false;
+	PRIVATE_DATA->due.plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+}
+
+// a changed MERIDIAN_FLIP replans; the plan is due when it is dirty or at its regular check
+static void step_flip(indigo_device *device, scheduler_pass_state *pass) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	if (observed->flip_generation != PRIVATE_DATA->plan_flip_generation) {
+		PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+	}
+	pthread_mutex_unlock(&observed->mutex);
+	pass->plan = PRIVATE_DATA->due.plan_dirty || indigo_monotonic_time() >= PRIVATE_DATA->due.plan_due;
+}
+
+static void step_sky(indigo_device *device, scheduler_pass_state *pass) {
+	refresh_sky(device, pass->now);
+}
+
+static void step_nights(indigo_device *device, scheduler_pass_state *pass) {
+	refresh_nights(device, pass->now);
+}
+
+static void step_agents(indigo_device *device, scheduler_pass_state *pass) {
+	process_agents(device);
+}
+
+static void step_library(indigo_device *device, scheduler_pass_state *pass) {
+	process_library(device);
+}
+
+static void step_owner(indigo_device *device, scheduler_pass_state *pass) {
+	process_owner(device);
+}
+
+static void step_estimation(indigo_device *device, scheduler_pass_state *pass) {
+	process_estimation(device);
+}
+
+// delays and expiry, at every idle pass and at the checks while a task runs
+static void step_task_timers(indigo_device *device, scheduler_pass_state *pass) {
+	if (PRIVATE_DATA->phase == RUN_IDLE || PRIVATE_DATA->due.dirty || indigo_monotonic_time() >= PRIVATE_DATA->due.next_check) {
+		update_task_states(device, pass->now);
+	}
+}
+
+static void step_safety(indigo_device *device, scheduler_pass_state *pass) {
+	evaluate_safety(device, pass->now);
+	if (PRIVATE_DATA->started && PRIVATE_DATA->hold == HOLD_NONE && PRIVATE_DATA->safety.unsafe_now) {
+		enter_hold(device);
+	}
+}
+
+// a stop finished in this pass lets late updates of the aborted sequence arrive before the next start
+static void step_phase(indigo_device *device, scheduler_pass_state *pass) {
+	switch (PRIVATE_DATA->phase) {
+		case RUN_STARTING:
+			process_starting(device);
+			break;
+		case RUN_RUNNING:
+			process_running(device, pass->now);
+			break;
+		case RUN_STOPPING:
+			process_stopping(device);
+			pass->stopped_now = PRIVATE_DATA->phase == RUN_IDLE;
+			break;
+		case RUN_IDLE:
+			break;
+	}
+}
+
+static void step_idle(indigo_device *device, scheduler_pass_state *pass) {
+	if (PRIVATE_DATA->phase == RUN_IDLE && !pass->stopped_now) {
+		scheduler_idle idle = { pass->now, false, false, false, false, -1 };
+		for (int i = 0; i < (int)(sizeof(idle_steps) / sizeof(idle_steps[0])); i++) {
+			if (idle_steps[i](device, &idle)) {
+				break;
+			}
+		}
+	}
+}
+
+// the pass, SCHEDULER.md "The decision point": the steps in this order, then the publication
+static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, step_agents, step_library, step_owner, step_estimation, step_task_timers, step_safety, step_phase, step_idle };
+
+void scheduler_pass(indigo_device *device) {
+	scheduler_pass_state pass = { time(NULL), false, false };
+	PRIVATE_DATA->publication.deferred = true;
+	for (int i = 0; i < (int)(sizeof(pass_steps) / sizeof(pass_steps[0])); i++) {
+		pass_steps[i](device, &pass);
+	}
+	refresh(device);
+	// a valid VISIBILITY plan is kept, it is not computed again at every check
+	if (pass.plan && !PRIVATE_DATA->due.plan_dirty && visibility_plan_valid(device, pass.now)) {
+		PRIVATE_DATA->due.plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
+	} else if (pass.plan || PRIVATE_DATA->due.plan_dirty) {
+		plan_now(device, pass.now);
+	}
+	// history entries leave the window of the timeline at the regular check, also while a task runs
+	if (pass.plan || PRIVATE_DATA->due.timeline_dirty) {
+		update_timeline(device);
+	}
+	PRIVATE_DATA->publication.deferred = false;
+	publish_pending(device);
+	if (PRIVATE_DATA->due.save_due > 0 && indigo_monotonic_time() >= PRIVATE_DATA->due.save_due) {
+		save_config(device);
+	}
+}
+
+// the next tick is queued under command_mutex like a request, so stop_commands() either removes it or it is not queued at all
+void tick_handler(indigo_device *device) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	bool shutting_down = PRIVATE_DATA->shutting_down;
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+	if (shutting_down) {
+		return;
+	}
+	scheduler_pass(device);
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	if (!PRIVATE_DATA->shutting_down) {
+		indigo_execute_handler_in(device, TICK_INTERVAL, tick_handler);
+	}
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+}

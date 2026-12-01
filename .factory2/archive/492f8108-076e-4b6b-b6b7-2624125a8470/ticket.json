@@ -1,0 +1,753 @@
+{
+  "schema_version": 1,
+  "ticket_id": "492f8108-076e-4b6b-b6b7-2624125a8470",
+  "revision": 39,
+  "title": "indigo_agent_scheduler: add tests for the uncovered stop-reason races, Scripting Agent failures, request validation, planning and parser gaps, and remove dead code",
+  "description": "Add the missing scheduler tests found by a gcov coverage study (2026-11-30: unit + integration suites cover 96.3 % of 5126 lines; method: scheduler sources built with --coverage in a scratch directory, the integration children flushed through a _exit() shim because parallel_case_runner.h ends children with _exit()). Remove two pieces of dead code. Tests may reveal defects; fix them in the same ticket and bump DRIVER_VERSION if behaviour changes.\n\nA. Stop-reason races (set_stop_reason() is never called, its transition-table assert never runs) - integration:\n 1. ABORT while a preemption stop is in progress: the reason becomes ABORT and the stop completes (commands.c ~591).\n 2. Unsafe report while a preemption stop is in progress: the urgent task does not start, the run counts as unsafe and the preempted task's @preempted applies (hooks.c ~229).\n 3. DELETE of a task that is already stopping, after an abort or a preemption (commands.c ~390).\n\nB. Scripting Agent failure paths (exec.c) - integration:\n 4. Sequence started but no result before the deadline: task fails with 'no result from the Scripting Agent' (~820).\n 5. Scripting Agent or Sequencer.js disappears while a task runs: task finishes failed (~842).\n 6. Stop requested before the body reported; its sequence may still start (stop_waits_for_start, ~870).\n 7. STARTUP / SHUTDOWN hook blocked by another running sequence: reason 'another sequence is running' and the 'shutdown hook ... could not run' message (~1083-1085, ~1127).\n\nC. Request validation (commands.c) - integration:\n 8. Edit renaming a task to an existing name is rejected (~363).\n 9. Urgent submission rejected for an invalid header and for a duplicate name (~410, ~414).\n 10. RESET of a running task rejected; RESET of a stored urgent task gets a new urgent order (~512-517).\n\nD. Planning:\n 11. Unit (test_agent_scheduler_plan): repeat spacing over 120 min across a span with other runs between, the unit-rounded dynamic programme branch (plan.c ~816-833), checked against the start-minute enumeration reference, e.g. @repeat every 180.\n 12. VISIBILITY limits: more than 64 runs gives the 'COMPACT plan is used' message once per night (publish.c ~440); a VISIBILITY run moved into a night without COMPACT work adds the night hooks and replans (publish.c ~529-535).\n\nE. Smaller gaps:\n - header parser (unit): header line over 255 bytes, '// @' without key and key with a symbol, @ha without '..', RA 24:00:00 normalised to 0, invalid sexagesimal (10:60:00, fraction before the last part), invalid absolute @window date;\n - endless night (polar winter) message; same task named as NIGHT_END hook and the preceding hook (hooks.c ~125-131);\n - SAFE hook name with no matching task gives the missing-hook notice (hooks.c ~265);\n - MERIDIAN_FLIP deleted resets the cached flip state (commands.c ~162);\n - persist.c: deferred save and the save-failure message where testable without platform hacks.\n\nDead code:\n - hook_kind() in indigo_agent_scheduler.c (~73) and its prototype in indigo_agent_scheduler_internal.h have no callers: remove.\n - the light-only update branch of the task state publication (publish.c ~148-160) never runs because the label contains the state: remove it, or document why it stays.\n\nAcceptance: all new tests pass; python3 tools/run_driver_test.py agent_scheduler, the scheduler unit suites and test_agent_scheduler_asan pass; record the scenario-to-test mapping in a ticket note; update SCHEDULER.md 'Testing' for the added cases. Do not change README.md except the run record written by run_driver_test.py.",
+  "type": "check",
+  "discovered_at": null,
+  "created_at": "2026-11-30T20:08:57.868669Z",
+  "status": "closed",
+  "branch": "ticket/492f8108-076e-4b6b-b6b7-2624125a8470",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "73b92a32-8aaa-4710-ad8a-83445538891d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T20:09:39.249319Z",
+          "last_activity_at": "2026-11-30T21:15:15.194779Z",
+          "ended_at": "2026-11-30T21:15:15.194779Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3935945.46,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T20:09:39.249319Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/492f8108-076e-4b6b-b6b7-2624125a8470"
+        },
+        {
+          "at": "2026-11-30T21:15:15.194779Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3935945.46,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "99e12832-3951-4f53-871f-bd7dc5b0beeb",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cf1bb2b3-ff04-49cb-9eef-cb94b9d6142f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T21:15:15.194813Z",
+          "last_activity_at": "2026-11-30T21:18:36.651500Z",
+          "ended_at": "2026-11-30T21:18:36.651500Z",
+          "outcome": {
+            "summary": "Pass. Reviewed git diff master (9 files). Every new integration case asserts the behaviour its item names. A1-A3 and B4-B6 are held by stand-ins (the stubborn guider; the remote Scripting Agent in BUSY_ONLY or SILENT mode, with SEQUENCE_STATE driven by the case) and are released by the case. The sleeps only back negative assertions, with STOP_TIMEOUT or START_TIMEOUT at 60 s or with wide margins. The stand-in changes do not alter the existing 207 cases: the AGENT_ABORT_PROCESS early return matches the old fall-through, and the default RESULT mode follows the old reply path. The configuration case runs under the per-case private HOME inside the fixture that nftw removes, so it is isolated even when it fails. hook_kind() had no callers. The light-only branch is reachable because a hook label carries no state; the new comment and hook_with_a_script_error_has_an_alert_light show it. SCHEDULER.md now gives 226 cases, which matches cases[] (master had 207 cases but the document said 206). Formatting, English and README: only the run record changed. Non-blocking: (1) endless_night_is_reported depends on the wall clock. From about 7 Mar to 5 Apr and from about 8 Sep to 6 Oct the pole has no endless civil night, so the case checks the no-night notice instead. A deterministic version needs time injection into the agent, which is a scope change for the owner to decide; keeping it as is is acceptable. (2) started_sequence_without_a_result_fails_the_task (test_agent_scheduler.c ~7095-7108) would also pass if the stop ran into STOP_TIMEOUT, because a STOP_FAILURE keeps its message. Adding ASSERT_EQ_INT(0, count_messages(\"did not stop in time\")) as B6 does would close that gap.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 201456.687,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2549bb4a-f5fd-4e38-b5ac-1b152ec70a46",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-30T22:00:12.793708Z",
+          "last_activity_at": "2026-11-30T22:00:20.679238Z",
+          "ended_at": "2026-11-30T22:00:20.679238Z",
+          "outcome": {
+            "summary": "Re-review of the final tree (11c148657..HEAD e61341fb7). The only change besides the run record is ASSERT_EQ_INT(0, count_messages(\"did not stop in time\")) at the end of started_sequence_without_a_result_fails_the_task (test_agent_scheduler.c:7108). It comes after the failure message, the FAILED history entry and the FAILED state, so the stop has already finished. On a timeout, finish_stop() is followed immediately by stop_scheduler(), whose message is already counted at that point, so the assertion now separates a stop that completes from one that times out. The README.md and TEST_SUMMARY.md changes are only the run-record line written by the script (23:41, 248/248 OK). Nothing else changed, and the earlier pass findings still apply. The owner chose to keep endless_night_is_reported as it is.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 7885.53,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T21:15:15.194813Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T21:18:36.651500Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Reviewed git diff master (9 files). Every new integration case asserts the behaviour its item names. A1-A3 and B4-B6 are held by stand-ins (the stubborn guider; the remote Scripting Agent in BUSY_ONLY or SILENT mode, with SEQUENCE_STATE driven by the case) and are released by the case. The sleeps only back negative assertions, with STOP_TIMEOUT or START_TIMEOUT at 60 s or with wide margins. The stand-in changes do not alter the existing 207 cases: the AGENT_ABORT_PROCESS early return matches the old fall-through, and the default RESULT mode follows the old reply path. The configuration case runs under the per-case private HOME inside the fixture that nftw removes, so it is isolated even when it fails. hook_kind() had no callers. The light-only branch is reachable because a hook label carries no state; the new comment and hook_with_a_script_error_has_an_alert_light show it. SCHEDULER.md now gives 226 cases, which matches cases[] (master had 207 cases but the document said 206). Formatting, English and README: only the run record changed. Non-blocking: (1) endless_night_is_reported depends on the wall clock. From about 7 Mar to 5 Apr and from about 8 Sep to 6 Oct the pole has no endless civil night, so the case checks the no-night notice instead. A deterministic version needs time injection into the agent, which is a scope change for the owner to decide; keeping it as is is acceptable. (2) started_sequence_without_a_result_fails_the_task (test_agent_scheduler.c ~7095-7108) would also pass if the stop ran into STOP_TIMEOUT, because a STOP_FAILURE keeps its message. Adding ASSERT_EQ_INT(0, count_messages(\"did not stop in time\")) as B6 does would close that gap."
+        },
+        {
+          "at": "2026-11-30T22:00:12.793708Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T22:00:20.679238Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of the final tree (11c148657..HEAD e61341fb7). The only change besides the run record is ASSERT_EQ_INT(0, count_messages(\"did not stop in time\")) at the end of started_sequence_without_a_result_fails_the_task (test_agent_scheduler.c:7108). It comes after the failure message, the FAILED history entry and the FAILED state, so the stop has already finished. On a timeout, finish_stop() is followed immediately by stop_scheduler(), whose message is already counted at that point, so the assertion now separates a stop that completes from one that times out. The README.md and TEST_SUMMARY.md changes are only the run-record line written by the script (23:41, 248/248 OK). Nothing else changed, and the earlier pass findings still apply. The owner chose to keep endless_night_is_reported as it is."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of the final tree (11c148657..HEAD e61341fb7). The only change besides the run record is ASSERT_EQ_INT(0, count_messages(\"did not stop in time\")) at the end of started_sequence_without_a_result_fails_the_task (test_agent_scheduler.c:7108). It comes after the failure message, the FAILED history entry and the FAILED state, so the stop has already finished. On a timeout, finish_stop() is followed immediately by stop_scheduler(), whose message is already counted at that point, so the assertion now separates a stop that completes from one that times out. The README.md and TEST_SUMMARY.md changes are only the run-record line written by the script (23:41, 248/248 OK). Nothing else changed, and the earlier pass findings still apply. The owner chose to keep endless_night_is_reported as it is.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 209342.217,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "8f1f003c-53ed-47b5-87cf-c64b10fc1ef8",
+      "event": "ticket/created",
+      "at": "2026-11-30T20:08:57.869516Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e26816ad-4497-4acb-99c3-85c8adcfefec",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T20:09:29.848200Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "1a111590-0965-4234-94c6-9d582709247d",
+      "event": "task/progress",
+      "at": "2026-11-30T20:09:39.249442Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Implementation started on branch ticket/492f8108-076e-4b6b-b6b7-2624125a8470"
+    },
+    {
+      "event_id": "9c5b14a1-0033-47ad-b1a5-5385d364f1d2",
+      "event": "ticket/started",
+      "at": "2026-11-30T20:09:39.250290Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/492f8108-076e-4b6b-b6b7-2624125a8470",
+      "base": "master"
+    },
+    {
+      "event_id": "62e00c7a-cdec-44ea-b97c-d35a34d5d268",
+      "event": "task/progress",
+      "at": "2026-11-30T20:10:12.379007Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Implementer launched",
+      "attempt_id": "73b92a32-8aaa-4710-ad8a-83445538891d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0dc970ef-5383-41ac-8296-f0bf0787a5bc",
+      "event": "task/progress",
+      "at": "2026-11-30T20:13:09.759073Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Removed dead hook_kind(); studying plan.c and header parser gaps"
+    },
+    {
+      "event_id": "ea569741-1055-4c04-b1e5-86c93303e024",
+      "event": "task/progress",
+      "at": "2026-11-30T20:16:14.505345Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Running header and plan unit tests (new cases)"
+    },
+    {
+      "event_id": "784cf73b-019d-4d93-9330-a83297c20796",
+      "event": "task/progress",
+      "at": "2026-11-30T20:19:53.374229Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Writing integration cases for groups A, B, C, D12 and E"
+    },
+    {
+      "event_id": "46a5d9b3-9bfd-4c66-979a-009c0e95abea",
+      "event": "task/progress",
+      "at": "2026-11-30T20:22:06.748703Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Running the new integration cases individually"
+    },
+    {
+      "event_id": "9c9de32d-8e45-4054-a99f-dfac4cfd842b",
+      "event": "task/progress",
+      "at": "2026-11-30T20:23:00.875239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Coverage build to verify the new cases reach their target lines"
+    },
+    {
+      "event_id": "04a91bdc-b19c-4fd2-9d4c-2f4d97c36e14",
+      "event": "task/progress",
+      "at": "2026-11-30T20:24:17.042793Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Running scheduler unit suites, full integration suite and the ASan build"
+    },
+    {
+      "event_id": "28188568-9bdc-4d39-86ef-7b95b723fe5c",
+      "event": "task/progress",
+      "at": "2026-11-30T20:42:13.894165Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b2fecb1d-b5b7-4c62-8c48-4707ff56c012",
+      "event": "task/progress",
+      "at": "2026-11-30T20:42:13.916220Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d3e293d4-a27d-416b-bda6-095ba0957222",
+      "event": "task/progress",
+      "at": "2026-11-30T20:42:13.920720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "31ff37f3-cac7-436a-9fed-a56a84818618",
+      "event": "task/progress",
+      "at": "2026-11-30T20:46:29.327248Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "28d558cd-1eae-4c13-9222-250470d9a036",
+      "event": "check/passed",
+      "at": "2026-11-30T20:46:29.332551Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0429a68490afdb98c830920f132bf5755d9cc0c4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "26b5751d-8680-48f9-9ba0-9af7a0271c75",
+      "event": "ticket/note",
+      "at": "2026-11-30T20:46:37.738938Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Scenario-to-test mapping (implementer). Integration cases are in indigo_test/integration/test_agent_scheduler.c, unit cases in indigo_test/unit/test_agent_scheduler_*.c. Every target line was confirmed executed with a gcov build of the new cases (scheduler sources -O0 --coverage, integration children flushed through the _exit() shim).\nA1 ABORT during a preemption stop (commands.c set_stop_reason STOP_ABORT) -> abort_during_a_preemption_stop_aborts_the_task.\nA2 unsafe report during a preemption stop (hooks.c set_stop_reason STOP_UNSAFE) -> unsafe_report_during_a_preemption_stop_counts_as_unsafe.\nA3 DELETE of a stopping task after abort and after preemption (commands.c set_stop_reason STOP_DELETE) -> delete_of_a_task_that_is_already_stopping. set_stop_reason() and its transition-table assert now run (4 calls); no assert fired.\nThe stops are held deterministically by the guider stand-in, which ignores the abort and stays Busy until the case releases it (STOP_TIMEOUT raised to 60 s).\nB4 started sequence without result before the deadline (exec.c no result from the Scripting Agent, STOP_FAILURE) -> started_sequence_without_a_result_fails_the_task.\nB5 Scripting Agent / Sequencer.js disappears while running -> sequencer_disappearing_fails_the_running_task.\nB6 stop before the body reported (stop_waits_for_start) -> stop_before_the_body_reported_waits_for_its_sequence.\nB4-B6 use the existing remote Scripting Agent stand-in with a new reply mode (result+Busy, Busy only, silent) and an abort counter; the test drives SEQUENCE_STATE itself.\nB7 STARTUP hook blocked by another sequence -> startup_hook_waits_for_another_sequence; SHUTDOWN hook blocked ('could not run, another sequence is running') and shutdown hook naming no task -> shutdown_hook_that_cannot_run_is_reported.\nC8 edit renaming to an existing name -> edit_to_the_name_of_another_task_is_rejected.\nC9 urgent with invalid header / duplicate name -> urgent_task_with_an_invalid_header_or_a_taken_name_is_rejected.\nC10 RESET ",
+      "tokens": null
+    },
+    {
+      "event_id": "c7948fac-7aca-4665-9ee7-b96576187e27",
+      "event": "task/progress",
+      "at": "2026-11-30T21:11:21.689246Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bdaef7ea-47ef-4ebf-a6d1-a5f2ef038633",
+      "event": "task/progress",
+      "at": "2026-11-30T21:11:21.727779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "19158a7b-7556-4096-929a-648eb43e1c6a",
+      "event": "task/progress",
+      "at": "2026-11-30T21:11:21.732963Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7e94fda3-893f-4910-ad79-7f0caac7ef07",
+      "event": "task/progress",
+      "at": "2026-11-30T21:15:15.050045Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8bd55b40-ecfb-479a-86de-b7213fd30b95",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "69565c21-c586-4540-aaf5-f38f4a3e0297",
+      "event": "check/passed",
+      "at": "2026-11-30T21:15:15.055445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "11c148657594dea6b25c02a5900be17e0f3c8ce8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "86592db7-d995-4ca8-a863-618c962cde39",
+      "event": "task/progress",
+      "at": "2026-11-30T21:15:15.194877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99e12832-3951-4f53-871f-bd7dc5b0beeb",
+      "text": "Review started"
+    },
+    {
+      "event_id": "23ea9116-ab1b-46f6-aae0-7b372b7cc318",
+      "event": "review/started",
+      "at": "2026-11-30T21:15:15.195468Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "20773a6a-f6ac-434e-8202-f8e7bd243efe",
+      "event": "task/progress",
+      "at": "2026-11-30T21:15:31.426810Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99e12832-3951-4f53-871f-bd7dc5b0beeb",
+      "text": "Reviewer launched",
+      "attempt_id": "cf1bb2b3-ff04-49cb-9eef-cb94b9d6142f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f9cfd461-8889-4f41-8ae8-2aaf64e14908",
+      "event": "task/progress",
+      "at": "2026-11-30T21:18:36.651574Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99e12832-3951-4f53-871f-bd7dc5b0beeb",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "534ec8e2-0a15-458d-a61e-75bf80f0fc5d",
+      "event": "review/passed",
+      "at": "2026-11-30T21:18:36.652526Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99e12832-3951-4f53-871f-bd7dc5b0beeb",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "11c148657594dea6b25c02a5900be17e0f3c8ce8"
+    },
+    {
+      "event_id": "dc7f794a-ee78-475b-99c5-494eb17bfa74",
+      "event": "task/progress",
+      "at": "2026-11-30T21:37:22.536188Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Adding the did-not-stop-in-time assertion to started_sequence_without_a_result_fails_the_task"
+    },
+    {
+      "event_id": "869e0a6e-3db7-4a4f-9ca8-5fac89e1a918",
+      "event": "task/progress",
+      "at": "2026-11-30T21:37:47.070683Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f74d47c7-97a0-45bf-9224-95140ff3d944",
+      "event": "task/progress",
+      "at": "2026-11-30T21:37:47.112427Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "27d6487d-cfdc-4f17-abb2-3735d121b217",
+      "event": "task/progress",
+      "at": "2026-11-30T21:37:47.117946Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f88e7eb9-f357-487d-9dc2-9aaf670b6563",
+      "event": "task/progress",
+      "at": "2026-11-30T21:41:39.823467Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "393c8e31-d0d2-4795-a375-7dac34b13627",
+      "event": "check/passed",
+      "at": "2026-11-30T21:41:39.828795Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "75f706e33571c906644cd8d9aa767862ba11f5d9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "44c51499-beb0-4050-8003-b0d58002cb9f",
+      "event": "task/progress",
+      "at": "2026-11-30T21:56:09.918536Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0001943c-a3d3-40b5-be74-f9e92fbf4933",
+      "event": "task/progress",
+      "at": "2026-11-30T21:56:09.957515Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "495c7ce0-3dad-45a0-901b-a42141067004",
+      "event": "task/progress",
+      "at": "2026-11-30T21:56:09.963259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c24da251-c98f-4579-9e6f-825f8522bb67",
+      "event": "task/progress",
+      "at": "2026-11-30T21:59:56.424183Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "de5b95fc-2b75-4899-bc10-652d050c6773",
+      "event": "check/passed",
+      "at": "2026-11-30T21:59:56.429169Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e61341fb7fddf3e1e5b9c2c95b899c0f27659cbe",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f8dca5bc-dd82-47d8-90df-a6f3e1e553e0",
+      "event": "task/progress",
+      "at": "2026-11-30T22:00:12.793798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99e12832-3951-4f53-871f-bd7dc5b0beeb",
+      "text": "Review started"
+    },
+    {
+      "event_id": "45771228-81bc-4f57-9e0f-118ef0d0b7cf",
+      "event": "review/started",
+      "at": "2026-11-30T22:00:12.794499Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "64b18f84-2868-4574-a295-663584635a48",
+      "event": "task/progress",
+      "at": "2026-11-30T22:00:20.679324Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99e12832-3951-4f53-871f-bd7dc5b0beeb",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "40e0af02-e445-4472-8ff6-259d7ccd2340",
+      "event": "review/passed",
+      "at": "2026-11-30T22:00:20.680076Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99e12832-3951-4f53-871f-bd7dc5b0beeb",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e61341fb7fddf3e1e5b9c2c95b899c0f27659cbe"
+    },
+    {
+      "event_id": "afdcb483-edc3-4e4b-96f2-235e649b6193",
+      "event": "ticket/closed",
+      "at": "2026-11-30T22:03:41.351178Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T22:03:41.351142Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e130fafa642da392e6ba1366e1260eb8dd19820e"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0429a68490afdb98c830920f132bf5755d9cc0c4",
+        "tree": "9dda1dfcd2d0d823674b3590946ef1231df7f0eb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T20:42:13.915512Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/492f8108-076e-4b6b-b6b7-2624125a8470/9dda1dfcd2d0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0429a68490afdb98c830920f132bf5755d9cc0c4",
+        "tree": "9dda1dfcd2d0d823674b3590946ef1231df7f0eb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T20:46:29.326338Z",
+        "duration_s": 255.4,
+        "log": "/tmp/factory-flow/492f8108-076e-4b6b-b6b7-2624125a8470/9dda1dfcd2d0-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "11c148657594dea6b25c02a5900be17e0f3c8ce8",
+        "tree": "c7a6be099cf32105c1415981640de27aaa3e5eb2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:11:21.726935Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/492f8108-076e-4b6b-b6b7-2624125a8470/c7a6be099cf3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "11c148657594dea6b25c02a5900be17e0f3c8ce8",
+        "tree": "c7a6be099cf32105c1415981640de27aaa3e5eb2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:15:15.049173Z",
+        "duration_s": 233.3,
+        "log": "/tmp/factory-flow/492f8108-076e-4b6b-b6b7-2624125a8470/c7a6be099cf3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "75f706e33571c906644cd8d9aa767862ba11f5d9",
+        "tree": "623be56b486f81ca27a8c52cda323c9bc9db223d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:37:47.111455Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/492f8108-076e-4b6b-b6b7-2624125a8470/623be56b486f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "75f706e33571c906644cd8d9aa767862ba11f5d9",
+        "tree": "623be56b486f81ca27a8c52cda323c9bc9db223d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:41:39.822227Z",
+        "duration_s": 232.7,
+        "log": "/tmp/factory-flow/492f8108-076e-4b6b-b6b7-2624125a8470/623be56b486f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e61341fb7fddf3e1e5b9c2c95b899c0f27659cbe",
+        "tree": "3b55b2e67929faa21fc665cff0e2befc0d83d0a2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:56:09.956443Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/492f8108-076e-4b6b-b6b7-2624125a8470/3b55b2e67929-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e61341fb7fddf3e1e5b9c2c95b899c0f27659cbe",
+        "tree": "3b55b2e67929faa21fc665cff0e2befc0d83d0a2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:59:56.423146Z",
+        "duration_s": 226.5,
+        "log": "/tmp/factory-flow/492f8108-076e-4b6b-b6b7-2624125a8470/3b55b2e67929-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Reviewed git diff master (9 files). Every new integration case asserts the behaviour its item names. A1-A3 and B4-B6 are held by stand-ins (the stubborn guider; the remote Scripting Agent in BUSY_ONLY or SILENT mode, with SEQUENCE_STATE driven by the case) and are released by the case. The sleeps only back negative assertions, with STOP_TIMEOUT or START_TIMEOUT at 60 s or with wide margins. The stand-in changes do not alter the existing 207 cases: the AGENT_ABORT_PROCESS early return matches the old fall-through, and the default RESULT mode follows the old reply path. The configuration case runs under the per-case private HOME inside the fixture that nftw removes, so it is isolated even when it fails. hook_kind() had no callers. The light-only branch is reachable because a hook label carries no state; the new comment and hook_with_a_script_error_has_an_alert_light show it. SCHEDULER.md now gives 226 cases, which matches cases[] (master had 207 cases but the document said 206). Formatting, English and README: only the run record changed. Non-blocking: (1) endless_night_is_reported depends on the wall clock. From about 7 Mar to 5 Apr and from about 8 Sep to 6 Oct the pole has no endless civil night, so the case checks the no-night notice instead. A deterministic version needs time injection into the agent, which is a scope change for the owner to decide; keeping it as is is acceptable. (2) started_sequence_without_a_result_fails_the_task (test_agent_scheduler.c ~7095-7108) would also pass if the stop ran into STOP_TIMEOUT, because a STOP_FAILURE keeps its message. Adding ASSERT_EQ_INT(0, count_messages(\"did not stop in time\")) as B6 does would close that gap.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "11c148657594dea6b25c02a5900be17e0f3c8ce8",
+        "tree": "c7a6be099cf32105c1415981640de27aaa3e5eb2",
+        "at": "2026-11-30T21:18:36.651476Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of the final tree (11c148657..HEAD e61341fb7). The only change besides the run record is ASSERT_EQ_INT(0, count_messages(\"did not stop in time\")) at the end of started_sequence_without_a_result_fails_the_task (test_agent_scheduler.c:7108). It comes after the failure message, the FAILED history entry and the FAILED state, so the stop has already finished. On a timeout, finish_stop() is followed immediately by stop_scheduler(), whose message is already counted at that point, so the assertion now separates a stop that completes from one that times out. The README.md and TEST_SUMMARY.md changes are only the run-record line written by the script (23:41, 248/248 OK). Nothing else changed, and the earlier pass findings still apply. The owner chose to keep endless_night_is_reported as it is.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e61341fb7fddf3e1e5b9c2c95b899c0f27659cbe",
+        "tree": "3b55b2e67929faa21fc665cff0e2befc0d83d0a2",
+        "at": "2026-11-30T22:00:20.679208Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T20:46:37.738366Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Scenario-to-test mapping (implementer). Integration cases are in indigo_test/integration/test_agent_scheduler.c, unit cases in indigo_test/unit/test_agent_scheduler_*.c. Every target line was confirmed executed with a gcov build of the new cases (scheduler sources -O0 --coverage, integration children flushed through the _exit() shim).\nA1 ABORT during a preemption stop (commands.c set_stop_reason STOP_ABORT) -> abort_during_a_preemption_stop_aborts_the_task.\nA2 unsafe report during a preemption stop (hooks.c set_stop_reason STOP_UNSAFE) -> unsafe_report_during_a_preemption_stop_counts_as_unsafe.\nA3 DELETE of a stopping task after abort and after preemption (commands.c set_stop_reason STOP_DELETE) -> delete_of_a_task_that_is_already_stopping. set_stop_reason() and its transition-table assert now run (4 calls); no assert fired.\nThe stops are held deterministically by the guider stand-in, which ignores the abort and stays Busy until the case releases it (STOP_TIMEOUT raised to 60 s).\nB4 started sequence without result before the deadline (exec.c no result from the Scripting Agent, STOP_FAILURE) -> started_sequence_without_a_result_fails_the_task.\nB5 Scripting Agent / Sequencer.js disappears while running -> sequencer_disappearing_fails_the_running_task.\nB6 stop before the body reported (stop_waits_for_start) -> stop_before_the_body_reported_waits_for_its_sequence.\nB4-B6 use the existing remote Scripting Agent stand-in with a new reply mode (result+Busy, Busy only, silent) and an abort counter; the test drives SEQUENCE_STATE itself.\nB7 STARTUP hook blocked by another sequence -> startup_hook_waits_for_another_sequence; SHUTDOWN hook blocked ('could not run, another sequence is running') and shutdown hook naming no task -> shutdown_hook_that_cannot_run_is_reported.\nC8 edit renaming to an existing name -> edit_to_the_name_of_another_task_is_rejected.\nC9 urgent with invalid header / duplicate name -> urgent_task_with_an_invalid_header_or_a_taken_name_is_rejected.\nC10 RESET of running task rejected, RESET of stored urgent task gets a new urgent order -> reset_rejected_while_running_and_queues_an_urgent_task_again.\nD11 unit-rounded spacing DP branch, A,B,A with @repeat every 180 checked against the start-minute enumeration -> test_agent_scheduler_plan visibility_dp_spacing_in_units (DP value equals the enumeration exactly).\nD12 >64 runs 'COMPACT plan is used' once per night -> visibility_too_many_runs_uses_the_compact_plan; VISIBILITY run moved into a night without COMPACT work adds the night hooks and replans -> visibility_run_moved_into_the_night_brings_its_hooks.\nE header parser gaps -> test_agent_scheduler_header malformed_lines_and_values.\nE endless night notice -> endless_night_is_reported. Limitation: the endless night exists only at a pole in its winter; within about two weeks of an equinox no place has one at the civil limit, then the case checks the no-night notice instead (it says so in its output). Today's run reached the endless branch.\nE NIGHT_END hook naming the task that just ran as the idle hook (hooks.c standby branch) -> night_end_hook_after_the_same_idle_hook_runs_once.\nE SAFE hook naming no task -> missing_safe_hook_task_is_reported.\nE cached flip reset (commands.c apply_agent_changes, a change of the Scripting Agent while the flip is enabled; the ticket text called it MERIDIAN_FLIP deleted, the code line is the agent change) -> scripting_agent_change_forgets_the_meridian_flip.\nE persist.c save failure -> configuration_that_cannot_be_saved_is_logged (a directory in place of the config file, the error captured through indigo_log_message_handler, the next change saved again).\nNot covered: persist.c deferred save (CONFIG busy or config_mutex held). Both states exist only inside the framework's synchronous CONFIG handling on the client thread; reaching them would need timing races or a hook into the framework, so no deterministic test was written.\nDead code: hook_kind() and its prototype removed (no callers). The light-only branch of update_task_state_property() is NOT dead: a hook task's label carries no state, so a script error found by its estimate changes only the light. Kept, commented, and covered by hook_with_a_script_error_has_an_alert_light.\nNo scheduler defect was found; DRIVER_VERSION unchanged (0x03000033), the production changes do not change behaviour.\nResults: scheduler unit suites 200/200 passed (11 suites); test_agent_scheduler 226 run, 226 passed; test_agent_scheduler_asan (ASAN_OPTIONS=detect_leaks=1:halt_on_error=1) 226 run, 226 passed; flow check whitespace and unit passed. tools/run_driver_test.py was not run (no README record written).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e130fafa642da392e6ba1366e1260eb8dd19820e",
+      "tree": "3b55b2e67929faa21fc665cff0e2befc0d83d0a2",
+      "base": "master",
+      "at": "2026-11-30T22:03:41.154050Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T20:08:57.868669Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-30T20:09:29.848164Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4145287.677,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 49,
+    "sha256": "4126d5873959b7910ca948888a4435023d0de8e99656406615e5f4684e0f4d21"
+  }
+}

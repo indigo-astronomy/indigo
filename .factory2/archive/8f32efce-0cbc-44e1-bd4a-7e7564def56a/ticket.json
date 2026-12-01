@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "ticket_id": "8f32efce-0cbc-44e1-bd4a-7e7564def56a",
+  "revision": 5,
+  "title": "indigo_test: scheduler ASan run reports a leak in labels_have_uniform_columns",
+  "description": "test_agent_scheduler_asan fails labels_have_uniform_columns with a 713-byte leak allocated in indigo_set_text_item_value. It happens on the unchanged tree (baseline before the scheduler rework ce145b65) and is reproducible. Find out whether the agent or the test leaks and fix it. Found while making the visibility cases deterministic (ticket 1ced7e38).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T01:28:12.213745Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "98e70955-ccc0-4722-8af5-802d3f9b75b7",
+      "event": "ticket/created",
+      "at": "2026-11-30T01:28:12.214379Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "7b13002b-8dc1-415a-b216-4f25d21af41b",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:57:07.005686Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "e6334ede-876c-44d9-b3d7-86a35574faad",
+      "event": "ticket/started",
+      "at": "2026-11-30T12:03:40.363491Z",
+      "actor": "human/Rumen G.Bogdanovski"
+    },
+    {
+      "event_id": "01870c00-51ce-41b4-9aca-178ef899cabb",
+      "event": "ticket/note",
+      "at": "2026-11-30T12:42:40.262980Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Cause (INDIGO framework, not the scheduler or the test): the 713-byte block is the long value (the Bad task's ~700-character error) that the Scripting Agent stores with indigo_set_text_item_value() in its cached JS-defined text property (_define_text_property, indigo_agent_scripting.c), which it reinitialises with indigo_init_text_property(tmp, ...) on every redefinition. The reuse branch of indigo_init_*_property() in indigo_libs/indigo_bus.c resizes and then memsets the items, dropping the long_value pointers the property owns (indigo_release_property() would have freed them; indigo_copy_property() already clears a reused text property for the same reason). Fix (framework, minimal): a static release_long_text_values() frees and clears the long values of a reused property of type TEXT before the reinitialisation, called in the reuse branch of the text, number, switch, light and blob init functions. Long values in a text property are always owned by it (release_dependencies frees them), so freeing them on reuse is safe; other callers that reuse: indigo_system_alpaca_switch.c (driver-owned text properties) and indigo_xml.c (passes NULL there). No API change; no driver version bump since no driver changed. Files: indigo_libs/indigo_bus.c. Evidence: ASan labels_have_uniform_columns failed with the leak before (stack: indigo_set_text_item_value <- _define_text_property <- execute_script <- start_task), passes without a leak report 3 of 3 after; configured flow check (unit suite) passed. Tree after the fix: a3d0fa2857fdadaef64216add1ffacc405f342db.",
+      "tokens": null
+    },
+    {
+      "event_id": "e4f92934-921a-4cf7-adac-5778dfda82ef",
+      "event": "ticket/closed",
+      "at": "2026-11-30T13:14:49.443782Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "fixed and committed on branch scheduler_rework (parent ce145b65 worktree); independent review pass; gate and ASan 206/206 on the final tree",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-11-30T13:14:49.443756Z",
+    "reason": "fixed and committed on branch scheduler_rework (parent ce145b65 worktree); independent review pass; gate and ASan 206/206 on the final tree",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "low",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": null,
+    "checks": [],
+    "reviews": [],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T12:42:40.262510Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Cause (INDIGO framework, not the scheduler or the test): the 713-byte block is the long value (the Bad task's ~700-character error) that the Scripting Agent stores with indigo_set_text_item_value() in its cached JS-defined text property (_define_text_property, indigo_agent_scripting.c), which it reinitialises with indigo_init_text_property(tmp, ...) on every redefinition. The reuse branch of indigo_init_*_property() in indigo_libs/indigo_bus.c resizes and then memsets the items, dropping the long_value pointers the property owns (indigo_release_property() would have freed them; indigo_copy_property() already clears a reused text property for the same reason). Fix (framework, minimal): a static release_long_text_values() frees and clears the long values of a reused property of type TEXT before the reinitialisation, called in the reuse branch of the text, number, switch, light and blob init functions. Long values in a text property are always owned by it (release_dependencies frees them), so freeing them on reuse is safe; other callers that reuse: indigo_system_alpaca_switch.c (driver-owned text properties) and indigo_xml.c (passes NULL there). No API change; no driver version bump since no driver changed. Files: indigo_libs/indigo_bus.c. Evidence: ASan labels_have_uniform_columns failed with the leak before (stack: indigo_set_text_item_value <- _define_text_property <- execute_script <- start_task), passes without a leak report 3 of 3 after; configured flow check (unit suite) passed. Tree after the fix: a3d0fa2857fdadaef64216add1ffacc405f342db.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T01:28:12.213745Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-11-30T11:57:07.005660Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 5,
+    "sha256": "fa44ed416990568eed56c0bf32237de959ba3221e58d781c435d73276fc17948"
+  }
+}
