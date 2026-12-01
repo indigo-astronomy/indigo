@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4",
+  "revision": 1,
+  "title": "indigo_test: scheduler case visibility_starts_at_the_planned_time fails intermittently",
+  "description": "During ticket eac0821a the Scheduler Agent integration case visibility_starts_at_the_planned_time failed once (tree 9d0ac9f9, 2026-12-01): it timed out waiting 15 s for the reason 'Target starts at' (indigo_test/integration/test_agent_scheduler.c, wait around lines 3515/3619 at that tree) and saw 'all tasks finished'. Run alone it passed 3/3 and the whole suite passed 207/207 on rerun; the change under test did not touch scheduler planning. The case places its target relative to the current wall-clock time, so it is likely timing-sensitive under load. Reproduce (repeated runs, parallel load), find the cause in the test or the agent, and make the case deterministic. Note that the scheduler agent was split into modules by origin/master (merged in 2431a33bd), so line numbers differ.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T11:35:40.078572Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "76cf1af1-885b-4b86-bdee-02c01b01abff",
+      "event": "ticket/created",
+      "at": "2026-12-01T11:35:40.079421Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T11:35:40.078572Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "3d340060ad3b56ce0770cf3b2df3db9859cfc06bc392732688a38e4b59de1a31"
+  }
+}
