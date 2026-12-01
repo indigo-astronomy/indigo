@@ -1,0 +1,1329 @@
+{
+  "schema_version": 1,
+  "ticket_id": "991e389a-de7a-4a53-9703-45e3f96b1eda",
+  "revision": 78,
+  "title": "indigo_test: port the missing scheduler test scenarios to the planner suites",
+  "description": "Found on 2026-11-30 by comparing indigo_agent_planner with the defects fixed in indigo_agent_scheduler (owner request). The planner already covers parsing, plan order and stability, flip, retries, safety and STOP/ABORT; do not duplicate those. Port the following, asserting the planner's own behaviour (the scheduler semantics differ):\n\n1. Astronomical reference values in test_agent_planner_sky.c: Sun altitude over a day against an independent Sun of date (catches J2000 vs of-date RA), Moon RA/Dec at a fixed instant against Meeus ch. 47 (scheduler: 258.542 deg on 2026-11-12 00:00 UTC, +-0.1 deg), a 0h/0 deg target precessed to a grid date in 2060. Models: sun_at_equinox, solar_system_in_coordinates_of_date, target_in_coordinates_of_grid_date.\n2. Sites and nights in test_agent_planner_sky.c: southern site (-31, June and December), longitudes +-179 and -155 (night across a UTC date change), reference times just before and after 00:00 UTC, offsets that remove the whole night. Models: offsets_leave_no_time, real_nights_over_three_days, start_during_night_and_day.\n3. Hook failures in test_agent_planner_hooks.c / test_agent_planner_safety.c: failing NIGHT_START, RESUME and SAFE hooks end the process as documented; a failing NIGHT_END is reported and the executor continues. Models: failed_night_start_runs_the_shutdown_hook, failed_resume_runs_the_shutdown_hook, failed_night_end_is_reported, failed_safe_hook_stops_the_scheduler.\n4. Agents in test_agent_planner_scripting.c or _config.c: 'Scripting Agent @ host', 'Imager Agent #2', 'Only one <role> agent can be related', 'Agents must be on the host of the Scripting Agent', local names without ' @ host' in the take script, remote solver busy tracked by the stop wait. Models: additional_agent_instances_are_accepted, take_script_strips_the_scripting_agent_suffix, remote_solver_busy_is_tracked.\n5. Scripting Agent returns after loss and a new EXECUTE_PLAN works, pending estimates are resent; a client reloads Sequencer.js while the planner owns the sequencer, idle and with a sequence running. Models: lock_retaken_after_scripting_agent_restart, library_reload_keeps_the_lock, library_reload_keeps_scheduled_task.\n6. Edit of a RUNNING task (body, @executions, @enabled no, constraints): no abort, the outcome lands on the same record, ran is not used as the measured duration of the new body, an estimate is requested, the plan is dirty.\n7. Unsafe hold interrupting a running urgent task: UNPLANNED, returns + 1, no retry used, runs after the hold. Model: unsafe_hold_aborts_an_urgent_task.\n8. Largest task through .config: 16384-byte ADD over the bus and a task with about 1100 records and 511-byte descriptions restored byte for byte after shutdown/init (check against the XML parser's 512 KiB value buffer, indigo_libs/indigo_xml.c:49). Models: largest_task_text_is_stored_and_restored, history_with_longest_fields_round_trips.\n9. Lower value: MERIDIAN_FLIP property deleted while enabled (visibility_flip_delete_disables); a disabled hook reported once per occurrence.\n\nA test that fails because of a planner defect gets its own bug ticket. Exclude indigo_test/shell_compliance/.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T10:53:04.552193Z",
+  "status": "closed",
+  "branch": "ticket/991e389a-de7a-4a53-9703-45e3f96b1eda",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a3c72d2c-e0d1-4967-a1e1-975419afdf52",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T13:15:48.004506Z",
+          "last_activity_at": "2026-12-01T13:49:49.518503Z",
+          "ended_at": "2026-12-01T13:49:49.518503Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2041513.997,
+          "tokens": null
+        },
+        {
+          "attempt_id": "03be4c22-8241-488c-b65e-e2b2a68a9b0c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T13:59:40.649345Z",
+          "last_activity_at": "2026-12-01T14:05:27.094084Z",
+          "ended_at": "2026-12-01T14:05:27.094084Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 346444.739,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T13:15:48.004506Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/991e389a-de7a-4a53-9703-45e3f96b1eda"
+        },
+        {
+          "at": "2026-12-01T13:49:49.518503Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-01T13:59:40.649345Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-01T14:05:27.094084Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2387958.736,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "81d3ce6b-2c47-4e63-9bfb-1c4d12fb1822",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-01T13:49:49.518651Z",
+          "last_activity_at": "2026-12-01T13:59:40.649248Z",
+          "ended_at": "2026-12-01T13:59:40.649248Z",
+          "outcome": {
+            "summary": "Tests only (indigo_test/, MIGRATION_STATUS.md, DESIGN.md); scripting_detach guard is in the test file's stand-in device (test_agent_planner_reschedule.c:341), not production. Count 106 verified (15+32+8+12+31 + 8 script cases). Built and ran sky unit (all pass, 19 s), hooks (239 s), safety (49 s), scripting (111 s), reschedule (18 s): all pass on macOS arm64. Moon RA 258.542 checked with an independent Meeus ch.47 computation (258.56 apparent, Dec -27.594); target precession reference uses indigo_j2k_to_eq, independent of the planner's indigocat_precess. Requested changes: (1) indigo_test/integration/test_agent_planner_safety.c:190-191 - the new add_urgent() and two cases were inserted between the comment '// 10, 7.12: the end of a hold makes the plan dirty...' and hold_end_plans_again() (now line 271); the comment now documents add_urgent and hold_end_plans_again, which DESIGN 12 cites by name, has none. Move the comment back above hold_end_plans_again. (2) Ticket point 1 asks for the Moon RA/Dec against Meeus ch.47; solar_system_in_coordinates_of_date (test_agent_planner_sky.c) asserts only moon_ra. Add ASSERT_NEAR(-27.59, state.moon_dec, 0.1) (independent Meeus value -27.594 deg at 2026-11-12T00:00Z, geocentric). Non-blocking: meridian_flip_delete_disables sits under the '-- Concurrency' section header (reschedule.c ~825) although it belongs with the MERIDIAN_FLIP cases above. Defects A and B independently confirmed from source: A - task.c:1445-1446 counts every KEY_EDITABLE header line (incl. @task, @kind, @enabled, @executions added by serialize in store form) and :1481 refuses > 16384, so a client ADD accepted near the limit is refused at replay (DESIGN 4.1/13.2 contract broken). B - indigo_xml.c:49 BUFFER_SIZE 524288 and :1696 silently truncate the value; @executions <= 1000 (task.c:1080) plus retries and 511-byte descriptions make a reachable store form > 512 KiB, not listed in DESIGN 15 Limitations. Both deserve their own bug tickets.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 591130.597,
+          "tokens": null
+        },
+        {
+          "attempt_id": "118fccf6-2a46-4bee-8381-0672910ddd29",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T14:05:27.094095Z",
+          "last_activity_at": "2026-12-01T14:05:27.094129Z",
+          "ended_at": "2026-12-01T14:05:27.094129Z",
+          "outcome": {
+            "summary": "Re-review of 83e560ba5 against 96c22b9cf: only the three requested fixes changed (6+/4-). safety.c: the '10, 7.12' comment is again directly above hold_end_plans_again, add_urgent has its own comment. sky: solar_system_in_coordinates_of_date asserts moon_dec -27.594 +-0.1 (independent Meeus ch.47 value -27.594). reschedule.c: meridian_flip_delete_disables now precedes the Concurrency header. git diff --check clean. Ran test_agent_planner_sky and test-agent-planner-safety in the worktree: all passed. Defects A and B (point 8) stay for separate bug tickets as recorded in the notes.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.034,
+          "tokens": null
+        },
+        {
+          "attempt_id": "21ec83b1-835f-4157-867d-6994041e6e78",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T14:51:02.745002Z",
+          "last_activity_at": "2026-12-01T14:51:02.745040Z",
+          "ended_at": "2026-12-01T14:51:02.745040Z",
+          "outcome": {
+            "summary": "Reviewed git diff master...HEAD at 123b16d0e (no uncommitted changes). Earlier notes resolved (safety comment, Moon Dec, flip case section). A: text_size() (task.c ~2053) measures append_editable() output + empty line + trimmed body, placeholder UUID when @task is absent, same in client and store mode; serialize uses the same append_editable(), so the counted form equals the written one; check moved after the body is set (task.c ~1497). B: verified in indigo_libs/indigo_xml.c:1548-1580 that entities are decoded before the value is buffered, so the 524288 limit counts unescaped text, same as strlen of the store form; value_buffer is BUFFER_SIZE+1 (:1473), no overflow. Save skips size > PLANNER_STORED_TASK_LIMIT, replay refuses strlen > the same limit: consistent at exactly the limit; 1 KiB margin covers the parser's whitespace trim. not_saved is only touched in save_config() on the device queue with the store. Docs: DESIGN 4.1/13.1/13.2/15/16, guide and PROPERTIES.md AGENT_PLANNER_ADD_TASK updated; version 0x03000010 in code and DESIGN. MIGRATION_STATUS 109 = 18+32+8+12+31+8. git diff --check clean. Ran test_agent_planner_task, test_agent_planner_sky (unit), test-agent-planner-config (22 s) and test-agent-planner-safety (48 s): all passed. Non-blocking: DESIGN 2 'Limits (internal header)' table does not list PLANNER_CONFIG_VALUE_LIMIT/PLANNER_STORED_TASK_LIMIT (they are described in 13.1/15); a hand-written replay entry between 523265 and 524288 bytes is refused with the 'was cut' message although it was not cut (planner never writes one).",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.038,
+          "tokens": null
+        },
+        {
+          "attempt_id": "44a7a1a2-5d44-4a8b-9ca3-a77ad49e4a4d",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T15:49:00.515876Z",
+          "last_activity_at": "2026-12-01T15:49:00.516024Z",
+          "ended_at": "2026-12-01T15:49:00.516024Z",
+          "outcome": {
+            "summary": "Diff since 123b16d0e is only two rows in the DESIGN.md section 2 limits table; values 524288 and 523264 match indigo_agent_planner_internal.h:53-54 (524288 - 1024). git diff --check clean. No code change, so earlier test runs stand.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.148,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T13:49:49.518651Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T13:59:40.649248Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Tests only (indigo_test/, MIGRATION_STATUS.md, DESIGN.md); scripting_detach guard is in the test file's stand-in device (test_agent_planner_reschedule.c:341), not production. Count 106 verified (15+32+8+12+31 + 8 script cases). Built and ran sky unit (all pass, 19 s), hooks (239 s), safety (49 s), scripting (111 s), reschedule (18 s): all pass on macOS arm64. Moon RA 258.542 checked with an independent Meeus ch.47 computation (258.56 apparent, Dec -27.594); target precession reference uses indigo_j2k_to_eq, independent of the planner's indigocat_precess. Requested changes: (1) indigo_test/integration/test_agent_planner_safety.c:190-191 - the new add_urgent() and two cases were inserted between the comment '// 10, 7.12: the end of a hold makes the plan dirty...' and hold_end_plans_again() (now line 271); the comment now documents add_urgent and hold_end_plans_again, which DESIGN 12 cites by name, has none. Move the comment back above hold_end_plans_again. (2) Ticket point 1 asks for the Moon RA/Dec against Meeus ch.47; solar_system_in_coordinates_of_date (test_agent_planner_sky.c) asserts only moon_ra. Add ASSERT_NEAR(-27.59, state.moon_dec, 0.1) (independent Meeus value -27.594 deg at 2026-11-12T00:00Z, geocentric). Non-blocking: meridian_flip_delete_disables sits under the '-- Concurrency' section header (reschedule.c ~825) although it belongs with the MERIDIAN_FLIP cases above. Defects A and B independently confirmed from source: A - task.c:1445-1446 counts every KEY_EDITABLE header line (incl. @task, @kind, @enabled, @executions added by serialize in store form) and :1481 refuses > 16384, so a client ADD accepted near the limit is refused at replay (DESIGN 4.1/13.2 contract broken). B - indigo_xml.c:49 BUFFER_SIZE 524288 and :1696 silently truncate the value; @executions <= 1000 (task.c:1080) plus retries and 511-byte descriptions make a reachable store form > 512 KiB, not listed in DESIGN 15 Limitations. Both deserve their own bug tickets."
+        },
+        {
+          "at": "2026-12-01T14:05:27.094095Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T14:05:27.094129Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of 83e560ba5 against 96c22b9cf: only the three requested fixes changed (6+/4-). safety.c: the '10, 7.12' comment is again directly above hold_end_plans_again, add_urgent has its own comment. sky: solar_system_in_coordinates_of_date asserts moon_dec -27.594 +-0.1 (independent Meeus ch.47 value -27.594). reschedule.c: meridian_flip_delete_disables now precedes the Concurrency header. git diff --check clean. Ran test_agent_planner_sky and test-agent-planner-safety in the worktree: all passed. Defects A and B (point 8) stay for separate bug tickets as recorded in the notes."
+        },
+        {
+          "at": "2026-12-01T14:51:02.745002Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T14:51:02.745040Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed git diff master...HEAD at 123b16d0e (no uncommitted changes). Earlier notes resolved (safety comment, Moon Dec, flip case section). A: text_size() (task.c ~2053) measures append_editable() output + empty line + trimmed body, placeholder UUID when @task is absent, same in client and store mode; serialize uses the same append_editable(), so the counted form equals the written one; check moved after the body is set (task.c ~1497). B: verified in indigo_libs/indigo_xml.c:1548-1580 that entities are decoded before the value is buffered, so the 524288 limit counts unescaped text, same as strlen of the store form; value_buffer is BUFFER_SIZE+1 (:1473), no overflow. Save skips size > PLANNER_STORED_TASK_LIMIT, replay refuses strlen > the same limit: consistent at exactly the limit; 1 KiB margin covers the parser's whitespace trim. not_saved is only touched in save_config() on the device queue with the store. Docs: DESIGN 4.1/13.1/13.2/15/16, guide and PROPERTIES.md AGENT_PLANNER_ADD_TASK updated; version 0x03000010 in code and DESIGN. MIGRATION_STATUS 109 = 18+32+8+12+31+8. git diff --check clean. Ran test_agent_planner_task, test_agent_planner_sky (unit), test-agent-planner-config (22 s) and test-agent-planner-safety (48 s): all passed. Non-blocking: DESIGN 2 'Limits (internal header)' table does not list PLANNER_CONFIG_VALUE_LIMIT/PLANNER_STORED_TASK_LIMIT (they are described in 13.1/15); a hand-written replay entry between 523265 and 524288 bytes is refused with the 'was cut' message although it was not cut (planner never writes one)."
+        },
+        {
+          "at": "2026-12-01T15:49:00.515876Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T15:49:00.516024Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Diff since 123b16d0e is only two rows in the DESIGN.md section 2 limits table; values 524288 and 523264 match indigo_agent_planner_internal.h:53-54 (524288 - 1024). git diff --check clean. No code change, so earlier test runs stand."
+        }
+      ],
+      "result": {
+        "summary": "Diff since 123b16d0e is only two rows in the DESIGN.md section 2 limits table; values 524288 and 523264 match indigo_agent_planner_internal.h:53-54 (524288 - 1024). git diff --check clean. No code change, so earlier test runs stand.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 591130.817,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ab31d7e5-9fbc-4d7a-9b3c-b257b3b1d4b2",
+      "event": "ticket/created",
+      "at": "2026-11-30T10:53:04.552852Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "480909b9-652b-41ab-8fe8-d72aa36019cc",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T10:53:47.436661Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ece57ff8-39d1-4744-a904-22ee167d62e1",
+      "event": "task/progress",
+      "at": "2026-12-01T13:15:48.004819Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Implementation started on branch ticket/991e389a-de7a-4a53-9703-45e3f96b1eda"
+    },
+    {
+      "event_id": "77d1eee9-0d16-49b8-a93f-b399192451a7",
+      "event": "ticket/started",
+      "at": "2026-12-01T13:15:48.006451Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/991e389a-de7a-4a53-9703-45e3f96b1eda",
+      "base": "master"
+    },
+    {
+      "event_id": "5ef03a09-e00f-4243-b0d9-fcae1fc4d6c1",
+      "event": "task/progress",
+      "at": "2026-12-01T13:16:11.753953Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Implementer launched; reading rules and planner tests",
+      "attempt_id": "a3c72d2c-e0d1-4967-a1e1-975419afdf52",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e7ad3d21-fad8-4b1b-aeb3-65c7a1fea379",
+      "event": "task/progress",
+      "at": "2026-12-01T13:16:27.522456Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Point 1: astronomical reference values in test_agent_planner_sky.c"
+    },
+    {
+      "event_id": "67667e8d-5acb-4c6a-b73b-4d9ed4d23ceb",
+      "event": "task/progress",
+      "at": "2026-12-01T13:18:39.748696Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Building library and agent archives in the worktree"
+    },
+    {
+      "event_id": "b62df76f-7d6a-4d40-9931-fbe28e814d5b",
+      "event": "task/progress",
+      "at": "2026-12-01T13:22:13.715659Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Point 2 done (sky unit cases); point 3: hook failure cases"
+    },
+    {
+      "event_id": "01ac6afd-4631-48ba-8411-d090fc152fa0",
+      "event": "task/progress",
+      "at": "2026-12-01T13:23:31.414727Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Running new hook failure cases of test_agent_planner_hooks"
+    },
+    {
+      "event_id": "80c5ea64-f96c-4ce3-98fa-7ad570274292",
+      "event": "task/progress",
+      "at": "2026-12-01T13:24:25.625919Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Point 3 done; point 4: related agent roles and namespaces"
+    },
+    {
+      "event_id": "25ed4e0e-56c1-4709-98e2-45a028aff254",
+      "event": "task/progress",
+      "at": "2026-12-01T13:28:16.911865Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Points 4-5: running new scripting suite cases"
+    },
+    {
+      "event_id": "b4b468ef-9bcb-4983-97b3-a6b0fb645644",
+      "event": "task/progress",
+      "at": "2026-12-01T13:29:20.098172Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Point 6: edit of a RUNNING task in the scripting suite"
+    },
+    {
+      "event_id": "1a335f31-1571-438b-861f-5546863eecbd",
+      "event": "task/progress",
+      "at": "2026-12-01T13:30:11.663027Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Point 7: unsafe hold interrupting a running urgent task"
+    },
+    {
+      "event_id": "55d5bf6f-3b65-4864-a28c-4c565a9a17fa",
+      "event": "task/progress",
+      "at": "2026-12-01T13:30:17.952847Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Point 8: largest task text and longest history through .config"
+    },
+    {
+      "event_id": "0a93325f-4cb1-4785-ae5a-fbe5072102e8",
+      "event": "ticket/note",
+      "at": "2026-12-01T13:33:50.094608Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Point 8 found two planner defects (not fixed, tests left out of the committed suite, for separate bug tickets):\n\nDEFECT A - a task accepted at ADD near the 16384-byte limit is refused at the configuration restore. Reproduction (integration, test_agent_planner_config.c harness): ADD over the bus the 16384-byte text '// @name Big' + empty line + body ('var sequence = new Sequence(planner_task.name);\\nsequence.start();\\n//' padded with x to 16384 bytes) -> answered OK and published; stop_planner(); start_planner() -> the task is missing, messages: 'Stored task <uuid> was not restored: line 1: task: header and body longer than 16384 bytes' and 'The planner configuration was not restored completely, automatic saving is suspended until CONFIG.SAVE'. Unit-level: planner_task_parse(text, PLANNER_PARSE_CLIENT) succeeds; planner_task_serialize(task, true) writes the default keys '// @task <uuid>', '// @kind ordinary', '// @enabled yes', '// @executions 1', which count as editable lines in store mode (indigo_agent_planner_task.c:1446), so planner_task_parse(stored, PLANNER_PARSE_STORE) fails with the same error (line 1481). Expected (DESIGN 4.1/13): an accepted task is restored byte for byte. Related observation (ambiguity, not a failure): editable_length adds key+value+5 per header line (task.c:1446), one byte less than the line with its LF, so a client ADD of '// @name Big\\n\\n' + 16372-byte body (16386 bytes) is accepted while a header-less body is capped at 16384; DESIGN 4.1 does not say whether line terminators count.\n\nDEFECT B - a reachable task history exceeds the XML parser's 512 KiB value buffer and is lost at the restore. Reproduction: an ordinary task '@executions 1000', '@retry 100' with 1100 FAILED records (100 retried + 1000 final) whose descriptions are 511 bytes (planner_task_fail() with a 511-byte reason), serialized with planner_task_serialize(task, true) = 860758 bytes, written as one replayed ADD into Planner_Agent.config (write_config() helper) -> start_pla",
+      "tokens": null
+    },
+    {
+      "event_id": "7798848b-2279-43b8-9685-ad16257223fe",
+      "event": "ticket/note",
+      "at": "2026-12-01T13:33:56.381571Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Test code of the two point-8 cases left out of test_agent_planner_config.c (they need '#define UUID_HISTORY_TASK \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\"' and the case-table entries; both fail at the restore as described in the previous note):\n\n// 4.1: an ADD of 16384 bytes, header, empty line and body, is accepted over the bus, published, saved and restored\n// unchanged; a body of 16385 bytes alone is refused.\nstatic void largest_task_text_is_stored_and_restored(void) {\n\tremove_config_files();\n\tASSERT_TRUE(start_planner());\n\tstatic char text[PLANNER_MAX_TASK_TEXT + 64];\n\tconst char *head = \"// @name Big\\n\\n\" BODY \"\\n//\";\n\tstrcpy(text, head);\n\tsize_t length = strlen(text);\n\tmemset(text + length, 'x', PLANNER_MAX_TASK_TEXT - length - 1);\n\ttext[PLANNER_MAX_TASK_TEXT - 1] = 'y';\n\ttext[PLANNER_MAX_TASK_TEXT] = 0;\n\tASSERT_EQ_INT(PLANNER_MAX_TASK_TEXT, (int)strlen(text));\n\tconst char *body = text + strlen(\"// @name Big\\n\\n\");\n\tchar names[1][64], uuid[64];\n\tunsigned before = revision(ADD);\n\tindigo_change_text_property_1_raw(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, text);\n\tASSERT_EQ_INT(INDIGO_OK_STATE, wait_settled(ADD, before));\n\tASSERT_TRUE(new_task_uuid(names, 0, uuid));\n\tchar *published = task_text(uuid);\n\tASSERT_TRUE(published != NULL);\n\tASSERT_TRUE(strlen(published) > strlen(body) + 2);\n\tASSERT_TRUE(!strncmp(published + strlen(published) - strlen(body) - 2, \"\\n\\n\", 2));\n\tASSERT_STREQ(body, published + strlen(published) - strlen(body));\n\tASSERT_TRUE(strstr(published, \"// @name Big\\n\") != NULL);\n\t// A body longer than 16384 bytes is refused.\n\tstatic char bigger[PLANNER_MAX_TASK_TEXT + 64];\n\tsnprintf(bigger, sizeof(bigger), \"\\n%s\", BODY \"\\n//\");\n\tlength = strlen(bigger);\n\tmemset(bigger + length, 'x', PLANNER_MAX_TASK_TEXT + 2 - length);\n\tbigger[PLANNER_MAX_TASK_TEXT + 2] = 0;\n\tASSERT_EQ_INT(PLANNER_MAX_TASK_TEXT + 1, (int)strlen(bigger + 1));\n\tbefore = revision(ADD);\n\tindigo_change_text_property_1_raw(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITE",
+      "tokens": null
+    },
+    {
+      "event_id": "b4151735-ddf0-429c-a3b1-daed1f7ea567",
+      "event": "task/progress",
+      "at": "2026-12-01T13:34:02.665143Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Point 8 left out (two defects noted); point 9: MERIDIAN_FLIP deleted while enabled"
+    },
+    {
+      "event_id": "f78cc7e2-c13a-422c-a290-61f3d72c06e1",
+      "event": "task/progress",
+      "at": "2026-12-01T13:35:25.243509Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Running full touched planner suites: hooks, safety, scripting, reschedule"
+    },
+    {
+      "event_id": "3967fbd5-c462-4240-a992-45df8cad0efa",
+      "event": "task/progress",
+      "at": "2026-12-01T13:35:41.978204Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Waiting for full touched-suite runs"
+    },
+    {
+      "event_id": "2c5279ae-1756-4581-a91b-2018954dfe6a",
+      "event": "task/progress",
+      "at": "2026-12-01T13:42:31.612063Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Full touched suites passed; repeating new cases 3 times for stability"
+    },
+    {
+      "event_id": "704450cf-7043-442b-b005-0b91c1da1ad7",
+      "event": "task/progress",
+      "at": "2026-12-01T13:42:36.147014Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a3eba704-f3a5-4d62-bff9-cd92ed0b9a41",
+      "event": "task/progress",
+      "at": "2026-12-01T13:42:36.174074Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2e523191-0a84-442d-bf26-5630235ea0be",
+      "event": "task/progress",
+      "at": "2026-12-01T13:42:36.175710Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5c95a02f-fa00-4dfc-ad0c-98209113168d",
+      "event": "task/progress",
+      "at": "2026-12-01T13:45:15.625304Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f9580bc6-57fb-4c61-a4d2-decb56208599",
+      "event": "check/passed",
+      "at": "2026-12-01T13:45:15.629384Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "96c22b9cf645344347bc3655c1e3265c36deae21",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "611da3d5-ca81-4b8e-8802-73d6e477ac57",
+      "event": "ticket/note",
+      "at": "2026-12-01T13:49:04.400115Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementer evidence (claude-opus-5-5): tests only, no production change. Added cases: sky unit +9 (sun_at_equinox, solar_system_in_coordinates_of_date, target_in_coordinates_of_grid_date, southern_site_in_june_and_december, nights_at_longitudes_across_the_date_line, reference_times_around_utc_midnight, offsets_leave_no_time, start_during_night_and_day, real_nights_over_three_days); hooks +3 (failed_night_start_runs_the_shutdown_hook, failed_resume_runs_the_shutdown_hook, failed_night_end_is_reported) and disabled-hook-once-per-occurrence asserts in startup_and_shutdown_hooks; safety +2 (failed_safe_hook_stops_the_planner, unsafe_hold_aborts_an_urgent_task); scripting +7 (edit_of_a_running_task, additional_agent_instances_are_accepted, take_script_strips_the_scripting_agent_suffix, remote_solver_busy_is_tracked, lock_retaken_after_scripting_agent_restart, library_reload_keeps_the_lock, library_reload_keeps_scheduled_task) with a named remote stand-in Scripting Agent and generic stand-in agents; reschedule +1 (meridian_flip_delete_disables). Point 8 cases left out (defects A and B, see notes). MIGRATION_STATUS agent_planner Sim 93 -> 106 (config 15, hooks 32, reschedule 8, safety 12, scripting 31, + 8 script cases). DESIGN.md section 14 scopes updated. Results on macOS arm64: full suites hooks, safety, scripting, reschedule and sky unit all passed; each new case repeated 3 more times, all passed; flow check (whitespace, unit) passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "bb08a950-20f2-4ee1-a73e-8a276d29b989",
+      "event": "task/progress",
+      "at": "2026-12-01T13:49:49.518715Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7edd217e-4e5a-4474-b706-da55fd9e48a0",
+      "event": "review/started",
+      "at": "2026-12-01T13:49:49.519855Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "b4d56c65-3a92-4fda-bdc0-3c297edaf86b",
+      "event": "task/progress",
+      "at": "2026-12-01T13:49:49.627724Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Reviewing",
+      "attempt_id": "81d3ce6b-2c47-4e63-9bfb-1c4d12fb1822",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0067c867-9a34-48b1-82c2-9b0e8e404fae",
+      "event": "task/progress",
+      "at": "2026-12-01T13:51:32.118752Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Building and running sky unit, hooks, safety, scripting, reschedule suites"
+    },
+    {
+      "event_id": "129a3e8c-c079-40bd-ab12-6b36a5df81cf",
+      "event": "task/progress",
+      "at": "2026-12-01T13:59:40.649341Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "b1a9fe48-8cf5-4a87-87e9-c9c03ca9ef7b",
+      "event": "task/progress",
+      "at": "2026-12-01T13:59:40.649365Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "2b31907e-1534-49b7-859c-ff476fdb4ca6",
+      "event": "review/changes_requested",
+      "at": "2026-12-01T13:59:40.651701Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "96c22b9cf645344347bc3655c1e3265c36deae21"
+    },
+    {
+      "event_id": "24990950-7e45-4a0f-b025-99b465b6f221",
+      "event": "task/progress",
+      "at": "2026-12-01T14:00:14.687292Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Addressing review: comment placement, Moon Dec check, flip case placement"
+    },
+    {
+      "event_id": "6d4d46b2-7d27-4e38-8442-54c0aa7374b1",
+      "event": "task/progress",
+      "at": "2026-12-01T14:00:45.941091Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Running safety and reschedule suites after review changes"
+    },
+    {
+      "event_id": "0efbb5a0-f19d-4d9a-806e-55983f6a49fc",
+      "event": "task/progress",
+      "at": "2026-12-01T14:01:58.680836Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ccb3a1e3-550d-46d0-bb07-0ba5a63b9850",
+      "event": "task/progress",
+      "at": "2026-12-01T14:01:58.732503Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "21220143-5389-49e5-b277-c5cbbc3503df",
+      "event": "task/progress",
+      "at": "2026-12-01T14:01:58.734689Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "afc74bbb-aa9a-4f45-a8b3-069472f57e7b",
+      "event": "task/progress",
+      "at": "2026-12-01T14:03:57.329898Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "671db2e8-6370-46f7-b8d0-9e224c2fc389",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fa1d0a53-dd57-4162-9ba2-b12044febddb",
+      "event": "check/passed",
+      "at": "2026-12-01T14:03:57.332192Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "83e560ba5e8122c081289153994cfef0d75bb92e",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "59a5a197-d496-4085-b4ea-bd676a32d946",
+      "event": "ticket/note",
+      "at": "2026-12-01T14:03:57.419904Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review round 1 addressed: safety suite - add_urgent() (own comment) and the two new cases moved above the hold_end_plans_again() comment; sky - solar_system_in_coordinates_of_date also asserts Moon Dec -27.594 +-0.1 deg (passes); reschedule - meridian_flip_delete_disables moved into the MERIDIAN_FLIP section above the Concurrency header. Re-run: sky unit, safety and reschedule integration suites all passed; flow check passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "d8a10ec9-2c20-49fc-890a-c3af666296ba",
+      "event": "task/progress",
+      "at": "2026-12-01T14:04:09.877620Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Re-reviewing fixes since 96c22b9cf",
+      "attempt_id": "81d3ce6b-2c47-4e63-9bfb-1c4d12fb1822",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b972f6f4-a735-4435-8a06-3d96647ad47d",
+      "event": "task/progress",
+      "at": "2026-12-01T14:05:27.094202Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f95a17b1-e5cd-409a-893d-416d54a96343",
+      "event": "review/passed",
+      "at": "2026-12-01T14:05:27.095653Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "83e560ba5e8122c081289153994cfef0d75bb92e"
+    },
+    {
+      "event_id": "ef8ae617-07cd-455a-b242-9b053c09b14d",
+      "event": "ticket/note",
+      "at": "2026-12-01T14:05:33.750628Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner (2026-12-01): fix the planner defects A (16384-byte ADD accepted but refused on restore; header line counting) and B (task history larger than the XML parser's 512 KiB value buffer is lost on restore) in this ticket instead of separate bug tickets; add the point-8 tests to the suite.",
+      "tokens": null
+    },
+    {
+      "event_id": "200938f7-1080-4e96-9dca-1e61f2bf7338",
+      "event": "task/progress",
+      "at": "2026-12-01T14:06:17.605809Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Scope change: fixing defect A (task size rule) and analysing defect B"
+    },
+    {
+      "event_id": "cd3a70d9-1e54-4d4b-80e0-1f30d9aacf67",
+      "event": "task/progress",
+      "at": "2026-12-01T14:09:23.112252Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Fix A in place (written-form size rule); adding config integration case"
+    },
+    {
+      "event_id": "0f557e3a-e9b6-40a2-816e-a7a55468ebd2",
+      "event": "task/progress",
+      "at": "2026-12-01T14:10:21.989637Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running all planner unit and integration suites after fix A"
+    },
+    {
+      "event_id": "abe201d2-bf8d-426f-9738-1953fec83e29",
+      "event": "ticket/note",
+      "at": "2026-12-01T14:10:35.947249Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Defect A fixed (implementer): the 16384-byte limit now counts the task text as the planner writes it - the editable header lines in written form (append_editable(), shared with planner_task_serialize(): @task, @name, @kind, @enabled, @executions always, other keys when non-default, canonical values) each with its LF, the empty line and the body without trailing white space; a task without @task counts a 36-character UUID. text_size() in indigo_agent_planner_task.c computes it identically in client and store mode, so every accepted task is restored from its stored form. Line terminators: always counted. Reproduction before the fix: client parse of a 16384-byte text accepted, planner_task_parse(serialize(task, true), STORE) refused 'line 1: task: header and body longer than 16384 bytes'; integration ADD + restart lost the task. After: unit task_text_limit_counts_the_written_form and integration largest_task_text_is_stored_and_restored pass (16384 accepted, published, restored equal; 16385 refused in client and store mode). Behaviour change: clients lose about 110 bytes for the written default lines; lexical_rules expectation adjusted from 16384-100 to 16384-200 for that reason. Compatibility: a stored task that the old rule accepted within about 20 bytes of the limit (old count left out line feeds and the empty line) is refused at the restore after the upgrade. DRIVER_VERSION 0x03000010; DESIGN 2, 4.1, 15, 16, guide Limits/Errors and PROPERTIES AGENT_PLANNER_ADD_TASK updated.\n\nDefect B analysis (not implemented, owner decision): the store form of a task can reach about 870 KB (1100 FAILED records with 511-byte descriptions), the XML parser cuts values at 512 KiB. Planner-side options: (1) chunked store form - save a large task as several replayed ADD entries (the first with header, part of the records and body; continuation entries '@task <uuid>' + store-only marker + further @execution/@record lines) merged by the replay; keeps every record and description; costs a s",
+      "tokens": null
+    },
+    {
+      "event_id": "e98b31c1-4b1d-4b3f-b764-bdf63372f0bf",
+      "event": "task/progress",
+      "at": "2026-12-01T14:18:51.310078Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a5d99d71-5663-4e06-a3dd-c486359865cc",
+      "event": "task/progress",
+      "at": "2026-12-01T14:18:51.338304Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "aad693f3-6ce4-466a-8ab1-13daadea4638",
+      "event": "task/progress",
+      "at": "2026-12-01T14:18:51.340656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "fad59e77-ee3a-4863-b9d3-d89178b1c24d",
+      "event": "task/progress",
+      "at": "2026-12-01T14:20:48.871893Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d44953e5-c237-49ab-854b-3f83931f5b63",
+      "event": "check/passed",
+      "at": "2026-12-01T14:20:48.874252Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "0ee5f36372d591f06f18ab0182e1f1552e01d10c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e1f58f6f-c661-4003-949b-814fc9dd5f1d",
+      "event": "question/asked",
+      "at": "2026-12-01T14:21:12.496283Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Defect B (stored task > 512 KiB XML value buffer) - choose: a split a large task's store form into several replayed ADD entries (keeps everything; store-format extension, downgrade breaks), b shorten descriptions of the oldest terminal records past a ~400 KiB budget (keeps records/counts; old failure texts shortened), c reject @executions+@retry above ~600 records, e grow the XML value buffer in indigo_libs/indigo_xml.c (framework change, keeps everything for all agents). Defect A fix: limit now counts the written form incl. defaults and line feeds; clients lose ~110 bytes and a stored task within ~20 bytes of the old limit would be refused after upgrade - acceptable?"
+    },
+    {
+      "event_id": "d8769fc2-27b5-4646-9f6a-c661a8a02ae9",
+      "event": "question/answered",
+      "at": "2026-12-01T14:34:45.237108Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: 1100 records is unrealistic; the 512 KiB XML value limit stays hard-coded (no framework change, no compaction or format change). Add only correct handling and reporting of the error when a task's stored form exceeds it."
+    },
+    {
+      "event_id": "903c3454-3625-4ab8-a594-084ed4efcd10",
+      "event": "task/progress",
+      "at": "2026-12-01T14:35:14.729435Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Defect B per owner: detect and report oversized stored tasks at save and restore"
+    },
+    {
+      "event_id": "3fa95470-aa7b-40cf-855b-68f3082188f1",
+      "event": "question/answered",
+      "at": "2026-12-01T14:36:17.945886Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner approves the consequences of the defect A fix: clients lose about 110 bytes because the written defaults count, and a stored task within about 20 bytes of the old limit would be refused at restore after an upgrade."
+    },
+    {
+      "event_id": "8590034d-295b-4499-b1ea-17fb77f4b8f0",
+      "event": "task/progress",
+      "at": "2026-12-01T14:37:52.681846Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running planner suites after the B handling"
+    },
+    {
+      "event_id": "a4bea6f0-2a5c-4e9a-aba4-6de8d3c1db20",
+      "event": "task/progress",
+      "at": "2026-12-01T14:45:32.373156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "905efeb1-5cfe-4af6-8ee0-d7c04ac13ba9",
+      "event": "task/progress",
+      "at": "2026-12-01T14:45:32.403095Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "48c4b0c7-deee-4f46-99af-9e5c68c4467a",
+      "event": "task/progress",
+      "at": "2026-12-01T14:45:32.406045Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7f85032a-9ab2-4a68-8cfc-0e3d60a86269",
+      "event": "task/progress",
+      "at": "2026-12-01T14:47:34.839009Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f2084a0d-4ad9-4907-b547-6c8fa758511e",
+      "event": "check/passed",
+      "at": "2026-12-01T14:47:34.841601Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "123b16d0e51a4789e6da432154a6add5a5798f37",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6c61ec20-de73-4044-802a-8316e8b3087a",
+      "event": "ticket/note",
+      "at": "2026-12-01T14:47:34.955373Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Defect B handled per owner decision (no limit lifted): PLANNER_CONFIG_VALUE_LIMIT 524288 (BUFFER_SIZE, indigo_libs/indigo_xml.c:49; entities are decoded before the buffer, so the unescaped length counts) and PLANNER_STORED_TASK_LIMIT = limit - 1024 in the internal header. Save (save_config): a task whose store form exceeds PLANNER_STORED_TASK_LIMIT is not written at all (rest of the file restorable, task missing after a restart); reported once per condition by message 'Task <uuid> is not saved: its stored form of <n> bytes exceeds the configuration limit of 523264 bytes, it will be missing after a restart' and INDIGO_DRIVER_ERROR (planner_task.not_saved, reset when it fits again). Restore (add_task_handler): a replayed text longer than PLANNER_STORED_TASK_LIMIT was cut by the parser; refused with 'the stored text reaches the configuration limit of 524288 bytes and was cut' instead of 'body: empty body', not kept as refused text; other entries restored; restore ends Alert and saving stays suspended as DESIGN 13.2 requires for any refused entry, so the file keeps the full entry until CONFIG.SAVE. Tests (config suite): oversized_task_is_not_saved_and_reported (task near the limit restored, edit with 8 KiB body pushes it over, one report over two saves, file without it, restart restores the other 3 tasks with no error), cut_stored_task_is_reported_at_the_restore (1100-record entry of 860758 bytes between two small tasks: cause named, no 'empty body', 2 tasks restored, saving suspended, CONFIG.SAVE drops it, clean restart). Before the change the restore produced 'line 835: body: empty body' (earlier note). Results: task unit, config, reschedule, safety, hooks, scripting suites passed; flow check passed. MIGRATION_STATUS Sim 109 / 0. DESIGN 13.1, 13.2, 15 and guide (Limits, restart section, message table) updated.",
+      "tokens": null
+    },
+    {
+      "event_id": "0eeed582-efe3-464a-b222-2c3a92bd578d",
+      "event": "task/progress",
+      "at": "2026-12-01T14:48:05.898782Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Reviewing the extended scope (defects A and B)",
+      "attempt_id": "118fccf6-2a46-4bee-8381-0672910ddd29",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5e90510e-12df-438f-bba2-fb0150071070",
+      "event": "task/progress",
+      "at": "2026-12-01T14:49:18.501148Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Running task/sky unit, config and safety suites"
+    },
+    {
+      "event_id": "8a0bfa95-29ad-49dd-8ba8-b6b23083a210",
+      "event": "task/progress",
+      "at": "2026-12-01T14:51:02.745118Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e9a67a00-c72f-4f02-86fc-f94e8f66cd05",
+      "event": "review/passed",
+      "at": "2026-12-01T14:51:02.746659Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "123b16d0e51a4789e6da432154a6add5a5798f37"
+    },
+    {
+      "event_id": "bcdc8dad-bda0-404a-bfdb-8eeff7665735",
+      "event": "question/asked",
+      "at": "2026-12-01T14:51:22.455054Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open points before close: 1 an oversized task is dropped whole at save (definition, counts, RUNNING record lost after restart); less destructive option within the 512 KiB constraint: shorten descriptions of its oldest terminal records only when over the limit - keep as is (note) or implement here? 2 DESIGN section 2 limits table lacks PLANNER_CONFIG_VALUE_LIMIT / PLANNER_STORED_TASK_LIMIT - proposal fix here (doc line); 3 a hand-written entry between 523265 and 524288 bytes is reported as 'cut' - proposal note; 4 remote clients receive the TASKS item over XML with the same 512 KiB value limit for huge histories - proposal note; 5 lock_retaken_after_scripting_agent_restart does not pin whether the Scripting Agent relation survives its restart - proposal note."
+    },
+    {
+      "event_id": "be9d63e5-f3fc-4b57-95a7-dab59652147a",
+      "event": "question/answered",
+      "at": "2026-12-01T15:46:38.573759Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: keep dropping an oversized task at save; fix point 2 (DESIGN section 2 limits table) here; points 1, 3, 4, 5 as notes; close."
+    },
+    {
+      "event_id": "c6e7246c-ae3e-4519-9f4f-70c2d984b246",
+      "event": "ticket/note",
+      "at": "2026-12-01T15:46:38.673013Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): a task whose stored form exceeds PLANNER_STORED_TASK_LIMIT is left out of the save whole and is missing after a restart (definition, execution count, RUNNING record, estimate). A less destructive option within the 512 KiB constraint (shorten the descriptions of its oldest terminal records only when over the limit) was not chosen; such histories are considered unrealistic.",
+      "tokens": null
+    },
+    {
+      "event_id": "c63f0477-78e8-49ef-9553-799d9b3806a8",
+      "event": "ticket/note",
+      "at": "2026-12-01T15:46:38.769784Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): a hand-written stored entry between 523265 and 524288 bytes is refused as 'was cut' although it was not cut; the planner never writes an entry of that size.",
+      "tokens": null
+    },
+    {
+      "event_id": "e7660743-2b52-4d49-bbb3-d72e43d58118",
+      "event": "ticket/note",
+      "at": "2026-12-01T15:46:38.863386Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): remote clients receive the AGENT_PLANNER_TASKS item over XML with the same 512 KiB value limit for very large histories.",
+      "tokens": null
+    },
+    {
+      "event_id": "b3a0d3e3-0682-44cb-a53d-d05b97267bd8",
+      "event": "ticket/note",
+      "at": "2026-12-01T15:46:38.957623Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): lock_retaken_after_scripting_agent_restart relates the Scripting Agent again only if the relation was lost, so it does not pin whether the relation survives the agent's restart.",
+      "tokens": null
+    },
+    {
+      "event_id": "db754d34-aa5e-4f23-8b3a-90ac57fbed4c",
+      "event": "task/progress",
+      "at": "2026-12-01T15:46:39.256209Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5765337e-3b4c-49df-a749-fa21dcc03d01",
+      "event": "task/progress",
+      "at": "2026-12-01T15:46:39.298332Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "53d953e4-f9d1-4cba-9177-f43d227620cb",
+      "event": "task/progress",
+      "at": "2026-12-01T15:46:39.301897Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "28e24dcb-7e58-423a-af60-8cb3181816f9",
+      "event": "task/progress",
+      "at": "2026-12-01T15:48:48.985935Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "51b00be6-223e-4d15-a39a-22e446abef34",
+      "event": "check/passed",
+      "at": "2026-12-01T15:48:48.989491Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "db01489672c7665bd2bd4688141173ef5105a2e8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a51c872c-30e6-4d2e-af45-f5c29ec692a0",
+      "event": "task/progress",
+      "at": "2026-12-01T15:48:57.153656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Final re-review of DESIGN limits table",
+      "attempt_id": "21ec83b1-835f-4157-867d-6994041e6e78",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6cf14332-8db7-4bed-a6b6-d62883947ff5",
+      "event": "task/progress",
+      "at": "2026-12-01T15:49:00.516175Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9b8c1040-b700-4fe6-b213-9c10c28e5768",
+      "event": "review/passed",
+      "at": "2026-12-01T15:49:00.518476Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "a7a89b70-a44d-4447-914d-9b3e96684223",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "db01489672c7665bd2bd4688141173ef5105a2e8"
+    },
+    {
+      "event_id": "8ddff07d-4c5b-4b26-aebe-86b7a36d6e11",
+      "event": "ticket/closed",
+      "at": "2026-12-01T15:49:06.871780Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-01T15:49:06.871747Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "3342e0613d448817eaf2e2e3b35cb7074aed6cbc"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "96c22b9cf645344347bc3655c1e3265c36deae21",
+        "tree": "e66cf8d2bdefa7034e42b3445eccb9e6bccbffe6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T13:42:36.173356Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/e66cf8d2bdef-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "96c22b9cf645344347bc3655c1e3265c36deae21",
+        "tree": "e66cf8d2bdefa7034e42b3445eccb9e6bccbffe6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T13:45:15.623056Z",
+        "duration_s": 159.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/e66cf8d2bdef-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "83e560ba5e8122c081289153994cfef0d75bb92e",
+        "tree": "32fdb2095c1574e2a7d7e6b00fad071738ed05c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T14:01:58.731496Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/32fdb2095c15-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "83e560ba5e8122c081289153994cfef0d75bb92e",
+        "tree": "32fdb2095c1574e2a7d7e6b00fad071738ed05c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T14:03:57.328730Z",
+        "duration_s": 118.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/32fdb2095c15-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0ee5f36372d591f06f18ab0182e1f1552e01d10c",
+        "tree": "981f7288c72a16371eb12b9238032fe7c4553503",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T14:18:51.337242Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/981f7288c72a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0ee5f36372d591f06f18ab0182e1f1552e01d10c",
+        "tree": "981f7288c72a16371eb12b9238032fe7c4553503",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T14:20:48.870360Z",
+        "duration_s": 117.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/981f7288c72a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "123b16d0e51a4789e6da432154a6add5a5798f37",
+        "tree": "762df70c637f67ca6a105869656b0c65b9825a1b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T14:45:32.401775Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/762df70c637f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "123b16d0e51a4789e6da432154a6add5a5798f37",
+        "tree": "762df70c637f67ca6a105869656b0c65b9825a1b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T14:47:34.837333Z",
+        "duration_s": 122.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/762df70c637f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "db01489672c7665bd2bd4688141173ef5105a2e8",
+        "tree": "1c6d7372b109ef6e68e67117fda06257c6b68fd3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T15:46:39.296932Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/1c6d7372b109-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "db01489672c7665bd2bd4688141173ef5105a2e8",
+        "tree": "1c6d7372b109ef6e68e67117fda06257c6b68fd3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T15:48:48.983568Z",
+        "duration_s": 129.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/991e389a-de7a-4a53-9703-45e3f96b1eda/1c6d7372b109-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Tests only (indigo_test/, MIGRATION_STATUS.md, DESIGN.md); scripting_detach guard is in the test file's stand-in device (test_agent_planner_reschedule.c:341), not production. Count 106 verified (15+32+8+12+31 + 8 script cases). Built and ran sky unit (all pass, 19 s), hooks (239 s), safety (49 s), scripting (111 s), reschedule (18 s): all pass on macOS arm64. Moon RA 258.542 checked with an independent Meeus ch.47 computation (258.56 apparent, Dec -27.594); target precession reference uses indigo_j2k_to_eq, independent of the planner's indigocat_precess. Requested changes: (1) indigo_test/integration/test_agent_planner_safety.c:190-191 - the new add_urgent() and two cases were inserted between the comment '// 10, 7.12: the end of a hold makes the plan dirty...' and hold_end_plans_again() (now line 271); the comment now documents add_urgent and hold_end_plans_again, which DESIGN 12 cites by name, has none. Move the comment back above hold_end_plans_again. (2) Ticket point 1 asks for the Moon RA/Dec against Meeus ch.47; solar_system_in_coordinates_of_date (test_agent_planner_sky.c) asserts only moon_ra. Add ASSERT_NEAR(-27.59, state.moon_dec, 0.1) (independent Meeus value -27.594 deg at 2026-11-12T00:00Z, geocentric). Non-blocking: meridian_flip_delete_disables sits under the '-- Concurrency' section header (reschedule.c ~825) although it belongs with the MERIDIAN_FLIP cases above. Defects A and B independently confirmed from source: A - task.c:1445-1446 counts every KEY_EDITABLE header line (incl. @task, @kind, @enabled, @executions added by serialize in store form) and :1481 refuses > 16384, so a client ADD accepted near the limit is refused at replay (DESIGN 4.1/13.2 contract broken). B - indigo_xml.c:49 BUFFER_SIZE 524288 and :1696 silently truncate the value; @executions <= 1000 (task.c:1080) plus retries and 511-byte descriptions make a reachable store form > 512 KiB, not listed in DESIGN 15 Limitations. Both deserve their own bug tickets.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "96c22b9cf645344347bc3655c1e3265c36deae21",
+        "tree": "e66cf8d2bdefa7034e42b3445eccb9e6bccbffe6",
+        "at": "2026-12-01T13:59:40.649096Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 83e560ba5 against 96c22b9cf: only the three requested fixes changed (6+/4-). safety.c: the '10, 7.12' comment is again directly above hold_end_plans_again, add_urgent has its own comment. sky: solar_system_in_coordinates_of_date asserts moon_dec -27.594 +-0.1 (independent Meeus ch.47 value -27.594). reschedule.c: meridian_flip_delete_disables now precedes the Concurrency header. git diff --check clean. Ran test_agent_planner_sky and test-agent-planner-safety in the worktree: all passed. Defects A and B (point 8) stay for separate bug tickets as recorded in the notes.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "83e560ba5e8122c081289153994cfef0d75bb92e",
+        "tree": "32fdb2095c1574e2a7d7e6b00fad071738ed05c1",
+        "at": "2026-12-01T14:05:27.093936Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed git diff master...HEAD at 123b16d0e (no uncommitted changes). Earlier notes resolved (safety comment, Moon Dec, flip case section). A: text_size() (task.c ~2053) measures append_editable() output + empty line + trimmed body, placeholder UUID when @task is absent, same in client and store mode; serialize uses the same append_editable(), so the counted form equals the written one; check moved after the body is set (task.c ~1497). B: verified in indigo_libs/indigo_xml.c:1548-1580 that entities are decoded before the value is buffered, so the 524288 limit counts unescaped text, same as strlen of the store form; value_buffer is BUFFER_SIZE+1 (:1473), no overflow. Save skips size > PLANNER_STORED_TASK_LIMIT, replay refuses strlen > the same limit: consistent at exactly the limit; 1 KiB margin covers the parser's whitespace trim. not_saved is only touched in save_config() on the device queue with the store. Docs: DESIGN 4.1/13.1/13.2/15/16, guide and PROPERTIES.md AGENT_PLANNER_ADD_TASK updated; version 0x03000010 in code and DESIGN. MIGRATION_STATUS 109 = 18+32+8+12+31+8. git diff --check clean. Ran test_agent_planner_task, test_agent_planner_sky (unit), test-agent-planner-config (22 s) and test-agent-planner-safety (48 s): all passed. Non-blocking: DESIGN 2 'Limits (internal header)' table does not list PLANNER_CONFIG_VALUE_LIMIT/PLANNER_STORED_TASK_LIMIT (they are described in 13.1/15); a hand-written replay entry between 523265 and 524288 bytes is refused with the 'was cut' message although it was not cut (planner never writes one).",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "123b16d0e51a4789e6da432154a6add5a5798f37",
+        "tree": "762df70c637f67ca6a105869656b0c65b9825a1b",
+        "at": "2026-12-01T14:51:02.744849Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff since 123b16d0e is only two rows in the DESIGN.md section 2 limits table; values 524288 and 523264 match indigo_agent_planner_internal.h:53-54 (524288 - 1024). git diff --check clean. No code change, so earlier test runs stand.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "db01489672c7665bd2bd4688141173ef5105a2e8",
+        "tree": "1c6d7372b109ef6e68e67117fda06257c6b68fd3",
+        "at": "2026-12-01T15:49:00.515497Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-01T13:33:50.093342Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Point 8 found two planner defects (not fixed, tests left out of the committed suite, for separate bug tickets):\n\nDEFECT A - a task accepted at ADD near the 16384-byte limit is refused at the configuration restore. Reproduction (integration, test_agent_planner_config.c harness): ADD over the bus the 16384-byte text '// @name Big' + empty line + body ('var sequence = new Sequence(planner_task.name);\\nsequence.start();\\n//' padded with x to 16384 bytes) -> answered OK and published; stop_planner(); start_planner() -> the task is missing, messages: 'Stored task <uuid> was not restored: line 1: task: header and body longer than 16384 bytes' and 'The planner configuration was not restored completely, automatic saving is suspended until CONFIG.SAVE'. Unit-level: planner_task_parse(text, PLANNER_PARSE_CLIENT) succeeds; planner_task_serialize(task, true) writes the default keys '// @task <uuid>', '// @kind ordinary', '// @enabled yes', '// @executions 1', which count as editable lines in store mode (indigo_agent_planner_task.c:1446), so planner_task_parse(stored, PLANNER_PARSE_STORE) fails with the same error (line 1481). Expected (DESIGN 4.1/13): an accepted task is restored byte for byte. Related observation (ambiguity, not a failure): editable_length adds key+value+5 per header line (task.c:1446), one byte less than the line with its LF, so a client ADD of '// @name Big\\n\\n' + 16372-byte body (16386 bytes) is accepted while a header-less body is capped at 16384; DESIGN 4.1 does not say whether line terminators count.\n\nDEFECT B - a reachable task history exceeds the XML parser's 512 KiB value buffer and is lost at the restore. Reproduction: an ordinary task '@executions 1000', '@retry 100' with 1100 FAILED records (100 retried + 1000 final) whose descriptions are 511 bytes (planner_task_fail() with a 511-byte reason), serialized with planner_task_serialize(task, true) = 860758 bytes, written as one replayed ADD into Planner_Agent.config (write_config() helper) -> start_planner() -> 'Stored task bbbbbbbb-... was not restored: line 835: body: empty body' (the value is cut at BUFFER_SIZE 524288, indigo_libs/indigo_xml.c:49 and :1696), saving suspended. Expected: the task with its records is restored byte for byte (DESIGN 4.4, 13.2). About 660 records with 511-byte descriptions fit. The same limit applies when the planner saves such a task itself, since save_config() writes one ADD per task.\n\nTest code of both cases (largest_task_text_is_stored_and_restored, history_with_longest_fields_round_trips) was kept by the implementer for the bug tickets; it fails at the restore asserts as described.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T13:33:56.380399Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Test code of the two point-8 cases left out of test_agent_planner_config.c (they need '#define UUID_HISTORY_TASK \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\"' and the case-table entries; both fail at the restore as described in the previous note):\n\n// 4.1: an ADD of 16384 bytes, header, empty line and body, is accepted over the bus, published, saved and restored\n// unchanged; a body of 16385 bytes alone is refused.\nstatic void largest_task_text_is_stored_and_restored(void) {\n\tremove_config_files();\n\tASSERT_TRUE(start_planner());\n\tstatic char text[PLANNER_MAX_TASK_TEXT + 64];\n\tconst char *head = \"// @name Big\\n\\n\" BODY \"\\n//\";\n\tstrcpy(text, head);\n\tsize_t length = strlen(text);\n\tmemset(text + length, 'x', PLANNER_MAX_TASK_TEXT - length - 1);\n\ttext[PLANNER_MAX_TASK_TEXT - 1] = 'y';\n\ttext[PLANNER_MAX_TASK_TEXT] = 0;\n\tASSERT_EQ_INT(PLANNER_MAX_TASK_TEXT, (int)strlen(text));\n\tconst char *body = text + strlen(\"// @name Big\\n\\n\");\n\tchar names[1][64], uuid[64];\n\tunsigned before = revision(ADD);\n\tindigo_change_text_property_1_raw(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, text);\n\tASSERT_EQ_INT(INDIGO_OK_STATE, wait_settled(ADD, before));\n\tASSERT_TRUE(new_task_uuid(names, 0, uuid));\n\tchar *published = task_text(uuid);\n\tASSERT_TRUE(published != NULL);\n\tASSERT_TRUE(strlen(published) > strlen(body) + 2);\n\tASSERT_TRUE(!strncmp(published + strlen(published) - strlen(body) - 2, \"\\n\\n\", 2));\n\tASSERT_STREQ(body, published + strlen(published) - strlen(body));\n\tASSERT_TRUE(strstr(published, \"// @name Big\\n\") != NULL);\n\t// A body longer than 16384 bytes is refused.\n\tstatic char bigger[PLANNER_MAX_TASK_TEXT + 64];\n\tsnprintf(bigger, sizeof(bigger), \"\\n%s\", BODY \"\\n//\");\n\tlength = strlen(bigger);\n\tmemset(bigger + length, 'x', PLANNER_MAX_TASK_TEXT + 2 - length);\n\tbigger[PLANNER_MAX_TASK_TEXT + 2] = 0;\n\tASSERT_EQ_INT(PLANNER_MAX_TASK_TEXT + 1, (int)strlen(bigger + 1));\n\tbefore = revision(ADD);\n\tindigo_change_text_property_1_raw(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, bigger);\n\tASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_settled(ADD, before));\n\tASSERT_TRUE(has_message(\"line 1: task: header and body longer than 16384 bytes\"));\n\tASSERT_EQ_INT(1, task_count());\n\tstop_planner();\n\tchar *config = read_config(0);\n\tASSERT_TRUE(config != NULL && strstr(config, body) != NULL);\n\tfree(config);\n\tASSERT_TRUE(start_planner());\n\tchar *restored = task_text(uuid);\n\tASSERT_TRUE(restored != NULL);\n\tASSERT_STREQ(published, restored);\n\tfree(published);\n\tfree(restored);\n\tstop_planner();\n}\n\n// 4.4, 13: an ordinary task with @executions 1000 and @retry 100 whose every run failed with a message of the longest\n// description, 511 bytes, holds 1100 FAILED records. The configuration holds it as one replayed ADD, which the restore\n// reads into the XML parser's value buffer of 512 KiB (indigo_libs/indigo_xml.c); it is restored byte for byte and saved\n// again unchanged.\nstatic void history_with_longest_fields_round_trips(void) {\n\tremove_config_files();\n\tplanner_task *task = planner_task_new();\n\tchar error[INDIGO_VALUE_SIZE];\n\tASSERT_TRUE(planner_task_parse(\"// @task \" UUID_HISTORY_TASK \"\\n// @name History\\n// @executions 1000\\n// @retry 100\\n// @twilight none\\n\\n\" BODY, PLANNER_PARSE_CLIENT, task, error, sizeof(error)));\n\ttime_t base = 1767225600;\t// 2026-01-01T00:00:00Z\n\ttask->created = base;\n\tchar reason[INDIGO_VALUE_SIZE];\n\tmemset(reason, 'r', sizeof(reason) - 1);\n\treason[sizeof(reason) - 1] = 0;\n\tfor (int i = 0; i < 1100; i++) {\n\t\tplanner_execution *execution = planner_task_add_execution(task, PLANNER_RUNNING);\n\t\texecution->started = execution->timestamp = execution->start = base + 60 * (time_t)i;\n\t\texecution->end = execution->start + 3600;\n\t\tplanner_task_fail(task, task->execution_count - 1, reason, execution->start + 30, true);\n\t}\n\tASSERT_EQ_INT(511, (int)strlen(task->execution[0].description));\n\tplanner_counts counts;\n\tplanner_task_counts(task, &counts);\n\tASSERT_EQ_INT(100, counts.retried);\n\tASSERT_EQ_INT(1000, counts.counting_failed);\n\tchar *stored = planner_task_serialize(task, true);\n\tchar *expected = planner_task_serialize(task, false);\n\tplanner_task_free(task);\n\tconst char *tasks[] = { stored };\n\tASSERT_TRUE(write_config(0, NULL, tasks, 1));\n\tASSERT_TRUE(start_planner());\n\tASSERT_FALSE(has_message(\"was not restored\"));\n\tASSERT_EQ_INT(1, task_count());\n\tchar *restored = task_text(UUID_HISTORY_TASK);\n\tASSERT_TRUE(restored != NULL);\n\t// The records and the body, from the first @execution line to the end, are those that were stored.\n\tASSERT_TRUE(strstr(restored, \"// @execution \") != NULL);\n\tASSERT_STREQ(strstr(expected, \"// @execution \"), strstr(restored, \"// @execution \"));\n\tASSERT_TRUE(strstr(restored, \"// @state FAILED\") != NULL);\n\t// A mutation saves the configuration again; a restart restores the task unchanged.\n\tchar uuid[64];\n\tASSERT_TRUE(add_named(\"Other\", uuid));\n\tstop_planner();\n\tchar *config = read_config(0);\n\tASSERT_TRUE(config != NULL && strstr(config, \"// @record \") != NULL);\n\tfree(config);\n\tASSERT_TRUE(start_planner());\n\tchar *again = task_text(UUID_HISTORY_TASK);\n\tASSERT_TRUE(again != NULL);\n\tASSERT_STREQ(restored, again);\n\tfree(again);\n\tfree(restored);\n\tfree(stored);\n\tfree(expected);\n\tstop_planner();\n}",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T13:49:04.398391Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementer evidence (claude-opus-5-5): tests only, no production change. Added cases: sky unit +9 (sun_at_equinox, solar_system_in_coordinates_of_date, target_in_coordinates_of_grid_date, southern_site_in_june_and_december, nights_at_longitudes_across_the_date_line, reference_times_around_utc_midnight, offsets_leave_no_time, start_during_night_and_day, real_nights_over_three_days); hooks +3 (failed_night_start_runs_the_shutdown_hook, failed_resume_runs_the_shutdown_hook, failed_night_end_is_reported) and disabled-hook-once-per-occurrence asserts in startup_and_shutdown_hooks; safety +2 (failed_safe_hook_stops_the_planner, unsafe_hold_aborts_an_urgent_task); scripting +7 (edit_of_a_running_task, additional_agent_instances_are_accepted, take_script_strips_the_scripting_agent_suffix, remote_solver_busy_is_tracked, lock_retaken_after_scripting_agent_restart, library_reload_keeps_the_lock, library_reload_keeps_scheduled_task) with a named remote stand-in Scripting Agent and generic stand-in agents; reschedule +1 (meridian_flip_delete_disables). Point 8 cases left out (defects A and B, see notes). MIGRATION_STATUS agent_planner Sim 93 -> 106 (config 15, hooks 32, reschedule 8, safety 12, scripting 31, + 8 script cases). DESIGN.md section 14 scopes updated. Results on macOS arm64: full suites hooks, safety, scripting, reschedule and sky unit all passed; each new case repeated 3 more times, all passed; flow check (whitespace, unit) passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T14:03:57.418594Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review round 1 addressed: safety suite - add_urgent() (own comment) and the two new cases moved above the hold_end_plans_again() comment; sky - solar_system_in_coordinates_of_date also asserts Moon Dec -27.594 +-0.1 deg (passes); reschedule - meridian_flip_delete_disables moved into the MERIDIAN_FLIP section above the Concurrency header. Re-run: sky unit, safety and reschedule integration suites all passed; flow check passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T14:05:33.748809Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner (2026-12-01): fix the planner defects A (16384-byte ADD accepted but refused on restore; header line counting) and B (task history larger than the XML parser's 512 KiB value buffer is lost on restore) in this ticket instead of separate bug tickets; add the point-8 tests to the suite.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T14:10:35.945831Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Defect A fixed (implementer): the 16384-byte limit now counts the task text as the planner writes it - the editable header lines in written form (append_editable(), shared with planner_task_serialize(): @task, @name, @kind, @enabled, @executions always, other keys when non-default, canonical values) each with its LF, the empty line and the body without trailing white space; a task without @task counts a 36-character UUID. text_size() in indigo_agent_planner_task.c computes it identically in client and store mode, so every accepted task is restored from its stored form. Line terminators: always counted. Reproduction before the fix: client parse of a 16384-byte text accepted, planner_task_parse(serialize(task, true), STORE) refused 'line 1: task: header and body longer than 16384 bytes'; integration ADD + restart lost the task. After: unit task_text_limit_counts_the_written_form and integration largest_task_text_is_stored_and_restored pass (16384 accepted, published, restored equal; 16385 refused in client and store mode). Behaviour change: clients lose about 110 bytes for the written default lines; lexical_rules expectation adjusted from 16384-100 to 16384-200 for that reason. Compatibility: a stored task that the old rule accepted within about 20 bytes of the limit (old count left out line feeds and the empty line) is refused at the restore after the upgrade. DRIVER_VERSION 0x03000010; DESIGN 2, 4.1, 15, 16, guide Limits/Errors and PROPERTIES AGENT_PLANNER_ADD_TASK updated.\n\nDefect B analysis (not implemented, owner decision): the store form of a task can reach about 870 KB (1100 FAILED records with 511-byte descriptions), the XML parser cuts values at 512 KiB. Planner-side options: (1) chunked store form - save a large task as several replayed ADD entries (the first with header, part of the records and body; continuation entries '@task <uuid>' + store-only marker + further @execution/@record lines) merged by the replay; keeps every record and description; costs a store-format extension (~100 lines plus tests) and a config written by 0x03000010 is not fully readable by an older planner (continuations refused, saving suspended) - a downgrade issue. (2) compact descriptions of the oldest terminal records in memory when the store form exceeds a budget (e.g. 400 KiB) - smallest change, keeps every record, state, count and UUID, but old failure messages are shortened visibly in AGENT_PLANNER_TASKS. (3) reject @executions + @retry combinations above about 600 records - limits users (today 1000 + 100 allowed) and still not exact since descriptions vary. (4) drop the oldest terminal records - breaks S/C counts unless counts are summarised, model change; rejected. Out of scope here: a growing value buffer in indigo_libs/indigo_xml.c removes the limit for every agent with no planner change (needs owner approval). Recommendation: (4-framework) if the owner approves a framework change, else (1); (2) only if losing old failure texts is acceptable. DESIGN 15 documents B as an open defect meanwhile.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T14:47:34.953926Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Defect B handled per owner decision (no limit lifted): PLANNER_CONFIG_VALUE_LIMIT 524288 (BUFFER_SIZE, indigo_libs/indigo_xml.c:49; entities are decoded before the buffer, so the unescaped length counts) and PLANNER_STORED_TASK_LIMIT = limit - 1024 in the internal header. Save (save_config): a task whose store form exceeds PLANNER_STORED_TASK_LIMIT is not written at all (rest of the file restorable, task missing after a restart); reported once per condition by message 'Task <uuid> is not saved: its stored form of <n> bytes exceeds the configuration limit of 523264 bytes, it will be missing after a restart' and INDIGO_DRIVER_ERROR (planner_task.not_saved, reset when it fits again). Restore (add_task_handler): a replayed text longer than PLANNER_STORED_TASK_LIMIT was cut by the parser; refused with 'the stored text reaches the configuration limit of 524288 bytes and was cut' instead of 'body: empty body', not kept as refused text; other entries restored; restore ends Alert and saving stays suspended as DESIGN 13.2 requires for any refused entry, so the file keeps the full entry until CONFIG.SAVE. Tests (config suite): oversized_task_is_not_saved_and_reported (task near the limit restored, edit with 8 KiB body pushes it over, one report over two saves, file without it, restart restores the other 3 tasks with no error), cut_stored_task_is_reported_at_the_restore (1100-record entry of 860758 bytes between two small tasks: cause named, no 'empty body', 2 tasks restored, saving suspended, CONFIG.SAVE drops it, clean restart). Before the change the restore produced 'line 835: body: empty body' (earlier note). Results: task unit, config, reschedule, safety, hooks, scripting suites passed; flow check passed. MIGRATION_STATUS Sim 109 / 0. DESIGN 13.1, 13.2, 15 and guide (Limits, restart section, message table) updated.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T15:46:38.671476Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): a task whose stored form exceeds PLANNER_STORED_TASK_LIMIT is left out of the save whole and is missing after a restart (definition, execution count, RUNNING record, estimate). A less destructive option within the 512 KiB constraint (shorten the descriptions of its oldest terminal records only when over the limit) was not chosen; such histories are considered unrealistic.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T15:46:38.768230Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): a hand-written stored entry between 523265 and 524288 bytes is refused as 'was cut' although it was not cut; the planner never writes an entry of that size.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T15:46:38.861760Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): remote clients receive the AGENT_PLANNER_TASKS item over XML with the same 512 KiB value limit for very large histories.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T15:46:38.956090Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): lock_retaken_after_scripting_agent_restart relates the Scripting Agent again only if the relation was lost, so it does not pin whether the relation survives the agent's restart.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Defect B (stored task > 512 KiB XML value buffer) - choose: a split a large task's store form into several replayed ADD entries (keeps everything; store-format extension, downgrade breaks), b shorten descriptions of the oldest terminal records past a ~400 KiB budget (keeps records/counts; old failure texts shortened), c reject @executions+@retry above ~600 records, e grow the XML value buffer in indigo_libs/indigo_xml.c (framework change, keeps everything for all agents). Defect A fix: limit now counts the written form incl. defaults and line feeds; clients lose ~110 bytes and a stored task within ~20 bytes of the old limit would be refused after upgrade - acceptable?",
+        "at": "2026-12-01T14:21:12.494806Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: 1100 records is unrealistic; the 512 KiB XML value limit stays hard-coded (no framework change, no compaction or format change). Add only correct handling and reporting of the error when a task's stored form exceeds it.",
+        "answered_at": "2026-12-01T14:34:45.235723Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": null,
+        "at": "2026-12-01T14:36:17.944390Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner approves the consequences of the defect A fix: clients lose about 110 bytes because the written defaults count, and a stored task within about 20 bytes of the old limit would be refused at restore after an upgrade.",
+        "answered_at": "2026-12-01T14:36:17.944390Z",
+        "answered_by": "human/Peter Polakovic"
+      },
+      {
+        "text": "Open points before close: 1 an oversized task is dropped whole at save (definition, counts, RUNNING record lost after restart); less destructive option within the 512 KiB constraint: shorten descriptions of its oldest terminal records only when over the limit - keep as is (note) or implement here? 2 DESIGN section 2 limits table lacks PLANNER_CONFIG_VALUE_LIMIT / PLANNER_STORED_TASK_LIMIT - proposal fix here (doc line); 3 a hand-written entry between 523265 and 524288 bytes is reported as 'cut' - proposal note; 4 remote clients receive the TASKS item over XML with the same 512 KiB value limit for huge histories - proposal note; 5 lock_retaken_after_scripting_agent_restart does not pin whether the Scripting Agent relation survives its restart - proposal note.",
+        "at": "2026-12-01T14:51:22.453644Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: keep dropping an oversized task at save; fix point 2 (DESIGN section 2 limits table) here; points 1, 3, 4, 5 as notes; close.",
+        "answered_at": "2026-12-01T15:46:38.571763Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "3342e0613d448817eaf2e2e3b35cb7074aed6cbc",
+      "tree": "1c6d7372b109ef6e68e67117fda06257c6b68fd3",
+      "base": "master",
+      "at": "2026-12-01T15:49:06.784485Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T10:53:04.552193Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T10:53:47.436518Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2979089.553,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 93,
+    "sha256": "ed3b399e2f5039da708151de7c5e0c6b1c2357eb28080ce94332030e074d6651"
+  }
+}
