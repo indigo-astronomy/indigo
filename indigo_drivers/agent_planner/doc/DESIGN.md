@@ -6,7 +6,7 @@ Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x0300000F`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x03000010`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -44,7 +44,9 @@ Limits (internal header):
 | Constant | Value | Meaning |
 | --- | --- | --- |
 | `PLANNER_MAX_TASKS` | 128 | stored tasks |
-| `PLANNER_MAX_TASK_TEXT` | 16384 | bytes of editable header lines and body |
+| `PLANNER_MAX_TASK_TEXT` | 16384 | bytes of the task text as the planner writes it: editable header lines, empty line, body |
+| `PLANNER_CONFIG_VALUE_LIMIT` | 524288 | bytes of a text value the XML parser keeps (`indigo_libs/indigo_xml.c`), 13.1 |
+| `PLANNER_STORED_TASK_LIMIT` | 523264 | bytes of a stored task form that is saved and restored, 13.1 and 15 |
 | `PLANNER_MAX_NAME_LENGTH` | 127 | bytes of `@name` |
 | `PLANNER_DEFAULT_DURATION` | 3600 s | default duration |
 | `PLANNER_HOOK_RECORDS` | 16 | terminal records kept per hook |
@@ -111,7 +113,7 @@ All times are UTC `time_t` from `planner_time()`, which the unit tests replace t
 
 - **The header**: the maximal run of leading lines that are `// @key value` lines or empty comment lines. A key is separated from its value by blanks (`malformed key` otherwise), keys are case-insensitive, trailing blanks are trimmed.
 - **One empty line**, then **the body**. CRLF becomes LF, a leading UTF-8 byte-order mark is dropped, and trailing white space of the body is dropped, because the XML adapters and the configuration reader trim text values.
-- **Errors**, first one wins, as `line <n>: @<key>: <problem>`: an unknown key, a duplicated key other than `@execution`, a key not allowed for the kind, a target constraint without `@target` (`requires @target`), a malformed or out-of-range value, `line <n>: body: empty body`, and `line 1: task: header and body longer than 16384 bytes`. The size counts the body and the editable header lines only, so a published item with a long history can exceed 16 KiB.
+- **Errors**, first one wins, as `line <n>: @<key>: <problem>`: an unknown key, a duplicated key other than `@execution`, a key not allowed for the kind, a target constraint without `@target` (`requires @target`), a malformed or out-of-range value, `line <n>: body: empty body`, and `line 1: task: header and body longer than 16384 bytes`. The size is that of the task text as the planner writes it (`text_size()`): the editable header lines in their written form (4.3: `@task`, `@name`, `@kind`, `@enabled` and, for an ordinary or urgent task, `@executions` always, the other keys when they differ from their default, values in canonical form), each with its line feed, the empty line and the body without its trailing white space. Keys the client omitted count with their written defaults, and a task without `@task` counts the 36 characters of the UUID it gets. The read-only lines, the records and the store lines do not count, so a published item with a long history can exceed 16 KiB. The size is computed the same way in client and store mode, so every task that ADD or an edit accepts is accepted again from its stored form at the restore (`largest_task_text_is_stored_and_restored` in `test_agent_planner_config.c`).
 
 ### 4.2 Keys
 
@@ -542,7 +544,7 @@ A failure of a stopping trigger (`planner_trigger_stops()`) skips the remaining 
 
 ### 13.1 Save (`save_config()`)
 
-The model is saved in the device's standard `.config` with `indigo_save_property()`; the planner has no files of its own. Order: `AGENT_PROCESS_FEATURES`, `AGENT_PLANNER_SETTINGS`, then each task as a temporary copy of `AGENT_PLANNER_ADD_TASK` whose `TASK` holds the store form, in `@created` order, then the verbatim texts of stored tasks that were refused at the last load (`keep_refused()`). `AGENT_PLANNER_TASKS` is never saved. The file is rewritten synchronously after every mutation and record transition; `RUNNING` is written before the dispatch. Nothing is saved while `CONFIG` is Busy, and after a restore that ended Alert automatic saving is suspended (`The planner configuration was not restored completely, automatic saving is suspended until CONFIG.SAVE`) until an explicit `CONFIG.SAVE`.
+The model is saved in the device's standard `.config` with `indigo_save_property()`; the planner has no files of its own. Order: `AGENT_PROCESS_FEATURES`, `AGENT_PLANNER_SETTINGS`, then each task as a temporary copy of `AGENT_PLANNER_ADD_TASK` whose `TASK` holds the store form, in `@created` order, then the verbatim texts of stored tasks that were refused at the last load (`keep_refused()`). A task whose store form is longer than `PLANNER_STORED_TASK_LIMIT`, 1 KiB below the 512 KiB the XML parser reads of a value (`indigo_libs/indigo_xml.c`, `BUFFER_SIZE`), is left out, because the restore would cut it: nothing is written for it, so the rest of the file stays restorable, and the task is missing after a restart. The first save that leaves it out sends `Task <uuid> is not saved: its stored form of <n> bytes exceeds the configuration limit of 523264 bytes, it will be missing after a restart` and logs an error; the report repeats only after the task fitted again (`not_saved`, `oversized_task_is_not_saved_and_reported` in `test_agent_planner_config.c`). `AGENT_PLANNER_TASKS` is never saved. The file is rewritten synchronously after every mutation and record transition; `RUNNING` is written before the dispatch. Nothing is saved while `CONFIG` is Busy, and after a restore that ended Alert automatic saving is suspended (`The planner configuration was not restored completely, automatic saving is suspended until CONFIG.SAVE`) until an explicit `CONFIG.SAVE`.
 
 ### 13.2 Load
 
@@ -550,6 +552,7 @@ The bus sends `CONFIG.LOAD` right after attach; the base handler replays the fil
 
 - **Replay test** (`planner_is_replay()`): the client is not NULL, not remote, named `CONFIG_READER`, and the planner's `CONFIG` is Busy. A network client can choose its name but is marked remote by the server adapters.
 - A replayed ADD is parsed in store mode and answered Ok, or Alert for a refused entry (`Stored task <uuid> was not restored: <error>` or `A stored task was not restored: <error>`); the refused text is kept and saved again.
+- A replayed text longer than `PLANNER_STORED_TASK_LIMIT` was cut by the parser (a file written by an earlier version or by hand): it is refused with `the stored text reaches the configuration limit of 524288 bytes and was cut` instead of the error of the cut text, and it is not kept, since it is not the stored text. The other entries are restored. As for any refused entry the restore ends Alert and automatic saving is suspended, so the file keeps the whole entry until an explicit `CONFIG.SAVE`, which writes the restored tasks without it (`cut_stored_task_is_reported_at_the_restore`).
 - When `CONFIG` leaves Busy (`config_load_finalizer()`), the derived state is recomputed, the plan is dirty, missing estimates are requested, reconciliation runs when the Scripting Agent appears, and stale ownership may be released.
 
 ### 13.3 CONFIG and PROFILE
@@ -565,15 +568,15 @@ The process state is not persisted: after a restart the agent is `IDLE`, `EXECUT
 | Suite | Scope |
 | --- | --- |
 | `indigo_test/unit/test_agent_planner_task.c` | parser, serializer, store form, edit merge, counts and state, retries, expiry |
-| `indigo_test/unit/test_agent_planner_sky.c` | ephemeris, nights, horizon, constraints, reachability |
+| `indigo_test/unit/test_agent_planner_sky.c` | ephemeris against independent reference values (Sun of date, Moon of Meeus ch. 47, a target precessed to the grid date), nights at southern sites and across the date line, reference times around 00:00 UTC, offsets that remove the night, horizon, constraints, reachability |
 | `indigo_test/unit/test_agent_planner_plan.c` | candidates, COMPACT, ordering, reasons |
 | `indigo_test/unit/test_agent_planner_altitude.c` | ALTITUDE, flip rule, stability, budget |
 | `indigo_test/unit/test_agent_planner_exec.c` | wrapper scripts, estimates, outcomes, urgent selection, hooks, safety helpers |
 | `indigo_test/integration/test_agent_planner_config.c` | properties, ADD/edit/delete, persistence and replay, CONFIG and PROFILE |
-| `indigo_test/integration/test_agent_planner_reschedule.c` | `RESCHEDULE_PLAN` on the bus |
-| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation |
-| `indigo_test/integration/test_agent_planner_hooks.c` | urgent tasks, hooks, standby, STOP |
-| `indigo_test/integration/test_agent_planner_safety.c` | unsafe hold with a stand-in Auxiliary Agent publishing `AGENT_AUX_SAFETY` |
+| `indigo_test/integration/test_agent_planner_reschedule.c` | `RESCHEDULE_PLAN` on the bus, `MERIDIAN_FLIP` changed or deleted |
+| `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, edits of a running task, library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver |
+| `indigo_test/integration/test_agent_planner_hooks.c` | urgent tasks, hooks and their failures, standby, STOP |
+| `indigo_test/integration/test_agent_planner_safety.c` | unsafe hold with a stand-in Auxiliary Agent publishing `AGENT_AUX_SAFETY`, an urgent execution interrupted by the hold, a failing `SAFE` hook |
 | `indigo_test/integration/run_planner_simulators.py` | opt-in (`make -C indigo_test test-planner-simulators`): a private `indigo_server` with the real Scripting, Imager, Mount, Guider and Auxiliary agents and the CCD, mount and aux simulators; the embedded library loaded by the planner, guider calibration and a guided capture with the pointing in the frames, an `abort_current` urgent task interrupting a guided capture that then runs again, and the unsafe hold driven by the wind of the weather station with `UNSAFE` and `SAFE` hooks |
 | `indigo_test/integration/run_planner_two_servers.py` | opt-in (`make -C indigo_test test-planner-two-servers`): the planner on one server, the Scripting, Imager and Mount agents and the CCD simulator on a second one reached through a relay as `<agent> @ localhost:<relay>`; a queue of captures, and the link cut during an execution (`Scripting Agent lost`, the process ends Alert, the retry runs after the reconnection once the cut-off sequence, which goes on in the second server, has ended); both servers exit cleanly |
 | `indigo_test/benchmark/bench_planner_plan.c` | measurement only (`make -C indigo_test benchmark`): the urgent selection with 128 long urgent tasks, and the worst case of planning, 128 tasks with `@executions 1000 every 1` on a 24 h polar horizon under COMPACT and ALTITUDE, with the ABORT latency |
@@ -589,6 +592,7 @@ The shared integration helpers are in `indigo_test/integration/planner_test_comm
 - Constraints are sampled every 60 s with exact interval ends; a boundary between samples can be crossed by up to a minute. The Moon altitude is geocentric, without parallax (about 0.2° at the horizon, about 1° in separation).
 - ALTITUDE is a deterministic local search with a budget, not an optimum; tasks without `@target` (quality 0) are placed by COMPACT only and never inserted by the search.
 - Related-agent selection is not persisted. `RESCHEDULE_PLAN` needs a site even for tasks without `@target`.
+- A task is saved as one replayed ADD, whose text the restore reads into the XML parser's value buffer of 512 KiB (`BUFFER_SIZE`, `indigo_libs/indigo_xml.c`), which cuts a longer value. A task whose store form exceeds `PLANNER_STORED_TASK_LIMIT` (512 KiB less 1 KiB) is therefore not saved and is missing after a restart (13.1, 13.2). A record takes about 280 bytes in the store form plus its description of up to 511 bytes, so about 660 records with descriptions of the longest length fit; `@executions 1000` with `@retry 100` could produce 1100, which the owner considers unrealistic, so the limit is reported, not lifted.
 - Persistence through the standard `.config` has no protection against an interrupted write; every save rewrites the whole file; a restore slower than 120 s, or an entry that misses its 5 s acknowledgement, leaves the restore incomplete and suspends saving until `CONFIG.SAVE`.
 - The replay test trusts in-process code that names itself `CONFIG_READER`.
 - Two copies of `Sequencer.js` can differ: the embedded one and one a client loads. Each reload by the planner replaces the client's idle definitions and enumerates the sequencer's properties again.
@@ -613,7 +617,7 @@ The original design is kept in the archive of ticket 94dee890. The implementatio
 
 | Design | Code |
 | --- | --- |
-| 3.1: header plus body at most 16 KiB | only the body and the editable header lines are counted |
+| 3.1: header plus body at most 16 KiB | the task text as the planner writes it is counted: the written editable header lines with their line feeds, the empty line and the body; the read-only lines and records are not |
 | 3.2: `@name` at most 127 characters | 127 bytes; the message still says characters |
 | 3.4: descriptions cut to 512 bytes | 511 bytes, at a UTF-8 character boundary |
 | 3.5: `@record` fields | adds `returned=`; `@record` lines follow all `@execution` lines; environment failures are not stored in `@estimate` |

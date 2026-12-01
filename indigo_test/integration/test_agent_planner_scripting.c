@@ -756,6 +756,9 @@ static int fake_held_count = 0;
 static bool fake_holding = false;
 static bool fake_hold_prepare = false;
 static int fake_releases_while_busy = 0;	// releases processed while the sequence was still BUSY
+static char fake_name[INDIGO_NAME_SIZE] = SCRIPTING;	// the device name of the stand-in, "<agent> @ <host>" for a remote one
+static const char *requested_fake_name = NULL;			// the name the next start_agents() gives the stand-in
+static char fake_prepare[8192] = "";								// the last prepare script the stand-in received
 static indigo_property *fake_run = NULL, *fake_state = NULL, *fake_failure = NULL, *fake_owner = NULL, *fake_abort = NULL, *fake_pause = NULL, *fake_dispatch = NULL;
 
 static indigo_result fake_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
@@ -863,6 +866,9 @@ static void fake_run_script(const char *script, bool flushing) {
 		}
 		fake_set_owner("");
 	} else if (!strncmp(token, PLANNER_TOKEN_PREPARE, strlen(PLANNER_TOKEN_PREPARE))) {
+		pthread_mutex_lock(&fake_mutex);
+		snprintf(fake_prepare, sizeof(fake_prepare), "%s", script);
+		pthread_mutex_unlock(&fake_mutex);
 		fake_set_owner(AGENT);
 		fake_answer(token, "prepare", "", false);
 	} else if (!strncmp(token, PLANNER_TOKEN_ESTIMATE, strlen(PLANNER_TOKEN_ESTIMATE))) {
@@ -972,6 +978,93 @@ static indigo_result fake_detach(indigo_device *device) {
 
 static indigo_device fake_template = INDIGO_DEVICE_INITIALIZER(SCRIPTING, fake_attach, fake_enumerate, fake_change, NULL, fake_detach);
 
+// -------------------------------------------------------------------------------- Further stand-in agents
+
+// Agents of any name, for instances ("Imager Agent #2") and agents of another host ("Imager Agent @ obs"): an
+// AGENT_START_PROCESS a case can set BUSY, and for a Mount Agent GEOGRAPHIC_COORDINATES with the test site.
+#define EXTRA_AGENTS	6
+
+typedef struct {
+	indigo_property *process;
+	indigo_property *site;
+} extra_agent_data;
+
+static indigo_device *extra_agents[EXTRA_AGENTS];
+static int extra_agent_count = 0;
+
+static indigo_result extra_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
+	extra_agent_data *data = device->private_data;
+	if (indigo_property_match(data->process, property)) {
+		indigo_define_property(device, data->process, NULL);
+	}
+	if (data->site != NULL && indigo_property_match(data->site, property)) {
+		indigo_define_property(device, data->site, NULL);
+	}
+	return indigo_device_enumerate_properties(device, client, property);
+}
+
+static indigo_result extra_attach(indigo_device *device) {
+	if (indigo_device_attach(device, "test_agent", 0x03000000, INDIGO_INTERFACE_AGENT) != INDIGO_OK) {
+		return INDIGO_FAILED;
+	}
+	extra_agent_data *data = device->private_data;
+	data->process = indigo_init_switch_property(NULL, device->name, AGENT_START_PROCESS_PROPERTY_NAME, "Agent", "Start process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 1);
+	indigo_init_switch_item(data->process->items, "RUN", "Run", false);
+	if (!strncmp(device->name, MOUNT_AGENT, strlen(MOUNT_AGENT))) {
+		data->site = indigo_init_number_property(NULL, device->name, GEOGRAPHIC_COORDINATES_PROPERTY_NAME, "Site", "Location", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
+		indigo_init_number_item(data->site->items + 0, GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME, "Latitude", -90, 90, 0, 48.15);
+		indigo_init_number_item(data->site->items + 1, GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME, "Longitude", -180, 360, 0, 17.11);
+		indigo_init_number_item(data->site->items + 2, GEOGRAPHIC_COORDINATES_ELEVATION_ITEM_NAME, "Elevation", -400, 8000, 0, 140);
+	}
+	return extra_enumerate(device, NULL, NULL);
+}
+
+static indigo_result extra_detach(indigo_device *device) {
+	extra_agent_data *data = device->private_data;
+	indigo_delete_property(device, data->process, NULL);
+	indigo_release_property(data->process);
+	if (data->site != NULL) {
+		indigo_delete_property(device, data->site, NULL);
+		indigo_release_property(data->site);
+	}
+	return indigo_device_detach(device);
+}
+
+static indigo_device extra_template = INDIGO_DEVICE_INITIALIZER("", extra_attach, extra_enumerate, NULL, NULL, extra_detach);
+
+static indigo_device *attach_extra_agent(const char *name) {
+	if (extra_agent_count >= EXTRA_AGENTS) {
+		return NULL;
+	}
+	indigo_device *device = indigo_safe_malloc_copy(sizeof(indigo_device), &extra_template);
+	INDIGO_COPY_NAME(device->name, name);
+	device->private_data = indigo_safe_malloc(sizeof(extra_agent_data));
+	if (indigo_attach_device(device) != INDIGO_OK) {
+		free(device->private_data);
+		free(device);
+		return NULL;
+	}
+	extra_agents[extra_agent_count++] = device;
+	return device;
+}
+
+static void set_extra_busy(indigo_device *device, bool busy) {
+	extra_agent_data *data = device->private_data;
+	data->process->items[0].sw.value = busy;
+	data->process->state = busy ? INDIGO_BUSY_STATE : INDIGO_OK_STATE;
+	indigo_update_property(device, data->process, NULL);
+}
+
+static void detach_extra_agents(void) {
+	for (int i = 0; i < extra_agent_count; i++) {
+		indigo_detach_device(extra_agents[i]);
+		free(extra_agents[i]->private_data);
+		free(extra_agents[i]);
+		extra_agents[i] = NULL;
+	}
+	extra_agent_count = 0;
+}
+
 // -------------------------------------------------------------------------------- Lifecycle
 
 typedef enum {
@@ -1005,6 +1098,7 @@ static void stop_scripting(void) {
 static bool start_scripting(void) {
 	if (scripting_in_use == FAKE_SCRIPTING) {
 		fake_device = indigo_safe_malloc_copy(sizeof(indigo_device), &fake_template);
+		INDIGO_COPY_NAME(fake_device->name, fake_name);
 		REQUIRE(indigo_attach_device(fake_device) == INDIGO_OK);
 	} else {
 		REQUIRE(indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
@@ -1016,6 +1110,7 @@ static void stop_agents(void) {
 	agents_running = false;
 	indigo_agent_planner(INDIGO_DRIVER_SHUTDOWN, NULL);
 	stop_scripting();
+	detach_extra_agents();
 	if (guider_device != NULL) {
 		indigo_detach_device(guider_device);
 		free(guider_device);
@@ -1063,6 +1158,9 @@ static bool start_agents(scripting_kind scripting, bool stand_ins) {
 	}
 	scripting_without_library = request_without_library;
 	request_without_library = false;
+	INDIGO_COPY_NAME(fake_name, requested_fake_name != NULL ? requested_fake_name : SCRIPTING);
+	requested_fake_name = NULL;
+	fake_prepare[0] = 0;
 	agents_running = true;
 	scripting_in_use = scripting;
 	remove_config_files();
@@ -1090,7 +1188,7 @@ static bool start_agents(scripting_kind scripting, bool stand_ins) {
 	REQUIRE(set_setting(AGENT_PLANNER_SETTINGS_START_TIMEOUT_ITEM_NAME, 5));
 	REQUIRE(relate(MOUNT_AGENT));
 	REQUIRE(set_site(48.15, 17.11, 140));
-	REQUIRE(relate(SCRIPTING));
+	REQUIRE(relate(scripting == FAKE_SCRIPTING ? fake_name : SCRIPTING));
 	return true;
 }
 
@@ -2016,6 +2114,265 @@ static void scripting_agent_lost(void) {
 	stop_agents();
 }
 
+// -------------------------------------------------------------------------------- Edits of a running task (4.6, 7.9, 7.12)
+
+static bool wait_record_state(const char *name, int n, const char *state, record_line *record, double seconds) {
+	for (double waited = 0; waited < seconds; waited += STEP / 1e6) {
+		if (record_of(name, n, record) && !strcmp(record->state, state)) {
+			return true;
+		}
+		indigo_usleep(STEP);
+	}
+	fprintf(stderr, "record %d of %s is not %s\n", n, name, state);
+	return false;
+}
+
+#define EDITED_TASK		"// @name Edited\n// @twilight none\n%s\n" WAIT_BODY
+
+// 4.6: an edit of the body, @executions and a constraint of a task whose execution runs does not abort it: the sequence
+// goes on and its outcome lands on the same record. The plan is dirty and the new body is estimated; the run of the old
+// body is not the measured duration of the new one. A later @enabled no during the next run disables the task once that
+// run has ended, and the process stops automatically.
+static void edit_of_a_running_task(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, true));
+	char text[1024], uuid[64], message[INDIGO_VALUE_SIZE], plan[INDIGO_VALUE_SIZE];
+	snprintf(text, sizeof(text), EDITED_TASK, "// @executions 2\n", 4);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task(text));
+	ASSERT_TRUE(estimated("Edited", "00:00:04"));
+	free(task_named("Edited", uuid));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	record_line first, record;
+	ASSERT_TRUE(wait_record_state("Edited", 0, "RUNNING", &first, 10));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+	snprintf(text, sizeof(text), EDITED_TASK, "// @executions 3\n// @moon_illumination 100\n", 2);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, edit_task(uuid, text));
+	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, plan, sizeof(plan)));
+	ASSERT_STREQ("DIRTY", plan);
+	ASSERT_TRUE(task_contains("Edited", "// @executions 3\n"));
+	ASSERT_TRUE(record_of("Edited", 0, &record));
+	ASSERT_STREQ(first.uuid, record.uuid);
+	ASSERT_STREQ("RUNNING", record.state);
+	ASSERT_TRUE(sequence_state_is(INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(estimated("Edited", "00:00:02"));
+	ASSERT_TRUE(wait_record_state("Edited", 0, "SUCCEEDED", &record, 15));
+	ASSERT_STREQ(first.uuid, record.uuid);
+	ASSERT_TRUE(task_contains("Edited", "// @effective_duration 00:00:02 estimated\n"));
+	ASSERT_EQ_INT(0, guider_aborts);
+	ASSERT_EQ_INT(0, count_lines("Edited", " FAILED "));
+	// The next execution runs the new body; @enabled no while it runs.
+	record_line second;
+	ASSERT_TRUE(wait_record_state("Edited", 1, "RUNNING", &second, 15));
+	snprintf(text, sizeof(text), EDITED_TASK, "// @enabled no\n// @executions 3\n// @moon_illumination 100\n", 2);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, edit_task(uuid, text));
+	ASSERT_TRUE(record_of("Edited", 1, &record));
+	ASSERT_STREQ(second.uuid, record.uuid);
+	ASSERT_STREQ("RUNNING", record.state);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("All tasks finished", message);
+	ASSERT_TRUE(record_of("Edited", 1, &record));
+	ASSERT_STREQ(second.uuid, record.uuid);
+	ASSERT_STREQ("SUCCEEDED", record.state);
+	ASSERT_EQ_INT(2, count_lines("Edited", " SUCCEEDED "));
+	ASSERT_EQ_INT(0, count_lines("Edited", " FAILED "));
+	ASSERT_EQ_INT(0, guider_aborts);
+	// The run of the new body is its measured duration.
+	ASSERT_TRUE(task_contains("Edited", " measured\n"));
+	ASSERT_TRUE(task_contains("Edited", "// @reason disabled\n"));
+	stop_agents();
+}
+
+// -------------------------------------------------------------------------------- Related agents and namespaces (2.3)
+
+#define REMOTE_SCRIPTING	"Scripting Agent @ obs"
+
+// Copy of the last prepare script the stand-in received.
+static void last_prepare(char *buffer, size_t size) {
+	pthread_mutex_lock(&fake_mutex);
+	snprintf(buffer, size, "%s", fake_prepare);
+	pthread_mutex_unlock(&fake_mutex);
+}
+
+// 2.3: an additional instance "Imager Agent #2" has the Imager role, a second agent of a role is refused, and the take
+// names the instance.
+static void additional_agent_instances_are_accepted(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, true));
+	ASSERT_TRUE(attach_extra_agent("Imager Agent #2") != NULL);
+	ASSERT_TRUE(relate("Imager Agent #2"));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, change_switch(AGENT, RELATED, IMAGER, true));
+	char message[INDIGO_VALUE_SIZE];
+	last_message(AGENT, RELATED, message, sizeof(message));
+	ASSERT_STREQ("Only one Imager agent can be related", message);
+	ASSERT_FALSE(switch_value(AGENT, RELATED, IMAGER));
+	ASSERT_TRUE(switch_value(AGENT, RELATED, "Imager Agent #2"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Instance", 1));
+	ASSERT_TRUE(estimated("Instance", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "IMAGER", "Imager Agent #2", 10));
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "GUIDER", GUIDER, 5));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("All tasks finished", message);
+	ASSERT_TRUE(task_contains("Instance", " SUCCEEDED "));
+	stop_agents();
+}
+
+// 2.3: with a remote "Scripting Agent @ obs" every related Imager, Guider, Solver and Mount agent must be on obs, else
+// EXECUTE_PLAN is refused; the take names them in the Scripting Agent's namespace, without " @ obs", and the dispatch
+// marker is defined under the Scripting Agent's own name.
+static void take_script_strips_the_scripting_agent_suffix(void) {
+	requested_fake_name = REMOTE_SCRIPTING;
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	ASSERT_TRUE(attach_extra_agent("Imager Agent @ obs") != NULL);
+	ASSERT_TRUE(attach_extra_agent("Guider Agent @ obs") != NULL);
+	ASSERT_TRUE(attach_extra_agent("Mount Agent @ obs") != NULL);
+	ASSERT_TRUE(attach_extra_agent("ASTAP Agent @ obs") != NULL);
+	ASSERT_TRUE(relate("Imager Agent @ obs"));
+	ASSERT_TRUE(relate("Guider Agent @ obs"));
+	ASSERT_TRUE(relate("ASTAP Agent @ obs"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Remote", 2));
+	ASSERT_TRUE(estimated("Remote", "00:00:02"));
+	// The related Mount Agent is local.
+	unsigned before = revision(AGENT, START);
+	indigo_change_switch_property_1(&test_client, AGENT, START, AGENT_PLANNER_EXECUTE_PLAN_ITEM_NAME, true);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_settled(AGENT, START, before, 5));
+	char message[INDIGO_VALUE_SIZE];
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("Agents must be on the host of the Scripting Agent", message);
+	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "IDLE"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, RELATED, MOUNT_AGENT, false));
+	ASSERT_TRUE(relate("Mount Agent @ obs"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Remote", " RUNNING ", 10));
+	char prepare[8192];
+	last_prepare(prepare, sizeof(prepare));
+	ASSERT_TRUE(strstr(prepare, "indigo_sequencer_take({ name: owner, imager: \"Imager Agent\", mount: \"Mount Agent\", guider: \"Guider Agent\", solver: \"ASTAP Agent\" });") != NULL);
+	ASSERT_TRUE(strstr(prepare, " @ obs") == NULL);
+	ASSERT_TRUE(strstr(prepare, "\"" PLANNER_SCRIPTING_DEVICE_NAME "\"") != NULL);
+	fake_set_state(INDIGO_OK_STATE, "");
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(10));
+	ASSERT_TRUE(task_contains("Remote", " SUCCEEDED "));
+	stop_agents();
+}
+
+// 7.8: with a remote Scripting Agent and the solver chosen by the sequencer, SEQUENCER_OWNER.SOLVER names the solver
+// without " @ obs"; the stop wait tracks "ASTAP Agent @ obs" and ends only when it is no longer BUSY.
+static void remote_solver_busy_is_tracked(void) {
+	requested_fake_name = REMOTE_SCRIPTING;
+	ASSERT_TRUE(start_agents(FAKE_SCRIPTING, false));
+	ASSERT_TRUE(attach_extra_agent("Mount Agent @ obs") != NULL);
+	indigo_device *solver = attach_extra_agent("ASTAP Agent @ obs");
+	ASSERT_TRUE(solver != NULL);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT, RELATED, MOUNT_AGENT, false));
+	ASSERT_TRUE(relate("Mount Agent @ obs"));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 20));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Solving", 30));
+	ASSERT_TRUE(estimated("Solving", "00:00:02"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Solving", " RUNNING ", 10));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "RUNNING", 5));
+	indigo_set_text_item_value(fake_owner->items + 4, "ASTAP Agent");
+	indigo_update_property(fake_device, fake_owner, NULL);
+	set_extra_busy(solver, true);
+	indigo_change_switch_property_1(&test_client, AGENT, ABORT, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING_SEQUENCE", 5));
+	// The abort has ended the sequence of the stand-in, the solver still works.
+	for (double waited = 0; waited < 5 && fake_aborts == 0; waited += STEP / 1e6) {
+		indigo_usleep(STEP);
+	}
+	ASSERT_EQ_INT(1, fake_aborts);
+	ASSERT_TRUE(fake_state->state == INDIGO_ALERT_STATE);
+	indigo_usleep(1500000);
+	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "STOPPING_SEQUENCE"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, START));
+	set_extra_busy(solver, false);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(5));
+	char message[INDIGO_VALUE_SIZE];
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("Plan execution aborted", message);
+	ASSERT_FALSE(has_message("did not stop within STOP_TIMEOUT"));
+	stop_agents();
+}
+
+// -------------------------------------------------------------------------------- Scripting Agent restart and library reloads (8.1, 8.3)
+
+// 9.9: the Scripting Agent returns after its loss ended the process: the estimate of a task added meanwhile is sent when
+// it appears, and a new EXECUTE_PLAN takes the sequencer and runs the plan.
+static void lock_retaken_after_scripting_agent_restart(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	char uuid[64], message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(running_execution("Lost", 30, uuid));
+	indigo_agent_scripting(INDIGO_DRIVER_SHUTDOWN, NULL);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(10));
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("Scripting Agent lost", message);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_wait_task("Later", 1));
+	ASSERT_FALSE(task_contains("Later", " estimated\n"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL));
+	for (double waited = 0; waited < 5 && !has_item(AGENT, RELATED, SCRIPTING); waited += STEP / 1e6) {
+		indigo_usleep(STEP);
+	}
+	if (!switch_value(AGENT, RELATED, SCRIPTING)) {
+		ASSERT_TRUE(relate(SCRIPTING));
+	}
+	ASSERT_TRUE(estimated("Later", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", AGENT, 10));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("All tasks finished", message);
+	ASSERT_TRUE(task_contains("Later", " SUCCEEDED "));
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", "", 5));
+	stop_agents();
+}
+
+// 8.1: a client loads Sequencer.js while the planner's sequence runs: the sequence continues, the ownership stays and the
+// execution succeeds.
+static void library_reload_keeps_the_lock(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	char uuid[64], message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(running_execution("Steadfast", 3, uuid));
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", AGENT, 5));
+	ASSERT_TRUE(run_script("(0, eval)(indigo_sequencer_source);"));
+	ASSERT_TRUE(wait_message("Sequencer reloaded, the running sequence continues", 5));
+	ASSERT_TRUE(js_equals("indigo_sequencer_owner.name", AGENT));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("All tasks finished", message);
+	record_line record;
+	ASSERT_TRUE(record_of("Steadfast", 0, &record));
+	ASSERT_STREQ(uuid, record.uuid);
+	ASSERT_STREQ("SUCCEEDED", record.state);
+	ASSERT_FALSE(has_message("Sequencer ownership lost"));
+	stop_agents();
+}
+
+// 8.1: a client loads Sequencer.js while the planner owns the sequencer and waits for a planned start: the ownership
+// stays, and the execution is dispatched at its start and succeeds.
+static void library_reload_keeps_scheduled_task(void) {
+	ASSERT_TRUE(start_agents(REAL_SCRIPTING, false));
+	char text[1024], a[32], b[32], message[INDIGO_VALUE_SIZE];
+	planner_format_timestamp(test_clock() + 3600, a, sizeof(a));
+	planner_format_timestamp(test_clock() + 3600 + 86400, b, sizeof(b));
+	snprintf(text, sizeof(text), "// @name Scheduled\n// @twilight none\n// @window %s %s\n\n" WAIT_BODY, a, b, 1);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task(text));
+	ASSERT_TRUE(estimated("Scheduled", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", AGENT, 10));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "WAITING", 5));
+	ASSERT_TRUE(run_script("(0, eval)(indigo_sequencer_source);"));
+	ASSERT_TRUE(js_equals("indigo_sequencer_owner.name", AGENT));
+	ASSERT_TRUE(wait_text(SCRIPTING, OWNER, "OWNER", AGENT, 1));
+	ASSERT_TRUE(status_is(AGENT_PLANNER_STATUS_PHASE_ITEM_NAME, "WAITING"));
+	clock_offset += 3600 + 5;
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(20));
+	start_message(message, sizeof(message));
+	ASSERT_STREQ("All tasks finished", message);
+	ASSERT_TRUE(task_contains("Scheduled", " SUCCEEDED "));
+	ASSERT_FALSE(has_message("Sequencer ownership lost"));
+	stop_agents();
+}
+
 // A shutdown during a running execution, with the executor's ticks and many requests queued, stops the handlers before
 // the client is detached and releases what never ran; the restarted agent finds the RUNNING record. A leak checker
 // (leaks --atExit on macOS, LeakSanitizer elsewhere) reports the copies of the dropped requests otherwise.
@@ -2165,6 +2522,13 @@ int main(void) {
 		{ "estimate_during_a_run_keeps_planner_task", estimate_during_a_run_keeps_planner_task },
 		{ "estimate_sent_again_after_relating_again", estimate_sent_again_after_relating_again },
 		{ "scripting_agent_lost", scripting_agent_lost },
+		{ "edit_of_a_running_task", edit_of_a_running_task },
+		{ "additional_agent_instances_are_accepted", additional_agent_instances_are_accepted },
+		{ "take_script_strips_the_scripting_agent_suffix", take_script_strips_the_scripting_agent_suffix },
+		{ "remote_solver_busy_is_tracked", remote_solver_busy_is_tracked },
+		{ "lock_retaken_after_scripting_agent_restart", lock_retaken_after_scripting_agent_restart },
+		{ "library_reload_keeps_the_lock", library_reload_keeps_the_lock },
+		{ "library_reload_keeps_scheduled_task", library_reload_keeps_scheduled_task },
 		{ "shutdown_during_a_running_execution", shutdown_during_a_running_execution },
 		{ "repeated_shutdown_during_executor_ticks", repeated_shutdown_during_executor_ticks },
 		{ "requests_during_execution_do_not_hang", requests_during_execution_do_not_hang }

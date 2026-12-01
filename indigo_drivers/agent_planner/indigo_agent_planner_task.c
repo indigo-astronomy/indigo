@@ -1368,6 +1368,8 @@ static void finish_defaults(planner_task *task, bool has_twilight) {
 	}
 }
 
+static size_t text_size(const planner_task *task);
+
 bool planner_task_parse(const char *source, planner_parse_mode mode, planner_task *task, char *error, size_t error_size) {
 	if (error != NULL && error_size > 0) {
 		*error = 0;
@@ -1420,7 +1422,6 @@ bool planner_task_parse(const char *source, planner_parse_mode mode, planner_tas
 		}
 	}
 	bool *record_seen = NULL;
-	size_t editable_length = strlen(text + body_offset);
 	// Pass 2: every line in order, the first error wins.
 	for (int i = 0; i < line_count; i++) {
 		header_line *header = lines + i;
@@ -1443,7 +1444,6 @@ bool planner_task_parse(const char *source, planner_parse_mode mode, planner_tas
 			continue;
 		}
 		if (class == KEY_EDITABLE) {
-			editable_length += strlen(header->value) + strlen(header->key_text) + 5;
 			if (!(keys[header->key].kinds & kind_mask(task->kind))) {
 				set_error(error, error_size, header->line, name, "not allowed for %s %s task", task->kind == PLANNER_HOOK ? "a" : "an", kind_names[task->kind]);
 				continue;
@@ -1478,9 +1478,6 @@ bool planner_task_parse(const char *source, planner_parse_mode mode, planner_tas
 	if (*b == 0) {
 		set_error(error, error_size, body_line, "body", "empty body");
 	}
-	if (editable_length > PLANNER_MAX_TASK_TEXT) {
-		set_error(error, error_size, 1, "task", "header and body longer than %d bytes", PLANNER_MAX_TASK_TEXT);
-	}
 	for (int i = 0; i < task->execution_count; i++) {
 		strip_description(task->execution + i);
 	}
@@ -1497,6 +1494,9 @@ bool planner_task_parse(const char *source, planner_parse_mode mode, planner_tas
 	memcpy(task->body, body, body_length);
 	task->body[body_length] = 0;
 	task->body_hash = planner_hash(task->body);
+	if (text_size(task) > PLANNER_MAX_TASK_TEXT) {
+		set_error(error, error_size, 1, "task", "header and body longer than %d bytes", PLANNER_MAX_TASK_TEXT);
+	}
 	// A record without a body hash of its own was planned or run with the current body.
 	for (int i = 0; i < task->execution_count; i++) {
 		if (task->execution[i].body == 0) {
@@ -1954,90 +1954,91 @@ static void append_header(text_buffer *buffer, const char *key, const char *form
 	}
 }
 
-char *planner_task_serialize(const planner_task *task, bool store) {
-	text_buffer buffer = { 0 };
-	char a[64], b[64], c[64], d[64];
-	append_header(&buffer, "task", "%s", task->uuid);
-	append_header(&buffer, "name", "%s", task->name);
-	append_header(&buffer, "kind", "%s", kind_names[task->kind]);
-	append_header(&buffer, "enabled", "%s", task->enabled ? "yes" : "no");
+// The editable header lines as the planner writes them (4.3): @task, @name, @kind and @enabled always, @executions for
+// an ordinary or urgent task, the other keys when they differ from their default, values in their canonical form.
+static void append_editable(text_buffer *buffer, const planner_task *task) {
+	char a[64], b[64];
+	append_header(buffer, "task", "%s", task->uuid);
+	append_header(buffer, "name", "%s", task->name);
+	append_header(buffer, "kind", "%s", kind_names[task->kind]);
+	append_header(buffer, "enabled", "%s", task->enabled ? "yes" : "no");
 	if (task->priority != 0) {
-		append_header(&buffer, "priority", "%d", task->priority);
+		append_header(buffer, "priority", "%d", task->priority);
 	}
 	if (task->kind != PLANNER_HOOK) {
 		if (task->spacing > 0) {
 			format_number(task->spacing, a, sizeof(a));
-			append_header(&buffer, "executions", "%d every %s", task->executions, a);
+			append_header(buffer, "executions", "%d every %s", task->executions, a);
 		} else {
-			append_header(&buffer, "executions", "%d", task->executions);
+			append_header(buffer, "executions", "%d", task->executions);
 		}
 		if (task->retry != 0 || task->retry_after > 0) {
 			if (task->retry_after > 0) {
 				format_number(task->retry_after, a, sizeof(a));
-				append_header(&buffer, "retry", "%d after %s", task->retry, a);
+				append_header(buffer, "retry", "%d after %s", task->retry, a);
 			} else {
-				append_header(&buffer, "retry", "%d", task->retry);
+				append_header(buffer, "retry", "%d", task->retry);
 			}
 		}
 	}
 	if (task->duration_set > 0) {
 		format_duration(task->duration_set, a, sizeof(a));
-		append_header(&buffer, "duration", "%s", a);
+		append_header(buffer, "duration", "%s", a);
 	}
 	if (task->kind != PLANNER_HOOK) {
 		if (task->has_target) {
 			format_ra(task->ra, a, sizeof(a));
 			format_dec(task->dec, b, sizeof(b));
-			append_header(&buffer, "target", "%s %s", a, b);
+			append_header(buffer, "target", "%s %s", a, b);
 		}
 		if (task->has_altitude) {
 			format_number(task->altitude_min, a, sizeof(a));
 			if (task->has_altitude_max) {
 				format_number(task->altitude_max, b, sizeof(b));
-				append_header(&buffer, "altitude", "%s %s", a, b);
+				append_header(buffer, "altitude", "%s %s", a, b);
 			} else {
-				append_header(&buffer, "altitude", "%s", a);
+				append_header(buffer, "altitude", "%s", a);
 			}
 		}
 		if (task->has_airmass) {
 			format_number(task->airmass, a, sizeof(a));
-			append_header(&buffer, "airmass", "%s", a);
+			append_header(buffer, "airmass", "%s", a);
 		}
 		if (task->has_hour_angle) {
 			format_number(task->hour_angle_from, a, sizeof(a));
 			format_number(task->hour_angle_to, b, sizeof(b));
-			append_header(&buffer, "hour_angle", "%s %s", a, b);
+			append_header(buffer, "hour_angle", "%s %s", a, b);
 		}
 		if (task->has_moon_separation) {
 			format_number(task->moon_separation, a, sizeof(a));
 			if (task->has_moon_width) {
 				format_number(task->moon_width, b, sizeof(b));
-				append_header(&buffer, "moon_separation", "%s width %s", a, b);
+				append_header(buffer, "moon_separation", "%s width %s", a, b);
 			} else {
-				append_header(&buffer, "moon_separation", "%s", a);
+				append_header(buffer, "moon_separation", "%s", a);
 			}
 		}
 		if (task->has_moon_illumination) {
 			format_number(task->moon_illumination, a, sizeof(a));
-			append_header(&buffer, "moon_illumination", "%s", a);
+			append_header(buffer, "moon_illumination", "%s", a);
 		}
 		planner_twilight default_twilight = task->has_target ? PLANNER_TWILIGHT_ASTRONOMICAL : PLANNER_TWILIGHT_NONE;
 		if (task->twilight == PLANNER_TWILIGHT_DEGREES) {
 			format_number(task->twilight_altitude, a, sizeof(a));
-			append_header(&buffer, "twilight", "%s", a);
+			append_header(buffer, "twilight", "%s", a);
 		} else if (task->twilight != default_twilight) {
-			append_header(&buffer, "twilight", "%s", twilight_names[task->twilight]);
+			append_header(buffer, "twilight", "%s", twilight_names[task->twilight]);
 		}
 		if (task->window_nightly) {
-			append_header(&buffer, "window", "%02d:%02d %02d:%02d", task->nightly_start / 60, task->nightly_start % 60, task->nightly_end / 60, task->nightly_end % 60);
+			append_header(buffer, "window", "%02d:%02d %02d:%02d", task->nightly_start / 60, task->nightly_start % 60, task->nightly_end / 60, task->nightly_end % 60);
 		} else if (task->has_window_start || task->has_window_end) {
 			planner_format_timestamp(task->has_window_start ? task->window_start : 0, a, sizeof(a));
 			planner_format_timestamp(task->has_window_end ? task->window_end : 0, b, sizeof(b));
-			append_header(&buffer, "window", "%s %s", a, b);
+			append_header(buffer, "window", "%s %s", a, b);
 		}
 	}
 	if (task->kind == PLANNER_URGENT && task->interrupt != PLANNER_INTERRUPT_AFTER_CURRENT) {
-		append_header(&buffer, "interrupt", "%s", interrupt_names[task->interrupt]);
+		append_header(buffer, "interrupt", "%s", interrupt_names[task->interrupt]);
 	}
 	if (task->kind == PLANNER_HOOK && task->has_trigger) {
 		char triggers[256] = "";
@@ -2049,8 +2050,30 @@ char *planner_task_serialize(const planner_task *task, bool store) {
 				strcat(triggers, trigger_names[i]);
 			}
 		}
-		append_header(&buffer, "trigger", "%s", triggers);
+		append_header(buffer, "trigger", "%s", triggers);
 	}
+}
+
+// The size of a task text that the limit of 4.1 counts: the editable header lines as append_editable() writes them, each
+// with its line feed, the empty line and the body. It is the same for the parsed client text and for the stored form of
+// the task, so every task that ADD or an edit accepts is restored from its stored form. A task without @task yet counts
+// the UUID that ADD gives it.
+static size_t text_size(const planner_task *task) {
+	planner_task copy = *task;
+	if (!*copy.uuid) {
+		strcpy(copy.uuid, "00000000-0000-4000-8000-000000000000");
+	}
+	text_buffer buffer = { 0 };
+	append_editable(&buffer, &copy);
+	size_t size = buffer.length + 1 + (task->body != NULL ? strlen(task->body) : 0);
+	indigo_safe_free(buffer.data);
+	return size;
+}
+
+char *planner_task_serialize(const planner_task *task, bool store) {
+	text_buffer buffer = { 0 };
+	char a[64], b[64], c[64], d[64];
+	append_editable(&buffer, task);
 	planner_format_timestamp(task->created, a, sizeof(a));
 	append_header(&buffer, "created", "%s", a);
 	planner_counts counts;

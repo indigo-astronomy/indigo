@@ -39,6 +39,7 @@
 #include <indigo/indigo_driver.h>
 #include <indigo/indigo_names.h>
 #include <indigo/indigo_uni_io.h>
+#include <indigo/indigo_align.h>
 
 #include <indigo_drivers/agent_planner/indigo_agent_planner.h>
 #include <indigo_drivers/agent_mount/indigo_agent_mount.h>
@@ -338,9 +339,11 @@ static indigo_result scripting_change(indigo_device *device, indigo_client *clie
 }
 
 static indigo_result scripting_detach(indigo_device *device) {
-	indigo_delete_property(device, meridian_flip_property, NULL);
-	indigo_release_property(meridian_flip_property);
-	meridian_flip_property = NULL;
+	if (meridian_flip_property != NULL) {
+		indigo_delete_property(device, meridian_flip_property, NULL);
+		indigo_release_property(meridian_flip_property);
+		meridian_flip_property = NULL;
+	}
 	return indigo_device_detach(device);
 }
 
@@ -352,6 +355,13 @@ static void set_flip(double enabled, double offset) {
 	meridian_flip_property->items[0].number.value = enabled;
 	meridian_flip_property->items[2].number.value = offset;
 	indigo_update_property(scripting_device, meridian_flip_property, NULL);
+}
+
+// A Scripting Agent that no longer publishes MERIDIAN_FLIP, as one without Sequencer.js or after a restart.
+static void delete_flip(void) {
+	indigo_delete_property(scripting_device, meridian_flip_property, NULL);
+	indigo_release_property(meridian_flip_property);
+	meridian_flip_property = NULL;
 }
 
 // -------------------------------------------------------------------------------- Lifecycle and requests
@@ -811,6 +821,35 @@ static void meridian_flip_makes_the_plan_dirty(void) {
 	stop_agents();
 }
 
+// 2.4, 7.12: MERIDIAN_FLIP deleted while the flip is enabled counts as a disabled flip: the plan becomes dirty and the
+// next planning run plans the run that crosses the meridian without the flip. The task is circumpolar at the site and
+// its 30 min run starts 12 min before the meridian, so it flips with the flip enabled and any start COMPACT gives it.
+static void meridian_flip_delete_disables(void) {
+	ASSERT_TRUE(start_agents(true));
+	ASSERT_TRUE(relate(MOUNT_AGENT));
+	ASSERT_TRUE(set_site(48.15, 17.11, 140));
+	time_t now = time(NULL);
+	double ra = fmod(indigo_lst(&now, 17.11) + 0.2 + 24, 24);
+	char text[1024];
+	snprintf(text, sizeof(text), "// @name Crossing\n// @target %.6f 80\n// @twilight none\n// @duration 30\n\n" BODY, ra);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task(text));
+	set_flip(1, 0);
+	ASSERT_TRUE(relate(SCRIPTING));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "VALID"));
+	char *planned = task_named("Crossing", NULL);
+	ASSERT_TRUE(planned != NULL && strstr(planned, " PLANNED ") != NULL && strstr(planned, " flip\n") != NULL);
+	free(planned);
+	delete_flip();
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "DIRTY"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "VALID"));
+	planned = task_named("Crossing", NULL);
+	ASSERT_TRUE(planned != NULL && strstr(planned, " PLANNED ") != NULL && strstr(planned, " flip\n") == NULL);
+	free(planned);
+	stop_agents();
+}
+
 // -------------------------------------------------------------------------------- Concurrency
 
 static volatile bool enumerating;
@@ -891,6 +930,7 @@ int main(void) {
 		{ "abort_restores_the_records", abort_restores_the_records },
 		{ "estimates_are_awaited", estimates_are_awaited },
 		{ "meridian_flip_makes_the_plan_dirty", meridian_flip_makes_the_plan_dirty },
+		{ "meridian_flip_delete_disables", meridian_flip_delete_disables },
 		{ "requests_during_planning_runs_do_not_hang", requests_during_planning_runs_do_not_hang }
 	};
 	int result = indigo_run_tests("Planner Agent RESCHEDULE_PLAN integration tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));

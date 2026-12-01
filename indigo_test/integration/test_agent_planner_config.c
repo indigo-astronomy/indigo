@@ -76,6 +76,10 @@
 #define UUID_BROKEN_TASK		"88888888-8888-4888-8888-888888888888"
 #define UUID_ESTIMATED_TASK	"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 #define UUID_CLIENT_TASK		"99999999-9999-4999-8999-999999999999"
+#define UUID_BIG_TASK				"cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+#define UUID_HISTORY_TASK		"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+#define UUID_FIRST_TASK			"dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+#define UUID_LAST_TASK			"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 
 typedef struct {
 	char name[INDIGO_NAME_SIZE];
@@ -1292,6 +1296,202 @@ static void requests_queued_at_shutdown_are_released(void) {
 #endif
 }
 
+// 4.1: an ADD of 16384 bytes in the form the planner writes (editable header lines, empty line, body) is accepted over
+// the bus, published, saved and restored unchanged; one byte more is refused.
+static void largest_task_text_is_stored_and_restored(void) {
+	remove_config_files();
+	ASSERT_TRUE(start_planner());
+	static char text[PLANNER_MAX_TASK_TEXT + 64];
+	const char *header = "// @task " UUID_BIG_TASK "\n// @name Big\n// @kind ordinary\n// @enabled yes\n// @executions 1\n\n";
+	snprintf(text, sizeof(text), "%s%s\n//", header, BODY);
+	size_t length = strlen(text);
+	memset(text + length, 'x', PLANNER_MAX_TASK_TEXT - length - 1);
+	text[PLANNER_MAX_TASK_TEXT - 1] = 'y';
+	text[PLANNER_MAX_TASK_TEXT] = 0;
+	const char *body = text + strlen(header);
+	unsigned before = revision(ADD);
+	indigo_change_text_property_1_raw(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, text);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_settled(ADD, before));
+	char *published = task_text(UUID_BIG_TASK);
+	ASSERT_TRUE(published != NULL);
+	ASSERT_TRUE(!strncmp(published, header, strlen(header) - 1));
+	ASSERT_TRUE(strlen(published) > strlen(body) + 2);
+	ASSERT_TRUE(!strncmp(published + strlen(published) - strlen(body) - 2, "\n\n", 2));
+	ASSERT_STREQ(body, published + strlen(published) - strlen(body));
+	// One byte more is refused.
+	static char bigger[PLANNER_MAX_TASK_TEXT + 64];
+	snprintf(bigger, sizeof(bigger), "%sz", text);
+	memcpy(bigger + strlen("// @task "), UUID_CLIENT_TASK, strlen(UUID_CLIENT_TASK));
+	before = revision(ADD);
+	indigo_change_text_property_1_raw(&test_client, AGENT, ADD, AGENT_PLANNER_ADD_TASK_ITEM_NAME, bigger);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_settled(ADD, before));
+	ASSERT_TRUE(has_message("line 1: task: header and body longer than 16384 bytes"));
+	ASSERT_EQ_INT(1, task_count());
+	stop_planner();
+	char *config = read_config(0);
+	ASSERT_TRUE(config != NULL && strstr(config, body) != NULL);
+	free(config);
+	ASSERT_TRUE(start_planner());
+	ASSERT_FALSE(has_message("was not restored"));
+	char *restored = task_text(UUID_BIG_TASK);
+	ASSERT_TRUE(restored != NULL);
+	ASSERT_STREQ(published, restored);
+	free(published);
+	free(restored);
+	stop_planner();
+}
+
+// The store form of an ordinary task "History" with @executions 1000 whose records failed with a message of the longest
+// description, 511 bytes, with as many records as keep the store form at most size bytes long. The caller frees it.
+static char *history_task(size_t size) {
+	planner_task *task = planner_task_new();
+	char error[INDIGO_VALUE_SIZE];
+	if (!planner_task_parse("// @task " UUID_HISTORY_TASK "\n// @name History\n// @executions 1000\n// @twilight none\n\n" BODY, PLANNER_PARSE_CLIENT, task, error, sizeof(error))) {
+		planner_task_free(task);
+		return NULL;
+	}
+	time_t base = 1767225600;	// 2026-01-01T00:00:00Z
+	task->created = base;
+	char reason[INDIGO_VALUE_SIZE];
+	memset(reason, 'r', sizeof(reason) - 1);
+	reason[sizeof(reason) - 1] = 0;
+	char *stored = NULL;
+	// Records are added in steps of 50 while the form stays within size, then one by one.
+	for (int step = 50; step > 0; step = step == 50 ? 1 : 0) {
+		while (task->execution_count + step <= 1000) {
+			for (int i = 0; i < step; i++) {
+				planner_execution *execution = planner_task_add_execution(task, PLANNER_RUNNING);
+				execution->started = execution->timestamp = execution->start = base + 60 * (time_t)task->execution_count;
+				execution->end = execution->start + 3600;
+				planner_task_fail(task, task->execution_count - 1, reason, execution->start + 30, true);
+			}
+			stored = planner_task_serialize(task, true);
+			size_t length = strlen(stored);
+			free(stored);
+			if (length > size) {
+				for (int i = 0; i < step; i++) {
+					planner_task_remove_execution(task, task->execution_count - 1);
+				}
+				break;
+			}
+		}
+	}
+	stored = planner_task_serialize(task, true);
+	planner_task_free(task);
+	return stored;
+}
+
+static int count_messages(const char *text) {
+	pthread_mutex_lock(&cache_mutex);
+	int count = 0;
+	for (const char *p = messages; (p = strstr(p, text)) != NULL; p += strlen(text)) {
+		count++;
+	}
+	pthread_mutex_unlock(&cache_mutex);
+	return count;
+}
+
+// 13.1: a task whose stored form outgrows the configuration limit, here by an edit that enlarges its body, is left out of
+// the saved configuration and reported once by a message and a log line; the other tasks are saved and restored, the
+// left out task is missing after the restart, and nothing else is refused.
+static void oversized_task_is_not_saved_and_reported(void) {
+	remove_config_files();
+	char *history = history_task(PLANNER_STORED_TASK_LIMIT - 4096);
+	ASSERT_TRUE(history != NULL);
+	ASSERT_TRUE(strlen(history) <= PLANNER_STORED_TASK_LIMIT - 4096 && strlen(history) > PLANNER_STORED_TASK_LIMIT - 8192);
+	const char *stored[] = { "// @task " UUID_FIRST_TASK "\n// @name First\n// @created 2026-01-01T00:00:00Z\n\n" BODY, history, "// @task " UUID_LAST_TASK "\n// @name Last\n// @created 2026-01-03T00:00:00Z\n\n" BODY };
+	ASSERT_TRUE(write_config(0, NULL, stored, 3));
+	free(history);
+	ASSERT_TRUE(start_planner());
+	ASSERT_FALSE(has_message("was not restored"));
+	ASSERT_EQ_INT(3, task_count());
+	// An edit with a body of 8 KiB makes the stored form exceed the limit.
+	static char text[PLANNER_MAX_TASK_TEXT];
+	snprintf(text, sizeof(text), "// @name History\n// @executions 1000\n// @twilight none\n\n%s\n//", BODY);
+	size_t length = strlen(text);
+	memset(text + length, 'x', 8192);
+	text[length + 8192] = 0;
+	const char *names[] = { UUID_HISTORY_TASK };
+	const char *values[] = { text };
+	ASSERT_EQ_INT(INDIGO_OK_STATE, write_tasks(1, names, values));
+	char expected[256];
+	snprintf(expected, sizeof(expected), "Task %s is not saved: its stored form of ", UUID_HISTORY_TASK);
+	ASSERT_EQ_INT(1, count_messages(expected));
+	snprintf(expected, sizeof(expected), " bytes exceeds the configuration limit of %d bytes, it will be missing after a restart", PLANNER_STORED_TASK_LIMIT);
+	ASSERT_TRUE(has_message(expected));
+	// Further saves do not repeat the report.
+	char uuid[64];
+	ASSERT_TRUE(add_named("Third", uuid));
+	snprintf(expected, sizeof(expected), "Task %s is not saved", UUID_HISTORY_TASK);
+	ASSERT_EQ_INT(1, count_messages(expected));
+	ASSERT_EQ_INT(4, task_count());
+	stop_planner();
+	char *config = read_config(0);
+	ASSERT_TRUE(config != NULL);
+	ASSERT_TRUE(strstr(config, "// @task " UUID_HISTORY_TASK) == NULL);
+	ASSERT_TRUE(strstr(config, "// @task " UUID_FIRST_TASK) != NULL && strstr(config, "// @task " UUID_LAST_TASK) != NULL && strstr(config, uuid) != NULL);
+	free(config);
+	ASSERT_TRUE(start_planner());
+	ASSERT_FALSE(has_message("was not restored"));
+	ASSERT_FALSE(has_message("automatic saving is suspended"));
+	ASSERT_EQ_INT(3, task_count());
+	char *missing = task_text(UUID_HISTORY_TASK);
+	ASSERT_TRUE(missing == NULL);
+	stop_planner();
+}
+
+// 13.2: a configuration entry longer than the XML parser's value buffer, here a task with 1100 FAILED records with
+// descriptions of 511 bytes written by hand, is cut by the parser; the restore names that cause instead of the error of
+// the cut text, restores the other tasks, does not keep the cut text, and suspends automatic saving as for any refused
+// entry. CONFIG.SAVE writes the restored tasks, which a restart restores without an error.
+static void cut_stored_task_is_reported_at_the_restore(void) {
+	remove_config_files();
+	planner_task *task = planner_task_new();
+	char error[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(planner_task_parse("// @task " UUID_HISTORY_TASK "\n// @name History\n// @executions 1000\n// @retry 100\n// @twilight none\n\n" BODY, PLANNER_PARSE_CLIENT, task, error, sizeof(error)));
+	time_t base = 1767225600;
+	task->created = base;
+	char reason[INDIGO_VALUE_SIZE];
+	memset(reason, 'r', sizeof(reason) - 1);
+	reason[sizeof(reason) - 1] = 0;
+	for (int i = 0; i < 1100; i++) {
+		planner_execution *execution = planner_task_add_execution(task, PLANNER_RUNNING);
+		execution->started = execution->timestamp = execution->start = base + 60 * (time_t)i;
+		execution->end = execution->start + 3600;
+		planner_task_fail(task, task->execution_count - 1, reason, execution->start + 30, true);
+	}
+	char *history = planner_task_serialize(task, true);
+	planner_task_free(task);
+	ASSERT_TRUE(strlen(history) > PLANNER_CONFIG_VALUE_LIMIT);
+	const char *stored[] = { "// @task " UUID_FIRST_TASK "\n// @name First\n// @created 2026-01-01T00:00:00Z\n\n" BODY, history, "// @task " UUID_LAST_TASK "\n// @name Last\n// @created 2026-01-03T00:00:00Z\n\n" BODY };
+	ASSERT_TRUE(write_config(0, NULL, stored, 3));
+	free(history);
+	ASSERT_TRUE(start_planner());
+	char expected[256];
+	snprintf(expected, sizeof(expected), "Stored task %s was not restored: the stored text reaches the configuration limit of %d bytes and was cut", UUID_HISTORY_TASK, PLANNER_CONFIG_VALUE_LIMIT);
+	ASSERT_TRUE(has_message(expected));
+	ASSERT_FALSE(has_message("empty body"));
+	ASSERT_TRUE(has_message("automatic saving is suspended until CONFIG.SAVE"));
+	ASSERT_EQ_INT(2, task_count());
+	char *first = task_text(UUID_FIRST_TASK), *last = task_text(UUID_LAST_TASK);
+	ASSERT_TRUE(first != NULL && last != NULL);
+	free(first);
+	free(last);
+	// The file keeps the entry until CONFIG.SAVE, which writes the restored tasks only.
+	char *config = read_config(0);
+	ASSERT_TRUE(config != NULL && strstr(config, "// @task " UUID_HISTORY_TASK) != NULL);
+	free(config);
+	config_request(CONFIG_SAVE_ITEM_NAME);
+	config = read_config(0);
+	ASSERT_TRUE(config != NULL && strstr(config, "// @task " UUID_HISTORY_TASK) == NULL && strstr(config, "// @task " UUID_LAST_TASK) != NULL);
+	free(config);
+	stop_planner();
+	ASSERT_TRUE(start_planner());
+	ASSERT_FALSE(has_message("was not restored"));
+	ASSERT_EQ_INT(2, task_count());
+	stop_planner();
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1305,6 +1505,9 @@ int main(void) {
 		{ "running_task_and_record_fields", running_task_and_record_fields },
 		{ "deleting_and_editing_planned_tasks", deleting_and_editing_planned_tasks },
 		{ "persistence_round_trip", persistence_round_trip },
+		{ "largest_task_text_is_stored_and_restored", largest_task_text_is_stored_and_restored },
+		{ "oversized_task_is_not_saved_and_reported", oversized_task_is_not_saved_and_reported },
+		{ "cut_stored_task_is_reported_at_the_restore", cut_stored_task_is_reported_at_the_restore },
 		{ "restored_estimate_follows_the_overheads", restored_estimate_follows_the_overheads },
 		{ "records_only_from_the_replay", records_only_from_the_replay },
 		{ "refused_replay_entries", refused_replay_entries },

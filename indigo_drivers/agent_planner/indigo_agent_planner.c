@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x0300000F
+#define DRIVER_VERSION 0x03000010
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -675,7 +675,21 @@ static void save_config(indigo_device *device, bool forced) {
 	indigo_init_text_item(add->items, AGENT_PLANNER_ADD_TASK_ITEM_NAME, "Task", "%s", "");
 	planner_store *store = &DEVICE_PRIVATE_DATA->store;
 	for (int i = 0; i < store->count; i++) {
-		char *text = planner_task_serialize(store->task[i], true);
+		planner_task *task = store->task[i];
+		char *text = planner_task_serialize(task, true);
+		size_t size = strlen(text);
+		// A stored form the restore would cut is not written at all, so the rest of the file stays restorable (13.1);
+		// the condition is reported once until the task fits again.
+		if (size > PLANNER_STORED_TASK_LIMIT) {
+			if (!task->not_saved) {
+				task->not_saved = true;
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "Task %s is not saved: its stored form of %zu bytes exceeds the configuration limit of %d bytes", task->uuid, size, PLANNER_STORED_TASK_LIMIT);
+				indigo_send_message(device, NULL, "Task %s is not saved: its stored form of %zu bytes exceeds the configuration limit of %d bytes, it will be missing after a restart", task->uuid, size, PLANNER_STORED_TASK_LIMIT);
+			}
+			indigo_safe_free(text);
+			continue;
+		}
+		task->not_saved = false;
 		indigo_set_text_item_value(add->items, text);
 		indigo_safe_free(text);
 		indigo_save_property(device, NULL, add);
@@ -836,6 +850,13 @@ static void add_task_handler(indigo_device *device, planner_request *request) {
 	planner_task *task = planner_task_new();
 	char error[INDIGO_VALUE_SIZE];
 	bool ok = planner_task_parse(text, request->replay ? PLANNER_PARSE_STORE : PLANNER_PARSE_CLIENT, task, error, sizeof(error));
+	// A replayed text longer than any saved one was cut by the XML parser (13.2); it is not kept, since it is not the
+	// stored text.
+	bool cut = request->replay && strlen(text) > PLANNER_STORED_TASK_LIMIT;
+	if (cut) {
+		snprintf(error, sizeof(error), "the stored text reaches the configuration limit of %d bytes and was cut", PLANNER_CONFIG_VALUE_LIMIT);
+		ok = false;
+	}
 	if (ok) {
 		if (*task->uuid == 0) {
 			do {
@@ -852,7 +873,9 @@ static void add_task_handler(indigo_device *device, planner_request *request) {
 	}
 	if (!ok) {
 		if (request->replay) {
-			keep_refused(device, text);
+			if (!cut) {
+				keep_refused(device, text);
+			}
 			if (*task->uuid) {
 				REJECT(AGENT_PLANNER_ADD_TASK_PROPERTY, "Stored task %s was not restored: %s", task->uuid, error);
 			} else {

@@ -125,6 +125,272 @@ static void sun_altitude_at_transit(void) {
 	ASSERT_NEAR(state.sun_altitude, planner_sky_sun_altitude(&bratislava, at("2026-12-21T12:00:00Z")), 1e-9);
 }
 
+// An independent low precision Sun of date (Astronomical Almanac, about 0.01 degree): right ascension in hours,
+// declination in degrees.
+static void reference_sun_of_date(time_t time, double *ra, double *dec) {
+	double n = time / 86400.0 + 2440587.5 - 2451545.0;
+	double mean_longitude = fmod(280.460 + 0.9856474 * n, 360.0);
+	double anomaly = fmod(357.528 + 0.9856003 * n, 360.0) * DEG2RAD;
+	double longitude = (mean_longitude + 1.915 * sin(anomaly) + 0.020 * sin(2 * anomaly)) * DEG2RAD;
+	double obliquity = (23.439 - 0.0000004 * n) * DEG2RAD;
+	*ra = fmod(atan2(cos(obliquity) * sin(longitude), cos(longitude)) * RAD2DEG + 360.0, 360.0) / 15.0;
+	*dec = asin(sin(obliquity) * sin(longitude)) * RAD2DEG;
+}
+
+// At the March equinox the Sun is in the zenith at noon and at the nadir at midnight on the equator at 0 deg E.
+static void sun_at_equinox(void) {
+	const planner_site equator = { 0, 0, 0 };
+	planner_sky_state state;
+	planner_sky_state_at(&equator, at("2026-03-20T12:00:00Z"), &state);
+	ASSERT_TRUE(state.sun_altitude > 85);
+	ASSERT_NEAR(0, state.sun_dec, 0.5);
+	planner_sky_state_at(&equator, at("2026-03-20T00:00:00Z"), &state);
+	ASSERT_TRUE(state.sun_altitude < -85);
+}
+
+// The ephemeris gives J2000 positions; the planner works in coordinates of date (6.3). Without the precession the Moon
+// RA is off by about 0.4 deg in 2026 and the Sun altitude by up to about 0.3 deg, so the Sun is compared over a day with
+// an independent Sun of date, and the Moon with the main terms of Meeus chapter 47.
+static void solar_system_in_coordinates_of_date(void) {
+	time_t midnight = at("2026-11-12T00:00:00Z");
+	planner_sky_state state;
+	planner_sky_state_at(&bratislava, midnight, &state);
+	ASSERT_NEAR(258.542 / 15.0, state.moon_ra, 0.1 / 15.0);
+	ASSERT_NEAR(-27.594, state.moon_dec, 0.1);
+	double worst = 0;
+	for (time_t time = midnight; time <= midnight + PLANNER_SKY_DAY; time += 720) {
+		double ra, dec, altitude, azimuth;
+		reference_sun_of_date(time, &ra, &dec);
+		indigo_radec_to_altaz(ra, dec, &time, bratislava.latitude, bratislava.longitude, bratislava.elevation, &altitude, &azimuth);
+		planner_sky_state_at(&bratislava, time, &state);
+		double difference = fabs(altitude - state.sun_altitude);
+		if (difference > worst) {
+			worst = difference;
+		}
+		ASSERT_NEAR(state.sun_altitude, planner_sky_sun_altitude(&bratislava, time), 1e-9);
+	}
+	ASSERT_TRUE(worst < 0.1);
+}
+
+// A target is precessed to the date of the grid, not of the wall clock: in 2060 the declination of a target at 0h, 0 deg
+// moves by about 0.33 deg from J2000, and the track built for that date uses it.
+static void target_in_coordinates_of_grid_date(void) {
+	planner_task *task = parse("// @target 0 0\n// @twilight none\n");
+	ASSERT_TRUE(task != NULL);
+	time_t start = at("2060-01-01T00:00:00Z");
+	double ra = 0, dec = 0;
+	indigo_j2k_to_eq(indigo_eq_of_date(UT2JD(start)), &ra, &dec);
+	ASSERT_TRUE(fabs(dec) > 0.25);
+	planner_sky_target target;
+	planner_sky_target_prepare(task, &bratislava, start, &target);
+	ASSERT_TRUE(target.valid);
+	ASSERT_NEAR(dec, target.dec, 0.001);
+	ASSERT_NEAR(ra, target.ra, 0.001 / 15.0);
+	ASSERT_NEAR(90 - fabs(bratislava.latitude - dec), target.transit_altitude, 0.001);
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_sky_grid *grid = planner_sky_grid_new(&bratislava, start, start + 3600);
+	planner_sky_track *track = planner_sky_track_new(grid, task, &settings);
+	ASSERT_NEAR(dec, track->target.dec, 0.001);
+	ASSERT_NEAR(target.transit_altitude, track->target.transit_altitude, 1e-9);
+	double hour_angle = fmod(grid->state[0].lst - ra + 36, 24) - 12;
+	ASSERT_NEAR(hour_angle, track->sample[0].hour_angle, 0.001);
+	// the same inputs give the same track whenever it is built
+	planner_sky_track *again = planner_sky_track_new(grid, task, &settings);
+	ASSERT_TRUE(memcmp(track->sample, again->sample, grid->count * sizeof(planner_sky_sample)) == 0);
+	planner_sky_track_free(again);
+	planner_sky_track_free(track);
+	planner_sky_grid_free(grid);
+	planner_task_free(task);
+}
+
+// The ends of a night found at reference time match the crossings of a fine scan within 2 s, with the offsets applied.
+static void assert_night_matches_fine_scan(const planner_site *site, const planner_sky_settings *settings, const planner_night *night) {
+	ASSERT_TRUE(night->found);
+	ASSERT_FALSE(night->open_start);
+	ASSERT_FALSE(night->open_end);
+	time_t start = night->start - (time_t)lround(settings->night_start_offset * 60), end = night->end - (time_t)lround(settings->night_end_offset * 60);
+	time_t fine_start = fine_crossing(site, settings->night_limit, start - 900, start + 900, true);
+	time_t fine_end = fine_crossing(site, settings->night_limit, end - 900, end + 900, false);
+	ASSERT_TRUE(fine_start != 0 && fine_end != 0);
+	ASSERT_TRUE(llabs((long long)(fine_start - start)) <= 2);
+	ASSERT_TRUE(llabs((long long)(fine_end - end)) <= 2);
+}
+
+// A southern site: the June night is long and the December night short, both with the ends of a fine scan.
+static void southern_site_in_june_and_december(void) {
+	const planner_site siding_spring = { -31.27, 149.06, 1165 };
+	planner_sky_settings settings = settings_of(PLANNER_SKY_ASTRONOMICAL, 0, 0);
+	planner_night june, december;
+	// local noon is about 02:04 UTC
+	ASSERT_TRUE(planner_sky_find_night(&siding_spring, &settings, at("2026-06-21T02:00:00Z"), &june));
+	assert_night_matches_fine_scan(&siding_spring, &settings, &june);
+	ASSERT_TRUE(planner_sky_find_night(&siding_spring, &settings, at("2026-12-21T02:00:00Z"), &december));
+	assert_night_matches_fine_scan(&siding_spring, &settings, &december);
+	ASSERT_TRUE(june.end - june.start > 10 * 3600);
+	ASSERT_TRUE(december.end - december.start < 8 * 3600);
+	ASSERT_TRUE(december.end - december.start > 5 * 3600);
+	// the local midnight, about 14:04 UTC, lies inside both nights
+	ASSERT_TRUE(june.start < at("2026-06-21T14:04:00Z") && at("2026-06-21T14:04:00Z") < june.end);
+	ASSERT_TRUE(december.start < at("2026-12-21T14:04:00Z") && at("2026-12-21T14:04:00Z") < december.end);
+	planner_horizon horizon;
+	planner_sky_horizon(&siding_spring, &settings, at("2026-12-21T02:00:00Z"), &horizon);
+	ASSERT_FALSE(horizon.no_night);
+	ASSERT_FALSE(horizon.polar_night);
+	ASSERT_EQ_TIME(december.start, horizon.night.start);
+	ASSERT_EQ_TIME(horizon.sunrise, horizon.end);
+}
+
+// Sites at both sides of the date line and Hawaii, whose nights lie around noon UTC, so the local date of the night
+// differs from the UTC date and from each other. The Sun crosses 179 deg W eight minutes before 179 deg E: at the same
+// UTC reference both sites give the same physical night 480 s apart, not a day apart, and every night contains its local
+// midnight, 00:00 UTC minus the longitude.
+static void nights_at_longitudes_across_the_date_line(void) {
+	const planner_site east = { 20, 179, 0 }, west = { 20, -179, 0 }, hawaii = { 19.82, -155.47, 4200 };
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	time_t reference = at("2026-11-12T00:00:00Z");
+	// the local midnight is 12:04 UTC at 179 deg E (13 November local date) and 11:56 UTC at 179 deg W (11 November)
+	time_t east_midnight = reference + PLANNER_SKY_DAY - 179 * 240, west_midnight = reference + 179 * 240;
+	planner_night east_night, west_night, hawaii_night;
+	ASSERT_TRUE(planner_sky_find_night(&east, &settings, reference, &east_night));
+	ASSERT_TRUE(planner_sky_find_night(&west, &settings, reference, &west_night));
+	assert_night_matches_fine_scan(&east, &settings, &east_night);
+	assert_night_matches_fine_scan(&west, &settings, &west_night);
+	ASSERT_TRUE(east_night.start > reference && west_night.start > reference);
+	ASSERT_TRUE(east_night.start < east_midnight && east_midnight < east_night.end);
+	ASSERT_TRUE(west_night.start < west_midnight && west_midnight < west_night.end);
+	ASSERT_TRUE(llabs((long long)(east_night.start - west_night.start - 480)) <= 30);
+	ASSERT_TRUE(llabs((long long)(east_night.end - west_night.end - 480)) <= 30);
+	// Hawaii: at 00:00 UTC it is 14:00 local time, the coming night contains 10:22 UTC
+	time_t hawaii_midnight = reference + (time_t)(155.47 * 240);
+	ASSERT_TRUE(planner_sky_find_night(&hawaii, &settings, reference, &hawaii_night));
+	assert_night_matches_fine_scan(&hawaii, &settings, &hawaii_night);
+	ASSERT_TRUE(hawaii_night.start > reference);
+	ASSERT_TRUE(hawaii_night.start < hawaii_midnight && hawaii_midnight < hawaii_night.end);
+	// the horizon of a planning run at the reference time ends at the sunrise after that night
+	planner_horizon horizon;
+	planner_sky_horizon(&hawaii, &settings, reference, &horizon);
+	ASSERT_EQ_TIME(hawaii_night.start, horizon.night.start);
+	ASSERT_TRUE(horizon.end >= hawaii_night.end);
+	ASSERT_TRUE(horizon.end < hawaii_night.end + 3 * 3600);
+}
+
+// Reference times one second before and after 00:00 UTC give the same night: the night of Bratislava, which contains
+// the UTC midnight, and the coming night of Hawaii, where 00:00 UTC is in the afternoon.
+static void reference_times_around_utc_midnight(void) {
+	const planner_site hawaii = { 19.82, -155.47, 4200 };
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, -30, 30);
+	time_t midnight = at("2026-11-13T00:00:00Z");
+	const planner_site *sites[] = { &bratislava, &hawaii };
+	for (int i = 0; i < 2; i++) {
+		planner_night before, exact, after;
+		ASSERT_TRUE(planner_sky_find_night(sites[i], &settings, midnight - 1, &before));
+		ASSERT_TRUE(planner_sky_find_night(sites[i], &settings, midnight, &exact));
+		ASSERT_TRUE(planner_sky_find_night(sites[i], &settings, midnight + 1, &after));
+		ASSERT_EQ_TIME(before.start, exact.start);
+		ASSERT_EQ_TIME(before.end, exact.end);
+		ASSERT_EQ_TIME(before.start, after.start);
+		ASSERT_EQ_TIME(before.end, after.end);
+		assert_night_matches_fine_scan(sites[i], &settings, &exact);
+		planner_horizon horizon_before, horizon_after;
+		planner_sky_horizon(sites[i], &settings, midnight - 1, &horizon_before);
+		planner_sky_horizon(sites[i], &settings, midnight + 1, &horizon_after);
+		ASSERT_EQ_TIME(horizon_before.end, horizon_after.end);
+		ASSERT_EQ_TIME(horizon_before.night.start, horizon_after.night.start);
+	}
+	planner_night night;
+	ASSERT_TRUE(planner_sky_find_night(&bratislava, &settings, midnight, &night));
+	ASSERT_TRUE(night.start < midnight && midnight < night.end);
+	ASSERT_TRUE(planner_sky_find_night(&hawaii, &settings, midnight, &night));
+	ASSERT_TRUE(night.start > midnight);
+}
+
+// Offsets that remove less than the night shorten it by exactly their sum; offsets that remove the whole night leave
+// no night within 24 h, so the horizon is 24 h without night hooks.
+static void offsets_leave_no_time(void) {
+	time_t noon = at("2026-06-21T12:00:00Z");
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, 0, 0);
+	planner_night plain, short_night, none;
+	ASSERT_TRUE(planner_sky_find_night(&bratislava, &settings, noon, &plain));
+	ASSERT_TRUE(plain.end - plain.start > 4 * 3600 && plain.end - plain.start < 5 * 3600);
+	settings = settings_of(PLANNER_SKY_NAUTICAL, 120, -120);
+	ASSERT_TRUE(planner_sky_find_night(&bratislava, &settings, noon, &short_night));
+	ASSERT_EQ_TIME(plain.start + 7200, short_night.start);
+	ASSERT_EQ_TIME(plain.end - 7200, short_night.end);
+	ASSERT_TRUE(short_night.end - short_night.start < 3600);
+	settings = settings_of(PLANNER_SKY_NAUTICAL, 180, -180);
+	ASSERT_FALSE(planner_sky_find_night(&bratislava, &settings, noon, &none));
+	ASSERT_FALSE(none.found);
+	planner_horizon horizon;
+	planner_sky_horizon(&bratislava, &settings, noon, &horizon);
+	ASSERT_TRUE(horizon.no_night);
+	ASSERT_EQ_TIME(noon + PLANNER_SKY_DAY, horizon.end);
+	// a reference time inside the removed night finds no night either
+	ASSERT_FALSE(planner_sky_find_night(&bratislava, &settings, plain.start + 3600, &none));
+}
+
+// A reference time in the day gives the coming night, one in the night the night it is in, and one at its end the next
+// night, at a northern and a southern site.
+static void start_during_night_and_day(void) {
+	const planner_site siding_spring = { -31.27, 149.06, 1165 };
+	const planner_site *sites[] = { &bratislava, &siding_spring };
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, -20, 10);
+	for (int i = 0; i < 2; i++) {
+		time_t noon = at("2026-11-12T12:00:00Z") - (time_t)(sites[i]->longitude * 240);
+		planner_night night, inside, before, after;
+		ASSERT_TRUE(planner_sky_find_night(sites[i], &settings, noon, &night));
+		ASSERT_TRUE(night.start > noon);
+		assert_night_matches_fine_scan(sites[i], &settings, &night);
+		ASSERT_TRUE(planner_sky_find_night(sites[i], &settings, night.start - 600, &before));
+		ASSERT_EQ_TIME(night.start, before.start);
+		ASSERT_EQ_TIME(night.end, before.end);
+		ASSERT_TRUE(planner_sky_find_night(sites[i], &settings, night.start + 600, &inside));
+		ASSERT_EQ_TIME(night.start, inside.start);
+		ASSERT_EQ_TIME(night.end, inside.end);
+		ASSERT_TRUE(planner_sky_find_night(sites[i], &settings, night.end - 1, &inside));
+		ASSERT_EQ_TIME(night.start, inside.start);
+		ASSERT_TRUE(planner_sky_find_night(sites[i], &settings, night.end, &after));
+		ASSERT_TRUE(after.start > night.end + 6 * 3600);
+		ASSERT_TRUE(after.start < night.end + PLANNER_SKY_DAY);
+		planner_horizon horizon;
+		planner_sky_horizon(sites[i], &settings, night.start + 600, &horizon);
+		ASSERT_EQ_TIME(night.start, horizon.night.start);
+		ASSERT_EQ_TIME(night.start + 600, horizon.start);
+		ASSERT_TRUE(horizon.end >= night.end);
+		ASSERT_TRUE(horizon.end < after.start);
+	}
+}
+
+// Nights recomputed hourly over three days from local noon at a northern and a southern site, with an offset: three
+// distinct nights by the overlap rule, each starting where the Sun crosses the limit shifted by the offset and ending
+// where it crosses it again, and the same night with the same ends while it lasts.
+static void real_nights_over_three_days(void) {
+	const planner_site siding_spring = { -31.27, 149.06, 1165 };
+	const planner_site *sites[] = { &bratislava, &siding_spring };
+	planner_sky_settings settings = settings_of(PLANNER_SKY_NAUTICAL, -30, 0);
+	for (int i = 0; i < 2; i++) {
+		time_t from = at("2026-11-12T12:00:00Z") - (time_t)(sites[i]->longitude * 240);
+		int count = 0;
+		time_t start = 0, end = 0;
+		for (time_t time = from; time < from + 3 * PLANNER_SKY_DAY; time += 3600) {
+			planner_night night;
+			if (!planner_sky_find_night(sites[i], &settings, time, &night) || night.start > time) {
+				continue;
+			}
+			if (!planner_sky_same_night(&night, start, end)) {
+				count++;
+				ASSERT_NEAR(PLANNER_SKY_NAUTICAL, planner_sky_sun_altitude(sites[i], night.start + 1800), 0.01);
+				ASSERT_NEAR(PLANNER_SKY_NAUTICAL, planner_sky_sun_altitude(sites[i], night.end), 0.01);
+			} else {
+				ASSERT_EQ_TIME(start, night.start);
+				ASSERT_EQ_TIME(end, night.end);
+			}
+			start = night.start;
+			end = night.end;
+		}
+		ASSERT_EQ_INT(3, count);
+	}
+}
+
 static void night_boundaries_with_offsets_match_a_fine_scan(void) {
 	const double limits[] = { PLANNER_SKY_CIVIL, PLANNER_SKY_NAUTICAL, PLANNER_SKY_ASTRONOMICAL };
 	const double offsets[][2] = { { 0, 0 }, { -30, 45 }, { 240, -240 }, { -240, 240 } };
@@ -847,10 +1113,19 @@ int main(void) {
 	}
 	const indigo_test_case tests[] = {
 		{ "sun_altitude_at_transit", sun_altitude_at_transit },
+		{ "sun_at_equinox", sun_at_equinox },
+		{ "solar_system_in_coordinates_of_date", solar_system_in_coordinates_of_date },
+		{ "target_in_coordinates_of_grid_date", target_in_coordinates_of_grid_date },
 		{ "night_boundaries_with_offsets_match_a_fine_scan", night_boundaries_with_offsets_match_a_fine_scan },
 		{ "overlapping_nights_are_one_night", overlapping_nights_are_one_night },
 		{ "horizon_and_polar_fallback", horizon_and_polar_fallback },
 		{ "polar_night_is_one_night_by_overlap", polar_night_is_one_night_by_overlap },
+		{ "southern_site_in_june_and_december", southern_site_in_june_and_december },
+		{ "nights_at_longitudes_across_the_date_line", nights_at_longitudes_across_the_date_line },
+		{ "reference_times_around_utc_midnight", reference_times_around_utc_midnight },
+		{ "offsets_leave_no_time", offsets_leave_no_time },
+		{ "start_during_night_and_day", start_during_night_and_day },
+		{ "real_nights_over_three_days", real_nights_over_three_days },
 		{ "moon_illumination_at_full_and_new_moon", moon_illumination_at_full_and_new_moon },
 		{ "lorentzian_moon_limit", lorentzian_moon_limit },
 		{ "every_constraint_on_both_sides_of_its_threshold", every_constraint_on_both_sides_of_its_threshold },

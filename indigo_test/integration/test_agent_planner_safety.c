@@ -187,6 +187,86 @@ static void unsafe_during_a_run_holds_and_resumes(void) {
 	stop_agents();
 }
 
+// An urgent task that logs and waits.
+static indigo_property_state add_urgent(const char *name, int seconds, const char *header) {
+	char text[2048], body[1024], line[64];
+	snprintf(body, sizeof(body), LOG_BODY, seconds);
+	snprintf(text, sizeof(text), "%s// @name %s\n// @kind urgent\n// @twilight none\n%s\n%s", task_line(line, sizeof(line)), name, header ? header : "", body);
+	return add_task(text);
+}
+
+// 10: an unsafe report stops a running urgent execution with cause UNSAFE: the record returns to UNPLANNED with its UUID
+// and one return, no retry is used, and the same record runs again after the hold.
+static void unsafe_hold_aborts_an_urgent_task(void) {
+	ASSERT_TRUE(start_agents_at(0, true));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	planner_barrier();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_urgent("Flash", 6, "// @retry 1\n"));
+	ASSERT_TRUE(estimated("Flash", "00:00:06"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_task("Flash", " RUNNING ", 20));
+	ASSERT_TRUE(wait_phase("RUNNING", 5));
+	record_line first;
+	ASSERT_TRUE(record_of("Flash", 0, &first));
+	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_task("Flash", " interrupted: unsafe (1 return)\n", 15));
+	ASSERT_TRUE(wait_message("is interrupted by unsafe conditions", 5));
+	ASSERT_TRUE(wait_phase("UNSAFE_HOLD", 10));
+	record_line held;
+	ASSERT_TRUE(record_of("Flash", 0, &held));
+	ASSERT_STREQ(first.uuid, held.uuid);
+	ASSERT_STREQ("UNPLANNED", held.state);
+	ASSERT_EQ_INT(1, records("Flash"));
+	ASSERT_FALSE(task_contains("Flash", " FAILED ") || task_contains("Flash", "retried"));
+	advance_clock(60);
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(end_message_is("All tasks finished"));
+	record_line again;
+	ASSERT_TRUE(record_of("Flash", 0, &again));
+	ASSERT_STREQ(first.uuid, again.uuid);
+	ASSERT_STREQ("SUCCEEDED", again.state);
+	ASSERT_EQ_INT(1, records("Flash"));
+	ASSERT_TRUE(task_contains("Flash", "// @state SUCCEEDED succeeded 1/1"));
+	ASSERT_FALSE(task_contains("Flash", " FAILED ") || task_contains("Flash", "retried"));
+	ASSERT_TRUE(hook_log_is("Flash;Flash;"));
+	stop_agents();
+}
+
+// 9.2: a failing SAFE hook at the end of the hold in a night with work stops the process: the remaining SAFE hooks are
+// skipped, the task does not run, SHUTDOWN runs and the process ends ALERT naming the hook.
+static void failed_safe_hook_stops_the_planner(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, true));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	planner_barrier();
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_failing_hook("Clear bad", "SAFE"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Clear", "SAFE", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_future_task("Later", 3600));
+	ASSERT_TRUE(estimated("Later", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_phase("WAITING", 15));
+	set_safety(INDIGO_ALERT_STATE, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_phase("UNSAFE_HOLD", 10));
+	advance_clock(60);
+	set_safety(INDIGO_OK_STATE, INDIGO_OK_STATE);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(30));
+	char bad[64], expected[256];
+	uuid_of("Clear bad", bad);
+	snprintf(expected, sizeof(expected), "The SAFE hook %s failed", bad);
+	ASSERT_TRUE(end_message_is(expected));
+	ASSERT_TRUE(hook_log_is("Clear bad;Down;"));
+	ASSERT_TRUE(record_description_is("Clear bad", 0, "SAFE: Step failed: boom"));
+	ASSERT_EQ_INT(0, records("Clear"));
+	ASSERT_FALSE(task_contains("Later", " RUNNING ") || task_contains("Later", " SUCCEEDED "));
+	stop_agents();
+}
+
 // 10, 7.12: the end of a hold makes the plan dirty also when the hold interrupted nothing and no hook is declared: a
 // planning run comes before the end message, PLANNED_AT moves and the plan is VALID again.
 static void hold_end_plans_again(void) {
@@ -457,6 +537,8 @@ int main(void) {
 		{ "restart_counts_as_an_unsafe_report", restart_counts_as_an_unsafe_report },
 		{ "unsafe_during_a_run_holds_and_resumes", unsafe_during_a_run_holds_and_resumes },
 		{ "hold_end_plans_again", hold_end_plans_again },
+		{ "failed_safe_hook_stops_the_planner", failed_safe_hook_stops_the_planner },
+		{ "unsafe_hold_aborts_an_urgent_task", unsafe_hold_aborts_an_urgent_task },
 		{ "the_hold_spares_hooks_and_stops_a_manual_sequence", the_hold_spares_hooks_and_stops_a_manual_sequence },
 		{ "missing_safety_information", missing_safety_information },
 		{ "stop_abort_and_pause_during_the_hold", stop_abort_and_pause_during_the_hold },

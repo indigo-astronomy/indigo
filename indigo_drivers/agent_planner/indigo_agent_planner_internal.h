@@ -45,6 +45,13 @@ extern "C" {
 #define PLANNER_MAX_NAME_LENGTH					127
 #define PLANNER_DEFAULT_DURATION				3600.0
 #define PLANNER_TRIGGER_COUNT						8
+// The XML parser reads a text value into a buffer of 512 KiB and cuts a longer one (BUFFER_SIZE in
+// indigo_libs/indigo_xml.c:49; entities are decoded before the buffer, so the limit counts the unescaped text). A task is
+// saved as one replayed ADD (13.1), so its stored form is written only up to PLANNER_STORED_TASK_LIMIT, and a replayed
+// text longer than that was cut by the parser (13.2). The margin keeps a cut text above the limit also after the parser
+// trims trailing white space.
+#define PLANNER_CONFIG_VALUE_LIMIT			524288
+#define PLANNER_STORED_TASK_LIMIT				(PLANNER_CONFIG_VALUE_LIMIT - 1024)
 
 // -------------------------------------------------------------------------------- Properties of other agents (2.1)
 
@@ -190,6 +197,7 @@ typedef struct {
 	planner_execution *execution;
 	int execution_count, execution_allocated;
 	int task_line, kind_line;	// lines of @task and @kind in the parsed text, 0 when absent
+	bool not_saved;						// the last save left the task out, its stored form exceeds PLANNER_STORED_TASK_LIMIT
 } planner_task;
 
 // Counts of an ordinary or urgent task (4.2).

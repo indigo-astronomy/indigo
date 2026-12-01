@@ -233,6 +233,8 @@ static void startup_and_shutdown_hooks(void) {
 	uuid_of("Off", off);
 	snprintf(expected, sizeof(expected), "STARTUP hook %s is disabled", off);
 	ASSERT_TRUE(has_message(expected));
+	// The disabled hook is reported once per occurrence of its trigger.
+	ASSERT_EQ_INT(1, count_messages(expected));
 	ASSERT_EQ_INT(0, records("Off"));
 	ASSERT_EQ_INT(0, records("Inert"));
 	// STOP while waiting ends the process at once, OK, without SHUTDOWN (owner decision of 2026-11-29).
@@ -244,6 +246,7 @@ static void startup_and_shutdown_hooks(void) {
 	ASSERT_TRUE(stop_and_wait(INDIGO_OK_STATE));
 	ASSERT_TRUE(end_message_is("Plan execution stopped"));
 	ASSERT_TRUE(hook_log_is("S1;S2;T;D1;S1;S2;"));
+	ASSERT_EQ_INT(2, count_messages(expected));
 	ASSERT_EQ_INT(1, records("D1"));
 	stop_agents();
 }
@@ -877,6 +880,114 @@ static void idle_standby_and_resume(void) {
 	stop_agents();
 }
 
+// 9.2: a failing NIGHT_START hook stops the process: the remaining hooks of the occurrence are skipped, no execution
+// runs, SHUTDOWN runs and the process ends ALERT naming the hook.
+static void failed_night_start_runs_the_shutdown_hook(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_failing_hook("Dusk bad", "NIGHT_START"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dusk", "NIGHT_START", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, NULL));
+	ASSERT_TRUE(estimated("T", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(60));
+	char bad[64], expected[256];
+	uuid_of("Dusk bad", bad);
+	snprintf(expected, sizeof(expected), "The NIGHT_START hook %s failed", bad);
+	ASSERT_TRUE(end_message_is(expected));
+	ASSERT_TRUE(hook_log_is("Dusk bad;Down;"));
+	ASSERT_TRUE(record_description_is("Dusk bad", 0, "NIGHT_START: Step failed: boom"));
+	ASSERT_TRUE(task_contains("Dusk bad", "// @state FAILED\n"));
+	ASSERT_EQ_INT(0, records("Dusk"));
+	ASSERT_TRUE(record_description_is("Down", 0, "SHUTDOWN"));
+	ASSERT_FALSE(task_contains("T", " RUNNING ") || task_contains("T", " SUCCEEDED "));
+	stop_agents();
+}
+
+// 9.2: a failing RESUME hook in standby stops the process before the execution it precedes: SHUTDOWN runs and the
+// process ends ALERT naming the hook.
+static void failed_resume_runs_the_shutdown_hook(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	long ahead = (long)(night.end - night.start - 600) / 2;
+	if (ahead > 2 * 3600) {
+		ahead = 2 * 3600;
+	}
+	ASSERT_TRUE(ahead > 1800);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 1));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Idle", "IDLE", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_failing_hook("Wake bad", "RESUME"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Wake", "RESUME", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 1, NULL));
+	char header[128];
+	window_header(ahead, ahead + 86400, header, sizeof(header));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("F", 1, header));
+	ASSERT_TRUE(estimated("F", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_phase("WAITING", 15));
+	advance_clock(70);
+	ASSERT_TRUE(wait_succeeded("Idle", 1, 20));
+	ASSERT_TRUE(wait_phase("STANDBY", 10));
+	// The failing RESUME hook has no @duration, so RESUME runs at the planned start of F.
+	advance_clock((long)(next_start() + 1 - test_clock()));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, wait_process_end(30));
+	char bad[64], expected[256];
+	uuid_of("Wake bad", bad);
+	snprintf(expected, sizeof(expected), "The RESUME hook %s failed", bad);
+	ASSERT_TRUE(end_message_is(expected));
+	ASSERT_TRUE(hook_log_is("Idle;Wake bad;Down;"));
+	ASSERT_TRUE(record_description_is("Wake bad", 0, "RESUME: Step failed: boom"));
+	ASSERT_EQ_INT(0, records("Wake"));
+	ASSERT_FALSE(task_contains("F", " RUNNING ") || task_contains("F", " SUCCEEDED "));
+	stop_agents();
+}
+
+// 9.2: a failing NIGHT_END hook is reported and the executor goes on: the other NIGHT_END hooks run, SHUTDOWN does not,
+// a disabled NIGHT_END hook is reported once, and the task of the next day runs before the automatic stop ends OK.
+static void failed_night_end_is_reported(void) {
+	planner_night night;
+	long offset = night_offset(false, 600, &night);
+	ASSERT_TRUE(night.found);
+	ASSERT_TRUE(start_agents_at(offset, false));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dusk", "NIGHT_START", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_failing_hook("Dawn bad", "NIGHT_END"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dawn", "NIGHT_END", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Dawn off", "NIGHT_END", 1, "// @enabled no\n"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_hook("Down", "SHUTDOWN", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_log_task("T", 1, NULL));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_future_task("Tomorrow", (long)(night.end - test_clock()) + 6 * 3600));
+	ASSERT_TRUE(estimated("T", "00:00:01"));
+	ASSERT_TRUE(estimated("Tomorrow", "00:00:01"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, execute());
+	ASSERT_TRUE(wait_succeeded("T", 1, 30));
+	ASSERT_TRUE(wait_phase("WAITING", 10));
+	advance_clock((long)(night.end + 60 - test_clock()));
+	ASSERT_TRUE(wait_succeeded("Dawn", 1, 20));
+	char bad[64], off[64], expected[256];
+	uuid_of("Dawn bad", bad);
+	snprintf(expected, sizeof(expected), "The NIGHT_END hook %s failed", bad);
+	ASSERT_TRUE(wait_message(expected, 5));
+	ASSERT_TRUE(record_description_is("Dawn bad", 0, "NIGHT_END: Step failed: boom"));
+	uuid_of("Dawn off", off);
+	snprintf(expected, sizeof(expected), "NIGHT_END hook %s is disabled", off);
+	ASSERT_EQ_INT(1, count_messages(expected));
+	ASSERT_EQ_INT(0, records("Dawn off"));
+	ASSERT_TRUE(wait_phase("STANDBY", 10));
+	ASSERT_EQ_INT(0, records("Down"));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state(AGENT, START));
+	// The executor continues: Tomorrow runs at its window, then the automatic stop with SHUTDOWN.
+	advance_clock((long)(night.end + 6 * 3600 + 60 - test_clock()));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_process_end(30));
+	ASSERT_TRUE(end_message_is("All tasks finished"));
+	ASSERT_TRUE(hook_log_is("Dusk;T;Dawn bad;Dawn;Tomorrow;Down;"));
+	stop_agents();
+}
+
 // 6.9: under OPTIMIZE_ALTITUDE the end of an IDLE hook during a wait changes no planning input: the plan is not planned
 // again, PLANNED_AT and the planned start stay, and the execution starts at that start.
 static void idle_hook_keeps_the_altitude_plan(void) {
@@ -1103,6 +1214,9 @@ int main(void) {
 		{ "night_offsets_changed_during_the_night", night_offsets_changed_during_the_night },
 		{ "night_end_moved_before_now_ends_the_night", night_end_moved_before_now_ends_the_night },
 		{ "idle_standby_and_resume", idle_standby_and_resume },
+		{ "failed_night_start_runs_the_shutdown_hook", failed_night_start_runs_the_shutdown_hook },
+		{ "failed_resume_runs_the_shutdown_hook", failed_resume_runs_the_shutdown_hook },
+		{ "failed_night_end_is_reported", failed_night_end_is_reported },
 		{ "night_hook_durations_are_reserved", night_hook_durations_are_reserved },
 		{ "night_start_hook_shorter_than_its_duration", night_start_hook_shorter_than_its_duration },
 		{ "idle_hook_keeps_the_altitude_plan", idle_hook_keeps_the_altitude_plan },

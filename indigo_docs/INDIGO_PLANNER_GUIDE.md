@@ -223,7 +223,7 @@ sequence.start();
 - **The header** is the run of `// @key value` lines at the top. Empty `//` lines may be mixed in. Keys are case-insensitive.
 - **One empty line** separates the header from the body.
 - **The body** is a `Sequencer.js` program that builds a `Sequence` and calls `start()`. It is kept as written, except that line ends become LF and trailing white space is dropped.
-- **Limits:** header and body together at most 16 KiB, not counting the lines the planner adds, a body that is not empty, and at most 128 tasks.
+- **Limits:** header and body together at most 16 KiB in the form the planner writes them: the header lines it writes, which always include `@task`, `@name`, `@kind`, `@enabled` and `@executions` (about 110 bytes), each with its line feed, the empty line and the body. The read-only lines and the `@execution` lines the planner adds do not count. The body must not be empty, and there are at most 128 tasks. A task with its records is saved as one configuration entry of at most 512 KiB less 1 KiB (about 660 records with failure messages of the longest length); a task that grows beyond that is not saved and is missing after a restart, see [What happens when the server restarts](#what-happens-when-the-server-restarts).
 
 The planner identifies a task by its UUID, `@task`. A text without `@task` gets a new one when it is added. `@name` is only a label: two tasks may have the same name, and nothing is looked up by it.
 
@@ -588,6 +588,8 @@ Features, settings and all tasks with their records are saved in the planner's c
 - Planned executions stay. Those whose latest start has passed become missed windows at the next start and are planned again.
 - An execution that was running when the server stopped is followed until its sequence ends, when it still runs. Otherwise it fails with `interrupted by planner restart, outcome unknown`, and the retry rules apply.
 - When `EXECUTE_PLAN` starts while such an execution of a hook still runs, it waits for it first. If that hook fails with a failure that stops its occurrence, the process ends Alert with that failure as after any hook: `SHUTDOWN` runs first, except when the failed hook is a `SHUTDOWN` hook or a `STOP` is pending.
+- A task whose saved form would exceed 512 KiB less 1 KiB, the size the configuration reader takes of one entry, is not saved; the first save that leaves it out says `Task <uuid> is not saved: ... it will be missing after a restart`. Delete records you do not need by deleting and adding the task again, or split its work into several tasks.
+- An entry of the configuration file that is longer than the reader takes, written by an earlier version, is reported as `Stored task <uuid> was not restored: the stored text reaches the configuration limit of 524288 bytes and was cut`; the other tasks are restored.
 - When the configuration could not be restored completely, the planner suspends automatic saving, so the incomplete state does not overwrite the file, and says so in a message and in `AGENT_PLANNER_STATUS.REASON`. `CONFIG.SAVE` resumes saving.
 
 ## Reference
@@ -633,7 +635,7 @@ Kinds: O ordinary, U urgent, H hook.
 | `@interrupt` | `after_current`, `abort_current` | `after_current` | what an urgent task does to the running execution | U |
 | `@trigger` | trigger names | none | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | H |
 
-**Errors.** An unknown key, a repeated key, a key that is not allowed for the kind, a key that needs `@target` without one, a malformed or out-of-range value (an absolute window whose end is not after its start, a nightly window with equal ends, ends of different forms), an empty body, or a text over 16 KiB. Only the first error is reported, as `line <n>: @<key>: <problem>`; an error of an edit starts with `task <uuid>: `.
+**Errors.** An unknown key, a repeated key, a key that is not allowed for the kind, a key that needs `@target` without one, a malformed or out-of-range value (an absolute window whose end is not after its start, a nightly window with equal ends, ends of different forms), an empty body, or a text over 16 KiB as counted under **Limits**. Only the first error is reported, as `line <n>: @<key>: <problem>`; an error of an edit starts with `task <uuid>: `.
 
 ### The published task
 
@@ -769,7 +771,8 @@ The running execution is the `RUNNING` record of the running task, and the next 
 | `Plan execution aborted` | the end after `ABORT` |
 | `The plan ended at <time>; with AUTO_RESCHEDULE off only RESCHEDULE_PLAN assigns new times` | the end of the horizon without `AUTO_RESCHEDULE` |
 | `The SHUTDOWN hooks are not run: another sequence is running` | a sequence started by hand blocks `SHUTDOWN` |
-| `Stored task <uuid> was not restored: <error>` | a task of the configuration file was refused; its text is kept and saved again |
+| `Stored task <uuid> was not restored: <error>` | a task of the configuration file was refused; its text is kept and saved again, except a text that was cut at the limit of a configuration entry |
+| `Task <uuid> is not saved: its stored form of <n> bytes exceeds the configuration limit of 523264 bytes, it will be missing after a restart` | the task with its records is too large for one configuration entry |
 | `All tasks finished` | the automatic stop |
 | `Task <uuid>: ... the default of 60 min is used; set @duration in its header` | no usable estimate |
 | `Task <uuid>: script error: <message>; the task is not planned until an edit` | the body throws or starts no sequence |

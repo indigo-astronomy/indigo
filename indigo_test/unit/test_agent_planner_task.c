@@ -372,7 +372,8 @@ static void lexical_rules(void) {
 	big[length + PLANNER_MAX_TASK_TEXT] = 0;
 	ASSERT_TRUE(parse_client(big) == NULL);
 	ASSERT_TRUE(strstr(error, "longer than 16384 bytes") != NULL);
-	big[PLANNER_MAX_TASK_TEXT - 100] = 0;
+	// The header the planner writes adds @task, @name, @kind, @enabled and @executions to the count (4.1).
+	big[PLANNER_MAX_TASK_TEXT - 200] = 0;
 	task = parse_client(big);
 	ASSERT_TRUE(task != NULL);
 	planner_task_free(task);
@@ -1239,6 +1240,56 @@ static void replay_is_recognised_only_from_the_restore(void) {
 	ASSERT_FALSE(planner_is_replay(NULL, true));
 }
 
+// 4.1: the limit counts the task text as the planner writes it: the editable header lines in their written form, each
+// with its line feed, the empty line and the body. A task of exactly 16384 bytes in that form is accepted in client mode,
+// its stored form is accepted in store mode and gives the same text; one byte more is refused in both modes, also when
+// the client omitted the keys the planner writes with their defaults.
+static void task_text_limit_counts_the_written_form(void) {
+	static char text[PLANNER_MAX_TASK_TEXT + 64];
+	const char *header = "// @task " UUID_A "\n// @name Big\n// @kind ordinary\n// @enabled yes\n// @executions 1\n\n";
+	snprintf(text, sizeof(text), "%s%s\n//", header, BODY);
+	size_t length = strlen(text);
+	memset(text + length, 'x', PLANNER_MAX_TASK_TEXT - length);
+	text[PLANNER_MAX_TASK_TEXT] = 0;
+	planner_task *task = parse_client(text);
+	ASSERT_TRUE(task != NULL);
+	task->created = 1767225600;
+	char *published = planner_task_serialize(task, false);
+	ASSERT_TRUE(!strncmp(published, header, strlen(header) - 1));
+	ASSERT_STREQ(text + strlen(header), published + strlen(published) - (PLANNER_MAX_TASK_TEXT - strlen(header)));
+	char *stored = planner_task_serialize(task, true);
+	planner_task *restored = parse(stored, PLANNER_PARSE_STORE);
+	ASSERT_TRUE(restored != NULL);
+	char *again = planner_task_serialize(restored, true);
+	ASSERT_STREQ(stored, again);
+	free(again);
+	free(stored);
+	free(published);
+	planner_task_free(restored);
+	planner_task_free(task);
+	// The same task typed without the default keys is the same size.
+	const char *short_header = "// @name Big\n\n";
+	static char short_text[PLANNER_MAX_TASK_TEXT + 64];
+	snprintf(short_text, sizeof(short_text), "%s%s", short_header, text + strlen(header));
+	planner_task *typed = parse_client(short_text);
+	ASSERT_TRUE(typed != NULL);
+	planner_task_free(typed);
+	// One byte more is refused, typed in full or without the defaults, and in store mode.
+	strcat(text, "x");
+	ASSERT_TRUE(parse_client(text) == NULL);
+	ASSERT_STREQ("line 1: task: header and body longer than 16384 bytes", error);
+	strcat(short_text, "x");
+	ASSERT_TRUE(parse_client(short_text) == NULL);
+	ASSERT_STREQ("line 1: task: header and body longer than 16384 bytes", error);
+	ASSERT_TRUE(parse(text, PLANNER_PARSE_STORE) == NULL);
+	ASSERT_STREQ("line 1: task: header and body longer than 16384 bytes", error);
+	// Trailing white space of the body is dropped before the count.
+	text[strlen(text) - 1] = '\n';
+	task = parse_client(text);
+	ASSERT_TRUE(task != NULL);
+	planner_task_free(task);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
@@ -1251,6 +1302,7 @@ int main(void) {
 		{ "invalid_values_report_line_and_key", invalid_values_report_line_and_key },
 		{ "keys_not_allowed_for_the_kind", keys_not_allowed_for_the_kind },
 		{ "lexical_rules", lexical_rules },
+		{ "task_text_limit_counts_the_written_form", task_text_limit_counts_the_written_form },
 		{ "read_only_lines_are_ignored_and_store_lines_rejected", read_only_lines_are_ignored_and_store_lines_rejected },
 		{ "published_form_and_byte_stable_round_trip", published_form_and_byte_stable_round_trip },
 		{ "new_task_has_no_execution_lines", new_task_has_no_execution_lines },
