@@ -1756,6 +1756,7 @@
 		595200652DBC19E00027566F /* indigo_focuser_fcusb.driver */ = {isa = PBXFileReference; explicitFileType = sourcecode.c; path = indigo_focuser_fcusb.driver; sourceTree = "<group>"; };
 		595200662DBC285A0027566F /* indigo_guider_gpusb.driver */ = {isa = PBXFileReference; explicitFileType = sourcecode.c; path = indigo_guider_gpusb.driver; sourceTree = "<group>"; };
 		5952C0A130B1E00100A1B2C3 /* SCHEDULER_COMPARISON.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = SCHEDULER_COMPARISON.md; sourceTree = "<group>"; };
+		4C1B9E5D7A2F3B8C6D0E1F2A /* SCHEDULER_DATA_MODEL.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = SCHEDULER_DATA_MODEL.md; sourceTree = "<group>"; };
 		595355EC1F6B140300478BEC /* libftd2xx.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libftd2xx.a; path = build/lib/libftd2xx.a; sourceTree = "<group>"; };
 		59540AD026D00CCF000C2A1B /* indigo_aux_geoptikflat_main.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_aux_geoptikflat_main.c; sourceTree = "<group>"; };
 		59540AD126D00CCF000C2A1B /* indigo_aux_geoptikflat.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = indigo_aux_geoptikflat.h; sourceTree = "<group>"; };
@@ -7575,6 +7576,7 @@
 			children = (
 				593EC62D30A9D7BC00E972EF /* SCHEDULER.md */,
 				5952C0A130B1E00100A1B2C3 /* SCHEDULER_COMPARISON.md */,
+				4C1B9E5D7A2F3B8C6D0E1F2A /* SCHEDULER_DATA_MODEL.md */,
 			);
 			path = doc;
 			sourceTree = "<group>";
