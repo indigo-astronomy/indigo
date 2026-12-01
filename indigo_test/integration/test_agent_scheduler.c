@@ -3612,26 +3612,41 @@ static void visibility_starts_at_the_planned_time(void) {
 	set_site(0, longitude_at_hour(20));
 	// a rising target and a window that ends two minutes after the next point of the 5 minute sky grid at least two minutes ahead: the best start is that point, COMPACT starts in the grid step before it, lower
 	// a run planned less than a minute after now starts at once instead (Constraints in Strategies of SCHEDULER.md); two minutes keep that minute and the time to upload and start free wherever in the grid step the case begins
-	time_t now = time(NULL);
-	time_t best = now - now % 300 + 300;
-	if (best < now + 120) {
-		best += 300;
+	// the margin is wall-clock time: a case held up past the minute before the best start before the agent plans, for example on a loaded machine, rightly sees the run start at once, or expire; only then the scenario is made again with a new task once the scheduler stopped
+	char name[16] = "Target", text[64];
+	time_t best;
+	for (int attempt = 1; ; attempt++) {
+		time_t now = time(NULL);
+		best = now - now % 300 + 300;
+		if (best < now + 120) {
+			best += 300;
+		}
+		char end[32], header[128];
+		utc(best + 120, end);
+		snprintf(header, sizeof(header), "// @duration 1\n// @window .. %s\n", end);
+		REQUIRE(upload_placed(name, -2, 0, header));
+		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		snprintf(text, sizeof(text), "%s starts at ", name);
+		if (wait_reason(text, 15)) {
+			break;
+		}
+		// the agent planned no later than now; before the minute before the best start a missing plan is a fault
+		REQUIRE(attempt < 3 && time(NULL) >= best - 60);
+		printf("held up past %ld, the scenario is made again\n", (long)(best - 60));
+		REQUIRE(wait_message("All tasks finished", attempt, 150));
+		REQUIRE(wait_scheduler_state(INDIGO_OK_STATE, 10));
+		snprintf(name, sizeof(name), "Target%d", attempt + 1);
 	}
-	char end[32], header[128];
-	utc(best + 120, end);
-	snprintf(header, sizeof(header), "// @duration 1\n// @window .. %s\n", end);
-	REQUIRE(upload_placed("Target", -2, 0, header));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	int start;
-	ASSERT_TRUE(wait_planned("Target", &start));
+	ASSERT_TRUE(wait_planned(name, &start));
 	ASSERT_EQ_INT((int)((best % 86400) / 60), start);
-	ASSERT_TRUE(wait_task_state("Target", "QUEUED", 5));
+	ASSERT_TRUE(wait_task_state(name, "QUEUED", 5));
 	// the planned start is up to seven minutes ahead: the wait follows it, not the time the case began
-	time_t started = wait_start("Target", 1, (double)(best - time(NULL)) + 60);
+	time_t started = wait_start(name, 1, (double)(best - time(NULL)) + 60);
 	REQUIRE(started > 0);
 	printf("planned %ld, started %ld\n", (long)best, (long)started);
 	ASSERT_TRUE(started >= best && started <= best + 2);
-	ASSERT_TRUE(wait_task_state("Target", "DONE", 15));
+	ASSERT_TRUE(wait_task_state(name, "DONE", 15));
 }
 
 // a run that ends a second after the planned start of the next one computes the plan again without a change of its inputs: the planned run starts at once, it is not moved later
@@ -7735,8 +7750,11 @@ static bool case_selected(int index) {
 }
 
 static unsigned case_timeout(int index) {
-	// the planned start lies up to seven minutes ahead, the wait for it ends a minute later
-	if (!strcmp(cases[index].name, "visibility_starts_at_the_planned_time") || !strcmp(cases[index].name, "visibility_due_run_starts_after_a_run")) {
+	// the planned start lies up to seven minutes ahead, the wait for it ends a minute later; a scenario made again after a hold-up starts that wait anew
+	if (!strcmp(cases[index].name, "visibility_starts_at_the_planned_time")) {
+		return 900;
+	}
+	if (!strcmp(cases[index].name, "visibility_due_run_starts_after_a_run")) {
 		return 600;
 	}
 	return 150;
