@@ -1,0 +1,440 @@
+{
+  "schema_version": 1,
+  "ticket_id": "0bb6ec00-a010-4559-9683-8e21ab3b1c4f",
+  "revision": 18,
+  "title": "indigo_test: run the scheduler select seeded_regression case only on Linux",
+  "description": "test_agent_scheduler_select seeded_regression fails on macOS arm64 (391 of 500 golden hashes differ; slot and reason match in the reported cases), also on a clean checkout of master f1ed3b7a4. Its golden values were recorded from the first extracted select module (91f358491); the select, task, header, plan and sky modules have changed only in comments since, and the scheduler's recorded runs are on Linux (latest linux x64, 3.0.0.51). The hash includes times and texts derived from floating-point sky computations, so it is most likely platform-dependent (not verified on Linux here). This blocks the configured unit flow check, and so flow close, of every ticket on macOS whose changes select it. Owner decision (2026-12-01): do not fix the scheduler or the regression; register and compile the seeded_regression case (its function and golden table) only under __linux__, keep every other case. No scheduler code change, no driver version change.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T12:41:38.961123Z",
+  "status": "closed",
+  "branch": "ticket/0bb6ec00-a010-4559-9683-8e21ab3b1c4f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "7a6e280b-3490-49ba-9e93-d6868b43e155",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b6b2b461-9401-4b54-81e3-ca750007972f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T12:41:47.047599Z",
+          "last_activity_at": "2026-12-01T12:45:43.322094Z",
+          "ended_at": "2026-12-01T12:45:43.322094Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 236274.495,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T12:41:47.047599Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/0bb6ec00-a010-4559-9683-8e21ab3b1c4f"
+        },
+        {
+          "at": "2026-12-01T12:45:43.322094Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 236274.495,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "879f953d-3a23-4bbf-9b5e-acc78ee0f61a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c03e4b3b-8c36-4f4f-a370-cad26036da65",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T12:45:43.322268Z",
+          "last_activity_at": "2026-12-01T12:46:34.366133Z",
+          "ended_at": "2026-12-01T12:46:34.366133Z",
+          "outcome": {
+            "summary": "Diff touches only indigo_test/unit/test_agent_scheduler_select.c and SCHEDULER.md; no scheduler code or driver version change. The #ifdef __linux__ region (lines 602-1210) holds only REGRESSION_CASES, regression_result, hash_bytes/hash_text/hash_int, regression_case, golden and test_seeded_regression; rng_state, next_random, pick, random_header and random_case stay outside and are still used by test_plan_input. Case-table entry guarded by the same #ifdef. Built on macOS arm64 with -Wall -Wextra: only the 4 pre-existing unused-function warnings from test_runner.h, identical to master; same with -D__linux__ (syntax-only). Ran the binary in the worktree: 10 cases PASS, exit 0, seeded_regression not registered. Comments English and lowercase like the file, tabs, one-line calls. Minor non-blocking note: the test comment and SCHEDULER.md state as fact that the golden values were recorded on Linux and differ on other platforms; the ticket itself says this is inferred and only macOS arm64 was observed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 51043.865,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T12:45:43.322268Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T12:46:34.366133Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Diff touches only indigo_test/unit/test_agent_scheduler_select.c and SCHEDULER.md; no scheduler code or driver version change. The #ifdef __linux__ region (lines 602-1210) holds only REGRESSION_CASES, regression_result, hash_bytes/hash_text/hash_int, regression_case, golden and test_seeded_regression; rng_state, next_random, pick, random_header and random_case stay outside and are still used by test_plan_input. Case-table entry guarded by the same #ifdef. Built on macOS arm64 with -Wall -Wextra: only the 4 pre-existing unused-function warnings from test_runner.h, identical to master; same with -D__linux__ (syntax-only). Ran the binary in the worktree: 10 cases PASS, exit 0, seeded_regression not registered. Comments English and lowercase like the file, tabs, one-line calls. Minor non-blocking note: the test comment and SCHEDULER.md state as fact that the golden values were recorded on Linux and differ on other platforms; the ticket itself says this is inferred and only macOS arm64 was observed."
+        }
+      ],
+      "result": {
+        "summary": "Diff touches only indigo_test/unit/test_agent_scheduler_select.c and SCHEDULER.md; no scheduler code or driver version change. The #ifdef __linux__ region (lines 602-1210) holds only REGRESSION_CASES, regression_result, hash_bytes/hash_text/hash_int, regression_case, golden and test_seeded_regression; rng_state, next_random, pick, random_header and random_case stay outside and are still used by test_plan_input. Case-table entry guarded by the same #ifdef. Built on macOS arm64 with -Wall -Wextra: only the 4 pre-existing unused-function warnings from test_runner.h, identical to master; same with -D__linux__ (syntax-only). Ran the binary in the worktree: 10 cases PASS, exit 0, seeded_regression not registered. Comments English and lowercase like the file, tabs, one-line calls. Minor non-blocking note: the test comment and SCHEDULER.md state as fact that the golden values were recorded on Linux and differ on other platforms; the ticket itself says this is inferred and only macOS arm64 was observed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 51043.865,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d04b3b2a-8b83-4f31-abc0-5ae02ff44a76",
+      "event": "ticket/created",
+      "at": "2026-12-01T12:41:38.962691Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1b145750-5521-4be6-84a2-21ef1307d70c",
+      "event": "task/progress",
+      "at": "2026-12-01T12:41:47.048051Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7a6e280b-3490-49ba-9e93-d6868b43e155",
+      "text": "Implementation started on branch ticket/0bb6ec00-a010-4559-9683-8e21ab3b1c4f"
+    },
+    {
+      "event_id": "b1509f7c-5849-4ef8-9ea1-ecfe7f18a8c4",
+      "event": "ticket/started",
+      "at": "2026-12-01T12:41:47.049952Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/0bb6ec00-a010-4559-9683-8e21ab3b1c4f",
+      "base": "master"
+    },
+    {
+      "event_id": "9ddb2d90-a92f-4958-a7a8-89e9a973f473",
+      "event": "task/progress",
+      "at": "2026-12-01T12:42:12.969110Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7a6e280b-3490-49ba-9e93-d6868b43e155",
+      "text": "Coordinator implemented the Linux-only guard; running flow check",
+      "attempt_id": "b6b2b461-9401-4b54-81e3-ca750007972f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "254f7bcf-0a54-4a7a-9b5f-fde40b18d5ac",
+      "event": "task/progress",
+      "at": "2026-12-01T12:42:13.296156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7a6e280b-3490-49ba-9e93-d6868b43e155",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2e4c5bd4-9c87-4d86-b02d-1a63a4e64a5f",
+      "event": "task/progress",
+      "at": "2026-12-01T12:42:13.322601Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7a6e280b-3490-49ba-9e93-d6868b43e155",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "af7b1534-c41f-49d7-aed1-0b443e54beff",
+      "event": "task/progress",
+      "at": "2026-12-01T12:42:13.324239Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7a6e280b-3490-49ba-9e93-d6868b43e155",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e6e977df-50b9-4f01-80ef-16d53ffc90cf",
+      "event": "task/progress",
+      "at": "2026-12-01T12:45:26.761306Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "7a6e280b-3490-49ba-9e93-d6868b43e155",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "743a64d8-848d-4578-8a8b-dada90477f0a",
+      "event": "check/passed",
+      "at": "2026-12-01T12:45:26.764615Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b2cb3e310017a1471c37e7a907ff75f40d79d6f9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "491a595d-53e9-4011-a60b-878b9d46b1f4",
+      "event": "task/progress",
+      "at": "2026-12-01T12:45:43.322334Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "879f953d-3a23-4bbf-9b5e-acc78ee0f61a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "18938e4b-d3d8-4de8-a612-14e1ef9a9516",
+      "event": "review/started",
+      "at": "2026-12-01T12:45:43.323439Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "5eb9b4bc-43a3-4f51-b3e1-9da2255f9cf0",
+      "event": "task/progress",
+      "at": "2026-12-01T12:45:43.431883Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "879f953d-3a23-4bbf-9b5e-acc78ee0f61a",
+      "text": "Reviewing",
+      "attempt_id": "c03e4b3b-8c36-4f4f-a370-cad26036da65",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bd312adf-af3e-4893-a838-99941c1f1829",
+      "event": "task/progress",
+      "at": "2026-12-01T12:46:00.084487Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "879f953d-3a23-4bbf-9b5e-acc78ee0f61a",
+      "text": "Building test_agent_scheduler_select in the worktree with -Wall -Wextra"
+    },
+    {
+      "event_id": "2f12d089-2905-487b-86ad-b76ba1c15166",
+      "event": "task/progress",
+      "at": "2026-12-01T12:46:34.366233Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "879f953d-3a23-4bbf-9b5e-acc78ee0f61a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "7b600e26-5a95-4b06-935b-d83c8a305236",
+      "event": "review/passed",
+      "at": "2026-12-01T12:46:34.367456Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "879f953d-3a23-4bbf-9b5e-acc78ee0f61a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b2cb3e310017a1471c37e7a907ff75f40d79d6f9"
+    },
+    {
+      "event_id": "60ead0d3-5623-44d6-84cf-f67a97aa8a87",
+      "event": "question/asked",
+      "at": "2026-12-01T12:46:49.129938Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before close: confirm priority medium, severity low, profile simple; open point: the new comment (test file lines 602-603) and SCHEDULER.md line 1114 state as fact that the golden values were recorded on Linux and differ on other platforms, while only macOS arm64 was observed and Linux was not run - proposal: note (or soften the wording in this ticket, which repeats check and review)."
+    },
+    {
+      "event_id": "59829588-af19-4083-b441-4ec6cb2b7862",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T13:12:58.853413Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "c7887669-9b45-4ba1-b12a-6429f95581f7",
+      "event": "question/answered",
+      "at": "2026-12-01T13:12:58.938256Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: confirms priority medium, severity low, profile simple; keep the wording point as a note; close."
+    },
+    {
+      "event_id": "30916129-f0c7-4565-b11e-82053ac3ef9e",
+      "event": "ticket/note",
+      "at": "2026-12-01T13:12:59.035782Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): the comment in test_agent_scheduler_select.c and the SCHEDULER.md sentence state as fact that the golden values were recorded on Linux and differ on other platforms; only macOS arm64 was observed to differ and the case was not run on Linux here.",
+      "tokens": null
+    },
+    {
+      "event_id": "7873d0f4-f36e-4d6a-8f1b-b587db220cec",
+      "event": "ticket/closed",
+      "at": "2026-12-01T13:12:59.390883Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-01T13:12:59.390860Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "63ab384d48c7d8e498d6ff36ef1df737605cb723"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b2cb3e310017a1471c37e7a907ff75f40d79d6f9",
+        "tree": "f14cf44264d1c5626a1f030d0efd3efb1d828808",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T12:42:13.321921Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/0bb6ec00-a010-4559-9683-8e21ab3b1c4f/f14cf44264d1-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b2cb3e310017a1471c37e7a907ff75f40d79d6f9",
+        "tree": "f14cf44264d1c5626a1f030d0efd3efb1d828808",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T12:45:26.759464Z",
+        "duration_s": 193.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/0bb6ec00-a010-4559-9683-8e21ab3b1c4f/f14cf44264d1-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff touches only indigo_test/unit/test_agent_scheduler_select.c and SCHEDULER.md; no scheduler code or driver version change. The #ifdef __linux__ region (lines 602-1210) holds only REGRESSION_CASES, regression_result, hash_bytes/hash_text/hash_int, regression_case, golden and test_seeded_regression; rng_state, next_random, pick, random_header and random_case stay outside and are still used by test_plan_input. Case-table entry guarded by the same #ifdef. Built on macOS arm64 with -Wall -Wextra: only the 4 pre-existing unused-function warnings from test_runner.h, identical to master; same with -D__linux__ (syntax-only). Ran the binary in the worktree: 10 cases PASS, exit 0, seeded_regression not registered. Comments English and lowercase like the file, tabs, one-line calls. Minor non-blocking note: the test comment and SCHEDULER.md state as fact that the golden values were recorded on Linux and differ on other platforms; the ticket itself says this is inferred and only macOS arm64 was observed.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "b2cb3e310017a1471c37e7a907ff75f40d79d6f9",
+        "tree": "f14cf44264d1c5626a1f030d0efd3efb1d828808",
+        "at": "2026-12-01T12:46:34.365978Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-01T13:12:59.034563Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): the comment in test_agent_scheduler_select.c and the SCHEDULER.md sentence state as fact that the golden values were recorded on Linux and differ on other platforms; only macOS arm64 was observed to differ and the case was not run on Linux here.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Before close: confirm priority medium, severity low, profile simple; open point: the new comment (test file lines 602-603) and SCHEDULER.md line 1114 state as fact that the golden values were recorded on Linux and differ on other platforms, while only macOS arm64 was observed and Linux was not run - proposal: note (or soften the wording in this ticket, which repeats check and review).",
+        "at": "2026-12-01T12:46:49.128656Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: confirms priority medium, severity low, profile simple; keep the wording point as a note; close.",
+        "answered_at": "2026-12-01T13:12:58.937016Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "63ab384d48c7d8e498d6ff36ef1df737605cb723",
+      "tree": "f14cf44264d1c5626a1f030d0efd3efb1d828808",
+      "base": "master",
+      "at": "2026-12-01T13:12:59.316787Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T12:41:38.961123Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-01T13:12:58.853293Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 287318.36,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "547dcba8ece34cb515cff7927c84122778cf58e9e682f33a33ad4c6fe489ca58"
+  }
+}
