@@ -104,9 +104,19 @@ static planner_task *make_task(planner_store *store, int id, const char *created
 	return task;
 }
 
+// The counts, the horizon and the flags of a run, copied before its messages are freed; the copy owns no message.
+static void keep_and_free(planner_plan_result *run, planner_plan_result *kept) {
+	*kept = *run;
+	kept->messages = NULL;
+	kept->message_count = 0;
+	planner_plan_result_free(run);
+}
+
+// A run whose result keeps its counts, horizon and flags, read before the messages are freed.
 static bool plan_with(planner_store *store, const planner_plan_settings *settings, time_t t0, planner_plan_result *result) {
-	bool ok = planner_plan(store, settings, t0, NULL, NULL, result);
-	planner_plan_result_free(result);
+	planner_plan_result run;
+	bool ok = planner_plan(store, settings, t0, NULL, NULL, &run);
+	keep_and_free(&run, result);
 	return ok;
 }
 
@@ -773,6 +783,24 @@ static bool abort_counter(void *context) {
 	return false;
 }
 
+// The speed of this machine for planning: the shortest of three builds of a 24 h sky grid from t0 with a track of every
+// task of the store on it, the fixed ephemeris work of a planning run of these tasks. A time limit relative to it holds on
+// a slow CI host as on a fast one.
+static double planning_reference(const planner_store *store, const planner_plan_settings *settings, time_t t0) {
+	double best = 0;
+	for (int repetition = 0; repetition < 3; repetition++) {
+		double start = indigo_monotonic_time();
+		planner_sky_grid *grid = planner_sky_grid_new(&settings->site, t0, t0 + PLANNER_SKY_DAY);
+		for (int i = 0; i < store->count; i++) {
+			planner_sky_track_free(planner_sky_track_new(grid, store->task[i], &settings->sky));
+		}
+		planner_sky_grid_free(grid);
+		double elapsed = indigo_monotonic_time() - start;
+		best = repetition == 0 || elapsed < best ? elapsed : best;
+	}
+	return best;
+}
+
 static void abort_interrupts_the_search(void) {
 	planner_store store = { 0 };
 	planner_plan_settings settings = settings_of(false);
@@ -806,8 +834,13 @@ static void abort_interrupts_the_search(void) {
 	double latency = indigo_monotonic_time() - abort_time;
 	ASSERT_TRUE(result.aborted);
 	planner_plan_result_free(&result);
-	printf("  ABORT returned %.3f ms after the request, at check %d of %d (%d in the COMPACT placement)\n", latency * 1000.0, abort_checks, total, compact_checks);
-	ASSERT_TRUE(latency < 0.05);
+	double reference = planning_reference(&store, &settings, at(T0));
+	printf("  ABORT returned %.3f ms after the request (reference %.1f ms), at check %d of %d (%d in the COMPACT placement)\n", latency * 1000.0, reference * 1000.0, abort_checks, total, compact_checks);
+	// The run stops at the first check that asks for it, and the restore after it costs a fraction of the fixed ephemeris
+	// work of a run: within a quarter of the reference, tighter than the former 50 ms on a fast machine and in proportion
+	// on a slow CI host.
+	ASSERT_EQ_INT(abort_after + 1, abort_checks);
+	ASSERT_TRUE(latency < reference / 4);
 	for (int i = 0; i < store.count; i++) {
 		char *after = planner_task_serialize(store.task[i], true);
 		ASSERT_STREQ(before[i], after);
@@ -824,18 +857,21 @@ static void measure_128(const char *label, void (*fill)(planner_store *store, un
 	planner_plan_settings settings = settings_of(false);
 	planner_plan_result result;
 	double start = indigo_monotonic_time();
-	ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &result));
+	bool planned = planner_plan(&store, &settings, at(T0), NULL, NULL, &result);
 	double compact_time = indigo_monotonic_time() - start;
-	planner_plan_result_free(&result);
 	int compact_placed = result.placed;
+	planner_plan_result_free(&result);
+	ASSERT_TRUE(planned);
 	planner_store_clear(&store);
 	fill(&store, seed, 4000);
 	settings = settings_of(true);
 	settings.meridian_flip = true;
 	start = indigo_monotonic_time();
-	ASSERT_TRUE(planner_plan(&store, &settings, at(T0), NULL, NULL, &result));
+	planner_plan_result run;
+	planned = planner_plan(&store, &settings, at(T0), NULL, NULL, &run);
 	double altitude_time = indigo_monotonic_time() - start;
-	planner_plan_result_free(&result);
+	keep_and_free(&run, &result);
+	ASSERT_TRUE(planned);
 	printf("  128 %s tasks: COMPACT %d of %d executions in %.1f ms; ALTITUDE %d in %.1f ms, %ld evaluated starts%s, J %.3f against %.3f\n", label, compact_placed, result.requested, compact_time * 1000.0, result.placed, altitude_time * 1000.0, result.altitude_evaluations, result.budget_exhausted ? " (budget spent)" : "", result.plan_value / 1e6, result.compact_value / 1e6);
 	ASSERT_TRUE(result.placed >= compact_placed);
 	ASSERT_TRUE(result.altitude_used);

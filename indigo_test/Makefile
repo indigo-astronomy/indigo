@@ -28,6 +28,7 @@ BENCHMARKS = \
 	$(BENCHMARK_BUILD)/bench_timer \
 	$(BENCHMARK_BUILD)/bench_queue \
 	$(BENCHMARK_BUILD)/bench_scheduler_plan \
+	$(BENCHMARK_BUILD)/bench_planner_plan \
 	$(BENCHMARK_BUILD)/bench_guider_asi_timing \
 	$(BENCHMARK_BUILD)/bench_ccd_simulator_guider_timing \
 	$(BENCHMARK_BUILD)/bench_mount_simulator_timing \
@@ -487,6 +488,9 @@ $(BENCHMARK_BUILD)/bench_queue: benchmark/bench_queue.c | $(BENCHMARK_BUILD)
 
 $(BENCHMARK_BUILD)/bench_scheduler_plan: benchmark/bench_scheduler_plan.c ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(BENCHMARK_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(BENCHMARK_BUILD)/bench_planner_plan: benchmark/bench_planner_plan.c ../indigo_drivers/agent_planner/indigo_agent_planner_internal.h $(BUILD_DRIVERS)/indigo_agent_planner.a | $(BENCHMARK_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_planner.a $(TEST_LDFLAGS) -lindigocat
 
 $(BENCHMARK_BUILD)/bench_ccd_simulator_guider_timing: integration/test_ccd_simulator.c integration/simulator_test_common.h test_runner.h $(INTEGRATION_BUILD)/ccd_simulator_test_driver.o | $(BENCHMARK_BUILD)
 	$(CC) $(TEST_CFLAGS) -DCCD_SIMULATOR_TIMING_BENCHMARK -o $@ $< $(INTEGRATION_BUILD)/ccd_simulator_test_driver.o $(CCD_SIMULATOR_TEST_LDFLAGS)
@@ -2802,6 +2806,31 @@ $(INTEGRATION_BUILD)/test_agent_planner_safety: integration/test_agent_planner_s
 .PHONY: test-agent-planner-safety
 test-agent-planner-safety: check-lib $(INTEGRATION_BUILD)/test_agent_planner_safety
 	$(INTEGRATION_BUILD)/test_agent_planner_safety
+
+# Opt-in native server acceptance: the Planner Agent executes its plan with capture, slew, guiding and urgent tasks against
+# the CCD, mount and guider simulators, and the unsafe hold with the Auxiliary Agent and the weather station of the aux
+# simulator, in a private indigo_server. It needs indigo_server and the dynamic drivers it loads by path.
+.PHONY: test-planner-simulators
+test-planner-simulators:
+	python3 integration/run_planner_simulators.py $(PLANNER_ARGS)
+
+OPT_IN_DRIVER_TESTS += $(INTEGRATION_BUILD)/test_agent_planner_simulators
+
+$(INTEGRATION_BUILD)/test_agent_planner_simulators: integration/run_planner_simulators.py integration/run_scheduler_simulators.py integration/run_scheduler_two_servers.py | $(INTEGRATION_BUILD)
+	printf '%s\n' '#!/bin/sh' 'exec python3 "$$(dirname "$$0")/../../integration/run_planner_simulators.py" "$$@"' > $@
+	chmod +x $@
+
+# Opt-in two-server run: the Planner Agent in one private indigo_server executes its plan with the Scripting, Imager and
+# Mount agents and the CCD simulator of a second one through the remote-server link, which the test cuts and restores.
+.PHONY: test-planner-two-servers
+test-planner-two-servers:
+	python3 integration/run_planner_two_servers.py $(PLANNER_ARGS)
+
+OPT_IN_DRIVER_TESTS += $(INTEGRATION_BUILD)/test_agent_planner_two_servers
+
+$(INTEGRATION_BUILD)/test_agent_planner_two_servers: integration/run_planner_two_servers.py integration/run_planner_simulators.py integration/run_scheduler_simulators.py integration/run_scheduler_two_servers.py | $(INTEGRATION_BUILD)
+	printf '%s\n' '#!/bin/sh' 'exec python3 "$$(dirname "$$0")/../../integration/run_planner_two_servers.py" "$$@"' > $@
+	chmod +x $@
 
 .PHONY: test-agent-scripting-sequencer
 test-agent-scripting-sequencer: check-lib $(INTEGRATION_BUILD)/test_agent_scripting_sequencer

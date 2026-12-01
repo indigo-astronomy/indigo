@@ -509,6 +509,91 @@ static void urgent_order(void) {
 	planner_store_clear(&store);
 }
 
+// The selection decides eligibility cheapest first (window and point check at now, one grid per priority); it must pick
+// what planner_urgent_eligible(), which checks every task on a grid of its own, makes eligible: no task of a higher
+// priority eligible, the selected task eligible, and among the eligible tasks of its priority the one the ranking picks.
+static unsigned long long urgent_seed;
+
+static int urgent_random(int limit) {
+	urgent_seed = urgent_seed * 6364136223846793005ULL + 1442695040888963407ULL;
+	return (int)((urgent_seed >> 33) % (unsigned)limit);
+}
+
+static void urgent_selection_matches_full_checks(void) {
+	const planner_site site = { 48.15, 17.11, 140 };
+	planner_sky_settings settings = { 20, 90, PLANNER_SKY_NAUTICAL, 0, 0 };
+	static const char *twilights[] = { "none", "civil", "nautical", "astronomical" };
+	int selections = 0, ranked = 0, empty = 0, lower = 0;
+	for (int night = 0; night < 3; night++) {
+		planner_store store = { 0 };
+		urgent_seed = 1000 + night;
+		for (int i = 0; i < 24; i++) {
+			char text[1024], window[160] = "", target[64] = "", extra[64] = "";
+			int kind = urgent_random(10);
+			if (kind < 7) {
+				snprintf(target, sizeof(target), "// @target %02d:%02d:00 %+03d:00:00\n", urgent_random(24), urgent_random(60), -20 + urgent_random(100));
+			}
+			if (kind >= 7 || urgent_random(6) == 0) {
+				int from = 15 + urgent_random(14), length = 1 + urgent_random(6);
+				snprintf(window, sizeof(window), "// @window 2026-11-%02dT%02d:00:00Z 2026-11-%02dT%02d:30:00Z\n", 28 + from / 24, from % 24, 28 + (from + length) / 24, (from + length) % 24);
+			}
+			if (*target && urgent_random(4) == 0) {
+				snprintf(extra, sizeof(extra), "// @moon_separation %d\n", 20 + urgent_random(60));
+			} else if (*target && urgent_random(4) == 0) {
+				snprintf(extra, sizeof(extra), "// @altitude %d 85\n", 25 + urgent_random(30));
+			}
+			snprintf(text, sizeof(text), "// @task 00000000-0000-4000-8000-%012x\n// @name U%d\n// @kind urgent\n// @priority %d\n// @duration %d\n// @twilight %s\n%s%s%s" BODY, 0x100 + i, i, urgent_random(3), 5 + urgent_random(120), twilights[*window ? urgent_random(4) : 1 + urgent_random(3)], target, window, extra);
+			planner_task *task = parse(text);
+			ASSERT_TRUE(task != NULL);
+			task->created = 1000 + urgent_random(5);
+			task->enabled = urgent_random(10) != 0;
+			planner_store_insert(&store, task);
+		}
+		for (time_t now = at("2026-11-28T12:00:00Z") + night * 7; now < at("2026-11-29T07:00:00Z"); now += 67 * 60) {
+			int top = 0, count = 0;
+			planner_store group = { 0 };
+			for (int i = 0; i < store.count; i++) {
+				planner_task *task = store.task[i];
+				if (!planner_urgent_eligible(task, &site, &settings, now)) {
+					continue;
+				}
+				if (count > 0 && task->priority < top) {
+					continue;
+				}
+				if (count == 0 || task->priority > top) {
+					top = task->priority;
+					count = 0;
+				}
+				group.task[count++] = task;
+			}
+			group.count = count;
+			planner_task *selected = planner_urgent_select(&store, &site, &settings, now);
+			selections++;
+			if (count == 0) {
+				ASSERT_TRUE(selected == NULL);
+				empty++;
+				continue;
+			}
+			ASSERT_TRUE(selected != NULL);
+			ASSERT_TRUE(planner_urgent_eligible(selected, &site, &settings, now));
+			ASSERT_EQ_INT(top, selected->priority);
+			if (count > 1) {
+				ASSERT_TRUE(planner_urgent_select(&group, &site, &settings, now) == selected);
+				ranked++;
+			}
+			for (int i = 0; i < store.count; i++) {
+				lower += store.task[i]->priority > top && store.task[i]->enabled && planner_urgent_estimate_known(store.task[i]);
+			}
+		}
+		planner_store_clear(&store);
+	}
+	// The seeded nights cover empty selections, rankings, and higher priorities that were not runnable.
+	ASSERT_TRUE(empty > 0);
+	ASSERT_TRUE(ranked > 0);
+	ASSERT_TRUE(lower > 0);
+	ASSERT_TRUE(selections - empty > ranked);
+}
+
 // -------------------------------------------------------------------------------- Hooks (9)
 
 static void trigger_precedence_and_rules(void) {
@@ -743,6 +828,7 @@ int main(void) {
 		{ "dispatch_check_uses_fresh_constraints", dispatch_check_uses_fresh_constraints },
 		{ "urgent_eligibility", urgent_eligibility },
 		{ "urgent_order", urgent_order },
+		{ "urgent_selection_matches_full_checks", urgent_selection_matches_full_checks },
 		{ "trigger_precedence_and_rules", trigger_precedence_and_rules },
 		{ "hook_selection_and_lead", hook_selection_and_lead },
 		{ "hook_records", hook_records },

@@ -5184,6 +5184,8 @@
 		59FFB063288D3CB900F172AC /* Makefile.inc */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.pascal; path = Makefile.inc; sourceTree = "<group>"; };
 		59FFB064288D3CB900F172AC /* indigo_ccd_playerone_main.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_ccd_playerone_main.c; sourceTree = "<group>"; };
 		5A1C2E7F4B3D9A0611E2C001 /* run_scheduler_two_servers.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = run_scheduler_two_servers.py; sourceTree = "<group>"; };
+		5A1C2E7F4B3D9A0611E2C002 /* run_planner_simulators.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = run_planner_simulators.py; sourceTree = "<group>"; };
+		5A1C2E7F4B3D9A0611E2C003 /* run_planner_two_servers.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = run_planner_two_servers.py; sourceTree = "<group>"; };
 		5AB94EEA95AE9510EE9282B0 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		5BBF05A47A2D1AC25E310D5D /* test_ccd_file_names.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_file_names.c; sourceTree = "<group>"; };
 		5C3E71A0D4B94F2A8E10B6C7 /* test_ccd_fits_header.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_fits_header.c; sourceTree = "<group>"; };
@@ -5203,6 +5205,7 @@
 		3A2FC7A564156D362F50D8AB /* DESIGN.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = DESIGN.md; sourceTree = "<group>"; };
 		8F1F808FB063879914B79216 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		7C19430502CE47C8A2B2A288 /* indigo_agent_mcp.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = indigo_agent_mcp.h; sourceTree = "<group>"; };
+		7C3A51E2B0D94F6A8E1C2D41 /* bench_planner_plan.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bench_planner_plan.c; sourceTree = "<group>"; };
 		7C3A51E2B0D94F6A8E1C2D40 /* bench_scheduler_plan.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bench_scheduler_plan.c; sourceTree = "<group>"; };
 		7DC33585521547ACA8F0E658 /* test_agent_mcp.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_mcp.c; sourceTree = "<group>"; };
 		7F85D362F6508C8B21D83D3D /* test_agent_planner_exec.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_exec.c; sourceTree = "<group>"; };
@@ -7375,6 +7378,7 @@
 			isa = PBXGroup;
 			children = (
 				592C3354304BE541004D5AE6 /* bench_queue.c */,
+				7C3A51E2B0D94F6A8E1C2D41 /* bench_planner_plan.c */,
 				7C3A51E2B0D94F6A8E1C2D40 /* bench_scheduler_plan.c */,
 				592C3355304BE541004D5AE6 /* bench_timer.c */,
 				592C3356304BE541004D5AE6 /* TIMERS_AND_QUEUES_MERGE_REVIEW.md */,
@@ -14609,6 +14613,8 @@
 				C0DE20260914B00100000002 /* test_agent_scripting_sequencer.c */,
 				C0DE20261105B00100000001 /* run_sequencer_simulators.py */,
 				275307178DD598D6193D6713 /* run_scheduler_simulators.py */,
+				5A1C2E7F4B3D9A0611E2C002 /* run_planner_simulators.py */,
+				5A1C2E7F4B3D9A0611E2C003 /* run_planner_two_servers.py */,
 				5A1C2E7F4B3D9A0611E2C001 /* run_scheduler_two_servers.py */,
 				C0DE20261105B00100000002 /* sequencer_simulators.js */,
 				C0DE20261105B00100000003 /* sequencer_simulators.md */,

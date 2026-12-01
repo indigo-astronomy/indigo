@@ -20,7 +20,8 @@
 
 // Planning of the Planner Agent (design 6): the COMPACT strategy with priority levels and every equal-priority criterion,
 // determinism, spacing, the retry delay, the latest start, reserved hook time, record reuse and withdrawal, the reasons,
-// the awaited estimates, ABORT and the time of a 128-task run. All instants are fixed; the night of 2026-11-28 at
+// the awaited estimates, ABORT, the time of a 128-task run and the worst case of 128 tasks of 1000 executions on a 24 h
+// polar horizon. All instants are fixed; the night of 2026-11-28 at
 // Bratislava has its nautical night from 16:16 to 05:04 UTC, the Moon rises at about 19:10 UTC, and every case keeps its
 // decisive quantities minutes or degrees away from any threshold.
 
@@ -120,10 +121,20 @@ static const planner_execution *record_of(const planner_task *task, const char *
 	return NULL;
 }
 
+// The counts, the horizon and the flags of a run, copied before its messages are freed; the copy owns no message.
+static void keep_and_free(planner_plan_result *run, planner_plan_result *kept) {
+	*kept = *run;
+	kept->messages = NULL;
+	kept->message_count = 0;
+	planner_plan_result_free(run);
+}
+
+// A run whose result keeps its counts, horizon and flags, read before the messages are freed.
 static bool plan(planner_store *store, const planner_site *site, const char *t0, planner_plan_result *result) {
 	planner_plan_settings settings = settings_of(site);
-	bool ok = planner_plan(store, &settings, at(t0), NULL, NULL, result);
-	planner_plan_result_free(result);
+	planner_plan_result run;
+	bool ok = planner_plan(store, &settings, at(t0), NULL, NULL, &run);
+	keep_and_free(&run, result);
 	return ok;
 }
 
@@ -834,39 +845,201 @@ static void fill_128(planner_store *store) {
 	}
 }
 
-static void plan_128_tasks_well_under_a_second(void) {
-	planner_store store = { 0 };
-	fill_128(&store);
-	ASSERT_EQ_INT(PLANNER_MAX_TASKS, store.count);
-	planner_plan_settings settings = settings_of(&bratislava);
-	planner_plan_result result;
-	double start = indigo_monotonic_time();
-	ASSERT_TRUE(planner_plan(&store, &settings, at("2026-11-28T15:00:17Z"), NULL, NULL, &result));
-	double elapsed = indigo_monotonic_time() - start;
-	planner_plan_result_free(&result);
-	printf("  128 tasks: %d of %d executions planned in %.1f ms, %ld evaluations\n", result.placed, result.requested, elapsed * 1000.0, result.evaluations);
-	ASSERT_TRUE(result.placed > 20);
-	ASSERT_TRUE(result.placed < result.requested);
-	ASSERT_TRUE(elapsed < 0.5);
-	// No two planned runs overlap.
-	time_t starts[PLANNER_MAX_TASKS * 4], ends[PLANNER_MAX_TASKS * 4];
+// The speed of this machine for planning: the shortest of three builds of a 24 h sky grid from t0 with a track of every
+// task of the store on it, the fixed ephemeris work every planning run of these tasks does. A time limit relative to it
+// holds on a slow CI host as on a fast one, while a plan that does more work per run than the limit allows fails on both.
+static double planning_reference(const planner_store *store, const planner_plan_settings *settings, time_t t0) {
+	double best = 0;
+	for (int repetition = 0; repetition < 3; repetition++) {
+		double start = indigo_monotonic_time();
+		planner_sky_grid *grid = planner_sky_grid_new(&settings->site, t0, t0 + PLANNER_SKY_DAY);
+		for (int i = 0; i < store->count; i++) {
+			planner_sky_track_free(planner_sky_track_new(grid, store->task[i], &settings->sky));
+		}
+		planner_sky_grid_free(grid);
+		double elapsed = indigo_monotonic_time() - start;
+		best = repetition == 0 || elapsed < best ? elapsed : best;
+	}
+	return best;
+}
+
+// The planned runs of a store do not overlap.
+static int compare_starts(const void *a, const void *b) {
+	const planner_execution *x = *(const planner_execution * const *)a, *y = *(const planner_execution * const *)b;
+	return x->start < y->start ? -1 : x->start > y->start ? 1 : 0;
+}
+
+static int planned_without_overlap(const planner_store *store) {
 	int count = 0;
-	for (int i = 0; i < store.count; i++) {
-		for (int j = 0; j < store.task[i]->execution_count; j++) {
-			const planner_execution *execution = store.task[i]->execution + j;
-			if (execution->state == PLANNER_PLANNED) {
-				starts[count] = execution->start;
-				ends[count++] = execution->end;
+	for (int i = 0; i < store->count; i++) {
+		for (int j = 0; j < store->task[i]->execution_count; j++) {
+			count += store->task[i]->execution[j].state == PLANNER_PLANNED;
+		}
+	}
+	const planner_execution **planned = malloc((count + 1) * sizeof(planner_execution *));
+	int n = 0;
+	for (int i = 0; i < store->count; i++) {
+		for (int j = 0; j < store->task[i]->execution_count; j++) {
+			if (store->task[i]->execution[j].state == PLANNER_PLANNED) {
+				planned[n++] = store->task[i]->execution + j;
 			}
 		}
 	}
-	ASSERT_EQ_INT(result.placed, count);
-	for (int i = 0; i < count; i++) {
-		for (int j = i + 1; j < count; j++) {
-			ASSERT_TRUE(ends[i] <= starts[j] || ends[j] <= starts[i]);
+	qsort(planned, n, sizeof(planner_execution *), compare_starts);
+	for (int i = 1; i < n; i++) {
+		if (planned[i - 1]->end > planned[i]->start) {
+			count = -1;
+			break;
 		}
 	}
+	free(planned);
+	return count;
+}
+
+static void plan_128_tasks_well_under_a_second(void) {
+	planner_store store = { 0 };
+	planner_plan_settings settings = settings_of(&bratislava);
+	planner_plan_result result;
+	time_t t0 = at("2026-11-28T15:00:17Z");
+	fill_128(&store);
+	ASSERT_EQ_INT(PLANNER_MAX_TASKS, store.count);
+	double reference = planning_reference(&store, &settings, t0);
 	planner_store_clear(&store);
+	// The shortest of three runs, each on a fresh store, so a busy host does not decide the result.
+	double elapsed = 0;
+	for (int repetition = 0; repetition < 3; repetition++) {
+		fill_128(&store);
+		double start = indigo_monotonic_time();
+		planner_plan_result run;
+		bool planned = planner_plan(&store, &settings, t0, NULL, NULL, &run);
+		double time = indigo_monotonic_time() - start;
+		keep_and_free(&run, &result);
+		ASSERT_TRUE(planned);
+		elapsed = repetition == 0 || time < elapsed ? time : elapsed;
+		if (repetition < 2) {
+			planner_store_clear(&store);
+		}
+	}
+	printf("  128 tasks: %d of %d executions planned in %.1f ms (%.2f times the %.1f ms reference), %ld evaluations\n", result.placed, result.requested, elapsed * 1000.0, elapsed / reference, reference * 1000.0, result.evaluations);
+	ASSERT_TRUE(result.placed > 20);
+	ASSERT_TRUE(result.placed < result.requested);
+	// The work of the run is deterministic, and its time stays within a few times the fixed ephemeris work: a fast
+	// machine plans it in well under a second, as the absolute limit of 0.5 s did, and a slow one is held to the same
+	// proportion instead of failing on its clock.
+	ASSERT_TRUE(result.evaluations < 2000);
+	ASSERT_TRUE(elapsed < 4 * reference);
+	ASSERT_EQ_INT(result.placed, planned_without_overlap(&store));
+	planner_store_clear(&store);
+}
+
+// -------------------------------------------------------------------------------- Worst case
+
+static const planner_site longyearbyen = { 78.22, 15.65, 10 };
+
+#define POLAR_T0 "2026-12-21T12:00:00Z"
+
+// 128 tasks with @executions 1000 every 1 of one minute, circumpolar targets above the altitude limit all day and the
+// civil twilight: in the polar night of Longyearbyen the horizon is the 24 h fallback and every minute of it can hold
+// a run, the most executions one planning run can be asked to place.
+static void fill_worst(planner_store *store) {
+	for (int i = 0; i < PLANNER_MAX_TASKS; i++) {
+		char header[1024], created[32];
+		snprintf(header, sizeof(header), "// @priority %d\n// @target %.4f %.3f\n// @executions 1000 every 1\n// @duration 1\n// @twilight civil\n%s", i % 3, fmod(i * 24.0 / 128.0 * 7.0, 24.0), 40.0 + (i * 13) % 45, i % 4 == 0 ? "// @moon_separation 30 width 7\n" : "");
+		snprintf(created, sizeof(created), "2026-11-%02dT%02d:%02d:00Z", 1 + i % 27, i % 24, i % 60);
+		make_task(store, 5000 + i, created, header);
+	}
+}
+
+static planner_plan_settings worst_settings(bool altitude) {
+	planner_plan_settings settings = settings_of(&longyearbyen);
+	settings.sky.night_limit = PLANNER_SKY_CIVIL;
+	settings.optimize_altitude = altitude;
+	return settings;
+}
+
+static long worst_after, worst_checks;
+static double worst_abort_time;
+
+static bool worst_abort(void *context) {
+	if (++worst_checks > worst_after) {
+		if (worst_abort_time == 0) {
+			worst_abort_time = indigo_monotonic_time();
+		}
+		return true;
+	}
+	return false;
+}
+
+// One worst-case run; with limit checks the run is aborted at the next one. Returns the run time; result keeps the counts,
+// the horizon and the flags of the run, copied before its messages were freed.
+static double worst_run(planner_store *store, bool altitude, long limit, bool *completed, planner_plan_result *result) {
+	planner_plan_settings settings = worst_settings(altitude);
+	worst_after = limit;
+	worst_checks = 0;
+	worst_abort_time = 0;
+	double start = indigo_monotonic_time();
+	planner_plan_result run;
+	*completed = planner_plan(store, &settings, at(POLAR_T0), worst_abort, NULL, &run);
+	double elapsed = indigo_monotonic_time() - start;
+	keep_and_free(&run, result);
+	return elapsed;
+}
+
+static void worst_case_polar_horizon(void) {
+	planner_store store = { 0 };
+	planner_plan_result result;
+	bool completed;
+	fill_worst(&store);
+	planner_plan_settings settings = worst_settings(false);
+	double reference = planning_reference(&store, &settings, at(POLAR_T0));
+	// COMPACT has no counted budget: it places a run in every minute of the 24 h horizon.
+	double compact_time = worst_run(&store, false, 1L << 40, &completed, &result);
+	long compact_checks = worst_checks;
+	ASSERT_TRUE(completed);
+	ASSERT_TRUE(result.horizon.polar_night);
+	ASSERT_EQ_TIME((at(POLAR_T0) + PLANNER_SKY_DAY), result.horizon.end);
+	ASSERT_EQ_INT(PLANNER_MAX_TASKS * 1000, result.requested);
+	ASSERT_EQ_INT(PLANNER_SKY_DAY / 60, result.placed);
+	ASSERT_EQ_INT(result.placed, planned_without_overlap(&store));
+	long compact_evaluations = result.evaluations;
+	planner_store_clear(&store);
+	// ALTITUDE at the full budget keeps every COMPACT execution and stays within its budget.
+	fill_worst(&store);
+	double altitude_time = worst_run(&store, true, 1L << 40, &completed, &result);
+	long total_checks = worst_checks;
+	ASSERT_TRUE(completed);
+	ASSERT_TRUE(result.placed >= PLANNER_SKY_DAY / 60);
+	ASSERT_TRUE(result.altitude_evaluations <= PLANNER_ALTITUDE_BUDGET);
+	ASSERT_EQ_INT(result.placed, planned_without_overlap(&store));
+	printf("  worst case: COMPACT %d of %d executions in %.1f ms, %ld evaluations; ALTITUDE %d in %.1f ms, %ld evaluated starts; reference %.1f ms\n", PLANNER_SKY_DAY / 60, PLANNER_MAX_TASKS * 1000, compact_time * 1000.0, compact_evaluations, result.placed, altitude_time * 1000.0, result.altitude_evaluations, reference * 1000.0);
+	planner_store_clear(&store);
+	// Both runs ask for ABORT between all their placement steps, at least once per placed run, so it never waits for
+	// more than one step: the deterministic work between two checks is bounded, and the time stays a fraction of the
+	// fixed ephemeris work of the run.
+	ASSERT_TRUE(compact_checks > PLANNER_SKY_DAY / 60);
+	ASSERT_TRUE(total_checks >= compact_checks);
+	ASSERT_TRUE(compact_evaluations / compact_checks < 100);
+	ASSERT_TRUE(compact_time < 10 * reference);
+	ASSERT_TRUE(altitude_time < 10 * reference);
+	const long limits[2] = { compact_checks / 2, compact_checks + (total_checks - compact_checks) / 2 };
+	for (int i = 0; i < 2; i++) {
+		fill_worst(&store);
+		char *before = planner_task_serialize(store.task[7], true);
+		worst_run(&store, i == 1, limits[i], &completed, &result);
+		double latency = indigo_monotonic_time() - worst_abort_time;
+		ASSERT_FALSE(completed);
+		ASSERT_TRUE(result.aborted);
+		ASSERT_EQ_INT((int)limits[i] + 1, (int)worst_checks);
+		ASSERT_TRUE(latency < reference);
+		char *after = planner_task_serialize(store.task[7], true);
+		ASSERT_STREQ(before, after);
+		free(before);
+		free(after);
+		for (int t = 0; t < store.count; t++) {
+			ASSERT_EQ_INT(0, store.task[t]->execution_count);
+		}
+		planner_store_clear(&store);
+	}
 }
 
 int main(void) {
@@ -893,7 +1066,8 @@ int main(void) {
 		{ "reason_texts", reason_texts },
 		{ "pending_estimates", pending_estimates },
 		{ "abort_restores_the_records", abort_restores_the_records },
-		{ "plan_128_tasks_well_under_a_second", plan_128_tasks_well_under_a_second }
+		{ "plan_128_tasks_well_under_a_second", plan_128_tasks_well_under_a_second },
+		{ "worst_case_polar_horizon", worst_case_polar_horizon }
 	};
 	int result = indigo_run_tests("Planner Agent planning unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 	indigo_test_remove_private_home();

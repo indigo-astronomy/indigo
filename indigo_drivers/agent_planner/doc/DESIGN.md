@@ -1,12 +1,12 @@
 # INDIGO Planner Agent - Design
 
-Revision: 30.11.2026
+Revision: 01.12.2026
 
 Author: **Peter Polakovic**
 
 e-mail: *peter.polakovic@cloudmakers.eu*
 
-This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x0300000C`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
+This document describes the implementation of the INDIGO Planner Agent (`indigo_agent_planner`, driver version `0x0300000F`) as it is. It is the technical counterpart of the [Planner User Guide](../../../indigo_docs/INDIGO_PLANNER_GUIDE.md); the properties are listed in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#planner-agent).
 
 The agent was built from the design of Factory ticket 94dee890-f1df-46de-9cc7-cc6132f31fc9, in eight sub-tickets, with later adjustments in ticket 952741b9-c891-4b66-8ad5-5ed9d3b214b4. This document merges that design with the deviations accepted during implementation and with the later owner decisions. Where the code differs from the original design, the code is described and the difference is listed in [Differences from the original design](#16-differences-from-the-original-design). Code is cited as `file`, `function()`; paths are relative to `indigo_drivers/agent_planner/` unless stated otherwise.
 
@@ -501,6 +501,7 @@ A record still unresolved at the next `RESCHEDULE_PLAN` or `EXECUTE_PLAN` gets t
 - An urgent task is a stored task with `@kind urgent`; it has records and persistence and is not deleted when it ends.
 - **Eligible** (`planner_urgent_eligible()`) when enabled, O > 0, the retry delay and the `every` spacing since its previous start have passed, its duration is known (`planner_urgent_estimate_known()`: set, measured, estimated, or the default after an `unknown` or environment failure, never after a script error), and window and constraints hold on `[now, now + d]`.
 - **Order**: priority, then criteria 1–5 of 7.6 (`planner_urgent_select()`). Whether the running work is aborted is decided by the first eligible task only.
+- **Cost**: the selection runs on every decision and every `CHECK_INTERVAL` of a run, on the device queue. It decides eligibility cheapest first, with the result of `planner_urgent_eligible()` for every task: the checks without the sky, then the absolute window and the point check at `now` with one Sun and Moon state for all tasks (`runnable_at_now()`), then the run check of the tasks of the highest priority left on one grid shared by them (`runnable_on()`, each track on a view of the grid's first points, the points of its own grid), a lower priority only when no task of a higher one is runnable. A task waiting for its target or window costs one target sample instead of a grid of its run. Measured with `bench_planner_plan` (Apple M3 Pro, 128 enabled urgent tasks of 10 h): 2.2 s per selection before, 0.2 ms when every target is below the limit, 27 ms when every target is up but sets during the run and 44 ms with a ranking of two runnable tasks after. `urgent_selection_matches_full_checks` in `test_agent_planner_exec.c` compares the selection with `planner_urgent_eligible()` on seeded stores.
 - **When**: only during `EXECUTE_PLAN`, not while paused, in the hold, or during the execution STOP lets finish.
 - **`after_current`** lets the running execution or hook finish. **`abort_current`** stops a running ordinary execution with cause URGENT (it returns to `UNPLANNED`, no retry used) or a foreign sequence (`A sequence started by hand was aborted for urgent task <uuid>`). An urgent task never interrupts another urgent task or a hook.
 
@@ -573,8 +574,13 @@ The process state is not persisted: after a restart the agent is `IDLE`, `EXECUT
 | `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation |
 | `indigo_test/integration/test_agent_planner_hooks.c` | urgent tasks, hooks, standby, STOP |
 | `indigo_test/integration/test_agent_planner_safety.c` | unsafe hold with a stand-in Auxiliary Agent publishing `AGENT_AUX_SAFETY` |
+| `indigo_test/integration/run_planner_simulators.py` | opt-in (`make -C indigo_test test-planner-simulators`): a private `indigo_server` with the real Scripting, Imager, Mount, Guider and Auxiliary agents and the CCD, mount and aux simulators; the embedded library loaded by the planner, guider calibration and a guided capture with the pointing in the frames, an `abort_current` urgent task interrupting a guided capture that then runs again, and the unsafe hold driven by the wind of the weather station with `UNSAFE` and `SAFE` hooks |
+| `indigo_test/integration/run_planner_two_servers.py` | opt-in (`make -C indigo_test test-planner-two-servers`): the planner on one server, the Scripting, Imager and Mount agents and the CCD simulator on a second one reached through a relay as `<agent> @ localhost:<relay>`; a queue of captures, and the link cut during an execution (`Scripting Agent lost`, the process ends Alert, the retry runs after the reconnection once the cut-off sequence, which goes on in the second server, has ended); both servers exit cleanly |
+| `indigo_test/benchmark/bench_planner_plan.c` | measurement only (`make -C indigo_test benchmark`): the urgent selection with 128 long urgent tasks, and the worst case of planning, 128 tasks with `@executions 1000 every 1` on a 24 h polar horizon under COMPACT and ALTITUDE, with the ABORT latency |
 
-The shared integration helpers are in `indigo_test/integration/planner_test_common.h`. The recorded run is made with `python3 tools/run_driver_test.py agent_planner`.
+The shared integration helpers are in `indigo_test/integration/planner_test_common.h`. The opt-in scripts reuse the client, relay and server helpers of the Scheduler Agent's scripts. The recorded run is made with `python3 tools/run_driver_test.py agent_planner`; it includes the two opt-in scripts, which need `indigo_server` and the dynamic drivers they load.
+
+**Time limits of the unit tests.** `plan_128_tasks_well_under_a_second` and `worst_case_polar_horizon` in `test_agent_planner_plan.c` do not compare the planning time with a fixed number of seconds, which fails on a slow CI host such as a Raspberry Pi. They measure the machine first: the shortest of three builds of a 24 h sky grid with a track of every task, the fixed ephemeris work of the same run. The run must stay within 4 times that reference (10 times in the worst case), and its deterministic work is bounded as well (COMPACT evaluations, and in the worst case at least one ABORT check per placed run, with fewer than 100 evaluations between two checks). On an Apple M3 Pro the 128-task run takes 78 ms, 1.3 times its 59 ms reference; the worst case places 1440 of 128,000 requested executions in 150 ms under COMPACT and 160 ms under ALTITUDE at the full budget (1524 evaluated starts; the night is full, so the search has nothing to exchange), and an ABORT returns within 0.02 ms. `abort_interrupts_the_search` in `test_agent_planner_altitude.c` holds its ABORT latency in the same way: the run stops at the first check that asks for it, and returns within a quarter of the same reference (0.03 ms against 59 ms on the M3 Pro) instead of a fixed 50 ms.
 
 ## 15. Limitations
 

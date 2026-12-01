@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x0300000E
+#define DRIVER_VERSION 0x0300000F
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>

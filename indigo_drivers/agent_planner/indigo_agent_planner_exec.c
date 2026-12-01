@@ -571,18 +571,49 @@ planner_outcome planner_exec_outcome(planner_task *task, int index, bool ok, con
 	return PLANNER_OUTCOME_FAILED;
 }
 
-// 7.2 step 10: the constraints hold on [now, now + d] with fresh ephemeris.
-bool planner_exec_runnable(const planner_task *task, const planner_site *site, const planner_sky_settings *settings, time_t now) {
+// The run duration the checks of [now, now + d] use, at least a second.
+static time_t run_duration(const planner_task *task) {
 	time_t duration = (time_t)llround(planner_task_duration(task, NULL));
-	if (duration < 1) {
-		duration = 1;
-	}
-	planner_sky_grid *grid = planner_sky_grid_new(site, now, now + duration + PLANNER_SKY_STEP);
-	planner_sky_track *track = planner_sky_track_new(grid, task, settings);
+	return duration < 1 ? 1 : duration;
+}
+
+// The run check of [now, now + duration] on a grid that starts at now and covers at least now + duration + one step. The
+// track is made on a view of the first points of the grid, the points a grid over [now, now + duration + one step] has,
+// so a grid shared by several tasks gives each the result of its own grid.
+static bool runnable_on(const planner_sky_grid *grid, const planner_task *task, const planner_sky_settings *settings, time_t now, time_t duration) {
+	planner_sky_grid view = *grid;
+	view.count = (int)((duration + PLANNER_SKY_STEP) / PLANNER_SKY_STEP) + 1;
+	planner_sky_track *track = planner_sky_track_new(&view, task, settings);
 	bool runnable = planner_sky_check_run(track, now, now + duration, now + duration, NULL) == PLANNER_SKY_OK;
 	planner_sky_track_free(track);
+	return runnable;
+}
+
+// 7.2 step 10: the constraints hold on [now, now + d] with fresh ephemeris.
+bool planner_exec_runnable(const planner_task *task, const planner_site *site, const planner_sky_settings *settings, time_t now) {
+	time_t duration = run_duration(task);
+	planner_sky_grid *grid = planner_sky_grid_new(site, now, now + duration + PLANNER_SKY_STEP);
+	bool runnable = runnable_on(grid, task, settings, now, duration);
 	planner_sky_grid_free(grid);
 	return runnable;
+}
+
+// The first checks of planner_sky_check_run() on [now, now + duration]: the absolute window and the point check at now,
+// with the Sun and the Moon at now computed once for all tasks. A task that fails them fails the run check, so most
+// tasks that wait for their target or window cost no grid (8.1).
+static bool runnable_at_now(const planner_task *task, const planner_site *site, const planner_sky_settings *settings, const planner_sky_state *state, time_t now, time_t duration) {
+	if (!task->window_nightly) {
+		if ((task->has_window_start && now < task->window_start) || (task->has_window_end && now + duration > task->window_end)) {
+			return false;
+		}
+	}
+	planner_sky_target target;
+	planner_sky_sample sample;
+	planner_sky_target_prepare(task, site, now, &target);
+	if (target.valid) {
+		planner_sky_sample_at(site, &target, state, &sample);
+	}
+	return planner_sky_check_point(task, settings, state, target.valid ? &sample : NULL) == PLANNER_SKY_OK;
 }
 
 // -------------------------------------------------------------------------------- Urgent tasks (8)
@@ -602,9 +633,9 @@ bool planner_urgent_estimate_known(const planner_task *task) {
 	return task->estimate_body == task->body_hash && (task->estimate_state == PLANNER_ESTIMATE_UNKNOWN || task->estimate_state == PLANNER_ESTIMATE_FAILED);
 }
 
-// 8.1: enabled, outstanding executions, the retry delay (and the spacing of @executions) passed, the estimate known, and
-// the window and every constraint hold on [now, now + d].
-bool planner_urgent_eligible(const planner_task *task, const planner_site *site, const planner_sky_settings *settings, time_t now) {
+// 8.1 without the sky: enabled, outstanding executions, the retry delay (and the spacing of @executions) passed and the
+// estimate known.
+static bool urgent_due(const planner_task *task, time_t now) {
 	if (task->kind != PLANNER_URGENT || !task->enabled || !planner_urgent_estimate_known(task) || planner_task_window_expired(task, now)) {
 		return false;
 	}
@@ -623,13 +654,19 @@ bool planner_urgent_eligible(const planner_task *task, const planner_site *site,
 			return false;
 		}
 	}
-	return planner_exec_runnable(task, site, settings, now);
+	return true;
+}
+
+// 8.1: due, and the window and every constraint hold on [now, now + d].
+bool planner_urgent_eligible(const planner_task *task, const planner_site *site, const planner_sky_settings *settings, time_t now) {
+	return urgent_due(task, now) && planner_exec_runnable(task, site, settings, now);
 }
 
 typedef struct {
 	planner_task *task;
 	time_t duration, setting;
 	long quality, slack;
+	bool checked;
 } urgent_candidate;
 
 // Criteria 2-6 of 6.4 at now: setting soonest, altitude quality, slack, @created, UUID.
@@ -685,28 +722,74 @@ static void rank_urgent(urgent_candidate *candidates, int count, const planner_s
 }
 
 // 8.1: the first eligible urgent task by priority, then criteria 2-6 of 6.4, NULL without one. Its @interrupt decides
-// whether it interrupts the running work (8.2).
+// whether it interrupts the running work (8.2). The selection runs on every decision and every CHECK_INTERVAL of a run,
+// so the eligibility is decided cheapest first: the due tasks, then the window and the point check at now with one Sun
+// and Moon state, then the run check of the tasks of the highest priority left on one grid shared by all of them, a
+// lower priority only when no task of a higher one is runnable. The result is that of planner_urgent_eligible() for every
+// task.
 planner_task *planner_urgent_select(const planner_store *store, const planner_site *site, const planner_sky_settings *settings, time_t now) {
 	urgent_candidate *candidates = indigo_safe_malloc((store->count + 1) * sizeof(urgent_candidate));
-	int count = 0;
-	int priority = 0;
+	planner_sky_state state;
+	bool have_state = false;
+	int pending = 0;
 	for (int i = 0; i < store->count; i++) {
 		planner_task *task = store->task[i];
-		if (!planner_urgent_eligible(task, site, settings, now)) {
+		if (!urgent_due(task, now)) {
 			continue;
 		}
-		if (count > 0 && task->priority < priority) {
+		if (!have_state) {
+			planner_sky_state_at(site, now, &state);
+			have_state = true;
+		}
+		time_t duration = run_duration(task);
+		if (!runnable_at_now(task, site, settings, &state, now, duration)) {
 			continue;
 		}
-		if (count > 0 && task->priority > priority) {
-			count = 0;
-		}
-		priority = task->priority;
-		time_t duration = (time_t)llround(planner_task_duration(task, NULL));
-		candidates[count].task = task;
-		candidates[count].duration = duration > 0 ? duration : 1;
-		count++;
+		memset(candidates + pending, 0, sizeof(urgent_candidate));
+		candidates[pending].task = task;
+		candidates[pending].duration = duration;
+		pending++;
 	}
+	planner_sky_grid *grid = NULL;
+	int count = 0;
+	for (int left = pending; left > 0 && count == 0;) {
+		int priority = 0;
+		bool found = false;
+		for (int i = 0; i < pending; i++) {
+			if (!candidates[i].checked && (!found || candidates[i].task->priority > priority)) {
+				priority = candidates[i].task->priority;
+				found = true;
+			}
+		}
+		time_t longest = 0;
+		for (int i = 0; i < pending; i++) {
+			if (!candidates[i].checked && candidates[i].task->priority == priority && candidates[i].duration > longest) {
+				longest = candidates[i].duration;
+			}
+		}
+		// one grid for the whole priority, made again only when a lower priority needs a longer one
+		if (grid != NULL && grid->count < (int)((longest + PLANNER_SKY_STEP) / PLANNER_SKY_STEP) + 1) {
+			planner_sky_grid_free(grid);
+			grid = NULL;
+		}
+		if (grid == NULL) {
+			grid = planner_sky_grid_new(site, now, now + longest + PLANNER_SKY_STEP);
+		}
+		for (int i = 0; i < pending; i++) {
+			urgent_candidate *candidate = candidates + i;
+			if (candidate->checked || candidate->task->priority != priority) {
+				continue;
+			}
+			candidate->checked = true;
+			left--;
+			// the runnable ones move to the front, over candidates of this pass already checked or of a lower priority,
+			// which are not needed once one is runnable
+			if (runnable_on(grid, candidate->task, settings, now, candidate->duration)) {
+				candidates[count++] = *candidate;
+			}
+		}
+	}
+	planner_sky_grid_free(grid);
 	planner_task *selected = NULL;
 	if (count == 1) {
 		selected = candidates[0].task;
