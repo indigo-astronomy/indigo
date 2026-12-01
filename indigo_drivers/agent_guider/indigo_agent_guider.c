@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000043
+#define DRIVER_VERSION 0x03000044
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -2072,7 +2072,9 @@ static bool clear_backlash(indigo_device *device, bool ra, int round_pulses) {
 	return false;
 }
 
-static bool calibrate(indigo_device *device) {
+/* Mount calibration. With last_phase false a successful calibration leaves AGENT_START_PROCESS BUSY for the next phase. */
+static bool calibrate(indigo_device *device, bool last_phase) {
+	bool success = false;
 	double last_drift = 0, dec_angle = 0;
 	int last_count = 0; // Number of completed pulses in the preceding outward leg.
 	DEVICE_PRIVATE_DATA->silence_warnings = false;
@@ -2096,7 +2098,7 @@ static bool calibrate(indigo_device *device) {
 	seed_calibration_step(device);
 	DEVICE_PRIVATE_DATA->calibration_pulse = AGENT_GUIDER_SETTINGS_STEP_ITEM->number.value;
 	DEVICE_PRIVATE_DATA->first_frame = true;
-	while (AGENT_START_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+	while (AGENT_START_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE && !success) {
 		if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
 			DEVICE_PRIVATE_DATA->phase = INDIGO_GUIDER_PHASE_FAILED;
 		}
@@ -2319,7 +2321,10 @@ static bool calibrate(indigo_device *device) {
 				indigo_send_message(device, IDLE_PROPERTY, "Calibration complete");
 				indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
 				save_config(device);
-				AGENT_START_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+				success = true;
+				if (last_phase) {
+					AGENT_START_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+				}
 				break;
 			}
 			default:
@@ -2329,15 +2334,19 @@ static bool calibrate(indigo_device *device) {
 	}
 	indigo_restore_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, upload_mode);
 	indigo_restore_switch_state(device, CCD_IMAGE_FORMAT_PROPERTY_NAME, image_format);
-	bool result = AGENT_START_PROCESS_PROPERTY->state == INDIGO_OK_STATE;
-	if (AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+	// a success with another phase to follow publishes no completion and leaves a pending abort to abort_before_next_phase()
+	bool finished = !success || last_phase;
+	bool result = success;
+	if (finished && AGENT_ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
 		AGENT_ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, AGENT_ABORT_PROCESS_PROPERTY, NULL);
 		result = false;
 	}
 	indigo_update_property(device, AGENT_GUIDER_STATS_PROPERTY, NULL);
-	AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
-	indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+	if (finished) {
+		AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
+		indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
+	}
 	close_log(device);
 	allow_abort_by_mount_agent(device, false);
 	return result;
@@ -3796,11 +3805,11 @@ static void calibrate_process(indigo_device *device) {
 		calibrate_ao(device, true);
 	} else if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH) {
 		if (calibrate_ao(device, false) && !abort_before_next_phase(device, true)) {
-			calibrate(device);
+			calibrate(device, true);
 		}
 	} else {
 		reset_ao_stats(device);
-		calibrate(device);
+		calibrate(device, true);
 	}
 	DEVICE_PRIVATE_DATA->outputs = 0;
 	FILTER_DEVICE_CONTEXT->running_process = false;
@@ -3821,16 +3830,18 @@ static void calibrate_and_guide_process(indigo_device *device) {
 			guide_ao(device);
 		}
 	} else if (DEVICE_PRIVATE_DATA->outputs == OUTPUT_BOTH) {
-		if (calibrate_ao(device, false) && !abort_before_next_phase(device, true) && calibrate(device)) {
-			AGENT_START_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
+		if (calibrate_ao(device, false) && !abort_before_next_phase(device, true) && calibrate(device, false) && !abort_before_next_phase(device, false)) {
+			// the process stays BUSY from both calibrations into guiding
+			AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
 			AGENT_GUIDER_START_GUIDING_ITEM->sw.value = true;
 			indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
 			guide_ao(device);
 		}
 	} else {
 		reset_ao_stats(device);
-		if (calibrate(device)) {
-			AGENT_START_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
+		if (calibrate(device, false) && !abort_before_next_phase(device, false)) {
+			// the process stays BUSY from the calibration into guiding
+			AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = false;
 			AGENT_GUIDER_START_GUIDING_ITEM->sw.value = true;
 			indigo_update_property(device, AGENT_START_PROCESS_PROPERTY, NULL);
 			guide(device);

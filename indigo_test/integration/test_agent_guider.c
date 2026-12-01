@@ -260,9 +260,17 @@ static int warning_states[256];
 static int warning_count;
 static char warning_text[INDIGO_VALUE_SIZE];
 static double correction_failed_time; // when "AO correction failed" first came, 0 before
+// An abort armed to come at the end of the mount calibration, sent from the agent's own thread before calibrate() returns
+static atomic_bool abort_on_calibration_complete, handover_abort_sent;
+static atomic_int handover_abort_requests; // camera exposures requested before that abort
 
 static indigo_result message(indigo_client *client, indigo_device *device, indigo_property *property, const char *text) {
 	fprintf(stderr, "  %s: %s\n", device->name, text ? text : "");
+	if (text && !strcmp(device->name, AGENT) && !strcmp(text, "Calibration complete") && atomic_exchange(&abort_on_calibration_complete, false)) {
+		handover_abort_requests = camera_requests;
+		indigo_change_switch_property_1(client, AGENT, "AGENT_ABORT_PROCESS", "ABORT", true);
+		handover_abort_sent = true;
+	}
 	if (text && ao_scale_on_travel && strstr(text, "AO travel:")) {
 		ao_scale_on_travel = false;
 		ao_scale_countdown = ao_scale_move;
@@ -927,6 +935,9 @@ static void remove_test_files(void) {
 
 static void cleanup_related(void);
 static void install_ao_spy(void);
+static int start_states_now(void);
+static double first_idle_start_state(int first);
+static void abort_at_handover(double seconds);
 
 static void cleanup(void) {
 	if (agent_started) {
@@ -1699,6 +1710,7 @@ static void calibration_and_guiding(void) {
 	ASSERT_TRUE(model_camera());
 	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_BL_DRIFT", 1));
 	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_CALIBRATION_DRIFT", 10));
+	int states = start_states_now();
 	ASSERT_TRUE(run("CALIBRATION_AND_GUIDING", INDIGO_BUSY_STATE));
 	double deadline = indigo_monotonic_time() + 40;
 	while (indigo_monotonic_time() < deadline && value(AGENT, "AGENT_GUIDER_STATS", "PHASE") != INDIGO_GUIDER_PHASE_GUIDING) {
@@ -1706,7 +1718,18 @@ static void calibration_and_guiding(void) {
 	}
 	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_GUIDING, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
 	ASSERT_TRUE(frames(4));
+	// the process stayed BUSY from the mount calibration into guiding
+	ASSERT_TRUE(first_idle_start_state(states) == 0);
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_START_PROCESS", "GUIDING"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING"));
 	ASSERT_TRUE(abort_running());
+}
+
+static void calibration_and_guiding_abort_at_handover(void) {
+	ASSERT_TRUE(model_camera());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_BL_DRIFT", 1));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_CALIBRATION_DRIFT", 10));
+	abort_at_handover(40);
 }
 
 static void calibration_no_motion(void) {
@@ -2875,6 +2898,47 @@ static double first_idle_start_state(int first) {
 	return result;
 }
 
+// Number of AGENT_START_PROCESS states that were not BUSY from index first on
+static int idle_start_states(int first) {
+	int result = 0;
+	pthread_mutex_lock(&events_mutex);
+	for (int i = first; i < start_state_count; i++) {
+		result += start_states[i] != INDIGO_BUSY_STATE;
+	}
+	pthread_mutex_unlock(&events_mutex);
+	return result;
+}
+
+// Start calibration and guiding with an abort at the end of the mount calibration: the process ends OK once, guiding never starts
+static void abort_at_handover(double seconds) {
+	int states = start_states_now();
+	handover_abort_sent = false;
+	abort_on_calibration_complete = true;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING", true));
+	double deadline = indigo_monotonic_time() + seconds;
+	while ((!handover_abort_sent || state(AGENT, "AGENT_START_PROCESS") == INDIGO_BUSY_STATE) && indigo_monotonic_time() < deadline) {
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(handover_abort_sent);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	// nothing that guiding would start comes later
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(1, idle_start_states(states));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_START_PROCESS"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "GUIDING"));
+	ASSERT_EQ_INT(handover_abort_requests, camera_requests);
+	ASSERT_EQ_INT(INDIGO_GUIDER_PHASE_DONE, value(AGENT, "AGENT_GUIDER_STATS", "PHASE"));
+	pthread_mutex_lock(&events_mutex);
+	int guiding_stats = stats_count;
+	pthread_mutex_unlock(&events_mutex);
+	ASSERT_EQ_INT(0, guiding_stats);
+	// the abort was consumed, so it does not end the next process
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state(AGENT, "AGENT_ABORT_PROCESS"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_ABORT_PROCESS", "ABORT"));
+	ASSERT_TRUE(fabs(value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA")) > 0);
+}
+
 static double ao_offset_px(void) {
 	return hypot(value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_RA") * value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA"), value(AGENT, "AGENT_GUIDER_STATS", "AO_OFFSET_DEC") * value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_DEC"));
 }
@@ -2996,9 +3060,10 @@ static void ao_both_calibration_and_guiding(void) {
 	}
 	ASSERT_TRUE(ao_moves_before >= 200);
 	ASSERT_EQ_INT(13, exposures_after_travel);
-	// START stayed BUSY from calibrate_ao() into calibrate(); calibrate() publishes OK only at its end
-	double idle = first_idle_start_state(states);
-	ASSERT_TRUE(idle == 0 || idle > event_at(first_pulse).time);
+	// START stayed BUSY from calibrate_ao() through calibrate() into guiding
+	ASSERT_TRUE(first_idle_start_state(states) == 0);
+	ASSERT_EQ_INT(1, value(AGENT, "AGENT_START_PROCESS", "GUIDING"));
+	ASSERT_EQ_INT(0, value(AGENT, "AGENT_START_PROCESS", "CALIBRATION_AND_GUIDING"));
 	// the guider calibration this simulator setup gives is the preset of the offload cases
 	fprintf(stderr, "Guider calibration: ANGLE = %g, SPEED_RA = %g, SPEED_DEC = %g\n", value(AGENT, "AGENT_GUIDER_SETTINGS", "ANGLE"), value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_RA"), value(AGENT, "AGENT_GUIDER_SETTINGS", "SPEED_DEC"));
 	ASSERT_NEAR(PRESET_GUIDER_ANGLE, value(AGENT, "AGENT_GUIDER_SETTINGS", "ANGLE"), 2);
@@ -3010,6 +3075,16 @@ static void ao_both_calibration_and_guiding(void) {
 	ASSERT_EQ_INT(pulses, count_events(guiding, EVENT_GUIDER_RA) + count_events(guiding, EVENT_GUIDER_DEC));
 	ASSERT_EQ_INT(0, value(AGENT, "AGENT_GUIDER_STATS", "CORR_RA"));
 	ASSERT_TRUE(abort_running());
+}
+
+static void ao_both_calibration_and_guiding_abort_at_handover(void) {
+	ASSERT_TRUE(ao_both());
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "STEP0", 1));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_BL_DRIFT", 1));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_SETTINGS", "MIN_CALIBRATION_DRIFT", 3));
+	ASSERT_TRUE(num(AGENT, "AGENT_GUIDER_MOUNT_COORDINATES", "DEC", PRESET_GUIDER_DEC));
+	abort_at_handover(AO_CALIBRATION_TIME + 100);
+	ASSERT_TRUE(value(AGENT, "AGENT_GUIDER_SETTINGS", "AO_SCALE_RA") != 0);
 }
 
 static void ao_only_reduces_drift(void) {
@@ -5668,6 +5743,7 @@ static const indigo_test_case tests[] = {
 	{ "guiding delay abort", guiding_delay_abort },
 	{ "guiding delay shutdown", guiding_delay_shutdown },
 	{ "calibration and guiding", calibration_and_guiding },
+	{ "calibration and guiding abort at handover", calibration_and_guiding_abort_at_handover },
 	{ "calibration no motion", calibration_no_motion },
 	{ "star loss fail", star_loss_fail },
 	{ "star loss continue", star_loss_continue },
@@ -5733,6 +5809,7 @@ static const indigo_test_case tests[] = {
 	{ "AO metadata", ao_metadata },
 	{ "AO only calibration and guiding", ao_only_calibration_and_guiding },
 	{ "AO both calibration and guiding", ao_both_calibration_and_guiding },
+	{ "AO both calibration and guiding abort at handover", ao_both_calibration_and_guiding_abort_at_handover },
 	{ "AO only reduces drift with rotated axes", ao_only_reduces_drift },
 	{ "AO calibration rotated and mirrored", ao_calibration_mirrored },
 	{ "AO both mount offload", ao_both_bump_offload },
