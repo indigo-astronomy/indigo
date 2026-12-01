@@ -1,0 +1,506 @@
+{
+  "schema_version": 1,
+  "ticket_id": "bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4",
+  "revision": 25,
+  "title": "indigo_test: scheduler case visibility_starts_at_the_planned_time fails intermittently",
+  "description": "During ticket eac0821a the Scheduler Agent integration case visibility_starts_at_the_planned_time failed once (tree 9d0ac9f9, 2026-12-01): it timed out waiting 15 s for the reason 'Target starts at' (indigo_test/integration/test_agent_scheduler.c, wait around lines 3515/3619 at that tree) and saw 'all tasks finished'. Run alone it passed 3/3 and the whole suite passed 207/207 on rerun; the change under test did not touch scheduler planning. The case places its target relative to the current wall-clock time, so it is likely timing-sensitive under load. Reproduce (repeated runs, parallel load), find the cause in the test or the agent, and make the case deterministic. Note that the scheduler agent was split into modules by origin/master (merged in 2431a33bd), so line numbers differ.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T11:35:40.078572Z",
+  "status": "closed",
+  "branch": "ticket/bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "09c49cea-c521-4e1e-ae13-b0a1a1f0a23f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T11:36:54.169701Z",
+          "last_activity_at": "2026-12-01T12:45:47.418333Z",
+          "ended_at": "2026-12-01T12:45:47.418333Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 4133248.632,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T11:36:54.169701Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4"
+        },
+        {
+          "at": "2026-12-01T12:45:47.418333Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4133248.632,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "24e8ceea-5888-4477-bc96-4d23f236c0a3",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7c8c9ba5-0a1e-4912-864a-7b59e2bc872d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T12:45:47.418495Z",
+          "last_activity_at": "2026-12-01T12:48:57.197358Z",
+          "ended_at": "2026-12-01T12:48:57.197358Z",
+          "outcome": {
+            "summary": "Reviewed the diff of tree e2c9a32f (indigo_test/integration/test_agent_scheduler.c only). Assertions of visibility_starts_at_the_planned_time are unchanged on the attempt that runs (plan start = best grid minute, QUEUED, start in best..best+2, DONE). The retry is taken only when the plan reason is missing AND the clock after the 15 s wait is at or past best - 60; that clock is an upper bound on the agent's planning time (the agent publishes CONTROL OK before it plans on its next pass, commands.c control()), so it is the right side of the race for an agent-thread hold-up. Persistent defects still fail: a missing reason or a premature start-at-once of a run planned >= 120 s ahead leaves time(NULL) < best - 60 after the wait on any attempt without a coincident >= 45 s stall, and a wrong planned minute still fails ASSERT_EQ_INT. Retry isolation: per-case forked child (case_child), wait_message count = attempt follows the established pattern (line 2931), scheduler waited back to OK before the next START, new task names Target2/Target3 cannot match 'Target starts at ' or \"Starting task 'Target'\"; the leftover DONE or expired Target is terminal or unreachable and excluded from the plan. A fixed larger margin cannot bound an arbitrary wall-clock stall without a fake agent clock (agent change, out of scope), so a bounded retry is the proportionate fix. Watchdog 900 s covers two retries plus the up-to-8-minute final wait. Formatting follows the rules. Recorded checks (git diff --check, test-agent-scheduler 227/227, 6 staggered case runs) are on the final tree e2c9a32f; the unit check does not apply to indigo_test/integration. Limits: I did not rerun the case or exercise the retry path myself (binary not built in the worktree, debugger attach unavailable); the retry-path evidence is the implementer's scratch stall injection. Open point (out of scope): visibility_due_run_starts_after_a_run uses the same wall-clock best >= now + 120 placement and keeps a 600 s watchdog without a",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 189778.863,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T12:45:47.418495Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T12:48:57.197358Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed the diff of tree e2c9a32f (indigo_test/integration/test_agent_scheduler.c only). Assertions of visibility_starts_at_the_planned_time are unchanged on the attempt that runs (plan start = best grid minute, QUEUED, start in best..best+2, DONE). The retry is taken only when the plan reason is missing AND the clock after the 15 s wait is at or past best - 60; that clock is an upper bound on the agent's planning time (the agent publishes CONTROL OK before it plans on its next pass, commands.c control()), so it is the right side of the race for an agent-thread hold-up. Persistent defects still fail: a missing reason or a premature start-at-once of a run planned >= 120 s ahead leaves time(NULL) < best - 60 after the wait on any attempt without a coincident >= 45 s stall, and a wrong planned minute still fails ASSERT_EQ_INT. Retry isolation: per-case forked child (case_child), wait_message count = attempt follows the established pattern (line 2931), scheduler waited back to OK before the next START, new task names Target2/Target3 cannot match 'Target starts at ' or \"Starting task 'Target'\"; the leftover DONE or expired Target is terminal or unreachable and excluded from the plan. A fixed larger margin cannot bound an arbitrary wall-clock stall without a fake agent clock (agent change, out of scope), so a bounded retry is the proportionate fix. Watchdog 900 s covers two retries plus the up-to-8-minute final wait. Formatting follows the rules. Recorded checks (git diff --check, test-agent-scheduler 227/227, 6 staggered case runs) are on the final tree e2c9a32f; the unit check does not apply to indigo_test/integration. Limits: I did not rerun the case or exercise the retry path myself (binary not built in the worktree, debugger attach unavailable); the retry-path evidence is the implementer's scratch stall injection. Open point (out of scope): visibility_due_run_starts_after_a_run uses the same wall-clock best >= now + 120 placement and keeps a 600 s watchdog without a"
+        }
+      ],
+      "result": {
+        "summary": "Reviewed the diff of tree e2c9a32f (indigo_test/integration/test_agent_scheduler.c only). Assertions of visibility_starts_at_the_planned_time are unchanged on the attempt that runs (plan start = best grid minute, QUEUED, start in best..best+2, DONE). The retry is taken only when the plan reason is missing AND the clock after the 15 s wait is at or past best - 60; that clock is an upper bound on the agent's planning time (the agent publishes CONTROL OK before it plans on its next pass, commands.c control()), so it is the right side of the race for an agent-thread hold-up. Persistent defects still fail: a missing reason or a premature start-at-once of a run planned >= 120 s ahead leaves time(NULL) < best - 60 after the wait on any attempt without a coincident >= 45 s stall, and a wrong planned minute still fails ASSERT_EQ_INT. Retry isolation: per-case forked child (case_child), wait_message count = attempt follows the established pattern (line 2931), scheduler waited back to OK before the next START, new task names Target2/Target3 cannot match 'Target starts at ' or \"Starting task 'Target'\"; the leftover DONE or expired Target is terminal or unreachable and excluded from the plan. A fixed larger margin cannot bound an arbitrary wall-clock stall without a fake agent clock (agent change, out of scope), so a bounded retry is the proportionate fix. Watchdog 900 s covers two retries plus the up-to-8-minute final wait. Formatting follows the rules. Recorded checks (git diff --check, test-agent-scheduler 227/227, 6 staggered case runs) are on the final tree e2c9a32f; the unit check does not apply to indigo_test/integration. Limits: I did not rerun the case or exercise the retry path myself (binary not built in the worktree, debugger attach unavailable); the retry-path evidence is the implementer's scratch stall injection. Open point (out of scope): visibility_due_run_starts_after_a_run uses the same wall-clock best >= now + 120 placement and keeps a 600 s watchdog without a",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 189778.863,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "76cf1af1-885b-4b86-bdee-02c01b01abff",
+      "event": "ticket/created",
+      "at": "2026-12-01T11:35:40.079421Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "dd3f6c9f-a54e-4b44-bece-54aedc9ac88f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T11:36:46.094127Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "242f138e-2917-4a4c-bcb8-fc8dd7d7e54d",
+      "event": "task/progress",
+      "at": "2026-12-01T11:36:54.170100Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Implementation started on branch ticket/bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4"
+    },
+    {
+      "event_id": "a60e5f5a-8f8f-44ba-a413-3866598e8829",
+      "event": "ticket/started",
+      "at": "2026-12-01T11:36:54.171889Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4",
+      "base": "master"
+    },
+    {
+      "event_id": "82778340-9eb1-4651-8d37-82a47880e653",
+      "event": "task/progress",
+      "at": "2026-12-01T11:37:16.050109Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Implementer started: locating the scheduler visibility case",
+      "attempt_id": "09c49cea-c521-4e1e-ae13-b0a1a1f0a23f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2e835cd4-a01f-4e17-a41a-f046cdfa5278",
+      "event": "task/progress",
+      "at": "2026-12-01T11:37:45.182996Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Building library and scheduler test in the worktree"
+    },
+    {
+      "event_id": "58b2135f-8118-4a9e-b6b3-9ad0cc351f22",
+      "event": "task/progress",
+      "at": "2026-12-01T11:38:59.503725Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Reproducing: running visibility_starts_at_the_planned_time alone"
+    },
+    {
+      "event_id": "f3f1c292-67f7-42b5-a660-a9671f6ab2be",
+      "event": "task/progress",
+      "at": "2026-12-01T11:45:25.056235Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Reproducing: 12 staggered instances of the case under a 12-core CPU burner"
+    },
+    {
+      "event_id": "543b1b58-ec5b-4916-b9b1-d633c130f7e6",
+      "event": "task/progress",
+      "at": "2026-12-01T11:58:37.238466Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Round A 12/12 passed under CPU load; round B: full suite alongside 10 debug runs of the case"
+    },
+    {
+      "event_id": "3a8dd378-527e-4bc8-8126-88837dd056ef",
+      "event": "task/progress",
+      "at": "2026-12-01T12:10:11.789717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Round C: scratch fast variant (plan only), 8 workers x 40 under 12-core CPU burn"
+    },
+    {
+      "event_id": "d5961f15-d7eb-49ea-9542-952d0730fe75",
+      "event": "ticket/note",
+      "at": "2026-12-01T12:18:06.509091Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction (implementer, worktree at f1ed3b7a4, case at indigo_test/integration/test_agent_scheduler.c:3610). Unmodified case: 1/1 alone; 12/12 staggered over the 5-min grid phase under a 12-process CPU burner (12 cores); 9/9 debug runs alongside a full suite run (227/227). Scratch variant stopping after the plan check (scratchpad only, not committed): 3200/3200 over 8 workers x 400 iterations covering every grid phase under a 12-core CPU burner, longest time from the case's clock read to QUEUED 1 s. Deterministic sweep of indigo_scheduler_plan_visibility() for all 300 grid phases x planning delays 0..59 s: the plan always puts Target at best, result planned; only a 61 s delay at the tightest phase (best = now + 120) plans it at once. Stall injection (scratch variant, sleep between the clock read and the upload, phase aligned to best = now + 120): 0, 50, 58 s PASS; 62 and 75 s FAIL with exactly the reported symptom 'Timeout waiting for reason Target starts at, reason is all tasks finished'. Cause: in the test, not the agent. The case reads the wall clock and places the window from it; its margin before the start-at-once minute is best - now - 60 s (60..360 s by grid phase). When the process is held up longer than that before the agent plans at START (load, scheduling), the agent correctly starts the run planned less than a minute ahead at once (SCHEDULER.md Constraints), it finishes in 1 s and the scheduler stops with 'all tasks finished'. No agent race was found; pmset shows no sleep and timed no clock step around the failure (08:37-08:45 UTC).",
+      "tokens": null
+    },
+    {
+      "event_id": "f9d33d78-9eaa-42ed-b6a8-f7f62ddf51c1",
+      "event": "task/progress",
+      "at": "2026-12-01T12:19:57.542495Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Fix written; verifying the retry path with stall injection 0/62/75/200 s (scratch copy)"
+    },
+    {
+      "event_id": "74c7f881-ccf4-4d6d-b128-8185859be707",
+      "event": "task/progress",
+      "at": "2026-12-01T12:30:20.903426Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Check command-1 started: git diff --check master...HEAD"
+    },
+    {
+      "event_id": "ddab43a2-02a3-47ec-b9ee-7317b9a282a6",
+      "event": "task/progress",
+      "at": "2026-12-01T12:30:20.930146Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "2e7bc6b8-eb93-48ef-9e4e-e993d560fffb",
+      "event": "task/progress",
+      "at": "2026-12-01T12:30:20.931731Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Check command-2 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "946f6abb-e83f-4463-a47d-02358106102c",
+      "event": "task/progress",
+      "at": "2026-12-01T12:36:07.379270Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "094d6fd7-bd71-4d76-bc47-c6de2f5f32d7",
+      "event": "task/progress",
+      "at": "2026-12-01T12:36:07.380861Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Check command-3 started: cd indigo_test && rm -rf build/repeat && mkdir -p build/repeat && for i in 1 2 3 4 5 6; do (sleep $(( (i - 1) * 45 )); ./build/integration/test_agent_"
+    },
+    {
+      "event_id": "7ca7a1cd-ce3e-4a6e-b17e-a526b2f21362",
+      "event": "task/progress",
+      "at": "2026-12-01T12:45:02.593623Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "211df1b8-aaf1-4cb8-881c-858eb1bd1ce2",
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "4a0672be-fb89-4a91-bd75-7b057b9d1a38",
+      "event": "check/passed",
+      "at": "2026-12-01T12:45:02.597044Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "80f9d9bd510a04b73f85b52d092c53cdd5579dda",
+      "checks": "command-1 passed, command-2 passed, command-3 passed"
+    },
+    {
+      "event_id": "7457b8b5-b0a7-4b0e-8baf-f156d55eb484",
+      "event": "ticket/note",
+      "at": "2026-12-01T12:45:27.422048Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fix (test only, indigo_test/integration/test_agent_scheduler.c): visibility_starts_at_the_planned_time keeps its assertions (plan start = best grid point, QUEUED, start within best..best+2, DONE). It now waits for the plan reason without counting a failure; when the reason does not come and the clock is already past best - 60 s (the agent then rightly starts the run at once or lets it expire), it waits for 'All tasks finished' and the stopped state and makes the scenario again with a new task (Target2, Target3), at most 3 attempts. A missing plan before best - 60 s still fails the case. Case watchdog 600 -> 900 s to allow one repeated wait. Agent unchanged, no version bump. Verification of the retry path (scratch copy with stall injection at the tightest phase best = now + 120): stall 0 PASS directly; 62 and 75 s PASS on the second attempt after 'all tasks finished'; 200 s PASS on the second attempt after the window expired (reason 'no task can run tonight'). flow check on tree e2c9a32f: git diff --check passed; make -C indigo_test test-agent-scheduler 227/227; 6 staggered runs of the case 6/6. Open point: visibility_due_run_starts_after_a_run places its runs the same way (best >= now + 120) and has the same wall-clock margin; not changed here.",
+      "tokens": null
+    },
+    {
+      "event_id": "bfcb35b9-4bea-461d-bccc-29131acb5c06",
+      "event": "task/progress",
+      "at": "2026-12-01T12:45:47.418563Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24e8ceea-5888-4477-bc96-4d23f236c0a3",
+      "text": "Review started"
+    },
+    {
+      "event_id": "60b23bbb-57a3-41ff-9e59-618a6bc492ec",
+      "event": "review/started",
+      "at": "2026-12-01T12:45:47.419835Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ded7f2ff-f0bd-4b10-b785-ab38956a282d",
+      "event": "task/progress",
+      "at": "2026-12-01T12:46:05.911283Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24e8ceea-5888-4477-bc96-4d23f236c0a3",
+      "text": "Reviewer launched",
+      "attempt_id": "7c8c9ba5-0a1e-4912-864a-7b59e2bc872d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3fc9727b-d6c3-4273-b901-70f638d02d0b",
+      "event": "task/progress",
+      "at": "2026-12-01T12:48:57.197449Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24e8ceea-5888-4477-bc96-4d23f236c0a3",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "46f1bd47-c3e6-447a-8320-305d9fe54a9a",
+      "event": "review/passed",
+      "at": "2026-12-01T12:48:57.198742Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "24e8ceea-5888-4477-bc96-4d23f236c0a3",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "80f9d9bd510a04b73f85b52d092c53cdd5579dda"
+    },
+    {
+      "event_id": "648d400f-1d0f-4cc6-b5c5-b7f64791d8b4",
+      "event": "ticket/note",
+      "at": "2026-12-01T13:10:38.037905Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision: the sibling case visibility_due_run_starts_after_a_run places its runs from the wall clock with the same margin (best >= now + 120 s), keeps a 600 s watchdog and no retry, so it has the same hold-up sensitivity; recorded here, not fixed.",
+      "tokens": null
+    },
+    {
+      "event_id": "b05844ff-e29b-492a-9cca-002f9afa7d08",
+      "event": "ticket/closed",
+      "at": "2026-12-01T13:10:38.410178Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-01T13:10:38.410154Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "120c80102ccd2c4f676721717990e8c9c3092762"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "git diff --check master...HEAD",
+        "commit": "80f9d9bd510a04b73f85b52d092c53cdd5579dda",
+        "tree": "e2c9a32fcda1a46c8331c1a01fe2c02faf12f338",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T12:30:20.929465Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4/e2c9a32fcda1-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "80f9d9bd510a04b73f85b52d092c53cdd5579dda",
+        "tree": "e2c9a32fcda1a46c8331c1a01fe2c02faf12f338",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T12:36:07.378355Z",
+        "duration_s": 346.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4/e2c9a32fcda1-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "cd indigo_test && rm -rf build/repeat && mkdir -p build/repeat && for i in 1 2 3 4 5 6; do (sleep $(( (i - 1) * 45 )); ./build/integration/test_agent_scheduler visibility_starts_at_the_planned_time > build/repeat/run$i.log 2>&1; echo \"exit $?\" >> build/repeat/run$i.log) & done; wait; cat build/repeat/run*.log; passed=$(grep -l \"^exit 0$\" build/repeat/run*.log | wc -l | tr -d \" \"); echo \"repeated runs passed: $passed of 6\"; rm -rf build/repeat; test \"$passed\" = 6",
+        "commit": "80f9d9bd510a04b73f85b52d092c53cdd5579dda",
+        "tree": "e2c9a32fcda1a46c8331c1a01fe2c02faf12f338",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T12:45:02.591839Z",
+        "duration_s": 535.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/bcbbd68c-f341-4ab8-a32b-3ced9fa61dd4/e2c9a32fcda1-command-3.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed the diff of tree e2c9a32f (indigo_test/integration/test_agent_scheduler.c only). Assertions of visibility_starts_at_the_planned_time are unchanged on the attempt that runs (plan start = best grid minute, QUEUED, start in best..best+2, DONE). The retry is taken only when the plan reason is missing AND the clock after the 15 s wait is at or past best - 60; that clock is an upper bound on the agent's planning time (the agent publishes CONTROL OK before it plans on its next pass, commands.c control()), so it is the right side of the race for an agent-thread hold-up. Persistent defects still fail: a missing reason or a premature start-at-once of a run planned >= 120 s ahead leaves time(NULL) < best - 60 after the wait on any attempt without a coincident >= 45 s stall, and a wrong planned minute still fails ASSERT_EQ_INT. Retry isolation: per-case forked child (case_child), wait_message count = attempt follows the established pattern (line 2931), scheduler waited back to OK before the next START, new task names Target2/Target3 cannot match 'Target starts at ' or \"Starting task 'Target'\"; the leftover DONE or expired Target is terminal or unreachable and excluded from the plan. A fixed larger margin cannot bound an arbitrary wall-clock stall without a fake agent clock (agent change, out of scope), so a bounded retry is the proportionate fix. Watchdog 900 s covers two retries plus the up-to-8-minute final wait. Formatting follows the rules. Recorded checks (git diff --check, test-agent-scheduler 227/227, 6 staggered case runs) are on the final tree e2c9a32f; the unit check does not apply to indigo_test/integration. Limits: I did not rerun the case or exercise the retry path myself (binary not built in the worktree, debugger attach unavailable); the retry-path evidence is the implementer's scratch stall injection. Open point (out of scope): visibility_due_run_starts_after_a_run uses the same wall-clock best >= now + 120 placement and keeps a 600 s watchdog without a retry.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "80f9d9bd510a04b73f85b52d092c53cdd5579dda",
+        "tree": "e2c9a32fcda1a46c8331c1a01fe2c02faf12f338",
+        "at": "2026-12-01T12:48:57.197208Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-01T12:18:06.507884Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction (implementer, worktree at f1ed3b7a4, case at indigo_test/integration/test_agent_scheduler.c:3610). Unmodified case: 1/1 alone; 12/12 staggered over the 5-min grid phase under a 12-process CPU burner (12 cores); 9/9 debug runs alongside a full suite run (227/227). Scratch variant stopping after the plan check (scratchpad only, not committed): 3200/3200 over 8 workers x 400 iterations covering every grid phase under a 12-core CPU burner, longest time from the case's clock read to QUEUED 1 s. Deterministic sweep of indigo_scheduler_plan_visibility() for all 300 grid phases x planning delays 0..59 s: the plan always puts Target at best, result planned; only a 61 s delay at the tightest phase (best = now + 120) plans it at once. Stall injection (scratch variant, sleep between the clock read and the upload, phase aligned to best = now + 120): 0, 50, 58 s PASS; 62 and 75 s FAIL with exactly the reported symptom 'Timeout waiting for reason Target starts at, reason is all tasks finished'. Cause: in the test, not the agent. The case reads the wall clock and places the window from it; its margin before the start-at-once minute is best - now - 60 s (60..360 s by grid phase). When the process is held up longer than that before the agent plans at START (load, scheduling), the agent correctly starts the run planned less than a minute ahead at once (SCHEDULER.md Constraints), it finishes in 1 s and the scheduler stops with 'all tasks finished'. No agent race was found; pmset shows no sleep and timed no clock step around the failure (08:37-08:45 UTC).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T12:45:27.420776Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fix (test only, indigo_test/integration/test_agent_scheduler.c): visibility_starts_at_the_planned_time keeps its assertions (plan start = best grid point, QUEUED, start within best..best+2, DONE). It now waits for the plan reason without counting a failure; when the reason does not come and the clock is already past best - 60 s (the agent then rightly starts the run at once or lets it expire), it waits for 'All tasks finished' and the stopped state and makes the scenario again with a new task (Target2, Target3), at most 3 attempts. A missing plan before best - 60 s still fails the case. Case watchdog 600 -> 900 s to allow one repeated wait. Agent unchanged, no version bump. Verification of the retry path (scratch copy with stall injection at the tightest phase best = now + 120): stall 0 PASS directly; 62 and 75 s PASS on the second attempt after 'all tasks finished'; 200 s PASS on the second attempt after the window expired (reason 'no task can run tonight'). flow check on tree e2c9a32f: git diff --check passed; make -C indigo_test test-agent-scheduler 227/227; 6 staggered runs of the case 6/6. Open point: visibility_due_run_starts_after_a_run places its runs the same way (best >= now + 120) and has the same wall-clock margin; not changed here.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T13:10:38.036151Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision: the sibling case visibility_due_run_starts_after_a_run places its runs from the wall clock with the same margin (best >= now + 120 s), keeps a 600 s watchdog and no retry, so it has the same hold-up sensitivity; recorded here, not fixed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "120c80102ccd2c4f676721717990e8c9c3092762",
+      "tree": "e2c9a32fcda1a46c8331c1a01fe2c02faf12f338",
+      "base": "master",
+      "at": "2026-12-01T13:10:38.315076Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T11:35:40.078572Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-01T11:36:46.094006Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 4323027.495,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "566768f0b4927d9e7d780dad55dc030f0d55b99ef4dc0f7db2857fe870bc3b93"
+  }
+}
