@@ -1,0 +1,2247 @@
+{
+  "schema_version": 1,
+  "ticket_id": "eac0821a-bc0f-4313-9ece-d6ed1f40613c",
+  "revision": 150,
+  "title": "indigo_agent_mount: the observatory site is intermittently lost from the saved configuration",
+  "description": "Reported by the owner in INDIGO A1 (embedded server, sandboxed config folder ~/Library/Containers/eu.cloudmakers.INDIGO-A1/Data/.indigo) on 2026-11-30: the Mount Agent site (GEOGRAPHIC_COORDINATES, source HOST) was set to Bratislava, and after Cmd-Q and a restart it was 0/0 with the alert 'The site is 0 N, 0 E, most likely not set'. Twice (21:08 and 21:26) Mount_Agent.config was found rewritten with all agent defaults (site 0/0, AGENT_MOUNT_FOV 0, MAKE_*_PERSISTENT Off), as if saved by an agent that had not restored its configuration. In two later identical runs (mount selected and connected, Cmd-Q, restart) the site was kept. The same container also holds files with corrupted device names (Mount Agentt.config, Mount__gent.common), which suggests a race in configuration saving.\n\nEvidence so far:\n- on a plain indigo_server (isolated HOME) set, agent detach/reattach, initial server start with an existing config and SIGINT shutdown with the mount selected all keep the site;\n- INDIGO A1 writes the agent site only from the geocoder bookmark (MountAgentMasterView.swift:435) and does not unload drivers on quit;\n- with source HOST the saved value is the user's target (handle_site_change copies target to value; indigo_save_property writes number.value);\n- suspect: save_config() in indigo_agent_mount.c only probes config_mutex (trylock + unlock) and then saves property by property through the shared DEVICE_CONTEXT->property_save_file_handle without holding the lock; concurrent saves or a save concurrent with load_properties()/value changes could interleave or write an unrestored state. Not proven.\n\nWork: reproduce deterministically first (stress test of concurrent saves/loads around mount selection, connection and restart, ideally an automated test in indigo_test), find the actual cause, fix it in the agent and/or indigo_driver.c, and verify the original scenario. Do not touch IndigoApps6.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-11-30T20:32:11.248557Z",
+  "status": "closed",
+  "branch": "ticket/eac0821a-bc0f-4313-9ece-d6ed1f40613c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8e3c8e29-5d49-438d-a604-b413321c4966",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T20:32:36.849019Z",
+          "last_activity_at": "2026-11-30T20:41:05.349838Z",
+          "ended_at": "2026-11-30T20:41:05.349838Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 508500.819,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b71d538f-d7d7-4a10-bc13-12e301ce5576",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-30T22:39:31.350989Z",
+          "last_activity_at": "2026-11-30T23:18:27.291743Z",
+          "ended_at": "2026-11-30T23:18:27.291743Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2335940.754,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T20:32:36.849019Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/eac0821a-bc0f-4313-9ece-d6ed1f40613c"
+        },
+        {
+          "at": "2026-11-30T20:41:05.349838Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-30T22:39:31.350989Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-30T23:18:27.291743Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2844441.573,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "291e81f2-d09d-4866-8bdc-4fa747abee74",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T20:41:05.349994Z",
+          "last_activity_at": "2026-11-30T20:46:20.351515Z",
+          "ended_at": "2026-11-30T20:46:20.351515Z",
+          "outcome": {
+            "summary": "Independent review of master...HEAD (8fbe71071, tree 09106367). Root cause confirmed from code: agent_change_property had no CONFIG branch, so CONFIG.SAVE reached indigo_device_change_property (indigo_driver.c:1635), which saves SIMULATION/DEVICE_PORT/DEVICE_BAUDRATE (hidden for agents, skipped by indigo_save_property) and ADDITIONAL_INSTANCES; the first save creates the file, so Mount_Agent.config held only ADDITIONAL_INSTANCES. indigo_attach_device (indigo_bus.c:888) then sends CONFIG.LOAD, start_config_restore dispatches ADDITIONAL_INSTANCES after load_properties has released config_mutex, and the agent handler (indigo_agent_mount.c:2473) calls save_config(), which writes defaults. The fix (indigo_agent_mount.c:2479) is minimal and correct: only CONFIG requests with SAVE on and CONFIG not BUSY are taken; BUSY falls through to the generic 'restore in progress' reply; LOAD (including the attach-time request with client NULL) and REMOVE still reach the filter; save_config resets SAVE and publishes CONFIG OK/ALERT. No new lock risk: same call context as the other save_config callers, and config_mutex is only trylocked. Version 0x03000020 -> 0x03000021. Formatting matches AGENTS.md. Test: rebuilt the agent from master into a scratch binary linked with the new test; 'config save request' fails at test_agent_mount.c:1084 without the fix and passes with it (20/20 repeated single runs); make -C indigo_test test-agent-mount 80/80. No leftover processes or temp dirs. The recorded whitespace and command-1 checks are on the current tree 09106367. No defects. Open points (not defects of this change): (1) save_config never raises CONFIG count from 1 to 3 as the generic save did, so after a first CONFIG.SAVE on an agent without a config file Load/Remove stay hidden and a CONFIG.LOAD in that session skips the file (indigo_driver.c:720) until restart; (2) save_config returns silently when its config_mutex probe fails, so such a CONFIG.SAVE gets no CONFIG reply; save_config also se",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 315001.521,
+          "tokens": null
+        },
+        {
+          "attempt_id": "72f406ba-fd23-43bc-a677-d2552f22be53",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-30T22:27:33.460225Z",
+          "last_activity_at": "2026-11-30T22:39:31.350892Z",
+          "ended_at": "2026-11-30T22:39:31.350892Z",
+          "outcome": {
+            "summary": "Review round 2 of master...HEAD (d0712231c, tree 3ab46d62). DEFECT (Imager and Guider): a replayed ADDITIONAL_INSTANCES defers its save past the CONFIG_READER mark, so these agents can still write a partly restored state, and now it stays in the file. Imager: agent_change_property handles ADDITIONAL_INSTANCES with INDIGO_COPY_VALUES_PROCESS_CHANGE(..., additional_instances_handler) (indigo_agent_imager.c:3438). The handler runs on the device queue after agent_change_property_or_restore has already cleared restoring, and calls save_config (indigo_agent_imager.c:2958-2961). Guider: update_instances runs from indigo_set_timer (indigo_agent_guider.c:4830 -> 4401-4411) whenever the filter client is attached, i.e. for a client CONFIG.LOAD. save_config therefore writes the whole file at the point where ADDITIONAL_INSTANCES is replayed. The settings that follow it in file order still hold their pre-load values: Imager AGENT_PROCESS_FEATURES and AGENT_IMAGER_SELECTION; Guider DITHERING_STRATEGY, LOG, PROCESS_FEATURES and SELECTION. Their own replays now skip saving, so nothing writes the restored values afterwards. On master the later replays rewrote the full state, so this is new data loss introduced by the change. Reproduced deterministically (3/3) with scratch cases built against the HEAD and master agent sources. (a) Imager, stale .common with AGENT_IMAGER_SELECTION RADIUS 5 and .config 13: after the attach restore the value in memory is 13 but Imager_Agent.config holds 5 (master: 13). (b) Imager and Guider, .config edited to RADIUS 17, then CONFIG.LOAD: the value in memory is 17 but the file is rewritten with 13 (master: file keeps 17), so the next start reverts the loaded value. The new cases do not catch this because they use AGENT_IMAGER_FOCUS / AGENT_GUIDER_SETTINGS, which come before ADDITIONAL_INSTANCES in the file. Fix: decide at request time. When the ADDITIONAL_INSTANCES request comes from CONFIG_READER, have the deferred additional_instances_handler / update_i",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 717890.667,
+          "tokens": null
+        },
+        {
+          "attempt_id": "32d323fc-14ec-4605-9ec8-f85b838d1b21",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T23:18:27.291879Z",
+          "last_activity_at": "2026-11-30T23:22:58.092439Z",
+          "ended_at": "2026-11-30T23:22:58.092439Z",
+          "outcome": {
+            "summary": "Round 3 (tree a65b98b8). Diff d0712231c..HEAD reviewed closely, master...HEAD skimmed. instances_restoring is set exactly when the deferred work is scheduled (Imager: state != BUSY, same guard as INDIGO_COPY_VALUES_PROCESS_CHANGE; Guider: right before the only indigo_set_timer(update_instances) call), so it is rewritten on every accepted request and cannot leak into a later client change; a request arriving while BUSY is dropped as before and leaves the flag of the pending work. update_instances has no other scheduler; client attach does not start it. Additional instances get freshly allocated private data, so flags are per device. All other save_config() calls in the three agents are synchronous inside agent_change_property (covered by the CONFIG_READER wrapper) or process/client initiated (factory reset, calibration, detach). Verified by building the HEAD tests against the d0712231c agent sources in a scratch dir: Imager 'restore after instances' and 'config load after instances' FAIL, Guider 'config load after instances' FAIL, Guider 'restore after instances' PASS (as the note says); all four PASS against HEAD sources. Scratch case (not committed): after 'config load after instances' a client ADDITIONAL_INSTANCES change to 1 and back to 0 is saved in .config with RADIUS 17 kept, Imager and Guider PASS. Formatting and versions fine; git diff --check clean; recorded checks are on the final tree. Open points (non-blocking): (1) additional_instances_handler()/update_instances() read instances_restoring after indigo_filter_change_property() has already set ADDITIONAL_INSTANCES OK, so a new request accepted in that microsecond window could overwrite the flag before it is read; reading it into a local before the call closes the window (theoretical, needs a client change racing a load replay of the same property). (2) save_config() from calibration completion on a worker thread is skipped if it coincides with a replayed change_property call (restoring is a device-wide fl",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 270800.56,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ac9609b9-d081-4292-a851-e2d63a23a366",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T06:57:21.209014Z",
+          "last_activity_at": "2026-12-01T07:02:44.241769Z",
+          "ended_at": "2026-12-01T07:02:44.241769Z",
+          "outcome": {
+            "summary": "Round 4 review of tree aee05bc8 (focus a65b98b8..HEAD, skim of master...HEAD). Imager additional_instances_handler and Guider update_instances now read instances_restoring before indigo_filter_change_property() sets ADDITIONAL_INSTANCES OK; the flag is only written while the property is not BUSY, so a later request cannot overwrite it before the read. Configuration Agent: AGENT_CONFIG_SETUP requests from CONFIG_READER are applied without save_config(); profile files written by AGENT_CONFIG_SAVE never contain AGENT_CONFIG_SETUP, so the agent's own CONFIG_READER profile load loses no save; other clients still save. Alpaca: AGENT_DEVICES and CAMERA_BAYERPAT requests from CONFIG_READER skip save_config(); define-callback mapping saves and AGENT_DISCOVERY are untouched. Client identification matches Mount/Imager/Guider/Scripting/Scheduler (client name CONFIG_READER). Versions: config 0x03000021 (master 0x03000020), alpaca 0x03000015 (master 0x03000014). Not-affected claims confirmed by reading: Platesolver/Astrometry load synchronously in attach under config_mutex (trylock skips saves) and the bus attach CONFIG.LOAD is dropped by indigo_platesolver_change_property because the filter client is still NULL; Scheduler defers saves while CONFIG is BUSY and replayed commands do not schedule saves. Spot check in scratchpad: test_agent_config and test_agent_alpaca_mapping built from the ticket tests against master agent sources fail restore_does_not_save 3/3 each (config: expected 0 saves, got 2; alpaca: file changed by the replay); against HEAD sources they pass 3/3. Recorded checks command-2..5 and whitespace are on aee05bc8. No defects. Open points (outside scope, pre-existing): the Configuration Agent and Alpaca save_config() still set CONFIG OK/ALERT and update it when another client saves during a running load, so CONFIG can leave BUSY before the load ends (the docs say 'should' and name only Mount/Imager/Guider/Scheduler); the Configuration and Scheduler agents do not ena",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 323032.755,
+          "tokens": null
+        },
+        {
+          "attempt_id": "57bb8a17-5665-462b-86de-509c3f0732a5",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T09:06:01.216267Z",
+          "last_activity_at": "2026-12-01T09:10:42.193903Z",
+          "ended_at": "2026-12-01T09:10:42.193903Z",
+          "outcome": {
+            "summary": "Round 5 (tree 9d0ac9f9, diff 78d12efad..HEAD, master...HEAD skimmed). BUSY handling: in the Configuration, Alpaca and Scripting agents, save_config() still writes and closes the file. It leaves CONFIG state, SAVE and the update alone only while CONFIG is BUSY, and outside a load it publishes OK or ALERT as before. This matches Mount/Imager/Guider. Nothing can leave CONFIG stuck: the base handler refuses CONFIG changes while BUSY (indigo_driver.c:1628), so SAVE cannot be set during a load, and config_restore_handler always ends with OK or ALERT plus an update (indigo_driver.c:683-692). The Scripting on_load_finalizer now waits for the real end of the load. Count 1->3: the Configuration and Scheduler agents now raise it after a successful save, the same as the base CONFIG.SAVE handler. Deleting CONFIG does not fail a restore (config_restore_delete only reacts to the dispatched name, and CONFIG is never dispatched), and the scheduler ignores deletes of its own device. Spot-checked against the round-4 agent sources in a scratch build: Config config_busy_kept_during_load and config_load_after_first_save, and Scripting 'config busy kept during load', FAIL on 78d12efad and PASS on HEAD. The recorded logs confirm Config 59/59, Alpaca mapping/cache, Scheduler 207/207 on 0e317318, and Scripting 41/41 and Sequencer.js 91/91 on 9d0ac9f9. The 0e317318->9d0ac9f9 delta touches only Scripting files and the docs. The Scheduler failure (visibility_starts_at_the_planned_time: no 'Target starts at' reason within 15 s, reason 'all tasks finished') is not plausibly caused by this change, which only adds the CONFIG count change in the scheduler's save_config. The rerun under the different check name command-1 passed 207/207. The docs paragraph matches all seven agents. Versions are above master: Scheduler 33, Config 21, Alpaca 15, Scripting 18. Whitespace is clean and no base drift on the touched files. No defects. Open points: flow status still lists the failed command-3 for this tree; t",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 280977.636,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T20:41:05.349994Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T20:46:20.351515Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of master...HEAD (8fbe71071, tree 09106367). Root cause confirmed from code: agent_change_property had no CONFIG branch, so CONFIG.SAVE reached indigo_device_change_property (indigo_driver.c:1635), which saves SIMULATION/DEVICE_PORT/DEVICE_BAUDRATE (hidden for agents, skipped by indigo_save_property) and ADDITIONAL_INSTANCES; the first save creates the file, so Mount_Agent.config held only ADDITIONAL_INSTANCES. indigo_attach_device (indigo_bus.c:888) then sends CONFIG.LOAD, start_config_restore dispatches ADDITIONAL_INSTANCES after load_properties has released config_mutex, and the agent handler (indigo_agent_mount.c:2473) calls save_config(), which writes defaults. The fix (indigo_agent_mount.c:2479) is minimal and correct: only CONFIG requests with SAVE on and CONFIG not BUSY are taken; BUSY falls through to the generic 'restore in progress' reply; LOAD (including the attach-time request with client NULL) and REMOVE still reach the filter; save_config resets SAVE and publishes CONFIG OK/ALERT. No new lock risk: same call context as the other save_config callers, and config_mutex is only trylocked. Version 0x03000020 -> 0x03000021. Formatting matches AGENTS.md. Test: rebuilt the agent from master into a scratch binary linked with the new test; 'config save request' fails at test_agent_mount.c:1084 without the fix and passes with it (20/20 repeated single runs); make -C indigo_test test-agent-mount 80/80. No leftover processes or temp dirs. The recorded whitespace and command-1 checks are on the current tree 09106367. No defects. Open points (not defects of this change): (1) save_config never raises CONFIG count from 1 to 3 as the generic save did, so after a first CONFIG.SAVE on an agent without a config file Load/Remove stay hidden and a CONFIG.LOAD in that session skips the file (indigo_driver.c:720) until restart; (2) save_config returns silently when its config_mutex probe fails, so such a CONFIG.SAVE gets no CONFIG reply; save_config also se"
+        },
+        {
+          "at": "2026-11-30T22:27:33.460225Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T22:39:31.350892Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review round 2 of master...HEAD (d0712231c, tree 3ab46d62). DEFECT (Imager and Guider): a replayed ADDITIONAL_INSTANCES defers its save past the CONFIG_READER mark, so these agents can still write a partly restored state, and now it stays in the file. Imager: agent_change_property handles ADDITIONAL_INSTANCES with INDIGO_COPY_VALUES_PROCESS_CHANGE(..., additional_instances_handler) (indigo_agent_imager.c:3438). The handler runs on the device queue after agent_change_property_or_restore has already cleared restoring, and calls save_config (indigo_agent_imager.c:2958-2961). Guider: update_instances runs from indigo_set_timer (indigo_agent_guider.c:4830 -> 4401-4411) whenever the filter client is attached, i.e. for a client CONFIG.LOAD. save_config therefore writes the whole file at the point where ADDITIONAL_INSTANCES is replayed. The settings that follow it in file order still hold their pre-load values: Imager AGENT_PROCESS_FEATURES and AGENT_IMAGER_SELECTION; Guider DITHERING_STRATEGY, LOG, PROCESS_FEATURES and SELECTION. Their own replays now skip saving, so nothing writes the restored values afterwards. On master the later replays rewrote the full state, so this is new data loss introduced by the change. Reproduced deterministically (3/3) with scratch cases built against the HEAD and master agent sources. (a) Imager, stale .common with AGENT_IMAGER_SELECTION RADIUS 5 and .config 13: after the attach restore the value in memory is 13 but Imager_Agent.config holds 5 (master: 13). (b) Imager and Guider, .config edited to RADIUS 17, then CONFIG.LOAD: the value in memory is 17 but the file is rewritten with 13 (master: file keeps 17), so the next start reverts the loaded value. The new cases do not catch this because they use AGENT_IMAGER_FOCUS / AGENT_GUIDER_SETTINGS, which come before ADDITIONAL_INSTANCES in the file. Fix: decide at request time. When the ADDITIONAL_INSTANCES request comes from CONFIG_READER, have the deferred additional_instances_handler / update_i"
+        },
+        {
+          "at": "2026-11-30T23:18:27.291879Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T23:22:58.092439Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 3 (tree a65b98b8). Diff d0712231c..HEAD reviewed closely, master...HEAD skimmed. instances_restoring is set exactly when the deferred work is scheduled (Imager: state != BUSY, same guard as INDIGO_COPY_VALUES_PROCESS_CHANGE; Guider: right before the only indigo_set_timer(update_instances) call), so it is rewritten on every accepted request and cannot leak into a later client change; a request arriving while BUSY is dropped as before and leaves the flag of the pending work. update_instances has no other scheduler; client attach does not start it. Additional instances get freshly allocated private data, so flags are per device. All other save_config() calls in the three agents are synchronous inside agent_change_property (covered by the CONFIG_READER wrapper) or process/client initiated (factory reset, calibration, detach). Verified by building the HEAD tests against the d0712231c agent sources in a scratch dir: Imager 'restore after instances' and 'config load after instances' FAIL, Guider 'config load after instances' FAIL, Guider 'restore after instances' PASS (as the note says); all four PASS against HEAD sources. Scratch case (not committed): after 'config load after instances' a client ADDITIONAL_INSTANCES change to 1 and back to 0 is saved in .config with RADIUS 17 kept, Imager and Guider PASS. Formatting and versions fine; git diff --check clean; recorded checks are on the final tree. Open points (non-blocking): (1) additional_instances_handler()/update_instances() read instances_restoring after indigo_filter_change_property() has already set ADDITIONAL_INSTANCES OK, so a new request accepted in that microsecond window could overwrite the flag before it is read; reading it into a local before the call closes the window (theoretical, needs a client change racing a load replay of the same property). (2) save_config() from calibration completion on a worker thread is skipped if it coincides with a replayed change_property call (restoring is a device-wide fl"
+        },
+        {
+          "at": "2026-12-01T06:57:21.209014Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T07:02:44.241769Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 4 review of tree aee05bc8 (focus a65b98b8..HEAD, skim of master...HEAD). Imager additional_instances_handler and Guider update_instances now read instances_restoring before indigo_filter_change_property() sets ADDITIONAL_INSTANCES OK; the flag is only written while the property is not BUSY, so a later request cannot overwrite it before the read. Configuration Agent: AGENT_CONFIG_SETUP requests from CONFIG_READER are applied without save_config(); profile files written by AGENT_CONFIG_SAVE never contain AGENT_CONFIG_SETUP, so the agent's own CONFIG_READER profile load loses no save; other clients still save. Alpaca: AGENT_DEVICES and CAMERA_BAYERPAT requests from CONFIG_READER skip save_config(); define-callback mapping saves and AGENT_DISCOVERY are untouched. Client identification matches Mount/Imager/Guider/Scripting/Scheduler (client name CONFIG_READER). Versions: config 0x03000021 (master 0x03000020), alpaca 0x03000015 (master 0x03000014). Not-affected claims confirmed by reading: Platesolver/Astrometry load synchronously in attach under config_mutex (trylock skips saves) and the bus attach CONFIG.LOAD is dropped by indigo_platesolver_change_property because the filter client is still NULL; Scheduler defers saves while CONFIG is BUSY and replayed commands do not schedule saves. Spot check in scratchpad: test_agent_config and test_agent_alpaca_mapping built from the ticket tests against master agent sources fail restore_does_not_save 3/3 each (config: expected 0 saves, got 2; alpaca: file changed by the replay); against HEAD sources they pass 3/3. Recorded checks command-2..5 and whitespace are on aee05bc8. No defects. Open points (outside scope, pre-existing): the Configuration Agent and Alpaca save_config() still set CONFIG OK/ALERT and update it when another client saves during a running load, so CONFIG can leave BUSY before the load ends (the docs say 'should' and name only Mount/Imager/Guider/Scheduler); the Configuration and Scheduler agents do not ena"
+        },
+        {
+          "at": "2026-12-01T09:06:01.216267Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T09:10:42.193903Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Round 5 (tree 9d0ac9f9, diff 78d12efad..HEAD, master...HEAD skimmed). BUSY handling: in the Configuration, Alpaca and Scripting agents, save_config() still writes and closes the file. It leaves CONFIG state, SAVE and the update alone only while CONFIG is BUSY, and outside a load it publishes OK or ALERT as before. This matches Mount/Imager/Guider. Nothing can leave CONFIG stuck: the base handler refuses CONFIG changes while BUSY (indigo_driver.c:1628), so SAVE cannot be set during a load, and config_restore_handler always ends with OK or ALERT plus an update (indigo_driver.c:683-692). The Scripting on_load_finalizer now waits for the real end of the load. Count 1->3: the Configuration and Scheduler agents now raise it after a successful save, the same as the base CONFIG.SAVE handler. Deleting CONFIG does not fail a restore (config_restore_delete only reacts to the dispatched name, and CONFIG is never dispatched), and the scheduler ignores deletes of its own device. Spot-checked against the round-4 agent sources in a scratch build: Config config_busy_kept_during_load and config_load_after_first_save, and Scripting 'config busy kept during load', FAIL on 78d12efad and PASS on HEAD. The recorded logs confirm Config 59/59, Alpaca mapping/cache, Scheduler 207/207 on 0e317318, and Scripting 41/41 and Sequencer.js 91/91 on 9d0ac9f9. The 0e317318->9d0ac9f9 delta touches only Scripting files and the docs. The Scheduler failure (visibility_starts_at_the_planned_time: no 'Target starts at' reason within 15 s, reason 'all tasks finished') is not plausibly caused by this change, which only adds the CONFIG count change in the scheduler's save_config. The rerun under the different check name command-1 passed 207/207. The docs paragraph matches all seven agents. Versions are above master: Scheduler 33, Config 21, Alpaca 15, Scripting 18. Whitespace is clean and no base drift on the touched files. No defects. Open points: flow status still lists the failed command-3 for this tree; t"
+        }
+      ],
+      "result": {
+        "summary": "Round 5 (tree 9d0ac9f9, diff 78d12efad..HEAD, master...HEAD skimmed). BUSY handling: in the Configuration, Alpaca and Scripting agents, save_config() still writes and closes the file. It leaves CONFIG state, SAVE and the update alone only while CONFIG is BUSY, and outside a load it publishes OK or ALERT as before. This matches Mount/Imager/Guider. Nothing can leave CONFIG stuck: the base handler refuses CONFIG changes while BUSY (indigo_driver.c:1628), so SAVE cannot be set during a load, and config_restore_handler always ends with OK or ALERT plus an update (indigo_driver.c:683-692). The Scripting on_load_finalizer now waits for the real end of the load. Count 1->3: the Configuration and Scheduler agents now raise it after a successful save, the same as the base CONFIG.SAVE handler. Deleting CONFIG does not fail a restore (config_restore_delete only reacts to the dispatched name, and CONFIG is never dispatched), and the scheduler ignores deletes of its own device. Spot-checked against the round-4 agent sources in a scratch build: Config config_busy_kept_during_load and config_load_after_first_save, and Scripting 'config busy kept during load', FAIL on 78d12efad and PASS on HEAD. The recorded logs confirm Config 59/59, Alpaca mapping/cache, Scheduler 207/207 on 0e317318, and Scripting 41/41 and Sequencer.js 91/91 on 9d0ac9f9. The 0e317318->9d0ac9f9 delta touches only Scripting files and the docs. The Scheduler failure (visibility_starts_at_the_planned_time: no 'Target starts at' reason within 15 s, reason 'all tasks finished') is not plausibly caused by this change, which only adds the CONFIG count change in the scheduler's save_config. The rerun under the different check name command-1 passed 207/207. The docs paragraph matches all seven agents. Versions are above master: Scheduler 33, Config 21, Alpaca 15, Scripting 18. Whitespace is clean and no base drift on the touched files. No defects. Open points: flow status still lists the failed command-3 for this tree; t",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1907703.139,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 5
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "22538840-271f-4715-8257-45a0734b3efa",
+      "event": "ticket/created",
+      "at": "2026-11-30T20:32:11.249336Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "994171b7-db84-4569-abba-ec8a78ec325a",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T20:32:31.256040Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a5415070-cba0-49b8-9fd1-51482ae0c606",
+      "event": "task/progress",
+      "at": "2026-11-30T20:32:36.849370Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Implementation started on branch ticket/eac0821a-bc0f-4313-9ece-d6ed1f40613c"
+    },
+    {
+      "event_id": "988c8128-48e2-44a6-94fc-ddf87ee7bb6e",
+      "event": "ticket/started",
+      "at": "2026-11-30T20:32:36.851293Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/eac0821a-bc0f-4313-9ece-d6ed1f40613c",
+      "base": "master"
+    },
+    {
+      "event_id": "0f48f7fa-f2c6-4c9a-bad3-8b7a9b92596f",
+      "event": "task/progress",
+      "at": "2026-11-30T20:33:01.899836Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Implementer launched; reading agent_mount save_config and indigo_driver.c save/load",
+      "attempt_id": "8e3c8e29-5d49-438d-a604-b413321c4966",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ea4728b8-52d1-4558-aaaa-074de9450b82",
+      "event": "task/progress",
+      "at": "2026-11-30T20:37:49.477352Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Writing Mount Agent reproduction test for CONFIG.SAVE and concurrent saves"
+    },
+    {
+      "event_id": "25c7bdae-11cc-4f9c-a030-c0263d1f0e66",
+      "event": "task/progress",
+      "at": "2026-11-30T20:37:49.566033Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Writing Mount Agent reproduction test for CONFIG.SAVE and concurrent saves"
+    },
+    {
+      "event_id": "62db2cbb-d1a6-49c6-9ef2-a7be20b81716",
+      "event": "ticket/note",
+      "at": "2026-11-30T20:40:13.775136Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction (before fix, deterministic): new case 'config save request' in indigo_test/integration/test_agent_mount.c. With the site set to 48.125/17.25, FOV width 2.5 and MAKE_DOME_SLAVING_PERSISTENT On, a CONFIG.SAVE request to 'Mount Agent' (sent by the Configuration Agent autosave on profile save, or by any client) went through indigo_filter_change_property -> indigo_device_change_property, whose generic save writes only SIMULATION/DEVICE_PORT/DEVICE_BAUDRATE (hidden for agents) and ADDITIONAL_INSTANCES; the first written property truncates Mount_Agent.config, so the file held only ADDITIONAL_INSTANCES COUNT 0. If the process then ends without detaching the agent (INDIGO A1 does not unload drivers on quit; a detach would save the full set again and hide it), the next start restores nothing but ADDITIONAL_INSTANCES; the attach-time CONFIG.LOAD restore dispatches ADDITIONAL_INSTANCES, whose handler calls save_config(), which rewrites Mount_Agent.config with all agent defaults: GEOGRAPHIC_COORDINATES 0/0/0, AGENT_MOUNT_FOV 0, MAKE_*_PERSISTENT Off - exactly the file observed in A1. Before the fix the case failed at the first file check (file contained only ADDITIONAL_INSTANCES) and, with the file checks disabled, the restarted agent had latitude 0 and the rewritten file showed all defaults. After the fix (Mount Agent handles CONFIG.SAVE with its own save_config(), DRIVER_VERSION 0x03000021) the case passes: the CONFIG.SAVE file holds every agent setting, the restart restores them and the restore-time rewrite keeps the site. Corrupted names (Mount Agentt.config, Mount__gent.common): make_config_file_name() results were kept in a static path buffer in indigo_open_config_file()/test_config_file()/indigo_remove_properties() until be95066ca (2026-11-16); concurrent config opens of different devices interleaved in that buffer, which can open or create a wrong file name and also make a load read a wrong file (agent left on defaults, next save writes them). Already fixed ",
+      "tokens": null
+    },
+    {
+      "event_id": "b0d5119c-1004-49c4-839f-2c5271539142",
+      "event": "task/progress",
+      "at": "2026-11-30T20:40:16.995257Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Running flow checks: configured checks and test-agent-mount"
+    },
+    {
+      "event_id": "c53c89be-44f5-4a49-b015-247e68ba93f1",
+      "event": "task/progress",
+      "at": "2026-11-30T20:40:17.364135Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b72fc085-115c-42df-bf58-367502b56145",
+      "event": "task/progress",
+      "at": "2026-11-30T20:40:17.390433Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d7e8fd60-3edd-4015-b830-7af03c1b2719",
+      "event": "check/passed",
+      "at": "2026-11-30T20:40:17.392147Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8fbe71071235aee16cc19bc03e231f387fc7e578",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c077153e-cf7a-42b6-aceb-fab0e332903f",
+      "event": "task/progress",
+      "at": "2026-11-30T20:40:21.028284Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-1 started: make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -C indigo_test test-agent-mount"
+    },
+    {
+      "event_id": "ee2de8c3-6fcc-43c0-9b5b-d702cdb7ac3a",
+      "event": "task/progress",
+      "at": "2026-11-30T20:40:31.103833Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "6eb29559-5080-4c92-9409-98912f68ff59",
+      "event": "check/passed",
+      "at": "2026-11-30T20:40:31.106009Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "8fbe71071235aee16cc19bc03e231f387fc7e578",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "1061066c-edc0-4baf-a718-b32a97408be8",
+      "event": "task/progress",
+      "at": "2026-11-30T20:41:05.350057Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e9cadc16-b429-4ce1-9170-1c9c948f7cba",
+      "event": "review/started",
+      "at": "2026-11-30T20:41:05.351248Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "371e1354-2704-4126-9657-fc48953aacfa",
+      "event": "task/progress",
+      "at": "2026-11-30T20:41:34.973232Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Reviewer launched",
+      "attempt_id": "291e81f2-d09d-4866-8bdc-4fa747abee74",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "db30d772-14aa-43d1-bc1d-a3c6998cb5f1",
+      "event": "task/progress",
+      "at": "2026-11-30T20:43:44.251497Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Building agent_mount and running make -C indigo_test test-agent-mount in worktree"
+    },
+    {
+      "event_id": "ab2f1e78-1171-4438-b87c-631674cd6986",
+      "event": "task/progress",
+      "at": "2026-11-30T20:45:18.201659Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Linking a scratch test binary with the fix reverted to confirm the new case fails"
+    },
+    {
+      "event_id": "1c35a03d-41f3-4d04-b2fe-bf6a402d5b45",
+      "event": "task/progress",
+      "at": "2026-11-30T20:46:20.351605Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a64c0c7a-c6c4-40f4-a3c6-7c0e5daae316",
+      "event": "review/passed",
+      "at": "2026-11-30T20:46:20.352931Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8fbe71071235aee16cc19bc03e231f387fc7e578"
+    },
+    {
+      "event_id": "dd261bb6-28f2-435e-8434-a12d1ffc99e7",
+      "event": "ticket/note",
+      "at": "2026-11-30T20:49:28.631236Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions after review round 1 (pass): (1) keep investigating in this ticket what triggers the site loss in INDIGO A1 - the owner did not save a configuration, so the CONFIG.SAVE path found so far is not proven to be the trigger in A1; (2) apply the same CONFIG.SAVE fix and test to the Imager, Guider, Alpaca and Scripting agents in this ticket; (3) fix in this ticket that the Mount Agent save_config() does not raise CONFIG count 1->3 after the first save and that a CONFIG.SAVE gets no CONFIG reply when the config_mutex probe fails; (4) the unproven save_config() trylock race is recorded as a hypothesis, not fixed.",
+      "tokens": null
+    },
+    {
+      "event_id": "c42c1c41-9bf2-4f70-8524-9738fcc7e94c",
+      "event": "task/progress",
+      "at": "2026-11-30T20:49:33.495186Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Extending CONFIG.SAVE fix to Imager, Guider, Alpaca, Scripting agents; CONFIG count and busy reply"
+    },
+    {
+      "event_id": "42c799c4-cf6f-46d6-90e7-3b2faa3e5686",
+      "event": "ticket/note",
+      "at": "2026-11-30T20:50:13.243620Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: this is a regression, saving the site worked for years. Investigate by running the same scenario on the version before the suspect change and on master; prime suspect d37399927 (2026-09-11, asynchronous config restore) which releases config_mutex during the attach-time restore, so replayed properties trigger save_config() on a partly restored state.",
+      "tokens": null
+    },
+    {
+      "event_id": "af8ce641-60d4-4618-941f-df7f248d14fd",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:02:24.239765Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Regression found by version comparison (scenario program run against builds of d37399927^ = 14917c207, d37399927 and the ticket tree; HOME isolated, Mount_Agent.config with site 48.125/17.25, optional stale Mount_Agent.common holding the agent properties with site 0/0; the program samples Mount_Agent.config after every agent property event and every 10 ms). d37399927^: the attach-time restore never writes Mount_Agent.config (with and without .common; default site written: no). d37399927 and master: every start rewrites Mount_Agent.config once per replayed agent property (each replayed GEOGRAPHIC_COORDINATES, AGENT_SITE_DATA_SOURCE, AGENT_MOUNT_FOV, ... calls save_config(), which also flips the hidden CONFIG state from BUSY to OK in the middle of the restore); with the stale .common the replay of its GEOGRAPHIC_COORDINATES 0/0 is saved into Mount_Agent.config (default site written: yes) until the .config part of the same restore replays the real site. Restarting from the file captured in that window gives agent latitude 0 and keeps 0/0 in the file, i.e. the reported loss; any end of the process, detach (it saves) or stop of the restore inside that window persists it. Cause: before d37399927 the CONFIG.LOAD replay ran synchronously while holding config_mutex, so the trylock probe of every agent save_config() skipped saves during it; the asynchronous restore releases config_mutex between dispatches. Test: 'restore keeps saved site' in indigo_test/integration/test_agent_mount.c (fails on master: default site written during the restore; passes with the fix). Fix: the agent save_config() does nothing while CONFIG is BUSY (a restore is running), restoring the pre-d37399927 behaviour; after the fix the scenario program shows CONFIG BUSY until the restore ends and no write of Mount_Agent.config during it. A shared refusal in indigo_save_property() was rejected: it changes the result of every save during a restore, e.g. the Configuration Agent reports a failed save of the rep",
+      "tokens": null
+    },
+    {
+      "event_id": "e1f94b49-84a9-4df1-9daa-108d4aa231a8",
+      "event": "task/progress",
+      "at": "2026-11-30T21:09:19.016144Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running flow check: agent builds and mount/imager/guider/scripting/alpaca suites"
+    },
+    {
+      "event_id": "a1b91921-4874-42f8-a7b5-b277951551e4",
+      "event": "task/progress",
+      "at": "2026-11-30T21:09:23.235225Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: for d in agent_mount agent_imager agent_guider agent_alpaca agent_scripting ccd_simulator; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all"
+    },
+    {
+      "event_id": "bbafc4ea-1505-4d2f-bb9a-703396ff4708",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:12:51.757600Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner extension results (each new test run against the master driver source first, then against the fixed source). Imager Agent and Guider Agent: affected by CONFIG.SAVE (before: file without the agent setting, AGENT_IMAGER_FOCUS / AGENT_GUIDER_SETTINGS missing), by the restore-time save regression (before: a stale .common value written into .config during the attach restore), by the count gap (before: CONFIG.LOAD after the first save ignored the edited file) and by the silent locked save (before: CONFIG not ALERT); new cases 'config save request', 'restore does not save', 'config load after first save', 'config save locked' in test_agent_imager.c and test_agent_guider.c fail before and pass after; fix as in the Mount Agent, DRIVER_VERSION imager 0x03000047->0x03000048, guider 0x03000042->0x03000043. Alpaca Agent: not affected by CONFIG.SAVE (probe on master: the generic save writes nothing for agents with hidden SIMULATION/PORT/BAUDRATE/ADDITIONAL_INSTANCES and the file kept AGENT_ALPACA_DEVICES and AGENT_ALPACA_CAMERA_BAYERPAT), so no handler added; count gap present: new case 'config_save_enables_load' in test_agent_alpaca_mapping.c (before: count 1 after the first save) fixed, version 0x03000014->0x03000015; restore-time saves left unchanged (its device mapping saves come from define callbacks during startup, a BUSY skip could drop them). Scripting Agent: not affected by CONFIG.SAVE (probe on master: file kept the script) and not by the restore-time saves (ADD_SCRIPT replays from CONFIG_READER already skip save_config; a .common restore probe passed on master), so no handler and no skip; count gap present: new case 'config load after first save' in test_agent_scripting.c (before: the second script added to the file was not loaded) fixed, version 0x03000017->0x03000018. Mount Agent: cases 'restore keeps saved site', 'config load after first save', 'config save locked' fail before and pass after. 2(b): the CONFIG reply on a failed probe is set on the device (ALERT",
+      "tokens": null
+    },
+    {
+      "event_id": "c3541668-75a9-4638-8061-6ecd9bd7ed99",
+      "event": "task/progress",
+      "at": "2026-11-30T21:24:23.279745Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 timed out after 900 s"
+    },
+    {
+      "event_id": "b95ab8b6-fbd2-4f1f-b775-43b039652279",
+      "event": "check/failed",
+      "at": "2026-11-30T21:24:23.282657Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "7d7c0c9b7dd5c8938880e68beeba07696b84e9ac",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "825986d1-8833-4d5b-aa94-5943d8192b58",
+      "event": "task/progress",
+      "at": "2026-11-30T21:24:42.385898Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: for d in agent_mount agent_imager agent_guider agent_alpaca agent_scripting ccd_simulator; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all"
+    },
+    {
+      "event_id": "fcd53dbd-4e5d-4d2d-ab78-954b683dc3c7",
+      "event": "task/progress",
+      "at": "2026-11-30T21:24:42.697360Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "b2a82ac2-d0e0-4c43-b2d9-8810550cabd2",
+      "event": "task/progress",
+      "at": "2026-11-30T21:24:42.699828Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make -C indigo_test test-agent-mount"
+    },
+    {
+      "event_id": "1ea2ca99-e8c9-4e1a-b649-0cd66a602f5a",
+      "event": "task/progress",
+      "at": "2026-11-30T21:24:53.375798Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "be7e6c3a-3761-499b-81d3-e41d699fe61c",
+      "event": "task/progress",
+      "at": "2026-11-30T21:24:53.379239Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 started: make -C indigo_test test-agent-imager test-agent-imager-instances test-agent-imager-guider-mount"
+    },
+    {
+      "event_id": "49cbb234-4072-4cea-b97f-277fc0414420",
+      "event": "task/progress",
+      "at": "2026-11-30T21:30:34.134026Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 failed: exit code 2"
+    },
+    {
+      "event_id": "b1a54c8d-c549-4164-b004-5575cfcdacb7",
+      "event": "task/progress",
+      "at": "2026-11-30T21:30:34.141828Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-4 started: make -C indigo_test test-agent-guider"
+    },
+    {
+      "event_id": "7b957c17-5d1d-419d-9d8e-9c51b61dd31c",
+      "event": "task/progress",
+      "at": "2026-11-30T21:48:24.451717Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-4 failed: exit code 2"
+    },
+    {
+      "event_id": "622a682f-3900-44fd-a12b-feb0b68e7f63",
+      "event": "task/progress",
+      "at": "2026-11-30T21:48:24.458652Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-5 started: make -C indigo_test test-agent-scripting test-agent-alpaca-mapping test-agent-alpaca-cache"
+    },
+    {
+      "event_id": "3396931e-b35c-4525-9560-db113632bc43",
+      "event": "task/progress",
+      "at": "2026-11-30T21:48:42.413754Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-5 passed"
+    },
+    {
+      "event_id": "09f79197-f384-4f60-a443-bc17b8726786",
+      "event": "check/failed",
+      "at": "2026-11-30T21:48:42.417329Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "5ffed0aa67177c4de6f74ccf45a6b20604b4bcf7",
+      "checks": "command-1 passed, command-2 passed, command-3 FAILED, command-4 FAILED, command-5 passed"
+    },
+    {
+      "event_id": "090ed2e0-814b-461a-a69f-22174bab90fb",
+      "event": "ticket/note",
+      "at": "2026-11-30T21:51:02.993440Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Design correction of the restore-save fix: a first version skipped every agent save while CONFIG was BUSY; the existing Guider case 'output default and persistence' then failed (167/168), because a client change made while the attach restore was still running (the guider restore takes seconds) was no longer saved. The final fix skips only the saves of settings replayed by a configuration load: the Mount, Imager and Guider agents register a change_property wrapper that marks requests from the CONFIG_READER client (the restore client and the synchronous load) and save_config() returns without saving for them; client saves during a load are written as before but leave CONFIG BUSY (CONFIG state, SAVE item and update are not touched while BUSY). The Scripting Agent already skips saves for CONFIG_READER requests. All new cases still fail on the master driver sources and pass with the fix; the scenario program shows no write of the default site with the fix.",
+      "tokens": null
+    },
+    {
+      "event_id": "855874b2-ba05-4afd-9bbb-7b41f8be8c68",
+      "event": "task/progress",
+      "at": "2026-11-30T21:51:12.579566Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Re-running split flow checks after the CONFIG_READER save skip"
+    },
+    {
+      "event_id": "b1d231b2-892d-4f3d-958d-d7e185800ea7",
+      "event": "task/progress",
+      "at": "2026-11-30T21:51:12.939964Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: for d in agent_mount agent_imager agent_guider agent_alpaca agent_scripting ccd_simulator mount_simulator; do make -j8 -C indigo_drivers/$d -f ../../M"
+    },
+    {
+      "event_id": "7a3a8347-4ba3-4c33-a0b1-860624c0df7e",
+      "event": "task/progress",
+      "at": "2026-11-30T21:51:13.618357Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "073bae6b-f715-4518-b578-11b3c5f8159e",
+      "event": "task/progress",
+      "at": "2026-11-30T21:51:13.621078Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make -C indigo_test test-agent-mount"
+    },
+    {
+      "event_id": "725b47c4-2f83-4c2f-8fb3-f996971b97a8",
+      "event": "task/progress",
+      "at": "2026-11-30T21:51:24.398307Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "21c5e411-182c-4aa6-b894-1fc8308fb584",
+      "event": "task/progress",
+      "at": "2026-11-30T21:51:24.402091Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 started: make -C indigo_test test-agent-imager test-agent-imager-instances test-agent-imager-guider-mount"
+    },
+    {
+      "event_id": "4729f08e-5773-4886-8a49-4ebedbaf6fab",
+      "event": "task/progress",
+      "at": "2026-11-30T22:08:52.157487Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "ac966c4b-1444-4abe-bcee-6c01c5f02aa7",
+      "event": "task/progress",
+      "at": "2026-11-30T22:08:52.163166Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-4 started: make -C indigo_test test-agent-guider"
+    },
+    {
+      "event_id": "6f06238f-1be5-4eb4-9f87-d727fe8393ed",
+      "event": "task/progress",
+      "at": "2026-11-30T22:26:31.302286Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-4 passed"
+    },
+    {
+      "event_id": "14629b77-fabb-4859-911f-91a26c97b8f3",
+      "event": "task/progress",
+      "at": "2026-11-30T22:26:31.309658Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-5 started: make -C indigo_test test-agent-scripting test-agent-alpaca-mapping test-agent-alpaca-cache"
+    },
+    {
+      "event_id": "898e2f5c-e249-4749-bf92-8a0657d4cbfc",
+      "event": "task/progress",
+      "at": "2026-11-30T22:26:46.870389Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-5 passed"
+    },
+    {
+      "event_id": "5767afff-cc7a-4959-b21d-456a9d1c95be",
+      "event": "check/passed",
+      "at": "2026-11-30T22:26:46.874298Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+      "checks": "command-1 passed, command-2 passed, command-3 passed, command-4 passed, command-5 passed"
+    },
+    {
+      "event_id": "3eaf2d99-063d-48d9-a72d-16e4d7ab2d06",
+      "event": "task/progress",
+      "at": "2026-11-30T22:27:00.402201Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cb977c02-9c50-4694-9e43-3a43ac1b2e4d",
+      "event": "task/progress",
+      "at": "2026-11-30T22:27:00.443334Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "58dce2d3-0bf6-432b-ab71-6d3556ace21e",
+      "event": "check/passed",
+      "at": "2026-11-30T22:27:00.445833Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "114631f5-4ff3-4416-8f36-0006c79dbbe4",
+      "event": "task/progress",
+      "at": "2026-11-30T22:27:33.460418Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f2dd93f1-ac6a-4a20-9c8a-2afdd52d2e84",
+      "event": "review/started",
+      "at": "2026-11-30T22:27:33.461761Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "ee10ac0c-3c74-42c9-a32d-af368e1ddd55",
+      "event": "task/progress",
+      "at": "2026-11-30T22:28:03.665871Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Reviewer round 2 started: reading diff master...HEAD",
+      "attempt_id": "72f406ba-fd23-43bc-a677-d2552f22be53",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ee2d16a9-8b92-46dc-8ff2-5928370eadc0",
+      "event": "task/progress",
+      "at": "2026-11-30T22:30:02.126472Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Probing Imager restore: ADDITIONAL_INSTANCES handler save vs later settings (scratch test)"
+    },
+    {
+      "event_id": "3926f9b8-c3e8-4926-9cd8-4daf36580c9a",
+      "event": "task/progress",
+      "at": "2026-11-30T22:38:39.047957Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Spot-check: Mount restore case against master agent source (scratch build)"
+    },
+    {
+      "event_id": "2d460f05-d845-41d2-a421-9c9406b43d7f",
+      "event": "task/progress",
+      "at": "2026-11-30T22:39:31.350985Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "1bb112c9-792d-482f-a61f-31ad24ad912c",
+      "event": "task/progress",
+      "at": "2026-11-30T22:39:31.351009Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "eb6c2e18-6bcf-4c17-9fb4-d2cf3cf77f80",
+      "event": "review/changes_requested",
+      "at": "2026-11-30T22:39:31.352668Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d"
+    },
+    {
+      "event_id": "8283bdaf-9a75-4d11-b810-2a5e520688cd",
+      "event": "task/progress",
+      "at": "2026-11-30T22:40:08.692001Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Fixing deferred ADDITIONAL_INSTANCES saves during restore in Imager and Guider"
+    },
+    {
+      "event_id": "8b8dad59-cd6f-424f-a4b4-0c43c4b206a4",
+      "event": "task/progress",
+      "at": "2026-11-30T22:42:37.657549Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Re-running Mount, Imager, instances, cooperation and Guider suites after the deferred-save fix"
+    },
+    {
+      "event_id": "ddfbb3f0-d6b1-4bc4-b5ab-bec3176b1edc",
+      "event": "task/progress",
+      "at": "2026-11-30T22:42:37.941000Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-1 started: for d in agent_mount agent_imager agent_guider ccd_simulator mount_simulator; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; do"
+    },
+    {
+      "event_id": "67f23d2f-5e9e-4979-ba7b-50b5b2ec9022",
+      "event": "task/progress",
+      "at": "2026-11-30T22:42:38.198770Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "1e468281-1d0c-4ddf-b4eb-c07978201269",
+      "event": "task/progress",
+      "at": "2026-11-30T22:42:38.201600Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-2 started: make -C indigo_test test-agent-mount"
+    },
+    {
+      "event_id": "0014b67b-84ce-40e9-9dd8-dbd4b66d21c6",
+      "event": "ticket/note",
+      "at": "2026-11-30T22:42:44.787682Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review round 2 fix: the Imager additional_instances_handler (queued by INDIGO_COPY_VALUES_PROCESS_CHANGE) and the Guider update_instances timer saved after the replay wrapper had cleared 'restoring', writing older values of settings replayed after ADDITIONAL_INSTANCES (AGENT_*_SELECTION etc.) which were then never saved. Both agents now record at request time whether the ADDITIONAL_INSTANCES request is a replay (instances_restoring, set when the deferred work is scheduled) and the deferred code skips save_config() for it. Other deferred save paths checked: Imager/Guider factory reset (process start) and Guider calibration/AO calibration completion are client or process initiated; Imager filter_handler does not save; the Mount Agent handles ADDITIONAL_INSTANCES synchronously. New cases in test_agent_imager.c and test_agent_guider.c: 'restore after instances' (stale .common AGENT_*_SELECTION RADIUS 5, .config 13, restart) and 'config load after instances' (.config edited to 17, CONFIG.LOAD). Before the fix (3 runs each): Imager 'restore after instances' FAIL 3/3 (file RADIUS 5), Imager 'config load after instances' FAIL 3/3 (file 13), Guider 'config load after instances' FAIL 3/3 (file 13); Guider 'restore after instances' PASSED 3/3 before the fix (the deferred path is not taken during the attach restore here), kept as coverage. After the fix all pass 3/3. Removed /tmp/indigo_guider_test_0BEITY, left by the first combined check that was killed at its 900 s timeout; the suites remove their folders when they finish.",
+      "tokens": null
+    },
+    {
+      "event_id": "ea653834-8492-4c7f-a5ef-cd9fefbecb1a",
+      "event": "task/progress",
+      "at": "2026-11-30T22:42:51.965956Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "24e5c9bb-b7d1-4a73-8267-ed980925e28b",
+      "event": "task/progress",
+      "at": "2026-11-30T22:42:51.970551Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-3 started: make -C indigo_test test-agent-imager test-agent-imager-instances test-agent-imager-guider-mount"
+    },
+    {
+      "event_id": "86c99fe8-2a14-456e-ba4d-a0a35154a5cd",
+      "event": "task/progress",
+      "at": "2026-11-30T22:59:59.683456Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "4f0e5e6d-698d-4848-8f19-17ffff1e0c53",
+      "event": "task/progress",
+      "at": "2026-11-30T22:59:59.689821Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-4 started: make -C indigo_test test-agent-guider"
+    },
+    {
+      "event_id": "c66917c9-cb77-497d-8d4a-6962839346d8",
+      "event": "task/progress",
+      "at": "2026-11-30T23:17:49.567161Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check command-4 passed"
+    },
+    {
+      "event_id": "43b87110-fe1d-403b-9ecb-5256a5995e17",
+      "event": "check/passed",
+      "at": "2026-11-30T23:17:49.574730Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "58910f10ec09ba737f4abff3c2630131ea339a30",
+      "checks": "command-1 passed, command-2 passed, command-3 passed, command-4 passed"
+    },
+    {
+      "event_id": "7b6b145e-fae2-4994-bca5-792c1dfb8c35",
+      "event": "task/progress",
+      "at": "2026-11-30T23:17:57.115880Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "89ecff0d-166d-4379-84a7-b009c61bd403",
+      "event": "task/progress",
+      "at": "2026-11-30T23:17:57.144299Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "44688072-4d0e-4edd-87f1-32dff33d83d7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "240c0379-eff0-4942-b98c-832a4681860e",
+      "event": "check/passed",
+      "at": "2026-11-30T23:17:57.146873Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "58910f10ec09ba737f4abff3c2630131ea339a30",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "999a6b28-bedd-4a3a-a2c7-797e5ab139b3",
+      "event": "task/progress",
+      "at": "2026-11-30T23:18:27.292021Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review started"
+    },
+    {
+      "event_id": "be7b34b9-228f-411d-b276-3468317c3cd3",
+      "event": "review/started",
+      "at": "2026-11-30T23:18:27.293315Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "d7a26c18-6f8b-4857-8ac9-9aa7ed11d1bb",
+      "event": "task/progress",
+      "at": "2026-11-30T23:18:47.387095Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Round 3 reviewer launched",
+      "attempt_id": "32d323fc-14ec-4605-9ec8-f85b838d1b21",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e905e9c3-9700-4e0e-aa0c-71fb48e3455a",
+      "event": "task/progress",
+      "at": "2026-11-30T23:20:10.551708Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Building new instance tests against d0712231c agent sources in scratchpad"
+    },
+    {
+      "event_id": "98693702-d992-47d5-ad9f-635d2c58bb01",
+      "event": "task/progress",
+      "at": "2026-11-30T23:22:31.184895Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Scratch case: client ADDITIONAL_INSTANCES change after CONFIG.LOAD still saves"
+    },
+    {
+      "event_id": "43421942-54d3-4857-a832-df438475157d",
+      "event": "task/progress",
+      "at": "2026-11-30T23:22:58.092529Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b29027ba-56ab-4014-bacb-cb5dae88dca6",
+      "event": "review/passed",
+      "at": "2026-11-30T23:22:58.094075Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "58910f10ec09ba737f4abff3c2630131ea339a30"
+    },
+    {
+      "event_id": "43877210-a067-41aa-8e1a-30b8495d0473",
+      "event": "ticket/note",
+      "at": "2026-12-01T06:11:49.658890Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions after review round 3 (pass): (1) fix in this ticket the narrow race where additional_instances_handler() (Imager) and update_instances() (Guider) read instances_restoring after indigo_filter_change_property() has set ADDITIONAL_INSTANCES OK - read the flag earlier; (2) extend this ticket to the other agents with the same save-during-restore pattern: Platesolver/Astrometry (indigo_platesolver_save_config), Alpaca restore-time saves, Configuration Agent and Scheduler Agent - reproduce first, fix, test; (3) stale A1 config files (Mount_Agent.common, Mount__gent.common, Mount Agentt.config) are removed by the owner, not by code; (4) recorded, not fixed: the ALERT reply to a locked CONFIG.SAVE does not reach clients because agents hide CONFIG; the narrow window between the .common and .config replay remains; rerun the Alpaca and Scripting suites on the final tree before close.",
+      "tokens": null
+    },
+    {
+      "event_id": "d95cf99f-34c2-4438-a191-7f52dc9dea21",
+      "event": "task/progress",
+      "at": "2026-12-01T06:11:58.858198Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Round 3 extension: flag race, platesolver/alpaca/config/scheduler restore saves"
+    },
+    {
+      "event_id": "1004bc2e-b03d-4454-b813-e51f918b2ecf",
+      "event": "ticket/note",
+      "at": "2026-12-01T06:20:24.502802Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Round 3 extension. (1) Flag race: additional_instances_handler() (Imager) and update_instances() (Guider) now read instances_restoring into a local before indigo_filter_change_property() makes ADDITIONAL_INSTANCES OK; behaviour unchanged; no deterministic test is possible without a hook inside the handler between the read and the change, so none was added. (2) Probes on master code (stale .common value, .config with the saved value, agent restarted, .config sampled during the restore): Platesolver Agent and Astrometry Agent NOT affected (HINTS DEPTH: .config never rewritten during the restore, 26 samples, length unchanged; 3/3 runs each; the probe cases were removed again, indigo_platesolver_save_config() unchanged; ASTAP is in obsoleted_drivers and not built). Scheduler Agent NOT affected (SETTINGS MIN_ALTITUDE: stale value never written, file unchanged during 5 s; its saves are deferred while CONFIG is BUSY and replayed commands do not schedule saves; probe removed). Configuration Agent AFFECTED: new case 'restore_does_not_save' in test_agent_config.c failed 3/3 before (2 saves of AGENT_CONFIG_SETUP during the restore, the .common replay included) and passes 3/3 after; fix: the AGENT_CONFIG_SETUP handler does not save requests from CONFIG_READER; DRIVER_VERSION 0x03000020 -> 0x03000021. Alpaca Agent AFFECTED: new case 'restore_does_not_save' in test_agent_alpaca_mapping.c failed 3/3 before (a replayed AGENT_ALPACA_DEVICES request rewrote Alpaca_restore_test.config) and passes 3/3 after; fix: AGENT_DEVICES and CAMERA_BAYERPAT changes from CONFIG_READER are not saved; device-mapping saves made when devices appear (define callback) are untouched, and the test also checks that a change from another client is still saved; DRIVER_VERSION already 0x03000015 (master 0x03000014) in this ticket. Docs paragraph extended accordingly.",
+      "tokens": null
+    },
+    {
+      "event_id": "c05b8082-f5a3-4d0a-879e-d39c5cc0ee6f",
+      "event": "task/progress",
+      "at": "2026-12-01T06:20:24.596010Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running final agent suites through flow check"
+    },
+    {
+      "event_id": "91a2469d-ecda-43da-b114-ae3bb714b88e",
+      "event": "task/progress",
+      "at": "2026-12-01T06:20:30.418699Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: for d in agent_mount agent_imager agent_guider agent_alpaca agent_scripting agent_config ccd_simulator mount_simulator; do make -j8 -C indigo_drivers/"
+    },
+    {
+      "event_id": "aaf2fe00-36ae-4ac8-88cc-3a44ed575e44",
+      "event": "task/progress",
+      "at": "2026-12-01T06:20:32.908860Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c978b1cf-158f-4e0c-9135-7f13408ac3a5",
+      "event": "task/progress",
+      "at": "2026-12-01T06:20:32.912412Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make -C indigo_test test-agent-mount"
+    },
+    {
+      "event_id": "08114028-9f4c-4542-b762-a85e1b5db3bd",
+      "event": "task/progress",
+      "at": "2026-12-01T06:20:46.831808Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "7eb9f697-97d6-418a-b96c-69788188423d",
+      "event": "task/progress",
+      "at": "2026-12-01T06:20:46.836295Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 started: make -C indigo_test test-agent-imager test-agent-imager-instances test-agent-imager-guider-mount"
+    },
+    {
+      "event_id": "e1dedf52-0618-4c20-b2ba-488ed489d2c6",
+      "event": "task/progress",
+      "at": "2026-12-01T06:38:28.451732Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "ba728cb5-17a0-4762-aa39-fe30eae3cdfd",
+      "event": "task/progress",
+      "at": "2026-12-01T06:38:28.459161Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-4 started: make -C indigo_test test-agent-guider"
+    },
+    {
+      "event_id": "c490cabe-7b28-4d3f-84d8-957b177077f6",
+      "event": "task/progress",
+      "at": "2026-12-01T06:56:22.030877Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-4 passed"
+    },
+    {
+      "event_id": "ea07c75e-b1a8-4432-a022-04afdbbc5ca2",
+      "event": "task/progress",
+      "at": "2026-12-01T06:56:22.034924Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-5 started: make -C indigo_test test-agent-scripting test-agent-alpaca-mapping test-agent-alpaca-cache test-agent-config"
+    },
+    {
+      "event_id": "1de05fa1-4afd-420b-81bf-cdbbb9c91217",
+      "event": "task/progress",
+      "at": "2026-12-01T06:56:49.458649Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-5 passed"
+    },
+    {
+      "event_id": "ecaf9a80-bca3-48b2-8823-b8a28b57c992",
+      "event": "check/passed",
+      "at": "2026-12-01T06:56:49.466096Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+      "checks": "command-1 passed, command-2 passed, command-3 passed, command-4 passed, command-5 passed"
+    },
+    {
+      "event_id": "031ed14d-c6da-4fb2-85fb-57aea2a98be4",
+      "event": "task/progress",
+      "at": "2026-12-01T06:57:00.456460Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4106958e-c348-4154-8e7e-11f167953dbe",
+      "event": "task/progress",
+      "at": "2026-12-01T06:57:00.508763Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1ddedc36-bce4-4852-a2f1-2d69cf3f41bd",
+      "event": "check/passed",
+      "at": "2026-12-01T06:57:00.512623Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c18ca4b9-7e1f-487e-a5a1-13ffd8eb98a6",
+      "event": "task/progress",
+      "at": "2026-12-01T06:57:21.209200Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5e256171-9d5c-47cb-877a-9679a235c9af",
+      "event": "review/started",
+      "at": "2026-12-01T06:57:21.210580Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "07c8a18d-b9e0-41b5-90ee-8733af6bc22e",
+      "event": "task/progress",
+      "at": "2026-12-01T06:57:44.117262Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Reviewer round 4 started: reading diff a65b98b8..HEAD",
+      "attempt_id": "ac9609b9-d081-4292-a851-e2d63a23a366",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "68f5454e-dd3a-4c56-8b9d-bee30d4937f3",
+      "event": "task/progress",
+      "at": "2026-12-01T07:01:09.677587Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Building Config and Alpaca restore tests against master agent sources in scratchpad"
+    },
+    {
+      "event_id": "23992c8c-e0c2-4b3e-84e0-1e22a3fd8c78",
+      "event": "task/progress",
+      "at": "2026-12-01T07:02:02.085650Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Running restore_does_not_save cases: master sources (expect fail) and HEAD sources (expect pass)"
+    },
+    {
+      "event_id": "f0b99238-6630-460b-a651-dad2fb5e58a0",
+      "event": "task/progress",
+      "at": "2026-12-01T07:02:44.241865Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "220a2449-97f0-4a51-95ff-59c47532e25e",
+      "event": "review/passed",
+      "at": "2026-12-01T07:02:44.243544Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce"
+    },
+    {
+      "event_id": "9c5d4adb-c679-4d8c-a807-1012dde7311e",
+      "event": "ticket/note",
+      "at": "2026-12-01T07:06:26.800830Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions after review round 4 (pass): (1) fix in this ticket that the Configuration and Alpaca agents' save_config() moves CONFIG from BUSY to OK/ALERT when another client saves during a load - keep CONFIG BUSY until the load ends, as Mount/Imager/Guider do; (2) fix in this ticket that the Configuration and Scheduler agents do not raise CONFIG count 1->3 after their first save, so a later CONFIG.LOAD in the same session ignores the new file; the DRIVER_DEVELOPMENT_BASICS.md paragraph must match the code.",
+      "tokens": null
+    },
+    {
+      "event_id": "0d012318-493c-4248-ba87-4ad745baf98b",
+      "event": "task/progress",
+      "at": "2026-12-01T07:06:31.756081Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Round 4 extension: CONFIG BUSY kept in Config/Alpaca, CONFIG count in Config/Scheduler"
+    },
+    {
+      "event_id": "806ac713-0107-414c-bad2-9e8ad57db02a",
+      "event": "ticket/note",
+      "at": "2026-12-01T07:09:08.109121Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Round 4 extension. (1) CONFIG kept BUSY: save_config() of the Configuration and Alpaca agents no longer sets CONFIG OK/ALERT, clears SAVE or publishes CONFIG while CONFIG is BUSY (a configuration load is running), like the Mount, Imager and Guider agents. Tests (the running load is represented by setting CONFIG BUSY in process, as start_config_restore does; deterministic): 'config_busy_kept_during_load' in test_agent_config.c (before: CONFIG became OK, expected 2 got 1; after: pass) and in test_agent_alpaca_mapping.c (before: expected 2 got 1; after: pass). (2) CONFIG count 1->3 after the first successful save added to the Configuration Agent save_config() and the Scheduler Agent save_config(). Tests 'config_load_after_first_save' in test_agent_config.c (before: a CONFIG.LOAD after editing the file kept UNLOAD_UNUSED_DRIVERS On; after: Off as in the file) and in test_agent_scheduler.c (before: MIN_ALTITUDE stayed 25 after editing the file to 35 and CONFIG.LOAD; after: 35). Versions: Scheduler 0x03000032 -> 0x03000033; Configuration (0x03000021) and Alpaca (0x03000015) already bumped in this ticket. indigo_docs/DRIVER_DEVELOPMENT_BASICS.md paragraph updated to name exactly which agents keep CONFIG BUSY (Mount, Imager, Guider, Alpaca, Configuration), which defers (Scheduler) and that Scripting still publishes CONFIG after such a save.",
+      "tokens": null
+    },
+    {
+      "event_id": "9a30f94c-8a69-4715-8bf1-a226ba5a2274",
+      "event": "task/progress",
+      "at": "2026-12-01T07:09:08.396242Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: for d in agent_config agent_alpaca agent_scheduler agent_scripting; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done"
+    },
+    {
+      "event_id": "f834fc88-c81e-4830-a7c9-b33a05fdf32b",
+      "event": "task/progress",
+      "at": "2026-12-01T07:09:08.602769Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "b191e484-0f0e-4221-a048-20a4a330bd51",
+      "event": "task/progress",
+      "at": "2026-12-01T07:09:08.606223Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make -C indigo_test test-agent-config test-agent-alpaca-mapping test-agent-alpaca-cache"
+    },
+    {
+      "event_id": "6aa92e08-0d7c-44ad-8e4d-e8fe7e5fef05",
+      "event": "task/progress",
+      "at": "2026-12-01T07:09:22.630816Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "bcec287c-6f8a-4ff8-bb32-07f7fbb194f9",
+      "event": "task/progress",
+      "at": "2026-12-01T07:09:22.636520Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "72efe1c4-1c70-4c67-8617-0b9e4f09b93f",
+      "event": "task/progress",
+      "at": "2026-12-01T07:15:03.631423Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "5de2840f-f85e-4a9b-92aa-6cfb6dbf6196",
+      "event": "check/passed",
+      "at": "2026-12-01T07:15:03.635619Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "03ad269d9682789a12d1401dfc7d9b091f9df96e",
+      "checks": "command-1 passed, command-2 passed, command-3 passed"
+    },
+    {
+      "event_id": "acac84ed-6866-49cc-bfd7-af37354828f2",
+      "event": "task/progress",
+      "at": "2026-12-01T07:15:15.666950Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a26a5d07-633d-4b34-83ac-1a7d2f3a2738",
+      "event": "task/progress",
+      "at": "2026-12-01T07:15:15.696111Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2910cf24-0b48-48ab-a72c-c3ee83f7be59",
+      "event": "check/passed",
+      "at": "2026-12-01T07:15:15.699464Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "03ad269d9682789a12d1401dfc7d9b091f9df96e",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2521d7e7-9a9e-44c1-b580-c0caaeb3b8fe",
+      "event": "ticket/note",
+      "at": "2026-12-01T08:30:17.642472Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision: also fix in this ticket that the Scripting Agent's save_config() moves CONFIG out of BUSY when another client saves during a load; keep CONFIG BUSY like the other agents, with a test, and update the DRIVER_DEVELOPMENT_BASICS.md paragraph.",
+      "tokens": null
+    },
+    {
+      "event_id": "b9bb7ec1-5bb4-4de4-9391-0fbfdf8df49e",
+      "event": "task/progress",
+      "at": "2026-12-01T08:30:22.465405Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Scripting Agent: keep CONFIG BUSY during a load"
+    },
+    {
+      "event_id": "e91fee16-c872-4b9d-a5ee-e861c36e342d",
+      "event": "ticket/note",
+      "at": "2026-12-01T08:31:01.622066Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Scripting Agent: save_config() no longer sets CONFIG OK/ALERT, clears SAVE or publishes CONFIG while CONFIG is BUSY (a configuration load is running); the save itself still happens. New case 'config busy kept during load' in test_agent_scripting.c (load represented by CONFIG BUSY set in process, as start_config_restore does): before the fix FAIL 3/3 (CONFIG became OK, expected 2 got 1), after PASS 3/3; the case also checks that the script was saved. DRIVER_VERSION stays 0x03000018 (master 0x03000017), bumped in this ticket and not released since. DRIVER_DEVELOPMENT_BASICS.md now names Mount, Imager, Guider, Alpaca, Configuration and Scripting as keeping CONFIG BUSY and Scheduler as deferring.",
+      "tokens": null
+    },
+    {
+      "event_id": "80ddd4c7-2f53-4b81-9d1b-d1b3d7e9bac6",
+      "event": "task/progress",
+      "at": "2026-12-01T08:31:01.895907Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: for d in agent_scripting agent_scheduler; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done"
+    },
+    {
+      "event_id": "d0151aa1-95c7-44ca-8398-8833a39bae28",
+      "event": "task/progress",
+      "at": "2026-12-01T08:31:02.633724Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "f7ba416a-23bd-40cc-8294-2fe5e6d6e160",
+      "event": "task/progress",
+      "at": "2026-12-01T08:31:02.638720Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make -C indigo_test test-agent-scripting test-agent-scripting-sequencer"
+    },
+    {
+      "event_id": "e18dc707-d1c9-4902-b882-7c08523dd35a",
+      "event": "task/progress",
+      "at": "2026-12-01T08:37:09.940754Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "ac39bf21-53c7-49d9-8e40-cff0d450c03e",
+      "event": "task/progress",
+      "at": "2026-12-01T08:37:09.949042Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "f7938021-1e54-4ac5-a7fb-ad76969e7ad7",
+      "event": "task/progress",
+      "at": "2026-12-01T08:45:04.212348Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 failed: exit code 2"
+    },
+    {
+      "event_id": "28665c7a-5540-49b6-bb79-3baf4ddc58ce",
+      "event": "check/failed",
+      "at": "2026-12-01T08:45:04.216777Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+      "checks": "command-1 passed, command-2 passed, command-3 FAILED"
+    },
+    {
+      "event_id": "0051b7e7-aca7-439a-a547-b0b35a2283cb",
+      "event": "task/progress",
+      "at": "2026-12-01T08:45:15.025605Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "605b7e9e-7e3a-4024-9f64-efa3f63b09d0",
+      "event": "task/progress",
+      "at": "2026-12-01T08:45:15.079211Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c53cdc9b-5e62-4808-8fb5-4ac7fe92c02e",
+      "event": "check/passed",
+      "at": "2026-12-01T08:45:15.083038Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7f12d5cb-966f-49bd-b8ef-635c7812dfff",
+      "event": "task/progress",
+      "at": "2026-12-01T09:00:12.026468Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Scheduler suite rerun: visibility_starts_at_the_planned_time failed once (timing), passed 3/3 alone"
+    },
+    {
+      "event_id": "bd180435-d97e-4b10-be85-91caa822c71b",
+      "event": "task/progress",
+      "at": "2026-12-01T09:00:12.297138Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: make -j8 -C indigo_drivers/agent_scripting -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -"
+    },
+    {
+      "event_id": "a3156f04-96d7-40ec-88c0-786c619d1577",
+      "event": "task/progress",
+      "at": "2026-12-01T09:05:34.028906Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "f7e65d7e-6cb9-4e9b-8124-9722845a3694",
+      "event": "check/passed",
+      "at": "2026-12-01T09:05:34.033154Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "01919008-920a-4f43-9f6c-dfe7fe95540d",
+      "event": "task/progress",
+      "at": "2026-12-01T09:06:01.216480Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review started"
+    },
+    {
+      "event_id": "744f17e6-2adc-4f0f-96a1-547535a47215",
+      "event": "review/started",
+      "at": "2026-12-01T09:06:01.218198Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "39d29571-85ea-4cf2-8cb4-ef427dfe1031",
+      "event": "task/progress",
+      "at": "2026-12-01T09:06:24.576467Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review round 5 started: reading diff 78d12efad..HEAD",
+      "attempt_id": "57bb8a17-5665-462b-86de-509c3f0732a5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "544ca051-3bf1-44df-8d14-944ee2e62b37",
+      "event": "task/progress",
+      "at": "2026-12-01T09:08:02.456145Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Spot-check: building config/scripting tests against round-4 agents in scratchpad"
+    },
+    {
+      "event_id": "8c0f3f46-7802-4a0b-bc9d-486025242a9d",
+      "event": "task/progress",
+      "at": "2026-12-01T09:10:42.194006Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "201ab7f1-0589-479f-80c6-e33db4bed276",
+      "event": "review/passed",
+      "at": "2026-12-01T09:10:42.196506Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "ad1810bd-3771-4e74-9823-74d93fdbee13",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4"
+    },
+    {
+      "event_id": "c6bfc637-d13c-48c1-8f7b-fdc9d0dab3c7",
+      "event": "task/progress",
+      "at": "2026-12-01T09:11:16.941302Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "7fbd3703-4e41-4d14-88d0-bfd5c9668d97",
+      "event": "task/progress",
+      "at": "2026-12-01T09:20:04.590509Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "179e5699-a801-4cf7-b972-ce453648d3aa",
+      "event": "check/passed",
+      "at": "2026-12-01T09:20:04.595833Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "b2a77644-7720-4d21-ac56-81af7179a0ae",
+      "event": "ticket/note",
+      "at": "2026-12-01T11:13:10.772998Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions after review round 5 (pass): (1) the Scheduler test visibility_starts_at_the_planned_time failed once on 9d0ac9f9 (no plan reason within 15 s, reason 'all tasks finished'), passed 3/3 alone and 207/207 on rerun; unrelated to this change; tracked in a separate ticket. (2) recorded, not fixed: agents read the CONFIG state without a lock, so a save at the exact moment a load starts could still turn CONFIG OK (theoretical).",
+      "tokens": null
+    },
+    {
+      "event_id": "f0644597-22c3-48e2-bc37-6340e5de2b7d",
+      "event": "task/progress",
+      "at": "2026-12-01T11:13:10.838295Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: git diff --check master...HEAD"
+    },
+    {
+      "event_id": "34de4bc1-02bf-4277-a19c-a7a4ff367419",
+      "event": "task/progress",
+      "at": "2026-12-01T11:13:10.893970Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c054144a-8a9f-427b-abb7-4f90bf5b8bab",
+      "event": "task/progress",
+      "at": "2026-12-01T11:13:10.898132Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 started: make -C indigo_test test-agent-scripting test-agent-scripting-sequencer"
+    },
+    {
+      "event_id": "b469a94f-c341-4a23-a0f9-a8e3504475d7",
+      "event": "task/progress",
+      "at": "2026-12-01T11:19:30.591000Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "50b731c4-fdc8-4119-9c2c-4f35728e269c",
+      "event": "task/progress",
+      "at": "2026-12-01T11:19:30.600315Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "4bda45d4-f02b-4361-bed3-8ee805e1b14d",
+      "event": "task/progress",
+      "at": "2026-12-01T11:25:03.602740Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "6025cdd4-92ec-412b-bf65-5f959b2b5d89",
+      "event": "check/passed",
+      "at": "2026-12-01T11:25:03.607338Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+      "checks": "command-1 passed, command-2 passed, command-3 passed"
+    },
+    {
+      "event_id": "eef746e4-8bd1-4798-afb3-3fdee9a7917a",
+      "event": "ticket/closed",
+      "at": "2026-12-01T11:25:11.310959Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-01T11:25:11.310938Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "fecffa4f2dbcec246162e28dab9d2af0773d4149"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8fbe71071235aee16cc19bc03e231f387fc7e578",
+        "tree": "09106367e375b883928a23b75a79e5573b9693eb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T20:40:17.389726Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/09106367e375-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -j8 -C indigo_drivers/agent_mount -f ../../Makefile.drv all && make -C indigo_test test-agent-mount",
+        "commit": "8fbe71071235aee16cc19bc03e231f387fc7e578",
+        "tree": "09106367e375b883928a23b75a79e5573b9693eb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T20:40:31.102831Z",
+        "duration_s": 10.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/09106367e375-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "for d in agent_mount agent_imager agent_guider agent_alpaca agent_scripting ccd_simulator; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done && make -C indigo_test test-agent-mount test-agent-imager test-agent-guider test-agent-scripting test-agent-alpaca-mapping test-agent-alpaca-cache test-agent-imager-instances test-agent-imager-guider-mount",
+        "commit": "7d7c0c9b7dd5c8938880e68beeba07696b84e9ac",
+        "tree": "591b8789e01fb7f253b54c7b962f998b3f237464",
+        "exit_code": 124,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-30T21:24:23.278373Z",
+        "duration_s": 900.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/591b8789e01f-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "for d in agent_mount agent_imager agent_guider agent_alpaca agent_scripting ccd_simulator; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done",
+        "commit": "5ffed0aa67177c4de6f74ccf45a6b20604b4bcf7",
+        "tree": "b669ada5df8603fdfc8e903a4d78167e0927054b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:24:42.696246Z",
+        "duration_s": 0.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/b669ada5df86-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-mount",
+        "commit": "5ffed0aa67177c4de6f74ccf45a6b20604b4bcf7",
+        "tree": "b669ada5df8603fdfc8e903a4d78167e0927054b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:24:53.374011Z",
+        "duration_s": 10.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/b669ada5df86-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-imager test-agent-imager-instances test-agent-imager-guider-mount",
+        "commit": "5ffed0aa67177c4de6f74ccf45a6b20604b4bcf7",
+        "tree": "b669ada5df8603fdfc8e903a4d78167e0927054b",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-30T21:30:34.129424Z",
+        "duration_s": 340.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/b669ada5df86-command-3.log"
+      },
+      {
+        "name": "command-4",
+        "command": "make -C indigo_test test-agent-guider",
+        "commit": "5ffed0aa67177c4de6f74ccf45a6b20604b4bcf7",
+        "tree": "b669ada5df8603fdfc8e903a4d78167e0927054b",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-11-30T21:48:24.447501Z",
+        "duration_s": 1070.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/b669ada5df86-command-4.log"
+      },
+      {
+        "name": "command-5",
+        "command": "make -C indigo_test test-agent-scripting test-agent-alpaca-mapping test-agent-alpaca-cache",
+        "commit": "5ffed0aa67177c4de6f74ccf45a6b20604b4bcf7",
+        "tree": "b669ada5df8603fdfc8e903a4d78167e0927054b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:48:42.411824Z",
+        "duration_s": 18.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/b669ada5df86-command-5.log"
+      },
+      {
+        "name": "command-1",
+        "command": "for d in agent_mount agent_imager agent_guider agent_alpaca agent_scripting ccd_simulator mount_simulator; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done",
+        "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+        "tree": "3ab46d62e71c131519025039b926410811b26b96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:51:13.617195Z",
+        "duration_s": 0.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/3ab46d62e71c-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-mount",
+        "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+        "tree": "3ab46d62e71c131519025039b926410811b26b96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T21:51:24.396351Z",
+        "duration_s": 10.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/3ab46d62e71c-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-imager test-agent-imager-instances test-agent-imager-guider-mount",
+        "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+        "tree": "3ab46d62e71c131519025039b926410811b26b96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:08:52.154073Z",
+        "duration_s": 1047.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/3ab46d62e71c-command-3.log"
+      },
+      {
+        "name": "command-4",
+        "command": "make -C indigo_test test-agent-guider",
+        "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+        "tree": "3ab46d62e71c131519025039b926410811b26b96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:26:31.297346Z",
+        "duration_s": 1059.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/3ab46d62e71c-command-4.log"
+      },
+      {
+        "name": "command-5",
+        "command": "make -C indigo_test test-agent-scripting test-agent-alpaca-mapping test-agent-alpaca-cache",
+        "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+        "tree": "3ab46d62e71c131519025039b926410811b26b96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:26:46.868420Z",
+        "duration_s": 15.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/3ab46d62e71c-command-5.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+        "tree": "3ab46d62e71c131519025039b926410811b26b96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:27:00.442194Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/3ab46d62e71c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "for d in agent_mount agent_imager agent_guider ccd_simulator mount_simulator; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done",
+        "commit": "58910f10ec09ba737f4abff3c2630131ea339a30",
+        "tree": "a65b98b89383bbe8664f622c8e8b8d17dc11ddef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:42:38.197438Z",
+        "duration_s": 0.3,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/a65b98b89383-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-mount",
+        "commit": "58910f10ec09ba737f4abff3c2630131ea339a30",
+        "tree": "a65b98b89383bbe8664f622c8e8b8d17dc11ddef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:42:51.963626Z",
+        "duration_s": 13.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/a65b98b89383-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-imager test-agent-imager-instances test-agent-imager-guider-mount",
+        "commit": "58910f10ec09ba737f4abff3c2630131ea339a30",
+        "tree": "a65b98b89383bbe8664f622c8e8b8d17dc11ddef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:59:59.679309Z",
+        "duration_s": 1027.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/a65b98b89383-command-3.log"
+      },
+      {
+        "name": "command-4",
+        "command": "make -C indigo_test test-agent-guider",
+        "commit": "58910f10ec09ba737f4abff3c2630131ea339a30",
+        "tree": "a65b98b89383bbe8664f622c8e8b8d17dc11ddef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T23:17:49.563266Z",
+        "duration_s": 1069.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/a65b98b89383-command-4.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "58910f10ec09ba737f4abff3c2630131ea339a30",
+        "tree": "a65b98b89383bbe8664f622c8e8b8d17dc11ddef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T23:17:57.143079Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/a65b98b89383-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "for d in agent_mount agent_imager agent_guider agent_alpaca agent_scripting agent_config ccd_simulator mount_simulator; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done",
+        "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+        "tree": "aee05bc8f38c08b394f5bc8dc960d4f924bb089b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T06:20:32.907051Z",
+        "duration_s": 2.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/aee05bc8f38c-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-mount",
+        "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+        "tree": "aee05bc8f38c08b394f5bc8dc960d4f924bb089b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T06:20:46.829360Z",
+        "duration_s": 13.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/aee05bc8f38c-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-imager test-agent-imager-instances test-agent-imager-guider-mount",
+        "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+        "tree": "aee05bc8f38c08b394f5bc8dc960d4f924bb089b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T06:38:28.446937Z",
+        "duration_s": 1061.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/aee05bc8f38c-command-3.log"
+      },
+      {
+        "name": "command-4",
+        "command": "make -C indigo_test test-agent-guider",
+        "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+        "tree": "aee05bc8f38c08b394f5bc8dc960d4f924bb089b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T06:56:22.028590Z",
+        "duration_s": 1073.6,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/aee05bc8f38c-command-4.log"
+      },
+      {
+        "name": "command-5",
+        "command": "make -C indigo_test test-agent-scripting test-agent-alpaca-mapping test-agent-alpaca-cache test-agent-config",
+        "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+        "tree": "aee05bc8f38c08b394f5bc8dc960d4f924bb089b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T06:56:49.454439Z",
+        "duration_s": 27.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/aee05bc8f38c-command-5.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+        "tree": "aee05bc8f38c08b394f5bc8dc960d4f924bb089b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T06:57:00.507125Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/aee05bc8f38c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "for d in agent_config agent_alpaca agent_scheduler agent_scripting; do make -j8 -C indigo_drivers/$d -f ../../Makefile.drv all || exit 1; done",
+        "commit": "03ad269d9682789a12d1401dfc7d9b091f9df96e",
+        "tree": "0e317318f373d731eb5f8ea683f2ad179dabc52a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T07:09:08.601129Z",
+        "duration_s": 0.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/0e317318f373-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-config test-agent-alpaca-mapping test-agent-alpaca-cache",
+        "commit": "03ad269d9682789a12d1401dfc7d9b091f9df96e",
+        "tree": "0e317318f373d731eb5f8ea683f2ad179dabc52a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T07:09:22.627543Z",
+        "duration_s": 14.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/0e317318f373-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "03ad269d9682789a12d1401dfc7d9b091f9df96e",
+        "tree": "0e317318f373d731eb5f8ea683f2ad179dabc52a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T07:15:03.629114Z",
+        "duration_s": 341.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/0e317318f373-command-3.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "03ad269d9682789a12d1401dfc7d9b091f9df96e",
+        "tree": "0e317318f373d731eb5f8ea683f2ad179dabc52a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T07:15:15.694496Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/0e317318f373-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+        "tree": "9d0ac9f9d5e47f22eb45371eacf59e3e803acc01",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T08:45:15.077290Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/9d0ac9f9d5e4-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "git diff --check master...HEAD",
+        "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+        "tree": "9d0ac9f9d5e47f22eb45371eacf59e3e803acc01",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T11:13:10.891962Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/9d0ac9f9d5e4-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test test-agent-scripting test-agent-scripting-sequencer",
+        "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+        "tree": "9d0ac9f9d5e47f22eb45371eacf59e3e803acc01",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T11:19:30.584096Z",
+        "duration_s": 379.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/9d0ac9f9d5e4-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+        "tree": "9d0ac9f9d5e47f22eb45371eacf59e3e803acc01",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T11:25:03.600401Z",
+        "duration_s": 333.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/eac0821a-bc0f-4313-9ece-d6ed1f40613c/9d0ac9f9d5e4-command-3.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of master...HEAD (8fbe71071, tree 09106367). Root cause confirmed from code: agent_change_property had no CONFIG branch, so CONFIG.SAVE reached indigo_device_change_property (indigo_driver.c:1635), which saves SIMULATION/DEVICE_PORT/DEVICE_BAUDRATE (hidden for agents, skipped by indigo_save_property) and ADDITIONAL_INSTANCES; the first save creates the file, so Mount_Agent.config held only ADDITIONAL_INSTANCES. indigo_attach_device (indigo_bus.c:888) then sends CONFIG.LOAD, start_config_restore dispatches ADDITIONAL_INSTANCES after load_properties has released config_mutex, and the agent handler (indigo_agent_mount.c:2473) calls save_config(), which writes defaults. The fix (indigo_agent_mount.c:2479) is minimal and correct: only CONFIG requests with SAVE on and CONFIG not BUSY are taken; BUSY falls through to the generic 'restore in progress' reply; LOAD (including the attach-time request with client NULL) and REMOVE still reach the filter; save_config resets SAVE and publishes CONFIG OK/ALERT. No new lock risk: same call context as the other save_config callers, and config_mutex is only trylocked. Version 0x03000020 -> 0x03000021. Formatting matches AGENTS.md. Test: rebuilt the agent from master into a scratch binary linked with the new test; 'config save request' fails at test_agent_mount.c:1084 without the fix and passes with it (20/20 repeated single runs); make -C indigo_test test-agent-mount 80/80. No leftover processes or temp dirs. The recorded whitespace and command-1 checks are on the current tree 09106367. No defects. Open points (not defects of this change): (1) save_config never raises CONFIG count from 1 to 3 as the generic save did, so after a first CONFIG.SAVE on an agent without a config file Load/Remove stay hidden and a CONFIG.LOAD in that session skips the file (indigo_driver.c:720) until restart; (2) save_config returns silently when its config_mutex probe fails, so such a CONFIG.SAVE gets no CONFIG reply; save_config also sets CONFIG OK in the middle of a restore (pre-existing); (3) Imager, Guider, Alpaca and Scripting agents have their own save_config but no CONFIG.SAVE handler and likely truncate the same way; (4) the unproven save_config trylock race stays unchanged.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "8fbe71071235aee16cc19bc03e231f387fc7e578",
+        "tree": "09106367e375b883928a23b75a79e5573b9693eb",
+        "at": "2026-11-30T20:46:20.351366Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Review round 2 of master...HEAD (d0712231c, tree 3ab46d62). DEFECT (Imager and Guider): a replayed ADDITIONAL_INSTANCES defers its save past the CONFIG_READER mark, so these agents can still write a partly restored state, and now it stays in the file. Imager: agent_change_property handles ADDITIONAL_INSTANCES with INDIGO_COPY_VALUES_PROCESS_CHANGE(..., additional_instances_handler) (indigo_agent_imager.c:3438). The handler runs on the device queue after agent_change_property_or_restore has already cleared restoring, and calls save_config (indigo_agent_imager.c:2958-2961). Guider: update_instances runs from indigo_set_timer (indigo_agent_guider.c:4830 -> 4401-4411) whenever the filter client is attached, i.e. for a client CONFIG.LOAD. save_config therefore writes the whole file at the point where ADDITIONAL_INSTANCES is replayed. The settings that follow it in file order still hold their pre-load values: Imager AGENT_PROCESS_FEATURES and AGENT_IMAGER_SELECTION; Guider DITHERING_STRATEGY, LOG, PROCESS_FEATURES and SELECTION. Their own replays now skip saving, so nothing writes the restored values afterwards. On master the later replays rewrote the full state, so this is new data loss introduced by the change. Reproduced deterministically (3/3) with scratch cases built against the HEAD and master agent sources. (a) Imager, stale .common with AGENT_IMAGER_SELECTION RADIUS 5 and .config 13: after the attach restore the value in memory is 13 but Imager_Agent.config holds 5 (master: 13). (b) Imager and Guider, .config edited to RADIUS 17, then CONFIG.LOAD: the value in memory is 17 but the file is rewritten with 13 (master: file keeps 17), so the next start reverts the loaded value. The new cases do not catch this because they use AGENT_IMAGER_FOCUS / AGENT_GUIDER_SETTINGS, which come before ADDITIONAL_INSTANCES in the file. Fix: decide at request time. When the ADDITIONAL_INSTANCES request comes from CONFIG_READER, have the deferred additional_instances_handler / update_instances skip save_config, for example with a per-device flag set in that branch and consumed by the handler. Add stale-.common and CONFIG.LOAD cases for a setting after ADDITIONAL_INSTANCES (for example *_SELECTION RADIUS) in test_agent_imager.c and test_agent_guider.c. Verified OK: Mount (ADDITIONAL_INSTANCES and all replayed saves are synchronous); the client identity of both the synchronous indigo_load_properties and the asynchronous restore (both dispatch through indigo_change_property under device_mutex with client CONFIG_READER, so bus requests of other clients cannot overlap the mark); per-instance private data; count 1->3 only after a successful save (delete/define of the hidden CONFIG is harmless); the locked-save ALERT path, which leaves BUSY to the generic 'restore in progress' reply; the Alpaca and Scripting 'not affected' claims (ADDITIONAL_INSTANCES/SIMULATION/PORT/BAUDRATE are hidden there; Scripting already skips CONFIG_READER saves); version bumps; formatting; the docs paragraph (accurate once the defect is fixed). Spot runs: the 4 new Mount cases and the 4 new Imager cases fail with the master agent source and pass with HEAD. Recorded checks are on the current tree. Open points: (1) restoring is a plain bool also read by handler-thread saves (factory_reset, guider calibrate, update_instances, detach); such a save that overlaps a replayed request is silently skipped; low impact. (2) /tmp/indigo_guider_test_0BEITY (22:24, inside the recorded command-4 window) was left behind. (3) The trylock race is unchanged, as decided by the owner.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d0712231c105cdbe2d122fcb29a6a5cc6c3b695d",
+        "tree": "3ab46d62e71c131519025039b926410811b26b96",
+        "at": "2026-11-30T22:39:31.350590Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3 (tree a65b98b8). Diff d0712231c..HEAD reviewed closely, master...HEAD skimmed. instances_restoring is set exactly when the deferred work is scheduled (Imager: state != BUSY, same guard as INDIGO_COPY_VALUES_PROCESS_CHANGE; Guider: right before the only indigo_set_timer(update_instances) call), so it is rewritten on every accepted request and cannot leak into a later client change; a request arriving while BUSY is dropped as before and leaves the flag of the pending work. update_instances has no other scheduler; client attach does not start it. Additional instances get freshly allocated private data, so flags are per device. All other save_config() calls in the three agents are synchronous inside agent_change_property (covered by the CONFIG_READER wrapper) or process/client initiated (factory reset, calibration, detach). Verified by building the HEAD tests against the d0712231c agent sources in a scratch dir: Imager 'restore after instances' and 'config load after instances' FAIL, Guider 'config load after instances' FAIL, Guider 'restore after instances' PASS (as the note says); all four PASS against HEAD sources. Scratch case (not committed): after 'config load after instances' a client ADDITIONAL_INSTANCES change to 1 and back to 0 is saved in .config with RADIUS 17 kept, Imager and Guider PASS. Formatting and versions fine; git diff --check clean; recorded checks are on the final tree. Open points (non-blocking): (1) additional_instances_handler()/update_instances() read instances_restoring after indigo_filter_change_property() has already set ADDITIONAL_INSTANCES OK, so a new request accepted in that microsecond window could overwrite the flag before it is read; reading it into a local before the call closes the window (theoretical, needs a client change racing a load replay of the same property). (2) save_config() from calibration completion on a worker thread is skipped if it coincides with a replayed change_property call (restoring is a device-wide flag); same theoretical class. (3) Alpaca/Scripting tests were not rerun on the final tree; their files are unchanged since the earlier recorded runs. (4) Four stale /tmp/indigo_guider_test_* folders from Nov 28-29 exist, not from this ticket's runs.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "58910f10ec09ba737f4abff3c2630131ea339a30",
+        "tree": "a65b98b89383bbe8664f622c8e8b8d17dc11ddef",
+        "at": "2026-11-30T23:22:58.092273Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 4 review of tree aee05bc8 (focus a65b98b8..HEAD, skim of master...HEAD). Imager additional_instances_handler and Guider update_instances now read instances_restoring before indigo_filter_change_property() sets ADDITIONAL_INSTANCES OK; the flag is only written while the property is not BUSY, so a later request cannot overwrite it before the read. Configuration Agent: AGENT_CONFIG_SETUP requests from CONFIG_READER are applied without save_config(); profile files written by AGENT_CONFIG_SAVE never contain AGENT_CONFIG_SETUP, so the agent's own CONFIG_READER profile load loses no save; other clients still save. Alpaca: AGENT_DEVICES and CAMERA_BAYERPAT requests from CONFIG_READER skip save_config(); define-callback mapping saves and AGENT_DISCOVERY are untouched. Client identification matches Mount/Imager/Guider/Scripting/Scheduler (client name CONFIG_READER). Versions: config 0x03000021 (master 0x03000020), alpaca 0x03000015 (master 0x03000014). Not-affected claims confirmed by reading: Platesolver/Astrometry load synchronously in attach under config_mutex (trylock skips saves) and the bus attach CONFIG.LOAD is dropped by indigo_platesolver_change_property because the filter client is still NULL; Scheduler defers saves while CONFIG is BUSY and replayed commands do not schedule saves. Spot check in scratchpad: test_agent_config and test_agent_alpaca_mapping built from the ticket tests against master agent sources fail restore_does_not_save 3/3 each (config: expected 0 saves, got 2; alpaca: file changed by the replay); against HEAD sources they pass 3/3. Recorded checks command-2..5 and whitespace are on aee05bc8. No defects. Open points (outside scope, pre-existing): the Configuration Agent and Alpaca save_config() still set CONFIG OK/ALERT and update it when another client saves during a running load, so CONFIG can leave BUSY before the load ends (the docs say 'should' and name only Mount/Imager/Guider/Scheduler); the Configuration and Scheduler agents do not enable CONFIG LOAD/REMOVE after their first save, although the docs paragraph now lists them among the agents to which that requirement applies.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "78d12efad359f5299dfbc35f0aa55ef6cf0da5ce",
+        "tree": "aee05bc8f38c08b394f5bc8dc960d4f924bb089b",
+        "at": "2026-12-01T07:02:44.240808Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 5 (tree 9d0ac9f9, diff 78d12efad..HEAD, master...HEAD skimmed). BUSY handling: in the Configuration, Alpaca and Scripting agents, save_config() still writes and closes the file. It leaves CONFIG state, SAVE and the update alone only while CONFIG is BUSY, and outside a load it publishes OK or ALERT as before. This matches Mount/Imager/Guider. Nothing can leave CONFIG stuck: the base handler refuses CONFIG changes while BUSY (indigo_driver.c:1628), so SAVE cannot be set during a load, and config_restore_handler always ends with OK or ALERT plus an update (indigo_driver.c:683-692). The Scripting on_load_finalizer now waits for the real end of the load. Count 1->3: the Configuration and Scheduler agents now raise it after a successful save, the same as the base CONFIG.SAVE handler. Deleting CONFIG does not fail a restore (config_restore_delete only reacts to the dispatched name, and CONFIG is never dispatched), and the scheduler ignores deletes of its own device. Spot-checked against the round-4 agent sources in a scratch build: Config config_busy_kept_during_load and config_load_after_first_save, and Scripting 'config busy kept during load', FAIL on 78d12efad and PASS on HEAD. The recorded logs confirm Config 59/59, Alpaca mapping/cache, Scheduler 207/207 on 0e317318, and Scripting 41/41 and Sequencer.js 91/91 on 9d0ac9f9. The 0e317318->9d0ac9f9 delta touches only Scripting files and the docs. The Scheduler failure (visibility_starts_at_the_planned_time: no 'Target starts at' reason within 15 s, reason 'all tasks finished') is not plausibly caused by this change, which only adds the CONFIG count change in the scheduler's save_config. The rerun under the different check name command-1 passed 207/207. The docs paragraph matches all seven agents. Versions are above master: Scheduler 33, Config 21, Alpaca 15, Scripting 18. Whitespace is clean and no base drift on the touched files. No defects. Open points: flow status still lists the failed command-3 for this tree; the flake is the first recorded and is a planning timeout, not a start-time slip.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c9e43e5c31671e1b8e8516a7e3dbda3bcac6dce4",
+        "tree": "9d0ac9f9d5e47f22eb45371eacf59e3e803acc01",
+        "at": "2026-12-01T09:10:42.193745Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T20:40:13.773709Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction (before fix, deterministic): new case 'config save request' in indigo_test/integration/test_agent_mount.c. With the site set to 48.125/17.25, FOV width 2.5 and MAKE_DOME_SLAVING_PERSISTENT On, a CONFIG.SAVE request to 'Mount Agent' (sent by the Configuration Agent autosave on profile save, or by any client) went through indigo_filter_change_property -> indigo_device_change_property, whose generic save writes only SIMULATION/DEVICE_PORT/DEVICE_BAUDRATE (hidden for agents) and ADDITIONAL_INSTANCES; the first written property truncates Mount_Agent.config, so the file held only ADDITIONAL_INSTANCES COUNT 0. If the process then ends without detaching the agent (INDIGO A1 does not unload drivers on quit; a detach would save the full set again and hide it), the next start restores nothing but ADDITIONAL_INSTANCES; the attach-time CONFIG.LOAD restore dispatches ADDITIONAL_INSTANCES, whose handler calls save_config(), which rewrites Mount_Agent.config with all agent defaults: GEOGRAPHIC_COORDINATES 0/0/0, AGENT_MOUNT_FOV 0, MAKE_*_PERSISTENT Off - exactly the file observed in A1. Before the fix the case failed at the first file check (file contained only ADDITIONAL_INSTANCES) and, with the file checks disabled, the restarted agent had latitude 0 and the rewritten file showed all defaults. After the fix (Mount Agent handles CONFIG.SAVE with its own save_config(), DRIVER_VERSION 0x03000021) the case passes: the CONFIG.SAVE file holds every agent setting, the restart restores them and the restore-time rewrite keeps the site. Corrupted names (Mount Agentt.config, Mount__gent.common): make_config_file_name() results were kept in a static path buffer in indigo_open_config_file()/test_config_file()/indigo_remove_properties() until be95066ca (2026-11-16); concurrent config opens of different devices interleaved in that buffer, which can open or create a wrong file name and also make a load read a wrong file (agent left on defaults, next save writes them). Already fixed on master; those files are leftovers of builds older than be95066ca. Not reproduced: a race between save_config() (trylock probe, then per-property saves that silently skip while config_mutex is held) and a concurrent load_properties(); possible in theory, no deterministic reproduction, not changed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T20:49:28.629688Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions after review round 1 (pass): (1) keep investigating in this ticket what triggers the site loss in INDIGO A1 - the owner did not save a configuration, so the CONFIG.SAVE path found so far is not proven to be the trigger in A1; (2) apply the same CONFIG.SAVE fix and test to the Imager, Guider, Alpaca and Scripting agents in this ticket; (3) fix in this ticket that the Mount Agent save_config() does not raise CONFIG count 1->3 after the first save and that a CONFIG.SAVE gets no CONFIG reply when the config_mutex probe fails; (4) the unproven save_config() trylock race is recorded as a hypothesis, not fixed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T20:50:13.242221Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner: this is a regression, saving the site worked for years. Investigate by running the same scenario on the version before the suspect change and on master; prime suspect d37399927 (2026-09-11, asynchronous config restore) which releases config_mutex during the attach-time restore, so replayed properties trigger save_config() on a partly restored state.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T21:02:24.238247Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Regression found by version comparison (scenario program run against builds of d37399927^ = 14917c207, d37399927 and the ticket tree; HOME isolated, Mount_Agent.config with site 48.125/17.25, optional stale Mount_Agent.common holding the agent properties with site 0/0; the program samples Mount_Agent.config after every agent property event and every 10 ms). d37399927^: the attach-time restore never writes Mount_Agent.config (with and without .common; default site written: no). d37399927 and master: every start rewrites Mount_Agent.config once per replayed agent property (each replayed GEOGRAPHIC_COORDINATES, AGENT_SITE_DATA_SOURCE, AGENT_MOUNT_FOV, ... calls save_config(), which also flips the hidden CONFIG state from BUSY to OK in the middle of the restore); with the stale .common the replay of its GEOGRAPHIC_COORDINATES 0/0 is saved into Mount_Agent.config (default site written: yes) until the .config part of the same restore replays the real site. Restarting from the file captured in that window gives agent latitude 0 and keeps 0/0 in the file, i.e. the reported loss; any end of the process, detach (it saves) or stop of the restore inside that window persists it. Cause: before d37399927 the CONFIG.LOAD replay ran synchronously while holding config_mutex, so the trylock probe of every agent save_config() skipped saves during it; the asynchronous restore releases config_mutex between dispatches. Test: 'restore keeps saved site' in indigo_test/integration/test_agent_mount.c (fails on master: default site written during the restore; passes with the fix). Fix: the agent save_config() does nothing while CONFIG is BUSY (a restore is running), restoring the pre-d37399927 behaviour; after the fix the scenario program shows CONFIG BUSY until the restore ends and no write of Mount_Agent.config during it. A shared refusal in indigo_save_property() was rejected: it changes the result of every save during a restore, e.g. the Configuration Agent reports a failed save of the replayed AGENT_CONFIG_SETUP as ALERT, which the restore records as unrestored. Not reproduced deterministically: what ends the process or the restore inside the window in INDIGO A1 (A1 not inspected).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T21:12:51.756268Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner extension results (each new test run against the master driver source first, then against the fixed source). Imager Agent and Guider Agent: affected by CONFIG.SAVE (before: file without the agent setting, AGENT_IMAGER_FOCUS / AGENT_GUIDER_SETTINGS missing), by the restore-time save regression (before: a stale .common value written into .config during the attach restore), by the count gap (before: CONFIG.LOAD after the first save ignored the edited file) and by the silent locked save (before: CONFIG not ALERT); new cases 'config save request', 'restore does not save', 'config load after first save', 'config save locked' in test_agent_imager.c and test_agent_guider.c fail before and pass after; fix as in the Mount Agent, DRIVER_VERSION imager 0x03000047->0x03000048, guider 0x03000042->0x03000043. Alpaca Agent: not affected by CONFIG.SAVE (probe on master: the generic save writes nothing for agents with hidden SIMULATION/PORT/BAUDRATE/ADDITIONAL_INSTANCES and the file kept AGENT_ALPACA_DEVICES and AGENT_ALPACA_CAMERA_BAYERPAT), so no handler added; count gap present: new case 'config_save_enables_load' in test_agent_alpaca_mapping.c (before: count 1 after the first save) fixed, version 0x03000014->0x03000015; restore-time saves left unchanged (its device mapping saves come from define callbacks during startup, a BUSY skip could drop them). Scripting Agent: not affected by CONFIG.SAVE (probe on master: file kept the script) and not by the restore-time saves (ADD_SCRIPT replays from CONFIG_READER already skip save_config; a .common restore probe passed on master), so no handler and no skip; count gap present: new case 'config load after first save' in test_agent_scripting.c (before: the second script added to the file was not loaded) fixed, version 0x03000017->0x03000018. Mount Agent: cases 'restore keeps saved site', 'config load after first save', 'config save locked' fail before and pass after. 2(b): the CONFIG reply on a failed probe is set on the device (ALERT, SAVE cleared, message) but CONFIG is hidden for these agents, so the bus never delivers it to clients, as with every other CONFIG update of an agent; tests check the device state in process. indigo_docs/DRIVER_DEVELOPMENT_BASICS.md: added the save-while-BUSY and LOAD-enabling rules to 'Configuration completion and filter readiness'. Not changed: the trylock race (owner: hypothesis only).",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T21:51:02.992013Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Design correction of the restore-save fix: a first version skipped every agent save while CONFIG was BUSY; the existing Guider case 'output default and persistence' then failed (167/168), because a client change made while the attach restore was still running (the guider restore takes seconds) was no longer saved. The final fix skips only the saves of settings replayed by a configuration load: the Mount, Imager and Guider agents register a change_property wrapper that marks requests from the CONFIG_READER client (the restore client and the synchronous load) and save_config() returns without saving for them; client saves during a load are written as before but leave CONFIG BUSY (CONFIG state, SAVE item and update are not touched while BUSY). The Scripting Agent already skips saves for CONFIG_READER requests. All new cases still fail on the master driver sources and pass with the fix; the scenario program shows no write of the default site with the fix.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T22:42:44.786162Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review round 2 fix: the Imager additional_instances_handler (queued by INDIGO_COPY_VALUES_PROCESS_CHANGE) and the Guider update_instances timer saved after the replay wrapper had cleared 'restoring', writing older values of settings replayed after ADDITIONAL_INSTANCES (AGENT_*_SELECTION etc.) which were then never saved. Both agents now record at request time whether the ADDITIONAL_INSTANCES request is a replay (instances_restoring, set when the deferred work is scheduled) and the deferred code skips save_config() for it. Other deferred save paths checked: Imager/Guider factory reset (process start) and Guider calibration/AO calibration completion are client or process initiated; Imager filter_handler does not save; the Mount Agent handles ADDITIONAL_INSTANCES synchronously. New cases in test_agent_imager.c and test_agent_guider.c: 'restore after instances' (stale .common AGENT_*_SELECTION RADIUS 5, .config 13, restart) and 'config load after instances' (.config edited to 17, CONFIG.LOAD). Before the fix (3 runs each): Imager 'restore after instances' FAIL 3/3 (file RADIUS 5), Imager 'config load after instances' FAIL 3/3 (file 13), Guider 'config load after instances' FAIL 3/3 (file 13); Guider 'restore after instances' PASSED 3/3 before the fix (the deferred path is not taken during the attach restore here), kept as coverage. After the fix all pass 3/3. Removed /tmp/indigo_guider_test_0BEITY, left by the first combined check that was killed at its 900 s timeout; the suites remove their folders when they finish.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T06:11:49.656316Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions after review round 3 (pass): (1) fix in this ticket the narrow race where additional_instances_handler() (Imager) and update_instances() (Guider) read instances_restoring after indigo_filter_change_property() has set ADDITIONAL_INSTANCES OK - read the flag earlier; (2) extend this ticket to the other agents with the same save-during-restore pattern: Platesolver/Astrometry (indigo_platesolver_save_config), Alpaca restore-time saves, Configuration Agent and Scheduler Agent - reproduce first, fix, test; (3) stale A1 config files (Mount_Agent.common, Mount__gent.common, Mount Agentt.config) are removed by the owner, not by code; (4) recorded, not fixed: the ALERT reply to a locked CONFIG.SAVE does not reach clients because agents hide CONFIG; the narrow window between the .common and .config replay remains; rerun the Alpaca and Scripting suites on the final tree before close.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T06:20:24.501251Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Round 3 extension. (1) Flag race: additional_instances_handler() (Imager) and update_instances() (Guider) now read instances_restoring into a local before indigo_filter_change_property() makes ADDITIONAL_INSTANCES OK; behaviour unchanged; no deterministic test is possible without a hook inside the handler between the read and the change, so none was added. (2) Probes on master code (stale .common value, .config with the saved value, agent restarted, .config sampled during the restore): Platesolver Agent and Astrometry Agent NOT affected (HINTS DEPTH: .config never rewritten during the restore, 26 samples, length unchanged; 3/3 runs each; the probe cases were removed again, indigo_platesolver_save_config() unchanged; ASTAP is in obsoleted_drivers and not built). Scheduler Agent NOT affected (SETTINGS MIN_ALTITUDE: stale value never written, file unchanged during 5 s; its saves are deferred while CONFIG is BUSY and replayed commands do not schedule saves; probe removed). Configuration Agent AFFECTED: new case 'restore_does_not_save' in test_agent_config.c failed 3/3 before (2 saves of AGENT_CONFIG_SETUP during the restore, the .common replay included) and passes 3/3 after; fix: the AGENT_CONFIG_SETUP handler does not save requests from CONFIG_READER; DRIVER_VERSION 0x03000020 -> 0x03000021. Alpaca Agent AFFECTED: new case 'restore_does_not_save' in test_agent_alpaca_mapping.c failed 3/3 before (a replayed AGENT_ALPACA_DEVICES request rewrote Alpaca_restore_test.config) and passes 3/3 after; fix: AGENT_DEVICES and CAMERA_BAYERPAT changes from CONFIG_READER are not saved; device-mapping saves made when devices appear (define callback) are untouched, and the test also checks that a change from another client is still saved; DRIVER_VERSION already 0x03000015 (master 0x03000014) in this ticket. Docs paragraph extended accordingly.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T07:06:26.799324Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions after review round 4 (pass): (1) fix in this ticket that the Configuration and Alpaca agents' save_config() moves CONFIG from BUSY to OK/ALERT when another client saves during a load - keep CONFIG BUSY until the load ends, as Mount/Imager/Guider do; (2) fix in this ticket that the Configuration and Scheduler agents do not raise CONFIG count 1->3 after their first save, so a later CONFIG.LOAD in the same session ignores the new file; the DRIVER_DEVELOPMENT_BASICS.md paragraph must match the code.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T07:09:08.107538Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Round 4 extension. (1) CONFIG kept BUSY: save_config() of the Configuration and Alpaca agents no longer sets CONFIG OK/ALERT, clears SAVE or publishes CONFIG while CONFIG is BUSY (a configuration load is running), like the Mount, Imager and Guider agents. Tests (the running load is represented by setting CONFIG BUSY in process, as start_config_restore does; deterministic): 'config_busy_kept_during_load' in test_agent_config.c (before: CONFIG became OK, expected 2 got 1; after: pass) and in test_agent_alpaca_mapping.c (before: expected 2 got 1; after: pass). (2) CONFIG count 1->3 after the first successful save added to the Configuration Agent save_config() and the Scheduler Agent save_config(). Tests 'config_load_after_first_save' in test_agent_config.c (before: a CONFIG.LOAD after editing the file kept UNLOAD_UNUSED_DRIVERS On; after: Off as in the file) and in test_agent_scheduler.c (before: MIN_ALTITUDE stayed 25 after editing the file to 35 and CONFIG.LOAD; after: 35). Versions: Scheduler 0x03000032 -> 0x03000033; Configuration (0x03000021) and Alpaca (0x03000015) already bumped in this ticket. indigo_docs/DRIVER_DEVELOPMENT_BASICS.md paragraph updated to name exactly which agents keep CONFIG BUSY (Mount, Imager, Guider, Alpaca, Configuration), which defers (Scheduler) and that Scripting still publishes CONFIG after such a save.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T08:30:17.640968Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision: also fix in this ticket that the Scripting Agent's save_config() moves CONFIG out of BUSY when another client saves during a load; keep CONFIG BUSY like the other agents, with a test, and update the DRIVER_DEVELOPMENT_BASICS.md paragraph.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T08:31:01.620453Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Scripting Agent: save_config() no longer sets CONFIG OK/ALERT, clears SAVE or publishes CONFIG while CONFIG is BUSY (a configuration load is running); the save itself still happens. New case 'config busy kept during load' in test_agent_scripting.c (load represented by CONFIG BUSY set in process, as start_config_restore does): before the fix FAIL 3/3 (CONFIG became OK, expected 2 got 1), after PASS 3/3; the case also checks that the script was saved. DRIVER_VERSION stays 0x03000018 (master 0x03000017), bumped in this ticket and not released since. DRIVER_DEVELOPMENT_BASICS.md now names Mount, Imager, Guider, Alpaca, Configuration and Scripting as keeping CONFIG BUSY and Scheduler as deferring.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T11:13:10.770469Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions after review round 5 (pass): (1) the Scheduler test visibility_starts_at_the_planned_time failed once on 9d0ac9f9 (no plan reason within 15 s, reason 'all tasks finished'), passed 3/3 alone and 207/207 on rerun; unrelated to this change; tracked in a separate ticket. (2) recorded, not fixed: agents read the CONFIG state without a lock, so a save at the exact moment a load starts could still turn CONFIG OK (theoretical).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "fecffa4f2dbcec246162e28dab9d2af0773d4149",
+      "tree": "9d0ac9f9d5e47f22eb45371eacf59e3e803acc01",
+      "base": "master",
+      "at": "2026-12-01T11:25:11.191884Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-30T20:32:11.248557Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T20:32:31.255862Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 4752144.712,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 7
+    }
+  },
+  "journal": {
+    "entries": 175,
+    "sha256": "ebbab099a11307f468dab25aab5143a17e9d24b4264825dd8ab014a25b780993"
+  }
+}
