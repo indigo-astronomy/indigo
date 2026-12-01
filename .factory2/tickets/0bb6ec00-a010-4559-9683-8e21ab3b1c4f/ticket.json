@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "ticket_id": "0bb6ec00-a010-4559-9683-8e21ab3b1c4f",
+  "revision": 1,
+  "title": "indigo_test: run the scheduler select seeded_regression case only on Linux",
+  "description": "test_agent_scheduler_select seeded_regression fails on macOS arm64 (391 of 500 golden hashes differ; slot and reason match in the reported cases), also on a clean checkout of master f1ed3b7a4. Its golden values were recorded from the first extracted select module (91f358491); the select, task, header, plan and sky modules have changed only in comments since, and the scheduler's recorded runs are on Linux (latest linux x64, 3.0.0.51). The hash includes times and texts derived from floating-point sky computations, so it is most likely platform-dependent (not verified on Linux here). This blocks the configured unit flow check, and so flow close, of every ticket on macOS whose changes select it. Owner decision (2026-12-01): do not fix the scheduler or the regression; register and compile the seeded_regression case (its function and golden table) only under __linux__, keep every other case. No scheduler code change, no driver version change.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T12:41:38.961123Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "d04b3b2a-8b83-4f31-abc0-5ae02ff44a76",
+      "event": "ticket/created",
+      "at": "2026-12-01T12:41:38.962691Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T12:41:38.961123Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "f3383623a832449e3bc6c23fca011f0e482f8e36e9676886aa90fc0eb6af751b"
+  }
+}
