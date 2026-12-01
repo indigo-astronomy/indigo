@@ -1,0 +1,672 @@
+{
+  "schema_version": 1,
+  "ticket_id": "6fe3b18a-1b04-4737-b862-e3d8e2f5a407",
+  "revision": 32,
+  "title": "agent_planner: a handler running during detach can queue a tick that runs while the filter properties are released",
+  "description": "Follow-up of ticket b968cc37 (closed 2026-11-30, commit 2093c00a6), point raised by its implementer and reviewer. agent_device_detach() (indigo_drivers/agent_planner/indigo_agent_planner.c:3585-3589) calls stop_jobs(), which sets shutting_down and cancels pending handlers after a running one finishes, then indigo_cancel_all_timers() and indigo_filter_device_detach(). Handlers without data such as executor_tick() are not routed through queue_job(), so one that runs during the cancel can schedule an immediate tick (schedule_tick()) or a delayed handler after the cancel. That tick can then run while indigo_filter_device_detach() releases the filter properties (indigo_libs/indigo_filter.c:671-689) and the planner releases its own properties, before indigo_device_detach() deletes the queue. Existed before b968cc37.\n\nFix direction: make schedule_tick() and the other data-less handler/timer submissions check shutting_down under job_mutex, or cancel pending handlers and timers again after the last handler finished, before releasing properties. Also reset or initialise shutting_down explicitly in agent_device_attach() (today it relies on zeroed private data). Test: shutdown while executor ticks are being scheduled at a high rate (e.g. during EXECUTE_PLAN with short CHECK_INTERVAL), repeated many times, under ASan. Bump the driver version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-30T11:18:16.801871Z",
+  "status": "closed",
+  "branch": "ticket/6fe3b18a-1b04-4737-b862-e3d8e2f5a407",
+  "related_ticket_id": "b968cc37-d883-41f2-a080-06da5ef182a0",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b95b9e67-1a12-4acd-9f05-849d90d1bbf0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-11-30T22:16:58.051521Z",
+          "last_activity_at": "2026-11-30T22:41:09.889090Z",
+          "ended_at": "2026-11-30T22:41:09.889090Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1451837.569,
+          "tokens": null
+        },
+        {
+          "attempt_id": "22daab96-506a-4ad9-b680-6702ea11721c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-30T22:48:04.493921Z",
+          "last_activity_at": "2026-11-30T22:48:55.728541Z",
+          "ended_at": "2026-11-30T22:48:55.728541Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 51234.62,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T22:16:58.051521Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/6fe3b18a-1b04-4737-b862-e3d8e2f5a407"
+        },
+        {
+          "at": "2026-11-30T22:41:09.889090Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-11-30T22:48:04.493921Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-11-30T22:48:55.728541Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1503072.189,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8032a4fb-3e7a-4d6b-91c3-c86b566c6ec1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-11-30T22:41:09.889253Z",
+          "last_activity_at": "2026-11-30T22:48:04.493812Z",
+          "ended_at": "2026-11-30T22:48:04.493812Z",
+          "outcome": {
+            "summary": "Code fix is correct; one rule gap. DEFECT: the change adds the integration case repeated_shutdown_during_executor_ticks but does not update the agent_planner Automated Tests (Sim / HW) count in root MIGRATION_STATUS.md:17 (still 69 / 0), which indigo_drivers/AGENTS.md:108 requires after every change to a driver's integration tests. Recalculated from the five test_agent_planner_* integration suites (config 15, hooks 29, reschedule 7, safety 10, scripting 24) it should be 85 / 0; 69 was already stale on master (84) since 15e846219. Preserve the Comment column. VERIFIED: (1) every data-less submission in the planner (config_load_finalizer :722, schedule_tick :1438, estimate_timeout :1472, reconcile_timer :1697, reschedule_finalizer :1734) now goes through queue_handler(); all data submissions go through queue_job(); no indigo_set_timer/indigo_reschedule_timer/indigo_execute_* remain in indigo_agent_planner*.c. queue_handler checks shutting_down and adds under job_mutex, and stop_jobs sets the flag under job_mutex before indigo_cancel_pending_handlers(), so any handler queued before the flag is removed by the cancel and none can be queued after. Priority unchanged (indigo_execute_handler_in uses INDIGO_TASK_PRIORITY_TIME). (2) No deadlock: stop_jobs releases job_mutex before the cancel waits for a running handler; job_mutex is held only around indigo_queue_add (takes queue->mutex briefly, never waits) and list edits; order device_mutex -> job_mutex -> queue->mutex has no reverse path. (3) Same pattern as the scheduler fix 6af0e0852 (tick re-queued under command_mutex only when not shutting_down). (4) Test: no printf, bounded polling helpers, no fixed sleeps; message counts are cumulative from reset_cache() in start_agents(). It does not fail on master, as the notes state; acceptable as the stress/ASan guard the ticket asked for. (5) DRIVER_VERSION 0x0300000D -> 0x0300000E, DESIGN.md Jobs paragraph accurate, attach initialises jobs/shutting_down, formatting OK, git diff ",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 414604.559,
+          "tokens": null
+        },
+        {
+          "attempt_id": "001cfbda-7e61-4f62-8416-31d3fcf666c3",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-11-30T22:48:55.728553Z",
+          "last_activity_at": "2026-11-30T22:48:55.728586Z",
+          "ended_at": "2026-11-30T22:48:55.728586Z",
+          "outcome": {
+            "summary": "Re-review: since the reviewed tree 86016057f the only change is MIGRATION_STATUS.md:17, agent_planner Automated Tests cell 69 / 0 -> 85 / 0 (config 15, hooks 29, reschedule 7, safety 10, scripting 24); rest of the row and the empty Comment column unchanged; git diff --check clean. Code, test, DESIGN.md and version unchanged from the first review (fix correct, scripting 24/24 plain and ASan). Earlier defect resolved.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.033,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T22:41:09.889253Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T22:48:04.493812Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Code fix is correct; one rule gap. DEFECT: the change adds the integration case repeated_shutdown_during_executor_ticks but does not update the agent_planner Automated Tests (Sim / HW) count in root MIGRATION_STATUS.md:17 (still 69 / 0), which indigo_drivers/AGENTS.md:108 requires after every change to a driver's integration tests. Recalculated from the five test_agent_planner_* integration suites (config 15, hooks 29, reschedule 7, safety 10, scripting 24) it should be 85 / 0; 69 was already stale on master (84) since 15e846219. Preserve the Comment column. VERIFIED: (1) every data-less submission in the planner (config_load_finalizer :722, schedule_tick :1438, estimate_timeout :1472, reconcile_timer :1697, reschedule_finalizer :1734) now goes through queue_handler(); all data submissions go through queue_job(); no indigo_set_timer/indigo_reschedule_timer/indigo_execute_* remain in indigo_agent_planner*.c. queue_handler checks shutting_down and adds under job_mutex, and stop_jobs sets the flag under job_mutex before indigo_cancel_pending_handlers(), so any handler queued before the flag is removed by the cancel and none can be queued after. Priority unchanged (indigo_execute_handler_in uses INDIGO_TASK_PRIORITY_TIME). (2) No deadlock: stop_jobs releases job_mutex before the cancel waits for a running handler; job_mutex is held only around indigo_queue_add (takes queue->mutex briefly, never waits) and list edits; order device_mutex -> job_mutex -> queue->mutex has no reverse path. (3) Same pattern as the scheduler fix 6af0e0852 (tick re-queued under command_mutex only when not shutting_down). (4) Test: no printf, bounded polling helpers, no fixed sleeps; message counts are cumulative from reset_cache() in start_agents(). It does not fail on master, as the notes state; acceptable as the stress/ASan guard the ticket asked for. (5) DRIVER_VERSION 0x0300000D -> 0x0300000E, DESIGN.md Jobs paragraph accurate, attach initialises jobs/shutting_down, formatting OK, git diff "
+        },
+        {
+          "at": "2026-11-30T22:48:55.728553Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-11-30T22:48:55.728586Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review: since the reviewed tree 86016057f the only change is MIGRATION_STATUS.md:17, agent_planner Automated Tests cell 69 / 0 -> 85 / 0 (config 15, hooks 29, reschedule 7, safety 10, scripting 24); rest of the row and the empty Comment column unchanged; git diff --check clean. Code, test, DESIGN.md and version unchanged from the first review (fix correct, scripting 24/24 plain and ASan). Earlier defect resolved."
+        }
+      ],
+      "result": {
+        "summary": "Re-review: since the reviewed tree 86016057f the only change is MIGRATION_STATUS.md:17, agent_planner Automated Tests cell 69 / 0 -> 85 / 0 (config 15, hooks 29, reschedule 7, safety 10, scripting 24); rest of the row and the empty Comment column unchanged; git diff --check clean. Code, test, DESIGN.md and version unchanged from the first review (fix correct, scripting 24/24 plain and ASan). Earlier defect resolved.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 414604.592,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "404a4f4e-f2b7-4e0c-a37d-7c990a20dfaf",
+      "event": "ticket/created",
+      "at": "2026-11-30T11:18:16.802540Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "7d2fceaf-78aa-4c64-a828-3a7114e7cb66",
+      "event": "ticket/confirmed",
+      "at": "2026-11-30T11:18:50.419209Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "e02a2922-3f7a-43e9-b728-06856b350fc0",
+      "event": "task/progress",
+      "at": "2026-11-30T22:16:58.051886Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Implementation started on branch ticket/6fe3b18a-1b04-4737-b862-e3d8e2f5a407"
+    },
+    {
+      "event_id": "27d5d3b7-3b08-4f7e-9a08-a7c33809703f",
+      "event": "ticket/started",
+      "at": "2026-11-30T22:16:58.053585Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/6fe3b18a-1b04-4737-b862-e3d8e2f5a407",
+      "base": "master"
+    },
+    {
+      "event_id": "bfad42ac-cf00-4d29-928e-74215e0e8cac",
+      "event": "task/progress",
+      "at": "2026-11-30T22:17:20.112156Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Reading planner shutdown path and scheduler fix 6af0e0852",
+      "attempt_id": "b95b9e67-1a12-4acd-9f05-849d90d1bbf0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "107c6c62-47bb-429b-9a11-e3b21ac32972",
+      "event": "task/progress",
+      "at": "2026-11-30T22:19:49.827510Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Building library and agents in the worktree for the reproduction"
+    },
+    {
+      "event_id": "005fe563-0e3a-4645-8af9-4efebe9f91e9",
+      "event": "task/progress",
+      "at": "2026-11-30T22:21:13.621580Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Running instrumented master ASan reproduction (scratch, not committed)"
+    },
+    {
+      "event_id": "9902c6be-96e0-4216-863b-7cea1f56b590",
+      "event": "task/progress",
+      "at": "2026-11-30T22:26:08.262660Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Implementing shutting_down guard for data-less handler submissions"
+    },
+    {
+      "event_id": "1f4333e5-649d-45ee-a612-c65dc2cd3537",
+      "event": "task/progress",
+      "at": "2026-11-30T22:28:08.213684Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Running planner scripting ASan build: new repeated shutdown case"
+    },
+    {
+      "event_id": "0593f5a2-345d-4f72-ae08-cf63f30dde93",
+      "event": "task/progress",
+      "at": "2026-11-30T22:30:38.842764Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Repeating the new case 20x under ASan against master and fixed planner"
+    },
+    {
+      "event_id": "b90f78b5-8b75-4c9d-bd06-2f892143e18f",
+      "event": "task/progress",
+      "at": "2026-11-30T22:32:10.894657Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Running planner integration suites (scripting ASan, scripting, hooks, safety, config, reschedule)"
+    },
+    {
+      "event_id": "d8e9e7ec-a3f9-4f49-8d62-83abe840f830",
+      "event": "task/progress",
+      "at": "2026-11-30T22:40:30.826643Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2ef116d8-3b5f-44b3-9cb1-1ebf5d086aea",
+      "event": "task/progress",
+      "at": "2026-11-30T22:40:30.853870Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "fbeb7347-740c-4a30-80d4-f4ffd661ea77",
+      "event": "check/passed",
+      "at": "2026-11-30T22:40:30.855391Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "86016057fad970bca109c00a866cbc04c5874781",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a71fa51d-54c6-4a7f-8393-7920b55be815",
+      "event": "ticket/note",
+      "at": "2026-11-30T22:40:41.723068Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction (master d3064c81d, scratch-only instrumented ASan build of test_agent_planner_scripting, nothing committed). Uninstrumented, the window is not hit: stop_jobs()'s cancel waits while the queue keeps running (indigo_queue_remove re-checks queue->running), so in INDIGO_DRIVER_SHUTDOWN the chain tick-after-tick usually drains before the client detach, and the planner's own properties are released only after indigo_filter_device_detach() deleted the queue; the real window is the filter releases (indigo_filter.c 673-688) before indigo_device_detach(). Tracing showed schedule_tick(0) and schedule_tick(1 s) called after shutting_down was set, including one queued by a tick running during the device-detach stop_jobs() after its remove. Timing-only instrumentation (tick 300 ms, FEATURES request 100 ms, client detach 1.2 s, 1.5 s pause after stop_jobs()/cancel_all_timers() in agent_device_detach() before indigo_filter_device_detach(), with a detector in executor_tick()) on shutdown_during_a_running_execution: master 3/3 runs report executor_tick running after the detach cancel (in the release window); same instrumentation on the fixed source 0/3. ASan did not flag the instrumented master run because the late tick in EXEC_RUNNING touches no filter property released in that window, so the defect was demonstrated as a handler running in the release window, not as a sanitizer report.",
+      "tokens": null
+    },
+    {
+      "event_id": "5803d79d-23b8-4104-928d-0b76fb230d3b",
+      "event": "ticket/note",
+      "at": "2026-11-30T22:40:41.807746Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Fix and verification: queue_handler() queues data-less handlers (executor tick, estimate_timeout, reconcile_timer, config_load_finalizer, reschedule_finalizer) under job_mutex unless shutting_down; agent_device_attach() initialises jobs and shutting_down; DRIVER_VERSION 0x0300000D -> 0x0300000E; DESIGN.md Jobs paragraph updated. New case repeated_shutdown_during_executor_ticks (5 restarts, each after 200 FEATURES requests that ask for immediate ticks, adopting the running sequence again). Results: scripting ASan build 24/24 pass; uninstrumented ASan builds running both shutdown cases 20x each: master 0/20 failures, fixed 0/20 (the new case is a stress guard, it does not fail deterministically on master); plain suites scripting 24, hooks 29, safety 10, config 15, reschedule 7 all pass; flow check (whitespace selected) passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "a5162086-a5ba-478e-90de-00656ac053b8",
+      "event": "task/progress",
+      "at": "2026-11-30T22:41:09.889321Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "text": "Review started"
+    },
+    {
+      "event_id": "63050a92-e446-4a67-bbbf-da11e623869d",
+      "event": "review/started",
+      "at": "2026-11-30T22:41:09.890457Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "64bcd5de-7f30-47b9-85e6-eb9f44ce3e7a",
+      "event": "task/progress",
+      "at": "2026-11-30T22:41:09.991361Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "text": "Reviewing",
+      "attempt_id": "8032a4fb-3e7a-4d6b-91c3-c86b566c6ec1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "44cdc15d-0f4d-4945-b680-98b15510dfbd",
+      "event": "task/progress",
+      "at": "2026-11-30T22:42:44.856033Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "text": "Building planner and running test_agent_planner_scripting (plain and ASan)"
+    },
+    {
+      "event_id": "717ef8cc-6091-4b7e-9178-8d00042bf96a",
+      "event": "task/progress",
+      "at": "2026-11-30T22:48:04.493915Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "569e1887-db5c-4140-83f3-46250a1188c8",
+      "event": "task/progress",
+      "at": "2026-11-30T22:48:04.493945Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "757c1f7b-a82a-4305-8aa6-672fbb9507ba",
+      "event": "review/changes_requested",
+      "at": "2026-11-30T22:48:04.495579Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "86016057fad970bca109c00a866cbc04c5874781"
+    },
+    {
+      "event_id": "7081c398-7c22-4091-96d5-8bc6e0b7d56a",
+      "event": "task/progress",
+      "at": "2026-11-30T22:48:33.917039Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bed2fba5-8906-4329-b58f-1df0831a9980",
+      "event": "task/progress",
+      "at": "2026-11-30T22:48:33.944937Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "47e1f220-d7f5-454f-b743-18bcb75f71fb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "78d0898f-1c5d-4ee7-9618-e4059e367235",
+      "event": "check/passed",
+      "at": "2026-11-30T22:48:33.947007Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "641fec2fd838f942219ddee18e935e999e7437cd",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "148a87bc-b6f1-424d-a8d2-9939865f278e",
+      "event": "ticket/note",
+      "at": "2026-11-30T22:48:37.972688Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Review fix: MIGRATION_STATUS.md agent_planner Automated Tests (Sim / HW) 69 / 0 -> 85 / 0, counted from the case tables of the five integration suites in the worktree (config 15, hooks 29, reschedule 7, safety 10, scripting 24 incl. the new case). On master the same count is 84, so 69 was already stale before this ticket. Unit suites (indigo_test/unit/test_agent_planner_*) are not counted. Comment column unchanged; flow check (whitespace) passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "419d1573-c44e-4faa-be93-9aafcee4ea8a",
+      "event": "task/progress",
+      "at": "2026-11-30T22:48:48.967796Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "text": "Re-reviewing MIGRATION_STATUS update",
+      "attempt_id": "8032a4fb-3e7a-4d6b-91c3-c86b566c6ec1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e344e387-e8ce-41fd-9937-e97942a5f932",
+      "event": "task/progress",
+      "at": "2026-11-30T22:48:55.728655Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "023986f5-a572-4602-8b1a-596fc8d48422",
+      "event": "review/passed",
+      "at": "2026-11-30T22:48:55.730022Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "c9173a1f-24b5-48eb-87dc-29349c35dc40",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "641fec2fd838f942219ddee18e935e999e7437cd"
+    },
+    {
+      "event_id": "0bf62a80-9cb0-420f-854f-ed7af1649c34",
+      "event": "question/asked",
+      "at": "2026-11-30T22:49:07.411938Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open points before close: 1 committed test repeated_shutdown_during_executor_ticks does not fail on master (stress/sanitizer guard); the window was shown only with an uncommitted instrumented build (3/3 vs 0/3) - proposal note; 2 between the first stop_jobs() and the client detach in INDIGO_DRIVER_SHUTDOWN a tick queued by a running request can still run while the client is detached (client memory not yet freed) - proposal note; 3 indigo_filter.c:609 queues set_reverse_relation without the planner's shutdown check, reviewer sees no real window (second stop_jobs cancels it) - proposal drop; 4 flow check selected only whitespace, planner suites (scripting 24 incl. ASan, hooks 29, safety 10, config 15, reschedule 7) were run by hand - proposal note."
+    },
+    {
+      "event_id": "de133e9b-1beb-41ef-ad92-e0f71a9cb216",
+      "event": "question/answered",
+      "at": "2026-12-01T07:08:48.683953Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: as proposed (1, 2, 4 notes; 3 drop) and close."
+    },
+    {
+      "event_id": "c9a1d38b-ac46-4e18-ba70-690eba963c76",
+      "event": "ticket/note",
+      "at": "2026-12-01T07:08:48.777463Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): the committed test repeated_shutdown_during_executor_ticks does not fail on master; it is a stress and sanitizer guard. The window was shown only with an uncommitted instrumented ASan build (tick in the filter-release window on master 3/3, with the fix 0/3).",
+      "tokens": null
+    },
+    {
+      "event_id": "1086de35-a431-4791-920e-9abb4cb52cdb",
+      "event": "ticket/note",
+      "at": "2026-12-01T07:08:48.866471Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): between the first stop_jobs() and the client detach in INDIGO_DRIVER_SHUTDOWN, a tick queued by a running request can still run while the client is being detached; the client memory is not freed until later. Not the release window this ticket names.",
+      "tokens": null
+    },
+    {
+      "event_id": "b6ec5189-f725-4c69-8fe0-464ce41a8a26",
+      "event": "ticket/note",
+      "at": "2026-12-01T07:08:48.960783Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note): flow check selected only the whitespace check for these paths; the planner suites were run by hand and passed: scripting 24 (also ASan), hooks 29, safety 10, config 15, reschedule 7.",
+      "tokens": null
+    },
+    {
+      "event_id": "1856f709-db92-4f85-b8bc-502e7fb61b1d",
+      "event": "ticket/closed",
+      "at": "2026-12-01T07:08:49.252820Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-01T07:08:49.252794Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4a0ec966763910683629f4ff68773bb6a5a52b65"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "86016057fad970bca109c00a866cbc04c5874781",
+        "tree": "ec7dae34ad468bae9fada8cfcbb24aa0a919b6c4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:40:30.853235Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6fe3b18a-1b04-4737-b862-e3d8e2f5a407/ec7dae34ad46-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "641fec2fd838f942219ddee18e935e999e7437cd",
+        "tree": "8e6c762d2acd7f0ae14975eeb66e97bd50c81bca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-11-30T22:48:33.944009Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/6fe3b18a-1b04-4737-b862-e3d8e2f5a407/8e6c762d2acd-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code fix is correct; one rule gap. DEFECT: the change adds the integration case repeated_shutdown_during_executor_ticks but does not update the agent_planner Automated Tests (Sim / HW) count in root MIGRATION_STATUS.md:17 (still 69 / 0), which indigo_drivers/AGENTS.md:108 requires after every change to a driver's integration tests. Recalculated from the five test_agent_planner_* integration suites (config 15, hooks 29, reschedule 7, safety 10, scripting 24) it should be 85 / 0; 69 was already stale on master (84) since 15e846219. Preserve the Comment column. VERIFIED: (1) every data-less submission in the planner (config_load_finalizer :722, schedule_tick :1438, estimate_timeout :1472, reconcile_timer :1697, reschedule_finalizer :1734) now goes through queue_handler(); all data submissions go through queue_job(); no indigo_set_timer/indigo_reschedule_timer/indigo_execute_* remain in indigo_agent_planner*.c. queue_handler checks shutting_down and adds under job_mutex, and stop_jobs sets the flag under job_mutex before indigo_cancel_pending_handlers(), so any handler queued before the flag is removed by the cancel and none can be queued after. Priority unchanged (indigo_execute_handler_in uses INDIGO_TASK_PRIORITY_TIME). (2) No deadlock: stop_jobs releases job_mutex before the cancel waits for a running handler; job_mutex is held only around indigo_queue_add (takes queue->mutex briefly, never waits) and list edits; order device_mutex -> job_mutex -> queue->mutex has no reverse path. (3) Same pattern as the scheduler fix 6af0e0852 (tick re-queued under command_mutex only when not shutting_down). (4) Test: no printf, bounded polling helpers, no fixed sleeps; message counts are cumulative from reset_cache() in start_agents(). It does not fail on master, as the notes state; acceptable as the stress/ASan guard the ticket asked for. (5) DRIVER_VERSION 0x0300000D -> 0x0300000E, DESIGN.md Jobs paragraph accurate, attach initialises jobs/shutting_down, formatting OK, git diff --check clean. Runs in worktree: test_agent_planner_scripting 24/24 pass; test_agent_planner_scripting_asan full suite 24/24 twice, shutdown cases 5x under ASan all pass.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "86016057fad970bca109c00a866cbc04c5874781",
+        "tree": "ec7dae34ad468bae9fada8cfcbb24aa0a919b6c4",
+        "at": "2026-11-30T22:48:04.493656Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review: since the reviewed tree 86016057f the only change is MIGRATION_STATUS.md:17, agent_planner Automated Tests cell 69 / 0 -> 85 / 0 (config 15, hooks 29, reschedule 7, safety 10, scripting 24); rest of the row and the empty Comment column unchanged; git diff --check clean. Code, test, DESIGN.md and version unchanged from the first review (fix correct, scripting 24/24 plain and ASan). Earlier defect resolved.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "641fec2fd838f942219ddee18e935e999e7437cd",
+        "tree": "8e6c762d2acd7f0ae14975eeb66e97bd50c81bca",
+        "at": "2026-11-30T22:48:55.728381Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-11-30T22:40:41.721862Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction (master d3064c81d, scratch-only instrumented ASan build of test_agent_planner_scripting, nothing committed). Uninstrumented, the window is not hit: stop_jobs()'s cancel waits while the queue keeps running (indigo_queue_remove re-checks queue->running), so in INDIGO_DRIVER_SHUTDOWN the chain tick-after-tick usually drains before the client detach, and the planner's own properties are released only after indigo_filter_device_detach() deleted the queue; the real window is the filter releases (indigo_filter.c 673-688) before indigo_device_detach(). Tracing showed schedule_tick(0) and schedule_tick(1 s) called after shutting_down was set, including one queued by a tick running during the device-detach stop_jobs() after its remove. Timing-only instrumentation (tick 300 ms, FEATURES request 100 ms, client detach 1.2 s, 1.5 s pause after stop_jobs()/cancel_all_timers() in agent_device_detach() before indigo_filter_device_detach(), with a detector in executor_tick()) on shutdown_during_a_running_execution: master 3/3 runs report executor_tick running after the detach cancel (in the release window); same instrumentation on the fixed source 0/3. ASan did not flag the instrumented master run because the late tick in EXEC_RUNNING touches no filter property released in that window, so the defect was demonstrated as a handler running in the release window, not as a sanitizer report.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T22:40:41.806575Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Fix and verification: queue_handler() queues data-less handlers (executor tick, estimate_timeout, reconcile_timer, config_load_finalizer, reschedule_finalizer) under job_mutex unless shutting_down; agent_device_attach() initialises jobs and shutting_down; DRIVER_VERSION 0x0300000D -> 0x0300000E; DESIGN.md Jobs paragraph updated. New case repeated_shutdown_during_executor_ticks (5 restarts, each after 200 FEATURES requests that ask for immediate ticks, adopting the running sequence again). Results: scripting ASan build 24/24 pass; uninstrumented ASan builds running both shutdown cases 20x each: master 0/20 failures, fixed 0/20 (the new case is a stress guard, it does not fail deterministically on master); plain suites scripting 24, hooks 29, safety 10, config 15, reschedule 7 all pass; flow check (whitespace selected) passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-11-30T22:48:37.971440Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Review fix: MIGRATION_STATUS.md agent_planner Automated Tests (Sim / HW) 69 / 0 -> 85 / 0, counted from the case tables of the five integration suites in the worktree (config 15, hooks 29, reschedule 7, safety 10, scripting 24 incl. the new case). On master the same count is 84, so 69 was already stale before this ticket. Unit suites (indigo_test/unit/test_agent_planner_*) are not counted. Comment column unchanged; flow check (whitespace) passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T07:08:48.776148Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): the committed test repeated_shutdown_during_executor_ticks does not fail on master; it is a stress and sanitizer guard. The window was shown only with an uncommitted instrumented ASan build (tick in the filter-release window on master 3/3, with the fix 0/3).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T07:08:48.865177Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): between the first stop_jobs() and the client detach in INDIGO_DRIVER_SHUTDOWN, a tick queued by a running request can still run while the client is being detached; the client memory is not freed until later. Not the release window this ticket names.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T07:08:48.959147Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note): flow check selected only the whitespace check for these paths; the planner suites were run by hand and passed: scripting 24 (also ASan), hooks 29, safety 10, config 15, reschedule 7.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Open points before close: 1 committed test repeated_shutdown_during_executor_ticks does not fail on master (stress/sanitizer guard); the window was shown only with an uncommitted instrumented build (3/3 vs 0/3) - proposal note; 2 between the first stop_jobs() and the client detach in INDIGO_DRIVER_SHUTDOWN a tick queued by a running request can still run while the client is detached (client memory not yet freed) - proposal note; 3 indigo_filter.c:609 queues set_reverse_relation without the planner's shutdown check, reviewer sees no real window (second stop_jobs cancels it) - proposal drop; 4 flow check selected only whitespace, planner suites (scripting 24 incl. ASan, hooks 29, safety 10, config 15, reschedule 7) were run by hand - proposal note.",
+        "at": "2026-11-30T22:49:07.410556Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: as proposed (1, 2, 4 notes; 3 drop) and close.",
+        "answered_at": "2026-12-01T07:08:48.682510Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "4a0ec966763910683629f4ff68773bb6a5a52b65",
+      "tree": "8e6c762d2acd7f0ae14975eeb66e97bd50c81bca",
+      "base": "master",
+      "at": "2026-12-01T07:08:49.182220Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-11-30T11:18:16.801871Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-11-30T11:18:50.419056Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 1917676.781,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 43,
+    "sha256": "b6ca28ce3e98e4d209a7530f8f1051e82a340e6384dccd340ad3c75b28753435"
+  }
+}
