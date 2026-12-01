@@ -1024,6 +1024,72 @@ static void invalid_binding_arguments_recover(void) {
 	ASSERT_TRUE(js("testValue = 11;"));
 }
 
+// -------------------------------------------------------------------------------- configuration saving
+
+static void config_file_path(const char *suffix, char *path, size_t size) {
+	snprintf(path, size, "%s/Scripting_Agent%s", indigo_uni_config_folder(), suffix);
+}
+
+static bool read_config_file(const char *suffix, char *buffer, size_t size) {
+	char path[1024];
+	config_file_path(suffix, path, sizeof(path));
+	FILE *file = fopen(path, "r");
+	if (file == NULL) {
+		fprintf(stderr, "Can't read %s\n", path);
+		return false;
+	}
+	size_t length = fread(buffer, 1, size - 1, file);
+	buffer[length] = 0;
+	fclose(file);
+	return true;
+}
+
+static bool write_config_file(const char *suffix, const char *buffer) {
+	char path[1024];
+	config_file_path(suffix, path, sizeof(path));
+	FILE *file = fopen(path, "w");
+	if (file == NULL) {
+		fprintf(stderr, "Can't write %s\n", path);
+		return false;
+	}
+	fputs(buffer, file);
+	fclose(file);
+	return true;
+}
+
+// The first save of an agent that started without a configuration file must enable LOAD, otherwise a CONFIG.LOAD of the
+// same session ignores the file.
+static void config_load_after_first_save(void) {
+	char saved[16384];
+	ASSERT_TRUE(add_script("First", "testValue = 1;"));
+	ASSERT_TRUE(read_config_file(".config", saved, sizeof(saved)));
+	strncat(saved, "<newTextVector device='" AGENT "' name='" ADD "'>\n<oneText name='NAME'>Second</oneText>\n<oneText name='SCRIPT'>testValue = 2;</oneText>\n</newTextVector>\n", sizeof(saved) - strlen(saved) - 1);
+	ASSERT_TRUE(write_config_file(".config", saved));
+	ASSERT_TRUE(load_configuration(INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_defined("AGENT_SCRIPTING_SCRIPT_1"));
+	indigo_property *p = snapshot(AGENT, "AGENT_SCRIPTING_SCRIPT_1");
+	ASSERT_TRUE(p != NULL);
+	ASSERT_STREQ("Second", p->label);
+	indigo_release_property(p);
+}
+
+// A script saved while a configuration load runs leaves CONFIG BUSY until the load ends; the load is represented by its
+// BUSY CONFIG state, which the base CONFIG.LOAD handler sets for the whole restore.
+static void config_busy_kept_during_load(void) {
+	char saved[16384];
+	ASSERT_TRUE(drain());
+	indigo_property *config = ((indigo_device_context *)agent->device_context)->configuration_property;
+	ASSERT_TRUE(config->state != INDIGO_BUSY_STATE);
+	config->state = INDIGO_BUSY_STATE;
+	bool added = add_script("Busy", "testValue = 1;");
+	indigo_property_state state = config->state;
+	config->state = INDIGO_OK_STATE;
+	ASSERT_TRUE(added);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state);
+	ASSERT_TRUE(read_config_file(".config", saved, sizeof(saved)));
+	ASSERT_TRUE(strstr(saved, ">Busy<") != NULL);
+}
+
 static const indigo_test_case tests[] = {
 	{ "schema and lifecycle", schema_and_lifecycle },
 	{ "immediate execution and recovery", immediate_execution },
@@ -1037,6 +1103,8 @@ static const indigo_test_case tests[] = {
 	{ "delete unknown script", delete_unknown },
 	{ "script capacity and reuse", script_capacity },
 	{ "configuration long text roundtrip", configuration_roundtrip },
+	{ "config load after first save", config_load_after_first_save },
+	{ "config busy kept during load", config_busy_kept_during_load },
 	{ "on-load order after reinitialize", on_load_order },
 	{ "shutdown during automatic load", shutdown_during_automatic_load },
 	{ "on-load existing scripts", on_load_existing },

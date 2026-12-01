@@ -59,7 +59,15 @@ indigo_result config_test_detach(indigo_client *client) {
 	return result;
 }
 
+// Counts the saves of the agent's own setup while a case watches a configuration restore.
+static atomic_bool count_setup_saves;
+static atomic_int setup_saves;
+static _Atomic(indigo_device *) agent_device;
+
 indigo_result config_test_save(indigo_device *device, indigo_uni_handle **handle, indigo_property *property) {
+	if (count_setup_saves && property && !strcmp(property->name, AGENT_CONFIG_SETUP_PROPERTY_NAME)) {
+		setup_saves++;
+	}
 	if (fail_save && handle) {
 		return INDIGO_FAILED;
 	}
@@ -132,6 +140,9 @@ static indigo_result observe(indigo_property *property) {
 }
 
 static indigo_result defined(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->device, AGENT)) {
+		agent_device = device;
+	}
 	return observe(property);
 }
 
@@ -1086,6 +1097,84 @@ static void cleanup(void) {
 	for (int i = 0; i < ARRAY_SIZE(cache); i++) { indigo_release_property(cache[i].property); }
 }
 
+static bool write_config_file(const char *name, const char *text) {
+	char path[512];
+	snprintf(path, sizeof(path), "%s/%s", config_folder, name);
+	FILE *file = fopen(path, "w");
+	REQUIRE(file != NULL);
+	fputs(text, file);
+	fclose(file);
+	return true;
+}
+
+// The CONFIG.LOAD restore of the attach replays the common file and then the configuration file property by property;
+// the agent must not save the replayed setup, or the older common value is written over the file being restored.
+static void restore_does_not_save(void) {
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_config(INDIGO_DRIVER_SHUTDOWN, NULL));
+	agent_started = false;
+	ASSERT_TRUE(write_config_file("Configuration_Agent.config", "<newSwitchVector device='" AGENT "' name='" SETUP "'>\n<oneSwitch name='AUTOSAVE_DEVICE_CONFIGS'>Off</oneSwitch>\n<oneSwitch name='UNLOAD_UNUSED_DRIVERS'>On</oneSwitch>\n</newSwitchVector>\n"));
+	ASSERT_TRUE(write_config_file("Configuration_Agent.common", "<newSwitchVector device='" AGENT "' name='" SETUP "'>\n<oneSwitch name='AUTOSAVE_DEVICE_CONFIGS'>Off</oneSwitch>\n<oneSwitch name='UNLOAD_UNUSED_DRIVERS'>Off</oneSwitch>\n</newSwitchVector>\n"));
+	agent_device = NULL;
+	setup_saves = 0;
+	count_setup_saves = true;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_config(INDIGO_DRIVER_INIT, NULL));
+	agent_started = true;
+	double deadline = indigo_monotonic_time() + 10;
+	indigo_device *device = NULL;
+	while (indigo_monotonic_time() < deadline) {
+		device = agent_device;
+		if (device && ((indigo_device_context *)device->device_context)->configuration_property->state != INDIGO_BUSY_STATE) {
+			break;
+		}
+		device = NULL;
+		indigo_usleep(1000);
+	}
+	count_setup_saves = false;
+	ASSERT_TRUE(device != NULL);
+	ASSERT_EQ_INT(0, setup_saves);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_enumerate_properties(&client, &INDIGO_ALL_PROPERTIES));
+	ASSERT_TRUE(has_item(SETUP, "UNLOAD_UNUSED_DRIVERS", NULL, 1));
+	ASSERT_TRUE(file_contains("Configuration_Agent.config", "<oneSwitch name='UNLOAD_UNUSED_DRIVERS'>On</oneSwitch>"));
+}
+
+static indigo_device *wait_agent_config_idle(void) {
+	double deadline = indigo_monotonic_time() + 10;
+	while (indigo_monotonic_time() < deadline) {
+		indigo_device *device = agent_device;
+		if (device && ((indigo_device_context *)device->device_context)->configuration_property->state != INDIGO_BUSY_STATE) {
+			return device;
+		}
+		indigo_usleep(1000);
+	}
+	return NULL;
+}
+
+// A setup change saved while a configuration load runs leaves CONFIG BUSY until the load ends; the load is represented
+// by its BUSY CONFIG state, which the base CONFIG.LOAD handler sets for the whole restore.
+static void config_busy_kept_during_load(void) {
+	indigo_device *device = wait_agent_config_idle();
+	ASSERT_TRUE(device != NULL);
+	indigo_property *config = ((indigo_device_context *)device->device_context)->configuration_property;
+	config->state = INDIGO_BUSY_STATE;
+	option("UNLOAD_UNUSED_DRIVERS", true);
+	indigo_property_state state = config->state;
+	config->state = INDIGO_OK_STATE;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state);
+	ASSERT_TRUE(file_contains("Configuration_Agent.config", "<oneSwitch name='UNLOAD_UNUSED_DRIVERS'>On</oneSwitch>"));
+}
+
+// The first save of an agent that started without a configuration file must enable LOAD, otherwise a CONFIG.LOAD of the
+// same session ignores the file.
+static void config_load_after_first_save(void) {
+	option("UNLOAD_UNUSED_DRIVERS", true);
+	ASSERT_TRUE(file_contains("Configuration_Agent.config", "<oneSwitch name='UNLOAD_UNUSED_DRIVERS'>On</oneSwitch>"));
+	ASSERT_TRUE(write_config_file("Configuration_Agent.config", "<newSwitchVector device='" AGENT "' name='" SETUP "'>\n<oneSwitch name='AUTOSAVE_DEVICE_CONFIGS'>Off</oneSwitch>\n<oneSwitch name='UNLOAD_UNUSED_DRIVERS'>Off</oneSwitch>\n</newSwitchVector>\n"));
+	ASSERT_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&client, AGENT, "CONFIG", "LOAD", true));
+	ASSERT_TRUE(wait_agent_config_idle() != NULL);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_enumerate_properties(&client, &INDIGO_ALL_PROPERTIES));
+	ASSERT_TRUE(has_item(SETUP, "UNLOAD_UNUSED_DRIVERS", NULL, 0));
+}
+
 static const indigo_test_case tests[] = {
 	{ "restore_queue_overflow", restore_queue_overflow },
 	{ "related_failure", related_failure },
@@ -1122,6 +1211,9 @@ static const indigo_test_case tests[] = {
 	{ "save_empty_and_failure", save_empty_and_failure },
 	{ "remove_roundtrip", remove_roundtrip },
 	{ "setup_persistence", setup_persistence },
+	{ "restore_does_not_save", restore_does_not_save },
+	{ "config_busy_kept_during_load", config_busy_kept_during_load },
+	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "autosave", autosave },
 	{ "driver_unload_policy", driver_unload_policy },
 	{ "repeated_load", repeated_load },

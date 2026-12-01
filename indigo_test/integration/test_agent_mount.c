@@ -61,7 +61,27 @@ static observation *find(const char *device, const char *name) {
 	return NULL;
 }
 
+// Set while a case watches Mount_Agent.config for a site of 0/0 written by the agent.
+static atomic_bool watch_default_site, default_site_written;
+
+static void check_default_site(void) {
+	char path[1024], buffer[8192];
+	snprintf(path, sizeof(path), "%s/Mount_Agent.config", indigo_uni_config_folder());
+	FILE *file = fopen(path, "r");
+	if (file) {
+		size_t length = fread(buffer, 1, sizeof(buffer) - 1, file);
+		buffer[length] = 0;
+		fclose(file);
+		if (strstr(buffer, "<oneNumber name='LATITUDE'>0</oneNumber>")) {
+			default_site_written = true;
+		}
+	}
+}
+
 static indigo_result observe(indigo_property *property) {
+	if (watch_default_site && !strcmp(property->device, AGENT)) {
+		check_default_site();
+	}
 	pthread_mutex_lock(&cache_mutex);
 	observation *entry = find(property->device, property->name);
 	if (!entry) {
@@ -1045,6 +1065,154 @@ static void configuration(void) {
 	CHECK(sw(AGENT, START, "RESET", true, INDIGO_OK_STATE));
 	CHECK(value(AGENT, FEATURES, "ENABLE_JOYSTICK_CONTROL") == 0);
 	CHECK(value(AGENT, "AGENT_LIMITS", "HA_TRACKING") == 24);
+}
+
+static bool read_agent_config(char *buffer, size_t size) {
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/Mount_Agent.config", indigo_uni_config_folder());
+	FILE *file = fopen(path, "r");
+	REQUIRE(file != NULL);
+	size_t length = fread(buffer, 1, size - 1, file);
+	buffer[length] = 0;
+	fclose(file);
+	return true;
+}
+
+static bool write_agent_config(const char *buffer) {
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/Mount_Agent.config", indigo_uni_config_folder());
+	FILE *file = fopen(path, "w");
+	REQUIRE(file != NULL);
+	fputs(buffer, file);
+	fclose(file);
+	return true;
+}
+
+static indigo_property *agent_config_property(void) {
+	indigo_device *device = observed_agent;
+	return device ? ((indigo_device_context *)device->device_context)->configuration_property : NULL;
+}
+
+static bool wait_config_idle(void) {
+	double deadline = indigo_monotonic_time() + 10;
+	while (indigo_monotonic_time() < deadline) {
+		indigo_property *config = agent_config_property();
+		if (config && config->state != INDIGO_BUSY_STATE) {
+			return true;
+		}
+		indigo_usleep(1000);
+	}
+	fprintf(stderr, "Timeout: %s.CONFIG is still busy\n", AGENT);
+	return false;
+}
+
+static bool write_agent_common(const char *buffer) {
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/Mount_Agent.common", indigo_uni_config_folder());
+	FILE *file = fopen(path, "w");
+	REQUIRE(file != NULL);
+	fputs(buffer, file);
+	fclose(file);
+	return true;
+}
+
+// The CONFIG.LOAD restore of the attach replays Mount_Agent.common and then Mount_Agent.config property by property.
+// The agent must not save while it runs: an older Mount_Agent.common with a site of 0/0 would otherwise be written into
+// Mount_Agent.config, where it stays when the process ends or the restore stops before the saved site is replayed.
+static void restore_keeps_saved_site(void) {
+	CHECK(num(AGENT, "GEOGRAPHIC_COORDINATES", "LATITUDE", 48.125));
+	CHECK(num(AGENT, "GEOGRAPHIC_COORDINATES", "LONGITUDE", 17.25));
+	CHECK(indigo_agent_mount(INDIGO_DRIVER_SHUTDOWN, NULL) == INDIGO_OK);
+	agent_started = false;
+	CHECK(write_agent_common("<newNumberVector device='Mount Agent' name='GEOGRAPHIC_COORDINATES'>\n<oneNumber name='LATITUDE'>0</oneNumber>\n<oneNumber name='LONGITUDE'>0</oneNumber>\n<oneNumber name='ELEVATION'>0</oneNumber>\n</newNumberVector>\n"));
+	default_site_written = false;
+	watch_default_site = true;
+	CHECK(indigo_agent_mount(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	agent_started = true;
+	CHECK(wait_config_idle());
+	watch_default_site = false;
+	CHECK(!default_site_written);
+	CHECK(fabs(value(AGENT, "GEOGRAPHIC_COORDINATES", "LATITUDE") - 48.125) < 1e-9);
+	char restored[8192];
+	CHECK(read_agent_config(restored, sizeof(restored)));
+	CHECK(strstr(restored, "<oneNumber name='LATITUDE'>48.125") != NULL);
+}
+
+// The first save of an agent that started without a configuration file must enable LOAD, otherwise a CONFIG.LOAD of the
+// same session ignores the file.
+static void config_load_after_first_save(void) {
+	char saved[8192];
+	CHECK(num(AGENT, "AGENT_MOUNT_FOV", "WIDTH", 2.5));
+	CHECK(read_agent_config(saved, sizeof(saved)));
+	char *width = strstr(saved, "<oneNumber name='WIDTH'>2.5</oneNumber>");
+	CHECK(width != NULL);
+	if (width == NULL) {
+		return;
+	}
+	width[24] = '7';
+	CHECK(write_agent_config(saved));
+	CHECK(indigo_change_switch_property_1(&client, AGENT, CONFIG_PROPERTY_NAME, CONFIG_LOAD_ITEM_NAME, true) == INDIGO_OK);
+	CHECK(wait_config_idle());
+	CHECK(value(AGENT, "AGENT_MOUNT_FOV", "WIDTH") == 7.5);
+	CHECK(agent_config_property()->state == INDIGO_OK_STATE);
+}
+
+// A CONFIG.SAVE request that finds the configuration locked by a load or another save is answered with ALERT.
+static void config_save_locked(void) {
+	CHECK(num(AGENT, "AGENT_MOUNT_FOV", "WIDTH", 2.5));
+	indigo_device *device = observed_agent;
+	indigo_property *config = agent_config_property();
+	CHECK(config != NULL && config->state != INDIGO_BUSY_STATE);
+	if (config == NULL) {
+		return;
+	}
+	config->state = INDIGO_OK_STATE;
+	pthread_mutex_lock(&DEVICE_CONTEXT->config_mutex);
+	indigo_change_switch_property_1(&client, AGENT, CONFIG_PROPERTY_NAME, CONFIG_SAVE_ITEM_NAME, true);
+	pthread_mutex_unlock(&DEVICE_CONTEXT->config_mutex);
+	CHECK(config->state == INDIGO_ALERT_STATE);
+	CHECK(!config->items[0].sw.value);
+	char saved[8192];
+	CHECK(read_agent_config(saved, sizeof(saved)));
+	CHECK(strstr(saved, "<oneNumber name='WIDTH'>2.5</oneNumber>") != NULL);
+}
+
+// A CONFIG.SAVE request (Configuration Agent autosave or any client) must keep the agent's own settings in the file.
+// The process may end without detaching the agent, so the file it leaves is the one the next start restores.
+static void config_save_request(void) {
+	char saved[8192], restored[8192];
+	CHECK(num(AGENT, "GEOGRAPHIC_COORDINATES", "LATITUDE", 48.125));
+	CHECK(num(AGENT, "GEOGRAPHIC_COORDINATES", "LONGITUDE", 17.25));
+	CHECK(num(AGENT, "AGENT_MOUNT_FOV", "WIDTH", 2.5));
+	CHECK(sw(AGENT, FEATURES, "MAKE_DOME_SLAVING_PERSISTENT", true, INDIGO_OK_STATE));
+	CHECK(indigo_change_switch_property_1(&client, AGENT, CONFIG_PROPERTY_NAME, CONFIG_SAVE_ITEM_NAME, true) == INDIGO_OK);
+	CHECK(read_agent_config(saved, sizeof(saved)));
+	if (getenv("INDIGO_TEST_TRACE")) {
+		fprintf(stderr, "Mount_Agent.config after CONFIG.SAVE:\n%s", saved);
+	}
+	CHECK(strstr(saved, "'GEOGRAPHIC_COORDINATES'") != NULL);
+	CHECK(strstr(saved, "'AGENT_MOUNT_FOV'") != NULL);
+	CHECK(strstr(saved, "'AGENT_PROCESS_FEATURES'") != NULL);
+	// Restart from the file CONFIG.SAVE left; the detach of the shutdown would save the settings again.
+	CHECK(indigo_agent_mount(INDIGO_DRIVER_SHUTDOWN, NULL) == INDIGO_OK);
+	agent_started = false;
+	CHECK(write_agent_config(saved));
+	CHECK(indigo_agent_mount(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	agent_started = true;
+	unsigned limits = revision(AGENT, "AGENT_LIMITS");
+	// The site is parsed back from text, so allow for the rounding of the parser.
+	CHECK(fabs(value(AGENT, "GEOGRAPHIC_COORDINATES", "LATITUDE") - 48.125) < 1e-9);
+	CHECK(fabs(value(AGENT, "GEOGRAPHIC_COORDINATES", "LONGITUDE") - 17.25) < 1e-9);
+	CHECK(value(AGENT, "AGENT_MOUNT_FOV", "WIDTH") == 2.5);
+	CHECK(value(AGENT, FEATURES, "MAKE_DOME_SLAVING_PERSISTENT") == 1);
+	// The restore of the attach dispatches the file again and every agent setting it restores saves the file;
+	// AGENT_LIMITS is the last one, its update follows its save.
+	CHECK(wait_state(AGENT, "AGENT_LIMITS", limits, INDIGO_OK_STATE));
+	CHECK(read_agent_config(restored, sizeof(restored)));
+	if (getenv("INDIGO_TEST_TRACE")) {
+		fprintf(stderr, "Mount_Agent.config after restart:\n%s", restored);
+	}
+	CHECK(strstr(restored, "<oneNumber name='LATITUDE'>48.125") != NULL);
 }
 
 static void coupled_motion(void) {
@@ -2533,6 +2701,10 @@ static const indigo_test_case tests[] = {
 	{ "coordinates and busy", coordinates_and_busy },
 	{ "sites", sites },
 	{ "configuration", configuration },
+	{ "config save request", config_save_request },
+	{ "restore keeps saved site", restore_keeps_saved_site },
+	{ "config load after first save", config_load_after_first_save },
+	{ "config save locked", config_save_locked },
 	{ "coupled motion", coupled_motion },
 	{ "slaving", slaving },
 	{ "joystick", joystick },

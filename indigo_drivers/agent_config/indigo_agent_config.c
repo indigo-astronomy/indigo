@@ -24,7 +24,7 @@
  \file indigo_agent_config.c
  */
 
-#define DRIVER_VERSION 0x03000020
+#define DRIVER_VERSION 0x03000021
 #define DRIVER_NAME	"indigo_agent_config"
 
 #include <stdlib.h>
@@ -119,12 +119,21 @@ static bool save_config(indigo_device *device) {
 	if (DEVICE_CONTEXT->property_save_file_handle != NULL) {
 		saved = indigo_uni_sync_file(DEVICE_CONTEXT->property_save_file_handle) && saved;
 		indigo_uni_close(&DEVICE_CONTEXT->property_save_file_handle);
+		// With a saved file LOAD and REMOVE apply, a later CONFIG.LOAD reads the file only with them.
+		if (CONFIG_PROPERTY->count != 3) {
+			indigo_delete_property(device, CONFIG_PROPERTY, NULL);
+			CONFIG_PROPERTY->count = 3;
+			indigo_define_property(device, CONFIG_PROPERTY, NULL);
+		}
 	} else {
 		saved = false;
 	}
-	CONFIG_PROPERTY->state = saved ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
-	CONFIG_SAVE_ITEM->sw.value = false;
-	indigo_update_property(device, CONFIG_PROPERTY, NULL);
+	// A running configuration load keeps CONFIG BUSY until it ends.
+	if (CONFIG_PROPERTY->state != INDIGO_BUSY_STATE) {
+		CONFIG_PROPERTY->state = saved ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+		CONFIG_SAVE_ITEM->sw.value = false;
+		indigo_update_property(device, CONFIG_PROPERTY, NULL);
+	}
 	return saved;
 }
 
@@ -580,7 +589,9 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 	if (indigo_property_match(AGENT_CONFIG_SETUP_PROPERTY, property)) {
 		indigo_property_copy_values(AGENT_CONFIG_SETUP_PROPERTY, property, false);
 		AGENT_CONFIG_SETUP_PROPERTY->state = INDIGO_OK_STATE;
-		if (!save_config(device)) {
+		// A configuration load replays the common file before the configuration file, saving the replay would write an older setup over it.
+		bool restoring = client != NULL && !strcmp(client->name, CONFIG_READER);
+		if (!restoring && !save_config(device)) {
 			AGENT_CONFIG_SETUP_PROPERTY->state = INDIGO_ALERT_STATE;
 		}
 		indigo_update_property(device, AGENT_CONFIG_SETUP_PROPERTY, NULL);

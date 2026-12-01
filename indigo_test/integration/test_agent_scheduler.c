@@ -6885,7 +6885,53 @@ static void additional_agent_instances_are_accepted(void) {
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Instance", 0, 5) >= 0);
 }
 
+static bool saved_configuration_contains(const char *text, double timeout) {
+	char path[512];
+	snprintf(path, sizeof(path), "%s/Scheduler_Agent.config", indigo_uni_config_folder());
+	double deadline = indigo_monotonic_time() + timeout;
+	while (indigo_monotonic_time() < deadline) {
+		static char content[1048576];
+		FILE *file = fopen(path, "rb");
+		if (file) {
+			size_t length = fread(content, 1, sizeof(content) - 1, file);
+			fclose(file);
+			content[length] = 0;
+			if (strstr(content, text)) {
+				return true;
+			}
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout: the saved configuration does not contain %s\n", text);
+	return false;
+}
+
+// The first save of an agent that started without a configuration file must enable LOAD, otherwise a CONFIG.LOAD of the
+// same session ignores the file.
+static void config_load_after_first_save(void) {
+	REQUIRE(set_altitude_limits(25, 80, INDIGO_OK_STATE, NULL));
+	REQUIRE(saved_configuration_contains("<oneNumber name='MIN_ALTITUDE'>25</oneNumber>", 10));
+	REQUIRE(edit_saved_configuration("<oneNumber name='MIN_ALTITUDE'>25</oneNumber>", "<oneNumber name='MIN_ALTITUDE'>35</oneNumber>"));
+	REQUIRE(indigo_change_switch_property_1(&observer, AGENT, CONFIG_PROPERTY_NAME, CONFIG_LOAD_ITEM_NAME, true) == INDIGO_OK);
+	double deadline = indigo_monotonic_time() + 10;
+	double min_altitude = 0;
+	while (indigo_monotonic_time() < deadline) {
+		indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
+		if (settings) {
+			indigo_item *item = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME);
+			min_altitude = item ? item->number.value : 0;
+			indigo_release_property(settings);
+		}
+		if (min_altitude == 35) {
+			break;
+		}
+		indigo_usleep(10000);
+	}
+	REQUIRE(min_altitude == 35);
+}
+
 static const indigo_test_case cases[] = {
+	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
 	{ "commands_and_order", commands_and_order },
 	{ "run_order_by_priority", run_order_by_priority },

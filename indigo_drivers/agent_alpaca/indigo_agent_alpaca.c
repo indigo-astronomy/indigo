@@ -24,7 +24,7 @@
  \file indigo_agent_alpaca.c
  */
 
-#define DRIVER_VERSION 0x03000014
+#define DRIVER_VERSION 0x03000015
 #define DRIVER_NAME	"indigo_agent_alpaca"
 
 #include <stdlib.h>
@@ -101,14 +101,22 @@ static void save_config(indigo_device *device) {
 		pthread_mutex_lock(&private_data->mutex);
 		indigo_save_property(device, NULL, AGENT_DEVICES_PROPERTY);
 		indigo_save_property(device, NULL, AGENT_CAMERA_BAYERPAT_PROPERTY);
-		if (DEVICE_CONTEXT->property_save_file_handle != NULL) {
-			CONFIG_PROPERTY->state = INDIGO_OK_STATE;
+		bool saved = DEVICE_CONTEXT->property_save_file_handle != NULL;
+		if (saved) {
 			indigo_uni_close(&DEVICE_CONTEXT->property_save_file_handle);
-		} else {
-			CONFIG_PROPERTY->state = INDIGO_ALERT_STATE;
+			// With a saved file LOAD and REMOVE apply, a later CONFIG.LOAD reads the file only with them.
+			if (CONFIG_PROPERTY->count != 3) {
+				indigo_delete_property(device, CONFIG_PROPERTY, NULL);
+				CONFIG_PROPERTY->count = 3;
+				indigo_define_property(device, CONFIG_PROPERTY, NULL);
+			}
 		}
-		CONFIG_SAVE_ITEM->sw.value = false;
-		indigo_update_property(device, CONFIG_PROPERTY, NULL);
+		// A running configuration load keeps CONFIG BUSY until it ends.
+		if (CONFIG_PROPERTY->state != INDIGO_BUSY_STATE) {
+			CONFIG_PROPERTY->state = saved ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+			CONFIG_SAVE_ITEM->sw.value = false;
+			indigo_update_property(device, CONFIG_PROPERTY, NULL);
+		}
 		pthread_mutex_unlock(&private_data->mutex);
 	}
 }
@@ -1042,6 +1050,8 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 	if (client == indigo_agent_alpaca_client) {
 		return INDIGO_OK;
 	}
+	// A configuration load replays the common file before the configuration file, saving the replay would write an older mapping over it.
+	bool restoring = client != NULL && !strcmp(client->name, CONFIG_READER);
 	if (indigo_property_match(AGENT_DISCOVERY_PROPERTY, property)) {
 		indigo_property_copy_values(AGENT_DISCOVERY_PROPERTY, property, false);
 		shutdown_discovery_server(device);
@@ -1066,7 +1076,9 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 			indigo_delete_property(device, AGENT_DEVICES_PROPERTY, NULL);
 			indigo_define_property(device, AGENT_DEVICES_PROPERTY, NULL);
 		}
-		save_config(device);
+		if (!restoring) {
+			save_config(device);
+		}
 		return INDIGO_OK;
 	} else if (indigo_property_match(AGENT_CAMERA_BAYERPAT_PROPERTY, property)) {
 		for (int i = 0; i < property->count; i++) {
@@ -1080,7 +1092,9 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		indigo_property_copy_values(AGENT_CAMERA_BAYERPAT_PROPERTY, property, false);
 		AGENT_CAMERA_BAYERPAT_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, AGENT_CAMERA_BAYERPAT_PROPERTY, NULL);
-		save_config(device);
+		if (!restoring) {
+			save_config(device);
+		}
 		return INDIGO_OK;
 	}
 	return indigo_device_change_property(device, client, property);

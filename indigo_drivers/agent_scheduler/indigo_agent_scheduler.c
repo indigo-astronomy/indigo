@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000032
+#define DRIVER_VERSION 0x03000033
 #define DRIVER_NAME	"indigo_agent_scheduler"
 
 #include <stdio.h>
@@ -1112,6 +1112,12 @@ static void save_config(indigo_device *device) {
 	free(entries);
 	if (DEVICE_CONTEXT->property_save_file_handle != NULL) {
 		indigo_uni_close(&DEVICE_CONTEXT->property_save_file_handle);
+		// With a saved file LOAD and REMOVE apply, a later CONFIG.LOAD reads the file only with them.
+		if (CONFIG_PROPERTY->count != 3) {
+			indigo_delete_property(device, CONFIG_PROPERTY, NULL);
+			CONFIG_PROPERTY->count = 3;
+			indigo_define_property(device, CONFIG_PROPERTY, NULL);
+		}
 	} else {
 		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to save the configuration");
 	}

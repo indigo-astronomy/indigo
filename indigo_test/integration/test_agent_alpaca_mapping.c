@@ -302,12 +302,133 @@ static void mount_sync_while_slewing_is_refused(void) {
 	ASSERT_EQ_INT(2, idle_requests);
 }
 
+// The first save of the agent's own settings must enable LOAD, otherwise a CONFIG.LOAD of the same session ignores the file.
+static void config_save_enables_load(void) {
+	indigo_device agent = { 0 };
+	alpaca_agent_private_data data = { 0 };
+	INDIGO_COPY_NAME(agent.name, "Alpaca config test");
+	private_data = &data;
+	pthread_mutex_init(&data.mutex, NULL);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_attach(&agent, DRIVER_NAME, DRIVER_VERSION, INDIGO_INTERFACE_AGENT));
+	indigo_device *device = &agent;
+	data.devices_property = indigo_init_text_property(NULL, agent.name, "AGENT_ALPACA_DEVICES", "Test", "Devices", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+	indigo_init_text_item(data.devices_property->items, "0", "Device #0", "Camera");
+	data.camera_bayerpat_property = indigo_init_text_property(NULL, agent.name, "AGENT_ALPACA_CAMERA_BAYERPAT", "Test", "Bayer", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+	indigo_init_text_item(data.camera_bayerpat_property->items, "0", "Camera", "RGGB");
+	ASSERT_EQ_INT(1, CONFIG_PROPERTY->count);
+	save_config(device);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, CONFIG_PROPERTY->state);
+	ASSERT_EQ_INT(3, CONFIG_PROPERTY->count);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_remove_properties(device));
+	indigo_release_property(data.devices_property);
+	indigo_release_property(data.camera_bayerpat_property);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_detach(&agent));
+	pthread_mutex_destroy(&data.mutex);
+	private_data = NULL;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
+static bool read_alpaca_config(char *buffer, size_t size) {
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/Alpaca_restore_test.config", indigo_uni_config_folder());
+	FILE *file = fopen(path, "r");
+	if (file == NULL) {
+		return false;
+	}
+	size_t length = fread(buffer, 1, size - 1, file);
+	buffer[length] = 0;
+	fclose(file);
+	return true;
+}
+
+// A configuration load (the CONFIG_READER client) replays the common file before the configuration file, so the agent must
+// not save a replayed mapping; a change from any other client is saved.
+static void restore_does_not_save(void) {
+	indigo_device agent = { 0 };
+	alpaca_agent_private_data data = { 0 };
+	INDIGO_COPY_NAME(agent.name, "Alpaca restore test");
+	private_data = &data;
+	pthread_mutex_init(&data.mutex, NULL);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_attach(&agent, DRIVER_NAME, DRIVER_VERSION, INDIGO_INTERFACE_AGENT));
+	indigo_device *device = &agent;
+	data.devices_property = indigo_init_text_property(NULL, agent.name, "AGENT_ALPACA_DEVICES", "Test", "Devices", INDIGO_OK_STATE, INDIGO_RW_PERM, ALPACA_MAX_ITEMS);
+	for (int i = 0; i < ALPACA_MAX_ITEMS; i++) {
+		char name[16];
+		snprintf(name, sizeof(name), "%d", i);
+		indigo_init_text_item(data.devices_property->items + i, name, name, "");
+	}
+	indigo_set_text_item_value(data.devices_property->items, "Camera");
+	data.devices_property->count = 1;
+	data.camera_bayerpat_property = indigo_init_text_property(NULL, agent.name, "AGENT_ALPACA_CAMERA_BAYERPAT", "Test", "Bayer", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+	indigo_init_text_item(data.camera_bayerpat_property->items, "0", "Camera", "RGGB");
+	save_config(device);
+	char before[8192], after[8192];
+	ASSERT_TRUE(read_alpaca_config(before, sizeof(before)));
+	ASSERT_TRUE(strstr(before, ">Camera<") != NULL);
+	indigo_client reader = { 0 }, other = { 0 };
+	INDIGO_COPY_NAME(reader.name, CONFIG_READER);
+	INDIGO_COPY_NAME(other.name, "Alpaca restore test client");
+	indigo_property *request = indigo_init_text_property(NULL, agent.name, "AGENT_ALPACA_DEVICES", NULL, NULL, INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+	indigo_init_text_item(request->items, "0", NULL, "Replayed");
+	ASSERT_EQ_INT(INDIGO_OK, agent_change_property(device, &reader, request));
+	ASSERT_TRUE(!strcmp(indigo_get_text_item_value(data.devices_property->items), "Replayed"));
+	ASSERT_TRUE(read_alpaca_config(after, sizeof(after)));
+	ASSERT_TRUE(!strcmp(before, after));
+	indigo_set_text_item_value(request->items, "Changed");
+	ASSERT_EQ_INT(INDIGO_OK, agent_change_property(device, &other, request));
+	ASSERT_TRUE(read_alpaca_config(after, sizeof(after)));
+	ASSERT_TRUE(strstr(after, ">Changed<") != NULL);
+	indigo_release_property(request);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_remove_properties(device));
+	indigo_release_property(data.devices_property);
+	indigo_release_property(data.camera_bayerpat_property);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_detach(&agent));
+	pthread_mutex_destroy(&data.mutex);
+	private_data = NULL;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
+// A mapping change saved while a configuration load runs leaves CONFIG BUSY until the load ends; the load is represented
+// by its BUSY CONFIG state, which the base CONFIG.LOAD handler sets for the whole restore.
+static void config_busy_kept_during_load(void) {
+	indigo_device agent = { 0 };
+	alpaca_agent_private_data data = { 0 };
+	INDIGO_COPY_NAME(agent.name, "Alpaca busy test");
+	private_data = &data;
+	pthread_mutex_init(&data.mutex, NULL);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_attach(&agent, DRIVER_NAME, DRIVER_VERSION, INDIGO_INTERFACE_AGENT));
+	indigo_device *device = &agent;
+	data.devices_property = indigo_init_text_property(NULL, agent.name, "AGENT_ALPACA_DEVICES", "Test", "Devices", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+	indigo_init_text_item(data.devices_property->items, "0", "Device #0", "Camera");
+	data.camera_bayerpat_property = indigo_init_text_property(NULL, agent.name, "AGENT_ALPACA_CAMERA_BAYERPAT", "Test", "Bayer", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+	indigo_init_text_item(data.camera_bayerpat_property->items, "0", "Camera", "RGGB");
+	CONFIG_PROPERTY->state = INDIGO_BUSY_STATE;
+	save_config(device);
+	indigo_property_state state = CONFIG_PROPERTY->state;
+	CONFIG_PROPERTY->state = INDIGO_OK_STATE;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state);
+	ASSERT_EQ_INT(3, CONFIG_PROPERTY->count);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_remove_properties(device));
+	indigo_release_property(data.devices_property);
+	indigo_release_property(data.camera_bayerpat_property);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_device_detach(&agent));
+	pthread_mutex_destroy(&data.mutex);
+	private_data = NULL;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
 int main(void) {
 	indigo_test_use_private_home();
 	indigo_test_case tests[] = {
 		{ "camera_bayer_capacity_and_rediscovery", camera_bayer_capacity_and_rediscovery },
 		{ "paired_guider_follows_alpaca_client_only", paired_guider_follows_alpaca_client_only },
-		{ "mount_sync_while_slewing_is_refused", mount_sync_while_slewing_is_refused }
+		{ "mount_sync_while_slewing_is_refused", mount_sync_while_slewing_is_refused },
+		{ "config_save_enables_load", config_save_enables_load },
+		{ "restore_does_not_save", restore_does_not_save },
+		{ "config_busy_kept_during_load", config_busy_kept_during_load }
 	};
 	int result = indigo_run_tests("agent_alpaca mapping tests", tests, sizeof(tests) / sizeof(tests[0]));
 	indigo_test_remove_private_home();

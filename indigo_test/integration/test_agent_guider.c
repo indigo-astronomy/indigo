@@ -49,7 +49,7 @@ static char config_folder[] = "/tmp/indigo_guider_test_XXXXXX";
 static bool bus_started, client_attached, simulator_started, agent_started;
 static atomic_int camera_requests;
 static atomic_int camera_abort_requests;
-static _Atomic(indigo_device *) camera_device, guider_device;
+static _Atomic(indigo_device *) camera_device, guider_device, agent_device;
 static indigo_result (*camera_change)(indigo_device *, indigo_client *, indigo_property *);
 static atomic_int exposure_failures;
 static _Atomic(indigo_device *) ao_device;
@@ -124,7 +124,13 @@ static observation *find(const char *device, const char *name) {
 	return NULL;
 }
 
+static void check_config_file(void);
+static atomic_bool watch_config_file;
+
 static indigo_result observe(indigo_device *device, indigo_property *property, bool update) {
+	if (watch_config_file && !strcmp(property->device, AGENT)) {
+		check_config_file();
+	}
 	pthread_mutex_lock(&cache_mutex);
 	observation *entry = find(property->device, property->name);
 	if (!entry) {
@@ -147,6 +153,9 @@ static indigo_result observe(indigo_device *device, indigo_property *property, b
 	}
 	if (!strcmp(property->device, GUIDER)) {
 		guider_device = device;
+	}
+	if (!strcmp(property->device, AGENT)) {
+		agent_device = device;
 	}
 	if (!strcmp(property->device, CAMERA)) {
 		camera_device = device;
@@ -5430,8 +5439,201 @@ static void ao_disconnect_fails_both_guiding(void) {
 	ASSERT_EQ_INT(images, blobs(CAMERA));
 }
 
+#define CONFIG_TEST_FILE_STEM "Guider_Agent"
+#define CONFIG_TEST_AGENT_DEVICE agent_device
+#define CONFIG_TEST_SETTING "AGENT_GUIDER_SETTINGS"
+#define CONFIG_TEST_ITEM "EXPOSURE"
+#define CONFIG_TEST_SAVED_VALUE 2.5
+#define CONFIG_TEST_SAVED_TEXT "2.5"
+#define CONFIG_TEST_STALE_TEXT "7"
+#define CONFIG_TEST_EDITED_TEXT "3.5"
+#define CONFIG_TEST_EDITED_VALUE 3.5
+#define CONFIG_TEST_AGENT_SHUTDOWN indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL)
+#define CONFIG_TEST_AGENT_INIT indigo_agent_guider(INDIGO_DRIVER_INIT, NULL)
+
+// -------------------------------------------------------------------------------- configuration saving
+
+// Set while a case watches the agent configuration file for a value the agent must not write.
+static atomic_bool unexpected_value_written;
+static const char *unexpected_value;
+
+static bool config_path(const char *suffix, char *path, size_t size) {
+	snprintf(path, size, "%s/%s%s", indigo_uni_config_folder(), CONFIG_TEST_FILE_STEM, suffix);
+	return true;
+}
+
+static bool read_config_file(const char *suffix, char *buffer, size_t size) {
+	char path[1024];
+	config_path(suffix, path, sizeof(path));
+	FILE *file = fopen(path, "r");
+	if (file == NULL) {
+		fprintf(stderr, "Can't read %s\n", path);
+		return false;
+	}
+	size_t length = fread(buffer, 1, size - 1, file);
+	buffer[length] = 0;
+	fclose(file);
+	return true;
+}
+
+static bool write_config_file(const char *suffix, const char *buffer) {
+	char path[1024];
+	config_path(suffix, path, sizeof(path));
+	FILE *file = fopen(path, "w");
+	if (file == NULL) {
+		fprintf(stderr, "Can't write %s\n", path);
+		return false;
+	}
+	fputs(buffer, file);
+	fclose(file);
+	return true;
+}
+
+static void check_config_file(void) {
+	char buffer[16384];
+	if (read_config_file(".config", buffer, sizeof(buffer)) && strstr(buffer, unexpected_value)) {
+		unexpected_value_written = true;
+	}
+}
+
+static indigo_property *agent_config_property(void) {
+	indigo_device *device = CONFIG_TEST_AGENT_DEVICE;
+	return device ? ((indigo_device_context *)device->device_context)->configuration_property : NULL;
+}
+
+static bool wait_config_idle(void) {
+	double deadline = indigo_monotonic_time() + 10;
+	while (indigo_monotonic_time() < deadline) {
+		indigo_property *config = agent_config_property();
+		if (config && config->state != INDIGO_BUSY_STATE) {
+			return true;
+		}
+		indigo_usleep(1000);
+	}
+	fprintf(stderr, "Timeout: %s.CONFIG is still busy\n", AGENT);
+	return false;
+}
+
+// A CONFIG.SAVE request (Configuration Agent autosave or any client) must save the agent settings, not only ADDITIONAL_INSTANCES.
+static void config_save_request(void) {
+	char saved[16384];
+	ASSERT_TRUE(num(AGENT, CONFIG_TEST_SETTING, CONFIG_TEST_ITEM, CONFIG_TEST_SAVED_VALUE));
+	ASSERT_TRUE(indigo_change_switch_property_1(&client, AGENT, CONFIG_PROPERTY_NAME, CONFIG_SAVE_ITEM_NAME, true) == INDIGO_OK);
+	ASSERT_TRUE(read_config_file(".config", saved, sizeof(saved)));
+	ASSERT_TRUE(strstr(saved, "'" CONFIG_TEST_SETTING "'") != NULL);
+	ASSERT_TRUE(strstr(saved, "<oneNumber name='" CONFIG_TEST_ITEM "'>" CONFIG_TEST_SAVED_TEXT "</oneNumber>") != NULL);
+}
+
+// The CONFIG.LOAD restore of the attach replays the common file and then the configuration file property by property;
+// the agent must not save while it runs, or an older common file overwrites the saved settings.
+static void restore_does_not_save(void) {
+	ASSERT_TRUE(num(AGENT, CONFIG_TEST_SETTING, CONFIG_TEST_ITEM, CONFIG_TEST_SAVED_VALUE));
+	ASSERT_TRUE(CONFIG_TEST_AGENT_SHUTDOWN == INDIGO_OK);
+	agent_started = false;
+	ASSERT_TRUE(write_config_file(".common", "<newNumberVector device='" AGENT "' name='" CONFIG_TEST_SETTING "'>\n<oneNumber name='" CONFIG_TEST_ITEM "'>" CONFIG_TEST_STALE_TEXT "</oneNumber>\n</newNumberVector>\n"));
+	unexpected_value = "<oneNumber name='" CONFIG_TEST_ITEM "'>" CONFIG_TEST_STALE_TEXT "</oneNumber>";
+	unexpected_value_written = false;
+	watch_config_file = true;
+	ASSERT_TRUE(CONFIG_TEST_AGENT_INIT == INDIGO_OK);
+	agent_started = true;
+	ASSERT_TRUE(wait_config_idle());
+	watch_config_file = false;
+	ASSERT_FALSE(unexpected_value_written);
+	ASSERT_TRUE(value(AGENT, CONFIG_TEST_SETTING, CONFIG_TEST_ITEM) == CONFIG_TEST_SAVED_VALUE);
+}
+
+// The first save of an agent that started without a configuration file must enable LOAD, otherwise a CONFIG.LOAD of the
+// same session ignores the file.
+static void config_load_after_first_save(void) {
+	char saved[16384], edited[16384];
+	ASSERT_TRUE(num(AGENT, CONFIG_TEST_SETTING, CONFIG_TEST_ITEM, CONFIG_TEST_SAVED_VALUE));
+	ASSERT_TRUE(read_config_file(".config", saved, sizeof(saved)));
+	const char *old_item = "<oneNumber name='" CONFIG_TEST_ITEM "'>" CONFIG_TEST_SAVED_TEXT "</oneNumber>";
+	char *found = strstr(saved, old_item);
+	ASSERT_TRUE(found != NULL);
+	*found = 0;
+	snprintf(edited, sizeof(edited), "%s<oneNumber name='" CONFIG_TEST_ITEM "'>" CONFIG_TEST_EDITED_TEXT "</oneNumber>%s", saved, found + strlen(old_item));
+	ASSERT_TRUE(write_config_file(".config", edited));
+	ASSERT_TRUE(indigo_change_switch_property_1(&client, AGENT, CONFIG_PROPERTY_NAME, CONFIG_LOAD_ITEM_NAME, true) == INDIGO_OK);
+	ASSERT_TRUE(wait_config_idle());
+	ASSERT_TRUE(value(AGENT, CONFIG_TEST_SETTING, CONFIG_TEST_ITEM) == CONFIG_TEST_EDITED_VALUE);
+	ASSERT_TRUE(agent_config_property()->state == INDIGO_OK_STATE);
+}
+
+// A CONFIG.SAVE request that finds the configuration locked by a load or another save is answered with ALERT.
+static void config_save_locked(void) {
+	ASSERT_TRUE(num(AGENT, CONFIG_TEST_SETTING, CONFIG_TEST_ITEM, CONFIG_TEST_SAVED_VALUE));
+	indigo_device *device = CONFIG_TEST_AGENT_DEVICE;
+	indigo_property *config = agent_config_property();
+	ASSERT_TRUE(config != NULL && config->state != INDIGO_BUSY_STATE);
+	config->state = INDIGO_OK_STATE;
+	pthread_mutex_lock(&DEVICE_CONTEXT->config_mutex);
+	indigo_change_switch_property_1(&client, AGENT, CONFIG_PROPERTY_NAME, CONFIG_SAVE_ITEM_NAME, true);
+	pthread_mutex_unlock(&DEVICE_CONTEXT->config_mutex);
+	ASSERT_TRUE(config->state == INDIGO_ALERT_STATE);
+	ASSERT_FALSE(config->items[0].sw.value);
+}
+
+#define CONFIG_TEST_LATE_SETTING "AGENT_GUIDER_SELECTION"
+#define CONFIG_TEST_PROPERTY_STATE state
+
+// A setting saved after ADDITIONAL_INSTANCES, which the agent applies from a handler that runs after the replayed request.
+static bool wait_instances_idle(void) {
+	double deadline = indigo_monotonic_time() + 10;
+	while (indigo_monotonic_time() < deadline) {
+		if (CONFIG_TEST_PROPERTY_STATE(AGENT, "ADDITIONAL_INSTANCES") != INDIGO_BUSY_STATE) {
+			return true;
+		}
+		indigo_usleep(1000);
+	}
+	fprintf(stderr, "Timeout: %s.ADDITIONAL_INSTANCES is still busy\n", AGENT);
+	return false;
+}
+
+// The deferred handling of a replayed ADDITIONAL_INSTANCES must not save either: it would write the older common value of
+// a setting the configuration file replays after it, and that replay is not saved.
+static void restore_after_instances(void) {
+	char saved[16384];
+	ASSERT_TRUE(num(AGENT, CONFIG_TEST_LATE_SETTING, "RADIUS", 13));
+	ASSERT_TRUE(CONFIG_TEST_AGENT_SHUTDOWN == INDIGO_OK);
+	agent_started = false;
+	ASSERT_TRUE(write_config_file(".common", "<newNumberVector device='" AGENT "' name='" CONFIG_TEST_LATE_SETTING "'>\n<oneNumber name='RADIUS'>5</oneNumber>\n</newNumberVector>\n"));
+	ASSERT_TRUE(CONFIG_TEST_AGENT_INIT == INDIGO_OK);
+	agent_started = true;
+	ASSERT_TRUE(wait_config_idle());
+	ASSERT_TRUE(wait_instances_idle());
+	ASSERT_TRUE(value(AGENT, CONFIG_TEST_LATE_SETTING, "RADIUS") == 13);
+	ASSERT_TRUE(read_config_file(".config", saved, sizeof(saved)));
+	ASSERT_TRUE(strstr(saved, "<oneNumber name='RADIUS'>13</oneNumber>") != NULL);
+}
+
+// The same for a CONFIG.LOAD of the session: the file keeps the value it was loaded from.
+static void config_load_after_instances(void) {
+	char saved[16384], edited[16384];
+	ASSERT_TRUE(num(AGENT, CONFIG_TEST_LATE_SETTING, "RADIUS", 13));
+	ASSERT_TRUE(read_config_file(".config", saved, sizeof(saved)));
+	const char *old_item = "<oneNumber name='RADIUS'>13</oneNumber>";
+	char *found = strstr(saved, old_item);
+	ASSERT_TRUE(found != NULL);
+	*found = 0;
+	snprintf(edited, sizeof(edited), "%s<oneNumber name='RADIUS'>17</oneNumber>%s", saved, found + strlen(old_item));
+	ASSERT_TRUE(write_config_file(".config", edited));
+	ASSERT_TRUE(indigo_change_switch_property_1(&client, AGENT, CONFIG_PROPERTY_NAME, CONFIG_LOAD_ITEM_NAME, true) == INDIGO_OK);
+	ASSERT_TRUE(wait_config_idle());
+	ASSERT_TRUE(wait_instances_idle());
+	ASSERT_TRUE(value(AGENT, CONFIG_TEST_LATE_SETTING, "RADIUS") == 17);
+	ASSERT_TRUE(read_config_file(".config", saved, sizeof(saved)));
+	ASSERT_TRUE(strstr(saved, "<oneNumber name='RADIUS'>17</oneNumber>") != NULL);
+}
+
 static const indigo_test_case tests[] = {
 	{ "empty start", empty_start },
+	{ "config save request", config_save_request },
+	{ "restore does not save", restore_does_not_save },
+	{ "config load after first save", config_load_after_first_save },
+	{ "config save locked", config_save_locked },
+	{ "restore after instances", restore_after_instances },
+	{ "config load after instances", config_load_after_instances },
 	{ "live dec mode guards", live_dec_mode_guards },
 	{ "camera selection reset", camera_selection_reset },
 	{ "spiral sequence reset", spiral_sequence_reset },

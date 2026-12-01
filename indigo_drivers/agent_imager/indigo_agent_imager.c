@@ -25,7 +25,7 @@
  \file indigo_agent_imager.c
  */
 
-#define DRIVER_VERSION 0x03000047
+#define DRIVER_VERSION 0x03000048
 #define DRIVER_NAME	"indigo_agent_imager"
 
 #include <stdio.h>
@@ -310,6 +310,8 @@ typedef struct {
 	double time_to_transit;
 	int display_coordinates_state;
 	bool has_camera;
+	bool restoring;
+	bool instances_restoring;
 } imager_agent_private_data;
 
 // -------------------------------------------------------------------------------- INDIGO agent common code
@@ -468,7 +470,13 @@ static void disk_usage_timer_callback(indigo_device *device) {
 	indigo_execute_handler_in(device, 30, disk_usage_timer_callback);
 }
 
-static void save_config(indigo_device *device) {
+// Returns false when the configuration is locked by a load or another save and nothing was saved.
+static bool save_config(indigo_device *device) {
+	// A configuration load replays the saved files property by property, the common file first; saving its intermediate state
+	// would overwrite the configuration file being loaded.
+	if (DEVICE_PRIVATE_DATA->restoring) {
+		return true;
+	}
 	if (pthread_mutex_trylock(&DEVICE_CONTEXT->config_mutex) == 0) {
 		pthread_mutex_unlock(&DEVICE_CONTEXT->config_mutex);
 		pthread_mutex_lock(&DEVICE_PRIVATE_DATA->mutex);
@@ -480,16 +488,26 @@ static void save_config(indigo_device *device) {
 		indigo_save_property(device, NULL, AGENT_PROCESS_FEATURES_PROPERTY);
 		char *selection_property_items[] = { AGENT_IMAGER_SELECTION_RADIUS_ITEM_NAME, AGENT_IMAGER_SELECTION_SUBFRAME_ITEM_NAME, AGENT_IMAGER_SELECTION_STAR_COUNT_ITEM_NAME };
 		indigo_save_property_items(device, NULL, AGENT_IMAGER_SELECTION_PROPERTY, 3, (const char **)selection_property_items);
-		if (DEVICE_CONTEXT->property_save_file_handle != NULL) {
-			CONFIG_PROPERTY->state = INDIGO_OK_STATE;
+		bool saved = DEVICE_CONTEXT->property_save_file_handle != NULL;
+		if (saved) {
 			indigo_uni_close(&DEVICE_CONTEXT->property_save_file_handle);
-		} else {
-			CONFIG_PROPERTY->state = INDIGO_ALERT_STATE;
+			// With a saved file LOAD and REMOVE apply, a later CONFIG.LOAD reads the file only with them.
+			if (CONFIG_PROPERTY->count != 3) {
+				indigo_delete_property(device, CONFIG_PROPERTY, NULL);
+				CONFIG_PROPERTY->count = 3;
+				indigo_define_property(device, CONFIG_PROPERTY, NULL);
+			}
 		}
-		CONFIG_SAVE_ITEM->sw.value = false;
-		indigo_update_property(device, CONFIG_PROPERTY, NULL);
+		// A running configuration load keeps CONFIG BUSY until it ends.
+		if (CONFIG_PROPERTY->state != INDIGO_BUSY_STATE) {
+			CONFIG_PROPERTY->state = saved ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+			CONFIG_SAVE_ITEM->sw.value = false;
+			indigo_update_property(device, CONFIG_PROPERTY, NULL);
+		}
 		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->mutex);
+		return true;
 	}
+	return false;
 }
 
 static bool validate_related_agent(indigo_device *device, indigo_property *info_property, int mask) {
@@ -2939,7 +2957,9 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 }
 
 static void additional_instances_handler(indigo_device *device) {
-	if (indigo_filter_change_property(device, NULL, ADDITIONAL_INSTANCES_PROPERTY) == INDIGO_OK) {
+	// Read before the change below makes ADDITIONAL_INSTANCES OK, a request accepted after it sets the flag again.
+	bool restoring = DEVICE_PRIVATE_DATA->instances_restoring;
+	if (indigo_filter_change_property(device, NULL, ADDITIONAL_INSTANCES_PROPERTY) == INDIGO_OK && !restoring) {
 		save_config(device);
 	}
 }
@@ -3418,6 +3438,10 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		return INDIGO_OK;
 		// -------------------------------------------------------------------------------- ADDITIONAL_INSTANCES
 	} else if (indigo_property_match(ADDITIONAL_INSTANCES_PROPERTY, property)) {
+		if (ADDITIONAL_INSTANCES_PROPERTY->state != INDIGO_BUSY_STATE) {
+			// The handler runs after the replay of a configuration load has returned, it must not save for it either.
+			DEVICE_PRIVATE_DATA->instances_restoring = DEVICE_PRIVATE_DATA->restoring;
+		}
 		INDIGO_COPY_VALUES_PROCESS_CHANGE(ADDITIONAL_INSTANCES_PROPERTY, additional_instances_handler);
 		return INDIGO_OK;
 	} else if (!strcmp(property->device, device->name)) {
@@ -3442,7 +3466,28 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 			}
 		}
 	}
+	// -------------------------------------------------------------------------------- CONFIG.SAVE
+	if (indigo_property_match(CONFIG_PROPERTY, property) && property->type == INDIGO_SWITCH_VECTOR && indigo_switch_match(CONFIG_SAVE_ITEM, property) && CONFIG_PROPERTY->state != INDIGO_BUSY_STATE) {
+		/* The generic save writes ADDITIONAL_INSTANCES only and would truncate the file to it, dropping the agent settings. */
+		if (!save_config(device)) {
+			CONFIG_SAVE_ITEM->sw.value = false;
+			CONFIG_PROPERTY->state = INDIGO_ALERT_STATE;
+			indigo_update_property(device, CONFIG_PROPERTY, "Configuration is being loaded or saved, it was not saved");
+		}
+		return INDIGO_OK;
+	}
 	return indigo_filter_change_property(device, client, property);
+}
+
+// Settings replayed by a configuration load (the CONFIG_READER client) are applied without saving them again.
+static indigo_result agent_change_property_or_restore(indigo_device *device, indigo_client *client, indigo_property *property) {
+	if (client != NULL && !strcmp(client->name, CONFIG_READER)) {
+		DEVICE_PRIVATE_DATA->restoring = true;
+		indigo_result result = agent_change_property(device, client, property);
+		DEVICE_PRIVATE_DATA->restoring = false;
+		return result;
+	}
+	return agent_change_property(device, client, property);
 }
 
 static indigo_result agent_device_detach(indigo_device *device) {
@@ -3928,7 +3973,7 @@ indigo_result indigo_agent_imager(indigo_driver_action action, indigo_driver_inf
 		IMAGER_AGENT_NAME,
 		agent_device_attach,
 		agent_enumerate_properties,
-		agent_change_property,
+		agent_change_property_or_restore,
 		NULL,
 		agent_device_detach
 	);

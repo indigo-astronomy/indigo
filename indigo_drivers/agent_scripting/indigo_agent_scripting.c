@@ -25,7 +25,7 @@
  \file indigo_agent_scripting.c
  */
 
-#define DRIVER_VERSION 0x03000017
+#define DRIVER_VERSION 0x03000018
 
 #define DRIVER_NAME	"indigo_agent_scripting"
 
@@ -122,14 +122,22 @@ static void save_config(indigo_device *device) {
 		}
 		indigo_save_property(device, NULL, AGENT_SCRIPTING_ON_LOAD_SCRIPT_PROPERTY);
 		indigo_save_property(device, NULL, AGENT_SCRIPTING_ON_UNLOAD_SCRIPT_PROPERTY);
-		if (DEVICE_CONTEXT->property_save_file_handle != NULL) {
-			CONFIG_PROPERTY->state = INDIGO_OK_STATE;
+		bool saved = DEVICE_CONTEXT->property_save_file_handle != NULL;
+		if (saved) {
 			indigo_uni_close(&DEVICE_CONTEXT->property_save_file_handle);
-		} else {
-			CONFIG_PROPERTY->state = INDIGO_ALERT_STATE;
+			// With a saved file LOAD and REMOVE apply, a later CONFIG.LOAD reads the file only with them.
+			if (CONFIG_PROPERTY->count != 3) {
+				indigo_delete_property(device, CONFIG_PROPERTY, NULL);
+				CONFIG_PROPERTY->count = 3;
+				indigo_define_property(device, CONFIG_PROPERTY, NULL);
+			}
 		}
-		CONFIG_SAVE_ITEM->sw.value = false;
-		indigo_update_property(device, CONFIG_PROPERTY, NULL);
+		// A running configuration load keeps CONFIG BUSY until it ends.
+		if (CONFIG_PROPERTY->state != INDIGO_BUSY_STATE) {
+			CONFIG_PROPERTY->state = saved ? INDIGO_OK_STATE : INDIGO_ALERT_STATE;
+			CONFIG_SAVE_ITEM->sw.value = false;
+			indigo_update_property(device, CONFIG_PROPERTY, NULL);
+		}
 	}
 }
 
