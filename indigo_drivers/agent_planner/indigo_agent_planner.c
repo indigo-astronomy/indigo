@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000010
+#define DRIVER_VERSION 0x03000011
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -49,6 +49,7 @@
 #define AGENT_START_PROCESS_PROPERTY					(DEVICE_PRIVATE_DATA->start_process_property)
 #define AGENT_PLANNER_RESCHEDULE_PLAN_ITEM		(AGENT_START_PROCESS_PROPERTY->items + 0)
 #define AGENT_PLANNER_EXECUTE_PLAN_ITEM				(AGENT_START_PROCESS_PROPERTY->items + 1)
+#define AGENT_PLANNER_RESET_ITEM							(AGENT_START_PROCESS_PROPERTY->items + 2)
 
 #define AGENT_PAUSE_PROCESS_PROPERTY					(DEVICE_PRIVATE_DATA->pause_process_property)
 #define AGENT_PAUSE_PROCESS_WAIT_ITEM					(AGENT_PAUSE_PROCESS_PROPERTY->items + 0)
@@ -1043,6 +1044,16 @@ static void features_handler(indigo_device *device, planner_request *request) {
 	executor_event(device);
 }
 
+// 6.6: the known estimates follow the overheads at once; their counts are kept. Returns whether an estimate changed.
+static bool estimates_follow_overheads(indigo_device *device) {
+	bool estimates_changed = false;
+	planner_store *store = &DEVICE_PRIVATE_DATA->store;
+	for (int i = 0; i < store->count; i++) {
+		estimates_changed |= planner_estimate_overheads(store->task[i], SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD));
+	}
+	return estimates_changed;
+}
+
 static void settings_handler(indigo_device *device, planner_request *request) {
 	SET_BUSY(AGENT_PLANNER_SETTINGS_PROPERTY);
 	indigo_property *candidate = indigo_copy_property(NULL, AGENT_PLANNER_SETTINGS_PROPERTY);
@@ -1059,19 +1070,38 @@ static void settings_handler(indigo_device *device, planner_request *request) {
 	PROPERTY_UNLOCK;
 	publish_property(device, AGENT_PLANNER_SETTINGS_PROPERTY, INDIGO_OK_STATE, false, NULL);
 	DEVICE_PRIVATE_DATA->plan_dirty = true;
-	// 6.6: the known estimates follow the overheads at once; their counts are kept.
-	bool estimates_changed = false;
-	planner_store *store = &DEVICE_PRIVATE_DATA->store;
-	for (int i = 0; i < store->count; i++) {
-		estimates_changed |= planner_estimate_overheads(store->task[i], SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD));
-	}
-	if (estimates_changed && !request->replay) {
+	if (estimates_follow_overheads(device) && !request->replay) {
 		publish(device, false);
 	}
 	publish_status(device);
 	if (!request->replay) {
 		save_config(device, false);
 	}
+}
+
+// AGENT_START_PROCESS.RESET: the features and settings return to their defaults and are saved; the tasks are user data
+// and are kept, as are their records. The plan is dirty, the estimates follow the overheads and safety is evaluated again,
+// as after the same changes made one by one.
+static void reset_features_and_settings(indigo_device *device) {
+	PROPERTY_LOCK;
+	for (int i = 0; i < AGENT_PROCESS_FEATURES_PROPERTY->count; i++) {
+		indigo_item *item = AGENT_PROCESS_FEATURES_PROPERTY->items + i;
+		item->sw.value = item->sw.default_value;
+	}
+	for (int i = 0; i < AGENT_PLANNER_SETTINGS_PROPERTY->count; i++) {
+		indigo_item *item = AGENT_PLANNER_SETTINGS_PROPERTY->items + i;
+		item->number.value = item->number.target = item->number.default_value;
+	}
+	PROPERTY_UNLOCK;
+	publish_property(device, AGENT_PROCESS_FEATURES_PROPERTY, INDIGO_OK_STATE, false, NULL);
+	publish_property(device, AGENT_PLANNER_SETTINGS_PROPERTY, INDIGO_OK_STATE, false, NULL);
+	DEVICE_PRIVATE_DATA->plan_dirty = true;
+	if (estimates_follow_overheads(device)) {
+		publish(device, false);
+	}
+	publish_status(device);
+	save_config(device, false);
+	update_safety_agent(device);
 }
 
 // -------------------------------------------------------------------------------- Binding (2.3)
@@ -3430,12 +3460,18 @@ static void execute_start(indigo_device *device, planner_request *request) {
 static void start_handler(indigo_device *device, planner_request *request) {
 	bool reschedule = indigo_switch_match(AGENT_PLANNER_RESCHEDULE_PLAN_ITEM, request->property);
 	bool execute = indigo_switch_match(AGENT_PLANNER_EXECUTE_PLAN_ITEM, request->property);
+	bool reset = indigo_switch_match(AGENT_PLANNER_RESET_ITEM, request->property);
 	if (DEVICE_PRIVATE_DATA->process != PROCESS_NONE) {
-		// The running process keeps the property BUSY; the message makes the update that answers the request.
+		// The running process keeps the property BUSY; the message makes the update that answers the request, also a RESET.
 		publish_property(device, AGENT_START_PROCESS_PROPERTY, INDIGO_BUSY_STATE, false, "A process is already running");
 		return;
 	}
 	SET_BUSY(AGENT_START_PROCESS_PROPERTY);
+	if (reset) {
+		reset_features_and_settings(device);
+		publish_property(device, AGENT_START_PROCESS_PROPERTY, INDIGO_OK_STATE, false, "Reset to defaults");
+		return;
+	}
 	if (!reschedule) {
 		if (execute) {
 			execute_start(device, request);
@@ -3591,12 +3627,13 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		FILTER_DEVICE_CONTEXT->validate_related_agent = validate_related_agent;
 		FILTER_RELATED_AGENT_LIST_PROPERTY->hidden = false;
 		// -------------------------------------------------------------------------------- Process properties
-		AGENT_START_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_MAIN_GROUP, "Start process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 2);
+		AGENT_START_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_MAIN_GROUP, "Start process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 3);
 		if (AGENT_START_PROCESS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(AGENT_PLANNER_RESCHEDULE_PLAN_ITEM, AGENT_PLANNER_RESCHEDULE_PLAN_ITEM_NAME, "Reschedule plan", false);
 		indigo_init_switch_item(AGENT_PLANNER_EXECUTE_PLAN_ITEM, AGENT_PLANNER_EXECUTE_PLAN_ITEM_NAME, "Execute plan", false);
+		indigo_init_switch_item(AGENT_PLANNER_RESET_ITEM, AGENT_PLANNER_RESET_ITEM_NAME, "Reset to defaults", false);
 		AGENT_PAUSE_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_MAIN_GROUP, "Pause process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 1);
 		if (AGENT_PAUSE_PROCESS_PROPERTY == NULL) {
 			return INDIGO_FAILED;

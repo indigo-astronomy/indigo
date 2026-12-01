@@ -1866,6 +1866,7 @@ enum {
 #define AGENT_GUIDER_RESET_ITEM_NAME																	AGENT_RESET_ITEM_NAME
 #define AGENT_MOUNT_RESET_ITEM_NAME																		AGENT_RESET_ITEM_NAME
 #define AGENT_PLATESOLVER_RESET_ITEM_NAME															AGENT_RESET_ITEM_NAME
+#define AGENT_PLANNER_RESET_ITEM_NAME																	AGENT_RESET_ITEM_NAME
 
 #define SNOOP_AGENT_NAME																							"Snoop Agent"
 
