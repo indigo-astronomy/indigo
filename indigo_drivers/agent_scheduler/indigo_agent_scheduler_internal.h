@@ -66,6 +66,10 @@
 #define SAVE_DELAY								2
 #define SKY_REFRESH_INTERVAL			3600
 #define TICK_INTERVAL							0.5
+// the passes wait at most this many seconds for the end of a configuration restore, longer than the restore of indigo_driver.c takes before it gives up
+#define RESTORE_LIMIT							180
+// while a configuration restore runs, its end is looked for this often
+#define RESTORE_CHECK_INTERVAL		0.02
 #define NIGHT_NOTICE_HORIZON			86400
 // a run or hook that ends this many seconds or more before or after its planned end changes the plan
 #define RUN_END_TOLERANCE					10
@@ -174,6 +178,13 @@
 #define RESTORE_STATE_SAFETY_ITEM	(RESTORE_STATE_PROPERTY->items + 4)
 #define AGENTS_PROPERTY						(PRIVATE_DATA->agents_property)
 #define AGENT_LIST_PROPERTY(role)	(PRIVATE_DATA->agent_list_properties[role])
+
+// the configuration restore as the passes see it, SCHEDULER.md "Persistence": none, CONFIG.LOAD received and not yet passed to indigo_device_change_property(), or the replay of the saved changes, which lasts while CONFIG is Busy
+typedef enum {
+	RESTORE_NONE = 0,
+	RESTORE_STARTING,
+	RESTORE_REPLAYING
+} restore_phase;
 
 typedef enum {
 	NIGHT_NOTICE_NONE = 0,
@@ -314,6 +325,13 @@ typedef struct {
 	// requests queued for the handler and not yet taken by it, released at shutdown
 	pthread_mutex_t command_mutex;
 	struct scheduler_command *commands;
+	// under command_mutex: no pass runs while a configuration restore replays the saved changes, one pass follows its end; the passes wait at most until restore_limit; restore_watched while watch_restore() has a check queued
+	restore_phase restore;
+	double restore_limit;
+	bool restore_watched;
+	// a pass is queued on the handler and has not started yet, and whether an estimate result asked for it
+	bool pass_queued;
+	bool pass_for_estimate;
 	bool started;
 	bool stop_requested;
 	bool automatic_stop;
@@ -459,6 +477,9 @@ extern bool visibility_plan_kept(indigo_device *device);
 extern int select_task(indigo_device *device, time_t now);
 extern void plan_now(indigo_device *device, time_t now);
 extern void scheduler_pass(indigo_device *device);
+extern void pass_unless_restoring(indigo_device *device);
+extern void watch_restore(indigo_device *device);
+extern void queue_pass(indigo_device *device, bool estimate);
 extern void tick_handler(indigo_device *device);
 
 // indigo_agent_scheduler_hooks.c

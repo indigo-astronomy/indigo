@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000038
+#define DRIVER_VERSION 0x03000039
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -531,14 +531,29 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 	}
 	if (indigo_property_match(CONFIG_PROPERTY, property)) {
 		indigo_item *load = indigo_get_item(property, CONFIG_LOAD_ITEM_NAME);
+		bool restore = false;
 		if (load != NULL && load->sw.value) {
-			// the history log of the profile is read on the handler before the changes the restore replays
+			// the history log of the profile is read on the handler before the changes the restore replays, and the passes wait for the end of the restore
 			pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
 			if (!PRIVATE_DATA->shutting_down) {
+				restore = true;
+				PRIVATE_DATA->restore = RESTORE_STARTING;
+				PRIVATE_DATA->restore_limit = indigo_monotonic_time() + RESTORE_LIMIT;
 				indigo_execute_handler(device, load_history);
 			}
 			pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
 		}
+		indigo_result result = indigo_device_change_property(device, client, property);
+		if (restore) {
+			// from here CONFIG is Busy until the restore ends, unless it has already ended or was refused
+			pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+			if (PRIVATE_DATA->restore == RESTORE_STARTING) {
+				PRIVATE_DATA->restore = RESTORE_REPLAYING;
+			}
+			pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+			watch_restore(device);
+		}
+		return result;
 	}
 	return indigo_device_change_property(device, client, property);
 }
@@ -607,8 +622,14 @@ static void observe_property(indigo_property *property) {
 	indigo_device *device = agent_device;
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	pthread_mutex_lock(&observed->mutex);
+	bool received_before = observed->estimate_received;
 	scheduler_observe_property(observed, property, device->name);
+	bool estimate_arrived = !received_before && observed->estimate_received;
 	pthread_mutex_unlock(&observed->mutex);
+	// the result of the estimate is taken by a pass queued at once, not at the next tick; a repeated result for the same token queues nothing
+	if (estimate_arrived) {
+		queue_pass(device, true);
+	}
 }
 
 static indigo_result agent_client_attach(indigo_client *client) {

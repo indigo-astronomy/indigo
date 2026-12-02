@@ -880,5 +880,5 @@ void command_handler(indigo_device *device, void *data) {
 	}
 	indigo_release_property(request);
 	free(command);
-	scheduler_pass(device);
+	pass_unless_restoring(device);
 }

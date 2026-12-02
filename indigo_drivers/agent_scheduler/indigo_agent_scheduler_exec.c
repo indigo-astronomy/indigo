@@ -968,6 +968,8 @@ static void process_estimation(indigo_device *device) {
 			}
 		}
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+		// the next estimate is sent by the next pass, which need not wait for the tick
+		queue_pass(device, false);
 		return;
 	}
 	if (!ready) {
@@ -1386,6 +1388,87 @@ void scheduler_pass(indigo_device *device) {
 	}
 }
 
+// SCHEDULER.md "Persistence": while the restore replays the saved changes and the scheduler is stopped with nothing running, as at every attach, no pass runs; the first request, tick or queued pass after its end runs one pass for all of them.
+// While the scheduler is started, or a run goes on, every pass runs during the restore, so the safety, the unsafe hold and its hooks, the run ends, the stops and the next decision never wait for it; a stopped scheduler starts no run.
+static bool restore_holds_passes(indigo_device *device) {
+	return !PRIVATE_DATA->started && PRIVATE_DATA->phase == RUN_IDLE;
+}
+
+// The restore has ended when CONFIG is no longer Busy; CONFIG is hidden, its end is published to nobody, so every handler that would run a pass looks, and watch_restore() looks every RESTORE_CHECK_INTERVAL. RESTORE_LIMIT ends the wait whatever CONFIG says
+void pass_unless_restoring(indigo_device *device) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	restore_phase restore = PRIVATE_DATA->restore;
+	bool expired = restore != RESTORE_NONE && indigo_monotonic_time() >= PRIVATE_DATA->restore_limit;
+	if (expired || (restore == RESTORE_REPLAYING && CONFIG_PROPERTY->state != INDIGO_BUSY_STATE)) {
+		PRIVATE_DATA->restore = RESTORE_NONE;
+	}
+	bool restoring = PRIVATE_DATA->restore != RESTORE_NONE;
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+	if (restoring && restore_holds_passes(device)) {
+		return;
+	}
+	if (expired) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "The configuration restore did not end within %d s, the scheduler goes on", RESTORE_LIMIT);
+	} else if (restore != RESTORE_NONE && !restoring) {
+		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Configuration restore ended");
+	}
+	scheduler_pass(device);
+}
+
+static void restore_watch_handler(indigo_device *device) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	bool watch = !PRIVATE_DATA->shutting_down && PRIVATE_DATA->restore != RESTORE_NONE;
+	PRIVATE_DATA->restore_watched = false;
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+	// a restore ended by another handler has had its pass
+	if (!watch) {
+		return;
+	}
+	// while the scheduler is started or a run goes on, the requests and the ticks run the passes as without a restore
+	if (restore_holds_passes(device)) {
+		pass_unless_restoring(device);
+	}
+	watch_restore(device);
+}
+
+// looks for the end of the restore every RESTORE_CHECK_INTERVAL until it is found, so the pass after the restore need not wait for the tick; queued under command_mutex like the tick
+void watch_restore(indigo_device *device) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	if (!PRIVATE_DATA->shutting_down && PRIVATE_DATA->restore != RESTORE_NONE && !PRIVATE_DATA->restore_watched) {
+		PRIVATE_DATA->restore_watched = true;
+		indigo_execute_handler_in(device, RESTORE_CHECK_INTERVAL, restore_watch_handler);
+	}
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+}
+
+static void pass_handler(indigo_device *device) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	bool shutting_down = PRIVATE_DATA->shutting_down;
+	bool estimate = PRIVATE_DATA->pass_for_estimate;
+	PRIVATE_DATA->pass_queued = PRIVATE_DATA->pass_for_estimate = false;
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+	if (shutting_down) {
+		return;
+	}
+	if (estimate) {
+		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Pass for an estimate result");
+	}
+	pass_unless_restoring(device);
+}
+
+// a pass on the handler at once instead of at the next tick, queued under command_mutex like a request; requests made before the queued pass starts share it, so a burst of them runs one pass
+void queue_pass(indigo_device *device, bool estimate) {
+	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
+	if (!PRIVATE_DATA->shutting_down) {
+		PRIVATE_DATA->pass_for_estimate = PRIVATE_DATA->pass_for_estimate || estimate;
+		if (!PRIVATE_DATA->pass_queued) {
+			PRIVATE_DATA->pass_queued = true;
+			indigo_execute_handler(device, pass_handler);
+		}
+	}
+	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
+}
+
 // the next tick is queued under command_mutex like a request, so stop_commands() either removes it or it is not queued at all
 void tick_handler(indigo_device *device) {
 	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
@@ -1394,7 +1477,7 @@ void tick_handler(indigo_device *device) {
 	if (shutting_down) {
 		return;
 	}
-	scheduler_pass(device);
+	pass_unless_restoring(device);
 	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
 	if (!PRIVATE_DATA->shutting_down) {
 		indigo_execute_handler_in(device, TICK_INTERVAL, tick_handler);

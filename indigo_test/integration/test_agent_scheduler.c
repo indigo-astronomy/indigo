@@ -550,6 +550,24 @@ static int check_task_list(void) {
 	return result;
 }
 
+// the count of rows of the task list that have every value of the specification, see row_matches(); -1 when the list or its HEADER is missing
+static int count_task_rows(const char *spec) {
+	indigo_property *property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	view_header header;
+	if (property == NULL || property->count < 1 || !parse_header(indigo_get_text_item_value(property->items), &header)) {
+		indigo_release_property(property);
+		return -1;
+	}
+	int count = 0;
+	for (int i = 1; i < property->count; i++) {
+		if (row_matches(&header, indigo_get_text_item_value(property->items + i), spec)) {
+			count++;
+		}
+	}
+	indigo_release_property(property);
+	return count;
+}
+
 static bool wait_scheduler_state(indigo_property_state state, double timeout) {
 	for (double t = 0; t < timeout; t += 0.01) {
 		indigo_property *property = snapshot(AGENT_SCHEDULER_STATE_PROPERTY_NAME);
@@ -3342,6 +3360,8 @@ static void delete_all_waits_for_the_shutdown_hook(void) {
 	ASSERT_TRUE(strstr(message, "only while the scheduler is stopped") != NULL);
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	// the state with its message is published during the pass, the history of the run and the hook at its end
+	ASSERT_TRUE(wait_history_count(2, 5));
 	int entries = history_count();
 	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_2");
 	REQUIRE(task != NULL);
@@ -7069,6 +7089,8 @@ typedef enum {
 static remote_task_reply remote_task_mode = REMOTE_TASK_RESULT;
 // the AGENT_ABORT_PROCESS requests that reached the stand-in
 static atomic_int remote_aborts;
+// how many times the stand-in defines SCHEDULER_RESULT in answer to one estimate script, more than once for a burst of results
+static int remote_estimate_results = 1;
 
 static indigo_result remote_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
 	indigo_property *properties[] = { remote_info, remote_run_property, remote_state_property, remote_owner_property };
@@ -7121,7 +7143,9 @@ static indigo_result remote_change(indigo_device *device, indigo_client *client,
 			indigo_init_text_item(result->items + 0, "TOKEN", "Token", value);
 			indigo_init_text_item(result->items + 1, "RESULT", "Result", "ok");
 			indigo_init_text_item(result->items + 2, "MESSAGE", "Message", "");
-			indigo_define_property(device, result, NULL);
+			for (int i = 0; i < (estimate ? remote_estimate_results : 1); i++) {
+				indigo_define_property(device, result, NULL);
+			}
 			indigo_release_property(result);
 		}
 	}
@@ -7498,6 +7522,87 @@ static void estimates_do_not_warn_under_the_owner(void) {
 	ASSERT_TRUE(wait_task("Estimated", "DURATION~estimated", 15));
 	indigo_usleep(500000);
 	ASSERT_EQ_INT(0, count_scripting_messages("ignored"));
+}
+
+// restarts the agent and waits until the restore has published the task list with count tasks
+static bool restart_with_tasks(int count, double timeout) {
+	stop_scheduler();
+	CHECK(indigo_agent_scheduler(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	scheduler_running = true;
+	for (double t = 0; t < timeout; t += 0.01) {
+		if (check_task_list() == count) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for %d tasks in the task list after the restart\n", count);
+	return false;
+}
+
+// SCHEDULER.md "Task duration": a result is taken by a pass queued when it arrives, and the pass after it sends the next estimate, neither waits for the tick of half a second;
+// the forty tasks restored after a restart are estimated in much less than the twenty seconds forty ticks would take
+static void estimates_are_taken_without_waiting_for_the_tick(void) {
+	char text[256];
+	for (int i = 1; i <= 40; i++) {
+		snprintf(text, sizeof(text), "// @task Quick%02d\n// @enabled no\n" BODY_WAIT(1), i);
+		REQUIRE(upload(text));
+	}
+	REQUIRE(restart_with_tasks(40, 30));
+	double started = indigo_monotonic_time();
+	int estimated = 0;
+	for (int i = 0; i < 3000 && estimated < 40; i++) {
+		estimated = count_task_rows("DURATION~estimated");
+		if (estimated < 40) {
+			indigo_usleep(10000);
+		}
+	}
+	double elapsed = indigo_monotonic_time() - started;
+	printf("    40 restored tasks estimated in %.2f s\n", elapsed);
+	ASSERT_EQ_INT(40, estimated);
+	ASSERT_TRUE(elapsed < 5);
+}
+
+static atomic_int estimate_passes;
+
+static void count_estimate_passes(indigo_log_levels level, const char *message) {
+	if (strstr(message, "Pass for an estimate result") != NULL) {
+		atomic_fetch_add(&estimate_passes, 1);
+	}
+}
+
+static int remote_script_count(const char *text) {
+	pthread_mutex_lock(&cache_mutex);
+	int count = 0;
+	for (const char *s = remote_scripts; (s = strstr(s, text)) != NULL; s += strlen(text)) {
+		count++;
+	}
+	pthread_mutex_unlock(&cache_mutex);
+	return count;
+}
+
+// a burst of results of one estimate queues one pass: the stand-in answers each of the five estimate scripts with twenty results, the agent logs one pass for an estimate result per estimate
+static void estimate_result_burst_runs_one_pass(void) {
+	char text[256];
+	REQUIRE(attach_scripting_standin());
+	remote_responds = true;
+	remote_estimate_results = 20;
+	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
+	atomic_store(&estimate_passes, 0);
+	indigo_set_log_level(INDIGO_LOG_DEBUG);
+	indigo_log_message_handler = count_estimate_passes;
+	for (int i = 1; i <= 5; i++) {
+		snprintf(text, sizeof(text), "// @task Burst%d\n// @duration 1\n" BODY_WAIT(1), i);
+		REQUIRE(upload(text));
+	}
+	for (int i = 0; i < 1000 && (remote_script_count("estimate: true") < 5 || atomic_load(&estimate_passes) < 5); i++) {
+		indigo_usleep(10000);
+	}
+	// later passes take nothing more
+	indigo_usleep(1000000);
+	indigo_log_message_handler = NULL;
+	indigo_set_log_level(getenv("INDIGO_TEST_DEBUG") ? INDIGO_LOG_DEBUG : INDIGO_LOG_ERROR);
+	ASSERT_EQ_INT(5, remote_script_count("estimate: true"));
+	ASSERT_EQ_INT(5, atomic_load(&estimate_passes));
 }
 
 static void lock_released_on_abort(void) {
@@ -8294,6 +8399,164 @@ static void configuration_that_cannot_be_saved_is_logged(void) {
 	ASSERT_TRUE(saved);
 }
 
+// SCHEDULER.md "Persistence": the restore runs no pass for a replayed change but one after its end; the task list is defined at the attach and once more with all tasks at the end, and the views are those of all tasks
+static void restore_runs_one_pass_for_all_tasks(void) {
+	char text[256];
+	for (int i = 1; i <= 100; i++) {
+		snprintf(text, sizeof(text), "// @task Stored%03d\n// @duration 1\n%s" BODY_WAIT(1), i, i == 50 ? "// @priority high\n" : "// @enabled no\n");
+		REQUIRE(upload(text));
+	}
+	unsigned before = defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	REQUIRE(restart_with_tasks(100, 30));
+	// the estimates after the restore only update the list
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(before + 2, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
+	ASSERT_EQ_INT(100, check_task_list());
+	ASSERT_EQ_INT(100, state_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME));
+	ASSERT_TRUE(task_matches("Stored001", "ID=#1;STATE=QUEUED;FLAGS=disabled"));
+	ASSERT_TRUE(task_matches("Stored100", "ID=#100;STATE=QUEUED;FLAGS=disabled"));
+	ASSERT_TRUE(wait_plan_contains("ID=#50.1;NAME=Stored050;STATE=PLANNED", true, 10));
+	ASSERT_TRUE(check_view(AGENT_SCHEDULER_PLAN_PROPERTY_NAME) >= 1);
+	ASSERT_TRUE(check_view(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME) >= 0);
+	ASSERT_TRUE(check_view(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME) >= 0);
+}
+
+// fills the task table up to 1024 tasks with disabled ones and waits for the save of the configuration, two seconds after the last change
+static bool fill_saved_tasks(int count) {
+	char text[256];
+	for (int i = 1; i <= count; i++) {
+		snprintf(text, sizeof(text), "// @task Saved%04d\n// @enabled no\n// @duration 1\n" BODY_WAIT(1), i);
+		CHECK(upload(text));
+	}
+	indigo_usleep(3000000);
+	return true;
+}
+
+// sends CONFIG.LOAD and waits for the first replayed ADD_TASK; the replayed tasks exist already and are refused, each with an update
+static bool load_until_the_first_replay(void) {
+	unsigned before = revision(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, CONFIG_PROPERTY_NAME, CONFIG_LOAD_ITEM_NAME, true);
+	for (int i = 0; i < 1000; i++) {
+		if (revision(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME) > before) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the first replayed task\n");
+	return false;
+}
+
+// whether a replayed ADD_TASK arrives after now, so that what happened before came before the last replayed task
+static bool still_replaying(double timeout) {
+	unsigned mark = revision(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME);
+	for (double t = 0; t < timeout; t += 0.01) {
+		if (revision(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME) > mark) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	return false;
+}
+
+// SCHEDULER.md "Persistence": a CONFIG.LOAD while the scheduler is started does not hold the passes back; the stand-in Scripting Agent ends the run only after the first replayed task, and the end of the run is handled before the last of the 1022 replayed tasks
+static void restore_while_a_task_runs_keeps_the_passes(void) {
+	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
+	REQUIRE(upload("// @task Short\n// @priority high\n// @duration 1\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Later\n// @enabled no\n// @duration 1\n" BODY_WAIT(1)));
+	REQUIRE(fill_saved_tasks(1022));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Short", "RUNNING", 15));
+	REQUIRE(load_until_the_first_replay());
+	set_remote_sequence(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_task_state("Short", "DONE", 10));
+	ASSERT_TRUE(history_matches("Short", 0, "STATE=SUCCEEDED"));
+	ASSERT_TRUE(still_replaying(10));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+}
+
+// SCHEDULER.md "Persistence": unsafe conditions reported after the first replayed task abort the running task and start the UNSAFE hook before the last replayed task
+static void restore_while_a_task_runs_keeps_the_unsafe_hold(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n// @retry 1\n// @preempted retry\n" BODY_WAIT(600)));
+	REQUIRE(set_safety_hooks("Secure", ""));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(fill_saved_tasks(1022));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	REQUIRE(load_until_the_first_replay());
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Task 'Work' aborted by unsafe conditions, it will be retried", 1, 10));
+	ASSERT_TRUE(wait_message("Starting hook 'Secure'", 1, 10));
+	ASSERT_TRUE(still_replaying(10));
+	ASSERT_TRUE(message_position("Task 'Work' aborted") < message_position("Starting hook 'Secure'"));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+}
+
+// SCHEDULER.md "Persistence": the started scheduler waits idle for a window two hours ahead; unsafe conditions reported after the first replayed task start the unsafe hold and its UNSAFE hook before the last replayed task
+static void restore_while_idle_and_started_keeps_the_unsafe_hold(void) {
+	char text[256], future[32];
+	time_t now = time(NULL);
+	utc(now - now % 60 + 7200, future);
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
+	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n// @duration 1\n" BODY_WAIT(1), future);
+	REQUIRE(upload(text));
+	REQUIRE(set_safety_hooks("Secure", ""));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(fill_saved_tasks(1022));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Later", "WAITING", 15));
+	REQUIRE(load_until_the_first_replay());
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 10));
+	ASSERT_TRUE(wait_message("Starting hook 'Secure'", 1, 10));
+	ASSERT_TRUE(still_replaying(10));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+}
+
+// SCHEDULER.md "Persistence": requests of a client during the restore of 1023 tasks are answered at once, and their effect is in the views of the pass after the restore
+static void commands_during_the_restore_are_answered(void) {
+	char text[256], message[INDIGO_VALUE_SIZE];
+	for (int i = 1; i <= 1023; i++) {
+		snprintf(text, sizeof(text), "// @task Kept%04d\n// @enabled no\n" BODY_WAIT(1), i);
+		REQUIRE(upload(text));
+	}
+	stop_scheduler();
+	unsigned before = defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	REQUIRE(indigo_agent_scheduler(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	scheduler_running = true;
+	// the restore has begun once the first task is defined
+	bool begun = false;
+	for (int i = 0; i < 5000 && !begun; i++) {
+		indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
+		begun = task != NULL;
+		indigo_release_property(task);
+		if (!begun) {
+			indigo_usleep(1000);
+		}
+	}
+	REQUIRE(begun);
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Kept0001", INDIGO_OK_STATE, NULL));
+	REQUIRE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task Rush\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Urgent task queued, but the scheduler is not running", message);
+	// both were answered while the restore still ran: the task list is not yet defined again
+	ASSERT_EQ_INT(before + 1, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1") == NULL);
+	int count = -1;
+	for (int i = 0; i < 6000 && count != 1023; i++) {
+		count = check_task_list();
+		if (count != 1023) {
+			indigo_usleep(10000);
+		}
+	}
+	ASSERT_EQ_INT(1023, count);
+	ASSERT_EQ_INT(before + 2, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
+	ASSERT_TRUE(wait_task_gone("Kept0001", 1));
+	ASSERT_TRUE(task_matches("Rush", "STATE=QUEUED"));
+	ASSERT_TRUE(task_matches("Kept1023", "STATE=QUEUED;FLAGS=disabled"));
+}
+
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
@@ -8502,6 +8765,8 @@ static const indigo_test_case cases[] = {
 	{ "lock_is_held_from_start_to_stop", lock_is_held_from_start_to_stop },
 	{ "task_agents_are_ignored_with_a_warning", task_agents_are_ignored_with_a_warning },
 	{ "estimates_do_not_warn_under_the_owner", estimates_do_not_warn_under_the_owner },
+	{ "estimates_are_taken_without_waiting_for_the_tick", estimates_are_taken_without_waiting_for_the_tick },
+	{ "estimate_result_burst_runs_one_pass", estimate_result_burst_runs_one_pass },
 	{ "lock_released_on_abort", lock_released_on_abort },
 	{ "lock_released_when_all_tasks_finished", lock_released_when_all_tasks_finished },
 	{ "lock_released_on_scheduler_shutdown", lock_released_on_scheduler_shutdown },
@@ -8534,6 +8799,11 @@ static const indigo_test_case cases[] = {
 	{ "scripting_agent_change_forgets_the_meridian_flip", scripting_agent_change_forgets_the_meridian_flip },
 	{ "hook_with_a_script_error_is_flagged", hook_with_a_script_error_is_flagged },
 	{ "configuration_that_cannot_be_saved_is_logged", configuration_that_cannot_be_saved_is_logged },
+	{ "restore_runs_one_pass_for_all_tasks", restore_runs_one_pass_for_all_tasks },
+	{ "commands_during_the_restore_are_answered", commands_during_the_restore_are_answered },
+	{ "restore_while_a_task_runs_keeps_the_passes", restore_while_a_task_runs_keeps_the_passes },
+	{ "restore_while_a_task_runs_keeps_the_unsafe_hold", restore_while_a_task_runs_keeps_the_unsafe_hold },
+	{ "restore_while_idle_and_started_keeps_the_unsafe_hold", restore_while_idle_and_started_keeps_the_unsafe_hold },
 };
 
 static const char *case_filter = NULL;
@@ -8555,6 +8825,10 @@ static unsigned case_timeout(int index) {
 		return 600;
 	}
 	// 1024 uploads, each followed by its estimate: about 40 s on a desktop computer, longer with the sanitizers and in a parallel run
+	// 1024 uploads before a configuration restore
+	if (!strncmp(cases[index].name, "restore_while_", 14) || !strcmp(cases[index].name, "commands_during_the_restore_are_answered")) {
+		return 600;
+	}
 	if (!strcmp(cases[index].name, "task_count_limit") || !strcmp(cases[index].name, "full_task_table_add_delete_restart_and_night") || !strcmp(cases[index].name, "plan_takes_every_task_and_tells_its_run_limit")) {
 		return 900;
 	}
