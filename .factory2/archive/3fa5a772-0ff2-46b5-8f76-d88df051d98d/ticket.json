@@ -1,0 +1,430 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3fa5a772-0ff2-46b5-8f76-d88df051d98d",
+  "revision": 19,
+  "title": "indigo_agent_scripting: item update in boot.js is quadratic in the item count",
+  "description": "indigo_on_update_property() in indigo_drivers/agent_scripting/boot.js (lines 104-126) copies the updated items with a nested loop over the saved items, so each update costs items x items interpreted steps. With the Scheduler Agent's AGENT_SCHEDULER_TASKS at 1025 items (data model step 4, ticket b30d6855) this is about a million steps and about 0.28 s per update on an i5-9400; in-process clients run under the bus client_mutex, so the scheduler and the bus stall. Fix: replace the inner loop by a direct lookup (if (item_name in saved_property.items) ...), keeping behaviour identical (only known items are updated), regenerate boot.js.dat the way the repository does, bump the agent_scripting driver version. Tests: an agent_scripting test that updates a property with many items and checks the values; measure the update time before and after at 1025 items. Approved by the owner on 2026-12-02.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-02T16:27:25.071270Z",
+  "status": "closed",
+  "branch": "ticket/3fa5a772-0ff2-46b5-8f76-d88df051d98d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "cc4d0249-7baa-466b-886a-9c6cacf5b4d7",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8c4f6797-d96e-433b-8ced-df3a719c1a6c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T16:39:48.001570Z",
+          "last_activity_at": "2026-12-02T16:57:45.423836Z",
+          "ended_at": "2026-12-02T16:57:45.423836Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1077422.266,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T16:39:48.001570Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3fa5a772-0ff2-46b5-8f76-d88df051d98d"
+        },
+        {
+          "at": "2026-12-02T16:57:45.423836Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 1077422.266,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "16ed973b-faad-48f1-8243-ce617233c35a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b97ea9d6-cd16-4c70-bac9-9f4895dcfe49",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T16:57:45.423869Z",
+          "last_activity_at": "2026-12-02T16:59:39.001575Z",
+          "ended_at": "2026-12-02T16:59:39.001575Z",
+          "outcome": {
+            "summary": "No defects. indigo_drivers/agent_scripting/boot.js:114-118: hasOwnProperty lookup gives the same result as the old nested for-in for every cache object boot.js builds. push_items() always passes a fresh plain object (duk_push_object) whose items are own enumerable keys, and Object.prototype has no enumerable keys, so inherited names (toString, constructor) are excluded as before. The outer for-in over the update items, its assignment order, the single on_update handler call, state and message are unchanged. A duplicate C item name collapses to one key (last wins) in both versions. Divergence only for caches a user script has mutated, not a defect: an enumerable key added to Object.prototype or to the items prototype was matched before and is skipped now; a non-enumerable own key was skipped before and is updated now; saved_property.items set to null was a no-op before and now throws a TypeError inside indigo_on_update_property. boot.js.dat: regenerated with build/bin/indigo_hexdump into scratch, byte-identical; master's .dat is also consistent with master's boot.js. No other loop over items x items remains in boot.js; the nested loops at lines 40/70 iterate the fields of a single item value. DRIVER_VERSION 0x03000018 -> 0x03000019 (indigo_agent_scripting.c:28). indigo_test/integration/test_agent_scripting.c:898-928: deterministic, checks every value after the full update, checks the subset update of own 'constructor', unknown 'toString'/'UNKNOWN', untouched neighbours, the key count and the state, and cleans up. make -C indigo_test test-agent-scripting run 3 times in the worktree: 42/42 passed each time, including 'boot.js update of many items'. Formatting: single-line calls, braces, no blank lines inside functions; git diff --check is clean; no README change. Not re-measured by the reviewer: the timing and the 'in' mutation check (implementer's ticket note).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 113577.706,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T16:57:45.423869Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T16:59:39.001575Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "No defects. indigo_drivers/agent_scripting/boot.js:114-118: hasOwnProperty lookup gives the same result as the old nested for-in for every cache object boot.js builds. push_items() always passes a fresh plain object (duk_push_object) whose items are own enumerable keys, and Object.prototype has no enumerable keys, so inherited names (toString, constructor) are excluded as before. The outer for-in over the update items, its assignment order, the single on_update handler call, state and message are unchanged. A duplicate C item name collapses to one key (last wins) in both versions. Divergence only for caches a user script has mutated, not a defect: an enumerable key added to Object.prototype or to the items prototype was matched before and is skipped now; a non-enumerable own key was skipped before and is updated now; saved_property.items set to null was a no-op before and now throws a TypeError inside indigo_on_update_property. boot.js.dat: regenerated with build/bin/indigo_hexdump into scratch, byte-identical; master's .dat is also consistent with master's boot.js. No other loop over items x items remains in boot.js; the nested loops at lines 40/70 iterate the fields of a single item value. DRIVER_VERSION 0x03000018 -> 0x03000019 (indigo_agent_scripting.c:28). indigo_test/integration/test_agent_scripting.c:898-928: deterministic, checks every value after the full update, checks the subset update of own 'constructor', unknown 'toString'/'UNKNOWN', untouched neighbours, the key count and the state, and cleans up. make -C indigo_test test-agent-scripting run 3 times in the worktree: 42/42 passed each time, including 'boot.js update of many items'. Formatting: single-line calls, braces, no blank lines inside functions; git diff --check is clean; no README change. Not re-measured by the reviewer: the timing and the 'in' mutation check (implementer's ticket note)."
+        }
+      ],
+      "result": {
+        "summary": "No defects. indigo_drivers/agent_scripting/boot.js:114-118: hasOwnProperty lookup gives the same result as the old nested for-in for every cache object boot.js builds. push_items() always passes a fresh plain object (duk_push_object) whose items are own enumerable keys, and Object.prototype has no enumerable keys, so inherited names (toString, constructor) are excluded as before. The outer for-in over the update items, its assignment order, the single on_update handler call, state and message are unchanged. A duplicate C item name collapses to one key (last wins) in both versions. Divergence only for caches a user script has mutated, not a defect: an enumerable key added to Object.prototype or to the items prototype was matched before and is skipped now; a non-enumerable own key was skipped before and is updated now; saved_property.items set to null was a no-op before and now throws a TypeError inside indigo_on_update_property. boot.js.dat: regenerated with build/bin/indigo_hexdump into scratch, byte-identical; master's .dat is also consistent with master's boot.js. No other loop over items x items remains in boot.js; the nested loops at lines 40/70 iterate the fields of a single item value. DRIVER_VERSION 0x03000018 -> 0x03000019 (indigo_agent_scripting.c:28). indigo_test/integration/test_agent_scripting.c:898-928: deterministic, checks every value after the full update, checks the subset update of own 'constructor', unknown 'toString'/'UNKNOWN', untouched neighbours, the key count and the state, and cleans up. make -C indigo_test test-agent-scripting run 3 times in the worktree: 42/42 passed each time, including 'boot.js update of many items'. Formatting: single-line calls, braces, no blank lines inside functions; git diff --check is clean; no README change. Not re-measured by the reviewer: the timing and the 'in' mutation check (implementer's ticket note).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 113577.706,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b7eed88b-f59f-4291-ba87-d666c738f907",
+      "event": "ticket/created",
+      "at": "2026-12-02T16:27:25.071896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "544500e8-6c01-46f7-badc-5a537bda8c61",
+      "event": "ticket/confirmed",
+      "at": "2026-12-02T16:34:07.119349Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "eafcd8ba-865e-4077-93ae-1885c0a00144",
+      "event": "task/progress",
+      "at": "2026-12-02T16:39:48.001743Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cc4d0249-7baa-466b-886a-9c6cacf5b4d7",
+      "text": "Implementation started on branch ticket/3fa5a772-0ff2-46b5-8f76-d88df051d98d"
+    },
+    {
+      "event_id": "4679acd3-ae64-4b6d-8d8f-0933b6bcb350",
+      "event": "ticket/started",
+      "at": "2026-12-02T16:39:48.009245Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3fa5a772-0ff2-46b5-8f76-d88df051d98d",
+      "base": "master"
+    },
+    {
+      "event_id": "8b6c605f-9ea5-41bf-82b8-92f920a4315d",
+      "event": "task/progress",
+      "at": "2026-12-02T16:40:05.590104Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cc4d0249-7baa-466b-886a-9c6cacf5b4d7",
+      "text": "Implementer launched",
+      "attempt_id": "8c4f6797-d96e-433b-8ced-df3a719c1a6c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d98e6a58-f3cd-4c70-b549-7f40ae462143",
+      "event": "task/progress",
+      "at": "2026-12-02T16:42:14.884445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cc4d0249-7baa-466b-886a-9c6cacf5b4d7",
+      "text": "Measuring 1025-item update time before the fix"
+    },
+    {
+      "event_id": "15b284a4-c784-4de1-a7c2-a3205dfac7da",
+      "event": "task/progress",
+      "at": "2026-12-02T16:42:14.998842Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cc4d0249-7baa-466b-886a-9c6cacf5b4d7",
+      "text": "Measuring 1025-item update time before the fix"
+    },
+    {
+      "event_id": "6e8d06ac-78c9-45a9-8b54-e415b9adfb35",
+      "event": "task/progress",
+      "at": "2026-12-02T16:44:03.281084Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cc4d0249-7baa-466b-886a-9c6cacf5b4d7",
+      "text": "Running flow check and run_driver_test agent_scripting --no-record"
+    },
+    {
+      "event_id": "3f2dc5b1-d8a3-43f0-8a8b-c02cabd28c81",
+      "event": "task/progress",
+      "at": "2026-12-02T16:44:03.538290Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cc4d0249-7baa-466b-886a-9c6cacf5b4d7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "893c951f-e702-4835-b1a8-83bf11373b69",
+      "event": "task/progress",
+      "at": "2026-12-02T16:44:03.551239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "cc4d0249-7baa-466b-886a-9c6cacf5b4d7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "11d32fa3-9848-4f2e-ac04-5c275996020c",
+      "event": "check/passed",
+      "at": "2026-12-02T16:44:03.556159Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "befd1bf998659502a7ff700364ffb67f2ea42496",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "810c5b9a-d5c5-4c3d-be1c-2cd0efa8cfae",
+      "event": "ticket/note",
+      "at": "2026-12-02T16:47:19.983280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and measurement (Linux x86_64, -O3, in-process bus): new test 'boot.js update of many items' in indigo_test/integration/test_agent_scripting.c defines a 1025-item number property on a peer device, updates all items, then a subset (own item 'constructor', I512, I1024, unknown 'toString' and 'UNKNOWN'). With temporary timing around indigo_update_property()+drain() of all 1025 items (5 runs, not kept in the test): before the fix 0.2143-0.2231 s per update (median 0.218 s); after the fix 0.0020-0.0031 s (median 0.0020 s), about 100x faster. The test passes both before and after the fix (behaviour preserved). Mutation check: replacing the hasOwnProperty check by 'item_name in saved_property.items' makes the test fail (unknown 'toString' would become an own item), so the prototype-key case is covered. Note: the in-process bus delivers the update message separately via send_message, so boot.js sees message '' on updates; the test does not assert the message.",
+      "tokens": null
+    },
+    {
+      "event_id": "1753f444-13c3-4f96-82a2-bd200d3fb09b",
+      "event": "task/progress",
+      "at": "2026-12-02T16:57:45.423932Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16ed973b-faad-48f1-8243-ce617233c35a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f374bf94-fb95-49ed-9a7d-2d93c1513c61",
+      "event": "review/started",
+      "at": "2026-12-02T16:57:45.424505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b852b577-2880-4261-8b13-8957afeb2350",
+      "event": "task/progress",
+      "at": "2026-12-02T16:58:11.497692Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16ed973b-faad-48f1-8243-ce617233c35a",
+      "text": "Reviewer launched",
+      "attempt_id": "b97ea9d6-cd16-4c70-bac9-9f4895dcfe49",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "89b0717a-862b-4821-8a2e-1f2d51a6e6d9",
+      "event": "task/progress",
+      "at": "2026-12-02T16:58:43.247788Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16ed973b-faad-48f1-8243-ce617233c35a",
+      "text": "Comparing old and new update loop on edge inputs with node"
+    },
+    {
+      "event_id": "b6012a87-0754-4279-b2fa-110492565a7a",
+      "event": "task/progress",
+      "at": "2026-12-02T16:58:51.841332Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16ed973b-faad-48f1-8243-ce617233c35a",
+      "text": "Running make -C indigo_test test-agent-scripting in the worktree (3 times)"
+    },
+    {
+      "event_id": "142a3743-2cc8-41b7-91ad-80b2c5f07b72",
+      "event": "task/progress",
+      "at": "2026-12-02T16:59:39.001656Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16ed973b-faad-48f1-8243-ce617233c35a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "1025d6e4-cdf7-4018-b67a-607cd577093c",
+      "event": "review/passed",
+      "at": "2026-12-02T16:59:39.002307Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "16ed973b-faad-48f1-8243-ce617233c35a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "befd1bf998659502a7ff700364ffb67f2ea42496"
+    },
+    {
+      "event_id": "2e9c0624-f7ec-4c04-8bb9-4e4813fddf26",
+      "event": "ticket/note",
+      "at": "2026-12-02T16:59:59.227817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review passed. Recorded difference, only when a user script mutates the cache: an enumerable key added to Object.prototype was matched before and is skipped now; a non-enumerable own key is updated now; saved_property.items set to null now throws TypeError instead of doing nothing. Committed under the owner's approval (start after step 4, implement, test, review, commit).",
+      "tokens": null
+    },
+    {
+      "event_id": "aa689074-a292-4571-ba72-be9545bef691",
+      "event": "ticket/closed",
+      "at": "2026-12-02T16:59:59.532880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-02T16:59:59.532849Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "664f7e32d47ed1c9a129f7ae452eaf6b41e91c0b"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "befd1bf998659502a7ff700364ffb67f2ea42496",
+        "tree": "cb0fd8b8ec75663333ee348eb1f27904628e8383",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T16:44:03.550516Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3fa5a772-0ff2-46b5-8f76-d88df051d98d/cb0fd8b8ec75-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "No defects. indigo_drivers/agent_scripting/boot.js:114-118: hasOwnProperty lookup gives the same result as the old nested for-in for every cache object boot.js builds. push_items() always passes a fresh plain object (duk_push_object) whose items are own enumerable keys, and Object.prototype has no enumerable keys, so inherited names (toString, constructor) are excluded as before. The outer for-in over the update items, its assignment order, the single on_update handler call, state and message are unchanged. A duplicate C item name collapses to one key (last wins) in both versions. Divergence only for caches a user script has mutated, not a defect: an enumerable key added to Object.prototype or to the items prototype was matched before and is skipped now; a non-enumerable own key was skipped before and is updated now; saved_property.items set to null was a no-op before and now throws a TypeError inside indigo_on_update_property. boot.js.dat: regenerated with build/bin/indigo_hexdump into scratch, byte-identical; master's .dat is also consistent with master's boot.js. No other loop over items x items remains in boot.js; the nested loops at lines 40/70 iterate the fields of a single item value. DRIVER_VERSION 0x03000018 -> 0x03000019 (indigo_agent_scripting.c:28). indigo_test/integration/test_agent_scripting.c:898-928: deterministic, checks every value after the full update, checks the subset update of own 'constructor', unknown 'toString'/'UNKNOWN', untouched neighbours, the key count and the state, and cleans up. make -C indigo_test test-agent-scripting run 3 times in the worktree: 42/42 passed each time, including 'boot.js update of many items'. Formatting: single-line calls, braces, no blank lines inside functions; git diff --check is clean; no README change. Not re-measured by the reviewer: the timing and the 'in' mutation check (implementer's ticket note).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "befd1bf998659502a7ff700364ffb67f2ea42496",
+        "tree": "cb0fd8b8ec75663333ee348eb1f27904628e8383",
+        "at": "2026-12-02T16:59:39.001545Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-02T16:47:19.982727Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and measurement (Linux x86_64, -O3, in-process bus): new test 'boot.js update of many items' in indigo_test/integration/test_agent_scripting.c defines a 1025-item number property on a peer device, updates all items, then a subset (own item 'constructor', I512, I1024, unknown 'toString' and 'UNKNOWN'). With temporary timing around indigo_update_property()+drain() of all 1025 items (5 runs, not kept in the test): before the fix 0.2143-0.2231 s per update (median 0.218 s); after the fix 0.0020-0.0031 s (median 0.0020 s), about 100x faster. The test passes both before and after the fix (behaviour preserved). Mutation check: replacing the hasOwnProperty check by 'item_name in saved_property.items' makes the test fail (unknown 'toString' would become an own item), so the prototype-key case is covered. Note: the in-process bus delivers the update message separately via send_message, so boot.js sees message '' on updates; the test does not assert the message.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T16:59:59.227206Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review passed. Recorded difference, only when a user script mutates the cache: an enumerable key added to Object.prototype was matched before and is skipped now; a non-enumerable own key is updated now; saved_property.items set to null now throws TypeError instead of doing nothing. Committed under the owner's approval (start after step 4, implement, test, review, commit).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "664f7e32d47ed1c9a129f7ae452eaf6b41e91c0b",
+      "tree": "cb0fd8b8ec75663333ee348eb1f27904628e8383",
+      "base": "master",
+      "at": "2026-12-02T16:59:59.416783Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-02T16:27:25.071270Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-02T16:34:07.119311Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1190999.972,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "182346d6385af6f7e0e1673f3f014c69d015742557cc6671c15c14b0f98b0ed6"
+  }
+}
