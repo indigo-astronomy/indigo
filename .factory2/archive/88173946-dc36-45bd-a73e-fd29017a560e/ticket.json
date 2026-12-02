@@ -1,0 +1,932 @@
+{
+  "schema_version": 1,
+  "ticket_id": "88173946-dc36-45bd-a73e-fd29017a560e",
+  "revision": 47,
+  "title": "indigo_agent_scheduler: drop the history query and NIGHTS, add AGENT_SCHEDULER_HISTORY_LENGTH",
+  "description": "Owner decision 2026-12-03 on the data model step-2 additions, which the owner never asked for.\nRemove: AGENT_SCHEDULER_HISTORY_QUERY, AGENT_SCHEDULER_HISTORY_RESULT and the NIGHTS item of AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW, with all code, names in indigo_names.h, docs (PROPERTIES.md, INDIGO_SCHEDULER_GUIDE.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md status/notes) and tests. Keep AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS: it is enough to show history in the timeline.\nAdd: AGENT_SCHEDULER_HISTORY_LENGTH (number, read-write, saved in the configuration), one item LENGTH, default 2048, the maximum number of history entries kept. AGENT_SCHEDULER_HISTORY shows the kept entries (HEADER + ENTRIES), and the .history log file keeps at most LENGTH entries: when a new record exceeds the limit the oldest entry is dropped, and reducing LENGTH removes the oldest entries at once. The property carries a warn_on_change hint (PROTOCOLS.md) so clients ask for confirmation before reducing it, e.g. warn_on_change:\"Reducing the history length removes the oldest history entries permanently\". Trimming the log file rewrites it safely (write a new file, then rename over the old one) through the portable INDIGO API; append stays the normal path. CLEAR_HISTORY keeps its current behaviour. The load rule for IDs keeps reading the highest IDs from the kept log and still uses the saved counters, so trimming never lets IDs repeat.\nTests: the default 2048, dropping the oldest entry at the limit, reducing LENGTH trims the property and the file, the value survives a restart, the hint is present, IDs do not repeat after trimming; removed properties are absent. Bump DRIVER_VERSION.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-02T22:12:39.191912Z",
+  "status": "closed",
+  "branch": "ticket/88173946-dc36-45bd-a73e-fd29017a560e",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7a46369f-74d6-4226-8e8f-c50df5ee870a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T22:15:32.623586Z",
+          "last_activity_at": "2026-12-02T22:52:15.259447Z",
+          "ended_at": "2026-12-02T22:52:15.259447Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2202635.861,
+          "tokens": null
+        },
+        {
+          "attempt_id": "50223355-a275-4221-8914-f7cf4885ae28",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-02T23:49:15.563351Z",
+          "last_activity_at": "2026-12-02T23:55:50.089048Z",
+          "ended_at": "2026-12-02T23:55:50.089048Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 394525.697,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T22:15:32.623586Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/88173946-dc36-45bd-a73e-fd29017a560e"
+        },
+        {
+          "at": "2026-12-02T22:52:15.259447Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-02T23:49:15.563351Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-02T23:55:50.089048Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 2597161.558,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "edd9017a-4758-4a85-bc44-b928b5f51c75",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T22:52:15.259510Z",
+          "last_activity_at": "2026-12-02T23:07:46.957298Z",
+          "ended_at": "2026-12-02T23:07:46.957298Z",
+          "outcome": {
+            "summary": "Pass. Diff master...baf638993 meets the ticket and its notes: HISTORY_QUERY/RESULT and NIGHTS removed (git grep outside .factory2 and the design text finds only the absence assertions in test_agent_scheduler.c:4835-4841); AGENT_SCHEDULER_HISTORY_LENGTH 1..1024, default 256, saved, warn_on_change hint matching PROTOCOLS.md:205 and indigo_server.c usage; DRIVER_VERSION 0x0300003A. Verified: store limit and drop_oldest (records.c:372-407) give exactly the newest LENGTH; newest_rows/read_newest read exactly LENGTH valid rows oldest first; increase re-reads via scheduler_records_clear, which keeps running/events/planned, so no duplicates or misorder; trim writes header + valid rows to <path>.trim, unmaps before indigo_uni_replace_file (rename / MoveFileExA REPLACE_EXISTING|WRITE_THROUGH), removes the temp file on failure and leaves the log unchanged; trim in finish_record runs after the append and the running record/active events are never in the file, so nothing unwritten is lost; CLEAR_HISTORY resets log_lines only after a successful rename; all callers run on the device handler queue, as before. Limits checked: JSON_BUFFER_SIZE 256 KiB (indigo_json.h:46), XML BUFFER_SIZE 512 KiB (indigo_xml.c:49). Formatting and portability OK, no README change. My run: python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree, 270/270 OK. Non-blocking notes for the owner: (1) persist.c:238 trim_history_log only schedules a save (SAVE_DELAY 2 s, debounced in schedule_save persist.c:94), so a crash inside that window after a trim that removed a row whose ID was given after the last completed save (needs a tiny LENGTH, e.g. 1-3, which trims at each append) can repeat that event/task ID; same class as the accepted crash exception, but SCHEDULER.md (Persistence, the paragraph on RESTORE_STATE) says 'every trim saves the configuration' and 'never lets an ID repeat' without that exception; calling save_config() directly in trim_history_log would close it or the doc could ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 931697.788,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b39894a3-23cc-4595-a160-6b0bc73f5457",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-02T23:46:49.191327Z",
+          "last_activity_at": "2026-12-02T23:49:15.563044Z",
+          "ended_at": "2026-12-02T23:49:15.563044Z",
+          "outcome": {
+            "summary": "Code is correct; three stale doc passages on the behaviour this ticket changes must be fixed. (1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:844 still says AGENT_SCHEDULER_HISTORY holds 'one row per finished run or event of the last 7 nights'; should say the newest AGENT_SCHEDULER_HISTORY_LENGTH entries (256 by default), oldest first. (2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1460 (views table, history row) still says 'the finished runs and events of the last nights'. (3) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1160 still lists 'a record of an older night whose end reaches into the window kept by the store and by the log window', but test_window_keeps_a_record_reaching_into_it was removed from test_agent_scheduler_records.c. Minor (fix with the above): indigo_docs/PROPERTIES.md CLEAR_HISTORY row says 'so no ID is given again' without the documented exception (configuration also removed) that SCHEDULER.md states. Verified OK: no leftover trim/.trim/slack/.history.<ts>/query/NIGHTS code or tests (git grep); newest_rows reads from end, open_log drops a partial or newline-less last line, over-long lines skipped, early stop at limit; LENGTH increase re-reads finished rows only (running run and events live outside finished[], so no duplicates, order oldest first); scheduler_log_clear uses indigo_uni_create_file (O_TRUNC/_O_TRUNC) + indigo_uni_write, no platform code; on failure clear_history returns before resetting records/counters and the handler rejects with Alert; counters untouched by the clear and schedule_save follows; hint warn_on_set on CLEAR item matches PROTOCOLS.md and RESET_ALL pattern, LENGTH has none; DRIVER_VERSION 0x0300003A; formatting rules respected; no README changes. Notes, not blockers: if create succeeds but write fails the file is left empty while the message says the history is kept; a LENGTH increase with the log file missing empties the in-memory history (scheduler_log_read_newest clears first).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 146371.717,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d936af17-930e-42ca-bb11-c3a078f02103",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T23:55:50.089066Z",
+          "last_activity_at": "2026-12-02T23:56:29.593662Z",
+          "ended_at": "2026-12-02T23:56:29.593662Z",
+          "outcome": {
+            "summary": "Round 3: the four round-2 doc fixes in 9c07f51ba are accurate. (1) INDIGO_SCHEDULER_GUIDE.md:844 matches SCHEDULER_HISTORY_LENGTH 256 (records.h:51) and the oldest-first order. (2) INDIGO_SCHEDULER_GUIDE.md:1460 views row is consistent with PROPERTIES.md:790. (3) SCHEDULER.md:1160 no longer lists the window-reaching record test, and no such test remains in test_agent_scheduler_records.c/test_agent_scheduler_history.c. (4) PROPERTIES.md:793 'unless the configuration is also removed' matches clear_history() (persist.c:230, which keeps next_task_id/next_event_id), schedule_save after the clear (commands.c:796) and the RESTORE_STATE max-merge (commands.c:633-640). A grep of the guide, SCHEDULER.md and PROPERTIES.md finds no remaining history text about nights, a nights window, a query, trimming or a renamed copy; the guide:1567 'last two nights' is the HOURS timeline example and is correct. No defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 39504.596,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T22:52:15.259510Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T23:07:46.957298Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Diff master...baf638993 meets the ticket and its notes: HISTORY_QUERY/RESULT and NIGHTS removed (git grep outside .factory2 and the design text finds only the absence assertions in test_agent_scheduler.c:4835-4841); AGENT_SCHEDULER_HISTORY_LENGTH 1..1024, default 256, saved, warn_on_change hint matching PROTOCOLS.md:205 and indigo_server.c usage; DRIVER_VERSION 0x0300003A. Verified: store limit and drop_oldest (records.c:372-407) give exactly the newest LENGTH; newest_rows/read_newest read exactly LENGTH valid rows oldest first; increase re-reads via scheduler_records_clear, which keeps running/events/planned, so no duplicates or misorder; trim writes header + valid rows to <path>.trim, unmaps before indigo_uni_replace_file (rename / MoveFileExA REPLACE_EXISTING|WRITE_THROUGH), removes the temp file on failure and leaves the log unchanged; trim in finish_record runs after the append and the running record/active events are never in the file, so nothing unwritten is lost; CLEAR_HISTORY resets log_lines only after a successful rename; all callers run on the device handler queue, as before. Limits checked: JSON_BUFFER_SIZE 256 KiB (indigo_json.h:46), XML BUFFER_SIZE 512 KiB (indigo_xml.c:49). Formatting and portability OK, no README change. My run: python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree, 270/270 OK. Non-blocking notes for the owner: (1) persist.c:238 trim_history_log only schedules a save (SAVE_DELAY 2 s, debounced in schedule_save persist.c:94), so a crash inside that window after a trim that removed a row whose ID was given after the last completed save (needs a tiny LENGTH, e.g. 1-3, which trims at each append) can repeat that event/task ID; same class as the accepted crash exception, but SCHEDULER.md (Persistence, the paragraph on RESTORE_STATE) says 'every trim saves the configuration' and 'never lets an ID repeat' without that exception; calling save_config() directly in trim_history_log would close it or the doc could "
+        },
+        {
+          "at": "2026-12-02T23:46:49.191327Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T23:49:15.563044Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Code is correct; three stale doc passages on the behaviour this ticket changes must be fixed. (1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:844 still says AGENT_SCHEDULER_HISTORY holds 'one row per finished run or event of the last 7 nights'; should say the newest AGENT_SCHEDULER_HISTORY_LENGTH entries (256 by default), oldest first. (2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1460 (views table, history row) still says 'the finished runs and events of the last nights'. (3) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1160 still lists 'a record of an older night whose end reaches into the window kept by the store and by the log window', but test_window_keeps_a_record_reaching_into_it was removed from test_agent_scheduler_records.c. Minor (fix with the above): indigo_docs/PROPERTIES.md CLEAR_HISTORY row says 'so no ID is given again' without the documented exception (configuration also removed) that SCHEDULER.md states. Verified OK: no leftover trim/.trim/slack/.history.<ts>/query/NIGHTS code or tests (git grep); newest_rows reads from end, open_log drops a partial or newline-less last line, over-long lines skipped, early stop at limit; LENGTH increase re-reads finished rows only (running run and events live outside finished[], so no duplicates, order oldest first); scheduler_log_clear uses indigo_uni_create_file (O_TRUNC/_O_TRUNC) + indigo_uni_write, no platform code; on failure clear_history returns before resetting records/counters and the handler rejects with Alert; counters untouched by the clear and schedule_save follows; hint warn_on_set on CLEAR item matches PROTOCOLS.md and RESET_ALL pattern, LENGTH has none; DRIVER_VERSION 0x0300003A; formatting rules respected; no README changes. Notes, not blockers: if create succeeds but write fails the file is left empty while the message says the history is kept; a LENGTH increase with the log file missing empties the in-memory history (scheduler_log_read_newest clears first)."
+        },
+        {
+          "at": "2026-12-02T23:55:50.089066Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T23:56:29.593662Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 3: the four round-2 doc fixes in 9c07f51ba are accurate. (1) INDIGO_SCHEDULER_GUIDE.md:844 matches SCHEDULER_HISTORY_LENGTH 256 (records.h:51) and the oldest-first order. (2) INDIGO_SCHEDULER_GUIDE.md:1460 views row is consistent with PROPERTIES.md:790. (3) SCHEDULER.md:1160 no longer lists the window-reaching record test, and no such test remains in test_agent_scheduler_records.c/test_agent_scheduler_history.c. (4) PROPERTIES.md:793 'unless the configuration is also removed' matches clear_history() (persist.c:230, which keeps next_task_id/next_event_id), schedule_save after the clear (commands.c:796) and the RESTORE_STATE max-merge (commands.c:633-640). A grep of the guide, SCHEDULER.md and PROPERTIES.md finds no remaining history text about nights, a nights window, a query, trimming or a renamed copy; the guide:1567 'last two nights' is the HOURS timeline example and is correct. No defects."
+        }
+      ],
+      "result": {
+        "summary": "Round 3: the four round-2 doc fixes in 9c07f51ba are accurate. (1) INDIGO_SCHEDULER_GUIDE.md:844 matches SCHEDULER_HISTORY_LENGTH 256 (records.h:51) and the oldest-first order. (2) INDIGO_SCHEDULER_GUIDE.md:1460 views row is consistent with PROPERTIES.md:790. (3) SCHEDULER.md:1160 no longer lists the window-reaching record test, and no such test remains in test_agent_scheduler_records.c/test_agent_scheduler_history.c. (4) PROPERTIES.md:793 'unless the configuration is also removed' matches clear_history() (persist.c:230, which keeps next_task_id/next_event_id), schedule_save after the clear (commands.c:796) and the RESTORE_STATE max-merge (commands.c:633-640). A grep of the guide, SCHEDULER.md and PROPERTIES.md finds no remaining history text about nights, a nights window, a query, trimming or a renamed copy; the guide:1567 'last two nights' is the HOURS timeline example and is correct. No defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 1117574.101,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "18716f6d-ff45-4dc6-bfe4-79f6ee258f26",
+      "event": "ticket/created",
+      "at": "2026-12-02T22:12:39.192723Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "81f764b8-6d60-4c16-8e7e-cadde493d7fc",
+      "event": "ticket/note",
+      "at": "2026-12-02T22:15:22.074805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-03: the default of AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH is 256, not 2048. The limit applies to both the property and the .history log file.",
+      "tokens": null
+    },
+    {
+      "event_id": "21182adf-4433-48ee-98b5-8b220ccc6a03",
+      "event": "ticket/confirmed",
+      "at": "2026-12-02T22:15:22.210359Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a3b55f9e-2485-4204-b77c-72aa10724095",
+      "event": "task/progress",
+      "at": "2026-12-02T22:15:32.623726Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Implementation started on branch ticket/88173946-dc36-45bd-a73e-fd29017a560e"
+    },
+    {
+      "event_id": "d9866e69-7da5-4ba8-a33a-96d4fb842c51",
+      "event": "ticket/started",
+      "at": "2026-12-02T22:15:32.624758Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/88173946-dc36-45bd-a73e-fd29017a560e",
+      "base": "master"
+    },
+    {
+      "event_id": "537a8101-15e3-4889-936c-af417ac6c37c",
+      "event": "task/progress",
+      "at": "2026-12-02T22:18:37.406804Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Implementer launched",
+      "attempt_id": "7a46369f-74d6-4226-8e8f-c50df5ee870a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "560a27bd-3af0-4e23-873d-7560be6a3bfd",
+      "event": "task/progress",
+      "at": "2026-12-02T22:24:59.940138Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Running the records unit test"
+    },
+    {
+      "event_id": "b0fb437d-7816-4b27-aa10-6d0c4e7f4172",
+      "event": "task/progress",
+      "at": "2026-12-02T22:27:49.038645Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Running scheduler integration cases matching history"
+    },
+    {
+      "event_id": "9a404276-f8c4-4085-a275-ebe642eb8feb",
+      "event": "task/progress",
+      "at": "2026-12-02T22:31:01.999798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Running flow check"
+    },
+    {
+      "event_id": "714d7784-37d2-4aec-babe-f99328858d10",
+      "event": "task/progress",
+      "at": "2026-12-02T22:31:15.185247Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3288bf56-547b-4ee8-8f41-722cf2d60ada",
+      "event": "task/progress",
+      "at": "2026-12-02T22:31:15.224176Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "36e8e0ac-6e39-41ba-9aa8-c36e087918d0",
+      "event": "task/progress",
+      "at": "2026-12-02T22:31:15.228648Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e8859b73-e271-476c-ba52-f22ad2a145af",
+      "event": "ticket/note",
+      "at": "2026-12-02T22:34:26.939601Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer choices: (1) AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH limits 1..1024, default 256. Reason: ENTRIES of AGENT_SCHEDULER_HISTORY (and TIMELINE with HOURS=-1) reaches remote clients as one text value; the JSON parser (indigo_json.c, JSON_BUFFER_SIZE 256 KiB) refuses longer values and the XML parser reads at most 512 KiB (indigo_xml.c BUFFER_SIZE). A typical row is 130-250 bytes, so 1024 rows stay about within the JSON limit; the suggested 4096 (about 0.8-1 MB) and the owner's original 2048 (about 0.4 MB) would exceed it. Worst-case rows (511-byte reasons, ~750 B) fit the JSON limit only up to about 340 rows; the default 256 is safe even then. Open point for the owner: confirm 1024 as maximum. (2) File trimming: the .history file is not rewritten at every append. The agent counts the complete lines of the file at the load and at each append and trims it to the newest LENGTH valid rows when the lines exceed LENGTH + LENGTH/4 (SCHEDULER_LOG_SLACK, so LENGTH < 4 trims at each append). The file therefore holds between LENGTH and 1.25*LENGTH rows; AGENT_SCHEDULER_HISTORY always shows exactly the newest LENGTH. Open point: the owner's note says the limit applies to the file too; with the slack the file may hold up to a quarter more rows between trims. (3) A client's reduction of LENGTH trims the history and the file at once; the configuration replay only adjusts the in-memory history (the file is trimmed at the next append beyond the slack), because load_history runs with the default length before the saved LENGTH is replayed. A longer LENGTH re-reads the newest rows from the file. (4) Trim writes the original header line and the kept valid rows verbatim to <path>.trim via indigo_uni_create_file and replaces the file with indigo_uni_replace_file (same helper as CLEAR_HISTORY's rename); invalid lines and a partial last line are dropped; on failure the temporary file is removed and the log is unchanged. (5) IDs: every trim schedules a configuration save, so NEXT_TASK_ID",
+      "tokens": null
+    },
+    {
+      "event_id": "7d5f5ac2-0ccf-4465-8513-b25dd6057f83",
+      "event": "task/progress",
+      "at": "2026-12-02T22:38:06.575550Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "9137720e-8dd5-488a-b32e-5ee811dfd88d",
+      "event": "check/passed",
+      "at": "2026-12-02T22:38:06.580512Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "baf6389930a52386d1447d3303a43d0d498edcd3",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3eb7a17c-e349-4e0f-a5ee-570d8b05bb81",
+      "event": "task/progress",
+      "at": "2026-12-02T22:38:12.535623Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Running tools/run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "927855bb-90fd-47fa-a4a7-0f9aa2bacda5",
+      "event": "ticket/note",
+      "at": "2026-12-02T22:51:53.048759Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer verification: flow check passed (whitespace, unit). python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree: 270/270 OK. New tests: unit store_add_limit_and_text, log_append_and_read_newest, log_trim; integration history_from_the_log (replaces history_window_from_the_log), history_length_limits_history_and_log, history_trim_keeps_ids_unique; history_survives_delete_and_rename lost its query part. DRIVER_VERSION 0x03000039 -> 0x0300003A.",
+      "tokens": null
+    },
+    {
+      "event_id": "7c930e58-e461-452c-8d7e-91143a6e7061",
+      "event": "task/progress",
+      "at": "2026-12-02T22:52:15.259598Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ed2e18eb-d3a9-41c0-9286-8cb910722797",
+      "event": "review/started",
+      "at": "2026-12-02T22:52:15.260305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "1eb52ade-0a1b-4439-9689-dd165d7131b7",
+      "event": "task/progress",
+      "at": "2026-12-02T22:52:32.241674Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Reviewer launched",
+      "attempt_id": "edd9017a-4758-4a85-bc44-b928b5f51c75",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bf4e4ffe-64c9-4bea-ae9c-8dd01f3dad0b",
+      "event": "task/progress",
+      "at": "2026-12-02T22:52:35.839680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Reading the diff"
+    },
+    {
+      "event_id": "5a13c2ab-d71c-4522-ad49-2b540c8fa1a3",
+      "event": "task/progress",
+      "at": "2026-12-02T22:54:42.538337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Running python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree"
+    },
+    {
+      "event_id": "a10faba1-8ec8-4b0f-984e-b69e59f629fd",
+      "event": "task/progress",
+      "at": "2026-12-02T23:07:46.957377Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "25c67d75-9f4a-4210-8f60-0d8147746682",
+      "event": "review/passed",
+      "at": "2026-12-02T23:07:46.958032Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "baf6389930a52386d1447d3303a43d0d498edcd3"
+    },
+    {
+      "event_id": "aa97da6a-2b01-44ee-b184-debbca08b450",
+      "event": "ticket/note",
+      "at": "2026-12-02T23:16:04.043520Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-03 after the review: (1) maximum of AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH stays 1024, default 256. (2) Do not trim the .history file: it is kept whole; the property shows only the most recent LENGTH entries, read from the end of the file. Reducing or increasing LENGTH only changes what the property shows. (3) CLEAR_HISTORY truncates the file at once (no renamed copy) and still resets the urgent counters.",
+      "tokens": null
+    },
+    {
+      "event_id": "db8e4410-0127-4bea-af7f-6c1c04d61903",
+      "event": "task/progress",
+      "at": "2026-12-02T23:16:14.292754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Reworking: no log trim, LENGTH only limits the view, CLEAR_HISTORY truncates with warn_on_set"
+    },
+    {
+      "event_id": "dd59bcb2-00ad-4b25-903d-85f00fde46c6",
+      "event": "task/progress",
+      "at": "2026-12-02T23:17:54.627056Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running scheduler integration cases matching history"
+    },
+    {
+      "event_id": "54c5eef6-bf86-403f-982b-1f76d0b8f96a",
+      "event": "ticket/note",
+      "at": "2026-12-02T23:20:03.701165Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Rework after the owner's design change: the .history file is never trimmed; it stays whole and append-only. AGENT_SCHEDULER_HISTORY_LENGTH (1-1024, default 256, saved) only limits AGENT_SCHEDULER_HISTORY: the newest LENGTH rows are read from the end of the file at load, a reduction drops the oldest records from the view only, an increase re-reads older rows. All trim code removed (scheduler_log_trim, .trim temp file, SCHEDULER_LOG_SLACK, log_lines, trim_history_log, the save after a trim) with its tests and doc text. Hint choice: the warn_on_change hint on LENGTH is removed because reducing it deletes nothing; the confirmation moved to the destructive action, the CLEAR item of AGENT_SCHEDULER_CLEAR_HISTORY, as an item hint warn_on_set:\"Clear the history? All history entries are deleted permanently\"; (PROTOCOLS.md: warn_on_set applies to switch items; same pattern as RESET_ALL/DELETE_ALL). CLEAR_HISTORY now empties the file at once through scheduler_log_clear(): indigo_uni_create_file (truncating) writes only the header line; no .history.<timestamp> copy; scheduler_log_rename removed. Urgent counters still reset. IDs after a clear: the clear does not touch next_task_id/next_event_id and the command schedules a configuration save, so RESTORE_STATE keeps the IDs of the cleared rows; verified by integration test clear_history_keeps_ids_unique (11 rows up to #59.1/E7, clear, saved NEXT_TASK_ID 60 and NEXT_EVENT_ID 8, restart, new task #60, next event E8). Only clearing and also removing the configuration can repeat IDs, as documented.",
+      "tokens": null
+    },
+    {
+      "event_id": "dc61fd39-4bdb-4ea9-9b5e-15708bfe808a",
+      "event": "task/progress",
+      "at": "2026-12-02T23:20:03.831829Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running flow check after the rework"
+    },
+    {
+      "event_id": "4db8e823-d835-4140-98a2-ccb8e7766087",
+      "event": "task/progress",
+      "at": "2026-12-02T23:20:04.194274Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cfa0a6a5-cd54-4032-afcc-c64df7a4f84a",
+      "event": "task/progress",
+      "at": "2026-12-02T23:20:04.232698Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "23ccb8a5-7bc6-4eb3-9a59-a6c99e5f45e0",
+      "event": "task/progress",
+      "at": "2026-12-02T23:20:04.238161Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b65f3394-d2a7-4094-844e-e0d87421081b",
+      "event": "task/progress",
+      "at": "2026-12-02T23:26:00.990821Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f7559076-2856-45b1-81a3-5fdcdd74d098",
+      "event": "check/passed",
+      "at": "2026-12-02T23:26:00.996686Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ceb7c7bf2204bb419e6cb691566ecca6cf75e29f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "eceae71d-169c-4a8a-aac5-efbd37da2b16",
+      "event": "task/progress",
+      "at": "2026-12-02T23:26:08.617374Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running tools/run_driver_test.py agent_scheduler --no-record after the rework"
+    },
+    {
+      "event_id": "91f1c1e8-6aa0-4057-bdaa-8aceb6efe604",
+      "event": "ticket/note",
+      "at": "2026-12-02T23:40:53.660295Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Rework verification: flow check passed (whitespace, unit); tools/run_driver_test.py agent_scheduler --no-record: 270/270 OK. Tests now: unit store_add_limit_and_text, log_append_and_read_newest, log_clear (replaces log_rename; log_trim removed); integration history_from_the_log, history_length_limits_the_history, clear_history_keeps_ids_unique (replace the trim tests); history_records_runs expects no .history.<timestamp> copy after CLEAR_HISTORY.",
+      "tokens": null
+    },
+    {
+      "event_id": "3bd43770-ed4a-490b-9a4c-86643e525e84",
+      "event": "ticket/note",
+      "at": "2026-12-02T23:46:49.045869Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-03: keep the order: HISTORY and TIMELINE oldest first; the timeline continues below the newest finished run with the running run and the planned runs. The full user-guide and design-document refresh follows in a separate ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "d479841a-d604-44cd-a345-05941f1d2f48",
+      "event": "task/progress",
+      "at": "2026-12-02T23:46:49.191415Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c873c2a0-37ae-408d-bb12-66e664a1af74",
+      "event": "review/started",
+      "at": "2026-12-02T23:46:49.192173Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "9b865c03-c451-4950-8532-f74c2d2874da",
+      "event": "task/progress",
+      "at": "2026-12-02T23:47:07.103451Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "b39894a3-23cc-4595-a160-6b0bc73f5457",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ea2a3812-dccd-46ec-b131-d3d6b9b41801",
+      "event": "task/progress",
+      "at": "2026-12-02T23:49:15.563315Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "c6cbdf52-4772-44e7-8f14-7247b48bcc39",
+      "event": "task/progress",
+      "at": "2026-12-02T23:49:15.563466Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "1be966f4-182c-4e8c-84be-3db089bc4364",
+      "event": "review/changes_requested",
+      "at": "2026-12-02T23:49:15.566510Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "ceb7c7bf2204bb419e6cb691566ecca6cf75e29f"
+    },
+    {
+      "event_id": "799797e6-470a-4807-bd73-3b7c8f06e84e",
+      "event": "task/progress",
+      "at": "2026-12-02T23:49:40.200158Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3dace224-4e06-4d62-93e8-e9e33d96ea8d",
+      "event": "task/progress",
+      "at": "2026-12-02T23:49:40.239925Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "72301b7c-0200-43bf-a0c3-2c0efd212328",
+      "event": "task/progress",
+      "at": "2026-12-02T23:49:40.245803Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "57502c9a-f9a4-4bd2-8d73-473d464b9e13",
+      "event": "task/progress",
+      "at": "2026-12-02T23:55:49.938225Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ec482ff3-c361-4768-bc74-31eb958958a8",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "979ef244-4458-46e3-8cde-52bc55044d4d",
+      "event": "check/passed",
+      "at": "2026-12-02T23:55:49.944186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9c07f51ba1e91ca758aa4b67cba875c5b3f29f6a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "9b884728-7496-4011-b1e9-d6441efcc482",
+      "event": "task/progress",
+      "at": "2026-12-02T23:55:50.089136Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2abe9b74-0bc9-481a-a60b-0593a829dc95",
+      "event": "review/started",
+      "at": "2026-12-02T23:55:50.089857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "30f2bf00-212b-4d9a-bcb3-fbbf09907eb0",
+      "event": "task/progress",
+      "at": "2026-12-02T23:56:03.145781Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Reviewer (round 3) launched",
+      "attempt_id": "d936af17-930e-42ca-bb11-c3a078f02103",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fac57a9e-3b49-4925-9da7-a79776684320",
+      "event": "task/progress",
+      "at": "2026-12-02T23:56:29.593738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5996f660-305e-4ad2-a8f0-61a32532ad8b",
+      "event": "review/passed",
+      "at": "2026-12-02T23:56:29.594519Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "418915b9-c001-4063-a399-0ab0f48c907d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9c07f51ba1e91ca758aa4b67cba875c5b3f29f6a"
+    },
+    {
+      "event_id": "8b205b1e-145a-4942-a8ff-ee03756e38de",
+      "event": "ticket/closed",
+      "at": "2026-12-02T23:56:42.467951Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-02T23:56:42.467925Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8b009c15e25673e66dbfb563ec92799f4dd91198"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "baf6389930a52386d1447d3303a43d0d498edcd3",
+        "tree": "f56dfc431188f6d610d7bbfc320136e49d93e151",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T22:31:15.223396Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/88173946-dc36-45bd-a73e-fd29017a560e/f56dfc431188-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "baf6389930a52386d1447d3303a43d0d498edcd3",
+        "tree": "f56dfc431188f6d610d7bbfc320136e49d93e151",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T22:38:06.574626Z",
+        "duration_s": 411.3,
+        "log": "/tmp/factory-flow/88173946-dc36-45bd-a73e-fd29017a560e/f56dfc431188-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ceb7c7bf2204bb419e6cb691566ecca6cf75e29f",
+        "tree": "c84a42a5f99b05221fca108c6a5285176be58c04",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T23:20:04.231678Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/88173946-dc36-45bd-a73e-fd29017a560e/c84a42a5f99b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ceb7c7bf2204bb419e6cb691566ecca6cf75e29f",
+        "tree": "c84a42a5f99b05221fca108c6a5285176be58c04",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T23:26:00.989776Z",
+        "duration_s": 356.8,
+        "log": "/tmp/factory-flow/88173946-dc36-45bd-a73e-fd29017a560e/c84a42a5f99b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9c07f51ba1e91ca758aa4b67cba875c5b3f29f6a",
+        "tree": "98fee877654e9fc32dc5c7ec6ea53ac1ff27f881",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T23:49:40.238782Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/88173946-dc36-45bd-a73e-fd29017a560e/98fee877654e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "9c07f51ba1e91ca758aa4b67cba875c5b3f29f6a",
+        "tree": "98fee877654e9fc32dc5c7ec6ea53ac1ff27f881",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T23:55:49.936764Z",
+        "duration_s": 369.7,
+        "log": "/tmp/factory-flow/88173946-dc36-45bd-a73e-fd29017a560e/98fee877654e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Diff master...baf638993 meets the ticket and its notes: HISTORY_QUERY/RESULT and NIGHTS removed (git grep outside .factory2 and the design text finds only the absence assertions in test_agent_scheduler.c:4835-4841); AGENT_SCHEDULER_HISTORY_LENGTH 1..1024, default 256, saved, warn_on_change hint matching PROTOCOLS.md:205 and indigo_server.c usage; DRIVER_VERSION 0x0300003A. Verified: store limit and drop_oldest (records.c:372-407) give exactly the newest LENGTH; newest_rows/read_newest read exactly LENGTH valid rows oldest first; increase re-reads via scheduler_records_clear, which keeps running/events/planned, so no duplicates or misorder; trim writes header + valid rows to <path>.trim, unmaps before indigo_uni_replace_file (rename / MoveFileExA REPLACE_EXISTING|WRITE_THROUGH), removes the temp file on failure and leaves the log unchanged; trim in finish_record runs after the append and the running record/active events are never in the file, so nothing unwritten is lost; CLEAR_HISTORY resets log_lines only after a successful rename; all callers run on the device handler queue, as before. Limits checked: JSON_BUFFER_SIZE 256 KiB (indigo_json.h:46), XML BUFFER_SIZE 512 KiB (indigo_xml.c:49). Formatting and portability OK, no README change. My run: python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree, 270/270 OK. Non-blocking notes for the owner: (1) persist.c:238 trim_history_log only schedules a save (SAVE_DELAY 2 s, debounced in schedule_save persist.c:94), so a crash inside that window after a trim that removed a row whose ID was given after the last completed save (needs a tiny LENGTH, e.g. 1-3, which trims at each append) can repeat that event/task ID; same class as the accepted crash exception, but SCHEDULER.md (Persistence, the paragraph on RESTORE_STATE) says 'every trim saves the configuration' and 'never lets an ID repeat' without that exception; calling save_config() directly in trim_history_log would close it or the doc could name the crash window. (2) After a crash with a partial last line, the next append ends that line and adds a row (two complete lines) but finish_record (persist.c:183) counts one, so log_lines is one low until the next trim/load; the file may then exceed LENGTH+slack by one row; harmless. (3) Existing logs from before this change hold more than 256 rows and are trimmed to the default at the first append beyond the slack after the upgrade, without the confirmation; consistent with the owner's default, worth a line to the owner. (4) Open point already in the notes: 1024 rows at ~250 B/row is about 256 KB, at the JSON limit, and worst-case rows exceed it above ~340; owner to confirm the max.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "baf6389930a52386d1447d3303a43d0d498edcd3",
+        "tree": "f56dfc431188f6d610d7bbfc320136e49d93e151",
+        "at": "2026-12-02T23:07:46.957271Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code is correct; three stale doc passages on the behaviour this ticket changes must be fixed. (1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:844 still says AGENT_SCHEDULER_HISTORY holds 'one row per finished run or event of the last 7 nights'; should say the newest AGENT_SCHEDULER_HISTORY_LENGTH entries (256 by default), oldest first. (2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1460 (views table, history row) still says 'the finished runs and events of the last nights'. (3) indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1160 still lists 'a record of an older night whose end reaches into the window kept by the store and by the log window', but test_window_keeps_a_record_reaching_into_it was removed from test_agent_scheduler_records.c. Minor (fix with the above): indigo_docs/PROPERTIES.md CLEAR_HISTORY row says 'so no ID is given again' without the documented exception (configuration also removed) that SCHEDULER.md states. Verified OK: no leftover trim/.trim/slack/.history.<ts>/query/NIGHTS code or tests (git grep); newest_rows reads from end, open_log drops a partial or newline-less last line, over-long lines skipped, early stop at limit; LENGTH increase re-reads finished rows only (running run and events live outside finished[], so no duplicates, order oldest first); scheduler_log_clear uses indigo_uni_create_file (O_TRUNC/_O_TRUNC) + indigo_uni_write, no platform code; on failure clear_history returns before resetting records/counters and the handler rejects with Alert; counters untouched by the clear and schedule_save follows; hint warn_on_set on CLEAR item matches PROTOCOLS.md and RESET_ALL pattern, LENGTH has none; DRIVER_VERSION 0x0300003A; formatting rules respected; no README changes. Notes, not blockers: if create succeeds but write fails the file is left empty while the message says the history is kept; a LENGTH increase with the log file missing empties the in-memory history (scheduler_log_read_newest clears first).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ceb7c7bf2204bb419e6cb691566ecca6cf75e29f",
+        "tree": "c84a42a5f99b05221fca108c6a5285176be58c04",
+        "at": "2026-12-02T23:49:15.562931Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3: the four round-2 doc fixes in 9c07f51ba are accurate. (1) INDIGO_SCHEDULER_GUIDE.md:844 matches SCHEDULER_HISTORY_LENGTH 256 (records.h:51) and the oldest-first order. (2) INDIGO_SCHEDULER_GUIDE.md:1460 views row is consistent with PROPERTIES.md:790. (3) SCHEDULER.md:1160 no longer lists the window-reaching record test, and no such test remains in test_agent_scheduler_records.c/test_agent_scheduler_history.c. (4) PROPERTIES.md:793 'unless the configuration is also removed' matches clear_history() (persist.c:230, which keeps next_task_id/next_event_id), schedule_save after the clear (commands.c:796) and the RESTORE_STATE max-merge (commands.c:633-640). A grep of the guide, SCHEDULER.md and PROPERTIES.md finds no remaining history text about nights, a nights window, a query, trimming or a renamed copy; the guide:1567 'last two nights' is the HOURS timeline example and is correct. No defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "9c07f51ba1e91ca758aa4b67cba875c5b3f29f6a",
+        "tree": "98fee877654e9fc32dc5c7ec6ea53ac1ff27f881",
+        "at": "2026-12-02T23:56:29.593637Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-02T22:15:22.074314Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-03: the default of AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH is 256, not 2048. The limit applies to both the property and the .history log file.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T22:34:26.939061Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer choices: (1) AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH limits 1..1024, default 256. Reason: ENTRIES of AGENT_SCHEDULER_HISTORY (and TIMELINE with HOURS=-1) reaches remote clients as one text value; the JSON parser (indigo_json.c, JSON_BUFFER_SIZE 256 KiB) refuses longer values and the XML parser reads at most 512 KiB (indigo_xml.c BUFFER_SIZE). A typical row is 130-250 bytes, so 1024 rows stay about within the JSON limit; the suggested 4096 (about 0.8-1 MB) and the owner's original 2048 (about 0.4 MB) would exceed it. Worst-case rows (511-byte reasons, ~750 B) fit the JSON limit only up to about 340 rows; the default 256 is safe even then. Open point for the owner: confirm 1024 as maximum. (2) File trimming: the .history file is not rewritten at every append. The agent counts the complete lines of the file at the load and at each append and trims it to the newest LENGTH valid rows when the lines exceed LENGTH + LENGTH/4 (SCHEDULER_LOG_SLACK, so LENGTH < 4 trims at each append). The file therefore holds between LENGTH and 1.25*LENGTH rows; AGENT_SCHEDULER_HISTORY always shows exactly the newest LENGTH. Open point: the owner's note says the limit applies to the file too; with the slack the file may hold up to a quarter more rows between trims. (3) A client's reduction of LENGTH trims the history and the file at once; the configuration replay only adjusts the in-memory history (the file is trimmed at the next append beyond the slack), because load_history runs with the default length before the saved LENGTH is replayed. A longer LENGTH re-reads the newest rows from the file. (4) Trim writes the original header line and the kept valid rows verbatim to <path>.trim via indigo_uni_create_file and replaces the file with indigo_uni_replace_file (same helper as CLEAR_HISTORY's rename); invalid lines and a partial last line are dropped; on failure the temporary file is removed and the log is unchanged. (5) IDs: every trim schedules a configuration save, so NEXT_TASK_ID/NEXT_EVENT_ID in RESTORE_STATE cover the IDs of trimmed rows; verified by integration test history_trim_keeps_ids_unique (log trimmed to rows without the highest task/event IDs, restart, new task gets #60 and the next event E8). (6) Removed: HISTORY_QUERY/RESULT code, scheduler_query_parse/scheduler_log_query/scheduler_window_start/scheduler_record_in_window/scheduler_records_prune/scheduler_log_read_window, prune_history at the regular check, NIGHTS item; tools/scheduler_sandbox.py needed no change (uses only HISTORY and TIMELINE).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T22:51:53.048165Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer verification: flow check passed (whitespace, unit). python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree: 270/270 OK. New tests: unit store_add_limit_and_text, log_append_and_read_newest, log_trim; integration history_from_the_log (replaces history_window_from_the_log), history_length_limits_history_and_log, history_trim_keeps_ids_unique; history_survives_delete_and_rename lost its query part. DRIVER_VERSION 0x03000039 -> 0x0300003A.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T23:16:04.042865Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-03 after the review: (1) maximum of AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH stays 1024, default 256. (2) Do not trim the .history file: it is kept whole; the property shows only the most recent LENGTH entries, read from the end of the file. Reducing or increasing LENGTH only changes what the property shows. (3) CLEAR_HISTORY truncates the file at once (no renamed copy) and still resets the urgent counters.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T23:20:03.700478Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Rework after the owner's design change: the .history file is never trimmed; it stays whole and append-only. AGENT_SCHEDULER_HISTORY_LENGTH (1-1024, default 256, saved) only limits AGENT_SCHEDULER_HISTORY: the newest LENGTH rows are read from the end of the file at load, a reduction drops the oldest records from the view only, an increase re-reads older rows. All trim code removed (scheduler_log_trim, .trim temp file, SCHEDULER_LOG_SLACK, log_lines, trim_history_log, the save after a trim) with its tests and doc text. Hint choice: the warn_on_change hint on LENGTH is removed because reducing it deletes nothing; the confirmation moved to the destructive action, the CLEAR item of AGENT_SCHEDULER_CLEAR_HISTORY, as an item hint warn_on_set:\"Clear the history? All history entries are deleted permanently\"; (PROTOCOLS.md: warn_on_set applies to switch items; same pattern as RESET_ALL/DELETE_ALL). CLEAR_HISTORY now empties the file at once through scheduler_log_clear(): indigo_uni_create_file (truncating) writes only the header line; no .history.<timestamp> copy; scheduler_log_rename removed. Urgent counters still reset. IDs after a clear: the clear does not touch next_task_id/next_event_id and the command schedules a configuration save, so RESTORE_STATE keeps the IDs of the cleared rows; verified by integration test clear_history_keeps_ids_unique (11 rows up to #59.1/E7, clear, saved NEXT_TASK_ID 60 and NEXT_EVENT_ID 8, restart, new task #60, next event E8). Only clearing and also removing the configuration can repeat IDs, as documented.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T23:40:53.659546Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Rework verification: flow check passed (whitespace, unit); tools/run_driver_test.py agent_scheduler --no-record: 270/270 OK. Tests now: unit store_add_limit_and_text, log_append_and_read_newest, log_clear (replaces log_rename; log_trim removed); integration history_from_the_log, history_length_limits_the_history, clear_history_keeps_ids_unique (replace the trim tests); history_records_runs expects no .history.<timestamp> copy after CLEAR_HISTORY.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T23:46:49.045149Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-03: keep the order: HISTORY and TIMELINE oldest first; the timeline continues below the newest finished run with the running run and the planned runs. The full user-guide and design-document refresh follows in a separate ticket.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8b009c15e25673e66dbfb563ec92799f4dd91198",
+      "tree": "98fee877654e9fc32dc5c7ec6ea53ac1ff27f881",
+      "base": "master",
+      "at": "2026-12-02T23:56:42.378490Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-02T22:12:39.191912Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-02T22:15:22.210332Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3714735.659,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 64,
+    "sha256": "a69e24b46ee2f9d9107e0667c3eaea9b79490f4b25903b5b6a66a6f022f6d311"
+  }
+}
