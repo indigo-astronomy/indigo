@@ -130,11 +130,6 @@ static void test_night_date(void) {
 	ASSERT_STREQ("2026-11-11", night);
 	scheduler_night_date(T_NIGHT - 3 * 3600 + 60, -120, night, sizeof(night));
 	ASSERT_STREQ("2026-11-12", night);
-	// the window of seven nights starts six nights before the current one
-	scheduler_window_start(T_NIGHT, LONGITUDE, 7, night, sizeof(night));
-	ASSERT_STREQ("2026-11-06", night);
-	scheduler_window_start(T_NIGHT, LONGITUDE, 1, night, sizeof(night));
-	ASSERT_STREQ("2026-11-12", night);
 }
 
 // -------------------------------------------------------------------------------- Rows
@@ -269,7 +264,8 @@ static void test_layout_from_header(void) {
 	ASSERT_FALSE(scheduler_record_layout("NIGHT | START | END | ID | STATE | REASON | MORE", columns, &count));
 }
 
-static void test_store_add_prune_and_text(void) {
+// the store keeps the newest records up to its limit: a lower limit drops the oldest at once, a record added at the limit takes the place of the oldest
+static void test_store_add_limit_and_text(void) {
 	scheduler_records records = { 0 };
 	char *text = scheduler_records_text(&records);
 	ASSERT_STREQ("", text);
@@ -279,10 +275,23 @@ static void test_store_add_prune_and_text(void) {
 		scheduler_records_add(&records, &run);
 	}
 	ASSERT_EQ_INT(100, records.count);
-	ASSERT_TRUE(scheduler_records_prune(&records, "2026-11-06", LONGITUDE));
+	unsigned generation = records.generation;
+	ASSERT_TRUE(scheduler_records_limit(&records, 6));
+	ASSERT_TRUE(records.generation != generation);
 	ASSERT_EQ_INT(6, records.count);
+	ASSERT_EQ_INT(95, records.finished[0].task);
 	ASSERT_STREQ("2026-11-06", records.finished[0].night);
-	ASSERT_FALSE(scheduler_records_prune(&records, "2026-11-06", LONGITUDE));
+	ASSERT_EQ_INT(100, records.finished[5].task);
+	generation = records.generation;
+	ASSERT_FALSE(scheduler_records_limit(&records, 6));
+	ASSERT_FALSE(scheduler_records_limit(&records, 50));
+	ASSERT_EQ_INT(generation, records.generation);
+	ASSERT_FALSE(scheduler_records_limit(&records, 6));
+	scheduler_record newest = make(101, 1, RECORD_KIND_TASK, "A", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
+	scheduler_records_add(&records, &newest);
+	ASSERT_EQ_INT(6, records.count);
+	ASSERT_EQ_INT(96, records.finished[0].task);
+	ASSERT_EQ_INT(101, records.finished[5].task);
 	text = scheduler_records_text(&records);
 	// one row per record, oldest first, no line feed after the last
 	int lines = 1;
@@ -290,7 +299,7 @@ static void test_store_add_prune_and_text(void) {
 		lines += *c == '\n';
 	}
 	ASSERT_EQ_INT(6, lines);
-	ASSERT_TRUE(!strncmp(text, "2026-11-06 | ", 13));
+	ASSERT_TRUE(!strncmp(text, "2026-11-07 | ", 13));
 	ASSERT_TRUE(text[strlen(text) - 1] != '\n');
 	free(text);
 	scheduler_records_clear(&records);
@@ -309,32 +318,6 @@ static void test_unknown_kind_is_refused(void) {
 	ASSERT_EQ_INT(RECORD_KIND_TASK, record.kind);
 	ASSERT_TRUE(scheduler_record_parse("2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | E3 | - | ENDED | clouds", columns, count, &record));
 	ASSERT_EQ_INT(RECORD_KIND_HOLD, record.kind);
-}
-
-// a record belongs to the window when its span reaches into it: a stopped event of an older night that ends inside the window is kept by the store and by the log window, one that ended before it is not
-static void test_window_keeps_a_record_reaching_into_it(void) {
-	scheduler_record before = make(0, 1, RECORD_KIND_STOPPED, "", T_NIGHT - 12 * 86400, T_NIGHT - 10 * 86400, RECORD_ENDED, "");
-	scheduler_record long_event = make(0, 2, RECORD_KIND_STOPPED, "", T_NIGHT - 10 * 86400, T_NIGHT - 86400, RECORD_ENDED, "");
-	scheduler_record run = make(1, 1, RECORD_KIND_TASK, "Inside", T_NIGHT, T_NIGHT + 600, RECORD_SUCCEEDED, "");
-	ASSERT_FALSE(scheduler_record_in_window(&before, "2026-11-06", LONGITUDE));
-	ASSERT_TRUE(scheduler_record_in_window(&long_event, "2026-11-06", LONGITUDE));
-	ASSERT_TRUE(strcmp(long_event.night, "2026-11-06") < 0);
-	scheduler_records records = { 0 };
-	scheduler_records_add(&records, &before);
-	scheduler_records_add(&records, &long_event);
-	scheduler_records_add(&records, &run);
-	ASSERT_TRUE(scheduler_records_prune(&records, "2026-11-06", LONGITUDE));
-	ASSERT_EQ_INT(2, records.count);
-	ASSERT_EQ_INT(2, records.finished[0].number);
-	remove(log_path);
-	ASSERT_TRUE(scheduler_log_append(log_path, &before));
-	ASSERT_TRUE(scheduler_log_append(log_path, &long_event));
-	ASSERT_TRUE(scheduler_log_append(log_path, &run));
-	ASSERT_EQ_INT(2, scheduler_log_read_window(log_path, "2026-11-06", LONGITUDE, &records));
-	ASSERT_EQ_INT(0, records.finished[0].task);
-	ASSERT_EQ_INT(2, records.finished[0].number);
-	ASSERT_STREQ("Inside", records.finished[1].name);
-	scheduler_records_free(&records);
 }
 
 // the number of lines of a view text, 0 for an empty one; line holds the line of the index
@@ -437,7 +420,7 @@ static void test_generation_and_timeline_expiry(void) {
 	scheduler_records_add(&records, &second);
 	ASSERT_TRUE(records.generation != generation);
 	generation = records.generation;
-	ASSERT_FALSE(scheduler_records_prune(&records, "2026-11-01", LONGITUDE));
+	ASSERT_FALSE(scheduler_records_limit(&records, 10));
 	ASSERT_EQ_INT(generation, records.generation);
 	scheduler_records_clear_planned(&records);
 	ASSERT_TRUE(records.generation != generation);
@@ -469,10 +452,11 @@ static void test_generation_and_timeline_expiry(void) {
 
 // -------------------------------------------------------------------------------- Log file
 
-static void test_log_append_and_window(void) {
+// the newest rows of the log, at most the limit of the store, oldest first
+static void test_log_append_and_read_newest(void) {
 	remove(log_path);
 	scheduler_records records = { 0 };
-	ASSERT_EQ_INT(0, scheduler_log_read_window(log_path, "2026-11-06", LONGITUDE, &records));
+	ASSERT_EQ_INT(0, scheduler_log_read_newest(log_path, &records));
 	// a run of every night of two weeks, oldest first, and an event
 	for (int i = 13; i >= 0; i--) {
 		char name[16];
@@ -486,14 +470,21 @@ static void test_log_append_and_window(void) {
 	read_file(log_path, content, sizeof(content));
 	ASSERT_TRUE(!strncmp(content, "# " SCHEDULER_RECORD_HEADER "\n", strlen(SCHEDULER_RECORD_HEADER) + 3));
 	ASSERT_TRUE(content[strlen(content) - 1] == '\n');
-	// the window of seven nights
-	ASSERT_EQ_INT(8, scheduler_log_read_window(log_path, "2026-11-06", LONGITUDE, &records));
+	// the newest eight rows
+	scheduler_records_limit(&records, 8);
+	ASSERT_EQ_INT(8, scheduler_log_read_newest(log_path, &records));
 	ASSERT_STREQ("Night 6", records.finished[0].name);
 	ASSERT_STREQ("Night 0", records.finished[6].name);
 	ASSERT_EQ_INT(0, records.finished[7].task);
 	ASSERT_EQ_INT(5, records.finished[7].number);
-	// a window of one night replaces the records
-	ASSERT_EQ_INT(2, scheduler_log_read_window(log_path, "2026-11-12", LONGITUDE, &records));
+	ASSERT_EQ_INT(8, records.limit);
+	// a lower limit reads fewer rows and replaces the records, no limit reads all
+	scheduler_records_limit(&records, 2);
+	ASSERT_EQ_INT(2, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Night 0", records.finished[0].name);
+	scheduler_records_limit(&records, 0);
+	ASSERT_EQ_INT(15, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Night 13", records.finished[0].name);
 	int task_id, event_id;
 	scheduler_log_max_ids(log_path, &task_id, &event_id);
 	ASSERT_EQ_INT(1, task_id);
@@ -508,13 +499,13 @@ static void test_log_partial_last_line(void) {
 	ASSERT_TRUE(scheduler_log_append(log_path, &first));
 	write_file(log_path, "2026-11-12 | 2026-11-12T23:05:00Z | 2026-11-12T23:06:00Z | #99.1 | Lost | task | normal 50 | SUCC", "ab");
 	scheduler_records records = { 0 };
-	ASSERT_EQ_INT(1, scheduler_log_read_window(log_path, "2026-11-06", LONGITUDE, &records));
+	ASSERT_EQ_INT(1, scheduler_log_read_newest(log_path, &records));
 	int task_id, event_id;
 	scheduler_log_max_ids(log_path, &task_id, &event_id);
 	ASSERT_EQ_INT(3, task_id);
 	scheduler_record second = make(4, 1, RECORD_KIND_TASK, "Second", T_NIGHT + 600, T_NIGHT + 660, RECORD_FAILED, "x");
 	ASSERT_TRUE(scheduler_log_append(log_path, &second));
-	ASSERT_EQ_INT(2, scheduler_log_read_window(log_path, "2026-11-06", LONGITUDE, &records));
+	ASSERT_EQ_INT(2, scheduler_log_read_newest(log_path, &records));
 	ASSERT_STREQ("First", records.finished[0].name);
 	ASSERT_STREQ("Second", records.finished[1].name);
 	static char content[65536];
@@ -523,101 +514,35 @@ static void test_log_partial_last_line(void) {
 	// a header line of a later version with an added column
 	remove(log_path);
 	write_file(log_path, "# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FILTER | REASON\n2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.2 | M42 | task | high 50 | SUCCEEDED | 1/1 | 80% | Ha | a | b\n", "wb");
-	ASSERT_EQ_INT(1, scheduler_log_read_window(log_path, "2026-11-06", LONGITUDE, &records));
+	ASSERT_EQ_INT(1, scheduler_log_read_newest(log_path, &records));
 	ASSERT_STREQ("a | b", records.finished[0].reason);
 	scheduler_records_free(&records);
 }
 
-// CLEAR_HISTORY renames the log, nothing is deleted; the next row starts a new one with its header
-static void test_log_rename(void) {
+// CLEAR_HISTORY empties the log to its header line at once, no copy is kept; the next row follows the header
+static void test_log_clear(void) {
 	remove(log_path);
-	char renamed[600], second[600];
-	ASSERT_TRUE(scheduler_log_rename(log_path, T_NIGHT, renamed, sizeof(renamed)));
-	ASSERT_STREQ("", renamed);
-	scheduler_record run = make(8, 1, RECORD_KIND_TASK, "Kept", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
-	ASSERT_TRUE(scheduler_log_append(log_path, &run));
-	ASSERT_TRUE(scheduler_log_rename(log_path, T_NIGHT, renamed, sizeof(renamed)));
-	char expected[600];
-	snprintf(expected, sizeof(expected), "%s.20261112T230000Z", log_path);
-	ASSERT_STREQ(expected, renamed);
 	static char content[65536];
-	read_file(renamed, content, sizeof(content));
-	ASSERT_TRUE(strstr(content, " | #8.1 | Kept | ") != NULL);
+	ASSERT_TRUE(scheduler_log_clear(log_path));
 	read_file(log_path, content, sizeof(content));
-	ASSERT_STREQ("", content);
+	ASSERT_STREQ("# " SCHEDULER_RECORD_HEADER "\n", content);
+	scheduler_record run = make(8, 1, RECORD_KIND_TASK, "Gone", T_NIGHT, T_NIGHT + 60, RECORD_SUCCEEDED, "");
+	ASSERT_TRUE(scheduler_log_append(log_path, &run));
+	write_file(log_path, "2026-11-12 | 2026-11-12T23:05:00Z | 2026-11-12T23:06:00Z | #99.1 | Lost | task | normal 50 | SUCC", "ab");
+	ASSERT_TRUE(scheduler_log_clear(log_path));
+	read_file(log_path, content, sizeof(content));
+	ASSERT_STREQ("# " SCHEDULER_RECORD_HEADER "\n", content);
 	int task_id, event_id;
 	scheduler_log_max_ids(log_path, &task_id, &event_id);
 	ASSERT_EQ_INT(0, task_id);
-	// a second clear in the same second gets its own name
-	ASSERT_TRUE(scheduler_log_append(log_path, NULL));
+	scheduler_records records = { 0 };
+	ASSERT_EQ_INT(0, scheduler_log_read_newest(log_path, &records));
+	scheduler_record next = make(9, 1, RECORD_KIND_TASK, "Next", T_NIGHT + 600, T_NIGHT + 660, RECORD_SUCCEEDED, "");
+	ASSERT_TRUE(scheduler_log_append(log_path, &next));
 	read_file(log_path, content, sizeof(content));
-	ASSERT_STREQ("# " SCHEDULER_RECORD_HEADER "\n", content);
-	ASSERT_TRUE(scheduler_log_rename(log_path, T_NIGHT, second, sizeof(second)));
-	snprintf(expected, sizeof(expected), "%s.20261112T230000Z-2", log_path);
-	ASSERT_STREQ(expected, second);
-	remove(renamed);
-	remove(second);
-}
-
-static void test_log_query(void) {
-	remove(log_path);
-	for (int i = 0; i < 30; i++) {
-		scheduler_record run = make(i % 3 + 1, i / 3 + 1, RECORD_KIND_TASK, i % 3 == 0 ? "Alpha" : i % 3 == 1 ? "Beta" : "Gamma", T_NIGHT - (29 - i) * 43200, T_NIGHT - (29 - i) * 43200 + 600, RECORD_SUCCEEDED, "");
-		ASSERT_TRUE(scheduler_log_append(log_path, &run));
-	}
-	scheduler_record event = make(0, 1, RECORD_KIND_STOPPED, "", T_NIGHT + 700, T_NIGHT + 800, RECORD_ENDED, "Scheduler stopped");
-	ASSERT_TRUE(scheduler_log_append(log_path, &event));
-	scheduler_query query;
-	char error[INDIGO_VALUE_SIZE];
-	int count;
-	bool truncated;
-	ASSERT_TRUE(scheduler_query_parse("", "", "", &query, error, sizeof(error)));
-	char *text = scheduler_log_query(log_path, &query, SCHEDULER_QUERY_MAX_LINES, &count, &truncated);
-	ASSERT_EQ_INT(31, count);
-	ASSERT_FALSE(truncated);
-	free(text);
-	// by task ID and by name, without regard to case; an event belongs to no task
-	ASSERT_TRUE(scheduler_query_parse("", "", "#2", &query, error, sizeof(error)));
-	text = scheduler_log_query(log_path, &query, SCHEDULER_QUERY_MAX_LINES, &count, &truncated);
-	ASSERT_EQ_INT(10, count);
-	ASSERT_TRUE(strstr(text, " | Alpha | ") == NULL && strstr(text, " | Beta | ") != NULL);
-	free(text);
-	ASSERT_TRUE(scheduler_query_parse("", "", "gamma", &query, error, sizeof(error)));
-	text = scheduler_log_query(log_path, &query, SCHEDULER_QUERY_MAX_LINES, &count, &truncated);
-	ASSERT_EQ_INT(10, count);
-	free(text);
-	// dates bound the night, times the start, both inclusive
-	ASSERT_TRUE(scheduler_query_parse("2026-11-11", "2026-11-12", "", &query, error, sizeof(error)));
-	text = scheduler_log_query(log_path, &query, SCHEDULER_QUERY_MAX_LINES, &count, &truncated);
-	ASSERT_EQ_INT(5, count);
-	ASSERT_TRUE(!strncmp(text, "2026-11-11 | ", 13));
-	free(text);
-	ASSERT_TRUE(scheduler_query_parse("2026-11-12T23:00:00Z", "", "", &query, error, sizeof(error)));
-	text = scheduler_log_query(log_path, &query, SCHEDULER_QUERY_MAX_LINES, &count, &truncated);
-	ASSERT_EQ_INT(2, count);
-	ASSERT_TRUE(strstr(text, "\n2026-11-12 | 2026-11-12T23:11:40Z | 2026-11-12T23:13:20Z | E1 | - | stopped | ") != NULL);
-	free(text);
-	// more matches than lines: the newest are kept, oldest first
-	ASSERT_TRUE(scheduler_query_parse("", "", "", &query, error, sizeof(error)));
-	text = scheduler_log_query(log_path, &query, 4, &count, &truncated);
-	ASSERT_EQ_INT(4, count);
-	ASSERT_TRUE(truncated);
-	ASSERT_TRUE(strstr(text, " | #1.10 | Alpha | ") != NULL && strstr(text, " | #2.10 | ") != NULL);
-	ASSERT_TRUE(strstr(text, " | #3.9 | ") == NULL);
-	free(text);
-	// invalid input
-	ASSERT_FALSE(scheduler_query_parse("yesterday", "", "", &query, error, sizeof(error)));
-	ASSERT_TRUE(strstr(error, "FROM") != NULL);
-	ASSERT_FALSE(scheduler_query_parse("", "2026-11-12T23:00", "", &query, error, sizeof(error)));
-	ASSERT_TRUE(strstr(error, "TO") != NULL);
-	ASSERT_FALSE(scheduler_query_parse("", "", "#x", &query, error, sizeof(error)));
-	ASSERT_FALSE(scheduler_query_parse("", "", "A name of forty-one bytes, one too long!!", &query, error, sizeof(error)));
-	// a missing log answers nothing
-	remove(log_path);
-	text = scheduler_log_query(log_path, &query, 4, &count, &truncated);
-	ASSERT_EQ_INT(0, count);
-	ASSERT_STREQ("", text);
-	free(text);
+	ASSERT_TRUE(!strncmp(content, "# " SCHEDULER_RECORD_HEADER "\n2026-11-12 | ", strlen(SCHEDULER_RECORD_HEADER) + 16));
+	ASSERT_TRUE(strstr(content, " | Gone | ") == NULL && strstr(content, " | #9.1 | Next | ") != NULL);
+	scheduler_records_free(&records);
 }
 
 int main(void) {
@@ -634,15 +559,13 @@ int main(void) {
 		{ "row_fields_are_cleaned", test_row_fields_are_cleaned },
 		{ "invalid_rows_are_refused", test_invalid_rows_are_refused },
 		{ "layout_from_header", test_layout_from_header },
-		{ "store_add_prune_and_text", test_store_add_prune_and_text },
+		{ "store_add_limit_and_text", test_store_add_limit_and_text },
 		{ "unknown_kind_is_refused", test_unknown_kind_is_refused },
-		{ "window_keeps_a_record_reaching_into_it", test_window_keeps_a_record_reaching_into_it },
 		{ "plan_and_timeline_texts", test_plan_and_timeline_texts },
 		{ "generation_and_timeline_expiry", test_generation_and_timeline_expiry },
-		{ "log_append_and_window", test_log_append_and_window },
+		{ "log_append_and_read_newest", test_log_append_and_read_newest },
 		{ "log_partial_last_line", test_log_partial_last_line },
-		{ "log_rename", test_log_rename },
-		{ "log_query", test_log_query },
+		{ "log_clear", test_log_clear },
 	};
 	int result = indigo_run_tests("test_agent_scheduler_records", cases, sizeof(cases) / sizeof(cases[0]));
 	indigo_test_remove_private_home();

@@ -795,19 +795,20 @@ void command_handler(indigo_device *device, void *data) {
 			indigo_update_property(device, CLEAR_HISTORY_PROPERTY, NULL);
 			schedule_save(device);
 		} else {
-			reject(device, CLEAR_HISTORY_PROPERTY, "The history log could not be renamed, the history is kept");
+			reject(device, CLEAR_HISTORY_PROPERTY, "The history log could not be cleared, the history is kept");
 		}
-	} else if (indigo_property_match_changeable(HISTORY_QUERY_PROPERTY, request)) {
-		query_history(device, request);
 	} else if (indigo_property_match_changeable(TIMELINE_HISTORY_WINDOW_PROPERTY, request)) {
-		double nights = TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM->number.value;
 		indigo_property_copy_values(TIMELINE_HISTORY_WINDOW_PROPERTY, request, false);
-		// a longer window reads the older nights from the log, a shorter one drops them
-		if (TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM->number.value != nights) {
-			read_history_window(device);
-		}
 		TIMELINE_HISTORY_WINDOW_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, TIMELINE_HISTORY_WINDOW_PROPERTY, NULL);
+		if (!command->config_reader) {
+			schedule_save(device);
+		}
+	} else if (indigo_property_match_changeable(HISTORY_LENGTH_PROPERTY, request)) {
+		indigo_property_copy_values(HISTORY_LENGTH_PROPERTY, request, false);
+		set_history_length(device, (int)HISTORY_LENGTH_ITEM->number.value);
+		HISTORY_LENGTH_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, HISTORY_LENGTH_PROPERTY, NULL);
 		if (!command->config_reader) {
 			schedule_save(device);
 		}

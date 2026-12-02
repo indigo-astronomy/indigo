@@ -61,6 +61,7 @@ void save_config(indigo_device *device) {
 	indigo_save_property(device, NULL, STRATEGY_PROPERTY);
 	indigo_save_property(device, NULL, SAFETY_MISSING_PROPERTY);
 	indigo_save_property(device, NULL, TIMELINE_HISTORY_WINDOW_PROPERTY);
+	indigo_save_property(device, NULL, HISTORY_LENGTH_PROPERTY);
 	// the ID counters, the urgent counters and the safety; a hold that only awaits the first safety information is no unsafe report, it keeps the saved state
 	bool unsafe = PRIVATE_DATA->safety.safety_awaited ? PRIVATE_DATA->saved_unsafe : PRIVATE_DATA->safety.unsafe_now;
 	char next_task_id[32], next_event_id[32], urgent_done[32], urgent_failed[32], safety[64];
@@ -120,21 +121,19 @@ double site_longitude(indigo_device *device) {
 	return longitude;
 }
 
-// the history window from the end of the log of the profile, read again when NIGHTS changes
-void read_history_window(indigo_device *device) {
-	char path[512], first[SCHEDULER_DATE_SIZE];
+// the newest rows of the log of the profile, at most the history length, become the history; the file itself is not changed
+static void read_history(indigo_device *device) {
+	char path[512];
 	if (!history_log_path(device, path, sizeof(path))) {
 		return;
 	}
-	double longitude = site_longitude(device);
-	scheduler_window_start(time(NULL), longitude, (int)TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM->number.value, first, sizeof(first));
-	scheduler_log_read_window(path, first, longitude, &PRIVATE_DATA->records);
+	scheduler_log_read_newest(path, &PRIVATE_DATA->records);
 }
 
-// at every configuration load: the history window, and the ID counters raised above every ID of the log, SCHEDULER_DATA_MODEL.md section 6.1
+// at every configuration load: the newest rows of the log, and the ID counters raised above every ID of the log, SCHEDULER_DATA_MODEL.md section 6.1
 void load_history(indigo_device *device) {
 	char path[512];
-	read_history_window(device);
+	read_history(device);
 	if (!history_log_path(device, path, sizeof(path))) {
 		return;
 	}
@@ -148,7 +147,18 @@ void load_history(indigo_device *device) {
 	}
 }
 
-// a record that ends: appended to the log and to the history; the active record it came from is the caller's
+// AGENT_SCHEDULER_HISTORY_LENGTH: a shorter history shows fewer of the newest records, a longer one reads the older rows from the log again; the log itself keeps every row
+void set_history_length(indigo_device *device, int length) {
+	int previous = PRIVATE_DATA->records.limit;
+	if (length < previous) {
+		scheduler_records_limit(&PRIVATE_DATA->records, length);
+	} else if (length > previous) {
+		PRIVATE_DATA->records.limit = length;
+		read_history(device);
+	}
+}
+
+// a record that ends: appended to the log and to the history, where it takes the place of the oldest record at the history length
 void finish_record(indigo_device *device, scheduler_record *record) {
 	char path[512];
 	if (!history_log_path(device, path, sizeof(path)) || !scheduler_log_append(path, record)) {
@@ -216,56 +226,13 @@ void write_shutdown_records(indigo_device *device) {
 	}
 }
 
-// the records that ended before the history window leave the history, checked at the regular check
-void prune_history(indigo_device *device, time_t now) {
-	char first[SCHEDULER_DATE_SIZE];
-	double longitude = site_longitude(device);
-	scheduler_window_start(now, longitude, (int)TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM->number.value, first, sizeof(first));
-	scheduler_records_prune(&PRIVATE_DATA->records, first, longitude);
-}
-
-// CLEAR_HISTORY: the log is renamed and a new one started, nothing is deleted; false when the log could not be renamed
+// CLEAR_HISTORY: the log is emptied to its header line at once and the history removed; the ID counters are kept and saved, so no ID is given again; false when the log could not be cleared
 bool clear_history(indigo_device *device) {
-	char path[512], renamed[600];
-	if (history_log_path(device, path, sizeof(path))) {
-		if (!scheduler_log_rename(path, time(NULL), renamed, sizeof(renamed))) {
-			return false;
-		}
-		scheduler_log_append(path, NULL);
+	char path[512];
+	if (history_log_path(device, path, sizeof(path)) && !scheduler_log_clear(path)) {
+		return false;
 	}
 	scheduler_records_clear(&PRIVATE_DATA->records);
 	PRIVATE_DATA->urgent_done = PRIVATE_DATA->urgent_failed = 0;
 	return true;
-}
-
-// AGENT_SCHEDULER_HISTORY_QUERY: the matching rows of the log file in AGENT_SCHEDULER_HISTORY_RESULT, at most SCHEDULER_QUERY_MAX_LINES, the newest
-void query_history(indigo_device *device, indigo_property *request) {
-	indigo_property_copy_values(HISTORY_QUERY_PROPERTY, request, false);
-	scheduler_query query;
-	char error[INDIGO_VALUE_SIZE];
-	if (!scheduler_query_parse(indigo_get_text_item_value(HISTORY_QUERY_FROM_ITEM), indigo_get_text_item_value(HISTORY_QUERY_TO_ITEM), indigo_get_text_item_value(HISTORY_QUERY_TASK_ITEM), &query, error, sizeof(error))) {
-		HISTORY_QUERY_PROPERTY->state = INDIGO_ALERT_STATE;
-		indigo_update_property(device, HISTORY_QUERY_PROPERTY, "%s", error);
-		return;
-	}
-	char path[512];
-	int count = 0;
-	bool truncated = false;
-	char *text = NULL;
-	if (history_log_path(device, path, sizeof(path))) {
-		text = scheduler_log_query(path, &query, SCHEDULER_QUERY_MAX_LINES, &count, &truncated);
-	}
-	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
-	indigo_set_text_item_value(HISTORY_RESULT_ENTRIES_ITEM, text ? text : "");
-	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
-	free(text);
-	if (truncated) {
-		HISTORY_RESULT_PROPERTY->state = INDIGO_ALERT_STATE;
-		indigo_update_property(device, HISTORY_RESULT_PROPERTY, "More than %d rows match, the oldest are left out", SCHEDULER_QUERY_MAX_LINES);
-	} else {
-		HISTORY_RESULT_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, HISTORY_RESULT_PROPERTY, NULL);
-	}
-	HISTORY_QUERY_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, HISTORY_QUERY_PROPERTY, "Rows found: %d", count);
 }

@@ -47,8 +47,10 @@ extern "C" {
 #define SCHEDULER_ISO_SIZE						21
 #define SCHEDULER_DATE_SIZE						11
 #define SCHEDULER_PRIORITY_SIZE				48
-// the most lines of AGENT_SCHEDULER_HISTORY_RESULT
-#define SCHEDULER_QUERY_MAX_LINES			10000
+// AGENT_SCHEDULER_HISTORY_LENGTH: the default and the limits of the count of finished records the history shows; the log file keeps all
+#define SCHEDULER_HISTORY_LENGTH			256
+#define SCHEDULER_HISTORY_LENGTH_MIN	1
+#define SCHEDULER_HISTORY_LENGTH_MAX	1024
 
 typedef enum {
 	RECORD_KIND_TASK = 0,
@@ -92,11 +94,13 @@ typedef struct {
 	char reason[INDIGO_VALUE_SIZE];
 } scheduler_record;
 
-/** The record store, the single source of the run views: the finished records of the history window, oldest first, the running run, the active events, one per event kind, and the planned records of the last plan in start order.
+/** The record store, the single source of the run views: the newest finished records, at most limit of them, oldest first, the running run, the active events, one per event kind, and the planned records of the last plan in start order.
  */
 typedef struct {
 	scheduler_record *finished;
 	int count, capacity;
+	// the most finished records kept, the oldest is dropped when another one is added; 0 keeps all
+	int limit;
 	bool running_valid;
 	scheduler_record running;
 	bool event_valid[RECORD_EVENT_KINDS];
@@ -106,16 +110,6 @@ typedef struct {
 	// changed with every change of the store, so the views are built again only when it changed
 	unsigned generation;
 } scheduler_records;
-
-/** The filter of AGENT_SCHEDULER_HISTORY_QUERY: a bound is a night date ("YYYY-MM-DD", compared with NIGHT) or a time (compared with START), empty when open; the task is an ID (task_id > 0) or a name compared without regard to case, empty for all.
- */
-typedef struct {
-	char from_date[SCHEDULER_DATE_SIZE], to_date[SCHEDULER_DATE_SIZE];
-	time_t from_time, to_time;
-	bool has_from_time, has_to_time;
-	int task_id;
-	char task_name[SCHEDULER_TASK_NAME_SIZE];
-} scheduler_query;
 
 // the functions are internal to the agent; hidden, so a loaded driver library neither exports nor interposes them
 #if defined(__GNUC__)
@@ -143,10 +137,6 @@ extern bool scheduler_date_valid(const char *text);
  */
 extern void scheduler_night_date(time_t time, double longitude, char *text, size_t size);
 
-/** The first night of a history window of nights nights at time: the night date of time moved back by nights - 1 days.
- */
-extern void scheduler_window_start(time_t time, double longitude, int nights, char *text, size_t size);
-
 /** The ID of a record: "#<task>.<number>" or "E<number>".
  */
 extern void scheduler_record_id(const scheduler_record *record, char *text, size_t size);
@@ -167,17 +157,13 @@ extern bool scheduler_record_layout(const char *header, int *columns, int *count
  */
 extern bool scheduler_record_parse(const char *row, const int *columns, int count, scheduler_record *record);
 
-/** Whether a record belongs to a history window that starts with the night first: its span reaches into the window, that is, the night date of its end at the longitude is first or later.
- */
-extern bool scheduler_record_in_window(const scheduler_record *record, const char *first, double longitude);
-
-/** Append a finished record to the store, oldest first.
+/** Append a finished record to the store, oldest first; with a limit the oldest record is dropped when the store holds limit records.
  */
 extern void scheduler_records_add(scheduler_records *records, const scheduler_record *record);
 
-/** Remove the finished records that are not in the history window starting with the night first, see scheduler_record_in_window(); returns whether any was removed.
+/** Set the limit of the finished records (0 for none) and drop the oldest records beyond it; returns whether any was dropped.
  */
-extern bool scheduler_records_prune(scheduler_records *records, const char *first, double longitude);
+extern bool scheduler_records_limit(scheduler_records *records, int limit);
 
 /** Remove the finished records, the running run, the active events and the planned records are kept.
  */
@@ -199,7 +185,7 @@ extern void scheduler_records_add_planned(scheduler_records *records, const sche
  */
 extern void scheduler_records_free(scheduler_records *records);
 
-/** The latest finished record of the task, NULL when the history window has none.
+/** The latest finished record of the task, NULL when the history has none.
  */
 extern const scheduler_record *scheduler_records_last(const scheduler_records *records, int task);
 
@@ -227,25 +213,17 @@ extern bool scheduler_log_append(const char *path, const scheduler_record *recor
  */
 extern time_t scheduler_records_timeline_expiry(const scheduler_records *records, time_t now, double hours);
 
-/** Replace the finished records by the rows of the log file in the history window starting with the night first, see scheduler_record_in_window(), read from the end of the file; a last line without a line feed and lines that are not valid rows are ignored. Returns the count read, 0 when the file is missing or empty.
+/** Replace the finished records by the newest rows of the log file, at most the limit of the store (all with no limit), read from the end of the file, oldest first; a last line without a line feed and lines that are not valid rows are ignored. Returns the count read, 0 when the file is missing or empty.
  */
-extern int scheduler_log_read_window(const char *path, const char *first, double longitude, scheduler_records *records);
+extern int scheduler_log_read_newest(const char *path, scheduler_records *records);
 
 /** The highest task ID and event number in the log file, 0 when there is none.
  */
 extern void scheduler_log_max_ids(const char *path, int *task_id, int *event_id);
 
-/** Rename the log file to "<path>.<YYYYMMDDTHHMMSSZ>" of time, with "-<n>" appended when that name is taken; renamed gets the new name. True also when there is no file to rename (renamed is then empty).
+/** Empty the log file: it is created again, or created, with only the header line "# " SCHEDULER_RECORD_HEADER; false when it could not be written.
  */
-extern bool scheduler_log_rename(const char *path, time_t time, char *renamed, size_t size);
-
-/** Parse the items of AGENT_SCHEDULER_HISTORY_QUERY; false with the error for an invalid bound or task ID.
- */
-extern bool scheduler_query_parse(const char *from, const char *to, const char *task, scheduler_query *query, char *error, size_t size);
-
-/** The rows of the log file that match the query, oldest first, at most max_lines; when more match, the oldest are left out and truncated is set. Count gets the number of rows returned; the result is allocated.
- */
-extern char *scheduler_log_query(const char *path, const scheduler_query *query, int max_lines, int *count, bool *truncated);
+extern bool scheduler_log_clear(const char *path);
 
 #if defined(__GNUC__)
 #pragma GCC visibility pop

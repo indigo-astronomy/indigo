@@ -138,10 +138,6 @@ void scheduler_night_date(time_t time, double longitude, char *text, size_t size
 	snprintf(text, size, "%s", buffer);
 }
 
-void scheduler_window_start(time_t time, double longitude, int nights, char *text, size_t size) {
-	scheduler_night_date(time - (time_t)(nights > 1 ? nights - 1 : 0) * 86400, longitude, text, size);
-}
-
 // -------------------------------------------------------------------------------- Rows
 
 void scheduler_record_id(const scheduler_record *record, char *text, size_t size) {
@@ -365,12 +361,6 @@ bool scheduler_record_parse(const char *row, const int *columns, int count, sche
 
 // -------------------------------------------------------------------------------- Record store
 
-bool scheduler_record_in_window(const scheduler_record *record, const char *first, double longitude) {
-	char night[SCHEDULER_DATE_SIZE];
-	scheduler_night_date(record->end, longitude, night, sizeof(night));
-	return strcmp(night, first) >= 0;
-}
-
 static void append_record(scheduler_record **list, int *count, int *capacity, const scheduler_record *record) {
 	if (*count == *capacity) {
 		*capacity = *capacity ? *capacity * 2 : 64;
@@ -383,24 +373,29 @@ void scheduler_records_touch(scheduler_records *records) {
 	records->generation++;
 }
 
+// the oldest finished records beyond keep are dropped
+static bool drop_oldest(scheduler_records *records, int keep) {
+	if (keep < 0 || records->count <= keep) {
+		return false;
+	}
+	int dropped = records->count - keep;
+	memmove(records->finished, records->finished + dropped, (size_t)keep * sizeof(scheduler_record));
+	records->count = keep;
+	records->generation++;
+	return true;
+}
+
 void scheduler_records_add(scheduler_records *records, const scheduler_record *record) {
 	records->generation++;
+	if (records->limit > 0) {
+		drop_oldest(records, records->limit - 1);
+	}
 	append_record(&records->finished, &records->count, &records->capacity, record);
 }
 
-bool scheduler_records_prune(scheduler_records *records, const char *first, double longitude) {
-	int kept = 0;
-	for (int i = 0; i < records->count; i++) {
-		if (scheduler_record_in_window(records->finished + i, first, longitude)) {
-			records->finished[kept++] = records->finished[i];
-		}
-	}
-	bool removed = kept != records->count;
-	records->count = kept;
-	if (removed) {
-		records->generation++;
-	}
-	return removed;
+bool scheduler_records_limit(scheduler_records *records, int limit) {
+	records->limit = limit > 0 ? limit : 0;
+	return records->limit > 0 && drop_oldest(records, records->limit);
 }
 
 void scheduler_records_clear(scheduler_records *records) {
@@ -671,34 +666,36 @@ static bool log_record(const log_text *log, size_t offset, size_t length, schedu
 	return scheduler_record_parse(line, log->columns, log->count, record);
 }
 
-int scheduler_log_read_window(const char *path, const char *first, double longitude, scheduler_records *records) {
+// the newest length valid rows (all with length 0), read from the end of the file, newest first
+static void newest_rows(const log_text *log, int length, scheduler_records *records) {
+	size_t end = log->size;
+	while (end > log->first && (length <= 0 || records->count < length)) {
+		size_t start = end - 1;
+		while (start > log->first && log->data[start - 1] != '\n') {
+			start--;
+		}
+		scheduler_record record;
+		if (log_record(log, start, end - 1 - start, &record)) {
+			append_record(&records->finished, &records->count, &records->capacity, &record);
+		}
+		end = start;
+	}
+}
+
+int scheduler_log_read_newest(const char *path, scheduler_records *records) {
 	scheduler_records_clear(records);
 	log_text log;
 	if (!open_log(path, &log)) {
 		return 0;
 	}
-	// the rows are appended when their records end, so the window is read from the end of the file back to the first row that ended before it; a record of an older night that ends inside it, a long event, belongs to it
-	scheduler_records window = { 0 };
-	size_t end = log.size;
-	while (end > log.first) {
-		size_t start = end - 1;
-		while (start > log.first && log.data[start - 1] != '\n') {
-			start--;
-		}
-		scheduler_record record;
-		if (log_record(&log, start, end - 1 - start, &record)) {
-			if (!scheduler_record_in_window(&record, first, longitude)) {
-				break;
-			}
-			scheduler_records_add(&window, &record);
-		}
-		end = start;
-	}
+	// the rows are appended when their records end, so the newest are read from the end of the file, newest first, and turned around
+	scheduler_records newest = { 0 };
+	newest_rows(&log, records->limit, &newest);
 	close_log(&log);
-	for (int i = window.count - 1; i >= 0; i--) {
-		scheduler_records_add(records, window.finished + i);
+	for (int i = newest.count - 1; i >= 0; i--) {
+		scheduler_records_add(records, newest.finished + i);
 	}
-	scheduler_records_free(&window);
+	scheduler_records_free(&newest);
 	return records->count;
 }
 
@@ -726,131 +723,19 @@ void scheduler_log_max_ids(const char *path, int *task_id, int *event_id) {
 	close_log(&log);
 }
 
-bool scheduler_log_rename(const char *path, time_t time, char *renamed, size_t size) {
-	*renamed = 0;
-	if (!indigo_uni_is_readable(path)) {
-		return true;
-	}
-	char iso[SCHEDULER_ISO_SIZE], stamp[SCHEDULER_ISO_SIZE];
-	scheduler_time_to_iso(time, iso, sizeof(iso));
-	// a file name without the colons, which Windows refuses
-	int used = 0;
-	for (const char *c = iso; *c; c++) {
-		if (*c != '-' && *c != ':') {
-			stamp[used++] = *c;
-		}
-	}
-	stamp[used] = 0;
-	snprintf(renamed, size, "%s.%s", path, stamp);
-	for (int i = 2; indigo_uni_is_readable(renamed) && i < 1000; i++) {
-		snprintf(renamed, size, "%s.%s-%d", path, stamp, i);
-	}
-	if (indigo_uni_is_readable(renamed) || !indigo_uni_replace_file(path, renamed)) {
-		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to rename the history log %s", path);
-		*renamed = 0;
+bool scheduler_log_clear(const char *path) {
+	char header[SCHEDULER_ROW_SIZE + 4];
+	long used = snprintf(header, sizeof(header), "# %s\n", SCHEDULER_RECORD_HEADER);
+	indigo_uni_handle *handle = indigo_uni_create_file(path, INDIGO_LOG_TRACE);
+	if (handle == NULL) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to clear the history log %s", path);
 		return false;
 	}
-	return true;
-}
-
-// -------------------------------------------------------------------------------- Query
-
-static bool parse_bound(const char *text, char *date, time_t *time, bool *has_time) {
-	*date = 0;
-	*has_time = false;
-	if (*text == 0) {
-		return true;
+	bool written = indigo_uni_write(handle, header, used) == used;
+	indigo_uni_sync_file(handle);
+	indigo_uni_close(&handle);
+	if (!written) {
+		INDIGO_DRIVER_ERROR(DRIVER_NAME, "Failed to clear the history log %s", path);
 	}
-	if (scheduler_date_valid(text)) {
-		strcpy(date, text);
-		return true;
-	}
-	if (scheduler_iso_to_time(text, time)) {
-		*has_time = true;
-		return true;
-	}
-	return false;
-}
-
-bool scheduler_query_parse(const char *from, const char *to, const char *task, scheduler_query *query, char *error, size_t size) {
-	memset(query, 0, sizeof(*query));
-	if (!parse_bound(from, query->from_date, &query->from_time, &query->has_from_time)) {
-		snprintf(error, size, "FROM '%s' is neither a date YYYY-MM-DD nor a time YYYY-MM-DDTHH:MM:SSZ", from);
-		return false;
-	}
-	if (!parse_bound(to, query->to_date, &query->to_time, &query->has_to_time)) {
-		snprintf(error, size, "TO '%s' is neither a date YYYY-MM-DD nor a time YYYY-MM-DDTHH:MM:SSZ", to);
-		return false;
-	}
-	if (*task == '#') {
-		query->task_id = scheduler_reference_id(task);
-		if (query->task_id <= 0) {
-			snprintf(error, size, "TASK '%s' is not a task ID", task);
-			return false;
-		}
-	} else if (strlen(task) >= sizeof(query->task_name)) {
-		snprintf(error, size, "TASK '%s' is not a task name", task);
-		return false;
-	} else {
-		strcpy(query->task_name, task);
-	}
-	return true;
-}
-
-static bool query_matches(const scheduler_query *query, const scheduler_record *record) {
-	if ((*query->from_date && strcmp(record->night, query->from_date) < 0) || (*query->to_date && strcmp(record->night, query->to_date) > 0)) {
-		return false;
-	}
-	if ((query->has_from_time && record->start < query->from_time) || (query->has_to_time && record->start > query->to_time)) {
-		return false;
-	}
-	if (query->task_id > 0 && record->task != query->task_id) {
-		return false;
-	}
-	return *query->task_name == 0 || (record->task > 0 && !strcasecmp(record->name, query->task_name));
-}
-
-char *scheduler_log_query(const char *path, const scheduler_query *query, int max_lines, int *count, bool *truncated) {
-	*count = 0;
-	*truncated = false;
-	log_text log;
-	if (max_lines < 1 || !open_log(path, &log)) {
-		char *empty = indigo_safe_malloc(1);
-		*empty = 0;
-		return empty;
-	}
-	// the newest max_lines matches in a ring of their offsets
-	size_t *offsets = indigo_safe_malloc((size_t)max_lines * sizeof(size_t));
-	size_t *lengths = indigo_safe_malloc((size_t)max_lines * sizeof(size_t));
-	long matches = 0;
-	size_t start = log.first;
-	while (start < log.size) {
-		const char *line_end = memchr(log.data + start, '\n', log.size - start);
-		size_t length = (size_t)(line_end - (log.data + start));
-		scheduler_record record;
-		if (log_record(&log, start, length, &record) && query_matches(query, &record)) {
-			offsets[matches % max_lines] = start;
-			lengths[matches % max_lines] = length;
-			matches++;
-		}
-		start += length + 1;
-	}
-	int returned = matches > max_lines ? max_lines : (int)matches;
-	*truncated = matches > max_lines;
-	char *text = indigo_safe_malloc((size_t)returned * SCHEDULER_ROW_SIZE + 1);
-	size_t used = 0;
-	text[0] = 0;
-	for (int i = 0; i < returned; i++) {
-		long index = (matches - returned + i) % max_lines;
-		scheduler_record record;
-		char row[SCHEDULER_ROW_SIZE];
-		log_record(&log, offsets[index], lengths[index], &record);
-		scheduler_record_row(&record, row, sizeof(row));
-		used += sprintf(text + used, "%s%s", i > 0 ? "\n" : "", row);
-	}
-	*count = returned;
-	free(offsets);
-	free(lengths);
-	close_log(&log);
-	return text;
+	return written;
 }

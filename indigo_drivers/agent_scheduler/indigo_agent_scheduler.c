@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000039
+#define DRIVER_VERSION 0x0300003A
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -283,33 +283,25 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		}
 		indigo_init_text_item(HISTORY_HEADER_ITEM, AGENT_SCHEDULER_HISTORY_HEADER_ITEM_NAME, "Header", SCHEDULER_RECORD_HEADER);
 		indigo_init_text_item_raw(HISTORY_ENTRIES_ITEM, AGENT_SCHEDULER_HISTORY_ENTRIES_ITEM_NAME, "Entries", "");
-		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_HISTORY_QUERY
-		HISTORY_QUERY_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, SCHEDULER_GROUP, "History query", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
-		if (HISTORY_QUERY_PROPERTY == NULL) {
+		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_HISTORY_LENGTH
+		HISTORY_LENGTH_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_HISTORY_LENGTH_PROPERTY_NAME, SCHEDULER_GROUP, "History length", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
+		if (HISTORY_LENGTH_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
-		indigo_init_text_item(HISTORY_QUERY_FROM_ITEM, AGENT_SCHEDULER_HISTORY_QUERY_FROM_ITEM_NAME, "From (date or UTC time, empty = all)", "");
-		indigo_init_text_item(HISTORY_QUERY_TO_ITEM, AGENT_SCHEDULER_HISTORY_QUERY_TO_ITEM_NAME, "To (date or UTC time, empty = all)", "");
-		indigo_init_text_item(HISTORY_QUERY_TASK_ITEM, AGENT_SCHEDULER_HISTORY_QUERY_TASK_ITEM_NAME, "Task (#ID or name, empty = all)", "");
-		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_HISTORY_RESULT
-		HISTORY_RESULT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME, SCHEDULER_GROUP, "History query result", INDIGO_OK_STATE, INDIGO_RO_PERM, 2);
-		if (HISTORY_RESULT_PROPERTY == NULL) {
-			return INDIGO_FAILED;
-		}
-		indigo_init_text_item(HISTORY_RESULT_HEADER_ITEM, AGENT_SCHEDULER_HISTORY_RESULT_HEADER_ITEM_NAME, "Header", SCHEDULER_RECORD_HEADER);
-		indigo_init_text_item_raw(HISTORY_RESULT_ENTRIES_ITEM, AGENT_SCHEDULER_HISTORY_RESULT_ENTRIES_ITEM_NAME, "Entries", "");
+		indigo_init_number_item(HISTORY_LENGTH_ITEM, AGENT_SCHEDULER_HISTORY_LENGTH_LENGTH_ITEM_NAME, "Entries shown in the history", SCHEDULER_HISTORY_LENGTH_MIN, SCHEDULER_HISTORY_LENGTH_MAX, 1, SCHEDULER_HISTORY_LENGTH);
+		scheduler_records_limit(&PRIVATE_DATA->records, SCHEDULER_HISTORY_LENGTH);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW
-		TIMELINE_HISTORY_WINDOW_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME, SCHEDULER_GROUP, "Timeline history window", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
+		TIMELINE_HISTORY_WINDOW_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME, SCHEDULER_GROUP, "Timeline history window", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
 		if (TIMELINE_HISTORY_WINDOW_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_number_item(TIMELINE_HISTORY_WINDOW_HOURS_ITEM, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_HOURS_ITEM_NAME, "History in the timeline (h, -1 = all)", -1, 8760, 1, 16);
-		indigo_init_number_item(TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM_NAME, "Nights in the history", 1, 366, 1, 7);
 		CLEAR_HISTORY_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, SCHEDULER_GROUP, "Clear history", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_AT_MOST_ONE_RULE, 1);
 		if (CLEAR_HISTORY_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(CLEAR_HISTORY_ITEM, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, "Clear", false);
+		INDIGO_COPY_VALUE(CLEAR_HISTORY_ITEM->hints, "warn_on_set:\"Clear the history? All history entries are deleted permanently\";");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_RESTORE_STATE
 		// used only by the configuration restore, so it is published empty
 		RESTORE_STATE_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, SCHEDULER_GROUP, "Restore state", INDIGO_OK_STATE, INDIGO_RW_PERM, 5);
@@ -399,8 +391,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_define_property(device, STRATEGY_PROPERTY, NULL);
 		indigo_define_property(device, SAFETY_MISSING_PROPERTY, NULL);
 		indigo_define_property(device, HISTORY_PROPERTY, NULL);
-		indigo_define_property(device, HISTORY_QUERY_PROPERTY, NULL);
-		indigo_define_property(device, HISTORY_RESULT_PROPERTY, NULL);
+		indigo_define_property(device, HISTORY_LENGTH_PROPERTY, NULL);
 		indigo_define_property(device, TIMELINE_HISTORY_WINDOW_PROPERTY, NULL);
 		indigo_define_property(device, CLEAR_HISTORY_PROPERTY, NULL);
 		indigo_define_property(device, RESTORE_STATE_PROPERTY, NULL);
@@ -451,8 +442,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 	define_copy(device, client, STRATEGY_PROPERTY, property);
 	define_copy(device, client, SAFETY_MISSING_PROPERTY, property);
 	define_copy(device, client, HISTORY_PROPERTY, property);
-	define_copy(device, client, HISTORY_QUERY_PROPERTY, property);
-	define_copy(device, client, HISTORY_RESULT_PROPERTY, property);
+	define_copy(device, client, HISTORY_LENGTH_PROPERTY, property);
 	define_copy(device, client, TIMELINE_HISTORY_WINDOW_PROPERTY, property);
 	define_copy(device, client, CLEAR_HISTORY_PROPERTY, property);
 	define_copy(device, client, RESTORE_STATE_PROPERTY, property);
@@ -485,7 +475,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 
 // returns the property of the agent the request changes, NULL for other properties
 static indigo_property *own_property(indigo_device *device, indigo_property *property) {
-	indigo_property *properties[] = { ADD_TASK_PROPERTY, DELETE_TASK_PROPERTY, URGENT_TASK_PROPERTY, TASK_NAME_PROPERTY, TASK_COMMAND_PROPERTY, CONTROL_PROPERTY, SETTINGS_PROPERTY, DATA_PROPERTY, DATA_DIR_PROPERTY, HOOKS_PROPERTY, NIGHT_PROPERTY, STRATEGY_PROPERTY, SAFETY_MISSING_PROPERTY, TIMELINE_HISTORY_WINDOW_PROPERTY, CLEAR_HISTORY_PROPERTY, HISTORY_QUERY_PROPERTY, RESTORE_STATE_PROPERTY, AGENTS_PROPERTY, AGENT_LIST_PROPERTY(ROLE_SCRIPTING), AGENT_LIST_PROPERTY(ROLE_IMAGER), AGENT_LIST_PROPERTY(ROLE_MOUNT), AGENT_LIST_PROPERTY(ROLE_GUIDER), AGENT_LIST_PROPERTY(ROLE_AUX), AGENT_LIST_PROPERTY(ROLE_SOLVER) };
+	indigo_property *properties[] = { ADD_TASK_PROPERTY, DELETE_TASK_PROPERTY, URGENT_TASK_PROPERTY, TASK_NAME_PROPERTY, TASK_COMMAND_PROPERTY, CONTROL_PROPERTY, SETTINGS_PROPERTY, DATA_PROPERTY, DATA_DIR_PROPERTY, HOOKS_PROPERTY, NIGHT_PROPERTY, STRATEGY_PROPERTY, SAFETY_MISSING_PROPERTY, TIMELINE_HISTORY_WINDOW_PROPERTY, HISTORY_LENGTH_PROPERTY, CLEAR_HISTORY_PROPERTY, RESTORE_STATE_PROPERTY, AGENTS_PROPERTY, AGENT_LIST_PROPERTY(ROLE_SCRIPTING), AGENT_LIST_PROPERTY(ROLE_IMAGER), AGENT_LIST_PROPERTY(ROLE_MOUNT), AGENT_LIST_PROPERTY(ROLE_GUIDER), AGENT_LIST_PROPERTY(ROLE_AUX), AGENT_LIST_PROPERTY(ROLE_SOLVER) };
 	for (int i = 0; i < (int)(sizeof(properties) / sizeof(properties[0])); i++) {
 		if (indigo_property_match_changeable(properties[i], property)) {
 			return properties[i];
@@ -584,8 +574,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(STRATEGY_PROPERTY);
 	indigo_release_property(SAFETY_MISSING_PROPERTY);
 	indigo_release_property(HISTORY_PROPERTY);
-	indigo_release_property(HISTORY_QUERY_PROPERTY);
-	indigo_release_property(HISTORY_RESULT_PROPERTY);
+	indigo_release_property(HISTORY_LENGTH_PROPERTY);
 	indigo_release_property(TIMELINE_HISTORY_WINDOW_PROPERTY);
 	indigo_release_property(CLEAR_HISTORY_PROPERTY);
 	indigo_release_property(RESTORE_STATE_PROPERTY);

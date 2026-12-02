@@ -841,7 +841,7 @@ Every run, including a rerun, executes the whole sequence from the beginning. Fr
 
 **What counts as success.** A run succeeds when its sequence ends in the Ok state, even when it ends early through a checkpoint. A sequence that ends in the Alert state fails.
 
-**The history.** `AGENT_SCHEDULER_HISTORY` is a text with one row per finished run or event of the last 7 nights, newest last:
+**The history.** `AGENT_SCHEDULER_HISTORY` is a text with one row per finished run or event, the newest `AGENT_SCHEDULER_HISTORY_LENGTH` entries (256 by default), oldest first and newest last:
 
 ```
 2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:04:10Z | #3.1 | Evening | hook | hook night start | SUCCEEDED | - | - | -
@@ -851,7 +851,7 @@ Every run, including a rerun, executes the whole sequence from the beginning. Fr
 2026-11-20 | 2026-11-21T01:28:00Z | 2026-11-21T03:31:44Z | #9.4 | NGC 7000 Ha | task | normal 50 | SUCCEEDED | 1/1 | 93% | -
 ```
 
-Each row shows the night, the start and end in UTC, the run ID, the task, the kind, the priority, the result, the successful runs of the repeat, the run quality and the reason. The rows `E<n>` are periods without task work: the unsafe hold (`hold`) and a stopped scheduler (`stopped`). A failed run usually ends with the failure message of the step that failed. The scheduler also writes every row to a log file, from which it reads the history after a restart and answers queries of older nights.
+Each row shows the night, the start and end in UTC, the run ID, the task, the kind, the priority, the result, the successful runs of the repeat, the run quality and the reason. The rows `E<n>` are periods without task work: the unsafe hold (`hold`) and a stopped scheduler (`stopped`). A failed run usually ends with the failure message of the step that failed. The scheduler also writes every row to a log file, from which it reads the history after a restart. The history shows the newest 256 entries, see `AGENT_SCHEDULER_HISTORY_LENGTH`; the log keeps them all.
 
 **The timeline.** `AGENT_SCHEDULER_TIMELINE` puts the recent history and the night plan into one table: the runs and events that ended within the last 16 hours, the active event, the running run and the planned runs, in start order. A run has the same row there as in the history or the plan; its state says whether it succeeded, runs or is planned. `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` sets how many hours of history it shows: `-1` for all of it, `0` for none.
 
@@ -1398,7 +1398,7 @@ A change with `MIN_ALTITUDE` at or above `MAX_ALTITUDE` is rejected with Alert a
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_SETTINGS.IDLE_CHECK_INTERVAL=10;IDLE_HOOK_DELAY=20"
 ```
 
-The scheduler saves its configuration and restores it when the server starts. This covers the tasks with their states and counters, the settings, the strategy, the data settings, the hooks, the night limit, `AGENT_SCHEDULER_SAFETY_MISSING`, the time of the last unsafe report, the history and the history window of the timeline.
+The scheduler saves its configuration and restores it when the server starts. This covers the tasks with their states and counters, the settings, the strategy, the data settings, the hooks, the night limit, `AGENT_SCHEDULER_SAFETY_MISSING`, the time of the last unsafe report, the history length and the history window of the timeline.
 
 ### Scheduler state
 
@@ -1457,7 +1457,7 @@ The task list `AGENT_SCHEDULER_TASKS`, the night plan `AGENT_SCHEDULER_PLAN`, th
 | task list | one item per task, named by its task ID | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| REASON` |
 | night plan | `ENTRIES`: the running run, then the planned runs | `NIGHT \| START \| END \| ID \| NAME \| KIND \| PRIORITY \| STATE \| REPEAT \| QUALITY \| REASON` |
 | timeline | `ENTRIES`: the finished runs and events of the window, the active event, the running run and the planned runs, in start order | the row format of the night plan |
-| history | `ENTRIES`: the finished runs and events of the last nights, oldest first | the row format of the night plan |
+| history | `ENTRIES`: the newest `AGENT_SCHEDULER_HISTORY_LENGTH` finished runs and events, oldest first | the row format of the night plan |
 
 ### The task list
 
@@ -1524,7 +1524,7 @@ See also: [The night plan](#the-night-plan).
 
 ### The history
 
-`AGENT_SCHEDULER_HISTORY` is a read-only text property. Its item `HEADER` names the columns and its item `ENTRIES` holds the finished runs and events of the last `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.NIGHTS` nights, 7 by default, one row per record, oldest first and newest last:
+`AGENT_SCHEDULER_HISTORY` is a read-only text property. Its item `HEADER` names the columns and its item `ENTRIES` holds the newest finished runs and events, at most `AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH`, 256 by default, one row per record, oldest first and newest last:
 
 ```
 NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON
@@ -1552,20 +1552,13 @@ In the plan and the timeline a run in progress has the state `RUNNING` and a pla
 
 The history survives restarts: every row is appended to the log file `Scheduler_Agent.history` beside the configuration in the INDIGO configuration folder, and the history is read from it when the scheduler starts. A run that is still running when the server shuts down is written as `ABORTED` with the reason `agent stopped`.
 
-To find older rows, write a query to `AGENT_SCHEDULER_HISTORY_QUERY`: `FROM` and `TO` are a night date (`2026-11-20`) or a UTC time (`2026-11-20T21:00:00Z`), empty for open; `TASK` is `#42` or a task name, empty for all. The rows are in `AGENT_SCHEDULER_HISTORY_RESULT.ENTRIES`, at most 10 000:
+`AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH`, 1 to 1024, sets how many entries the history shows; it is saved with the configuration. When a new entry would exceed it, the oldest entry leaves the history. The log file keeps every entry, so a shorter length deletes nothing and a longer one shows older entries from the log again. To show the last 500 entries:
 
 ```
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HISTORY_QUERY.FROM=2026-11-01;TO=2026-11-30;TASK=#12"
-indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_HISTORY_RESULT.ENTRIES"
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH=500"
 ```
 
-To show more nights in the history:
-
-```
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.NIGHTS=30"
-```
-
-To clear the history, together with the urgent counters of `AGENT_SCHEDULER_STATE` and the finished rows of the timeline. The log file is renamed with the time of the clear and kept; a new one starts:
+To clear the history, together with the urgent counters of `AGENT_SCHEDULER_STATE` and the finished rows of the timeline. The log file is emptied at once and no copy is kept, so clients ask for a confirmation first; task and run IDs still continue where they were:
 
 ```
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CLEAR_HISTORY.CLEAR=ON"
@@ -1707,11 +1700,10 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_TASKS` | text, read-only | `HEADER`, one per task | The task list, see [Views](#views) |
 | `AGENT_SCHEDULER_PLAN` | text, read-only | `HEADER`, `NIGHT`, `ENTRIES` | The night plan |
 | `AGENT_SCHEDULER_TIMELINE` | text, read-only | `HEADER`, `ENTRIES` | The recent history, the running run and the night plan |
-| `AGENT_SCHEDULER_HISTORY` | text, read-only | `HEADER`, `ENTRIES` | The run history of the last nights, one row per run or event |
-| `AGENT_SCHEDULER_HISTORY_QUERY` | text | `FROM`, `TO`, `TASK` | A query of the history log |
-| `AGENT_SCHEDULER_HISTORY_RESULT` | text, read-only | `HEADER`, `ENTRIES` | The rows the query found |
-| `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS`, `NIGHTS` | How many hours of history the timeline shows, `-1` all, `0` none; how many nights the history holds |
-| `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history; the log file is renamed and kept |
+| `AGENT_SCHEDULER_HISTORY` | text, read-only | `HEADER`, `ENTRIES` | The run history, the newest entries, one row per run or event |
+| `AGENT_SCHEDULER_HISTORY_LENGTH` | number | `LENGTH` | How many entries the history shows, 1 to 1024, default 256 |
+| `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS` | How many hours of history the timeline shows, `-1` all, `0` none |
+| `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history and empty its log file; asks for a confirmation |
 | `AGENT_SCHEDULER_SETTINGS` | number | see [Settings](#settings) | Settings |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER` | What the scheduler sets on the Imager Agent for a run |
 | `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent folder of the task folders, empty for the folder of the Imager Agent |

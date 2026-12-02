@@ -1376,10 +1376,6 @@ void scheduler_pass(indigo_device *device) {
 	} else if (pass.plan || PRIVATE_DATA->due.plan_dirty) {
 		plan_now(device, pass.now);
 	}
-	// history entries leave the window of the history at the regular check, also while a task runs
-	if (pass.plan) {
-		prune_history(device, pass.now);
-	}
 	publish_views(device, pass.now);
 	PRIVATE_DATA->publication.deferred = false;
 	publish_pending(device);

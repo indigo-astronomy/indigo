@@ -4453,6 +4453,23 @@ static void start_waits_for_pending_estimates(void) {
 
 // -------------------------------------------------------------------------------- History log
 
+// waits until the newest row of AGENT_SCHEDULER_HISTORY has every value of the specification, see row_matches()
+static bool wait_history_matches_last(const char *spec, double timeout) {
+	static char lines[MAX_HISTORY_LINES][ROW_SIZE];
+	view_header header;
+	int count = -1;
+	for (double t = 0; t < timeout; t += 0.01) {
+		count = view_lines(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, &header, lines, MAX_HISTORY_LINES);
+		if (count > 0 && count <= MAX_HISTORY_LINES && row_matches(&header, lines[count - 1], spec)) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the newest history row '%s', rows %d:\n", spec, count);
+	print_rows(lines, count < 0 ? 0 : count < MAX_HISTORY_LINES ? count : MAX_HISTORY_LINES);
+	return false;
+}
+
 #define LOG_HEADER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON\n"
 
 static void history_log_path(char *path, size_t size, const char *suffix) {
@@ -4703,13 +4720,13 @@ static void history_records_runs(void) {
 	ASSERT_TRUE(history_matches("Rush #1", 0, "NAME=Rush;KIND=urgent;PRIORITY=urgent;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
 	// the timeline holds the events too
 	ASSERT_TRUE(wait_timeline_composed(6, 10));
-	// CLEAR_HISTORY renames the log and starts a new one, nothing is deleted
+	// CLEAR_HISTORY empties the log to its header line at once, no copy is kept
 	ASSERT_EQ_INT(0, config_files("Scheduler_Agent.history."));
 	unsigned before = revision(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
 	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, true);
 	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_history_count(0, 5));
-	ASSERT_EQ_INT(1, config_files("Scheduler_Agent.history."));
+	ASSERT_EQ_INT(0, config_files("Scheduler_Agent.history."));
 	history_log_text(content, sizeof(content));
 	ASSERT_STREQ(LOG_HEADER, content);
 	// the clear also empties the history part of the timeline
@@ -4721,23 +4738,14 @@ static void history_records_runs(void) {
 	ASSERT_EQ_INT(0, history_count());
 }
 
-// the history is the window of the last NIGHTS nights, read from the end of the log, oldest first; a partial last line left by a crash is ignored
-static void history_window_from_the_log(void) {
-	char later[32], text[256];
-	utc(time(NULL) + 3 * 86400, later);
-	snprintf(text, sizeof(text), "// @task Seed\n// @window %s ..\n" BODY_WAIT(1), later);
-	REQUIRE(upload(text));
-	indigo_property *window = snapshot(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME);
-	REQUIRE(window != NULL && window->count == 2);
-	ASSERT_STREQ(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM_NAME, window->items[1].name);
-	ASSERT_TRUE(window->items[1].number.value == 7 && window->items[1].number.min == 1 && window->items[1].number.max == 366);
-	indigo_release_property(window);
+// the history is the newest entries of the log, oldest first, whatever their nights; a partial last line left by a crash is ignored
+static void history_from_the_log(void) {
 	stop_scheduler();
-	// a run on each of the nights 0 to 4 and 9 to 11 before now, oldest first; the nights 5 to 8 are left out so that the window boundary does not depend on whether the site is known yet
+	// a run on each of the nights 0 to 4 and 9 to 30 before now, oldest first
 	static char rows[16384];
 	size_t used = 0;
 	time_t now = time(NULL);
-	int nights[] = { 11, 10, 9, 4, 3, 2, 1, 0 };
+	int nights[] = { 30, 10, 9, 4, 3, 2, 1, 0 };
 	for (int i = 0; i < 8; i++) {
 		char id[32], name[32];
 		snprintf(id, sizeof(id), "#%d.1", 50 + i);
@@ -4748,23 +4756,13 @@ static void history_window_from_the_log(void) {
 	REQUIRE(write_history_log(rows));
 	REQUIRE(start_scheduler());
 	static char lines[16][ROW_SIZE];
-	REQUIRE(wait_history_count(5, 5));
-	REQUIRE(history_lines(lines, 16) == 5);
-	for (int i = 0; i < 5; i++) {
+	REQUIRE(wait_history_count(8, 5));
+	REQUIRE(history_lines(lines, 16) == 8);
+	for (int i = 0; i < 8; i++) {
 		char spec[64];
-		snprintf(spec, sizeof(spec), "NAME=Night %d;QUALITY=-;REASON=a | b", 4 - i);
+		snprintf(spec, sizeof(spec), "NAME=Night %d;QUALITY=-;REASON=a | b", nights[i]);
 		ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[i], spec));
 	}
-	// a longer window reads the older nights from the log, and is saved
-	unsigned before = revision(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME);
-	indigo_change_number_property_1(&observer, AGENT, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM_NAME, 30);
-	REQUIRE(wait_property_state(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(wait_history_count(8, 5));
-	REQUIRE(history_lines(lines, 16) == 8);
-	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "NAME=Night 11"));
-	stop_scheduler();
-	REQUIRE(start_scheduler());
-	ASSERT_TRUE(wait_history_count(8, 5));
 	// a new row starts on its own line after the partial one
 	REQUIRE(upload("// @task Newest\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
@@ -4777,6 +4775,149 @@ static void history_window_from_the_log(void) {
 	ASSERT_TRUE(strstr(content, lines[8]) != NULL);
 	// the uploaded task got an ID above every ID of the log, the partial line names none
 	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[8], "ID=#58.1;NAME=Newest"));
+}
+
+// the count of the rows of the history log, the complete lines after its header line
+static int history_log_rows(void) {
+	static char content[262144];
+	history_log_text(content, sizeof(content));
+	int rows = 0;
+	for (const char *line = content; *line; ) {
+		const char *end = strchr(line, '\n');
+		if (end == NULL) {
+			break;
+		}
+		rows += *line != '#';
+		line = end + 1;
+	}
+	return rows;
+}
+
+static bool set_history_length(int length) {
+	unsigned before = revision(AGENT_SCHEDULER_HISTORY_LENGTH_PROPERTY_NAME);
+	indigo_change_number_property_1(&observer, AGENT, AGENT_SCHEDULER_HISTORY_LENGTH_PROPERTY_NAME, AGENT_SCHEDULER_HISTORY_LENGTH_LENGTH_ITEM_NAME, length);
+	return wait_property_state(AGENT_SCHEDULER_HISTORY_LENGTH_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+}
+
+static int history_length(void) {
+	indigo_property *property = snapshot(AGENT_SCHEDULER_HISTORY_LENGTH_PROPERTY_NAME);
+	int value = property ? (int)property->items[0].number.value : -1;
+	indigo_release_property(property);
+	return value;
+}
+
+// ten runs #50.1 to #59.1 and the event E7 in the log
+static bool write_eleven_rows(void) {
+	static char rows[16384];
+	size_t used = 0;
+	time_t now = time(NULL);
+	for (int i = 0; i < 10; i++) {
+		char id[32], name[32];
+		snprintf(id, sizeof(id), "#%d.1", 50 + i);
+		snprintf(name, sizeof(name), "Run %d", i);
+		used += log_row(rows + used, sizeof(rows) - used, now - (20 - i) * 3600, now - (20 - i) * 3600 + 600, id, name, "task", "normal 50", "SUCCEEDED", "1/1", "-");
+	}
+	used += log_row(rows + used, sizeof(rows) - used, now - 3600, now - 3000, "E7", "-", "hold", "-", "ENDED", "-", "unsafe conditions");
+	return write_history_log(rows);
+}
+
+// AGENT_SCHEDULER_HISTORY_LENGTH: 256 by default; the history shows the newest entries of the length, a new entry at the length takes the place of the oldest, a reduction only shows fewer, a longer length reads older rows of the log again, the log keeps every row, and the length is saved
+static void history_length_limits_the_history(void) {
+	indigo_property *length = snapshot(AGENT_SCHEDULER_HISTORY_LENGTH_PROPERTY_NAME);
+	REQUIRE(length != NULL);
+	ASSERT_EQ_INT(INDIGO_RW_PERM, length->perm);
+	ASSERT_EQ_INT(1, length->count);
+	ASSERT_STREQ(AGENT_SCHEDULER_HISTORY_LENGTH_LENGTH_ITEM_NAME, length->items[0].name);
+	ASSERT_TRUE(length->items[0].number.value == 256 && length->items[0].number.min == 1 && length->items[0].number.max == 1024);
+	// a reduction deletes nothing, so it asks for no confirmation
+	ASSERT_TRUE(strstr(length->hints, "warn_on_change") == NULL);
+	indigo_release_property(length);
+	// the history query and the window of nights are gone
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_HISTORY_QUERY") == NULL);
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_HISTORY_RESULT") == NULL);
+	indigo_property *window = snapshot(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME);
+	REQUIRE(window != NULL);
+	ASSERT_EQ_INT(1, window->count);
+	ASSERT_STREQ(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_HOURS_ITEM_NAME, window->items[0].name);
+	ASSERT_TRUE(indigo_get_item(window, "NIGHTS") == NULL);
+	indigo_release_property(window);
+	stop_scheduler();
+	REQUIRE(write_eleven_rows());
+	static char before[65536], content[65536];
+	history_log_text(before, sizeof(before));
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_history_count(11, 5));
+	// a reduction to eight shows the newest eight entries; the log is unchanged
+	REQUIRE(set_history_length(8));
+	ASSERT_TRUE(wait_history_count(8, 5));
+	static char lines[16][ROW_SIZE];
+	REQUIRE(history_lines(lines, 16) == 8);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "ID=#53.1;NAME=Run 3"));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[7], "ID=E7;KIND=hold"));
+	history_log_text(content, sizeof(content));
+	ASSERT_STREQ(before, content);
+	// a run at the length takes the place of the oldest entry; the log keeps every row
+	REQUIRE(upload("// @task Newest\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Newest' completed", 1, 30));
+	ASSERT_TRUE(wait_history_matches_last("ID=#60.1;NAME=Newest", 5));
+	ASSERT_EQ_INT(8, history_count());
+	REQUIRE(history_lines(lines, 16) == 8);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "ID=#54.1;NAME=Run 4"));
+	ASSERT_EQ_INT(12, history_log_rows());
+	// the length is saved; after a restart the history is the newest eight rows of the log, the stopped period ended by the shutdown the newest
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 15));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_EQ_INT(8, history_length());
+	ASSERT_TRUE(wait_history_count(8, 5));
+	static char again[16][ROW_SIZE];
+	REQUIRE(history_lines(again, 16) == 8);
+	ASSERT_STREQ(lines[1], again[0]);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, again[7], "ID=E8;KIND=stopped;STATE=ENDED"));
+	ASSERT_EQ_INT(13, history_log_rows());
+	// a longer length reads the older rows of the log again, all of them
+	REQUIRE(set_history_length(20));
+	ASSERT_TRUE(wait_history_count(13, 5));
+	REQUIRE(history_lines(lines, 16) == 13);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "ID=#50.1;NAME=Run 0"));
+}
+
+// CLEAR_HISTORY asks for a confirmation, empties the log at once without a copy and resets the urgent counters; the saved ID counters keep the IDs of the cleared rows from being given again
+static void clear_history_keeps_ids_unique(void) {
+	indigo_property *clear = snapshot(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
+	REQUIRE(clear != NULL);
+	ASSERT_STREQ("warn_on_set:\"Clear the history? All history entries are deleted permanently\";", clear->items[0].hints);
+	indigo_release_property(clear);
+	stop_scheduler();
+	REQUIRE(write_eleven_rows());
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_history_count(11, 5));
+	unsigned before = revision(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, true);
+	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_history_count(0, 5));
+	static char content[65536];
+	history_log_text(content, sizeof(content));
+	ASSERT_STREQ(LOG_HEADER, content);
+	ASSERT_EQ_INT(0, config_files("Scheduler_Agent.history."));
+	// the log names none of the IDs any more, the saved counters keep them
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_TASK_ID'>60</oneText>", 5));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_EVENT_ID'>8</oneText>", 5));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_EQ_INT(0, history_count());
+	char message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Next\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Task #60 'Next' added", message);
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("All tasks finished", 2, 15));
+	ASSERT_TRUE(wait_history_matches_last("ID=E8;KIND=stopped;STATE=ENDED", 5));
+	history_log_text(content, sizeof(content));
+	ASSERT_TRUE(!strncmp(content, LOG_HEADER, strlen(LOG_HEADER)));
+	ASSERT_TRUE(strstr(content, " | #60.1 | Next | ") != NULL && strstr(content, " | #59.1 | ") == NULL);
 }
 
 // the timeline: the history entries, then the running run and the planned runs of the plan, in start order
@@ -4836,7 +4977,7 @@ static void history_window_limits_the_timeline(void) {
 	const char *old_text = "ID=#10.1;NAME=Old;REPEAT=1/1;PRIORITY=normal 50;STATE=SUCCEEDED;REASON=-", *mid_text = "ID=#11.2;NAME=Mid;REPEAT=1/3;PRIORITY=high 70;STATE=FAILED;REASON=broken", *recent_text = "ID=#12.1;NAME=Recent;KIND=hook;REPEAT=-;PRIORITY=hook night end;STATE=SUCCEEDED;REASON=-";
 	const char *default_texts[] = { mid_text, recent_text };
 	ASSERT_TRUE(wait_timeline(default_texts, 2, 10));
-	// the history holds the whole window of nights
+	// the history holds all three entries
 	ASSERT_TRUE(wait_history_count(3, 5));
 	REQUIRE(set_timeline_history_window(-1));
 	const char *all_texts[] = { old_text, mid_text, recent_text };
@@ -4938,37 +5079,7 @@ static void history_with_longest_fields_round_trips(void) {
 	ASSERT_STREQ("Task #2147483646 'Other' added", message);
 }
 
-// sends a query of the log and waits for its answer; the rows of the result, -1 when the query is refused
-static int history_query(const char *from, const char *to, const char *task, char *message, char lines[][ROW_SIZE], int max, indigo_property_state *result_state) {
-	unsigned before = revision(AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME);
-	const char *items[] = { AGENT_SCHEDULER_HISTORY_QUERY_FROM_ITEM_NAME, AGENT_SCHEDULER_HISTORY_QUERY_TO_ITEM_NAME, AGENT_SCHEDULER_HISTORY_QUERY_TASK_ITEM_NAME };
-	const char *values[] = { from, to, task };
-	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, 3, items, values);
-	if (!wait_property_state(AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, before, INDIGO_OK_STATE, message)) {
-		return -1;
-	}
-	indigo_property *result = snapshot(AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME);
-	if (result == NULL) {
-		return -1;
-	}
-	if (strcmp(indigo_get_text_item_value(indigo_get_item(result, AGENT_SCHEDULER_HISTORY_RESULT_HEADER_ITEM_NAME)), "NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON")) {
-		indigo_release_property(result);
-		return -1;
-	}
-	*result_state = result->state;
-	const char *text = indigo_get_text_item_value(indigo_get_item(result, AGENT_SCHEDULER_HISTORY_RESULT_ENTRIES_ITEM_NAME));
-	int count = 0;
-	while (*text && count < max) {
-		const char *end = strchr(text, '\n');
-		size_t length = end ? (size_t)(end - text) : strlen(text);
-		snprintf(lines[count++], ROW_SIZE, "%.*s", (int)length, text);
-		text = end ? end + 1 : text + length;
-	}
-	indigo_release_property(result);
-	return count;
-}
-
-// the runs of a task stay in the history and the log when the task is renamed or deleted; the query finds them by task ID or by the name of the run
+// the runs of a task stay in the history and the log when the task is renamed or deleted
 static void history_survives_delete_and_rename(void) {
 	REQUIRE(upload("// @task Keep\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Gone\n" BODY_WAIT(1)));
@@ -4988,32 +5099,6 @@ static void history_survives_delete_and_rename(void) {
 	ASSERT_TRUE(history_matches("Keep #1", 0, "NAME=Keep"));
 	ASSERT_TRUE(history_matches("Gone #1", 0, "NAME=Gone"));
 	ASSERT_FALSE(history_row("Renamed", 0, label));
-	// the query: by task ID, by the name the run had without regard to case, by night and by time
-	static char lines[16][ROW_SIZE];
-	char message[INDIGO_VALUE_SIZE];
-	indigo_property_state state = INDIGO_IDLE_STATE;
-	ASSERT_EQ_INT(1, history_query("", "", "#1", message, lines, 16, &state));
-	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME, lines[0], "ID=#1.1;NAME=Keep"));
-	ASSERT_EQ_INT(INDIGO_OK_STATE, state);
-	ASSERT_STREQ("Rows found: 1", message);
-	ASSERT_EQ_INT(1, history_query("", "", "gone", message, lines, 16, &state));
-	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME, lines[0], "ID=#2.1;NAME=Gone"));
-	ASSERT_EQ_INT(0, history_query("", "", "Renamed", message, lines, 16, &state));
-	// all of it: the two runs and the stopped period that ended with the shutdown
-	ASSERT_EQ_INT(3, history_query("", "", "", message, lines, 16, &state));
-	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME, lines[2], "ID=E1;NAME=-;KIND=stopped"));
-	char night[16], from[32];
-	night_of(time(NULL) + 86400 * 2, night);
-	ASSERT_EQ_INT(0, history_query(night, "", "", message, lines, 16, &state));
-	iso_of(time(NULL) - 3600, from);
-	ASSERT_EQ_INT(3, history_query(from, "", "", message, lines, 16, &state));
-	// an invalid bound is refused with Alert
-	unsigned before = revision(AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME);
-	const char *items[] = { AGENT_SCHEDULER_HISTORY_QUERY_FROM_ITEM_NAME };
-	const char *values[] = { "yesterday" };
-	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, 1, items, values);
-	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, before, INDIGO_ALERT_STATE, message));
-	ASSERT_TRUE(strstr(message, "FROM 'yesterday'") != NULL);
 }
 
 // a clean shutdown writes the run in progress as ABORTED "agent stopped"; a run lost in a crash leaves no line, the start of a run is not written
@@ -8604,7 +8689,9 @@ static const indigo_test_case cases[] = {
 	{ "views_agree_on_every_run", views_agree_on_every_run },
 	{ "task_list_is_defined_again_only_on_add_and_delete", task_list_is_defined_again_only_on_add_and_delete },
 	{ "history_records_runs", history_records_runs },
-	{ "history_window_from_the_log", history_window_from_the_log },
+	{ "history_from_the_log", history_from_the_log },
+	{ "history_length_limits_the_history", history_length_limits_the_history },
+	{ "clear_history_keeps_ids_unique", clear_history_keeps_ids_unique },
 	{ "history_survives_delete_and_rename", history_survives_delete_and_rename },
 	{ "clean_shutdown_writes_the_running_run_aborted", clean_shutdown_writes_the_running_run_aborted },
 	{ "ids_continue_from_the_log_without_configuration", ids_continue_from_the_log_without_configuration },

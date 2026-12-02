@@ -151,16 +151,10 @@
 #define HISTORY_PROPERTY					(PRIVATE_DATA->history_property)
 #define HISTORY_HEADER_ITEM				(HISTORY_PROPERTY->items + 0)
 #define HISTORY_ENTRIES_ITEM			(HISTORY_PROPERTY->items + 1)
-#define HISTORY_QUERY_PROPERTY		(PRIVATE_DATA->history_query_property)
-#define HISTORY_QUERY_FROM_ITEM		(HISTORY_QUERY_PROPERTY->items + 0)
-#define HISTORY_QUERY_TO_ITEM			(HISTORY_QUERY_PROPERTY->items + 1)
-#define HISTORY_QUERY_TASK_ITEM		(HISTORY_QUERY_PROPERTY->items + 2)
-#define HISTORY_RESULT_PROPERTY		(PRIVATE_DATA->history_result_property)
-#define HISTORY_RESULT_HEADER_ITEM	(HISTORY_RESULT_PROPERTY->items + 0)
-#define HISTORY_RESULT_ENTRIES_ITEM	(HISTORY_RESULT_PROPERTY->items + 1)
+#define HISTORY_LENGTH_PROPERTY		(PRIVATE_DATA->history_length_property)
+#define HISTORY_LENGTH_ITEM				(HISTORY_LENGTH_PROPERTY->items + 0)
 #define TIMELINE_HISTORY_WINDOW_PROPERTY	(PRIVATE_DATA->timeline_history_window_property)
 #define TIMELINE_HISTORY_WINDOW_HOURS_ITEM	(TIMELINE_HISTORY_WINDOW_PROPERTY->items + 0)
-#define TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM	(TIMELINE_HISTORY_WINDOW_PROPERTY->items + 1)
 #define CLEAR_HISTORY_PROPERTY		(PRIVATE_DATA->clear_history_property)
 #define CLEAR_HISTORY_ITEM				(CLEAR_HISTORY_PROPERTY->items + 0)
 #define PLAN_PROPERTY							(PRIVATE_DATA->plan_property)
@@ -264,8 +258,7 @@ typedef struct {
 	indigo_property *history_property;
 	indigo_property *timeline_history_window_property;
 	indigo_property *clear_history_property;
-	indigo_property *history_query_property;
-	indigo_property *history_result_property;
+	indigo_property *history_length_property;
 	indigo_property *restore_state_property;
 	indigo_property *plan_property;
 	indigo_property *timeline_property;
@@ -304,7 +297,7 @@ typedef struct {
 	bool context_fits;
 	// bit i set when the data header i of data_headers was set for the run
 	int context_headers;
-	// the record store, SCHEDULER_DATA_MODEL.md section 3: the finished records of the history window, the running run, the active events and the planned runs of the last plan; the history log file is read at every configuration load
+	// the record store, SCHEDULER_DATA_MODEL.md section 3: the newest AGENT_SCHEDULER_HISTORY_LENGTH finished records of the log, which keeps all, the running run, the active events and the planned runs of the last plan; the history log file is read at every configuration load
 	scheduler_records records;
 	// the finished one-off urgent tasks, which leave the task list; cleared with the history, saved in AGENT_SCHEDULER_RESTORE_STATE
 	int urgent_done;
@@ -427,15 +420,13 @@ extern void save_config(indigo_device *device);
 extern void schedule_save(indigo_device *device);
 extern bool history_log_path(indigo_device *device, char *path, size_t size);
 extern double site_longitude(indigo_device *device);
-extern void read_history_window(indigo_device *device);
 extern void load_history(indigo_device *device);
+extern void set_history_length(indigo_device *device, int length);
 extern void finish_record(indigo_device *device, scheduler_record *record);
 extern void begin_event(indigo_device *device, scheduler_record_kind kind, const char *reason);
 extern void end_event(indigo_device *device, scheduler_record_kind kind);
 extern void write_shutdown_records(indigo_device *device);
-extern void prune_history(indigo_device *device, time_t now);
 extern bool clear_history(indigo_device *device);
-extern void query_history(indigo_device *device, indigo_property *request);
 
 // indigo_agent_scheduler_publish.c
 extern void define_task_property(indigo_device *device, int slot);
