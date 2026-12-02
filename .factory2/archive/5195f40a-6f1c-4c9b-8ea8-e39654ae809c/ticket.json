@@ -1,0 +1,902 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5195f40a-6f1c-4c9b-8ea8-e39654ae809c",
+  "revision": 48,
+  "title": "indigo_agent_scheduler: data model step 3, task, plan and timeline views as text tables",
+  "description": "Step 3 of SCHEDULER_DATA_MODEL.md (sections 3, 4, 5.1, 5.3, 5.4, 5.7). Requires step 2.\n- Planned runs move into the record store (replaced by every new plan); the single source of truth is complete in this step.\n- publish_views(): one function at the end of each pass builds AGENT_SCHEDULER_TASKS from the task table and PLAN, TIMELINE and HISTORY from the record store, and publishes those that changed; no other code writes view text. It replaces update_task_state_property, publish_list, update_timeline and the label code in publish.c and history.c.\n- AGENT_SCHEDULER_TASKS (HEADER + one item per task in ID order, STATE = state machine only, FLAGS) replaces AGENT_SCHEDULER_TASK_STATE; NEXT and LAST come from the store; defined again only on add and delete.\n- PLAN (HEADER, NIGHT, ENTRIES) and TIMELINE (HEADER, ENTRIES) become text properties updated in place; ISO times everywhere; plan records carry the expected quality; CURRENT shows the run ID.\n- The light lists and the label buffers (task_state_labels, label_buffer) are removed.\n- A row parser helper in the integration test (row by ID, column by HEADER name); all label checks of test_agent_scheduler.c move to it.\nTests: the same run has the same values in every view within one pass; TASKS redefined only on add and delete, PLAN/TIMELINE/HISTORY only updated; every view parses back by its HEADER; identical plans before and after (bench_scheduler_plan).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T23:54:37.234415Z",
+  "status": "closed",
+  "branch": "ticket/5195f40a-6f1c-4c9b-8ea8-e39654ae809c",
+  "related_ticket_id": "046e6559-b276-4483-96f7-96c4254faa2a",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1800f7f4-21d9-4e65-8ce8-dcce62d67198",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T03:30:54.516666Z",
+          "last_activity_at": "2026-12-02T05:12:37.395555Z",
+          "ended_at": "2026-12-02T05:12:37.395555Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 6102878.889,
+          "tokens": null
+        },
+        {
+          "attempt_id": "46c0108c-4fa1-4dac-b01b-bb2eeac86ac2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-02T05:21:14.959149Z",
+          "last_activity_at": "2026-12-02T05:48:18.895874Z",
+          "ended_at": "2026-12-02T05:48:18.895874Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1623936.725,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T03:30:54.516666Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5195f40a-6f1c-4c9b-8ea8-e39654ae809c"
+        },
+        {
+          "at": "2026-12-02T05:12:37.395555Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-02T05:21:14.959149Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-02T05:48:18.895874Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 7726815.614,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ec52057d-5a45-45cd-8d68-4c9ad1db9918",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-02T05:12:37.395588Z",
+          "last_activity_at": "2026-12-02T05:21:14.959063Z",
+          "ended_at": "2026-12-02T05:21:14.959063Z",
+          "outcome": {
+            "summary": "Verdict: changes (small; no defect found in the core logic).\n\nVerified: publish_views() (publish.c:662) is the only writer of view text and is called only at the end of scheduler_pass() (exec.c:1375). Every command (command_handler ends in scheduler_pass, commands.c:848) and every tick reach it, including delete, edit, urgent, hooks, hold, CLEAR_HISTORY, NIGHTS/HOURS and RESTORE_STATE. load_history() (persist.c:135) changes the store outside a pass; the next 0.5 s tick publishes it, which is acceptable. Planned run numbers (next_run + taken per slot, publish.c:259) and REPEAT done = run-1 / done after success are consistent with begin_run_record/add_history. start, end, edit and delete all set plan_dirty, so the planned records are rebuilt in the same pass. The window/prune change keeps a superset (end-night >= start-night). No leftover references to the removed names in the repo (git grep). ISO only via scheduler_time_to_iso. plan.c, task.c and sky.c are untouched. The golden re-record is justified: the slot/reason/urgent/finished columns of all 500 rows are identical to eb08ebe1b (diff without the hash column is empty). Formatting is clean (no blank lines in bodies, single-line calls). I ran the ASan integration build for the filters views, task_list, timeline, history and delete: 19/19 passed, no ASan or LSan reports.\n\nRequired:\n1. Stale docs that still describe the removed label states:\n - indigo_docs/PROPERTIES.md:781 (SETTINGS) \"a task whose target can never stand within the limits is shown as `UNREACHABLE`\": it is now the `unreachable` flag in FLAGS of AGENT_SCHEDULER_TASKS.\n - indigo_drivers/agent_scheduler/doc/SCHEDULER.md:186 \"`DISABLED`, `SCRIPT ERROR`, `UNREACHABLE`, `UNPLANNED` and `HOOK` are labels of the task list, not states\": they are now FLAGS (`disabled`, `script error`, `unreachable`, `unplanned`, `hook`).\n - indigo_docs/INDIGO_SCHEDULER_GUIDE.md:406 \"... or `UNPLANNED` when no later run fits\": now STATE stays and FLAGS has `unplanned`.\n2. publis",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 517563.475,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a777bfb1-40c9-4c8d-9b9d-22b892c8d550",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T05:48:18.895897Z",
+          "last_activity_at": "2026-12-02T06:00:19.385949Z",
+          "ended_at": "2026-12-02T06:00:19.385949Z",
+          "outcome": {
+            "summary": "Round 2: pass. All round-1 points fixed. (1) Docs: PROPERTIES.md SETTINGS row, SCHEDULER.md:186/386/1167 and INDIGO_SCHEDULER_GUIDE.md:406 now describe FLAGS; git grep finds no leftover TASK_STATE/label names. (2) build_task_list (publish.c:557-613): rows built unlocked, names/labels/values/count/state changed in one property_mutex section, publish after unlock; no bus call under the lock. (3) select golden comment (test_agent_scheduler_select.c:740-742) correct. (4) Generation: every records.c mutator bumps it (add, prune when removed, clear, clear_planned, add_planned; log_read_window via clear+add); scheduler_records_touch() at begin_run_record/add_history (exec.c:354/364) and begin_event/end_event (persist.c:176/186). These are the only writes to running, events, finished and planned outside records.c, except write_shutdown_records (persist.c:200-216), which runs at shutdown with no later pass. Rows read only stored record fields (scheduler_record_row, records.c:181); name and priority are copied into the record, so a rename or priority change cannot leave a run view stale. TASKS, PLAN NIGHT and CURRENT are still built every pass. Expiry (records.c:534-550) matches the window test end >= now - h*3600: the first integer after end + h*3600. Only finished records depend on now, and records can only leave the window; a clock set back below timeline_time forces a rebuild, and a smaller step back stays within [built, expiry), where the text is the same. HOURS changes are compared every pass. (5) CURRENT is written under property_mutex (publish.c:644-647). (6) task_row (test_agent_scheduler.c:419-435) matches by item name and checks the ID column. Non-blocking: records.c:514 and :541 compute the window edge in two floating-point forms, so for fractional HOURS the timeline could be rebuilt up to 1 s late at the exact boundary; negligible. Constraint recheck of eb08ebe1b..HEAD: task.c/plan.c/sky.c untouched; no strftime/gmtime/localtime added (ISO only via helpers); no p",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 720490.052,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T05:12:37.395588Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T05:21:14.959063Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Verdict: changes (small; no defect found in the core logic).\n\nVerified: publish_views() (publish.c:662) is the only writer of view text and is called only at the end of scheduler_pass() (exec.c:1375). Every command (command_handler ends in scheduler_pass, commands.c:848) and every tick reach it, including delete, edit, urgent, hooks, hold, CLEAR_HISTORY, NIGHTS/HOURS and RESTORE_STATE. load_history() (persist.c:135) changes the store outside a pass; the next 0.5 s tick publishes it, which is acceptable. Planned run numbers (next_run + taken per slot, publish.c:259) and REPEAT done = run-1 / done after success are consistent with begin_run_record/add_history. start, end, edit and delete all set plan_dirty, so the planned records are rebuilt in the same pass. The window/prune change keeps a superset (end-night >= start-night). No leftover references to the removed names in the repo (git grep). ISO only via scheduler_time_to_iso. plan.c, task.c and sky.c are untouched. The golden re-record is justified: the slot/reason/urgent/finished columns of all 500 rows are identical to eb08ebe1b (diff without the hash column is empty). Formatting is clean (no blank lines in bodies, single-line calls). I ran the ASan integration build for the filters views, task_list, timeline, history and delete: 19/19 passed, no ASan or LSan reports.\n\nRequired:\n1. Stale docs that still describe the removed label states:\n - indigo_docs/PROPERTIES.md:781 (SETTINGS) \"a task whose target can never stand within the limits is shown as `UNREACHABLE`\": it is now the `unreachable` flag in FLAGS of AGENT_SCHEDULER_TASKS.\n - indigo_drivers/agent_scheduler/doc/SCHEDULER.md:186 \"`DISABLED`, `SCRIPT ERROR`, `UNREACHABLE`, `UNPLANNED` and `HOOK` are labels of the task list, not states\": they are now FLAGS (`disabled`, `script error`, `unreachable`, `unplanned`, `hook`).\n - indigo_docs/INDIGO_SCHEDULER_GUIDE.md:406 \"... or `UNPLANNED` when no later run fits\": now STATE stays and FLAGS has `unplanned`.\n2. publis"
+        },
+        {
+          "at": "2026-12-02T05:48:18.895897Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T06:00:19.385949Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2: pass. All round-1 points fixed. (1) Docs: PROPERTIES.md SETTINGS row, SCHEDULER.md:186/386/1167 and INDIGO_SCHEDULER_GUIDE.md:406 now describe FLAGS; git grep finds no leftover TASK_STATE/label names. (2) build_task_list (publish.c:557-613): rows built unlocked, names/labels/values/count/state changed in one property_mutex section, publish after unlock; no bus call under the lock. (3) select golden comment (test_agent_scheduler_select.c:740-742) correct. (4) Generation: every records.c mutator bumps it (add, prune when removed, clear, clear_planned, add_planned; log_read_window via clear+add); scheduler_records_touch() at begin_run_record/add_history (exec.c:354/364) and begin_event/end_event (persist.c:176/186). These are the only writes to running, events, finished and planned outside records.c, except write_shutdown_records (persist.c:200-216), which runs at shutdown with no later pass. Rows read only stored record fields (scheduler_record_row, records.c:181); name and priority are copied into the record, so a rename or priority change cannot leave a run view stale. TASKS, PLAN NIGHT and CURRENT are still built every pass. Expiry (records.c:534-550) matches the window test end >= now - h*3600: the first integer after end + h*3600. Only finished records depend on now, and records can only leave the window; a clock set back below timeline_time forces a rebuild, and a smaller step back stays within [built, expiry), where the text is the same. HOURS changes are compared every pass. (5) CURRENT is written under property_mutex (publish.c:644-647). (6) task_row (test_agent_scheduler.c:419-435) matches by item name and checks the ID column. Non-blocking: records.c:514 and :541 compute the window edge in two floating-point forms, so for fractional HOURS the timeline could be rebuilt up to 1 s late at the exact boundary; negligible. Constraint recheck of eb08ebe1b..HEAD: task.c/plan.c/sky.c untouched; no strftime/gmtime/localtime added (ISO only via helpers); no p"
+        }
+      ],
+      "result": {
+        "summary": "Round 2: pass. All round-1 points fixed. (1) Docs: PROPERTIES.md SETTINGS row, SCHEDULER.md:186/386/1167 and INDIGO_SCHEDULER_GUIDE.md:406 now describe FLAGS; git grep finds no leftover TASK_STATE/label names. (2) build_task_list (publish.c:557-613): rows built unlocked, names/labels/values/count/state changed in one property_mutex section, publish after unlock; no bus call under the lock. (3) select golden comment (test_agent_scheduler_select.c:740-742) correct. (4) Generation: every records.c mutator bumps it (add, prune when removed, clear, clear_planned, add_planned; log_read_window via clear+add); scheduler_records_touch() at begin_run_record/add_history (exec.c:354/364) and begin_event/end_event (persist.c:176/186). These are the only writes to running, events, finished and planned outside records.c, except write_shutdown_records (persist.c:200-216), which runs at shutdown with no later pass. Rows read only stored record fields (scheduler_record_row, records.c:181); name and priority are copied into the record, so a rename or priority change cannot leave a run view stale. TASKS, PLAN NIGHT and CURRENT are still built every pass. Expiry (records.c:534-550) matches the window test end >= now - h*3600: the first integer after end + h*3600. Only finished records depend on now, and records can only leave the window; a clock set back below timeline_time forces a rebuild, and a smaller step back stays within [built, expiry), where the text is the same. HOURS changes are compared every pass. (5) CURRENT is written under property_mutex (publish.c:644-647). (6) task_row (test_agent_scheduler.c:419-435) matches by item name and checks the ID column. Non-blocking: records.c:514 and :541 compute the window edge in two floating-point forms, so for fractional HOURS the timeline could be rebuilt up to 1 s late at the exact boundary; negligible. Constraint recheck of eb08ebe1b..HEAD: task.c/plan.c/sky.c untouched; no strftime/gmtime/localtime added (ISO only via helpers); no p",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1238053.527,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "bf2aab87-7f0b-4226-a8bf-e9cfc615a980",
+      "event": "ticket/created",
+      "at": "2026-12-01T23:54:37.234986Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "875e380b-4d7e-4653-aa86-5a92c673f41e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T23:59:03.094581Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "e6495ea0-7ae2-4637-8b57-e168f35b238e",
+      "event": "ticket/note",
+      "at": "2026-12-02T03:30:45.859701Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Addition from the step-2 review (minor, in the same rework): fix records.c:301-305 so an unknown KIND value rejects the row when the header has a KIND column; fix records.c:545 so the window read keeps a record whose span reaches into the window (e.g. a long stopped event).",
+      "tokens": null
+    },
+    {
+      "event_id": "54997a71-366f-4310-b21b-fd13b2cf1324",
+      "event": "task/progress",
+      "at": "2026-12-02T03:30:54.516761Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Implementation started on branch ticket/5195f40a-6f1c-4c9b-8ea8-e39654ae809c"
+    },
+    {
+      "event_id": "17b4e3c9-c7fc-4429-9a46-296fb3aadba7",
+      "event": "ticket/started",
+      "at": "2026-12-02T03:30:54.517450Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5195f40a-6f1c-4c9b-8ea8-e39654ae809c",
+      "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a"
+    },
+    {
+      "event_id": "624f9c4f-8d67-4cc8-bd6d-7b0e9b9baa31",
+      "event": "task/progress",
+      "at": "2026-12-02T03:32:57.084714Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Implementer launched",
+      "attempt_id": "1800f7f4-21d9-4e65-8ce8-dcce62d67198",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9b7eedde-ccee-416c-a95f-8aa77e506a93",
+      "event": "task/progress",
+      "at": "2026-12-02T03:36:44.099904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Writing the record store additions and the step-2 review fixes in records.c"
+    },
+    {
+      "event_id": "daf64a57-7904-4507-940a-fc96033add89",
+      "event": "ticket/note",
+      "at": "2026-12-02T03:43:29.597986Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Step 3 implementer: the seeded regression of test_agent_scheduler_select hashed the light labels and lights of AGENT_SCHEDULER_TASK_STATE; it now hashes the AGENT_SCHEDULER_TASKS row and the list state. The 500 golden values were re-recorded; their selection columns (slot, reason, urgent, finished) are identical to the old table, only the hash column changed. Evidence: diff of the tables without the hash column is empty.",
+      "tokens": null
+    },
+    {
+      "event_id": "fc409646-f8f1-468c-b7c1-448612c6c37f",
+      "event": "task/progress",
+      "at": "2026-12-02T03:43:29.710147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Unit tests pass; starting the integration test row parser and label-check migration"
+    },
+    {
+      "event_id": "406ea187-38e3-4108-aff9-5fc5f198646f",
+      "event": "task/progress",
+      "at": "2026-12-02T03:55:56.667278Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Running the scheduler integration suite: test_agent_scheduler (all cases)"
+    },
+    {
+      "event_id": "eb7406bc-4a32-46d2-9ec4-f5f5f2a77c23",
+      "event": "task/progress",
+      "at": "2026-12-02T04:06:43.197015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1cb05228-776b-48b3-8c56-125c28b6952d",
+      "event": "task/progress",
+      "at": "2026-12-02T04:06:43.267235Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bf269a65-661f-4597-96dc-e7579c4d0ed3",
+      "event": "task/progress",
+      "at": "2026-12-02T04:06:43.272003Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "88ab8370-fb53-4ff9-9938-99f6ca56d579",
+      "event": "ticket/note",
+      "at": "2026-12-02T04:10:35.402687Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Step 3 implementer, step-2 review fixes: reproduced on the step-2 records.c (commit eb08ebe1b) with a small program: a row with KIND 'survey' under the full header was accepted (1), and the window read of 2026-11-06 returned 1 record, dropping a stopped event of night 2026-11-02 that ended 2026-11-11. After the fix the same program gives 0 (refused) and 2 records. The window rule is now 'the night date of the END is in the window' (scheduler_record_in_window), used by scheduler_log_read_window() and also by scheduler_records_prune(), which otherwise would drop the same record at the next regular check; both now take the longitude. Unit tests: unknown_kind_is_refused, window_keeps_a_record_reaching_into_it.",
+      "tokens": null
+    },
+    {
+      "event_id": "bd05eff4-1545-4561-aee0-4504e753f23e",
+      "event": "ticket/note",
+      "at": "2026-12-02T04:10:46.230242Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Step 3 implementer, design choices for the owner (conservative reading of SCHEDULER_DATA_MODEL.md): (1) publish_views() is the only writer, so AGENT_SCHEDULER_HISTORY is now published at the end of the pass and the row of a run arrives after the message of its end (step 2 published it at once); tests wait for the row. (2) The timeline lists the finished runs AND events of the HOURS window (section 5.4 says finished records) and the active event (STATE ACTIVE, END = START until it ends) beside the running run; the old cap of the newest 200 runs is gone with the light list. (3) AGENT_SCHEDULER_TASKS is Busy while a task or a hook runs (5.1 says 'while a task runs'). (4) PLAN.NIGHT dusk/dawn are the start/end of the scheduler's night at the NIGHT limit with the offsets, '-' when unknown, empty before the first plan; the date is the night date of dusk (or of now). (5) CURRENT is '#<task>.<run> <name>' from the running record. (6) Planned hook runs take run numbers like task runs (next_run + k per task in start order). (7) Two integration cases were renamed with their meaning: labels_have_uniform_columns -> views_parse_back_by_their_header, hook_with_a_script_error_has_an_alert_light -> hook_with_a_script_error_is_flagged; two were added: views_agree_on_every_run, task_list_is_defined_again_only_on_add_and_delete. (8) indigo_docs/PROPERTY_MANIPULATION.md had scheduler light-list and old history examples; the -e example now uses AGENT_AUX_SAFETY and the history examples the row format.",
+      "tokens": null
+    },
+    {
+      "event_id": "608acef2-4e37-4b1f-a93f-9db0f90c9260",
+      "event": "task/progress",
+      "at": "2026-12-02T04:13:03.090685Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "15ea1fc8-d2b1-4783-bf02-78c5dae6c84e",
+      "event": "check/passed",
+      "at": "2026-12-02T04:13:03.095419Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a475f15cf2da655300b5115dd503336bb2593485",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f9bd41e4-b45e-4320-8506-0a7be62db84c",
+      "event": "task/progress",
+      "at": "2026-12-02T04:14:56.856074Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Bench identical except plan time; rerunning flow check on the final tree"
+    },
+    {
+      "event_id": "363ed69f-8a81-48aa-8636-bae4ab78a903",
+      "event": "task/progress",
+      "at": "2026-12-02T04:14:57.109331Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e453a14c-6013-4a43-a566-9bb3fc4e947d",
+      "event": "task/progress",
+      "at": "2026-12-02T04:14:57.179193Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bf75895e-800a-46f4-bcd4-c35f20eb8de7",
+      "event": "task/progress",
+      "at": "2026-12-02T04:14:57.184082Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "abba1f44-362b-4d94-94b6-114cb6d57203",
+      "event": "task/progress",
+      "at": "2026-12-02T04:20:47.985158Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "663f033d-e308-4ed4-b332-4c06394b94c8",
+      "event": "check/passed",
+      "at": "2026-12-02T04:20:47.990650Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d4ab3169c4edcd23a33df30ec5328a1f6ef08373",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a981f350-2d9d-4dee-9453-4daaa594052b",
+      "event": "task/progress",
+      "at": "2026-12-02T04:21:10.489984Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Running tools/run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "836dabc3-8670-456f-920a-403cfa6444fa",
+      "event": "task/progress",
+      "at": "2026-12-02T05:06:19.493849Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "run_driver_test.py agent_scheduler --no-record: 259/259 OK; final flow check"
+    },
+    {
+      "event_id": "577566c7-13dd-4f7f-a6be-463b97d4fa71",
+      "event": "task/progress",
+      "at": "2026-12-02T05:06:19.819272Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b2599af9-b5da-4d65-a753-29d18abfffc6",
+      "event": "task/progress",
+      "at": "2026-12-02T05:06:19.892190Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "710cf1be-b19d-4ade-b61e-0eb301beed7e",
+      "event": "task/progress",
+      "at": "2026-12-02T05:06:19.901114Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "28ad5dfe-e00b-40ca-96f2-df867527e076",
+      "event": "task/progress",
+      "at": "2026-12-02T05:12:02.989653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a190f8a4-959f-4ee3-abae-7f752cbafaf1",
+      "event": "check/passed",
+      "at": "2026-12-02T05:12:02.995310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a1c0efe4cda53b22c5ed22e05ff5af9a513368df",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8fa9c301-8cf9-4dfc-93b9-c237328add41",
+      "event": "task/progress",
+      "at": "2026-12-02T05:12:37.395654Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "90b6bc09-d475-455b-b447-5aa50b945f93",
+      "event": "review/started",
+      "at": "2026-12-02T05:12:37.396269Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "1843dbf2-47ea-4413-9b20-e88a8f036728",
+      "event": "task/progress",
+      "at": "2026-12-02T05:12:55.942688Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "text": "Reviewer launched",
+      "attempt_id": "ec52057d-5a45-45cd-8d68-4c9ad1db9918",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9b735cea-5e78-443b-812d-7b407493641e",
+      "event": "task/progress",
+      "at": "2026-12-02T05:17:07.844479Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "text": "Building ASan scheduler integration test and running view cases"
+    },
+    {
+      "event_id": "bc6ea36a-313f-4413-a24d-f2dbe297db89",
+      "event": "task/progress",
+      "at": "2026-12-02T05:21:14.959140Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "846494fb-e82b-459d-b526-928e3b52c794",
+      "event": "task/progress",
+      "at": "2026-12-02T05:21:14.959177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "2a31c3f8-113a-4b54-8d1c-fd854f8b4674",
+      "event": "review/changes_requested",
+      "at": "2026-12-02T05:21:14.959847Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "a1c0efe4cda53b22c5ed22e05ff5af9a513368df"
+    },
+    {
+      "event_id": "02bb574d-850d-461b-b48b-3ce00c12e6be",
+      "event": "task/progress",
+      "at": "2026-12-02T05:21:44.229947Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Addressing review round 1 (docs, task list lock, view rebuild generation, CURRENT lock)"
+    },
+    {
+      "event_id": "691ade1f-eba7-42b6-97a7-852faabb7ee8",
+      "event": "task/progress",
+      "at": "2026-12-02T05:26:26.965147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Review fixes done; running run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "478bb1df-4596-4c3a-a7b0-949df5c4b2ba",
+      "event": "ticket/note",
+      "at": "2026-12-02T05:26:34.351078Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Step 3 review round 1 fixes: (1) stale state wording fixed in PROPERTIES.md (SETTINGS row), SCHEDULER.md (transitions note, estimate script error, test list), INDIGO_SCHEDULER_GUIDE.md (selection step) and a publish.c comment; the integration test keeps the old state words only in its task_condition() helper, which derives them from STATE and FLAGS on purpose. (2) build_task_list builds all rows first and changes names, labels, values, the count and the state in one property_mutex section; no bus call under the lock. (3) select golden comment says the hash column was re-recorded in step 3, the other columns unchanged. (4) The run views are rebuilt only when scheduler_records.generation changed (every records.c mutator and scheduler_records_touch() at the direct changes of the running run and the events), when HOURS changed, when the clock went back, or at scheduler_records_timeline_expiry(), the first second a finished record can leave the HOURS window. Byte identity: HISTORY and PLAN ENTRIES depend only on the store; TIMELINE depends on the store, HOURS and now, and its set of records cannot change between rebuilds because no record crosses the window edge before the expiry (unit test generation_and_timeline_expiry checks text at now == text at expiry-1 != text at expiry). PLAN NIGHT is still compared every pass (cheap). (5) CURRENT is written under property_mutex. (6) The integration task_row() takes '#<id>' and finds the item by its name, and for a name checks that the item name equals the row ID; two new cases use the ID form.",
+      "tokens": null
+    },
+    {
+      "event_id": "9609e483-97f6-4eb5-8fc0-936f40fccb34",
+      "event": "task/progress",
+      "at": "2026-12-02T05:41:55.283492Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0b2f7768-6e00-4692-af4b-c88f32a0fcb1",
+      "event": "task/progress",
+      "at": "2026-12-02T05:41:55.354161Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f3d4538f-9402-448d-8dde-c3a8f2a2be2f",
+      "event": "task/progress",
+      "at": "2026-12-02T05:41:55.359613Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "17e1f0c3-d828-4787-b3c5-38ffe044c7a9",
+      "event": "task/progress",
+      "at": "2026-12-02T05:47:45.773857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a04d9593-dbf6-4f6c-b96a-2dc0a8a50cc4",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f7c67a8c-a97f-486a-96a9-249fd9923012",
+      "event": "check/passed",
+      "at": "2026-12-02T05:47:45.780858Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f72471697981394867f3ed04b3b76fe45c963ea8",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "642a8ff6-d1b7-4e8c-a817-283266bad85d",
+      "event": "task/progress",
+      "at": "2026-12-02T05:48:18.895978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4860f365-cac4-415f-91f3-24023db483f4",
+      "event": "review/started",
+      "at": "2026-12-02T05:48:18.896734Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "01c245a9-34ee-42f5-badf-cbf0ecaa6f63",
+      "event": "task/progress",
+      "at": "2026-12-02T05:48:36.628401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "a777bfb1-40c9-4c8d-9b9d-22b892c8d550",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c5636eae-7462-4fae-9826-35ca33f38560",
+      "event": "task/progress",
+      "at": "2026-12-02T05:50:07.901923Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "text": "Reviewer: running the scheduler integration suite and unit tests on HEAD"
+    },
+    {
+      "event_id": "8a823f35-a4d7-48fb-8644-23c06109fac1",
+      "event": "task/progress",
+      "at": "2026-12-02T06:00:19.386031Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ccafdfb1-9be6-45a3-8bc9-dde71028986b",
+      "event": "review/passed",
+      "at": "2026-12-02T06:00:19.387079Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "229c143c-be7e-42a8-97e5-528d3d74471b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f72471697981394867f3ed04b3b76fe45c963ea8"
+    },
+    {
+      "event_id": "0ba2c11d-2608-4af5-a655-aeedc94d0a8e",
+      "event": "ticket/note",
+      "at": "2026-12-02T06:00:35.748676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Round 2 review passed. Open points carried to the owner's morning report: history row arrives after the run-end message; timeline lists events incl. the active one; TASKS Busy during hooks; NIGHT dusk/dawn meaning; two integration cases renamed; timeline rebuilt when the clock goes back; minor: records.c:514/:541 window edge in two float forms (fractional HOURS, rebuild up to 1 s late).",
+      "tokens": null
+    },
+    {
+      "event_id": "85434b7d-2a0c-42b2-82e9-2e303063f94d",
+      "event": "ticket/closed",
+      "at": "2026-12-02T06:00:36.139985Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-02T06:00:36.139951Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9f261a36002caed6531f38292e7b285bdd92805a"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a475f15cf2da655300b5115dd503336bb2593485",
+        "tree": "e1f80b50010820f6d7b5ce47cdc6cd17314579b5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T04:06:43.266515Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5195f40a-6f1c-4c9b-8ea8-e39654ae809c/e1f80b500108-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a475f15cf2da655300b5115dd503336bb2593485",
+        "tree": "e1f80b50010820f6d7b5ce47cdc6cd17314579b5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T04:13:03.089813Z",
+        "duration_s": 379.8,
+        "log": "/tmp/factory-flow/5195f40a-6f1c-4c9b-8ea8-e39654ae809c/e1f80b500108-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d4ab3169c4edcd23a33df30ec5328a1f6ef08373",
+        "tree": "2d005ad1b6966155b9fea3680fc74b3153491fc9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T04:14:57.178390Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5195f40a-6f1c-4c9b-8ea8-e39654ae809c/2d005ad1b696-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d4ab3169c4edcd23a33df30ec5328a1f6ef08373",
+        "tree": "2d005ad1b6966155b9fea3680fc74b3153491fc9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T04:20:47.984252Z",
+        "duration_s": 350.8,
+        "log": "/tmp/factory-flow/5195f40a-6f1c-4c9b-8ea8-e39654ae809c/2d005ad1b696-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a1c0efe4cda53b22c5ed22e05ff5af9a513368df",
+        "tree": "ded30135139fa79784ad0a4b391dc144ac5c69bc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T05:06:19.889864Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5195f40a-6f1c-4c9b-8ea8-e39654ae809c/ded30135139f-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a1c0efe4cda53b22c5ed22e05ff5af9a513368df",
+        "tree": "ded30135139fa79784ad0a4b391dc144ac5c69bc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T05:12:02.988764Z",
+        "duration_s": 343.1,
+        "log": "/tmp/factory-flow/5195f40a-6f1c-4c9b-8ea8-e39654ae809c/ded30135139f-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f72471697981394867f3ed04b3b76fe45c963ea8",
+        "tree": "c708466f8b75b7e41a8dd9df0a8d1b5ac3255ea2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T05:41:55.353078Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5195f40a-6f1c-4c9b-8ea8-e39654ae809c/c708466f8b75-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f72471697981394867f3ed04b3b76fe45c963ea8",
+        "tree": "c708466f8b75b7e41a8dd9df0a8d1b5ac3255ea2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T05:47:45.772506Z",
+        "duration_s": 350.4,
+        "log": "/tmp/factory-flow/5195f40a-6f1c-4c9b-8ea8-e39654ae809c/c708466f8b75-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Verdict: changes (small; no defect found in the core logic).\n\nVerified: publish_views() (publish.c:662) is the only writer of view text and is called only at the end of scheduler_pass() (exec.c:1375). Every command (command_handler ends in scheduler_pass, commands.c:848) and every tick reach it, including delete, edit, urgent, hooks, hold, CLEAR_HISTORY, NIGHTS/HOURS and RESTORE_STATE. load_history() (persist.c:135) changes the store outside a pass; the next 0.5 s tick publishes it, which is acceptable. Planned run numbers (next_run + taken per slot, publish.c:259) and REPEAT done = run-1 / done after success are consistent with begin_run_record/add_history. start, end, edit and delete all set plan_dirty, so the planned records are rebuilt in the same pass. The window/prune change keeps a superset (end-night >= start-night). No leftover references to the removed names in the repo (git grep). ISO only via scheduler_time_to_iso. plan.c, task.c and sky.c are untouched. The golden re-record is justified: the slot/reason/urgent/finished columns of all 500 rows are identical to eb08ebe1b (diff without the hash column is empty). Formatting is clean (no blank lines in bodies, single-line calls). I ran the ASan integration build for the filters views, task_list, timeline, history and delete: 19/19 passed, no ASan or LSan reports.\n\nRequired:\n1. Stale docs that still describe the removed label states:\n - indigo_docs/PROPERTIES.md:781 (SETTINGS) \"a task whose target can never stand within the limits is shown as `UNREACHABLE`\": it is now the `unreachable` flag in FLAGS of AGENT_SCHEDULER_TASKS.\n - indigo_drivers/agent_scheduler/doc/SCHEDULER.md:186 \"`DISABLED`, `SCRIPT ERROR`, `UNREACHABLE`, `UNPLANNED` and `HOOK` are labels of the task list, not states\": they are now FLAGS (`disabled`, `script error`, `unreachable`, `unplanned`, `hook`).\n - indigo_docs/INDIGO_SCHEDULER_GUIDE.md:406 \"... or `UNPLANNED` when no later run fits\": now STATE stays and FLAGS has `unplanned`.\n2. publish.c:578-600 (build_task_list, redefine branch): each item is renamed under its own property_mutex section, and TASKS_PROPERTY->count is set in a later section. A client enumeration (define_copy, indigo_agent_scheduler.c:425) between them can copy a list with mixed old and new item names, including duplicate names after a delete shifts the items. The old update_task_state_property renamed all items in one critical section, and internal.h documents property_mutex as guarding the task list. Fix: build the rows first, then rename, set the values and set the count under one lock.\n3. indigo_test/unit/test_agent_scheduler_select.c:740: the comment says the golden values were \"recorded from the first extracted version ... before any later edit\". The hash column was re-recorded in step 3 (it hashes the TASKS row and the list state). Say so.\n\nNon-blocking (for the owner):\n- Performance: publish_views() now rebuilds, mallocs (count*1024 B) and strcmps the whole HISTORY and TIMELINE text on every pass (TICK_INTERVAL 0.5 s). Before, history was rebuilt only when a record ended and the timeline at the regular check. At the default 7 nights this is negligible. With NIGHTS up to 366 and HOURS -1 it can reach several MB of formatting and comparison twice per second. A store generation counter plus the HOURS window edge would avoid that.\n- update_current (publish.c:638-639) writes CURRENT without property_mutex. This predates step 3 (same in step 2).\n- The integration helper task_row() finds a row by NAME, not by the ID item name. Columns are found by HEADER as required.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a1c0efe4cda53b22c5ed22e05ff5af9a513368df",
+        "tree": "ded30135139fa79784ad0a4b391dc144ac5c69bc",
+        "at": "2026-12-02T05:21:14.959037Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2: pass. All round-1 points fixed. (1) Docs: PROPERTIES.md SETTINGS row, SCHEDULER.md:186/386/1167 and INDIGO_SCHEDULER_GUIDE.md:406 now describe FLAGS; git grep finds no leftover TASK_STATE/label names. (2) build_task_list (publish.c:557-613): rows built unlocked, names/labels/values/count/state changed in one property_mutex section, publish after unlock; no bus call under the lock. (3) select golden comment (test_agent_scheduler_select.c:740-742) correct. (4) Generation: every records.c mutator bumps it (add, prune when removed, clear, clear_planned, add_planned; log_read_window via clear+add); scheduler_records_touch() at begin_run_record/add_history (exec.c:354/364) and begin_event/end_event (persist.c:176/186). These are the only writes to running, events, finished and planned outside records.c, except write_shutdown_records (persist.c:200-216), which runs at shutdown with no later pass. Rows read only stored record fields (scheduler_record_row, records.c:181); name and priority are copied into the record, so a rename or priority change cannot leave a run view stale. TASKS, PLAN NIGHT and CURRENT are still built every pass. Expiry (records.c:534-550) matches the window test end >= now - h*3600: the first integer after end + h*3600. Only finished records depend on now, and records can only leave the window; a clock set back below timeline_time forces a rebuild, and a smaller step back stays within [built, expiry), where the text is the same. HOURS changes are compared every pass. (5) CURRENT is written under property_mutex (publish.c:644-647). (6) task_row (test_agent_scheduler.c:419-435) matches by item name and checks the ID column. Non-blocking: records.c:514 and :541 compute the window edge in two floating-point forms, so for fractional HOURS the timeline could be rebuilt up to 1 s late at the exact boundary; negligible. Constraint recheck of eb08ebe1b..HEAD: task.c/plan.c/sky.c untouched; no strftime/gmtime/localtime added (ISO only via helpers); no platform ifdefs; no {0}; git diff --check clean; no README changes; no rg. Tests run on HEAD f72471697: unit test_agent_scheduler_records all passed (includes generation_and_timeline_expiry); integration test_agent_scheduler 237 run, 237 passed, 0 failed. The two -Wformat-truncation warnings at test_agent_scheduler.c:3132/3134 predate this step.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f72471697981394867f3ed04b3b76fe45c963ea8",
+        "tree": "c708466f8b75b7e41a8dd9df0a8d1b5ac3255ea2",
+        "at": "2026-12-02T06:00:19.385920Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-02T03:30:45.859191Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Addition from the step-2 review (minor, in the same rework): fix records.c:301-305 so an unknown KIND value rejects the row when the header has a KIND column; fix records.c:545 so the window read keeps a record whose span reaches into the window (e.g. a long stopped event).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T03:43:29.597479Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Step 3 implementer: the seeded regression of test_agent_scheduler_select hashed the light labels and lights of AGENT_SCHEDULER_TASK_STATE; it now hashes the AGENT_SCHEDULER_TASKS row and the list state. The 500 golden values were re-recorded; their selection columns (slot, reason, urgent, finished) are identical to the old table, only the hash column changed. Evidence: diff of the tables without the hash column is empty.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T04:10:35.402150Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Step 3 implementer, step-2 review fixes: reproduced on the step-2 records.c (commit eb08ebe1b) with a small program: a row with KIND 'survey' under the full header was accepted (1), and the window read of 2026-11-06 returned 1 record, dropping a stopped event of night 2026-11-02 that ended 2026-11-11. After the fix the same program gives 0 (refused) and 2 records. The window rule is now 'the night date of the END is in the window' (scheduler_record_in_window), used by scheduler_log_read_window() and also by scheduler_records_prune(), which otherwise would drop the same record at the next regular check; both now take the longitude. Unit tests: unknown_kind_is_refused, window_keeps_a_record_reaching_into_it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T04:10:46.229698Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Step 3 implementer, design choices for the owner (conservative reading of SCHEDULER_DATA_MODEL.md): (1) publish_views() is the only writer, so AGENT_SCHEDULER_HISTORY is now published at the end of the pass and the row of a run arrives after the message of its end (step 2 published it at once); tests wait for the row. (2) The timeline lists the finished runs AND events of the HOURS window (section 5.4 says finished records) and the active event (STATE ACTIVE, END = START until it ends) beside the running run; the old cap of the newest 200 runs is gone with the light list. (3) AGENT_SCHEDULER_TASKS is Busy while a task or a hook runs (5.1 says 'while a task runs'). (4) PLAN.NIGHT dusk/dawn are the start/end of the scheduler's night at the NIGHT limit with the offsets, '-' when unknown, empty before the first plan; the date is the night date of dusk (or of now). (5) CURRENT is '#<task>.<run> <name>' from the running record. (6) Planned hook runs take run numbers like task runs (next_run + k per task in start order). (7) Two integration cases were renamed with their meaning: labels_have_uniform_columns -> views_parse_back_by_their_header, hook_with_a_script_error_has_an_alert_light -> hook_with_a_script_error_is_flagged; two were added: views_agree_on_every_run, task_list_is_defined_again_only_on_add_and_delete. (8) indigo_docs/PROPERTY_MANIPULATION.md had scheduler light-list and old history examples; the -e example now uses AGENT_AUX_SAFETY and the history examples the row format.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T05:26:34.350393Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Step 3 review round 1 fixes: (1) stale state wording fixed in PROPERTIES.md (SETTINGS row), SCHEDULER.md (transitions note, estimate script error, test list), INDIGO_SCHEDULER_GUIDE.md (selection step) and a publish.c comment; the integration test keeps the old state words only in its task_condition() helper, which derives them from STATE and FLAGS on purpose. (2) build_task_list builds all rows first and changes names, labels, values, the count and the state in one property_mutex section; no bus call under the lock. (3) select golden comment says the hash column was re-recorded in step 3, the other columns unchanged. (4) The run views are rebuilt only when scheduler_records.generation changed (every records.c mutator and scheduler_records_touch() at the direct changes of the running run and the events), when HOURS changed, when the clock went back, or at scheduler_records_timeline_expiry(), the first second a finished record can leave the HOURS window. Byte identity: HISTORY and PLAN ENTRIES depend only on the store; TIMELINE depends on the store, HOURS and now, and its set of records cannot change between rebuilds because no record crosses the window edge before the expiry (unit test generation_and_timeline_expiry checks text at now == text at expiry-1 != text at expiry). PLAN NIGHT is still compared every pass (cheap). (5) CURRENT is written under property_mutex. (6) The integration task_row() takes '#<id>' and finds the item by its name, and for a name checks that the item name equals the row ID; two new cases use the ID form.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T06:00:35.747922Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Round 2 review passed. Open points carried to the owner's morning report: history row arrives after the run-end message; timeline lists events incl. the active one; TASKS Busy during hooks; NIGHT dusk/dawn meaning; two integration cases renamed; timeline rebuilt when the clock goes back; minor: records.c:514/:541 window edge in two float forms (fractional HOURS, rebuild up to 1 s late).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9f261a36002caed6531f38292e7b285bdd92805a",
+      "tree": "c708466f8b75b7e41a8dd9df0a8d1b5ac3255ea2",
+      "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a",
+      "at": "2026-12-02T06:00:35.971210Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T23:54:37.234415Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-01T23:59:03.094532Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 8964869.141,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 61,
+    "sha256": "4ed544904f68cc00aad9b187a7c98564630fc767bb40059a98d50985ce9b01e3"
+  }
+}
