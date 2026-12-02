@@ -607,7 +607,7 @@ Open functions:
 - *indigo_uni_open_serial_with_config()* - open serial with a configuration string of the form "9600-8N1"
 - *indigo_uni_open_client_socket()* / *indigo_uni_client_tcp_socket()* / *indigo_uni_client_udp_socket()* - open a TCP or UDP client socket
 - *indigo_uni_open_url()* - open a TCP or UDP connection from a URL (see below)
-- *indigo_uni_open_file()* / *indigo_uni_create_file()* - open or create a file
+- *indigo_uni_open_file()* / *indigo_uni_create_file()* / *indigo_uni_append_file()* - open, create or append to a file
 - *indigo_uni_open_hid()* - open a HID device by vendor/product id
 
 Input functions:

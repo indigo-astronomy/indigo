@@ -19,7 +19,7 @@
 // version history
 // 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
 
-/** INDIGO Scheduler agent, task properties, selectors, night plan and timeline
+/** INDIGO Scheduler agent, task properties, selectors, night plan and the views
  \file indigo_agent_scheduler_publish.c
  */
 
@@ -55,7 +55,7 @@ void publish_task_property(indigo_device *device, int slot, task_publish_bit bit
 	publish(device, PUBLISH_TASKS);
 }
 
-static void publish_list_property(indigo_device *device, indigo_property *property, unsigned define_bit, unsigned update_bit) {
+static void publish_selector(indigo_device *device, indigo_property *property, unsigned define_bit, unsigned update_bit) {
 	if (PRIVATE_DATA->publication.mask & define_bit) {
 		indigo_delete_property(device, property, NULL);
 		indigo_define_property(device, property, NULL);
@@ -64,7 +64,7 @@ static void publish_list_property(indigo_device *device, indigo_property *proper
 	}
 }
 
-// each pending property once, in the order of SCHEDULER.md "Publishing"; a list whose items changed is deleted and defined again
+// each pending property once, in the order of SCHEDULER.md "Publishing"; the task list is deleted and defined again only when a task was added or deleted, the run views are only updated
 void publish_pending(indigo_device *device) {
 	unsigned mask = PRIVATE_DATA->publication.mask;
 	if (mask == 0) {
@@ -85,17 +85,29 @@ void publish_pending(indigo_device *device) {
 			}
 		}
 	}
-	publish_list_property(device, TASK_STATE_PROPERTY, PUBLISH_TASK_STATE_DEFINE, PUBLISH_TASK_STATE_UPDATE);
+	if (mask & PUBLISH_TASK_LIST_DEFINE) {
+		indigo_delete_property(device, TASKS_PROPERTY, NULL);
+		indigo_define_property(device, TASKS_PROPERTY, NULL);
+	} else if (mask & PUBLISH_TASK_LIST_UPDATE) {
+		indigo_update_property(device, TASKS_PROPERTY, NULL);
+	}
 	if (mask & PUBLISH_STATE) {
 		indigo_update_property(device, STATE_PROPERTY, NULL);
 	}
 	if (mask & PUBLISH_CURRENT) {
 		indigo_update_property(device, CURRENT_PROPERTY, NULL);
 	}
-	publish_list_property(device, PLAN_PROPERTY, PUBLISH_PLAN_DEFINE, PUBLISH_PLAN_UPDATE);
-	publish_list_property(device, TIMELINE_PROPERTY, PUBLISH_TIMELINE_DEFINE, PUBLISH_TIMELINE_UPDATE);
+	if (mask & PUBLISH_HISTORY) {
+		indigo_update_property(device, HISTORY_PROPERTY, NULL);
+	}
+	if (mask & PUBLISH_PLAN) {
+		indigo_update_property(device, PLAN_PROPERTY, NULL);
+	}
+	if (mask & PUBLISH_TIMELINE) {
+		indigo_update_property(device, TIMELINE_PROPERTY, NULL);
+	}
 	for (int role = 0; role < ROLE_COUNT; role++) {
-		publish_list_property(device, AGENT_LIST_PROPERTY(role), PUBLISH_SELECTOR_DEFINE(role), PUBLISH_SELECTOR_UPDATE(role));
+		publish_selector(device, AGENT_LIST_PROPERTY(role), PUBLISH_SELECTOR_DEFINE(role), PUBLISH_SELECTOR_UPDATE(role));
 	}
 	PRIVATE_DATA->publication.mask = 0;
 }
@@ -119,101 +131,11 @@ const char *task_priority_text(indigo_device *device, scheduler_task *task, char
 	return scheduler_task_priority_text(&model, task, text, size);
 }
 
-// redefines the list only when its items or labels changed
-static void update_task_state_property(indigo_device *device) {
-	scheduler_model model;
-	build_model(device, &model);
-	bool redefine = PRIVATE_DATA->task_state_count != PRIVATE_DATA->order_count;
-	char (*labels)[INDIGO_VALUE_SIZE] = PRIVATE_DATA->label_buffer;
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		int slot = PRIVATE_DATA->order[i];
-		scheduler_task_state_label(&model, PRIVATE_DATA->tasks + slot, labels[i], INDIGO_VALUE_SIZE);
-		if (!redefine && (PRIVATE_DATA->task_state_slots[i] != slot || strcmp(PRIVATE_DATA->task_state_labels[i], labels[i]))) {
-			redefine = true;
-		}
-	}
-	if (redefine) {
-		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
-		for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-			char name[INDIGO_NAME_SIZE];
-			snprintf(name, sizeof(name), AGENT_SCHEDULER_TASK_STATE_ITEM_NAME, PRIVATE_DATA->order[i]);
-			indigo_init_light_item(TASK_STATE_PROPERTY->items + i, name, labels[i], scheduler_task_light(&model, PRIVATE_DATA->tasks + PRIVATE_DATA->order[i]));
-			strcpy(PRIVATE_DATA->task_state_labels[i], labels[i]);
-			PRIVATE_DATA->task_state_slots[i] = PRIVATE_DATA->order[i];
-		}
-		TASK_STATE_PROPERTY->count = PRIVATE_DATA->order_count;
-		PRIVATE_DATA->task_state_count = PRIVATE_DATA->order_count;
-		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
-		publish(device, PUBLISH_TASK_STATE_DEFINE);
-	} else {
-		// the label of a hook names no state, so a script error found by its estimate changes only the light
-		bool changed = false;
-		for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-			indigo_property_state state = scheduler_task_light(&model, PRIVATE_DATA->tasks + PRIVATE_DATA->order[i]);
-			if (TASK_STATE_PROPERTY->items[i].light.value != state) {
-				pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
-				TASK_STATE_PROPERTY->items[i].light.value = state;
-				pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
-				changed = true;
-			}
-		}
-		if (changed) {
-			publish(device, PUBLISH_TASK_STATE_UPDATE);
-		}
-	}
-}
-
-static void update_counters(indigo_device *device) {
-	int done = 0, failed = 0;
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->order[i];
-		if (task->state == TASK_DONE) {
-			done++;
-		} else if (task->state == TASK_FAILED || task->state == TASK_EXPIRED) {
-			failed++;
-		}
-	}
-	if (STATE_DONE_ITEM->number.value != done || STATE_FAILED_ITEM->number.value != failed || STATE_URGENT_DONE_ITEM->number.value != PRIVATE_DATA->history.urgent_done || STATE_URGENT_FAILED_ITEM->number.value != PRIVATE_DATA->history.urgent_failed || STATE_TOTAL_ITEM->number.value != PRIVATE_DATA->order_count) {
-		STATE_DONE_ITEM->number.value = done;
-		STATE_FAILED_ITEM->number.value = failed;
-		STATE_URGENT_DONE_ITEM->number.value = PRIVATE_DATA->history.urgent_done;
-		STATE_URGENT_FAILED_ITEM->number.value = PRIVATE_DATA->history.urgent_failed;
-		STATE_TOTAL_ITEM->number.value = PRIVATE_DATA->order_count;
-		publish(device, PUBLISH_STATE);
-	}
-}
-
 // the update with the message stays where the state changes; it carries the counters, which then owe the bus nothing more
 void set_scheduler_state(indigo_device *device, indigo_property_state state, const char *message) {
 	STATE_PROPERTY->state = state;
 	indigo_update_property(device, STATE_PROPERTY, message);
 	PRIVATE_DATA->publication.mask &= ~PUBLISH_STATE;
-}
-
-static void update_current(indigo_device *device) {
-	const char *current = PRIVATE_DATA->current >= 0 && PRIVATE_DATA->phase != RUN_IDLE ? PRIVATE_DATA->tasks[PRIVATE_DATA->current].header.name : "";
-	if (strcmp(indigo_get_text_item_value(CURRENT_CURRENT_ITEM), current) || strcmp(indigo_get_text_item_value(CURRENT_REASON_ITEM), PRIVATE_DATA->reason)) {
-		indigo_set_text_item_value(CURRENT_CURRENT_ITEM, current);
-		indigo_set_text_item_value(CURRENT_REASON_ITEM, PRIVATE_DATA->reason);
-		publish(device, PUBLISH_CURRENT);
-	}
-}
-
-// the history is published as one line per run, oldest first; the timeline follows it. It is published at once, also inside a pass: the entry of a run comes before the message of its end, which clients read together
-void update_history_property(indigo_device *device) {
-	char *text = scheduler_history_lines(&PRIVATE_DATA->history);
-	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
-	indigo_set_text_item_value(HISTORY_ENTRIES_ITEM, text);
-	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
-	free(text);
-	indigo_update_property(device, HISTORY_PROPERTY, NULL);
-	PRIVATE_DATA->due.timeline_dirty = true;
-}
-
-void refresh(indigo_device *device) {
-	update_task_state_property(device);
-	update_counters(device);
-	update_current(device);
 }
 
 int compare_names(const void *a, const void *b) {
@@ -283,15 +205,6 @@ const char *plan_hook_name(run_kind kind) {
 	}
 }
 
-static void plan_hook_label(indigo_device *device, scheduler_plan_run *run, char *label, size_t size) {
-	scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->plan_hook_slots[run->hook];
-	char when[48], priority[32];
-	time_range(run->start, run->end, when, sizeof(when));
-	snprintf(priority, sizeof(priority), "hook %s", PRIVATE_DATA->plan_hook_names[run->hook]);
-	const char *columns[] = { when, task->header.name, "-", priority, run->running ? "RUNNING" : "PLANNED", "-" };
-	join_label(label, size, 6, columns);
-}
-
 // adds the expected run of a night hook when its item names a task
 static int add_plan_hook(indigo_device *device, int count, indigo_item *item, const char *name, time_t time, time_t now) {
 	int slot = hook_slot(device, item);
@@ -320,74 +233,52 @@ static int add_plan_hook(indigo_device *device, int count, indigo_item *item, co
 	return count + 1;
 }
 
-static void plan_run_label(indigo_device *device, scheduler_plan_run *run, char *label, size_t size) {
-	if (run->task < 0) {
-		plan_hook_label(device, run, label, size);
-		return;
-	}
-	scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->plan_slots[run->task];
-	char when[48], runs[32], priority[48];
-	time_range(run->start, run->end, when, sizeof(when));
-	snprintf(runs, sizeof(runs), "run %d/%d", run->run, task->header.repeat);
-	bool flips = indigo_scheduler_run_flips(&PRIVATE_DATA->sky, &task->target, &task->header, run->start, PRIVATE_DATA->plan_tasks[run->task].duration, &PRIVATE_DATA->plan_flip);
-	const char *columns[] = { when, task->header.name, runs, task_priority_text(device, task, priority, sizeof(priority)), run->running ? "RUNNING" : "PLANNED", flips ? "meridian flip" : "-" };
-	join_label(label, size, 6, columns);
+// the quality of a run of the task from start to end in percent, -1 when it is not known
+int run_quality(indigo_device *device, scheduler_task *task, time_t start, time_t end) {
+	double quality = indigo_scheduler_run_quality(&PRIVATE_DATA->sky, task_target(task), &task->header, start, (int)(end - start));
+	return quality < 0 ? -1 : (int)lround(quality);
 }
 
-// publishes a light list: redefined only when its items or labels change, updated in place when only the lights change; published holds what clients have after the publication
-static void publish_list(indigo_device *device, indigo_property *property, const char *item_format, char (*published)[INDIGO_VALUE_SIZE], indigo_property_state *published_states, int *published_count, char (*labels)[INDIGO_VALUE_SIZE], indigo_property_state *states, int count, unsigned define_bit, unsigned update_bit) {
-	bool redefine = count != *published_count;
-	bool changed = false;
-	for (int i = 0; i < count && !redefine; i++) {
-		if (strcmp(labels[i], published[i])) {
-			redefine = true;
-		} else if (states[i] != published_states[i]) {
-			changed = true;
+// the planned records of a new plan, SCHEDULER_DATA_MODEL.md section 3: every run that is not running, with the run number it gets when it is the next run of its task to start and the expected quality; the running run is the running record
+static void plan_records(indigo_device *device, int runs) {
+	double longitude = site_longitude(device);
+	int taken[MAX_TASKS] = { 0 };
+	scheduler_records_clear_planned(&PRIVATE_DATA->records);
+	for (int i = 0; i < runs; i++) {
+		scheduler_plan_run *run = PRIVATE_DATA->plan_runs + i;
+		if (run->running) {
+			continue;
 		}
-	}
-	if (redefine || changed) {
-		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
-		for (int i = 0; i < count; i++) {
-			if (redefine) {
-				char name[INDIGO_NAME_SIZE];
-				snprintf(name, sizeof(name), item_format, i);
-				indigo_init_light_item(property->items + i, name, labels[i], states[i]);
-			} else {
-				// the bus sends an update only for a value that differs from the previous one, which init would overwrite
-				property->items[i].light.value = states[i];
+		int slot = run->task >= 0 ? PRIVATE_DATA->plan_slots[run->task] : PRIVATE_DATA->plan_hook_slots[run->hook];
+		scheduler_task *task = PRIVATE_DATA->tasks + slot;
+		scheduler_record record;
+		char priority[SCHEDULER_PRIORITY_SIZE], text[SCHEDULER_PRIORITY_SIZE];
+		const char *reason = "";
+		memset(&record, 0, sizeof(record));
+		record.task = task->id;
+		record.number = task->next_run + taken[slot]++;
+		record.start = run->start;
+		record.end = run->end;
+		record.state = RECORD_PLANNED;
+		record.quality = -1;
+		if (run->task >= 0) {
+			record.kind = is_urgent(task) ? RECORD_KIND_URGENT : RECORD_KIND_TASK;
+			snprintf(priority, sizeof(priority), "%s", task_priority_text(device, task, text, sizeof(text)));
+			// the successful runs before this one
+			record.done = run->run - 1;
+			record.repeat = task->header.repeat;
+			record.quality = run_quality(device, task, run->start, run->end);
+			if (indigo_scheduler_run_flips(&PRIVATE_DATA->sky, task_target(task), &task->header, run->start, PRIVATE_DATA->plan_tasks[run->task].duration, &PRIVATE_DATA->plan_flip)) {
+				reason = "meridian flip";
 			}
-			strcpy(published[i], labels[i]);
-			published_states[i] = states[i];
+		} else {
+			record.kind = RECORD_KIND_HOOK;
+			snprintf(priority, sizeof(priority), "hook %s", PRIVATE_DATA->plan_hook_names[run->hook]);
 		}
-		property->count = count;
-		*published_count = count;
-		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+		scheduler_night_date(record.start, longitude, record.night, sizeof(record.night));
+		scheduler_record_set_text(&record, task->header.name, priority, reason);
+		scheduler_records_add_planned(&PRIVATE_DATA->records, &record);
 	}
-	if (redefine) {
-		publish(device, define_bit);
-	} else if (changed) {
-		publish(device, update_bit);
-	}
-}
-
-static void publish_plan(indigo_device *device, char (*labels)[INDIGO_VALUE_SIZE], indigo_property_state *states, int count) {
-	publish_list(device, PLAN_PROPERTY, AGENT_SCHEDULER_PLAN_ITEM_NAME, PRIVATE_DATA->plan_labels, PRIVATE_DATA->plan_states, &PRIVATE_DATA->plan_count, labels, states, count, PUBLISH_PLAN_DEFINE, PUBLISH_PLAN_UPDATE);
-	PRIVATE_DATA->due.timeline_dirty = true;
-}
-
-// the history entries whose run ended inside the window, oldest first, followed by the published night plan; called after a change of either and on every check, when entries leave the window
-void update_timeline(indigo_device *device) {
-	char (*labels)[INDIGO_VALUE_SIZE] = PRIVATE_DATA->timeline_build_labels;
-	indigo_property_state *states = PRIVATE_DATA->timeline_build_states;
-	double window = TIMELINE_HISTORY_WINDOW_HOURS_ITEM->number.value;
-	time_t now = time(NULL);
-	int count = scheduler_history_timeline(&PRIVATE_DATA->history, now, window, labels, states);
-	for (int i = 0; i < PRIVATE_DATA->plan_count; i++) {
-		strcpy(labels[count], PRIVATE_DATA->plan_labels[i]);
-		states[count++] = PRIVATE_DATA->plan_states[i];
-	}
-	PRIVATE_DATA->due.timeline_dirty = false;
-	publish_list(device, TIMELINE_PROPERTY, AGENT_SCHEDULER_TIMELINE_ITEM_NAME, PRIVATE_DATA->timeline_labels, PRIVATE_DATA->timeline_states, &PRIVATE_DATA->timeline_count, labels, states, count, PUBLISH_TIMELINE_DEFINE, PUBLISH_TIMELINE_UPDATE);
 }
 
 // whether a planned task run starts within from and end
@@ -453,8 +344,6 @@ static int plan_visibility(indigo_device *device, int count, int hook_count, tim
 
 // the forecast of the rest of the night: the runs the scheduler would make if every run took its duration and succeeded
 void update_plan(indigo_device *device, time_t now) {
-	char (*labels)[INDIGO_VALUE_SIZE] = PRIVATE_DATA->plan_build_labels;
-	indigo_property_state *states = PRIVATE_DATA->plan_build_states;
 	// the meridian flip is assumed not to change during the night, planning reads only this copy
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	pthread_mutex_lock(&observed->mutex);
@@ -545,18 +434,23 @@ void update_plan(indigo_device *device, time_t now) {
 		}
 	}
 	PRIVATE_DATA->plan_run_count = runs;
+	plan_records(device, runs);
+	// the NIGHT item: the scheduler's night the plan was made for and the end of the plan
+	PRIVATE_DATA->plan_night_start = night != NULL && night->start_known ? night->start : 0;
+	PRIVATE_DATA->plan_night_end = night != NULL && night->end_known ? night->end : 0;
+	PRIVATE_DATA->plan_end = end;
+	scheduler_night_date(PRIVATE_DATA->plan_night_start > 0 ? PRIVATE_DATA->plan_night_start : now, site_longitude(device), PRIVATE_DATA->plan_night_date, sizeof(PRIVATE_DATA->plan_night_date));
 	bool planned[MAX_TASKS] = { false };
-	int items = 0;
-	for (int i = 0; i < runs && items < MAX_PLAN_ITEMS; i++) {
-		plan_run_label(device, PRIVATE_DATA->plan_runs + i, labels[items], INDIGO_VALUE_SIZE);
-		states[items++] = PRIVATE_DATA->plan_runs[i].running ? INDIGO_BUSY_STATE : INDIGO_IDLE_STATE;
+	for (int i = 0; i < runs; i++) {
 		if (PRIVATE_DATA->plan_runs[i].task >= 0) {
 			planned[PRIVATE_DATA->plan_runs[i].task] = true;
 		}
 	}
-	// the plan lists only the planned runs, a task that could run without a run in it is UNPLANNED in the task list with the reason
+	// the plan lists only the planned runs, a task that could run without a run in it has the flag unplanned in the task list with the reason
 	bool unplanned[MAX_TASKS] = { false };
 	const char *reasons[MAX_TASKS] = { NULL };
+	// where the run limit cut the plan off, 0 when it did not
+	time_t cut = indigo_scheduler_plan_cut(PRIVATE_DATA->plan_runs, runs, MAX_PLAN_RUNS, end);
 	for (int i = 0; i < count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->plan_slots[i];
 		if (planned[i] || !PRIVATE_DATA->plan_tasks[i].selectable || task->state == TASK_RUNNING) {
@@ -564,32 +458,25 @@ void update_plan(indigo_device *device, time_t now) {
 		}
 		time_t from = PRIVATE_DATA->plan_tasks[i].available_from > now ? PRIVATE_DATA->plan_tasks[i].available_from : now;
 		const char *reason = NULL;
-		time_t start = indigo_scheduler_points_next(&PRIVATE_DATA->sky, &task->points, &task->header, from, PRIVATE_DATA->plan_tasks[i].duration, end, &reason);
-		if (start > 0 || reason == NULL) {
+		time_t start = indigo_scheduler_points_next(&PRIVATE_DATA->sky, task_points(task), &task->header, from, PRIVATE_DATA->plan_tasks[i].duration, end, &reason);
+		if (start > 0 && cut > 0 && indigo_scheduler_points_next(&PRIVATE_DATA->sky, task_points(task), &task->header, from > cut ? from : cut, PRIVATE_DATA->plan_tasks[i].duration, end, NULL) > 0) {
+			// the task could run after the plan ended at its run limit
+			reason = PLAN_FULL_REASON;
+		} else if (start > 0 || reason == NULL) {
 			reason = "no time left tonight";
 		}
 		unplanned[PRIVATE_DATA->plan_slots[i]] = true;
 		reasons[PRIVATE_DATA->plan_slots[i]] = reason;
 	}
-	bool tasks_changed = false;
 	for (int slot = 0; slot < MAX_TASKS; slot++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + slot;
-		const char *reason = unplanned[slot] ? reasons[slot] : "";
-		if (task->unplanned != unplanned[slot] || strcmp(task->unplanned_reason, reason)) {
-			task->unplanned = unplanned[slot];
-			INDIGO_COPY_VALUE(task->unplanned_reason, reason);
-			tasks_changed = true;
-		}
+		task->unplanned = unplanned[slot];
+		INDIGO_COPY_VALUE(task->unplanned_reason, unplanned[slot] ? reasons[slot] : "");
 	}
 	PRIVATE_DATA->due.plan_changed = false;
-	publish_plan(device, labels, states, items);
-	if (tasks_changed) {
-		update_task_state_property(device);
-	}
 	if (PRIVATE_DATA->reason_follows_plan) {
 		set_next_run_reason(device);
 	}
-	update_current(device);
 }
 
 // REASON while the scheduler waits for the plan: its first task run that is not running, or that no task can run tonight; every new plan updates it until another reason replaces it
@@ -656,4 +543,173 @@ bool visibility_plan_valid(indigo_device *device, time_t now) {
 		}
 	}
 	return PRIVATE_DATA->plan_first_run >= from;
+}
+
+// -------------------------------------------------------------------------------- Views
+
+// a text item set to a new value; returns whether the value changed
+static bool set_view_text(indigo_device *device, indigo_item *item, const char *text) {
+	if (!strcmp(indigo_get_text_item_value(item), text)) {
+		return false;
+	}
+	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
+	indigo_set_text_item_value(item, text);
+	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+	return true;
+}
+
+// AGENT_SCHEDULER_TASKS, SCHEDULER_DATA_MODEL.md section 5.1: a row per task in task ID order, item named by the task ID; defined again only when the IDs change, on an add or a delete, otherwise updated in place. The rows are built first, the items are then changed in one section under property_mutex, so a client enumeration copies either the old or the new list
+static void build_task_list(indigo_device *device, const scheduler_model *model) {
+	int count = PRIVATE_DATA->slot_count;
+	bool redefine = PRIVATE_DATA->listed_id_count != count;
+	for (int i = 0; i < count && !redefine; i++) {
+		redefine = PRIVATE_DATA->listed_ids[i] != PRIVATE_DATA->tasks[PRIVATE_DATA->slots[i]].id;
+	}
+	indigo_property_state state = scheduler_tasks_state(model);
+	bool changed = TASKS_PROPERTY->state != state;
+	char (*rows)[SCHEDULER_ROW_SIZE] = indigo_safe_malloc((size_t)(count + 1) * SCHEDULER_ROW_SIZE);
+	for (int i = 0; i < count; i++) {
+		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
+		char next[SCHEDULER_ISO_SIZE] = "", last[64] = "", id[32];
+		const scheduler_record *planned = scheduler_records_next(&PRIVATE_DATA->records, task->id);
+		const scheduler_record *finished = scheduler_records_last(&PRIVATE_DATA->records, task->id);
+		if (planned != NULL) {
+			scheduler_time_to_iso(planned->start, next, sizeof(next));
+		}
+		if (finished != NULL) {
+			scheduler_record_id(finished, id, sizeof(id));
+			snprintf(last, sizeof(last), "%s %s", id, scheduler_record_state_names[finished->state]);
+		}
+		scheduler_task_row(model, task, next, last, rows[i], SCHEDULER_ROW_SIZE);
+		if (!redefine && !changed && strcmp(indigo_get_text_item_value(TASKS_PROPERTY->items + 1 + i), rows[i])) {
+			changed = true;
+		}
+	}
+	if (redefine || changed) {
+		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
+		for (int i = 0; i < count; i++) {
+			indigo_item *item = TASKS_PROPERTY->items + 1 + i;
+			int id = PRIVATE_DATA->tasks[PRIVATE_DATA->slots[i]].id;
+			if (redefine) {
+				char name[INDIGO_NAME_SIZE], label[INDIGO_NAME_SIZE];
+				snprintf(name, sizeof(name), AGENT_SCHEDULER_TASKS_ITEM_NAME, id);
+				snprintf(label, sizeof(label), "#%d", id);
+				INDIGO_COPY_NAME(item->name, name);
+				INDIGO_COPY_VALUE(item->label, label);
+				PRIVATE_DATA->listed_ids[i] = id;
+			}
+			if (strcmp(indigo_get_text_item_value(item), rows[i])) {
+				indigo_set_text_item_value(item, rows[i]);
+			}
+		}
+		if (redefine) {
+			// the items no longer listed release their long values
+			for (int i = count; i < PRIVATE_DATA->listed_id_count; i++) {
+				indigo_set_text_item_value(TASKS_PROPERTY->items + 1 + i, "");
+			}
+			TASKS_PROPERTY->count = 1 + count;
+			PRIVATE_DATA->listed_id_count = count;
+		}
+		TASKS_PROPERTY->state = state;
+		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+		publish(device, redefine ? PUBLISH_TASK_LIST_DEFINE : PUBLISH_TASK_LIST_UPDATE);
+	}
+	free(rows);
+}
+
+static void update_counters(indigo_device *device) {
+	int done = 0, failed = 0;
+	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
+		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
+		if (task->state == TASK_DONE) {
+			done++;
+		} else if (task->state == TASK_FAILED || task->state == TASK_EXPIRED) {
+			failed++;
+		}
+	}
+	if (STATE_DONE_ITEM->number.value != done || STATE_FAILED_ITEM->number.value != failed || STATE_URGENT_DONE_ITEM->number.value != PRIVATE_DATA->urgent_done || STATE_URGENT_FAILED_ITEM->number.value != PRIVATE_DATA->urgent_failed || STATE_TOTAL_ITEM->number.value != PRIVATE_DATA->slot_count) {
+		STATE_DONE_ITEM->number.value = done;
+		STATE_FAILED_ITEM->number.value = failed;
+		STATE_URGENT_DONE_ITEM->number.value = PRIVATE_DATA->urgent_done;
+		STATE_URGENT_FAILED_ITEM->number.value = PRIVATE_DATA->urgent_failed;
+		STATE_TOTAL_ITEM->number.value = PRIVATE_DATA->slot_count;
+		publish(device, PUBLISH_STATE);
+	}
+}
+
+// CURRENT names the running run by its ID and the task name, "#42.2 Orion Nebula"
+static void update_current(indigo_device *device) {
+	char current[INDIGO_VALUE_SIZE] = "";
+	if (PRIVATE_DATA->records.running_valid && PRIVATE_DATA->phase != RUN_IDLE) {
+		char id[32];
+		scheduler_record_id(&PRIVATE_DATA->records.running, id, sizeof(id));
+		snprintf(current, sizeof(current), "%s %s", id, PRIVATE_DATA->records.running.name);
+	}
+	if (strcmp(indigo_get_text_item_value(CURRENT_CURRENT_ITEM), current) || strcmp(indigo_get_text_item_value(CURRENT_REASON_ITEM), PRIVATE_DATA->reason)) {
+		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
+		indigo_set_text_item_value(CURRENT_CURRENT_ITEM, current);
+		indigo_set_text_item_value(CURRENT_REASON_ITEM, PRIVATE_DATA->reason);
+		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+		publish(device, PUBLISH_CURRENT);
+	}
+}
+
+// the NIGHT item of the plan: "<night date> | dusk <time> | dawn <time> | plan end <time>", a time not known is "-"; empty before the first plan
+static void plan_night_text(indigo_device *device, char *text, size_t size) {
+	char start[SCHEDULER_ISO_SIZE] = "-", end[SCHEDULER_ISO_SIZE] = "-", plan_end[SCHEDULER_ISO_SIZE];
+	if (PRIVATE_DATA->plan_end == 0) {
+		*text = 0;
+		return;
+	}
+	if (PRIVATE_DATA->plan_night_start > 0) {
+		scheduler_time_to_iso(PRIVATE_DATA->plan_night_start, start, sizeof(start));
+	}
+	if (PRIVATE_DATA->plan_night_end > 0) {
+		scheduler_time_to_iso(PRIVATE_DATA->plan_night_end, end, sizeof(end));
+	}
+	scheduler_time_to_iso(PRIVATE_DATA->plan_end, plan_end, sizeof(plan_end));
+	snprintf(text, size, "%s | dusk %s | dawn %s | plan end %s", PRIVATE_DATA->plan_night_date, start, end, plan_end);
+}
+
+// SCHEDULER_DATA_MODEL.md section 3: the only writer of the view texts, at the end of every pass. The task list comes from the task table, the history, the plan and the timeline from the record store, so a run has the same values in every view; a view is published only when it changed, in the order of publish_pending(). The run views are built again only when the store changed, the HOURS window changed or a record can have left it, otherwise their texts would be the same
+void publish_views(indigo_device *device, time_t now) {
+	scheduler_model model;
+	build_model(device, &model);
+	build_task_list(device, &model);
+	update_counters(device);
+	update_current(device);
+	char night[INDIGO_VALUE_SIZE];
+	plan_night_text(device, night, sizeof(night));
+	if (set_view_text(device, PLAN_NIGHT_ITEM, night)) {
+		publish(device, PUBLISH_PLAN);
+	}
+	double hours = TIMELINE_HISTORY_WINDOW_HOURS_ITEM->number.value;
+	scheduler_views_built *built = &PRIVATE_DATA->views_built;
+	bool store_changed = !built->valid || built->generation != PRIVATE_DATA->records.generation;
+	// a clock set back can bring a record back into the window
+	bool window_changed = !built->valid || built->hours != hours || now < built->timeline_time || (built->timeline_expiry != 0 && now >= built->timeline_expiry);
+	if (store_changed) {
+		char *text = scheduler_records_text(&PRIVATE_DATA->records);
+		if (set_view_text(device, HISTORY_ENTRIES_ITEM, text)) {
+			publish(device, PUBLISH_HISTORY);
+		}
+		free(text);
+		text = scheduler_records_plan_text(&PRIVATE_DATA->records);
+		if (set_view_text(device, PLAN_ENTRIES_ITEM, text)) {
+			publish(device, PUBLISH_PLAN);
+		}
+		free(text);
+	}
+	if (store_changed || window_changed) {
+		char *text = scheduler_records_timeline_text(&PRIVATE_DATA->records, now, hours);
+		if (set_view_text(device, TIMELINE_ENTRIES_ITEM, text)) {
+			publish(device, PUBLISH_TIMELINE);
+		}
+		free(text);
+		built->timeline_expiry = scheduler_records_timeline_expiry(&PRIVATE_DATA->records, now, hours);
+		built->timeline_time = now;
+	}
+	built->valid = true;
+	built->generation = PRIVATE_DATA->records.generation;
+	built->hours = hours;
 }

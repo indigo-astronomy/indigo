@@ -33,6 +33,7 @@
 #include <unistd.h>
 #include <time.h>
 #include <ftw.h>
+#include <dirent.h>
 #include <sys/stat.h>
 
 #include <indigo/indigo_driver.h>
@@ -72,12 +73,15 @@ typedef struct {
 	char device[INDIGO_NAME_SIZE], name[INDIGO_NAME_SIZE];
 	indigo_property *property;
 	unsigned revision;
+	// the definitions of the property, counted apart from the updates
+	unsigned defines;
 	// INDIGO sends the message of an update separately, right after the update
 	char message[INDIGO_VALUE_SIZE];
 	unsigned message_revision;
 } observation;
 
-static observation cache[512];
+// the agent's properties, up to 1024 of them task properties, and those of the stand-ins
+static observation cache[2048];
 static pthread_mutex_t cache_mutex = PTHREAD_MUTEX_INITIALIZER;
 static char messages[262144];
 static indigo_client observer;
@@ -136,6 +140,16 @@ static indigo_result observe(indigo_client *client, indigo_device *device, indig
 	return INDIGO_OK;
 }
 
+static indigo_result observe_define(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	pthread_mutex_lock(&cache_mutex);
+	observation *entry = find(property->device, property->name);
+	if (entry) {
+		entry->defines++;
+	}
+	pthread_mutex_unlock(&cache_mutex);
+	return observe(client, device, property, message);
+}
+
 static indigo_result deleted(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
 	pthread_mutex_lock(&cache_mutex);
 	for (unsigned i = 0; i < ARRAY_SIZE(cache); i++) {
@@ -188,6 +202,14 @@ static unsigned revision(const char *name) {
 	return result;
 }
 
+static unsigned defines(const char *name) {
+	pthread_mutex_lock(&cache_mutex);
+	observation *entry = find(AGENT, name);
+	unsigned result = entry ? entry->defines : 0;
+	pthread_mutex_unlock(&cache_mutex);
+	return result;
+}
+
 static int count_messages(const char *text) {
 	pthread_mutex_lock(&cache_mutex);
 	int count = 0;
@@ -230,65 +252,302 @@ static bool wait_message(const char *text, int count, double timeout) {
 	return false;
 }
 
-// label of the TASK_STATE item of a task, empty if not listed
-static bool task_label(const char *name, char *label, indigo_property_state *state) {
-	indigo_property *property = snapshot(AGENT_SCHEDULER_TASK_STATE_PROPERTY_NAME);
-	bool found = false;
-	if (property) {
-		char prefix[INDIGO_VALUE_SIZE];
-		snprintf(prefix, sizeof(prefix), "%s", name);
-		for (int i = 0; i < property->count; i++) {
-			const char *item_label = property->items[i].label;
-			if (!strncmp(item_label, prefix, strlen(prefix)) && !strncmp(item_label + strlen(prefix), " | ", 3)) {
-				strcpy(label, item_label);
-				if (state) {
-					*state = property->items[i].light.value;
-				}
-				found = true;
-				break;
+// -------------------------------------------------------------------------------- Views
+
+// the views are text tables, SCHEDULER_DATA_MODEL.md section 4: the HEADER names the columns, separated by " | ", and REASON, the last one, takes the rest of a row;
+// every check of a view reads it here, a row by its ID or its NAME and a value by the name of its column
+#define ROW_SIZE					1024
+#define MAX_COLUMNS				16
+
+typedef struct {
+	int count;
+	char names[MAX_COLUMNS][32];
+} view_header;
+
+// the column names of a HEADER; false when it does not end with REASON
+static bool parse_header(const char *text, view_header *header) {
+	header->count = 0;
+	const char *rest = text;
+	while (header->count < MAX_COLUMNS) {
+		const char *end = strstr(rest, " | ");
+		size_t length = end ? (size_t)(end - rest) : strlen(rest);
+		if (length == 0 || length >= sizeof(header->names[0])) {
+			return false;
+		}
+		memcpy(header->names[header->count], rest, length);
+		header->names[header->count++][length] = 0;
+		if (end == NULL) {
+			break;
+		}
+		rest = end + 3;
+	}
+	return header->count > 1 && !strcmp(header->names[header->count - 1], "REASON");
+}
+
+// the columns of a row: as many non-empty columns as the header names, the last takes the rest; false when one is missing or empty
+static bool split_row(const view_header *header, const char *row, char columns[][ROW_SIZE]) {
+	const char *rest = row;
+	for (int i = 0; i < header->count; i++) {
+		const char *end = i < header->count - 1 ? strstr(rest, " | ") : NULL;
+		size_t length = end ? (size_t)(end - rest) : strlen(rest);
+		if ((i < header->count - 1 && end == NULL) || length == 0 || length >= ROW_SIZE) {
+			return false;
+		}
+		memcpy(columns[i], rest, length);
+		columns[i][length] = 0;
+		rest += length + (end ? 3 : 0);
+	}
+	return true;
+}
+
+// the value of the named column of a row; false when the row does not split or the header has no such column
+static bool row_value(const view_header *header, const char *row, const char *column, char *value) {
+	char columns[MAX_COLUMNS][ROW_SIZE];
+	*value = 0;
+	if (!split_row(header, row, columns)) {
+		return false;
+	}
+	for (int i = 0; i < header->count; i++) {
+		if (!strcmp(header->names[i], column)) {
+			strcpy(value, columns[i]);
+			return true;
+		}
+	}
+	return false;
+}
+
+// whether a row has every value of a specification "COLUMN=value;COLUMN~text": = compares the whole value, ~ looks for the text in it
+static bool row_matches(const view_header *header, const char *row, const char *spec) {
+	char copy[ROW_SIZE], value[ROW_SIZE];
+	snprintf(copy, sizeof(copy), "%s", spec);
+	for (char *condition = copy, *next; condition != NULL && *condition; condition = next) {
+		next = strchr(condition, ';');
+		if (next != NULL) {
+			*next++ = 0;
+		}
+		char *operator = strpbrk(condition, "=~");
+		if (operator == NULL) {
+			return false;
+		}
+		char kind = *operator;
+		*operator = 0;
+		if (!row_value(header, row, condition, value)) {
+			return false;
+		}
+		if (kind == '=' ? strcmp(value, operator + 1) != 0 : strstr(value, operator + 1) == NULL) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// the HEADER and the lines of ENTRIES of a run view, AGENT_SCHEDULER_HISTORY, _PLAN or _TIMELINE; the count of lines, or -1 when the property or a valid HEADER is missing
+static int view_lines(const char *property_name, view_header *header, char lines[][ROW_SIZE], int max) {
+	indigo_property *property = snapshot(property_name);
+	if (property == NULL) {
+		return -1;
+	}
+	indigo_item *header_item = indigo_get_item(property, "HEADER");
+	indigo_item *entries = indigo_get_item(property, "ENTRIES");
+	if (header_item == NULL || entries == NULL || !parse_header(indigo_get_text_item_value(header_item), header)) {
+		indigo_release_property(property);
+		return -1;
+	}
+	const char *text = indigo_get_text_item_value(entries);
+	int count = 0;
+	while (*text) {
+		const char *end = strchr(text, '\n');
+		size_t length = end ? (size_t)(end - text) : strlen(text);
+		if (count < max) {
+			if (length >= ROW_SIZE) {
+				length = ROW_SIZE - 1;
+			}
+			memcpy(lines[count], text, length);
+			lines[count][length] = 0;
+		}
+		count++;
+		text = end ? end + 1 : text + strlen(text);
+	}
+	indigo_release_property(property);
+	return count;
+}
+
+static void print_rows(char rows[][ROW_SIZE], int count) {
+	for (int i = 0; i < count; i++) {
+		fprintf(stderr, "  %s\n", rows[i]);
+	}
+}
+
+// every line of a run view splits into the columns of its HEADER and is ASCII (the tested names and reasons are); the count of lines, or -1
+static int check_view(const char *property_name) {
+	static char lines[512][ROW_SIZE];
+	static char columns[MAX_COLUMNS][ROW_SIZE];
+	view_header header;
+	int count = view_lines(property_name, &header, lines, 512);
+	for (int i = 0; i < count && i < 512; i++) {
+		if (!split_row(&header, lines[i], columns)) {
+			fprintf(stderr, "row '%s' of %s has no %d columns\n", lines[i], property_name, header.count);
+			return -1;
+		}
+		for (const unsigned char *c = (const unsigned char *)lines[i]; *c; c++) {
+			if (*c >= 0x80) {
+				fprintf(stderr, "row '%s' of %s is not ASCII\n", lines[i], property_name);
+				return -1;
 			}
 		}
-		indigo_release_property(property);
 	}
+	return count;
+}
+
+// minutes of the day of an ISO 8601 UTC time "YYYY-MM-DDTHH:MM:SSZ"
+static bool iso_minutes(const char *text, int *minutes) {
+	int year, month, day, hour, minute, second;
+	if (strlen(text) != 20 || sscanf(text, "%d-%d-%dT%d:%d:%dZ", &year, &month, &day, &hour, &minute, &second) != 6) {
+		return false;
+	}
+	*minutes = hour * 60 + minute;
+	return true;
+}
+
+// the START and the END of a row in minutes of the day
+static bool row_times(const view_header *header, const char *row, int *start, int *end) {
+	char value[ROW_SIZE];
+	return row_value(header, row, "START", value) && iso_minutes(value, start) && row_value(header, row, "END", value) && iso_minutes(value, end);
+}
+
+// -------------------------------------------------------------------------------- Task list
+
+// the HEADER of AGENT_SCHEDULER_TASKS and the row of a task: the item named by the task ID for a reference "#<id>", otherwise the item whose task the name names, its ID taken from the item name and checked against the ID column; false when it is not listed
+static bool task_row(const char *reference, view_header *header, char *row) {
+	indigo_property *property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	bool found = false;
+	if (property != NULL && property->count > 0 && !strcmp(property->items[0].name, AGENT_SCHEDULER_TASKS_HEADER_ITEM_NAME) && parse_header(indigo_get_text_item_value(property->items), header)) {
+		char value[ROW_SIZE], id[INDIGO_NAME_SIZE + 2];
+		for (int i = 1; i < property->count && !found; i++) {
+			const char *text = indigo_get_text_item_value(property->items + i);
+			snprintf(id, sizeof(id), "#%s", property->items[i].name);
+			bool match = *reference == '#' ? !strcmp(id, reference) : row_value(header, text, "NAME", value) && !strcmp(value, reference);
+			if (match && row_value(header, text, "ID", value) && !strcmp(value, id)) {
+				snprintf(row, ROW_SIZE, "%s", text);
+				found = true;
+			}
+		}
+	}
+	indigo_release_property(property);
 	return found;
 }
 
-static bool wait_task_state(const char *name, const char *state_name, double timeout) {
-	char label[INDIGO_VALUE_SIZE] = "";
+// the state the task list shows for the task, as in the old light list: a hook is HOOK or, disabled, DISABLED; another task the first of SCRIPT ERROR, UNREACHABLE, DISABLED and UNPLANNED that its FLAGS name, or its STATE
+static bool task_condition(const char *name, char *condition, char *reason) {
+	view_header header;
+	char row[ROW_SIZE], flags[ROW_SIZE];
+	if (!task_row(name, &header, row) || !row_value(&header, row, "FLAGS", flags) || !row_value(&header, row, "STATE", condition)) {
+		return false;
+	}
+	if (reason != NULL) {
+		row_value(&header, row, "REASON", reason);
+	}
+	char list[ROW_SIZE + 2];
+	snprintf(list, sizeof(list), ",%s,", flags);
+	if (strstr(list, ",hook,")) {
+		strcpy(condition, strstr(list, ",disabled,") ? "DISABLED" : "HOOK");
+	} else if (strstr(list, ",script error,")) {
+		strcpy(condition, "SCRIPT ERROR");
+	} else if (strstr(list, ",unreachable,")) {
+		strcpy(condition, "UNREACHABLE");
+	} else if (strstr(list, ",disabled,")) {
+		strcpy(condition, "DISABLED");
+	} else if (strstr(list, ",unplanned,")) {
+		strcpy(condition, "UNPLANNED");
+	}
+	return true;
+}
+
+// whether the row of the task has every value of the specification, see row_matches()
+static bool task_matches(const char *name, const char *spec) {
+	view_header header;
+	char row[ROW_SIZE];
+	return task_row(name, &header, row) && row_matches(&header, row, spec);
+}
+
+static bool wait_task(const char *name, const char *spec, double timeout) {
+	view_header header;
+	char row[ROW_SIZE] = "";
 	for (double t = 0; t < timeout; t += 0.01) {
-		if (task_label(name, label, NULL) && strstr(label, state_name)) {
+		if (task_row(name, &header, row) && row_matches(&header, row, spec)) {
 			return true;
 		}
 		indigo_usleep(10000);
 	}
-	fprintf(stderr, "Timeout waiting for task '%s' in state %s, label '%s', messages:\n%s\n", name, state_name, label, messages);
+	fprintf(stderr, "Timeout waiting for task '%s' with %s, row '%s', messages:\n%s\n", name, spec, row, messages);
 	return false;
 }
 
-// the task list is published on the agent's next pass, after the reply or the message that announces a removal; the list is deleted and defined again when its labels change, so only a defined list without the task counts
-static bool wait_task_gone(const char *name, double timeout) {
-	char label[INDIGO_VALUE_SIZE] = "";
+// waits until the task list shows the task in the state, see task_condition()
+static bool wait_task_state(const char *name, const char *state_name, double timeout) {
+	char condition[ROW_SIZE] = "";
 	for (double t = 0; t < timeout; t += 0.01) {
-		indigo_property *property = snapshot(AGENT_SCHEDULER_TASK_STATE_PROPERTY_NAME);
-		if (property) {
-			bool found = false;
-			size_t length = strlen(name);
-			for (int i = 0; i < property->count && !found; i++) {
-				const char *item_label = property->items[i].label;
-				if (!strncmp(item_label, name, length) && !strncmp(item_label + length, " | ", 3)) {
-					found = true;
-					strcpy(label, item_label);
-				}
-			}
-			indigo_release_property(property);
-			if (!found) {
-				return true;
-			}
+		if (task_condition(name, condition, NULL) && !strcmp(condition, state_name)) {
+			return true;
 		}
 		indigo_usleep(10000);
 	}
-	fprintf(stderr, "Timeout waiting for task '%s' to be removed, label '%s', messages:\n%s\n", name, label, messages);
+	fprintf(stderr, "Timeout waiting for task '%s' in state %s, shown as '%s', messages:\n%s\n", name, state_name, condition, messages);
 	return false;
+}
+
+// the task list is published at the end of the agent's pass, after the reply or the message that announces a removal; it is defined again when a task is deleted, so only a defined list without the task counts
+static bool wait_task_gone(const char *name, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		indigo_property *property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+		bool defined = property != NULL;
+		indigo_release_property(property);
+		view_header header;
+		char row[ROW_SIZE];
+		if (defined && !task_row(name, &header, row)) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for task '%s' to be removed, messages:\n%s\n", name, messages);
+	return false;
+}
+
+// waits until AGENT_SCHEDULER_TASKS has the state: Alert while a task failed, expired, has a script error or is unreachable, Busy while a run is in progress, Ok otherwise
+static bool wait_list_state(indigo_property_state state, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		indigo_property *property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+		bool ready = property != NULL && property->state == state;
+		indigo_release_property(property);
+		if (ready) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the task list in state %d\n", state);
+	return false;
+}
+
+// every item of the task list after HEADER is named by the task ID, labelled "#<ID>", and its row splits into the columns of HEADER with the ID; the count of tasks, or -1
+static int check_task_list(void) {
+	static char columns[MAX_COLUMNS][ROW_SIZE];
+	indigo_property *property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	view_header header;
+	if (property == NULL || property->count < 1 || strcmp(property->items[0].name, AGENT_SCHEDULER_TASKS_HEADER_ITEM_NAME) || !parse_header(indigo_get_text_item_value(property->items), &header)) {
+		indigo_release_property(property);
+		return -1;
+	}
+	int result = property->count - 1;
+	for (int i = 1; i < property->count && result >= 0; i++) {
+		char id[INDIGO_NAME_SIZE + 2];
+		snprintf(id, sizeof(id), "#%s", property->items[i].name);
+		if (!split_row(&header, indigo_get_text_item_value(property->items + i), columns) || strcmp(columns[0], id) || strcmp(property->items[i].label, id)) {
+			fprintf(stderr, "item %s '%s' of the task list is not a row of its task\n", property->items[i].name, indigo_get_text_item_value(property->items + i));
+			result = -1;
+		}
+	}
+	indigo_release_property(property);
+	return result;
 }
 
 static bool wait_scheduler_state(indigo_property_state state, double timeout) {
@@ -386,13 +645,31 @@ static bool change_text(const char *name, const char *item, const char *value, i
 	return wait_property_state(name, before, expected, message);
 }
 
+// the task list is published at the end of the agent's pass, after the reply "Task #<id> '<name>' added"; the upload returns once the list has the task
 static bool upload(const char *text) {
 	char message[INDIGO_VALUE_SIZE];
 	if (!change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, text, INDIGO_OK_STATE, message)) {
 		fprintf(stderr, "Upload failed: %s\n", message);
 		return false;
 	}
-	return true;
+	int id = 0;
+	if (sscanf(message, "Task #%d ", &id) != 1) {
+		fprintf(stderr, "Upload answered without the task ID: '%s'\n", message);
+		return false;
+	}
+	char item[INDIGO_NAME_SIZE];
+	snprintf(item, sizeof(item), AGENT_SCHEDULER_TASKS_ITEM_NAME, id);
+	for (double t = 0; t < 5; t += 0.01) {
+		indigo_property *list = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+		bool listed = list && indigo_get_item(list, item) != NULL;
+		indigo_release_property(list);
+		if (listed) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for %s in the task list\n", item);
+	return false;
 }
 
 static bool urgent(const char *text) {
@@ -491,53 +768,102 @@ static bool set_night_limit(const char *item) {
 
 #define MAX_HISTORY_LINES	200
 
-// the lines of the text of AGENT_SCHEDULER_HISTORY, oldest first; the count, or -1 when the property is missing
-static int history_lines(char lines[][INDIGO_VALUE_SIZE], int max) {
-	indigo_property *property = snapshot(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME);
-	if (property == NULL) {
-		return -1;
-	}
-	indigo_item *item = indigo_get_item(property, AGENT_SCHEDULER_HISTORY_ENTRIES_ITEM_NAME);
-	const char *text = item ? indigo_get_text_item_value(item) : "";
-	int count = 0;
-	while (*text && count < max) {
-		const char *end = strchr(text, '\n');
-		size_t length = end ? (size_t)(end - text) : strlen(text);
-		if (length >= INDIGO_VALUE_SIZE) {
-			length = INDIGO_VALUE_SIZE - 1;
-		}
-		memcpy(lines[count], text, length);
-		lines[count++][length] = 0;
-		text = end ? end + 1 : text + strlen(text);
-	}
-	indigo_release_property(property);
-	return count;
+// the rows of ENTRIES of AGENT_SCHEDULER_HISTORY, oldest first; the count, or -1 when the property is missing
+static int history_lines(char lines[][ROW_SIZE], int max) {
+	view_header header;
+	int count = view_lines(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, &header, lines, max);
+	return count > max ? max : count;
 }
 
-// label of the index-th history entry of a task given as "Name" or "Name #run", empty if none
-static bool history_label(const char *task, int index, char *label) {
-	static char lines[MAX_HISTORY_LINES][INDIGO_VALUE_SIZE];
-	char needle[INDIGO_VALUE_SIZE];
+// the index-th history row of a task given as "Name" or "Name #<run number>", the run number of the run ID "#<task ID>.<run>", by the columns NAME and ID; false if none
+static bool history_row(const char *task, int index, char *row) {
+	static char lines[MAX_HISTORY_LINES][ROW_SIZE];
+	char name[ROW_SIZE], suffix[64] = "", value[ROW_SIZE];
 	const char *run = strstr(task, " #");
+	snprintf(name, sizeof(name), "%.*s", run ? (int)(run - task) : (int)strlen(task), task);
 	if (run) {
-		snprintf(needle, sizeof(needle), " | %.*s | run %s/", (int)(run - task), task, run + 2);
-	} else {
-		snprintf(needle, sizeof(needle), " | %s | ", task);
+		snprintf(suffix, sizeof(suffix), ".%s", run + 2);
 	}
-	int count = history_lines(lines, MAX_HISTORY_LINES);
+	view_header header;
+	int count = view_lines(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, &header, lines, MAX_HISTORY_LINES);
 	int seen = 0;
-	for (int i = 0; i < count; i++) {
-		if (strstr(lines[i], needle) && seen++ == index) {
-			strcpy(label, lines[i]);
+	for (int i = 0; i < count && i < MAX_HISTORY_LINES; i++) {
+		if (!row_value(&header, lines[i], "NAME", value) || strcmp(value, name) || !row_value(&header, lines[i], "ID", value)) {
+			continue;
+		}
+		size_t length = strlen(value), suffix_length = strlen(suffix);
+		if ((suffix_length == 0 || (length > suffix_length && !strcmp(value + length - suffix_length, suffix))) && seen++ == index) {
+			strcpy(row, lines[i]);
 			return true;
 		}
 	}
 	return false;
 }
 
+// waits until the index-th history row of the task, as for history_row(), has every value of the specification, see row_matches(); the history is published at the end of the pass, after the message of the end of the run
+static bool history_matches(const char *task, int index, const char *spec) {
+	char row[ROW_SIZE] = "";
+	view_header header;
+	for (double t = 0; t < 5; t += 0.01) {
+		if (view_lines(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, &header, NULL, 0) >= 0 && history_row(task, index, row) && row_matches(&header, row, spec)) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the history row %d of '%s' with %s, row '%s'\n", index, task, spec, row);
+	return false;
+}
+
+// the task list lists the tasks in ID order: after HEADER an item per task, named by its ID, whose row has its name
+static bool task_list_is(const int *ids, const char **names, int count) {
+	indigo_property *list = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	view_header header;
+	bool result = list != NULL && list->count == count + 1 && parse_header(indigo_get_text_item_value(list->items), &header);
+	for (int i = 0; i < count && result; i++) {
+		char name[INDIGO_NAME_SIZE], value[ROW_SIZE];
+		snprintf(name, sizeof(name), "%d", ids[i]);
+		result = !strcmp(list->items[i + 1].name, name) && row_value(&header, indigo_get_text_item_value(list->items + i + 1), "NAME", value) && !strcmp(value, names[i]);
+	}
+	if (!result) {
+		fprintf(stderr, "the task list is not the expected %d tasks\n", count);
+	}
+	indigo_release_property(list);
+	return result;
+}
+
+// whether the line of a run view has every value of the specification, see row_matches(), by the HEADER of the view
+static bool line_matches(const char *property_name, const char *line, const char *spec) {
+	view_header header;
+	if (view_lines(property_name, &header, NULL, 0) < 0 || !row_matches(&header, line, spec)) {
+		fprintf(stderr, "row '%s' of %s has not %s\n", line, property_name, spec);
+		return false;
+	}
+	return true;
+}
+
+// the value of a column of a line of a run view, by the HEADER of the view
+static bool line_value(const char *property_name, const char *line, const char *column, char *value) {
+	view_header header;
+	return view_lines(property_name, &header, NULL, 0) >= 0 && row_value(&header, line, column, value);
+}
+
+// whether the index-th row of the timeline has every value of the specification
+static bool timeline_row(int index, const char *spec) {
+	static char rows[256][ROW_SIZE];
+	view_header header;
+	int count = view_lines(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, &header, rows, 256);
+	if (index >= count || index >= 256 || !row_matches(&header, rows[index], spec)) {
+		fprintf(stderr, "row %d of the timeline has not %s:\n", index, spec);
+		print_rows(rows, count < 256 ? count : 256);
+		return false;
+	}
+	return true;
+}
+
 static int history_count(void) {
-	static char lines[MAX_HISTORY_LINES][INDIGO_VALUE_SIZE];
-	return history_lines(lines, MAX_HISTORY_LINES);
+	static char lines[MAX_HISTORY_LINES][ROW_SIZE];
+	view_header header;
+	return view_lines(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, &header, lines, MAX_HISTORY_LINES);
 }
 
 static void utc(time_t t, char *buffer) {
@@ -798,155 +1124,120 @@ static bool set_data_base(const char *base) {
 	return change_text(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME, base, INDIGO_OK_STATE, NULL);
 }
 
-// the plan labels and states, the count or -1 when the property is missing; a redefine at a minute boundary deletes it for a moment
-static int plan_items(char labels[][INDIGO_VALUE_SIZE], indigo_property_state *states, int max) {
-	indigo_property *property = snapshot(AGENT_SCHEDULER_PLAN_PROPERTY_NAME);
-	for (int i = 0; i < 100 && property == NULL; i++) {
-		indigo_usleep(10000);
-		property = snapshot(AGENT_SCHEDULER_PLAN_PROPERTY_NAME);
-	}
-	if (property == NULL) {
-		return -1;
-	}
-	int count = property->count;
-	for (int i = 0; i < count && i < max; i++) {
-		strcpy(labels[i], property->items[i].label);
-		states[i] = property->items[i].light.value;
-	}
-	indigo_release_property(property);
-	return count;
+// the rows of ENTRIES of the plan and its header, the count or -1 when the property is missing
+static int plan_rows(view_header *header, char rows[][ROW_SIZE], int max) {
+	int count = view_lines(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, header, rows, max);
+	return count > max ? max : count;
 }
 
-// waits until the plan has count items and the item at index contains text
-static bool wait_plan_item(int count, int index, const char *text, double timeout) {
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
-	int found = -1;
+// the NIGHT item of the plan, "<night> | dusk <time> | dawn <time> | plan end <time>"
+static bool plan_night(char *night) {
+	indigo_property *property = snapshot(AGENT_SCHEDULER_PLAN_PROPERTY_NAME);
+	indigo_item *item = property ? indigo_get_item(property, AGENT_SCHEDULER_PLAN_NIGHT_ITEM_NAME) : NULL;
+	if (item != NULL) {
+		snprintf(night, ROW_SIZE, "%s", indigo_get_text_item_value(item));
+	}
+	indigo_release_property(property);
+	return item != NULL;
+}
+
+// waits until the NIGHT item of the plan contains text
+static bool wait_plan_night(const char *text, double timeout) {
+	char night[ROW_SIZE] = "";
 	for (double t = 0; t < timeout; t += 0.01) {
-		found = plan_items(labels, states, 16);
-		if (found == count && (count == 0 || strstr(labels[index], text))) {
+		if (plan_night(night) && strstr(night, text) != NULL) {
 			return true;
 		}
 		indigo_usleep(10000);
 	}
-	fprintf(stderr, "Timeout waiting for a plan of %d items with '%s' at %d, found %d:\n", count, text, index, found);
-	for (int i = 0; i < found && i < 16; i++) {
-		fprintf(stderr, "  %s [%d]\n", labels[i], states[i]);
-	}
+	fprintf(stderr, "Timeout waiting for the plan night with '%s', NIGHT is '%s'\n", text, night);
 	return false;
 }
 
-// waits until some plan item contains text, or with present false until none does
-static bool wait_plan_contains(const char *text, bool present, double timeout) {
-	char labels[32][INDIGO_VALUE_SIZE];
-	indigo_property_state states[32];
+// waits until the plan has count rows and the row at index has the values of the specification, see row_matches()
+static bool wait_plan_item(int count, int index, const char *spec, double timeout) {
+	static char rows[32][ROW_SIZE];
+	view_header header;
 	int found = -1;
 	for (double t = 0; t < timeout; t += 0.01) {
-		found = plan_items(labels, states, 32);
+		found = plan_rows(&header, rows, 32);
+		if (found == count && (count == 0 || row_matches(&header, rows[index], spec))) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for a plan of %d rows with %s at %d, found %d:\n", count, spec, index, found);
+	print_rows(rows, found);
+	return false;
+}
+
+// waits until some row of the plan has the values of the specification, or with present false until none has
+static bool wait_plan_contains(const char *spec, bool present, double timeout) {
+	static char rows[256][ROW_SIZE];
+	view_header header;
+	int found = -1;
+	for (double t = 0; t < timeout; t += 0.01) {
+		found = plan_rows(&header, rows, 256);
 		bool contains = false;
-		for (int i = 0; i < found && i < 32; i++) {
-			contains = contains || strstr(labels[i], text) != NULL;
+		for (int i = 0; i < found; i++) {
+			contains = contains || row_matches(&header, rows[i], spec);
 		}
 		if (found >= 0 && contains == present) {
 			return true;
 		}
 		indigo_usleep(10000);
 	}
-	fprintf(stderr, "Timeout waiting for a plan %s '%s', found %d:\n", present ? "with" : "without", text, found);
-	for (int i = 0; i < found && i < 32; i++) {
-		fprintf(stderr, "  %s [%d]\n", labels[i], states[i]);
-	}
+	fprintf(stderr, "Timeout waiting for a plan %s a row with %s, found %d:\n", present ? "with" : "without", spec, found);
+	print_rows(rows, found);
 	return false;
 }
 
-static bool wait_plan(int count, const char *text, double timeout) {
-	return wait_plan_item(count, 0, text, timeout);
+static bool wait_plan(int count, const char *spec, double timeout) {
+	return wait_plan_item(count, 0, spec, timeout);
 }
 
-// waits until the first planned run contains text and has the state, Busy for the running task
-static bool wait_plan_first(const char *text, indigo_property_state state, double timeout) {
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
+// waits until the first row of the plan has the values of the specification, STATE=RUNNING for the running run
+static bool wait_plan_first(const char *spec, double timeout) {
+	static char rows[32][ROW_SIZE];
+	view_header header;
 	int found = -1;
 	for (double t = 0; t < timeout; t += 0.01) {
-		found = plan_items(labels, states, 16);
-		if (found > 0 && states[0] == state && strstr(labels[0], text)) {
+		found = plan_rows(&header, rows, 32);
+		if (found > 0 && row_matches(&header, rows[0], spec)) {
 			return true;
 		}
 		indigo_usleep(10000);
 	}
-	fprintf(stderr, "Timeout waiting for '%s' in state %d first in the plan, found %d:\n", text, state, found);
-	for (int i = 0; i < found && i < 16; i++) {
-		fprintf(stderr, "  %s [%d]\n", labels[i], states[i]);
-	}
+	fprintf(stderr, "Timeout waiting for %s first in the plan, found %d:\n", spec, found);
+	print_rows(rows, found);
 	return false;
 }
 
-// start and end of a planned run in minutes of the day, the label begins with "YYYY-MM-DD HH:MM-HH:MM"
-static bool plan_times(const char *label, int *start, int *end) {
-	int year, month, day, start_hour, start_minute, end_hour, end_minute;
-	if (sscanf(label, "%d-%d-%d %d:%d-%d:%d", &year, &month, &day, &start_hour, &start_minute, &end_hour, &end_minute) != 7) {
-		return false;
-	}
-	*start = start_hour * 60 + start_minute;
-	*end = end_hour * 60 + end_minute;
-	return true;
-}
-
-// splits a label into exactly count columns on " | " (6 for the plan and the history, 7 for the task list), the last column takes the rest; returns false if a column is missing or empty
-static bool split_label(const char *label, int count, char columns[][INDIGO_VALUE_SIZE]) {
-	const char *rest = label;
+// the count of the rows of the plan with the values of the specification
+static int count_plan_items(const char *spec) {
+	static char rows[256][ROW_SIZE];
+	view_header header;
+	int count = plan_rows(&header, rows, 256);
+	int found = 0;
 	for (int i = 0; i < count; i++) {
-		const char *end = i < count - 1 ? strstr(rest, " | ") : NULL;
-		size_t length = end ? (size_t)(end - rest) : strlen(rest);
-		if ((i < count - 1 && end == NULL) || length == 0) {
-			return false;
+		if (row_matches(&header, rows[i], spec)) {
+			found++;
 		}
-		memcpy(columns[i], rest, length);
-		columns[i][length] = 0;
-		rest += length + (end ? 3 : 0);
 	}
-	return true;
+	return found;
 }
 
-// every label of a light property has count non-empty columns and no byte above 0x7f (the tested names and reasons are ASCII); the count of items is returned or -1
-static int check_columns(const char *property_name, int count) {
-	indigo_property *property = snapshot(property_name);
-	if (property == NULL) {
-		return -1;
-	}
-	int result = property->count;
-	for (int i = 0; i < property->count; i++) {
-		char columns[7][INDIGO_VALUE_SIZE];
-		if (!split_label(property->items[i].label, count, columns)) {
-			fprintf(stderr, "label '%s' of %s has no %d columns\n", property->items[i].label, property_name, count);
-			result = -1;
-			break;
-		}
-		for (const unsigned char *c = (const unsigned char *)property->items[i].label; *c; c++) {
-			if (*c >= 0x80) {
-				fprintf(stderr, "label '%s' of %s is not ASCII\n", property->items[i].label, property_name);
-				result = -1;
-				break;
-			}
-		}
-	}
-	indigo_release_property(property);
-	return result;
-}
-
-// every line of the history has six non-empty columns; the count of lines is returned or -1
-static int check_history_columns(void) {
-	static char lines[MAX_HISTORY_LINES][INDIGO_VALUE_SIZE];
-	int count = history_lines(lines, MAX_HISTORY_LINES);
+// the first row of the plan with the values of the specification, its start and end in minutes of the day
+static bool find_plan_item(const char *spec, int *start, int *end) {
+	static char rows[256][ROW_SIZE];
+	view_header header;
+	int count = plan_rows(&header, rows, 256);
 	for (int i = 0; i < count; i++) {
-		char columns[6][INDIGO_VALUE_SIZE];
-		if (!split_label(lines[i], 6, columns)) {
-			fprintf(stderr, "history line '%s' has no 6 columns\n", lines[i]);
-			return -1;
+		if (row_matches(&header, rows[i], spec) && row_times(&header, rows[i], start, end)) {
+			return true;
 		}
 	}
-	return count;
+	return false;
 }
 
 static bool wait_history_count(int count, double timeout) {
@@ -962,75 +1253,55 @@ static bool wait_history_count(int count, double timeout) {
 
 #define MAX_TIMELINE_LINES	(MAX_HISTORY_LINES + 256)
 
-// the timeline labels and states, the count or -1 when the property is missing; a redefine deletes it for a moment
-static int timeline_items(char labels[][INDIGO_VALUE_SIZE], indigo_property_state *states, int max) {
-	indigo_property *property = snapshot(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME);
-	for (int i = 0; i < 100 && property == NULL; i++) {
-		indigo_usleep(10000);
-		property = snapshot(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME);
-	}
-	if (property == NULL) {
-		return -1;
-	}
-	int count = property->count;
-	for (int i = 0; i < count && i < max; i++) {
-		strcpy(labels[i], property->items[i].label);
-		states[i] = property->items[i].light.value;
-	}
-	indigo_release_property(property);
-	return count;
-}
-
-static void print_timeline(char labels[][INDIGO_VALUE_SIZE], indigo_property_state *states, int count) {
-	for (int i = 0; i < count && i < MAX_TIMELINE_LINES; i++) {
-		fprintf(stderr, "  %s [%d]\n", labels[i], states[i]);
-	}
-}
-
-// waits until the timeline has exactly count items, each containing its text with its light
-static bool wait_timeline(const char **texts, const indigo_property_state *expected, int count, double timeout) {
-	static char labels[MAX_TIMELINE_LINES][INDIGO_VALUE_SIZE];
-	static indigo_property_state states[MAX_TIMELINE_LINES];
+// waits until the timeline has exactly count rows, each with the values of its specification, see row_matches()
+static bool wait_timeline(const char **specs, int count, double timeout) {
+	static char rows[MAX_TIMELINE_LINES][ROW_SIZE];
+	view_header header;
 	int found = -1;
 	for (double t = 0; t < timeout; t += 0.02) {
-		found = timeline_items(labels, states, MAX_TIMELINE_LINES);
+		found = view_lines(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, &header, rows, MAX_TIMELINE_LINES);
 		bool match = found == count;
 		for (int i = 0; i < count && match; i++) {
-			match = strstr(labels[i], texts[i]) != NULL && states[i] == expected[i];
+			match = row_matches(&header, rows[i], specs[i]);
 		}
 		if (match) {
 			return true;
 		}
 		indigo_usleep(20000);
 	}
-	fprintf(stderr, "Timeout waiting for a timeline of %d items, found %d:\n", count, found);
-	print_timeline(labels, states, found);
+	fprintf(stderr, "Timeout waiting for a timeline of %d rows, found %d:\n", count, found);
+	print_rows(rows, found < MAX_TIMELINE_LINES ? found : MAX_TIMELINE_LINES);
 	return false;
 }
 
-// waits until the timeline is the last entries lines of the history followed by the night plan, item by item
+// waits until the timeline is the last entries rows of the history, the active events and the rows of the plan, row by row: the views come from the same record store
 static bool wait_timeline_composed(int entries, double timeout) {
-	static char history[MAX_HISTORY_LINES][INDIGO_VALUE_SIZE], plan[256][INDIGO_VALUE_SIZE], labels[MAX_TIMELINE_LINES][INDIGO_VALUE_SIZE];
-	static indigo_property_state plan_states[256], states[MAX_TIMELINE_LINES];
+	static char history[MAX_HISTORY_LINES][ROW_SIZE], plan[256][ROW_SIZE], rows[MAX_TIMELINE_LINES][ROW_SIZE];
+	view_header header;
+	char state[ROW_SIZE];
 	int found = -1;
 	for (double t = 0; t < timeout; t += 0.02) {
 		int history_found = history_lines(history, MAX_HISTORY_LINES);
-		int plan_found = plan_items(plan, plan_states, 256);
-		found = timeline_items(labels, states, MAX_TIMELINE_LINES);
-		bool match = history_found >= entries && plan_found >= 0 && found == entries + plan_found;
-		for (int i = 0; i < entries && match; i++) {
-			match = !strcmp(labels[i], history[history_found - entries + i]);
+		int plan_found = plan_rows(&header, plan, 256);
+		found = view_lines(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, &header, rows, MAX_TIMELINE_LINES);
+		bool match = history_found >= entries && plan_found >= 0 && found >= 0;
+		int row = 0;
+		for (int i = 0; i < entries && match; i++, row++) {
+			match = row < found && !strcmp(rows[row], history[history_found - entries + i]);
 		}
-		for (int i = 0; i < plan_found && match; i++) {
-			match = !strcmp(labels[entries + i], plan[i]) && states[entries + i] == plan_states[i];
+		while (match && row < found && row_value(&header, rows[row], "STATE", state) && !strcmp(state, "ACTIVE")) {
+			row++;
 		}
-		if (match) {
+		for (int i = 0; i < plan_found && match; i++, row++) {
+			match = row < found && !strcmp(rows[row], plan[i]);
+		}
+		if (match && row == found) {
 			return true;
 		}
 		indigo_usleep(20000);
 	}
-	fprintf(stderr, "Timeout waiting for a timeline of %d history entries and the plan, found %d:\n", entries, found);
-	print_timeline(labels, states, found);
+	fprintf(stderr, "Timeout waiting for a timeline of %d history rows and the plan, found %d:\n", entries, found);
+	print_rows(rows, found < MAX_TIMELINE_LINES ? found : MAX_TIMELINE_LINES);
 	return false;
 }
 
@@ -1047,24 +1318,16 @@ static double timeline_history_window(void) {
 	return value;
 }
 
-static bool task_light(const char *name, indigo_property_state expected) {
-	char label[INDIGO_VALUE_SIZE];
-	indigo_property_state state = INDIGO_IDLE_STATE;
-	CHECK(task_label(name, label, &state));
-	CHECK(state == expected);
-	return true;
-}
-
-// waits until the task list label of the task has the state in its second column and the reason in its seventh, "-" for none; with prefix the reason only has to start with the text
+// waits until the task list shows the task in the state with the reason, "-" for none, see task_condition(); with prefix the reason only has to start with the text
 static bool wait_task_columns(const char *name, const char *state_name, const char *reason, bool prefix, double timeout) {
-	char label[INDIGO_VALUE_SIZE] = "", columns[7][INDIGO_VALUE_SIZE];
+	char condition[ROW_SIZE] = "", value[ROW_SIZE] = "";
 	for (double t = 0; t < timeout; t += 0.01) {
-		if (task_label(name, label, NULL) && split_label(label, 7, columns) && !strcmp(columns[1], state_name) && (prefix ? !strncmp(columns[6], reason, strlen(reason)) : !strcmp(columns[6], reason))) {
+		if (task_condition(name, condition, value) && !strcmp(condition, state_name) && (prefix ? !strncmp(value, reason, strlen(reason)) : !strcmp(value, reason))) {
 			return true;
 		}
 		indigo_usleep(10000);
 	}
-	fprintf(stderr, "Timeout waiting for task '%s' in state %s with the reason '%s', label '%s'\n", name, state_name, reason, label);
+	fprintf(stderr, "Timeout waiting for task '%s' in state %s with the reason '%s', shown as %s with '%s'\n", name, state_name, reason, condition, value);
 	return false;
 }
 
@@ -1078,16 +1341,17 @@ static bool wait_task_reason_prefix(const char *name, const char *state_name, co
 
 // waits until REASON names the first PLANNED task run of the plan, "NAME starts at HH:MM UTC, as planned", and that run is of the task next; next NULL waits for a plan without a task run and "no task can run tonight", an empty next accepts either, as the plan has it
 static bool wait_next_run_reason(const char *next, double timeout) {
-	char labels[32][INDIGO_VALUE_SIZE], columns[6][INDIGO_VALUE_SIZE], expected[2 * INDIGO_VALUE_SIZE] = "", reason[INDIGO_VALUE_SIZE] = "";
-	indigo_property_state states[32];
+	static char rows[32][ROW_SIZE];
+	char expected[2 * ROW_SIZE] = "", reason[INDIGO_VALUE_SIZE] = "", kind[ROW_SIZE], state[ROW_SIZE], name[ROW_SIZE], start[ROW_SIZE];
+	view_header header;
 	for (double t = 0; t < timeout; t += 0.01) {
-		int count = plan_items(labels, states, 32);
+		int count = plan_rows(&header, rows, 32);
 		bool matches = next == NULL || *next == 0;
 		strcpy(expected, "no task can run tonight");
-		for (int i = 0; i < count && i < 32; i++) {
-			if (split_label(labels[i], 6, columns) && !strncmp(columns[2], "run ", 4) && !strcmp(columns[4], "PLANNED")) {
-				snprintf(expected, sizeof(expected), "%s starts at %.5s UTC, as planned", columns[1], columns[0] + 11);
-				matches = next != NULL && (*next == 0 || !strcmp(columns[1], next));
+		for (int i = 0; i < count; i++) {
+			if (row_value(&header, rows[i], "KIND", kind) && strcmp(kind, "hook") && row_value(&header, rows[i], "STATE", state) && !strcmp(state, "PLANNED") && row_value(&header, rows[i], "NAME", name) && row_value(&header, rows[i], "START", start)) {
+				snprintf(expected, sizeof(expected), "%s starts at %.5s UTC, as planned", name, start + 11);
+				matches = next != NULL && (*next == 0 || !strcmp(name, next));
 				break;
 			}
 		}
@@ -1200,7 +1464,7 @@ static bool setup(void) {
 	CHECK(indigo_start() == INDIGO_OK);
 	strcpy(observer.name, "Scheduler test observer");
 	observer.version = INDIGO_VERSION_CURRENT;
-	observer.define_property = observe;
+	observer.define_property = observe_define;
 	observer.update_property = observe;
 	observer.delete_property = deleted;
 	observer.send_message = message_received;
@@ -1293,17 +1557,17 @@ static bool upload_placed(const char *name, double hour_angle, double declinatio
 static double longitude_at_hour(double hour);
 static bool waits_with_reason(const char *name, const char *reason, const char *next);
 static void hhmm(time_t t, char *text);
+static bool all_command(const char *item, indigo_property_state expected, char *message);
+static bool saved_configuration_contains(const char *text, double timeout);
 
 static void store_edit_and_delete(void) {
 	REQUIRE(upload("// @task Alpha\n// @priority high 70\n\n" BODY_WAIT(1)));
-	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_0");
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("Alpha", task->label);
 	ASSERT_TRUE(strstr(indigo_get_text_item_value(task->items), "// @priority high 70") != NULL);
 	indigo_release_property(task);
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(task_label("Alpha", label, NULL));
-	ASSERT_TRUE(strstr(label, "QUEUED") != NULL);
+	ASSERT_TRUE(task_matches("Alpha", "STATE=QUEUED"));
 	// invalid and duplicate uploads are rejected with the line and the problem
 	char message[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Beta\n// @altitude > 30\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
@@ -1313,43 +1577,75 @@ static void store_edit_and_delete(void) {
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task alpha\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "already exists") != NULL);
 	// an edit can rename the task, an invalid edit leaves it unchanged
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Gamma\n// @enabled maybe\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Gamma\n// @enabled maybe\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "@enabled") != NULL);
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Gamma\n" BODY_WAIT(2), INDIGO_OK_STATE, NULL));
-	task = snapshot("AGENT_SCHEDULER_TASK_0");
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Gamma\n" BODY_WAIT(2), INDIGO_OK_STATE, NULL));
+	task = snapshot("AGENT_SCHEDULER_TASK_1");
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("Gamma", task->label);
 	ASSERT_TRUE(strstr(indigo_get_text_item_value(task->items), "wait(2)") != NULL);
 	indigo_release_property(task);
-	ASSERT_TRUE(task_label("Gamma", label, NULL));
-	ASSERT_FALSE(task_label("Alpha", label, NULL));
+	ASSERT_TRUE(task_matches("Gamma", "ID=#1"));
+	ASSERT_FALSE(task_matches("Alpha", "ID=#1"));
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Gamma", INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_0") == NULL);
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1") == NULL);
 	ASSERT_TRUE(wait_task_gone("Gamma", 5));
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Gamma", INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "not found") != NULL);
 }
 
-static void commands_and_order(void) {
+// the commands name a task by "#<id>" or by its name; the task list lists the tasks in ID order, items named by the ID
+static void commands_by_id_and_name(void) {
+	char message[INDIGO_VALUE_SIZE];
 	REQUIRE(upload("// @task One\n" BODY_WAIT(1)));
-	REQUIRE(upload("// @task Two\n" BODY_WAIT(1)));
+	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Two\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Task #2 'Two' added", message);
 	REQUIRE(upload("// @task Three\n" BODY_WAIT(1)));
-	REQUIRE(command("Three", AGENT_SCHEDULER_TASK_COMMAND_MOVE_UP_ITEM_NAME));
-	REQUIRE(command("One", AGENT_SCHEDULER_TASK_COMMAND_MOVE_DOWN_ITEM_NAME));
-	indigo_property *list = snapshot(AGENT_SCHEDULER_TASK_STATE_PROPERTY_NAME);
-	REQUIRE(list != NULL && list->count == 3);
-	ASSERT_TRUE(!strncmp(list->items[0].label, "Three ", 6));
-	ASSERT_TRUE(!strncmp(list->items[1].label, "One ", 4));
-	ASSERT_TRUE(!strncmp(list->items[2].label, "Two ", 4));
-	indigo_release_property(list);
-	REQUIRE(command("Two", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
+	ASSERT_TRUE(task_list_is((const int[]){ 1, 2, 3 }, (const char *[]){ "One", "Two", "Three" }, 3));
+	ASSERT_EQ_INT(3, check_task_list());
+	REQUIRE(command("#2", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Two", "DISABLED", 2));
-	REQUIRE(command("Two", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
+	REQUIRE(command("two", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Two", "QUEUED", 2));
-	unsigned before = revision(AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME);
-	REQUIRE(change_text(AGENT_SCHEDULER_TASK_NAME_PROPERTY_NAME, AGENT_SCHEDULER_TASK_NAME_NAME_ITEM_NAME, "Nobody", INDIGO_OK_STATE, NULL));
-	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME, AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME, true);
-	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME, before, INDIGO_ALERT_STATE, NULL));
+	// an ID that names no task, or a malformed one, is not found
+	ASSERT_TRUE(command_with_reply("#7", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME, INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "not found") != NULL);
+	ASSERT_TRUE(command_with_reply("#2x", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME, INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(command_with_reply("Nobody", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME, INDIGO_ALERT_STATE, message));
+	// a delete by ID, then by name
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#3", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_3") == NULL);
+	ASSERT_TRUE(wait_task_gone("Three", 5));
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#3", INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "not found") != NULL);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "one", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task_gone("One", 5));
+	// a new task never gets the ID of a deleted one
+	REQUIRE(upload("// @task Four\n" BODY_WAIT(1)));
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_4");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ("Four", task->label);
+	indigo_release_property(task);
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1") == NULL && snapshot("AGENT_SCHEDULER_TASK_3") == NULL);
+	// a hook names its task by ID
+	REQUIRE(set_hooks("", "#4", ""));
+	ASSERT_TRUE(wait_task("Four", "FLAGS=hook;PRIORITY=hook shutdown", 5));
+}
+
+// a name starting with '#' would read as a task ID: refused at upload, urgent submission and edit
+static void name_starting_with_hash_is_refused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task #1\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "line 1: @task") != NULL);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task #Comet\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "line 1: @task") != NULL);
+	REQUIRE(upload("// @task Plain\n" BODY_WAIT(1)));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task #Plain\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "Edit rejected: line 1: @task") != NULL);
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ("Plain", task->label);
+	indigo_release_property(task);
 }
 
 static void run_order_by_priority(void) {
@@ -1475,11 +1771,9 @@ static void urgent_preempts_and_task_is_retried(void) {
 	ASSERT_TRUE(flash > preempted);
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 10));
 	// the unstored urgent task is gone, the preempted one runs again from the beginning without using a retry
-	char label[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(wait_message("Starting task 'Long'", 2, 10));
 	ASSERT_TRUE(wait_task_gone("Flash", 5));
-	ASSERT_TRUE(task_label("Long", label, NULL));
-	ASSERT_TRUE(strstr(label, "retries left 1") != NULL);
+	ASSERT_TRUE(task_matches("Long", "RETRIES=1"));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RETRY", 10));
 }
@@ -1565,13 +1859,13 @@ static void edit_of_running_task_is_deferred(void) {
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Edited", "RUNNING", 15));
 	char message[INDIGO_VALUE_SIZE];
-	REQUIRE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Edited\n// @repeat 3\n" BODY_WAIT(1), INDIGO_BUSY_STATE, message));
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Edited\n// @repeat 3\n" BODY_WAIT(1), INDIGO_BUSY_STATE, message));
 	ASSERT_TRUE(strstr(message, "after the task ends") != NULL);
-	unsigned deferred = revision("AGENT_SCHEDULER_TASK_0");
+	unsigned deferred = revision("AGENT_SCHEDULER_TASK_1");
 	ASSERT_TRUE(wait_message("Task 'Edited' completed", 1, 10));
-	// the agent applies the edit after it announces the completion, TASK_0 returns to OK with the new text
-	ASSERT_TRUE(wait_property_state("AGENT_SCHEDULER_TASK_0", deferred, INDIGO_OK_STATE, NULL));
-	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_0");
+	// the agent applies the edit after it announces the completion, AGENT_SCHEDULER_TASK_1 returns to OK with the new text
+	ASSERT_TRUE(wait_property_state("AGENT_SCHEDULER_TASK_1", deferred, INDIGO_OK_STATE, NULL));
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
 	REQUIRE(task != NULL);
 	ASSERT_TRUE(strstr(indigo_get_text_item_value(task->items), "@repeat 3") != NULL);
 	indigo_release_property(task);
@@ -1597,7 +1891,6 @@ static void persistence_across_restart(void) {
 	REQUIRE(upload("// @task Sleeping\n// @priority low\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Third\n// @priority low 10\n" BODY_WAIT(1)));
 	REQUIRE(command("Sleeping", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
-	REQUIRE(command("Third", AGENT_SCHEDULER_TASK_COMMAND_MOVE_UP_ITEM_NAME));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Third", "DONE", 20));
 	ASSERT_TRUE(wait_task_state("Kept", "DONE", 20));
@@ -1612,16 +1905,11 @@ static void persistence_across_restart(void) {
 	stop_scheduler();
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(start_scheduler());
-	char label[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(wait_task_state("Kept", "DONE", 5));
 	ASSERT_TRUE(wait_task_state("Sleeping", "DISABLED", 5));
 	ASSERT_TRUE(wait_task_state("Third", "DONE", 5));
-	indigo_property *list = snapshot(AGENT_SCHEDULER_TASK_STATE_PROPERTY_NAME);
-	REQUIRE(list != NULL && list->count == 3);
-	ASSERT_TRUE(!strncmp(list->items[0].label, "Kept ", 5));
-	ASSERT_TRUE(!strncmp(list->items[1].label, "Third ", 6));
-	ASSERT_TRUE(!strncmp(list->items[2].label, "Sleeping ", 9));
-	indigo_release_property(list);
+	// the tasks keep their IDs and the list keeps the ID order
+	ASSERT_TRUE(task_list_is((const int[]){ 1, 2, 3 }, (const char *[]){ "Kept", "Sleeping", "Third" }, 3));
 	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
 	REQUIRE(settings != NULL);
 	ASSERT_NEAR(2.5, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME)->number.value, 1e-9);
@@ -1649,10 +1937,10 @@ static void persistence_across_restart(void) {
 	// the scheduler starts stopped and runs nothing that already finished
 	indigo_usleep(1500000);
 	ASSERT_EQ_INT(0, count_messages("Starting task"));
-	ASSERT_TRUE(task_label("Kept", label, NULL));
+	ASSERT_TRUE(task_matches("Kept", "ID=#1"));
 }
 
-// replaces the first occurrence of from with to, of the same length, in the saved configuration
+// replaces the first occurrence of from with to in the saved configuration
 static bool edit_saved_configuration(const char *from, const char *to) {
 	char path[512];
 	snprintf(path, sizeof(path), "%s/Scheduler_Agent.config", indigo_uni_config_folder());
@@ -1663,35 +1951,178 @@ static bool edit_saved_configuration(const char *from, const char *to) {
 	fclose(file);
 	content[length] = 0;
 	char *found = strstr(content, from);
-	CHECK(found != NULL && strlen(from) == strlen(to));
-	memcpy(found, to, strlen(to));
-	file = fopen(path, "wb");
-	CHECK(file != NULL);
-	CHECK(fwrite(content, 1, length, file) == length);
-	fclose(file);
-	return true;
-}
-
-// puts the given history entries, one per line, into the saved configuration
-static bool set_saved_history(const char *entries) {
-	char path[512];
-	snprintf(path, sizeof(path), "%s/Scheduler_Agent.config", indigo_uni_config_folder());
-	FILE *file = fopen(path, "rb");
-	CHECK(file != NULL);
-	static char content[1048576];
-	size_t length = fread(content, 1, sizeof(content) - 1, file);
-	fclose(file);
-	content[length] = 0;
-	const char *empty = "<oneText name='ENTRIES'></oneText>";
-	char *found = strstr(content, empty);
 	CHECK(found != NULL);
 	file = fopen(path, "wb");
 	CHECK(file != NULL);
 	fwrite(content, 1, found - content, file);
-	fprintf(file, "<oneText name='ENTRIES'>%s</oneText>", entries);
-	fputs(found + strlen(empty), file);
+	fputs(to, file);
+	fputs(found + strlen(from), file);
 	fclose(file);
 	return true;
+}
+
+// the text of a task property, empty when the property is not defined
+static void task_text(int id, char *text, size_t size) {
+	char name[INDIGO_NAME_SIZE];
+	snprintf(name, sizeof(name), "AGENT_SCHEDULER_TASK_%d", id);
+	indigo_property *task = snapshot(name);
+	snprintf(text, size, "%s", task ? indigo_get_text_item_value(task->items) : "");
+	indigo_release_property(task);
+}
+
+// a task ID is never given again: not after a delete, DELETE_ALL or a restart, and the load takes the larger of the saved counter and the highest stored ID + 1
+static void task_ids_are_never_reused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task A\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task B\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task C\n" BODY_WAIT(1)));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#3", INDIGO_OK_STATE, NULL));
+	// the restore-only state is published empty and refused to clients
+	indigo_property *state = snapshot(AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME);
+	REQUIRE(state != NULL && state->count == 5);
+	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_NEXT_TASK_ID_ITEM_NAME, state->items[0].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_NEXT_EVENT_ID_ITEM_NAME, state->items[1].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_URGENT_DONE_ITEM_NAME, state->items[2].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_URGENT_FAILED_ITEM_NAME, state->items[3].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_RESTORE_STATE_SAFETY_ITEM_NAME, state->items[4].name);
+	for (int i = 0; i < state->count; i++) {
+		ASSERT_STREQ("", indigo_get_text_item_value(state->items + i));
+	}
+	indigo_release_property(state);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_RESTORE_STATE_PROPERTY_NAME, AGENT_SCHEDULER_RESTORE_STATE_NEXT_TASK_ID_ITEM_NAME, "1", INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "only from the configuration") != NULL);
+	// the saved counter keeps #3 used after a restart, the stored tasks keep their IDs
+	stop_scheduler();
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_TASK_ID'>4</oneText>", 2));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_EVENT_ID'>1</oneText>", 2));
+	ASSERT_TRUE(saved_configuration_contains("id=1 next_run=1", 2));
+	ASSERT_TRUE(saved_configuration_contains("id=2 next_run=1", 2));
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_task_state("B", "QUEUED", 5));
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_2");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ("B", task->label);
+	indigo_release_property(task);
+	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task D\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Task #4 'D' added", message);
+	// DELETE_ALL keeps the counter
+	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
+	REQUIRE(upload("// @task E\n" BODY_WAIT(1)));
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_5") != NULL);
+	// a saved counter below a stored ID is raised to the highest stored ID + 1, whatever the order of the restore
+	REQUIRE(upload("// @task F\n" BODY_WAIT(1)));
+	stop_scheduler();
+	REQUIRE(edit_saved_configuration("<oneText name='NEXT_TASK_ID'>7</oneText>", "<oneText name='NEXT_TASK_ID'>2</oneText>"));
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_task_state("F", "QUEUED", 5));
+	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task G\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Task #7 'G' added", message);
+}
+
+// the task IDs end at 2147483646: after it an upload or urgent submission is refused, also after a restart; a saved status with an ID beyond it gives the task a new ID
+static void task_ids_used_up_refuse_new_tasks(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task A\n" BODY_WAIT(1)));
+	stop_scheduler();
+	REQUIRE(edit_saved_configuration("<oneText name='NEXT_TASK_ID'>2</oneText>", "<oneText name='NEXT_TASK_ID'>2147483646</oneText>"));
+	REQUIRE(edit_saved_configuration("id=1 next_run=1", "id=2147483647 next_run=1"));
+	REQUIRE(start_scheduler());
+	// the saved ID is out of range: A gets a new one, never an ID in use
+	ASSERT_TRUE(wait_task_state("A", "QUEUED", 5));
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_2147483647") == NULL);
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ("A", task->label);
+	indigo_release_property(task);
+	// the last ID is given, then the IDs are used up
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task B\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Task #2147483646 'B' added", message);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task C\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task rejected: the task IDs are used up", message);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task D\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Urgent task rejected: the task IDs are used up", message);
+	REQUIRE(command("#2147483646", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("B", "DISABLED", 5));
+	// the used-up counter and the last ID are saved and restored
+	stop_scheduler();
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_TASK_ID'>2147483647</oneText>", 2));
+	ASSERT_TRUE(saved_configuration_contains("id=2147483646 next_run=1", 2));
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_task_state("B", "DISABLED", 5));
+	task = snapshot("AGENT_SCHEDULER_TASK_2147483646");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ("B", task->label);
+	indigo_release_property(task);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task C\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task rejected: the task IDs are used up", message);
+}
+
+// the agent never changes a task text: the property holds the uploaded text byte for byte after an add, an edit and a restart.
+// The INDIGO XML reader of the configuration restore drops whitespace before and after a whole text value, so the texts restored here start and end with other characters.
+static void task_text_is_kept_byte_for_byte(void) {
+	static const char *uploaded = "// @task Spaced Name\n// @priority normal 40\n\n// caf\xC3\xA9 & <tag> \"q\" 'a' ]]> \r\nvar sequence = new Sequence(scheduler_task.name);  \n\tsequence.wait(1);\t\nsequence.start();\n\n";
+	static const char *restored = "// @task Spaced Name\n// @priority normal 40\n\n// caf\xC3\xA9 & <tag> \"q\" 'a' ]]> \r\nvar sequence = new Sequence(scheduler_task.name);  \n\tsequence.wait(1);\t\nsequence.start();";
+	static const char *edited = "// @task Spaced Name\n\n\n  // edited   \r\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\nsequence.start(); // end";
+	char text[2048];
+	REQUIRE(upload(uploaded));
+	task_text(1, text, sizeof(text));
+	ASSERT_STREQ(uploaded, text);
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, restored, INDIGO_OK_STATE, NULL));
+	task_text(1, text, sizeof(text));
+	ASSERT_STREQ(restored, text);
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	task_text(1, text, sizeof(text));
+	ASSERT_STREQ(restored, text);
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, edited, INDIGO_OK_STATE, NULL));
+	task_text(1, text, sizeof(text));
+	ASSERT_STREQ(edited, text);
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	task_text(1, text, sizeof(text));
+	ASSERT_STREQ(edited, text);
+	// a run leaves the text alone
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Spaced Name", "DONE", 15));
+	task_text(1, text, sizeof(text));
+	ASSERT_STREQ(edited, text);
+}
+
+// the run number counts every start of a task, also of a failed, a preempted and a hook run; it is saved with the task and SCHRUN carries the run ID
+static void run_ids_count_every_start(void) {
+	REQUIRE(set_data(false, true, false));
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Broken\n// @priority low\n// @retry 1\nif (!scheduler_task.estimate) { throw new Error(\"broken body\"); }\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Long\n// @priority high\n" BODY_WAIT(6)));
+	REQUIRE(set_hooks("Prepare", "", ""));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	indigo_usleep(1500000);
+	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_message("Task 'Long' preempted by an urgent task, it will be retried", 1, 10));
+	ASSERT_TRUE(wait_task_state("Long", "DONE", 30));
+	ASSERT_TRUE(wait_task_state("Broken", "FAILED", 30));
+	long first = wait_imager_event("SET SCHRUN='#3.1'", 0, 5);
+	long flash = wait_imager_event("SET SCHRUN='#4.1'", 0, 5);
+	long second = wait_imager_event("SET SCHRUN='#3.2'", 0, 5);
+	long broken = wait_imager_event("SET SCHRUN='#2.1'", 0, 5);
+	long retried = wait_imager_event("SET SCHRUN='#2.2'", 0, 5);
+	ASSERT_TRUE(first >= 0 && flash > first && second > flash && broken > second && retried > broken);
+	// the hook is not labelled, but its run takes a number
+	ASSERT_EQ_INT(0, imager_events("SET SCHRUN='#1."));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 10));
+	stop_scheduler();
+	ASSERT_TRUE(saved_configuration_contains("id=1 next_run=2", 2));
+	ASSERT_TRUE(saved_configuration_contains("id=2 next_run=3", 2));
+	ASSERT_TRUE(saved_configuration_contains("id=3 next_run=3", 2));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_TASK_ID'>5</oneText>", 2));
+	// the numbers continue after a restart and a RESET
+	REQUIRE(start_scheduler());
+	REQUIRE(set_hooks("", "", ""));
+	REQUIRE(command("#2", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME));
+	long end = imager_log_end();
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_imager_event("SET SCHRUN='#2.3'", end, 15) > end);
 }
 
 static void saved_task_that_no_longer_validates_is_skipped(void) {
@@ -1705,9 +2136,8 @@ static void saved_task_that_no_longer_validates_is_skipped(void) {
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(start_scheduler());
 	ASSERT_TRUE(wait_task_state("Kept", "QUEUED", 5));
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_FALSE(task_label("Broken", label, NULL));
-	ASSERT_FALSE(task_label("Nameless", label, NULL));
+	ASSERT_FALSE(task_matches("Broken", "NAME=Broken"));
+	ASSERT_FALSE(task_matches("Nameless", "NAME=Nameless"));
 	// the task is named when its @task line was read before the error
 	ASSERT_EQ_INT(1, count_messages("The saved task 'Broken' was skipped: line 2: @priority: expected"));
 	ASSERT_EQ_INT(1, count_messages("A saved task was skipped: line 1: @priority: expected"));
@@ -1726,12 +2156,10 @@ static void running_task_restored_without_using_a_retry(void) {
 	stop_scheduler();
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(start_scheduler());
-	char label[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(wait_task_state("Interrupted", "QUEUED", 5));
-	ASSERT_TRUE(task_label("Interrupted", label, NULL));
-	ASSERT_TRUE(strstr(label, "retries left 2") != NULL);
+	ASSERT_TRUE(task_matches("Interrupted", "RETRIES=2"));
 	// a submitted urgent task is not stored
-	ASSERT_FALSE(task_label("Pending", label, NULL));
+	ASSERT_FALSE(task_matches("Pending", "NAME=Pending"));
 }
 
 static void failure_after_start_aborts_the_sequence(void) {
@@ -1749,8 +2177,7 @@ static void failed_sequence_step_reports_its_reason(void) {
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Broken step' failed: There is no CCD_GAIN on Imager Agent", 1, 15));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 15));
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(history_label("Broken step #1", 0, label) && strstr(label, "| FAILED | There is no CCD_GAIN on Imager Agent"));
+	ASSERT_TRUE(history_matches("Broken step #1", 0, "STATE=FAILED;REPEAT=0/1;QUALITY=-;REASON=There is no CCD_GAIN on Imager Agent"));
 }
 
 // starts the task and aborts its sequence by hand, outside the scheduler, once its first step, wait(30), runs; that step sends 'Suspended for 30s' in the same script call
@@ -1782,9 +2209,7 @@ static void hand_aborted_sequence_has_no_reason(void) {
 	ASSERT_TRUE(abort_by_hand("Hand abort"));
 	ASSERT_TRUE(wait_message("Task 'Hand abort' failed\n", 1, 15));
 	ASSERT_EQ_INT(0, count_messages("Task 'Hand abort' failed:"));
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(history_label("Hand abort #1", 0, label));
-	ASSERT_TRUE(strlen(label) > 13 && !strcmp(label + strlen(label) - 13, " | FAILED | -"));
+	ASSERT_TRUE(history_matches("Hand abort #1", 0, "STATE=FAILED;REPEAT=0/1;QUALITY=-;REASON=-"));
 }
 
 static void hand_started_sequence_blocks_all_but_urgent(void) {
@@ -1843,7 +2268,7 @@ static void pending_rename_reserves_the_name(void) {
 	REQUIRE(upload("// @task Original\n" BODY_WAIT(3)));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Original", "RUNNING", 15));
-	REQUIRE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Renamed\n" BODY_WAIT(1), INDIGO_BUSY_STATE, NULL));
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Renamed\n" BODY_WAIT(1), INDIGO_BUSY_STATE, NULL));
 	char message[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Renamed\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "already exists") != NULL);
@@ -1865,9 +2290,9 @@ static void hooks_run_at_start_idle_and_stop(void) {
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("Prepare", "Close", "Park"));
-	ASSERT_TRUE(wait_task_state("Prepare", "HOOK | hook startup", 5));
-	ASSERT_TRUE(wait_task_state("Close", "HOOK | hook shutdown", 5));
-	ASSERT_TRUE(wait_task_state("Park", "HOOK | hook idle", 5));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
+	ASSERT_TRUE(wait_task("Close", "FLAGS=hook;PRIORITY=hook shutdown", 5));
+	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook idle", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
@@ -1885,15 +2310,15 @@ static void hooks_run_at_start_idle_and_stop(void) {
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Later'"));
 	// a hook has "-" as the run and its hook as the priority, as in the plan
 	ASSERT_TRUE(wait_history_count(4, 5));
-	char lines[4][INDIGO_VALUE_SIZE];
+	char lines[4][ROW_SIZE];
 	REQUIRE(history_lines(lines, 4) == 4);
-	ASSERT_TRUE(strstr(lines[0], " | Prepare | - | hook startup | SUCCEEDED | -") != NULL);
-	ASSERT_TRUE(strstr(lines[1], " | Work | run 1/1 | normal 50 | SUCCEEDED | -") != NULL);
-	ASSERT_TRUE(strstr(lines[2], " | Park | - | hook idle | SUCCEEDED | -") != NULL);
-	ASSERT_TRUE(strstr(lines[3], " | Close | - | hook shutdown | SUCCEEDED | -") != NULL);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "NAME=Prepare;KIND=hook;PRIORITY=hook startup;STATE=SUCCEEDED;REPEAT=-;QUALITY=-;REASON=-"));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[1], "NAME=Work;KIND=task;PRIORITY=normal 50;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[2], "NAME=Park;KIND=hook;PRIORITY=hook idle;STATE=SUCCEEDED;REPEAT=-;QUALITY=-;REASON=-"));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[3], "NAME=Close;KIND=hook;PRIORITY=hook shutdown;STATE=SUCCEEDED;REPEAT=-;QUALITY=-;REASON=-"));
 	// the timeline follows the history with the plan, the run of Later
 	ASSERT_TRUE(wait_timeline_composed(4, 10));
-	ASSERT_TRUE(wait_plan_contains(" | Later | run 1/1 | normal 50 | PLANNED | ", true, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Later;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED", true, 5));
 }
 
 static void disabled_startup_hook_is_skipped_until_enabled(void) {
@@ -1901,14 +2326,14 @@ static void disabled_startup_hook_is_skipped_until_enabled(void) {
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(command("Prepare", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
-	ASSERT_TRUE(wait_task_state("Prepare", "DISABLED | hook startup", 5));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=disabled,hook;PRIORITY=hook startup", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_TRUE(wait_message("The startup hook 'Prepare' is disabled, skipped", 1, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Prepare'"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Prepare'"));
 	REQUIRE(command("Prepare", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
-	ASSERT_TRUE(wait_task_state("Prepare", "HOOK | hook startup", 5));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 15));
@@ -1925,7 +2350,7 @@ static void disabled_idle_hook_is_skipped_and_reported_once(void) {
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(command("Park", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
-	ASSERT_TRUE(wait_task_state("Park", "DISABLED | hook idle", 5));
+	ASSERT_TRUE(wait_task("Park", "FLAGS=disabled,hook;PRIORITY=hook idle", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_TRUE(wait_message("The idle hook 'Park' is disabled, skipped", 1, 15));
@@ -1950,12 +2375,12 @@ static void disabled_night_hook_is_not_planned(void) {
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
 	REQUIRE(command("Evening", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
-	ASSERT_TRUE(wait_task_state("Evening", "DISABLED | hook night start", 5));
+	ASSERT_TRUE(wait_task("Evening", "FLAGS=disabled,hook;PRIORITY=hook night start", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
-	ASSERT_TRUE(wait_plan_contains(" | Morning | - | hook night end | ", true, 15));
-	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | ", false, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 15));
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", false, 5));
 	REQUIRE(command("Evening", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
-	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | ", true, 15));
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", true, 15));
 }
 
 static void failed_startup_hook_stops_the_scheduler(void) {
@@ -1991,7 +2416,7 @@ static void start_during_shutdown_hook_continues(void) {
 	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
 	// an edit of the running hook waits until it ends
 	char message[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Close\n" BODY_WAIT(1), INDIGO_BUSY_STATE, message));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Close\n" BODY_WAIT(1), INDIGO_BUSY_STATE, message));
 	ASSERT_TRUE(strstr(message, "after the task ends") != NULL);
 	REQUIRE(upload("// @task Second\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
@@ -2020,13 +2445,13 @@ static void night_hooks_run_at_dusk_and_dawn(void) {
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
-	ASSERT_TRUE(wait_task_state("Evening", "HOOK | hook night start", 5));
-	ASSERT_TRUE(wait_task_state("Morning", "HOOK | hook night end", 5));
+	ASSERT_TRUE(wait_task("Evening", "FLAGS=hook;PRIORITY=hook night start", 5));
+	ASSERT_TRUE(wait_task("Morning", "FLAGS=hook;PRIORITY=hook night end", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	// the plan shows both night hooks of the coming night
-	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | ", true, 15));
-	ASSERT_TRUE(wait_plan_contains(" | Morning | - | hook night end | ", true, 5));
-	ASSERT_TRUE(check_columns(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, 6) > 0);
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", true, 15));
+	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 5));
+	ASSERT_TRUE(check_view(AGENT_SCHEDULER_PLAN_PROPERTY_NAME) > 0);
 	// before the night the idle hook puts the equipment away
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	wait_until(dusk - 2);
@@ -2036,8 +2461,8 @@ static void night_hooks_run_at_dusk_and_dawn(void) {
 	ASSERT_TRUE(message_position("Hook 'Evening' completed") < message_position("Starting task 'Work'"));
 	// the night start hook ended the standby, so the idle hook runs again after the task
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 2, 15));
-	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | ", false, 10));
-	ASSERT_TRUE(wait_plan_contains(" | Morning | - | hook night end | ", true, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", false, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 5));
 	// the night ends in a few seconds at a new longitude
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 5, true));
 	ASSERT_TRUE(wait_message("Hook 'Morning' completed", 1, 30));
@@ -2047,36 +2472,7 @@ static void night_hooks_run_at_dusk_and_dawn(void) {
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Evening'"));
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Morning'"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Later'"));
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(history_label("Morning", 0, label));
-	ASSERT_TRUE(strstr(label, "| Morning | - | hook night end | SUCCEEDED | -") != NULL);
-}
-
-// the first plan item containing text, its start and end in minutes of the day and its state
-static bool find_plan_item(const char *text, int *start, int *end, indigo_property_state *state) {
-	char labels[32][INDIGO_VALUE_SIZE];
-	indigo_property_state states[32];
-	int count = plan_items(labels, states, 32);
-	for (int i = 0; i < count && i < 32; i++) {
-		if (strstr(labels[i], text) && plan_times(labels[i], start, end)) {
-			*state = states[i];
-			return true;
-		}
-	}
-	return false;
-}
-
-static int count_plan_items(const char *text) {
-	char labels[32][INDIGO_VALUE_SIZE];
-	indigo_property_state states[32];
-	int count = plan_items(labels, states, 32);
-	int found = 0;
-	for (int i = 0; i < count && i < 32; i++) {
-		if (strstr(labels[i], text)) {
-			found++;
-		}
-	}
-	return found;
+	ASSERT_TRUE(history_matches("Morning", 0, "NAME=Morning;KIND=hook;PRIORITY=hook night end;STATE=SUCCEEDED;REPEAT=-;QUALITY=-;REASON=-"));
 }
 
 static void running_startup_hook_is_in_the_plan(void) {
@@ -2085,20 +2481,19 @@ static void running_startup_hook_is_in_the_plan(void) {
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
-	ASSERT_TRUE(wait_task_state("Prepare", "HOOK | hook startup", 5));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 15));
 	// the running hook is the first and Busy item, not earlier than a minute from now
-	ASSERT_TRUE(wait_plan_first(" | Prepare | - | hook startup | RUNNING | ", INDIGO_BUSY_STATE, 5));
-	ASSERT_EQ_INT(1, count_plan_items("hook startup"));
+	ASSERT_TRUE(wait_plan_first("NAME=Prepare;KIND=hook;PRIORITY=hook startup;STATE=RUNNING", 5));
+	ASSERT_EQ_INT(1, count_plan_items("PRIORITY=hook startup"));
 	int hook_start, hook_end, work_start, work_end;
-	indigo_property_state state;
-	ASSERT_TRUE(find_plan_item(" | Prepare | ", &hook_start, &hook_end, &state));
+	ASSERT_TRUE(find_plan_item("NAME=Prepare", &hook_start, &hook_end));
 	ASSERT_TRUE(minutes_between(hook_start, hook_end) >= 1);
 	// the following run is simulated from the end of the hook
-	ASSERT_TRUE(find_plan_item(" | Work | run 1/1 | ", &work_start, &work_end, &state));
+	ASSERT_TRUE(find_plan_item("NAME=Work;REPEAT=0/1", &work_start, &work_end));
 	ASSERT_EQ_INT(hook_end, work_start);
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 15));
-	ASSERT_TRUE(wait_plan_contains("hook startup", false, 5));
+	ASSERT_TRUE(wait_plan_contains("PRIORITY=hook startup", false, 5));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 }
 
@@ -2116,19 +2511,17 @@ static void running_night_start_hook_replaces_its_planned_item(void) {
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
-	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | PLANNED | ", true, 15));
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start;STATE=PLANNED", true, 15));
 	ASSERT_TRUE(wait_message("Starting hook 'Evening'", 1, 90));
-	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | RUNNING | ", true, 5));
-	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | PLANNED | ", false, 5));
-	ASSERT_EQ_INT(1, count_plan_items("hook night start"));
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start;STATE=RUNNING", true, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start;STATE=PLANNED", false, 5));
+	ASSERT_EQ_INT(1, count_plan_items("PRIORITY=hook night start"));
 	int hook_start, hook_end, work_start, work_end;
-	indigo_property_state state;
-	ASSERT_TRUE(find_plan_item(" | Evening | ", &hook_start, &hook_end, &state));
-	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state);
-	ASSERT_TRUE(find_plan_item(" | Work | run 1/1 | ", &work_start, &work_end, &state));
+	ASSERT_TRUE(find_plan_item("NAME=Evening;STATE=RUNNING", &hook_start, &hook_end));
+	ASSERT_TRUE(find_plan_item("NAME=Work;REPEAT=0/1", &work_start, &work_end));
 	ASSERT_EQ_INT(hook_end, work_start);
 	ASSERT_TRUE(wait_message("Hook 'Evening' completed", 1, 20));
-	ASSERT_TRUE(wait_plan_contains("hook night start", false, 5));
+	ASSERT_TRUE(wait_plan_contains("PRIORITY=hook night start", false, 5));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 }
 
@@ -2145,13 +2538,13 @@ static void running_hook_keeps_the_planned_night_hook_of_a_shared_task(void) {
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 20));
 	// the startup hook runs and tonight's night start hook of the same task is still planned
-	ASSERT_TRUE(wait_plan_first(" | Prepare | - | hook startup | RUNNING | ", INDIGO_BUSY_STATE, 5));
-	ASSERT_TRUE(wait_plan_contains(" | Prepare | - | hook night start | PLANNED | ", true, 5));
-	ASSERT_EQ_INT(1, count_plan_items("hook startup"));
-	ASSERT_EQ_INT(1, count_plan_items("hook night start"));
+	ASSERT_TRUE(wait_plan_first("NAME=Prepare;KIND=hook;PRIORITY=hook startup;STATE=RUNNING", 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Prepare;KIND=hook;PRIORITY=hook night start;STATE=PLANNED", true, 5));
+	ASSERT_EQ_INT(1, count_plan_items("PRIORITY=hook startup"));
+	ASSERT_EQ_INT(1, count_plan_items("PRIORITY=hook night start"));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 20));
-	ASSERT_TRUE(wait_plan_contains("hook startup", false, 5));
-	ASSERT_TRUE(wait_plan_contains(" | Prepare | - | hook night start | PLANNED | ", true, 5));
+	ASSERT_TRUE(wait_plan_contains("PRIORITY=hook startup", false, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Prepare;KIND=hook;PRIORITY=hook night start;STATE=PLANNED", true, 5));
 }
 
 static void running_night_end_hook_has_no_planned_duplicate(void) {
@@ -2173,10 +2566,10 @@ static void running_night_end_hook_has_no_planned_duplicate(void) {
 	// the night ends in a few seconds at a new longitude
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 5, true));
 	ASSERT_TRUE(wait_message("Starting hook 'Morning'", 1, 30));
-	ASSERT_TRUE(wait_plan_contains(" | Morning | - | hook night end | RUNNING | ", true, 5));
-	ASSERT_EQ_INT(1, count_plan_items("hook night end"));
+	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end;STATE=RUNNING", true, 5));
+	ASSERT_EQ_INT(1, count_plan_items("PRIORITY=hook night end"));
 	ASSERT_TRUE(wait_message("Hook 'Morning' completed", 1, 20));
-	ASSERT_TRUE(wait_plan_contains("RUNNING", false, 5));
+	ASSERT_TRUE(wait_plan_contains("STATE=RUNNING", false, 5));
 }
 
 static void running_startup_hook_of_a_shared_task_is_listed_once_at_night(void) {
@@ -2188,12 +2581,11 @@ static void running_startup_hook_of_a_shared_task_is_listed_once_at_night(void) 
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 20));
 	// the night start hook of the same task does not run again, so the plan does not list it
-	ASSERT_TRUE(wait_plan_first(" | Prepare | - | hook startup | RUNNING | ", INDIGO_BUSY_STATE, 5));
-	ASSERT_EQ_INT(1, count_plan_items(" | Prepare | "));
+	ASSERT_TRUE(wait_plan_first("NAME=Prepare;KIND=hook;PRIORITY=hook startup;STATE=RUNNING", 5));
+	ASSERT_EQ_INT(1, count_plan_items("NAME=Prepare"));
 	int hook_start, hook_end, work_start, work_end;
-	indigo_property_state state;
-	ASSERT_TRUE(find_plan_item(" | Prepare | ", &hook_start, &hook_end, &state));
-	ASSERT_TRUE(find_plan_item(" | Work | run 1/1 | ", &work_start, &work_end, &state));
+	ASSERT_TRUE(find_plan_item("NAME=Prepare", &hook_start, &hook_end));
+	ASSERT_TRUE(find_plan_item("NAME=Work;REPEAT=0/1", &work_start, &work_end));
 	ASSERT_EQ_INT(hook_end, work_start);
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 30));
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Prepare'"));
@@ -2211,8 +2603,8 @@ static void night_without_work_skips_the_hooks(void) {
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("No task can run tonight, the night start hook is skipped", 1, 40));
-	ASSERT_TRUE(wait_plan_contains("hook night start", false, 5));
-	ASSERT_TRUE(wait_plan_contains("hook night end", false, 5));
+	ASSERT_TRUE(wait_plan_contains("PRIORITY=hook night start", false, 5));
+	ASSERT_TRUE(wait_plan_contains("PRIORITY=hook night end", false, 5));
 	indigo_usleep(2000000);
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Evening'"));
 	ASSERT_EQ_INT(1, count_messages("No task can run tonight"));
@@ -2275,7 +2667,7 @@ static void resume_hook_after_idle(void) {
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(set_night_hooks("", "", "Prepare"));
-	ASSERT_TRUE(wait_task_state("Prepare", "HOOK | hook resume", 5));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook resume", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
@@ -2356,7 +2748,7 @@ static void shared_hook_task_runs_once(void) {
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(set_night_hooks("Prepare", "", ""));
 	// listed by its first hook
-	ASSERT_TRUE(wait_task_state("Prepare", "HOOK | hook startup", 5));
+	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
@@ -2392,7 +2784,7 @@ static void visibility_shared_startup_and_night_start_hook_does_not_delay_the_fi
 	printf("Prepare completed %ld, Setting started %ld\n", (long)completed, (long)started);
 	ASSERT_TRUE(started - completed <= 5);
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Prepare'"));
-	ASSERT_EQ_INT(0, count_plan_items("hook night start"));
+	ASSERT_EQ_INT(0, count_plan_items("PRIORITY=hook night start"));
 	ASSERT_TRUE(wait_task_state("Setting", "DONE", 15));
 }
 
@@ -2516,8 +2908,8 @@ static void plan_lasts_until_a_late_night_end(void) {
 	struct tm end_tm;
 	gmtime_r(&night->end, &end_tm);
 	int dawn = end_tm.tm_hour * 60 + end_tm.tm_min;
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
+	static char rows[16][ROW_SIZE];
+	view_header header;
 	int start = -1, end = -1;
 	for (int pass = 0; pass < 2; pass++) {
 		// two hours after the nautical dawn is after sunrise: the hook is planned only because the plan lasts until it
@@ -2527,10 +2919,10 @@ static void plan_lasts_until_a_late_night_end(void) {
 		int expected = (dawn + pass * 120) % 1440;
 		start = -1;
 		for (int i = 0; i < 500 && start < 0; i++) {
-			int count = plan_items(labels, states, 16);
-			for (int j = 0; j < count && j < 16; j++) {
+			int count = plan_rows(&header, rows, 16);
+			for (int j = 0; j < count; j++) {
 				int s, e;
-				if (strstr(labels[j], " | Morning | - | hook night end | ") && plan_times(labels[j], &s, &e) && (minutes_between(expected, s) <= 1 || minutes_between(s, expected) <= 1)) {
+				if (row_matches(&header, rows[j], "NAME=Morning;KIND=hook;PRIORITY=hook night end") && row_times(&header, rows[j], &s, &e) && (minutes_between(expected, s) <= 1 || minutes_between(s, expected) <= 1)) {
 					start = s;
 					end = e;
 				}
@@ -2538,11 +2930,9 @@ static void plan_lasts_until_a_late_night_end(void) {
 			indigo_usleep(20000);
 		}
 		if (start < 0) {
-			int count = plan_items(labels, states, 16);
+			int count = plan_rows(&header, rows, 16);
 			fprintf(stderr, "expected the night end hook at %02d:%02d, plan:\n", expected / 60, expected % 60);
-			for (int j = 0; j < count && j < 16; j++) {
-				fprintf(stderr, "  %s\n", labels[j]);
-			}
+			print_rows(rows, count);
 		}
 		REQUIRE(start >= 0);
 	}
@@ -2605,10 +2995,12 @@ static void no_night_is_reported(void) {
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("The Sun does not go below the night limit within a day, the night hooks do not run", 1, 15));
 	// the plan lists only the planned runs, neither the night hook nor a note on the missing night
-	ASSERT_TRUE(wait_plan_contains(" | Work | ", true, 10));
-	ASSERT_TRUE(wait_plan_contains("Evening", false, 5));
-	ASSERT_TRUE(wait_plan_contains("no night", false, 5));
-	ASSERT_TRUE(check_columns(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, 6) > 0);
+	ASSERT_TRUE(wait_plan_contains("NAME=Work", true, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening", false, 5));
+	ASSERT_TRUE(wait_plan_contains("REASON~no night", false, 5));
+	ASSERT_TRUE(check_view(AGENT_SCHEDULER_PLAN_PROPERTY_NAME) > 0);
+	// NIGHT has no dusk and no dawn, only the plan end
+	ASSERT_TRUE(wait_plan_night(" | dusk - | dawn - | plan end ", 10));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Evening'"));
 }
@@ -2700,9 +3092,10 @@ static bool all_command(const char *item, indigo_property_state expected, char *
 	return wait_property_state(AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME, before, expected, message);
 }
 
+// the count of tasks in the task list, the items after HEADER
 static int task_count(void) {
-	indigo_property *list = snapshot(AGENT_SCHEDULER_TASK_STATE_PROPERTY_NAME);
-	int count = list ? list->count : -1;
+	indigo_property *list = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	int count = list ? list->count - 1 : -1;
 	indigo_release_property(list);
 	return count;
 }
@@ -2710,12 +3103,12 @@ static int task_count(void) {
 static void reset_all_keeps_running_task_and_urgent_order(void) {
 	// both commands ask the client for a confirmation, the other items keep their places
 	indigo_property *commands = snapshot(AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME);
-	REQUIRE(commands != NULL && commands->count == 7);
-	ASSERT_STREQ(AGENT_SCHEDULER_TASK_COMMAND_MOVE_DOWN_ITEM_NAME, commands->items[4].name);
-	ASSERT_STREQ(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, commands->items[5].name);
-	ASSERT_STREQ(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, commands->items[6].name);
-	ASSERT_TRUE(!strncmp(commands->items[5].hints, "warn_on_set:\"", 13));
-	ASSERT_TRUE(!strncmp(commands->items[6].hints, "warn_on_set:\"", 13));
+	REQUIRE(commands != NULL && commands->count == 5);
+	ASSERT_STREQ(AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME, commands->items[2].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, commands->items[3].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, commands->items[4].name);
+	ASSERT_TRUE(!strncmp(commands->items[3].hints, "warn_on_set:\"", 13));
+	ASSERT_TRUE(!strncmp(commands->items[4].hints, "warn_on_set:\"", 13));
 	ASSERT_TRUE(commands->items[0].hints[0] == 0);
 	// the JSON protocol served to web clients carries the item hints too
 	char json_path[320], json_text[16384];
@@ -2737,9 +3130,9 @@ static void reset_all_keeps_running_task_and_urgent_order(void) {
 	json_text[json_size] = 0;
 	fclose(json_file);
 	char needle[INDIGO_NAME_SIZE + 128];
-	snprintf(needle, sizeof(needle), "{ \"name\": \"%s\", \"label\": \"%s\", \"hints\": \"warn_on_set:", AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, commands->items[5].label);
+	snprintf(needle, sizeof(needle), "{ \"name\": \"%s\", \"label\": \"%s\", \"hints\": \"warn_on_set:", AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, commands->items[3].label);
 	ASSERT_TRUE(strstr(json_text, needle) != NULL);
-	snprintf(needle, sizeof(needle), "{ \"name\": \"%s\", \"label\": \"%s\", \"hints\": \"warn_on_set:", AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, commands->items[6].label);
+	snprintf(needle, sizeof(needle), "{ \"name\": \"%s\", \"label\": \"%s\", \"hints\": \"warn_on_set:", AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, commands->items[4].label);
 	ASSERT_TRUE(strstr(json_text, needle) != NULL);
 	indigo_release_property(commands);
 	// the urgent task submitted first takes the higher slot, the reset keeps it first
@@ -2780,16 +3173,13 @@ static void reset_all_keeps_running_task_and_urgent_order(void) {
 }
 
 static void hook_priority_class_keeps_a_task_from_running(void) {
-	char label[INDIGO_VALUE_SIZE];
-	indigo_property_state light;
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, 0));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	// uploaded to a running idle scheduler, the task is not started as an ordinary one
 	REQUIRE(upload("// @task Park\n// @priority hook\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_task_state("Park", "| HOOK | hook | ", 5));
-	ASSERT_TRUE(task_label("Park", label, &light));
-	ASSERT_STREQ("Park | HOOK | hook | - | - | - | -", label);
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, light);
+	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook", 5));
+	ASSERT_TRUE(task_matches("Park", "STATE=QUEUED;FLAGS=hook;PRIORITY=hook;RUNS=-;RETRIES=-;NEXT=-;LAST=-;REASON=-"));
+	ASSERT_TRUE(wait_list_state(INDIGO_OK_STATE, 5));
 	indigo_usleep(3000000);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Park'"));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Park'"));
@@ -2797,9 +3187,7 @@ static void hook_priority_class_keeps_a_task_from_running(void) {
 	REQUIRE(set_hooks("", "", "Park"));
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Park'"));
-	ASSERT_TRUE(task_label("Park", label, &light));
-	ASSERT_TRUE(strstr(label, "Park | HOOK | hook idle | ") != NULL);
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, light);
+	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook idle;LAST=#1.1 SUCCEEDED", 5));
 }
 
 static void hook_priority_class_rejects_a_level_and_scheduling_keys(void) {
@@ -2813,34 +3201,32 @@ static void hook_priority_class_rejects_a_level_and_scheduling_keys(void) {
 
 static void hook_priority_class_task_is_not_planned_or_counted(void) {
 	char message[INDIGO_VALUE_SIZE];
-	char label[INDIGO_VALUE_SIZE];
 	site_at_evening();
 	REQUIRE(upload("// @task Work\n// @duration 1\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Hook only\n// @priority hook\n// @duration 1\n" BODY_WAIT(1)));
 	// neither planned nor UNPLANNED
-	ASSERT_TRUE(wait_plan(1, "Work", 10));
-	ASSERT_TRUE(wait_plan_contains("Hook only", false, 2));
-	ASSERT_TRUE(wait_task_state("Hook only", "Hook only | HOOK | hook | - | - | - | -", 5));
+	ASSERT_TRUE(wait_plan(1, "NAME=Work", 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Hook only", false, 2));
+	ASSERT_TRUE(wait_task("Hook only", "FLAGS=hook;PRIORITY=hook;RUNS=-;RETRIES=-;NEXT=-;REASON=-", 5));
 	// the automatic stop does not wait for it
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Hook only'"));
-	ASSERT_TRUE(wait_task_state("Hook only", "HOOK | hook", 5));
+	ASSERT_TRUE(wait_task("Hook only", "FLAGS=hook;PRIORITY=hook", 5));
 	// DELETE_ALL keeps it
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Tasks deleted: 1, hook tasks kept: 1", message);
 	ASSERT_TRUE(wait_task_gone("Work", 5));
-	ASSERT_TRUE(task_label("Hook only", label, NULL));
+	ASSERT_TRUE(task_matches("Hook only", "NAME=Hook only"));
 	ASSERT_EQ_INT(1, task_count());
 }
 
 static void urgent_task_cannot_be_a_hook(void) {
 	char message[INDIGO_VALUE_SIZE];
-	char label[INDIGO_VALUE_SIZE];
 	REQUIRE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task Urgent hook\n// @priority hook\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "an urgent task cannot be a hook") != NULL);
-	ASSERT_FALSE(task_label("Urgent hook", label, NULL));
+	ASSERT_FALSE(task_matches("Urgent hook", "NAME=Urgent hook"));
 	ASSERT_EQ_INT(0, task_count());
 }
 
@@ -2867,13 +3253,12 @@ static void delete_all_keeps_hooks_and_needs_a_stopped_scheduler(void) {
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME, 6, 5));
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Tasks deleted: 3, hook tasks kept: 3", message);
-	char label[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(wait_task_gone("Long", 5));
-	ASSERT_FALSE(task_label("Other", label, NULL));
-	ASSERT_FALSE(task_label("Pending", label, NULL));
-	ASSERT_TRUE(task_label("Prepare", label, NULL));
-	ASSERT_TRUE(task_label("Park", label, NULL));
-	ASSERT_TRUE(task_label("Morning", label, NULL));
+	ASSERT_FALSE(task_matches("Other", "NAME=Other"));
+	ASSERT_FALSE(task_matches("Pending", "NAME=Pending"));
+	ASSERT_TRUE(task_matches("Prepare", "NAME=Prepare"));
+	ASSERT_TRUE(task_matches("Park", "NAME=Park"));
+	ASSERT_TRUE(task_matches("Morning", "NAME=Morning"));
 	ASSERT_EQ_INT(3, task_count());
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME, 3, 5));
 	// a list of hooks only, nothing more to delete
@@ -2883,7 +3268,7 @@ static void delete_all_keeps_hooks_and_needs_a_stopped_scheduler(void) {
 	stop_scheduler();
 	REQUIRE(start_scheduler());
 	ASSERT_EQ_INT(3, task_count());
-	ASSERT_FALSE(task_label("Other", label, NULL));
+	ASSERT_FALSE(task_matches("Other", "NAME=Other"));
 	indigo_property *hooks = snapshot(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
 	REQUIRE(hooks != NULL);
 	ASSERT_STREQ("Prepare", indigo_get_text_item_value(indigo_get_item(hooks, AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME)));
@@ -2910,8 +3295,8 @@ static void reset_all_runs_finished_work_again(void) {
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
-	ASSERT_TRUE(wait_task_state("Twice", "DONE | normal 50 | run 2/2", 5));
-	ASSERT_TRUE(wait_task_state("Broken", "FAILED | low 50 | run 0/1 | retries left 0", 5));
+	ASSERT_TRUE(wait_task("Twice", "STATE=DONE;FLAGS=-;PRIORITY=normal 50;RUNS=2/2", 5));
+	ASSERT_TRUE(wait_task("Broken", "STATE=FAILED;FLAGS=-;PRIORITY=low 50;RUNS=0/1;RETRIES=0", 5));
 	ASSERT_TRUE(wait_task_state("Syntax", "SCRIPT ERROR", 5));
 	ASSERT_EQ_INT(1, count_messages("Task 'Syntax' has a script error"));
 	// the task name is not used, an unknown one does not matter
@@ -2919,8 +3304,8 @@ static void reset_all_runs_finished_work_again(void) {
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Tasks reset: 4", message);
 	// the run and retry counters are cleared, the script is checked again, a disabled task stays disabled
-	ASSERT_TRUE(wait_task_state("Twice", "QUEUED | normal 50 | run 0/2", 5));
-	ASSERT_TRUE(wait_task_state("Broken", "QUEUED | low 50 | run 0/1 | retries left 1", 5));
+	ASSERT_TRUE(wait_task("Twice", "STATE=QUEUED;FLAGS=-;PRIORITY=normal 50;RUNS=0/2", 5));
+	ASSERT_TRUE(wait_task("Broken", "STATE=QUEUED;FLAGS=-;PRIORITY=low 50;RUNS=0/1;RETRIES=1", 5));
 	ASSERT_TRUE(wait_message("Task 'Syntax' has a script error", 2, 15));
 	ASSERT_TRUE(wait_task_state("Syntax", "SCRIPT ERROR", 5));
 	ASSERT_TRUE(wait_task_state("Off", "DISABLED", 5));
@@ -2929,8 +3314,8 @@ static void reset_all_runs_finished_work_again(void) {
 	// a new start runs the finished work again
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 2, 30));
-	ASSERT_TRUE(wait_task_state("Twice", "DONE | normal 50 | run 2/2", 5));
-	ASSERT_TRUE(wait_task_state("Broken", "FAILED | low 50 | run 0/1 | retries left 0", 5));
+	ASSERT_TRUE(wait_task("Twice", "STATE=DONE;FLAGS=-;PRIORITY=normal 50;RUNS=2/2", 5));
+	ASSERT_TRUE(wait_task("Broken", "STATE=FAILED;FLAGS=-;PRIORITY=low 50;RUNS=0/1;RETRIES=0", 5));
 	ASSERT_EQ_INT(4, count_messages("Starting task 'Twice'"));
 	ASSERT_EQ_INT(4, count_messages("Starting task 'Broken'"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Syntax'"));
@@ -2945,7 +3330,7 @@ static void delete_all_waits_for_the_shutdown_hook(void) {
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(3)));
 	// a hook names its task regardless of case
 	REQUIRE(set_hooks("", "park", ""));
-	ASSERT_TRUE(wait_task_state("Park", "HOOK | hook shutdown", 5));
+	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook shutdown", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	// a stop waits for the task, then runs the shutdown hook; the scheduler is not stopped before both end
@@ -2958,23 +3343,24 @@ static void delete_all_waits_for_the_shutdown_hook(void) {
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	int entries = history_count();
-	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_2");
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("Long", task->label);
 	indigo_release_property(task);
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Tasks deleted: 1, hook tasks kept: 1", message);
 	// the property of the deleted task goes, the history stays as it was
-	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1") == NULL);
-	task = snapshot("AGENT_SCHEDULER_TASK_0");
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_2") == NULL);
+	task = snapshot("AGENT_SCHEDULER_TASK_1");
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("Park", task->label);
 	indigo_release_property(task);
 	ASSERT_EQ_INT(entries, history_count());
-	ASSERT_TRUE(wait_plan_contains("Long", false, 5));
-	// the name and the slot can be used again
+	ASSERT_TRUE(wait_plan_contains("NAME=Long", false, 5));
+	// the name can be used again, the ID of the deleted task is never given again
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(1)));
-	task = snapshot("AGENT_SCHEDULER_TASK_1");
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_2") == NULL);
+	task = snapshot("AGENT_SCHEDULER_TASK_3");
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("Long", task->label);
 	indigo_release_property(task);
@@ -3074,11 +3460,11 @@ static void global_minimum_altitude_rules_out_the_night(void) {
 	REQUIRE(upload_placed("Zenith", -2, 0, "// @duration 60\n"));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, 89));
 	ASSERT_TRUE(wait_task_reason("Zenith", "UNPLANNED", "target below the altitude limit", 10));
-	ASSERT_TRUE(task_light("Zenith", INDIGO_IDLE_STATE));
-	ASSERT_TRUE(wait_plan_contains("Zenith", false, 5));
+	ASSERT_TRUE(wait_list_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Zenith", false, 5));
 	ASSERT_EQ_INT(0, count_messages("can never run"));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, 20));
-	ASSERT_TRUE(wait_plan_contains(" | Zenith | run 1/1 | normal 50 | PLANNED | ", true, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Zenith;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED", true, 10));
 	ASSERT_TRUE(wait_task_reason("Zenith", "QUEUED", "-", 5));
 }
 
@@ -3115,26 +3501,26 @@ static void crossed_altitude_limits_are_refused(void) {
 static bool unreachable_listed(const char *name, const char *reason) {
 	char text[INDIGO_VALUE_SIZE];
 	CHECK(wait_task_reason_prefix(name, "UNREACHABLE", reason, 5));
-	snprintf(text, sizeof(text), " | %s | ", name);
+	snprintf(text, sizeof(text), "NAME=%s", name);
 	CHECK(wait_plan_contains(text, false, 5));
 	return true;
 }
 
 // a task that can run again is QUEUED without a reason, or UNPLANNED with a reason of the plan when the target does not stand within the limits before the end of the night, which depends on the date; the reasons of an unreachable task have a degree sign, the plan reasons of a task with @twilight none do not
 static bool wait_task_reachable(const char *name, double timeout) {
-	char label[INDIGO_VALUE_SIZE] = "", columns[7][INDIGO_VALUE_SIZE];
+	char condition[ROW_SIZE] = "", reason[ROW_SIZE] = "";
 	for (double t = 0; t < timeout; t += 0.01) {
-		if (task_label(name, label, NULL) && split_label(label, 7, columns)) {
-			if (!strcmp(columns[1], "QUEUED") && !strcmp(columns[6], "-")) {
+		if (task_condition(name, condition, reason)) {
+			if (!strcmp(condition, "QUEUED") && !strcmp(reason, "-")) {
 				return true;
 			}
-			if (!strcmp(columns[1], "UNPLANNED") && strstr(columns[6], "°") == NULL) {
+			if (!strcmp(condition, "UNPLANNED") && strstr(reason, "°") == NULL) {
 				return true;
 			}
 		}
 		indigo_usleep(10000);
 	}
-	fprintf(stderr, "Timeout waiting for task '%s' to be reachable, label '%s'\n", name, label);
+	fprintf(stderr, "Timeout waiting for task '%s' to be reachable, shown as %s with '%s'\n", name, condition, reason);
 	return false;
 }
 
@@ -3146,12 +3532,10 @@ static void unreachable_tasks_are_marked_and_skipped(void) {
 	REQUIRE(upload("// @task Low\n// @target 06:00:00 -30:00:00\n// @twilight none\n// @duration 5\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_message("Task 'Low' can never run: the target culminates at 1", 1, 5));
 	ASSERT_EQ_INT(1, count_messages("°, below the minimum altitude 20°"));
-	ASSERT_TRUE(wait_task_state("Low", "Low | UNREACHABLE | normal 50 | run 0/1", 5));
-	ASSERT_TRUE(task_light("Low", INDIGO_ALERT_STATE));
+	ASSERT_TRUE(wait_task("Low", "FLAGS=unreachable;PRIORITY=normal 50;RUNS=0/1", 5));
+	ASSERT_TRUE(wait_list_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_TRUE(unreachable_listed("Low", "culminates at 1"));
-	char label[INDIGO_VALUE_SIZE], columns[7][INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(task_label("Low", label, NULL) && split_label(label, 7, columns));
-	ASSERT_TRUE(strstr(columns[6], "°, below the minimum altitude 20°") != NULL);
+	ASSERT_TRUE(task_matches("Low", "REASON~°, below the minimum altitude 20°"));
 	// Polaris never sinks below about 47.4 degrees
 	REQUIRE(upload("// @task Polar\n// @target 02:31:49 89:15:51\n// @twilight none\n// @altitude > 30\n// @duration 5\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_task_reason("Polar", "QUEUED", "-", 5));
@@ -3159,7 +3543,7 @@ static void unreachable_tasks_are_marked_and_skipped(void) {
 	ASSERT_TRUE(wait_message("Task 'Polar' can never run: the target is never below 4", 1, 5));
 	ASSERT_EQ_INT(1, count_messages("°, above the maximum altitude 45°"));
 	ASSERT_TRUE(wait_task_state("Polar", "UNREACHABLE", 5));
-	ASSERT_TRUE(task_light("Polar", INDIGO_ALERT_STATE));
+	ASSERT_TRUE(wait_list_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_TRUE(unreachable_listed("Polar", "never below 4"));
 	// an empty range: the maximum is not above the task's own @altitude
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, 30));
@@ -3179,15 +3563,14 @@ static void unreachable_tasks_are_marked_and_skipped(void) {
 	ASSERT_EQ_INT(1, count_messages("Task 'Low' can never run"));
 	ASSERT_EQ_INT(2, count_messages("Task 'Polar' can never run"));
 	// an edit tells it again
-	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Low\n// @target 06:00:00 -30:00:00\n// @twilight none\n// @duration 10\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Low\n// @target 06:00:00 -30:00:00\n// @twilight none\n// @duration 10\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_message("Task 'Low' can never run", 2, 5));
 	// relaxed limits make both runnable again
 	REQUIRE(set_altitude_limits(10, 90, INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_task_reachable("Low", 5));
 	ASSERT_TRUE(wait_task_reachable("Polar", 5));
-	ASSERT_TRUE(task_light("Low", INDIGO_IDLE_STATE));
-	ASSERT_TRUE(task_light("Polar", INDIGO_IDLE_STATE));
-	ASSERT_TRUE(wait_plan_contains("UNREACHABLE", false, 5));
+	ASSERT_TRUE(wait_list_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_plan_contains("STATE=UNREACHABLE", false, 5));
 	// the default minimum again, then a site where the target culminates high, and back
 	REQUIRE(set_altitude_limits(20, 90, INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_message("Task 'Low' can never run", 3, 5));
@@ -3195,7 +3578,7 @@ static void unreachable_tasks_are_marked_and_skipped(void) {
 	// at the equator Low culminates at about 60 degrees, Polaris at about 0.7 degrees, below its own @altitude
 	set_site(0, 17.11);
 	ASSERT_TRUE(wait_task_reachable("Low", 5));
-	ASSERT_TRUE(wait_plan_contains(" | Low | run 0/1 | normal 50 | UNREACHABLE", false, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Low;STATE=UNREACHABLE", false, 5));
 	ASSERT_TRUE(wait_message("Task 'Polar' can never run: the target culminates at 0.", 1, 5));
 	ASSERT_EQ_INT(1, count_messages("°, below the task's @altitude 30°"));
 	ASSERT_TRUE(wait_task_state("Polar", "UNREACHABLE", 5));
@@ -3218,16 +3601,15 @@ static void hook_tasks_are_never_unreachable(void) {
 	// declination -30 culminates at about 11.9 degrees at 48.15 N, below the default minimum of 20 degrees
 	REQUIRE(upload("// @task Park\n// @target 06:00:00 -30:00:00\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Spare\n// @priority hook\n// @target 06:00:00 -30:00:00\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_task_state("Park", "Park | HOOK | hook shutdown", 5));
-	ASSERT_TRUE(wait_task_state("Spare", "Spare | HOOK | hook", 5));
+	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook shutdown", 5));
+	ASSERT_TRUE(wait_task("Spare", "FLAGS=hook;PRIORITY=hook", 5));
 	// a hook has no reason column
 	ASSERT_TRUE(wait_task_reason("Park", "HOOK", "-", 5));
 	ASSERT_TRUE(wait_task_reason("Spare", "HOOK", "-", 5));
-	ASSERT_TRUE(task_light("Park", INDIGO_IDLE_STATE));
-	ASSERT_TRUE(task_light("Spare", INDIGO_IDLE_STATE));
+	ASSERT_TRUE(wait_list_state(INDIGO_OK_STATE, 5));
 	indigo_usleep(2000000);
 	ASSERT_EQ_INT(0, count_messages("can never run"));
-	ASSERT_TRUE(wait_plan_contains("UNREACHABLE", false, 5));
+	ASSERT_TRUE(wait_plan_contains("STATE=UNREACHABLE", false, 5));
 	// the hook still runs
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
@@ -3236,7 +3618,7 @@ static void hook_tasks_are_never_unreachable(void) {
 	// no longer named as a hook, Park is an ordinary task that can never run
 	REQUIRE(set_hooks("", "", ""));
 	ASSERT_TRUE(wait_message("Task 'Park' can never run: the target culminates at 1", 1, 5));
-	ASSERT_TRUE(wait_task_state("Park", "Park | UNREACHABLE", 5));
+	ASSERT_TRUE(wait_task("Park", "FLAGS=unreachable", 5));
 	ASSERT_TRUE(wait_task_reason_prefix("Park", "UNREACHABLE", "culminates at 1", 5));
 	ASSERT_EQ_INT(0, count_messages("Task 'Spare' can never run"));
 }
@@ -3447,7 +3829,7 @@ static void disabled_in_the_header_stays_disabled(void) {
 	// the disabled task does not keep the scheduler running
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 10));
 	// an edit of the header enables it
-	REQUIRE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Parked\n// @enabled yes\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Parked\n// @enabled yes\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Parked", "DONE", 15));
 }
@@ -3477,28 +3859,42 @@ static void sky_bonuses_order_equal_priorities(void) {
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(started_before("Rising", "Setting"));
-	// equal levels without sky bonuses: the list order decides
+	// equal levels without sky bonuses: the lower task ID, the older task, decides
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_ALTITUDE_WEIGHT_ITEM_NAME, 0));
 	char target[64], text[512];
 	target_at(-4, 0, target, sizeof(target));
 	snprintf(text, sizeof(text), "// @task Rising\n// @target %s\n// @twilight none\n// @priority normal 50\n// @duration 5\n" BODY_WAIT(1), target);
-	REQUIRE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, text, INDIGO_OK_STATE, NULL));
-	REQUIRE(command("Setting", AGENT_SCHEDULER_TASK_COMMAND_MOVE_UP_ITEM_NAME));
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, text, INDIGO_OK_STATE, NULL));
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, INDIGO_OK_STATE, NULL));
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
-	ASSERT_TRUE(started_before("Setting", "Rising"));
+	ASSERT_TRUE(started_before("Rising", "Setting"));
 	// the altitude bonus prefers the higher target: Rising is moved to 75 degrees
 	target_at(-1, 0, target, sizeof(target));
 	snprintf(text, sizeof(text), "// @task Rising\n// @target %s\n// @twilight none\n// @priority normal 50\n// @duration 5\n" BODY_WAIT(1), target);
-	REQUIRE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, text, INDIGO_OK_STATE, NULL));
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, text, INDIGO_OK_STATE, NULL));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_ALTITUDE_WEIGHT_ITEM_NAME, 2));
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, INDIGO_OK_STATE, NULL));
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(started_before("Rising", "Setting"));
+}
+
+// a score tie goes to the lower task ID, not to the lower storage slot: the newest task takes the slot of a deleted one and still runs last
+static void ties_go_to_the_lower_task_id(void) {
+	REQUIRE(upload("// @task Gone\n// @duration 5\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Older\n// @duration 5\n" BODY_WAIT(1)));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Gone", INDIGO_OK_STATE, NULL));
+	REQUIRE(upload("// @task Newer\n// @duration 5\n" BODY_WAIT(1)));
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_3");
+	REQUIRE(task != NULL);
+	ASSERT_STREQ("Newer", task->label);
+	indigo_release_property(task);
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
+	ASSERT_TRUE(started_before("Older", "Newer"));
 }
 
 // -------------------------------------------------------------------------------- Strategies
@@ -3589,10 +3985,9 @@ static void visibility_waits_for_the_plan(void) {
 	ASSERT_TRUE(minutes_between(minutes, start) > 100 && minutes_between(minutes, start) < 130);
 	// the task stays queued and the plan lists its run at the planned start
 	ASSERT_TRUE(wait_task_state("Target", "QUEUED", 5));
-	ASSERT_TRUE(wait_plan_contains("Target", true, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Target", true, 10));
 	int plan_start, plan_end;
-	indigo_property_state state;
-	ASSERT_TRUE(find_plan_item("Target", &plan_start, &plan_end, &state));
+	ASSERT_TRUE(find_plan_item("NAME=Target", &plan_start, &plan_end));
 	ASSERT_EQ_INT(start, plan_start);
 	// while nothing changes the plan stays when the clock passes the next minute
 	while ((int)((time(NULL) % 86400) / 60) == minutes) {
@@ -3602,7 +3997,7 @@ static void visibility_waits_for_the_plan(void) {
 	int later;
 	ASSERT_TRUE(wait_planned("Target", &later));
 	ASSERT_EQ_INT(start, later);
-	ASSERT_TRUE(find_plan_item("Target", &plan_start, &plan_end, &state));
+	ASSERT_TRUE(find_plan_item("NAME=Target", &plan_start, &plan_end));
 	ASSERT_EQ_INT(start, plan_start);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Target'"));
 }
@@ -3808,23 +4203,22 @@ static void visibility_replans_after_failure(void) {
 	REQUIRE(upload_placed("East", -1, 0, "// @duration 5\n"));
 	REQUIRE(upload_placed("Farther", -2, 0, "// @duration 5\n"));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
-	ASSERT_TRUE(wait_plan_contains("East", true, 15));
+	ASSERT_TRUE(wait_plan_contains("NAME=East", true, 15));
 	int east, farther, end;
-	indigo_property_state state;
-	ASSERT_TRUE(find_plan_item("East", &east, &end, &state));
-	ASSERT_TRUE(find_plan_item("Farther", &farther, &end, &state));
+	ASSERT_TRUE(find_plan_item("NAME=East", &east, &end));
+	ASSERT_TRUE(find_plan_item("NAME=Farther", &farther, &end));
 	ASSERT_TRUE(minutes_between(east, farther) > 0 && minutes_between(east, farther) < 120);
 	ASSERT_TRUE(wait_message("Task 'Failing' failed", 1, 130));
 	time_t failed = time(NULL);
 	ASSERT_TRUE(wait_task_state("Failing", "RETRY", 5));
 	// the retry is planned after its delay, the other runs keep their order and starts
 	int retry;
-	ASSERT_TRUE(wait_plan_contains("Failing", true, 10));
-	ASSERT_TRUE(find_plan_item("Failing", &retry, &end, &state));
+	ASSERT_TRUE(wait_plan_contains("NAME=Failing", true, 10));
+	ASSERT_TRUE(find_plan_item("NAME=Failing", &retry, &end));
 	ASSERT_TRUE(minutes_between((int)((failed % 86400) / 60), retry) >= 2 && minutes_between((int)((failed % 86400) / 60), retry) <= 4);
 	int east_after, farther_after;
-	ASSERT_TRUE(find_plan_item("East", &east_after, &end, &state));
-	ASSERT_TRUE(find_plan_item("Farther", &farther_after, &end, &state));
+	ASSERT_TRUE(find_plan_item("NAME=East", &east_after, &end));
+	ASSERT_TRUE(find_plan_item("NAME=Farther", &farther_after, &end));
 	ASSERT_EQ_INT(east, east_after);
 	ASSERT_EQ_INT(farther, farther_after);
 }
@@ -3851,7 +4245,7 @@ static void largest_task_text_is_stored_and_restored(void) {
 	stop_scheduler();
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(start_scheduler());
-	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_0");
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("Big", task->label);
 	ASSERT_EQ_INT(SCHEDULER_TASK_TEXT_LIMIT, (int)strlen(indigo_get_text_item_value(task->items)));
@@ -3860,22 +4254,144 @@ static void largest_task_text_is_stored_and_restored(void) {
 	ASSERT_TRUE(wait_task_state("Big", "DONE", 15));
 }
 
+// the number of tasks the agent stores, MAX_TASKS of indigo_agent_scheduler_select.h
+#define TASK_LIMIT		1024
+
 static void task_count_limit(void) {
 	char text[128], message[INDIGO_VALUE_SIZE];
-	for (int i = 1; i <= 128; i++) {
-		snprintf(text, sizeof(text), "// @task T%03d\n" BODY_WAIT(1), i);
+	for (int i = 1; i <= TASK_LIMIT; i++) {
+		snprintf(text, sizeof(text), "// @task T%04d\n" BODY_WAIT(1), i);
 		REQUIRE(upload(text));
 	}
-	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME, 128, 5));
-	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task T129\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
-	ASSERT_TRUE(strstr(message, "at most 128 tasks") != NULL);
+	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME, TASK_LIMIT, 5));
+	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task T1025\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "at most 1024 tasks") != NULL);
 	REQUIRE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task Rush\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "too many tasks") != NULL);
-	ASSERT_EQ_INT(128, state_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME));
+	ASSERT_EQ_INT(TASK_LIMIT, state_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME));
 	// a deleted task frees a place
-	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "T064", INDIGO_OK_STATE, NULL));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "T0512", INDIGO_OK_STATE, NULL));
 	REQUIRE(urgent("// @task Rush\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME, 128, 5));
+	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME, TASK_LIMIT, 5));
+}
+
+// the text of the i-th task of the full task table: the first 32 are enabled, eight that run and 24 with @target waiting for a window that opens in two days; task 1020 can run too, and the plan must hold it although more than 256 tasks come before it, it is disabled before the night; the others are disabled, half of them with @target.
+// Every task is estimated by the Scripting Agent in ID order and a selectable task waiting for its estimate holds back the runs, so the enabled tasks that run in the night come first and the night need not wait for the estimates of the disabled ones
+static void full_table_task(int i, const char *window, char *text, size_t size) {
+	if (i == 1020) {
+		snprintf(text, size, "// @task Last%04d\n// @priority high\n// @duration 1\n" BODY_WAIT(1), i);
+	} else if (i <= 32 && i % 4 == 1) {
+		snprintf(text, size, "// @task Run%04d\n// @priority high\n// @duration 1\n" BODY_WAIT(1), i);
+	} else if (i <= 32) {
+		snprintf(text, size, "// @task Window%04d\n// @target 05:35:17 -05:23:28\n// @window %s\n// @duration 30\n" BODY_WAIT(1), i, window);
+	} else if (i % 2 == 0) {
+		snprintf(text, size, "// @task Target%04d\n// @target %d:00:00 +%d:00:00\n// @enabled no\n" BODY_WAIT(1), i, i % 24, i % 60);
+	} else {
+		snprintf(text, size, "// @task Disabled%04d\n// @enabled no\n" BODY_WAIT(1), i);
+	}
+}
+
+// SCHEDULER.md "Task limit": a full table of 1024 tasks is added, partly deleted, restored after a restart with every task, ID and text, and runs a shortened night: the eight tasks that can run run once each, while the others wait for their window or stay disabled
+static void full_task_table_add_delete_restart_and_night(void) {
+	static char text[512], expected[512];
+	char window[96], from[32], to[32], name[INDIGO_NAME_SIZE], message[INDIGO_VALUE_SIZE];
+	time_t opens = time(NULL) + 2 * 86400;
+	utc(opens, from);
+	utc(opens + 3600, to);
+	snprintf(window, sizeof(window), "%s .. %s", from, to);
+	double started = indigo_monotonic_time();
+	for (int i = 1; i <= TASK_LIMIT; i++) {
+		full_table_task(i, window, text, sizeof(text));
+		REQUIRE(upload(text));
+	}
+	printf("    %d tasks added in %.1f s\n", TASK_LIMIT, indigo_monotonic_time() - started);
+	ASSERT_EQ_INT(TASK_LIMIT, check_task_list());
+	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Extra\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "at most 1024 tasks") != NULL);
+	// a delete by ID and one by name; the IDs are not given again
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#1000", INDIGO_OK_STATE, NULL));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Disabled0033", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task_gone("#1000", 5));
+	ASSERT_TRUE(wait_task_gone("Disabled0033", 5));
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1000") == NULL);
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_33") == NULL);
+	REQUIRE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Late\n// @enabled no\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Task #1025 'Late' added", message);
+	ASSERT_EQ_INT(TASK_LIMIT - 1, check_task_list());
+	// the restart restores every task with its ID and text
+	stop_scheduler();
+	memset(messages, 0, sizeof(messages));
+	started = indigo_monotonic_time();
+	REQUIRE(indigo_agent_scheduler(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	scheduler_running = true;
+	bool restored = false;
+	for (int i = 0; i < 6000 && !restored; i++) {
+		indigo_property *list = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+		restored = list != NULL && list->count == TASK_LIMIT && indigo_get_item(list, "1025") != NULL;
+		indigo_release_property(list);
+		if (!restored) {
+			indigo_usleep(10000);
+		}
+	}
+	REQUIRE(restored);
+	printf("    configuration of %d tasks loaded in %.1f s\n", TASK_LIMIT - 1, indigo_monotonic_time() - started);
+	REQUIRE(fast_settings());
+	ASSERT_EQ_INT(TASK_LIMIT - 1, check_task_list());
+	for (int i = 1; i <= TASK_LIMIT; i++) {
+		char property_name[INDIGO_NAME_SIZE];
+		snprintf(property_name, sizeof(property_name), "AGENT_SCHEDULER_TASK_%d", i);
+		indigo_property *task = snapshot(property_name);
+		if (i == 33 || i == 1000) {
+			ASSERT_TRUE(task == NULL);
+		} else {
+			REQUIRE(task != NULL);
+			full_table_task(i, window, expected, sizeof(expected));
+			// the XML reader of the configuration drops the whitespace after the text, the last line feed of the body
+			expected[strlen(expected) - 1] = 0;
+			ASSERT_STREQ(expected, indigo_get_text_item_value(task->items));
+		}
+		indigo_release_property(task);
+	}
+	ASSERT_TRUE(task_matches("#1025", "NAME=Late;STATE=QUEUED;FLAGS=disabled"));
+	ASSERT_TRUE(task_matches("#2", "NAME=Window0002"));
+	// the 1015th task of the list in ID order is planned, the plan takes every task
+	ASSERT_TRUE(wait_plan_contains("ID=#1020.1;NAME=Last1020;STATE=PLANNED", true, 10));
+	ASSERT_TRUE(task_matches("Last1020", "FLAGS=-"));
+	// it would hold back the night until its estimate, after those of the 1014 tasks before it; it runs in plan_takes_every_task_and_tells_its_run_limit
+	REQUIRE(command("Last1020", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
+	// the shortened night: the eight tasks run once each, the tasks with a window wait for it
+	started = indigo_monotonic_time();
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	for (int i = 1; i <= 32; i += 4) {
+		snprintf(name, sizeof(name), "Run%04d", i);
+		ASSERT_TRUE(wait_task_state(name, "DONE", 300));
+	}
+	printf("    shortened night of 8 runs among %d tasks in %.1f s\n", TASK_LIMIT - 1, indigo_monotonic_time() - started);
+	ASSERT_TRUE(wait_history_count(8, 5));
+	ASSERT_TRUE(task_matches("Window0002", "STATE=WAITING"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Window"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Target"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Disabled"));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+}
+
+// SCHEDULER.md "Task limit": the plan takes every task, also those after the 256th in ID order, and its run limit of 256 runs is told: 299 tasks of a minute fill the plan, the 300th, of high priority, is planned first and runs, the tasks without a place have the flag unplanned with the reason that the plan is full
+static void plan_takes_every_task_and_tells_its_run_limit(void) {
+	char text[256];
+	// at noon the plan lasts until the sunrise after the next sunset, long enough for more than 256 runs of a minute
+	set_site(0, longitude_at_hour(12));
+	for (int i = 1; i < 300; i++) {
+		snprintf(text, sizeof(text), "// @task Fill%03d\n// @duration 1\n" BODY_WAIT(1), i);
+		REQUIRE(upload(text));
+	}
+	REQUIRE(upload("// @task Late\n// @priority high\n// @duration 1\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_plan_contains("ID=#300.1;NAME=Late;STATE=PLANNED", true, 30));
+	ASSERT_TRUE(wait_task_reason("Fill299", "UNPLANNED", "the plan holds at most 256 runs", 30));
+	ASSERT_TRUE(wait_task_reason("Fill001", "QUEUED", "-", 5));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Late", "DONE", 300));
+	ASSERT_TRUE(history_matches("Late", 0, "ID=#300.1;STATE=SUCCEEDED"));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
 }
 
 static void repeat_interval_and_retry_delay(void) {
@@ -3902,7 +4418,7 @@ static void repeat_interval_and_retry_delay(void) {
 	REQUIRE(paced_start > 0 && patient_start > 0);
 	ASSERT_TRUE(paced_start - paced_end >= 55 && paced_start - paced_end <= 80);
 	ASSERT_TRUE(patient_start - patient_end >= 55 && patient_start - patient_end <= 80);
-	ASSERT_TRUE(wait_task_state("Paced", "DONE | normal 50 | run 2/2", 15));
+	ASSERT_TRUE(wait_task("Paced", "STATE=DONE;FLAGS=-;PRIORITY=normal 50;RUNS=2/2", 15));
 	ASSERT_TRUE(wait_task_state("Patient", "FAILED", 15));
 }
 
@@ -3913,6 +4429,191 @@ static void start_waits_for_pending_estimates(void) {
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(started_before("High second", "Low first"));
+}
+
+// -------------------------------------------------------------------------------- History log
+
+#define LOG_HEADER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON\n"
+
+static void history_log_path(char *path, size_t size, const char *suffix) {
+	snprintf(path, size, "%s/Scheduler_Agent.history%s", indigo_uni_config_folder(), suffix);
+}
+
+// the whole content of the history log, empty when it is missing
+static void history_log_text(char *content, size_t size) {
+	char path[512];
+	history_log_path(path, sizeof(path), "");
+	*content = 0;
+	FILE *file = fopen(path, "rb");
+	if (file != NULL) {
+		size_t length = fread(content, 1, size - 1, file);
+		content[length] = 0;
+		fclose(file);
+	}
+}
+
+// replaces the history log by the header and the rows
+static bool write_history_log(const char *rows) {
+	char path[512];
+	history_log_path(path, sizeof(path), "");
+	FILE *file = fopen(path, "wb");
+	CHECK(file != NULL);
+	fputs(LOG_HEADER, file);
+	fputs(rows, file);
+	fclose(file);
+	return true;
+}
+
+// the night of a time as the agent dates it at the longitude of the stand-in site: the UTC date of the local mean solar time moved back by 12 hours
+static void night_of(time_t t, char *text) {
+	time_t local = t + (time_t)lround(17.11 * 240) - 12 * 3600;
+	struct tm tm_time;
+	gmtime_r(&local, &tm_time);
+	strftime(text, 11, "%Y-%m-%d", &tm_time);
+}
+
+static void iso_of(time_t t, char *text) {
+	struct tm tm_time;
+	gmtime_r(&t, &tm_time);
+	strftime(text, 21, "%Y-%m-%dT%H:%M:%SZ", &tm_time);
+}
+
+// a row of the history log from start to end
+static size_t log_row(char *text, size_t size, time_t start, time_t end, const char *id, const char *name, const char *kind, const char *priority, const char *state, const char *repeat, const char *reason) {
+	char night[16], from[32], to[32];
+	night_of(start, night);
+	iso_of(start, from);
+	iso_of(end, to);
+	return snprintf(text, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | - | %s\n", night, from, to, id, name, kind, priority, state, repeat, reason);
+}
+
+// the number of files in the configuration folder whose name starts with prefix
+static int config_files(const char *prefix) {
+	int count = 0;
+	DIR *dir = opendir(indigo_uni_config_folder());
+	if (dir == NULL) {
+		return 0;
+	}
+	struct dirent *entry;
+	while ((entry = readdir(dir)) != NULL) {
+		count += !strncmp(entry->d_name, prefix, strlen(prefix));
+	}
+	closedir(dir);
+	return count;
+}
+
+// the row of a run in a run view by its ID; false when the view has none
+static bool view_row(const char *property_name, const char *id, char *row) {
+	static char rows[256][ROW_SIZE];
+	view_header header;
+	char value[ROW_SIZE];
+	int count = view_lines(property_name, &header, rows, 256);
+	for (int i = 0; i < count && i < 256; i++) {
+		if (row_value(&header, rows[i], "ID", value) && !strcmp(value, id)) {
+			strcpy(row, rows[i]);
+			return true;
+		}
+	}
+	return false;
+}
+
+// the views come from one record store and are published at the end of the same pass: a run has the same row in every view that lists it, NEXT and LAST of the task list name the plan and the history
+static bool views_agree(const char *task, const char *running, const char *planned, const char *finished) {
+	char plan_row[ROW_SIZE] = "", timeline_row_text[ROW_SIZE] = "", history_row_text[ROW_SIZE] = "", start[ROW_SIZE] = "", state[ROW_SIZE] = "", spec[2 * ROW_SIZE];
+	bool agree = true;
+	if (running != NULL) {
+		agree = agree && view_row(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, running, plan_row) && view_row(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, running, timeline_row_text) && !strcmp(plan_row, timeline_row_text) && line_matches(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, plan_row, "STATE=RUNNING");
+	}
+	if (planned != NULL) {
+		agree = agree && view_row(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, planned, plan_row) && view_row(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, planned, timeline_row_text) && !strcmp(plan_row, timeline_row_text);
+		agree = agree && line_value(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, plan_row, "START", start);
+		snprintf(spec, sizeof(spec), "NEXT=%s", start);
+		agree = agree && task_matches(task, spec);
+	}
+	if (finished != NULL) {
+		agree = agree && view_row(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, finished, history_row_text) && view_row(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, finished, timeline_row_text) && !strcmp(history_row_text, timeline_row_text);
+		agree = agree && !view_row(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, finished, plan_row);
+		agree = agree && line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, history_row_text, "STATE", state);
+		snprintf(spec, sizeof(spec), "LAST=%s %s", finished, state);
+		agree = agree && task_matches(task, spec);
+	}
+	return agree;
+}
+
+static bool wait_views_agree(const char *task, const char *running, const char *planned, const char *finished, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		if (views_agree(task, running, planned, finished)) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the views to agree on '%s': running %s, planned %s, finished %s\n", task, running ? running : "-", planned ? planned : "-", finished ? finished : "-");
+	return false;
+}
+
+// a run has the same values in every view: the running run in the plan and the timeline, the planned run with NEXT of the task list, the finished run in the history and the timeline with LAST; CURRENT names the run by its ID
+static void views_agree_on_every_run(void) {
+	site_at_evening();
+	REQUIRE(upload("// @task Long\n// @repeat 2\n// @duration 5\n" BODY_WAIT(30)));
+	ASSERT_TRUE(wait_views_agree("Long", NULL, "#1.1", NULL, 10));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	ASSERT_TRUE(wait_current("#1.1 Long", 5));
+	ASSERT_TRUE(wait_views_agree("Long", "#1.1", "#1.2", NULL, 10));
+	ASSERT_TRUE(wait_task("#1", "NAME=Long;STATE=RUNNING;LAST=-", 5));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
+	ASSERT_TRUE(wait_current("", 5));
+	// the aborted run is history, the next run of the task takes the next number
+	ASSERT_TRUE(wait_views_agree("Long", NULL, "#1.2", "#1.1", 10));
+	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=ABORTED;REPEAT=0/2"));
+	ASSERT_TRUE(wait_plan_contains("ID=#1.1", false, 5));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_current("#1.2 Long", 15));
+	ASSERT_TRUE(wait_views_agree("Long", "#1.2", "#1.3", "#1.1", 10));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
+}
+
+// AGENT_SCHEDULER_TASKS is defined again only when a task is added or deleted, every other change is an update; the plan, the timeline and the history are only updated
+static void task_list_is_defined_again_only_on_add_and_delete(void) {
+	site_at_evening();
+	REQUIRE(upload("// @task First\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_plan_contains("NAME=First", true, 10));
+	unsigned plan = defines(AGENT_SCHEDULER_PLAN_PROPERTY_NAME), timeline = defines(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME), history = defines(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME);
+	unsigned tasks = defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	REQUIRE(upload("// @task Second\n// @repeat 2\n" BODY_WAIT(1)));
+	ASSERT_EQ_INT(tasks + 1, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
+	tasks = defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	// an edit with a rename, a command, the runs and the end of the scheduler change rows only
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Renamed\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task("#1", "NAME=Renamed", 5));
+	REQUIRE(command("Second", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
+	ASSERT_TRUE(wait_task("Second", "FLAGS=disabled", 5));
+	REQUIRE(command("Second", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
+	ASSERT_TRUE(wait_task("Second", "STATE=DONE;RUNS=2/2;LAST=#2.2 SUCCEEDED", 5));
+	ASSERT_TRUE(wait_history_count(3, 5));
+	ASSERT_EQ_INT(tasks, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#1", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task_gone("Renamed", 5));
+	ASSERT_EQ_INT(tasks + 1, defines(AGENT_SCHEDULER_TASKS_PROPERTY_NAME));
+	ASSERT_EQ_INT(1, check_task_list());
+	ASSERT_EQ_INT(plan, defines(AGENT_SCHEDULER_PLAN_PROPERTY_NAME));
+	ASSERT_EQ_INT(timeline, defines(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME));
+	ASSERT_EQ_INT(history, defines(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME));
+	// the HEADER items of the run views are the row format
+	indigo_property *property = snapshot(AGENT_SCHEDULER_PLAN_PROPERTY_NAME);
+	REQUIRE(property != NULL);
+	ASSERT_EQ_INT(INDIGO_RO_PERM, property->perm);
+	ASSERT_STREQ("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON", indigo_get_text_item_value(indigo_get_item(property, AGENT_SCHEDULER_PLAN_HEADER_ITEM_NAME)));
+	indigo_release_property(property);
+	property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
+	REQUIRE(property != NULL);
+	ASSERT_EQ_INT(INDIGO_RO_PERM, property->perm);
+	ASSERT_STREQ("ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | REASON", indigo_get_text_item_value(property->items));
+	indigo_release_property(property);
 }
 
 static void history_records_runs(void) {
@@ -3926,89 +4627,139 @@ static void history_records_runs(void) {
 	ASSERT_TRUE(wait_task_state("Victim", "RUNNING", 15));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
-	char label[INDIGO_VALUE_SIZE];
-	// the run and priority columns are those of the night plan
-	ASSERT_TRUE(history_label("Good #1", 0, label) && strstr(label, "| Good | run 1/1 | normal 50 | SUCCEEDED | -"));
-	ASSERT_TRUE(history_label("Bad #1", 0, label) && strstr(label, "| Bad | run 1/1 | low 50 | FAILED | Error: broken"));
-	ASSERT_TRUE(history_label("Victim #1", 0, label) && strstr(label, "| Victim | run 1/1 | low 10 | PREEMPTED | by Rush"));
-	ASSERT_TRUE(history_label("Rush #1", 0, label) && strstr(label, "| Rush | run 1/1 | urgent | SUCCEEDED | -"));
-	ASSERT_TRUE(history_label("Victim #1", 1, label) && strstr(label, "| ABORTED | -"));
+	// the run ID counts every start of the task, the priority column is that of the night plan, REPEAT the successful runs of the repeat
+	ASSERT_TRUE(history_matches("Good #1", 0, "ID=#1.1;NAME=Good;KIND=task;PRIORITY=normal 50;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
+	ASSERT_TRUE(history_matches("Bad #1", 0, "ID=#2.1;NAME=Bad;KIND=task;PRIORITY=low 50;STATE=FAILED;REPEAT=0/1;QUALITY=-;REASON=Error: broken"));
+	ASSERT_TRUE(history_matches("Victim #1", 0, "ID=#3.1;NAME=Victim;KIND=task;PRIORITY=low 10;STATE=PREEMPTED;REPEAT=0/1;QUALITY=-;REASON=by Rush"));
+	ASSERT_TRUE(history_matches("Rush #1", 0, "ID=#4.1;NAME=Rush;KIND=urgent;PRIORITY=urgent;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
+	ASSERT_TRUE(history_matches("Victim #2", 0, "ID=#3.2;NAME=Victim;KIND=task;PRIORITY=low 10;STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=-"));
 	ASSERT_EQ_INT(5, history_count());
-	ASSERT_EQ_INT(5, check_history_columns());
+	ASSERT_EQ_INT(5, check_view(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME));
 	// oldest first, newest last
-	ASSERT_TRUE(history_label("Victim", 1, label) && strstr(label, "| ABORTED |"));
-	char lines[5][INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(history_matches("Victim", 1, "STATE=ABORTED"));
+	static char lines[8][ROW_SIZE];
 	REQUIRE(history_lines(lines, 5) == 5);
-	ASSERT_TRUE(strstr(lines[4], " | Victim | ") && strstr(lines[4], "| ABORTED |"));
-	// the timeline starts with the history entries and their lights: Ok succeeded, Alert failed, preempted and aborted
-	const char *texts[] = { lines[0], lines[1], lines[2], lines[3], lines[4] };
-	const indigo_property_state lights[] = { INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_ALERT_STATE, INDIGO_OK_STATE, INDIGO_ALERT_STATE };
-	ASSERT_TRUE(wait_timeline_composed(5, 10));
-	char timeline[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
-	REQUIRE(timeline_items(timeline, states, 16) >= 5);
-	for (int i = 0; i < 5; i++) {
-		ASSERT_STREQ(texts[i], timeline[i]);
-		ASSERT_EQ_INT(lights[i], states[i]);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[4], "NAME=Victim;STATE=ABORTED"));
+	// the times are ISO 8601 UTC and the night is the date of the evening
+	char night[ROW_SIZE], start[ROW_SIZE];
+	time_t t;
+	ASSERT_TRUE(line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "NIGHT", night) && line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "START", start) && strlen(start) == 20 && start[10] == 'T' && start[19] == 'Z');
+	struct tm tm_time = { 0 };
+	ASSERT_TRUE(sscanf(start, "%d-%d-%dT%d:%d:%dZ", &tm_time.tm_year, &tm_time.tm_mon, &tm_time.tm_mday, &tm_time.tm_hour, &tm_time.tm_min, &tm_time.tm_sec) == 6);
+	tm_time.tm_year -= 1900;
+	tm_time.tm_mon -= 1;
+	t = timegm(&tm_time);
+	ASSERT_TRUE(labs((long)(t - time(NULL))) < 120);
+	char expected_night[16];
+	night_of(t, expected_night);
+	if (strcmp(expected_night, night)) {
+		// the site may be unknown when the run starts, then the night is dated at longitude 0
+		time_t local = t - 12 * 3600;
+		gmtime_r(&local, &tm_time);
+		strftime(expected_night, 11, "%Y-%m-%d", &tm_time);
 	}
+	ASSERT_STREQ(expected_night, night);
+	// the timeline starts with the rows of the history, the same rows
+	ASSERT_TRUE(wait_timeline_composed(5, 10));
+	ASSERT_TRUE(timeline_row(2, "NAME=Victim;REPEAT=0/1;PRIORITY=low 10;STATE=PREEMPTED;REASON=by Rush"));
+	static const char *timeline_states[] = { "STATE=SUCCEEDED", "STATE=FAILED", "STATE=PREEMPTED", "STATE=SUCCEEDED", "STATE=ABORTED" };
+	for (int i = 0; i < 5; i++) {
+		ASSERT_TRUE(timeline_row(i, timeline_states[i]));
+	}
+	// every row is in the log
+	static char content[65536];
+	history_log_text(content, sizeof(content));
+	ASSERT_TRUE(!strncmp(content, LOG_HEADER, strlen(LOG_HEADER)));
+	for (int i = 0; i < 5; i++) {
+		ASSERT_TRUE(strstr(content, lines[i]) != NULL);
+	}
+	// after a restart the history is read from the log; the stopped period that the ABORT began ended with the clean shutdown
 	stop_scheduler();
 	REQUIRE(start_scheduler());
-	ASSERT_EQ_INT(5, history_count());
-	ASSERT_TRUE(history_label("Rush #1", 0, label) && strstr(label, "| Rush | run 1/1 | urgent | SUCCEEDED | -"));
-	ASSERT_TRUE(wait_timeline_composed(5, 10));
+	ASSERT_TRUE(wait_history_count(6, 5));
+	ASSERT_EQ_INT(6, check_view(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME));
+	REQUIRE(history_lines(lines, 6) == 6);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[5], "ID=E1;NAME=-;KIND=stopped;PRIORITY=-;STATE=ENDED;REPEAT=-;QUALITY=-;REASON=Scheduler aborted"));
+	ASSERT_TRUE(history_matches("Rush #1", 0, "NAME=Rush;KIND=urgent;PRIORITY=urgent;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
+	// the timeline holds the events too
+	ASSERT_TRUE(wait_timeline_composed(6, 10));
+	// CLEAR_HISTORY renames the log and starts a new one, nothing is deleted
+	ASSERT_EQ_INT(0, config_files("Scheduler_Agent.history."));
 	unsigned before = revision(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME);
 	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME, true);
 	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL));
-	ASSERT_EQ_INT(0, history_count());
+	ASSERT_TRUE(wait_history_count(0, 5));
+	ASSERT_EQ_INT(1, config_files("Scheduler_Agent.history."));
+	history_log_text(content, sizeof(content));
+	ASSERT_STREQ(LOG_HEADER, content);
 	// the clear also empties the history part of the timeline
 	ASSERT_TRUE(wait_timeline_composed(0, 10));
-	// clients cannot write the history
-	char message[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(change_text(AGENT_SCHEDULER_RESTORE_HISTORY_PROPERTY_NAME, AGENT_SCHEDULER_RESTORE_HISTORY_ENTRIES_ITEM_NAME, "Fake\t1\t0\t0\tsucceeded\t \t\n", INDIGO_ALERT_STATE, message));
+	// the history is no longer restored from the configuration
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_RESTORE_HISTORY") == NULL);
+	stop_scheduler();
+	REQUIRE(start_scheduler());
 	ASSERT_EQ_INT(0, history_count());
 }
 
-static void history_lists_oldest_first(void) {
-	// 205 saved entries, the oldest ones of which no longer fit into the history of 200
-	static char entries[16384];
-	size_t used = 0;
-	for (int i = 1; i <= 205; i++) {
-		used += snprintf(entries + used, sizeof(entries) - used, "Run%d\t%d\t0\t0\t%s\t-\t \n", i, i, i % 2 ? "succeeded" : "failed");
-	}
-	REQUIRE(upload("// @task Seed\n" BODY_WAIT(1)));
+// the history is the window of the last NIGHTS nights, read from the end of the log, oldest first; a partial last line left by a crash is ignored
+static void history_window_from_the_log(void) {
+	char later[32], text[256];
+	utc(time(NULL) + 3 * 86400, later);
+	snprintf(text, sizeof(text), "// @task Seed\n// @window %s ..\n" BODY_WAIT(1), later);
+	REQUIRE(upload(text));
+	indigo_property *window = snapshot(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME);
+	REQUIRE(window != NULL && window->count == 2);
+	ASSERT_STREQ(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM_NAME, window->items[1].name);
+	ASSERT_TRUE(window->items[1].number.value == 7 && window->items[1].number.min == 1 && window->items[1].number.max == 366);
+	indigo_release_property(window);
 	stop_scheduler();
-	REQUIRE(set_saved_history(entries));
-	REQUIRE(start_scheduler());
-	ASSERT_EQ_INT(200, history_count());
-	// the whole text of 200 lines reaches the client, far longer than one INDIGO value
-	indigo_property *history = snapshot(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME);
-	REQUIRE(history != NULL);
-	ASSERT_EQ_INT(INDIGO_RO_PERM, history->perm);
-	ASSERT_TRUE(strlen(indigo_get_text_item_value(history->items)) > 20 * INDIGO_VALUE_SIZE);
-	indigo_release_property(history);
-	static char lines[200][INDIGO_VALUE_SIZE];
-	REQUIRE(history_lines(lines, 200) == 200);
-	// the oldest kept entry is the first, the newest the last; the entries of an older version have no repeat count and priority
-	for (int i = 0; i < 200; i++) {
-		char expected[INDIGO_VALUE_SIZE];
-		snprintf(expected, sizeof(expected), " | Run%d | - | - | %s | ", i + 6, (i + 6) % 2 ? "SUCCEEDED" : "FAILED");
-		ASSERT_TRUE(strstr(lines[i], expected) != NULL);
+	// a run on each of the nights 0 to 4 and 9 to 11 before now, oldest first; the nights 5 to 8 are left out so that the window boundary does not depend on whether the site is known yet
+	static char rows[16384];
+	size_t used = 0;
+	time_t now = time(NULL);
+	int nights[] = { 11, 10, 9, 4, 3, 2, 1, 0 };
+	for (int i = 0; i < 8; i++) {
+		char id[32], name[32];
+		snprintf(id, sizeof(id), "#%d.1", 50 + i);
+		snprintf(name, sizeof(name), "Night %d", nights[i]);
+		used += log_row(rows + used, sizeof(rows) - used, now - nights[i] * 86400 - 7200, now - nights[i] * 86400 - 3600, id, name, "task", "normal 50", i % 2 ? "FAILED" : "SUCCEEDED", "1/1", "a | b");
 	}
-	// the new runs, Seed and Newest, are appended at the end and the oldest entries drop off the top
+	used += snprintf(rows + used, sizeof(rows) - used, "2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #99.1 | Lost | task | normal 50 | SUCC");
+	REQUIRE(write_history_log(rows));
+	REQUIRE(start_scheduler());
+	static char lines[16][ROW_SIZE];
+	REQUIRE(wait_history_count(5, 5));
+	REQUIRE(history_lines(lines, 16) == 5);
+	for (int i = 0; i < 5; i++) {
+		char spec[64];
+		snprintf(spec, sizeof(spec), "NAME=Night %d;QUALITY=-;REASON=a | b", 4 - i);
+		ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[i], spec));
+	}
+	// a longer window reads the older nights from the log, and is saved
+	unsigned before = revision(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME);
+	indigo_change_number_property_1(&observer, AGENT, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME, AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM_NAME, 30);
+	REQUIRE(wait_property_state(AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_history_count(8, 5));
+	REQUIRE(history_lines(lines, 16) == 8);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "NAME=Night 11"));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_history_count(8, 5));
+	// a new row starts on its own line after the partial one
 	REQUIRE(upload("// @task Newest\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Newest' completed", 1, 30));
-	for (int i = 0; i < 500 && !history_label("Newest #1", 0, (char[INDIGO_VALUE_SIZE]){ 0 }); i++) {
-		indigo_usleep(20000);
-	}
-	REQUIRE(history_lines(lines, 200) == 200);
-	ASSERT_TRUE(strstr(lines[0], " | Run8 | - | - | ") != NULL);
-	ASSERT_TRUE(strstr(lines[197], " | Run205 | - | - | ") != NULL);
-	ASSERT_TRUE(strstr(lines[198], " | Seed | run 1/1 | normal 50 | SUCCEEDED | -") != NULL);
-	ASSERT_TRUE(strstr(lines[199], " | Newest | run 1/1 | normal 50 | SUCCEEDED | -") != NULL);
+	ASSERT_TRUE(wait_history_count(9, 5));
+	static char content[65536];
+	history_log_text(content, sizeof(content));
+	ASSERT_TRUE(strstr(content, "| SUCC\n") != NULL);
+	REQUIRE(history_lines(lines, 16) == 9);
+	ASSERT_TRUE(strstr(content, lines[8]) != NULL);
+	// the uploaded task got an ID above every ID of the log, the partial line names none
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[8], "ID=#58.1;NAME=Newest"));
 }
 
-// the timeline: the history entries with their lights, then the running entry (Busy) and the planned runs (Idle) of the plan
+// the timeline: the history entries, then the running run and the planned runs of the plan, in start order
 static void timeline_lists_history_then_plan(void) {
 	site_at_evening();
 	REQUIRE(upload("// @task First\n" BODY_WAIT(1)));
@@ -4016,33 +4767,27 @@ static void timeline_lists_history_then_plan(void) {
 	REQUIRE(upload("// @task Long\n// @priority low 10\n// @repeat 2\n" BODY_WAIT(60)));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 30));
-	const char *texts[] = { " | First | run 1/1 | normal 50 | SUCCEEDED | -", " | Broken | run 1/1 | low 50 | FAILED | Error: broken", " | Long | run 1/2 | low 10 | RUNNING | ", " | Long | run 2/2 | low 10 | PLANNED | " };
-	const indigo_property_state lights[] = { INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_BUSY_STATE, INDIGO_IDLE_STATE };
-	ASSERT_TRUE(wait_timeline(texts, lights, 4, 10));
+	const char *texts[] = { "NAME=First;REPEAT=1/1;PRIORITY=normal 50;STATE=SUCCEEDED;REASON=-", "NAME=Broken;REPEAT=0/1;PRIORITY=low 50;STATE=FAILED;REASON=Error: broken", "ID=#3.1;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=RUNNING", "ID=#3.2;NAME=Long;REPEAT=1/2;PRIORITY=low 10;STATE=PLANNED" };
+	ASSERT_TRUE(wait_timeline(texts, 4, 10));
 	// the plan part is the plan itself, the history part the history
 	ASSERT_TRUE(wait_timeline_composed(2, 5));
-	ASSERT_EQ_INT(4, check_columns(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, 6));
-	// a preempted run is Alert, Busy marks only the running entry, here the run of Long again after the urgent task
+	ASSERT_EQ_INT(4, check_view(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME));
+	// a preempted run, then the run of Long again after the urgent task; the planned run follows the number
 	REQUIRE(urgent("// @task Rush\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_message("Task 'Rush' completed", 1, 15));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
-	const char *preempted_texts[] = { texts[0], texts[1], " | Long | run 1/2 | low 10 | PREEMPTED | by Rush", " | Rush | run 1/1 | urgent | SUCCEEDED | -", " | Long | run 1/2 | low 10 | RUNNING | ", " | Long | run 2/2 | low 10 | PLANNED | " };
-	const indigo_property_state preempted_lights[] = { INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_ALERT_STATE, INDIGO_OK_STATE, INDIGO_BUSY_STATE, INDIGO_IDLE_STATE };
-	ASSERT_TRUE(wait_timeline(preempted_texts, preempted_lights, 6, 10));
-	// an aborted run is Alert too
+	const char *preempted_texts[] = { texts[0], texts[1], "ID=#3.1;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=PREEMPTED;REASON=by Rush", "NAME=Rush;REPEAT=1/1;PRIORITY=urgent;STATE=SUCCEEDED;REASON=-", "ID=#3.2;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=RUNNING", "ID=#3.3;NAME=Long;REPEAT=1/2;PRIORITY=low 10;STATE=PLANNED" };
+	ASSERT_TRUE(wait_timeline(preempted_texts, 6, 10));
+	// an aborted run
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	ASSERT_TRUE(wait_history_count(5, 5));
-	ASSERT_TRUE(history_label("Long #1", 1, (char[INDIGO_VALUE_SIZE]){ 0 }));
+	ASSERT_TRUE(history_row("Long #2", 0, (char[ROW_SIZE]){ 0 }));
 	ASSERT_TRUE(wait_timeline_composed(5, 10));
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
-	REQUIRE(timeline_items(labels, states, 16) >= 5);
-	ASSERT_TRUE(strstr(labels[4], " | Long | run 1/2 | low 10 | ABORTED | ") != NULL);
-	ASSERT_EQ_INT(INDIGO_ALERT_STATE, states[4]);
-	for (int i = 0; i < 5; i++) {
-		ASSERT_TRUE(states[i] != INDIGO_BUSY_STATE);
-	}
+	ASSERT_TRUE(timeline_row(4, "ID=#3.2;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=ABORTED"));
+	// the stopped period the ABORT began is active, nothing runs
+	ASSERT_TRUE(timeline_row(5, "KIND=stopped;STATE=ACTIVE;REASON=Scheduler aborted"));
+	ASSERT_TRUE(wait_plan_contains("STATE=RUNNING", false, 5));
 }
 
 // the window of the timeline: 16 hours by default, all with -1, none with 0, saved; an entry leaves it at the regular check, also while a task runs
@@ -4058,25 +4803,26 @@ static void history_window_limits_the_timeline(void) {
 	snprintf(text, sizeof(text), "// @task Seed\n// @window %s ..\n" BODY_WAIT(1), later);
 	REQUIRE(upload(text));
 	stop_scheduler();
-	// entries that ended 20 h and 10 h ago, and one that leaves a window of one hour 60 s after now, which leaves time for the setup below
+	// runs that ended 20 h and 10 h ago, and one that leaves a window of one hour 60 s after now, which leaves time for the setup below
 	time_t now = time(NULL);
 	time_t recent_end = now - 3600 + 60;
-	char entries[1024];
-	snprintf(entries, sizeof(entries), "Old\t1\t%ld\t%ld\tsucceeded\t-\t\t1\tnormal 50\nMid\t2\t%ld\t%ld\tfailed\t-\tbroken\t3\thigh 70\nRecent\t1\t%ld\t%ld\tsucceeded\tH\t\t0\thook night end\n", (long)(now - 21 * 3600), (long)(now - 20 * 3600), (long)(now - 11 * 3600), (long)(now - 10 * 3600), (long)(recent_end - 600), (long)recent_end);
-	REQUIRE(set_saved_history(entries));
+	char rows[2048];
+	size_t used = 0;
+	used += log_row(rows + used, sizeof(rows) - used, now - 21 * 3600, now - 20 * 3600, "#10.1", "Old", "task", "normal 50", "SUCCEEDED", "1/1", "-");
+	used += log_row(rows + used, sizeof(rows) - used, now - 11 * 3600, now - 10 * 3600, "#11.2", "Mid", "task", "high 70", "FAILED", "1/3", "broken");
+	used += log_row(rows + used, sizeof(rows) - used, recent_end - 600, recent_end, "#12.1", "Recent", "hook", "hook night end", "SUCCEEDED", "-", "-");
+	REQUIRE(write_history_log(rows));
 	REQUIRE(start_scheduler());
-	const char *old_text = " | Old | run 1/1 | normal 50 | SUCCEEDED | -", *mid_text = " | Mid | run 2/3 | high 70 | FAILED | broken", *recent_text = " | Recent | - | hook night end | SUCCEEDED | -";
+	const char *old_text = "ID=#10.1;NAME=Old;REPEAT=1/1;PRIORITY=normal 50;STATE=SUCCEEDED;REASON=-", *mid_text = "ID=#11.2;NAME=Mid;REPEAT=1/3;PRIORITY=high 70;STATE=FAILED;REASON=broken", *recent_text = "ID=#12.1;NAME=Recent;KIND=hook;REPEAT=-;PRIORITY=hook night end;STATE=SUCCEEDED;REASON=-";
 	const char *default_texts[] = { mid_text, recent_text };
-	const indigo_property_state default_lights[] = { INDIGO_ALERT_STATE, INDIGO_OK_STATE };
-	ASSERT_TRUE(wait_timeline(default_texts, default_lights, 2, 10));
-	// the history always holds everything
-	ASSERT_EQ_INT(3, history_count());
+	ASSERT_TRUE(wait_timeline(default_texts, 2, 10));
+	// the history holds the whole window of nights
+	ASSERT_TRUE(wait_history_count(3, 5));
 	REQUIRE(set_timeline_history_window(-1));
 	const char *all_texts[] = { old_text, mid_text, recent_text };
-	const indigo_property_state all_lights[] = { INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_OK_STATE };
-	ASSERT_TRUE(wait_timeline(all_texts, all_lights, 3, 10));
+	ASSERT_TRUE(wait_timeline(all_texts, 3, 10));
 	REQUIRE(set_timeline_history_window(0));
-	ASSERT_TRUE(wait_timeline(NULL, NULL, 0, 10));
+	ASSERT_TRUE(wait_timeline(NULL, 0, 10));
 	ASSERT_EQ_INT(3, history_count());
 	// one hour: only Recent, until it leaves the window while a task runs
 	REQUIRE(set_timeline_history_window(1));
@@ -4085,17 +4831,16 @@ static void history_window_limits_the_timeline(void) {
 	ASSERT_TRUE(wait_task_state("Runner", "RUNNING", 20));
 	REQUIRE(time(NULL) < recent_end + 3600);
 	ASSERT_TRUE(wait_timeline_composed(1, 5));
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
-	REQUIRE(timeline_items(labels, states, 16) >= 1);
-	ASSERT_TRUE(strstr(labels[0], recent_text) != NULL);
+	ASSERT_TRUE(timeline_row(0, recent_text));
+	static char timeline_rows[16][ROW_SIZE];
+	view_header header;
 	bool present = true;
 	time_t gone = 0;
 	for (int i = 0; i < 12000 && present; i++) {
-		int count = timeline_items(labels, states, 16);
+		int count = view_lines(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, &header, timeline_rows, 16);
 		present = count < 0;
 		for (int j = 0; j < count && j < 16; j++) {
-			present = present || strstr(labels[j], " | Recent | ") != NULL;
+			present = present || row_matches(&header, timeline_rows[j], "NAME=Recent");
 		}
 		if (present) {
 			indigo_usleep(10000);
@@ -4106,7 +4851,8 @@ static void history_window_limits_the_timeline(void) {
 	ASSERT_FALSE(present);
 	// the regular check runs every second here
 	ASSERT_TRUE(gone >= recent_end + 3600 && gone <= recent_end + 3600 + 5);
-	ASSERT_TRUE(task_light("Runner", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(wait_task_state("Runner", "RUNNING", 5));
+	ASSERT_TRUE(wait_list_state(INDIGO_BUSY_STATE, 5));
 	ASSERT_TRUE(wait_timeline_composed(0, 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
@@ -4117,89 +4863,186 @@ static void history_window_limits_the_timeline(void) {
 	ASSERT_TRUE(timeline_history_window() == 5);
 }
 
-// entries saved by an older version have no repeat count and priority, "-" in their columns; every entry is saved again with the appended fields
-static void history_restores_entries_of_older_versions(void) {
-	char later[32], text[256];
-	utc(time(NULL) + 3 * 86400, later);
-	snprintf(text, sizeof(text), "// @task Seed\n// @window %s ..\n" BODY_WAIT(1), later);
-	REQUIRE(upload(text));
-	stop_scheduler();
-	time_t now = time(NULL);
-	char entries[1024];
-	snprintf(entries, sizeof(entries), "Ancient\t4\t%ld\t%ld\tpreempted\t-\tby Rush\nTrimmed\t1\t%ld\t%ld\tsucceeded\nFresh\t1\t%ld\t%ld\tsucceeded\tU\t\t1\turgent\nDusk\t1\t%ld\t%ld\taborted\tH\tstopped\t0\thook night start\n", (long)(now - 4000), (long)(now - 3900), (long)(now - 3000), (long)(now - 2900), (long)(now - 2000), (long)(now - 1900), (long)(now - 1000), (long)(now - 900));
-	REQUIRE(set_saved_history(entries));
-	REQUIRE(start_scheduler());
-	const char *texts[] = { " | Ancient | - | - | PREEMPTED | by Rush", " | Trimmed | - | - | SUCCEEDED | -", " | Fresh | run 1/1 | urgent | SUCCEEDED | -", " | Dusk | - | hook night start | ABORTED | stopped" };
-	const indigo_property_state lights[] = { INDIGO_ALERT_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_ALERT_STATE };
-	char lines[4][INDIGO_VALUE_SIZE];
-	REQUIRE(history_lines(lines, 4) == 4);
-	for (int i = 0; i < 4; i++) {
-		ASSERT_TRUE(strstr(lines[i], texts[i]) != NULL);
-	}
-	ASSERT_EQ_INT(4, check_history_columns());
-	ASSERT_TRUE(wait_timeline(texts, lights, 4, 10));
-	// a change saves the configuration, with the repeat count and the priority appended to every entry
-	snprintf(text, sizeof(text), "// @task Other\n// @window %s ..\n" BODY_WAIT(1), later);
-	REQUIRE(upload(text));
-	stop_scheduler();
-	char path[512];
-	snprintf(path, sizeof(path), "%s/Scheduler_Agent.config", indigo_uni_config_folder());
-	FILE *file = fopen(path, "rb");
-	REQUIRE(file != NULL);
-	static char content[1048576];
-	size_t length = fread(content, 1, sizeof(content) - 1, file);
-	fclose(file);
-	content[length] = 0;
-	ASSERT_TRUE(strstr(content, "\tpreempted\t-\tby Rush\t0\t\n") != NULL);
-	ASSERT_TRUE(strstr(content, "\tsucceeded\tU\t\t1\turgent\n") != NULL);
-	ASSERT_TRUE(strstr(content, "\taborted\tH\tstopped\t0\thook night start\n") != NULL);
-	REQUIRE(start_scheduler());
-	char again[4][INDIGO_VALUE_SIZE];
-	REQUIRE(history_lines(again, 4) == 4);
-	for (int i = 0; i < 4; i++) {
-		ASSERT_STREQ(lines[i], again[i]);
-	}
-}
-
-// 200 restored entries with every field at its longest are saved and restored again without loss
+// 200 rows with every field at its longest are read from the log and published unchanged, also after a restart
 static void history_with_longest_fields_round_trips(void) {
 	char later[32], text[256];
 	utc(time(NULL) + 3 * 86400, later);
 	snprintf(text, sizeof(text), "// @task Seed\n// @window %s ..\n" BODY_WAIT(1), later);
 	REQUIRE(upload(text));
 	stop_scheduler();
-	// a name of 40 bytes, the longest reason of 511 bytes, the longest priority of 47 bytes and the largest numbers
+	// a name of 40 bytes, the longest reason of 511 bytes with separators, the longest priority of 47 bytes and the largest numbers
 	char reason[INDIGO_VALUE_SIZE], priority[48];
 	memset(reason, 'r', sizeof(reason) - 1);
+	memcpy(reason + 100, " | ", 3);
 	reason[sizeof(reason) - 1] = 0;
 	memset(priority, 'p', sizeof(priority) - 1);
 	priority[sizeof(priority) - 1] = 0;
-	static char entries[200 * 768];
+	static char rows[200 * ROW_SIZE];
 	size_t used = 0;
 	time_t now = time(NULL);
 	for (int i = 0; i < 200; i++) {
-		used += snprintf(entries + used, sizeof(entries) - used, "Longest name of a task, number %09d\t2147483647\t%ld\t%ld\tpreempted\tU\t%s\t2147483647\t%s\n", i, (long)(now - 7200), (long)(now - 3600), reason, priority);
+		char name[48], id[48];
+		snprintf(name, sizeof(name), "Longest name of a task, number %09d", i);
+		snprintf(id, sizeof(id), "#%d.2147483647", 2147483446 + i);
+		used += log_row(rows + used, sizeof(rows) - used, now - 7200, now - 3600, id, name, "urgent", priority, "PREEMPTED", "2147483647/2147483647", reason);
 	}
-	REQUIRE(set_saved_history(entries));
+	REQUIRE(write_history_log(rows));
 	REQUIRE(start_scheduler());
-	static char lines[200][INDIGO_VALUE_SIZE], again[200][INDIGO_VALUE_SIZE];
+	static char lines[200][ROW_SIZE], again[200][ROW_SIZE];
+	REQUIRE(wait_history_count(200, 5));
 	REQUIRE(history_lines(lines, 200) == 200);
-	// the whole repeat count and the whole priority of 47 bytes are restored
-	char expected[INDIGO_VALUE_SIZE];
-	snprintf(expected, sizeof(expected), " | Longest name of a task, number %09d | run 2147483647/2147483647 | %s | PREEMPTED | rrr", 199, priority);
-	ASSERT_TRUE(strstr(lines[199], expected) != NULL);
-	// a change saves the configuration with every entry, then a restart restores them unchanged
-	snprintf(text, sizeof(text), "// @task Other\n// @window %s ..\n" BODY_WAIT(1), later);
-	REQUIRE(upload(text));
+	ASSERT_EQ_INT(200, check_view(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME));
+	// the whole text of 200 rows reaches the client, far longer than one INDIGO value
+	indigo_property *history = snapshot(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME);
+	REQUIRE(history != NULL);
+	ASSERT_EQ_INT(INDIGO_RO_PERM, history->perm);
+	ASSERT_TRUE(strlen(indigo_get_text_item_value(indigo_get_item(history, AGENT_SCHEDULER_HISTORY_ENTRIES_ITEM_NAME))) > 200 * INDIGO_VALUE_SIZE);
+	indigo_release_property(history);
+	// every row is the row of the log
+	const char *row = rows;
+	for (int i = 0; i < 200; i++) {
+		const char *end = strchr(row, '\n');
+		ASSERT_TRUE(strlen(lines[i]) == (size_t)(end - row) && !strncmp(lines[i], row, end - row));
+		row = end + 1;
+	}
 	stop_scheduler();
 	REQUIRE(start_scheduler());
+	REQUIRE(wait_history_count(200, 5));
 	REQUIRE(history_lines(again, 200) == 200);
 	for (int i = 0; i < 200; i++) {
 		ASSERT_STREQ(lines[i], again[i]);
 	}
+	// a task uploaded now gets an ID above every ID of the log, here the last one
+	char message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Other\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Task #2147483646 'Other' added", message);
 }
 
-static void labels_have_uniform_columns(void) {
+// sends a query of the log and waits for its answer; the rows of the result, -1 when the query is refused
+static int history_query(const char *from, const char *to, const char *task, char *message, char lines[][ROW_SIZE], int max, indigo_property_state *result_state) {
+	unsigned before = revision(AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME);
+	const char *items[] = { AGENT_SCHEDULER_HISTORY_QUERY_FROM_ITEM_NAME, AGENT_SCHEDULER_HISTORY_QUERY_TO_ITEM_NAME, AGENT_SCHEDULER_HISTORY_QUERY_TASK_ITEM_NAME };
+	const char *values[] = { from, to, task };
+	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, 3, items, values);
+	if (!wait_property_state(AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, before, INDIGO_OK_STATE, message)) {
+		return -1;
+	}
+	indigo_property *result = snapshot(AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME);
+	if (result == NULL) {
+		return -1;
+	}
+	if (strcmp(indigo_get_text_item_value(indigo_get_item(result, AGENT_SCHEDULER_HISTORY_RESULT_HEADER_ITEM_NAME)), "NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON")) {
+		indigo_release_property(result);
+		return -1;
+	}
+	*result_state = result->state;
+	const char *text = indigo_get_text_item_value(indigo_get_item(result, AGENT_SCHEDULER_HISTORY_RESULT_ENTRIES_ITEM_NAME));
+	int count = 0;
+	while (*text && count < max) {
+		const char *end = strchr(text, '\n');
+		size_t length = end ? (size_t)(end - text) : strlen(text);
+		snprintf(lines[count++], ROW_SIZE, "%.*s", (int)length, text);
+		text = end ? end + 1 : text + length;
+	}
+	indigo_release_property(result);
+	return count;
+}
+
+// the runs of a task stay in the history and the log when the task is renamed or deleted; the query finds them by task ID or by the name of the run
+static void history_survives_delete_and_rename(void) {
+	REQUIRE(upload("// @task Keep\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Gone\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
+	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Renamed\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#2", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task_state("Renamed", "DONE", 5));
+	char label[ROW_SIZE];
+	// the task list follows the rename under the same ID, the history keeps the name of the run
+	ASSERT_TRUE(task_matches("Renamed", "ID=#1;LAST=#1.1 SUCCEEDED"));
+	ASSERT_TRUE(history_matches("Keep #1", 0, "ID=#1.1;NAME=Keep;KIND=task;PRIORITY=normal 50;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
+	ASSERT_TRUE(history_matches("Gone #1", 0, "ID=#2.1;NAME=Gone;KIND=task;PRIORITY=normal 50;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(history_matches("Keep #1", 0, "NAME=Keep"));
+	ASSERT_TRUE(history_matches("Gone #1", 0, "NAME=Gone"));
+	ASSERT_FALSE(history_row("Renamed", 0, label));
+	// the query: by task ID, by the name the run had without regard to case, by night and by time
+	static char lines[16][ROW_SIZE];
+	char message[INDIGO_VALUE_SIZE];
+	indigo_property_state state = INDIGO_IDLE_STATE;
+	ASSERT_EQ_INT(1, history_query("", "", "#1", message, lines, 16, &state));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME, lines[0], "ID=#1.1;NAME=Keep"));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state);
+	ASSERT_STREQ("Rows found: 1", message);
+	ASSERT_EQ_INT(1, history_query("", "", "gone", message, lines, 16, &state));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME, lines[0], "ID=#2.1;NAME=Gone"));
+	ASSERT_EQ_INT(0, history_query("", "", "Renamed", message, lines, 16, &state));
+	// all of it: the two runs and the stopped period that ended with the shutdown
+	ASSERT_EQ_INT(3, history_query("", "", "", message, lines, 16, &state));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_RESULT_PROPERTY_NAME, lines[2], "ID=E1;NAME=-;KIND=stopped"));
+	char night[16], from[32];
+	night_of(time(NULL) + 86400 * 2, night);
+	ASSERT_EQ_INT(0, history_query(night, "", "", message, lines, 16, &state));
+	iso_of(time(NULL) - 3600, from);
+	ASSERT_EQ_INT(3, history_query(from, "", "", message, lines, 16, &state));
+	// an invalid bound is refused with Alert
+	unsigned before = revision(AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME);
+	const char *items[] = { AGENT_SCHEDULER_HISTORY_QUERY_FROM_ITEM_NAME };
+	const char *values[] = { "yesterday" };
+	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, 1, items, values);
+	ASSERT_TRUE(wait_property_state(AGENT_SCHEDULER_HISTORY_QUERY_PROPERTY_NAME, before, INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "FROM 'yesterday'") != NULL);
+}
+
+// a clean shutdown writes the run in progress as ABORTED "agent stopped"; a run lost in a crash leaves no line, the start of a run is not written
+static void clean_shutdown_writes_the_running_run_aborted(void) {
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(60)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	static char content[65536];
+	history_log_text(content, sizeof(content));
+	ASSERT_TRUE(strstr(content, " | Long | ") == NULL);
+	stop_scheduler();
+	history_log_text(content, sizeof(content));
+	ASSERT_TRUE(strstr(content, " | #1.1 | Long | task | normal 50 | ABORTED | 0/1 | - | agent stopped\n") != NULL);
+	ASSERT_TRUE(strstr(content, "RUNNING") == NULL);
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=agent stopped"));
+	ASSERT_TRUE(wait_history_count(1, 5));
+}
+
+// with the configuration removed the next task and event IDs come from the log, so no ID of the log is given again
+static void ids_continue_from_the_log_without_configuration(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task A\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("All tasks finished", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
+	REQUIRE(upload("// @task B\n" BODY_WAIT(1)));
+	// START ends the stopped period of the automatic stop, E1
+	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("All tasks finished", 2, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
+	ASSERT_TRUE(history_matches("B #1", 0, "ID=#2.1;NAME=B"));
+	static char lines[4][ROW_SIZE];
+	REQUIRE(history_lines(lines, 4) == 3);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[1], "ID=E1;NAME=-;KIND=stopped;PRIORITY=-;STATE=ENDED"));
+	// the second stopped period, E2, ends with the shutdown
+	stop_scheduler();
+	char path[512];
+	snprintf(path, sizeof(path), "%s/Scheduler_Agent.config", indigo_uni_config_folder());
+	REQUIRE(remove(path) == 0);
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1") == NULL);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task C\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Task #3 'C' added", message);
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='NEXT_EVENT_ID'>3</oneText>", 5));
+}
+
+// every view parses back by its HEADER: the task list, the plan, the history and the timeline, with the reason as the last column
+static void views_parse_back_by_their_header(void) {
 	site_at_evening();
 	REQUIRE(set_hooks("", "Park", ""));
 	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
@@ -4212,96 +5055,76 @@ static void labels_have_uniform_columns(void) {
 	utc(time(NULL) + 3 * 86400, window);
 	snprintf(later, sizeof(later), "// @task Later\n// @window %s ..\n// @duration 1\n" BODY_WAIT(1), window);
 	REQUIRE(upload(later));
-	ASSERT_TRUE(wait_plan(3, "Good", 10));
-	ASSERT_TRUE(wait_task_state("Later", "Later | UNPLANNED", 5));
-	// the task list: seven columns, the reason last
-	char label[INDIGO_VALUE_SIZE], columns[7][INDIGO_VALUE_SIZE];
-	indigo_property_state light;
-	ASSERT_EQ_INT(5, check_columns(AGENT_SCHEDULER_TASK_STATE_PROPERTY_NAME, 7));
-	ASSERT_TRUE(task_label("Good", label, NULL) && split_label(label, 7, columns));
-	ASSERT_STREQ("Good", columns[0]);
-	ASSERT_STREQ("QUEUED", columns[1]);
-	ASSERT_STREQ("normal 50", columns[2]);
-	ASSERT_STREQ("run 0/2", columns[3]);
-	ASSERT_STREQ("retries left 1", columns[4]);
-	ASSERT_TRUE(!strncmp(columns[5], "0h01 ", 5));
-	ASSERT_STREQ("-", columns[6]);
-	ASSERT_TRUE(task_label("Park", label, NULL) && split_label(label, 7, columns));
-	ASSERT_STREQ("HOOK", columns[1]);
-	ASSERT_STREQ("hook shutdown", columns[2]);
-	ASSERT_STREQ("-", columns[3]);
-	ASSERT_STREQ("-", columns[4]);
-	ASSERT_STREQ("-", columns[5]);
-	ASSERT_STREQ("-", columns[6]);
-	ASSERT_TRUE(task_label("Off", label, NULL) && split_label(label, 7, columns));
-	ASSERT_STREQ("DISABLED", columns[1]);
-	ASSERT_STREQ("-", columns[6]);
-	// a task without a run in the plan is UNPLANNED with the reason, an Idle light
-	ASSERT_TRUE(task_label("Later", label, &light) && split_label(label, 7, columns));
-	ASSERT_STREQ("UNPLANNED", columns[1]);
-	ASSERT_STREQ("run 0/1", columns[3]);
-	ASSERT_STREQ("window not open yet", columns[6]);
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, light);
-	// the night plan: only the planned runs
-	ASSERT_EQ_INT(3, check_columns(AGENT_SCHEDULER_PLAN_PROPERTY_NAME, 6));
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
-	REQUIRE(plan_items(labels, states, 16) == 3);
+	ASSERT_TRUE(wait_plan(3, "NAME=Good", 10));
+	ASSERT_TRUE(wait_task("Later", "FLAGS=unplanned", 5));
+	// the task list: a row per task by its HEADER, the reason last
+	char label[ROW_SIZE], value[ROW_SIZE];
+	ASSERT_EQ_INT(5, check_task_list());
+	ASSERT_TRUE(task_matches("Good", "ID=#2;STATE=QUEUED;FLAGS=-;PRIORITY=normal 50;RUNS=0/2;RETRIES=1;DURATION~0h01 ;LAST=-;REASON=-"));
+	ASSERT_TRUE(task_matches("Park", "ID=#1;STATE=QUEUED;FLAGS=hook;PRIORITY=hook shutdown;RUNS=-;RETRIES=-;NEXT=-;LAST=-;REASON=-"));
+	ASSERT_TRUE(task_matches("Off", "STATE=QUEUED;FLAGS=disabled;NEXT=-;REASON=-"));
+	// a task without a run in the plan has the flag unplanned with the reason
+	ASSERT_TRUE(task_matches("Later", "STATE=QUEUED;FLAGS=unplanned;RUNS=0/1;NEXT=-;REASON=window not open yet"));
+	// the night plan: only the planned runs, the run numbers they get when they start
+	ASSERT_EQ_INT(3, check_view(AGENT_SCHEDULER_PLAN_PROPERTY_NAME));
+	static char rows[16][ROW_SIZE];
+	view_header header;
+	REQUIRE(plan_rows(&header, rows, 16) == 3);
 	int start, end;
-	ASSERT_TRUE(split_label(labels[0], 6, columns) && plan_times(columns[0], &start, &end));
-	ASSERT_EQ_INT(22, (int)strlen(columns[0]));
-	ASSERT_STREQ("Good", columns[1]);
-	ASSERT_STREQ("run 1/2", columns[2]);
-	ASSERT_STREQ("normal 50", columns[3]);
-	ASSERT_STREQ("PLANNED", columns[4]);
-	ASSERT_STREQ("-", columns[5]);
+	ASSERT_TRUE(row_times(&header, rows[0], &start, &end));
+	ASSERT_TRUE(row_value(&header, rows[0], "START", value) && strlen(value) == 20);
+	ASSERT_TRUE(row_matches(&header, rows[0], "ID=#2.1;NAME=Good;KIND=task;PRIORITY=normal 50;STATE=PLANNED;REPEAT=0/2;QUALITY=-;REASON=-"));
+	ASSERT_TRUE(row_matches(&header, rows[1], "ID=#2.2;NAME=Good;REPEAT=1/2"));
+	// NEXT of the task list is the start of the first planned run of the task
+	ASSERT_TRUE(row_value(&header, rows[0], "START", value));
+	char next[ROW_SIZE];
+	snprintf(next, sizeof(next), "NEXT=%s", value);
+	ASSERT_TRUE(task_matches("Good", next));
 	for (int i = 0; i < 3; i++) {
-		ASSERT_EQ_INT(INDIGO_IDLE_STATE, states[i]);
-		ASSERT_TRUE(strstr(labels[i], " | Off | ") == NULL && strstr(labels[i], " | Later | ") == NULL);
+		ASSERT_TRUE(row_matches(&header, rows[i], "STATE=PLANNED"));
+		ASSERT_FALSE(row_matches(&header, rows[i], "NAME=Off") || row_matches(&header, rows[i], "NAME=Later"));
 	}
+	char night[ROW_SIZE];
+	ASSERT_TRUE(plan_night(night) && strlen(night) > 10 && night[4] == '-' && strstr(night, " | dusk ") != NULL && strstr(night, " | plan end ") != NULL);
 	// the history: a long reason with a separator is cut in the last column only
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Good' completed", 2, 30));
-	for (int i = 0; i < 500 && history_count() < 3; i++) {
-		indigo_usleep(20000);
-	}
-	ASSERT_EQ_INT(3, history_count());
-	ASSERT_EQ_INT(history_count(), check_history_columns());
-	ASSERT_TRUE(history_label("Good #2", 0, label) && split_label(label, 6, columns));
-	ASSERT_STREQ("Good", columns[1]);
-	ASSERT_STREQ("run 2/2", columns[2]);
-	ASSERT_STREQ("normal 50", columns[3]);
-	ASSERT_STREQ("SUCCEEDED", columns[4]);
-	ASSERT_STREQ("-", columns[5]);
-	ASSERT_TRUE(history_label("Bad #1", 0, label) && split_label(label, 6, columns));
-	ASSERT_STREQ("FAILED", columns[4]);
-	ASSERT_TRUE(!strncmp(columns[5], "Error: a | b xxx", 16));
-	ASSERT_TRUE(strlen(label) < INDIGO_VALUE_SIZE);
-	// the timeline has the same six columns
+	ASSERT_TRUE(wait_history_count(3, 10));
+	ASSERT_EQ_INT(history_count(), check_view(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME));
+	ASSERT_TRUE(history_matches("Good #2", 0, "NAME=Good;KIND=task;PRIORITY=normal 50;REPEAT=2/2;STATE=SUCCEEDED;QUALITY=-;REASON=-"));
+	// the reason is the last column and keeps its separators, cut to INDIGO_VALUE_SIZE - 1 bytes
+	ASSERT_TRUE(history_matches("Bad #1", 0, "STATE=FAILED;REASON~Error: a | b xxx"));
+	ASSERT_TRUE(history_row("Bad #1", 0, label) && line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, label, "REASON", value));
+	ASSERT_TRUE(!strncmp(value, "Error: a | b xxx", 16));
+	ASSERT_EQ_INT(INDIGO_VALUE_SIZE - 1, (int)strlen(value));
+	// LAST of the task list is the latest finished run of the task
+	ASSERT_TRUE(wait_task("Good", "LAST=#2.2 SUCCEEDED", 5));
+	ASSERT_TRUE(wait_task("Bad", "LAST=#3.1 FAILED", 5));
+	// the timeline has the columns of the plan
 	ASSERT_TRUE(wait_timeline_composed(3, 10));
-	ASSERT_TRUE(check_columns(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, 6) >= 3);
+	ASSERT_TRUE(check_view(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME) >= 3);
 }
 
 static void duration_estimated_measured_and_set(void) {
 	// 2 frames of 30 s with 10 s overhead each, one slew with 120 s, a 15 s wait: 215 s, 4 minutes
 	REQUIRE(upload("// @task Estimated\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.slew(1, 2); sequence.capture_batch(2, 30); sequence.wait(15); } else { sequence.wait(1); }\nsequence.start();\n"));
-	ASSERT_TRUE(wait_task_state("Estimated", "0h04 estimated", 15));
+	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h04 estimated", 15));
 	REQUIRE(upload("// @task Unknown\n// @priority low\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait_until_solar_altitude_below(91);\nsequence.start();\n"));
-	ASSERT_TRUE(wait_task_state("Unknown", "1h00 default", 15));
+	ASSERT_TRUE(wait_task("Unknown", "DURATION=1h00 default", 15));
 	ASSERT_TRUE(wait_message("The duration of task 'Unknown' cannot be estimated", 1, 5));
 	REQUIRE(upload("// @task Set\n// @priority low 10\n// @duration 7\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_task_state("Set", "0h07 set", 15));
+	ASSERT_TRUE(wait_task("Set", "DURATION=0h07 set", 15));
 	REQUIRE(command("Unknown", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	REQUIRE(command("Set", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	// the measured 1 s run counts as the 1 minute minimum
-	ASSERT_TRUE(wait_task_state("Estimated", "0h01 measured", 15));
+	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h01 measured", 15));
 	stop_scheduler();
 	REQUIRE(start_scheduler());
-	ASSERT_TRUE(wait_task_state("Estimated", "0h01 measured", 5));
+	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h01 measured", 5));
 	// an edit discards the measurement and estimates again
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Estimated\nvar sequence = new Sequence(scheduler_task.name);\nsequence.capture_batch(10, 60);\nsequence.start();\n", INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(wait_task_state("Estimated", "0h12 estimated", 15));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Estimated\nvar sequence = new Sequence(scheduler_task.name);\nsequence.capture_batch(10, 60);\nsequence.start();\n", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h12 estimated", 15));
 }
 
 static void library_without_estimate_uses_the_default(void) {
@@ -4313,7 +5136,7 @@ static void library_without_estimate_uses_the_default(void) {
 	indigo_change_text_property(&observer, SCRIPTING_AGENT_NAME, AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
 	indigo_usleep(500000);
 	REQUIRE(upload("// @task Old library\nvar sequence = new Sequence(scheduler_task.name);\nsequence.capture_batch(10, 60);\nsequence.start();\n"));
-	ASSERT_TRUE(wait_task_state("Old library", "1h00 default", 15));
+	ASSERT_TRUE(wait_task("Old library", "DURATION=1h00 default", 15));
 }
 
 // -------------------------------------------------------------------------------- Runner
@@ -4328,16 +5151,15 @@ static void plan_lists_the_night(void) {
 	REQUIRE(command("Off", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	REQUIRE(upload("// @task South\n// @target 06:00:00 -89:00:00\n// @twilight none\n// @duration 1\n" BODY_WAIT(1)));
 	// the plan is a preview, it is shown before the scheduler starts; it lists only the planned runs, not the disabled and the unreachable task
-	ASSERT_TRUE(wait_plan(5, "High", 10));
+	ASSERT_TRUE(wait_plan(5, "NAME=High", 10));
 	ASSERT_TRUE(wait_task_reason("South", "UNREACHABLE", "never rises above the horizon", 5));
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
-	REQUIRE(plan_items(labels, states, 16) == 5);
-	const char *expected[] = { " | High | run 1/1 | high 0 | PLANNED | -", " | Normal | run 1/1 | normal 10 | PLANNED | -", " | Low | run 1/1 | low 90 | PLANNED | -", " | Twice | run 1/2 | low 0 | PLANNED | -", " | Twice | run 2/2 | low 0 | PLANNED | -" };
+	static char rows[16][ROW_SIZE];
+	view_header header;
+	REQUIRE(plan_rows(&header, rows, 16) == 5);
+	const char *expected[] = { "ID=#3.1;NAME=High;REPEAT=0/1;PRIORITY=high 0;STATE=PLANNED;REASON=-", "ID=#2.1;NAME=Normal;REPEAT=0/1;PRIORITY=normal 10;STATE=PLANNED;REASON=-", "ID=#1.1;NAME=Low;REPEAT=0/1;PRIORITY=low 90;STATE=PLANNED;REASON=-", "ID=#4.1;NAME=Twice;REPEAT=0/2;PRIORITY=low 0;STATE=PLANNED;REASON=-", "ID=#4.2;NAME=Twice;REPEAT=1/2;PRIORITY=low 0;STATE=PLANNED;REASON=-" };
 	const int durations[] = { 20, 5, 10, 1, 1 };
 	for (int i = 0; i < 5; i++) {
-		ASSERT_TRUE(strstr(labels[i], expected[i]) != NULL);
-		ASSERT_EQ_INT(INDIGO_IDLE_STATE, states[i]);
+		ASSERT_TRUE(row_matches(&header, rows[i], expected[i]));
 	}
 	ASSERT_TRUE(wait_task_reason("Off", "DISABLED", "-", 5));
 	// the runs follow each other from now on
@@ -4347,7 +5169,7 @@ static void plan_lists_the_night(void) {
 	int previous_end = -1;
 	for (int i = 0; i < 5; i++) {
 		int start, end;
-		REQUIRE(plan_times(labels[i], &start, &end));
+		REQUIRE(row_times(&header, rows[i], &start, &end));
 		ASSERT_EQ_INT(durations[i], minutes_between(start, end));
 		if (i == 0) {
 			ASSERT_TRUE(minutes_between(start, now.tm_hour * 60 + now.tm_min) <= 1);
@@ -4358,17 +5180,17 @@ static void plan_lists_the_night(void) {
 	}
 	// an upload and an urgent submission change the plan at once
 	REQUIRE(upload("// @task Top\n// @priority high 50\n// @duration 1\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_plan(6, " | Top | run 1/1 | high 50 | ", 5));
+	ASSERT_TRUE(wait_plan(6, "NAME=Top;REPEAT=0/1;PRIORITY=high 50", 5));
 	REQUIRE(urgent("// @task Rush\n// @priority low\n// @duration 1\n" BODY_WAIT(1)));
-	ASSERT_TRUE(wait_plan(7, " | Rush | run 1/1 | urgent | ", 5));
+	ASSERT_TRUE(wait_plan(7, "NAME=Rush;REPEAT=0/1;PRIORITY=urgent", 5));
 	REQUIRE(command("Off", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
-	ASSERT_TRUE(wait_plan_item(8, 3, " | Off | run 1/1 | normal 50 | ", 5));
-	REQUIRE(plan_items(labels, states, 16) == 8);
-	ASSERT_TRUE(strstr(labels[0], " | Rush | run 1/1 | urgent | ") != NULL);
-	ASSERT_TRUE(strstr(labels[3], " | Off | run 1/1 | normal 50 | ") != NULL);
+	ASSERT_TRUE(wait_plan_item(8, 3, "NAME=Off;REPEAT=0/1;PRIORITY=normal 50", 5));
+	REQUIRE(plan_rows(&header, rows, 16) == 8);
+	ASSERT_TRUE(row_matches(&header, rows[0], "NAME=Rush;KIND=urgent;REPEAT=0/1;PRIORITY=urgent"));
+	ASSERT_TRUE(row_matches(&header, rows[3], "NAME=Off;KIND=task;REPEAT=0/1;PRIORITY=normal 50"));
 	for (int i = 0; i < 8; i++) {
-		ASSERT_EQ_INT(INDIGO_IDLE_STATE, states[i]);
-		ASSERT_TRUE(strstr(labels[i], " | South | ") == NULL);
+		ASSERT_TRUE(row_matches(&header, rows[i], "STATE=PLANNED"));
+		ASSERT_FALSE(row_matches(&header, rows[i], "NAME=South"));
 	}
 }
 
@@ -4378,26 +5200,26 @@ static void plan_follows_the_run(void) {
 	REQUIRE(upload("// @task Second\n// @duration 3\n" BODY_WAIT(30)));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("First", "RUNNING", 15));
-	ASSERT_TRUE(wait_plan_first(" | First | run 1/1 | high 50 | RUNNING | ", INDIGO_BUSY_STATE, 5));
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
-	REQUIRE(plan_items(labels, states, 16) == 2);
-	ASSERT_EQ_INT(INDIGO_BUSY_STATE, states[0]);
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, states[1]);
+	ASSERT_TRUE(wait_plan_first("NAME=First;REPEAT=0/1;PRIORITY=high 50;STATE=RUNNING", 5));
+	static char rows[16][ROW_SIZE];
+	view_header header;
+	REQUIRE(plan_rows(&header, rows, 16) == 2);
+	ASSERT_TRUE(row_matches(&header, rows[0], "ID=#1.1;STATE=RUNNING"));
+	ASSERT_TRUE(row_matches(&header, rows[1], "ID=#2.1;STATE=PLANNED"));
 	int first_start, first_end, second_start, second_end;
-	REQUIRE(plan_times(labels[0], &first_start, &first_end));
-	REQUIRE(plan_times(labels[1], &second_start, &second_end));
+	REQUIRE(row_times(&header, rows[0], &first_start, &first_end));
+	REQUIRE(row_times(&header, rows[1], &second_start, &second_end));
 	ASSERT_EQ_INT(5, minutes_between(first_start, first_end));
 	ASSERT_EQ_INT(first_end, second_start);
 	// the first task ends early, the done task leaves the plan and the next one runs
 	ASSERT_TRUE(wait_task_state("Second", "RUNNING", 15));
-	ASSERT_TRUE(wait_plan_first(" | Second | run 1/1 | normal 50 | ", INDIGO_BUSY_STATE, 5));
-	REQUIRE(plan_items(labels, states, 16) == 1);
-	ASSERT_EQ_INT(INDIGO_BUSY_STATE, states[0]);
+	ASSERT_TRUE(wait_plan_first("NAME=Second;REPEAT=0/1;PRIORITY=normal 50;STATE=RUNNING", 5));
+	REQUIRE(plan_rows(&header, rows, 16) == 1);
+	ASSERT_TRUE(row_matches(&header, rows[0], "ID=#2.1;STATE=RUNNING"));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
-	// the aborted task is marked RETRY and stays in the plan, no longer running
-	ASSERT_TRUE(wait_plan_first(" | Second | run 1/1 | normal 50 | PLANNED | ", INDIGO_IDLE_STATE, 5));
+	// the aborted task is marked RETRY and stays in the plan, no longer running, with the next run number
+	ASSERT_TRUE(wait_plan_first("ID=#2.2;NAME=Second;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED", 5));
 }
 
 // the plan lists only the planned runs; a task that could run without a run in the plan is UNPLANNED in the task list with the reason, a task with a script error keeps its state
@@ -4408,18 +5230,15 @@ static void plan_gives_the_reasons(void) {
 	REQUIRE(upload("// @task Endless\n// @priority high\n// @duration 1380\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Later\n// @duration 1380\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_task_reason("Thrown", "SCRIPT ERROR", "-", 15));
-	ASSERT_TRUE(task_light("Thrown", INDIGO_ALERT_STATE));
+	ASSERT_TRUE(wait_list_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_TRUE(wait_task_reason("Later", "UNPLANNED", "no time left tonight", 5));
-	ASSERT_TRUE(task_light("Later", INDIGO_IDLE_STATE));
 	ASSERT_TRUE(wait_task_reason("Endless", "QUEUED", "-", 5));
-	ASSERT_TRUE(wait_plan(1, " | Endless | run 1/1 | high 50 | ", 5));
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
-	REQUIRE(plan_items(labels, states, 16) == 1);
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, states[0]);
+	ASSERT_TRUE(wait_plan(1, "NAME=Endless;REPEAT=0/1;PRIORITY=high 50", 5));
+	ASSERT_EQ_INT(1, count_plan_items("STATE=PLANNED"));
+	ASSERT_EQ_INT(0, count_plan_items("NAME=Later"));
 	// with the long task disabled the other one is planned and no longer UNPLANNED, the disabled task is not UNPLANNED
 	REQUIRE(command("Endless", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
-	ASSERT_TRUE(wait_plan(1, " | Later | run 1/1 | normal 50 | ", 5));
+	ASSERT_TRUE(wait_plan(1, "NAME=Later;REPEAT=0/1;PRIORITY=normal 50", 5));
 	ASSERT_TRUE(wait_task_reason("Later", "QUEUED", "-", 5));
 	ASSERT_TRUE(wait_task_reason("Endless", "DISABLED", "-", 5));
 	// enabled again it has the higher priority, the other one is UNPLANNED once more
@@ -4434,42 +5253,24 @@ static void plan_gives_the_reasons(void) {
 	ASSERT_TRUE(wait_task_reason("Thrown", "SCRIPT ERROR", "-", 5));
 }
 
-// waits until the plan is exactly the given items, read from one snapshot so that a run ending in between cannot mix two plans
-static bool wait_plan_exactly(int count, const char **texts, const indigo_property_state *expected, double timeout) {
-	char labels[16][INDIGO_VALUE_SIZE];
-	indigo_property_state states[16];
+// waits until the plan is exactly the rows with the values of the specifications, read from one snapshot so that a run ending in between cannot mix two plans
+static bool wait_plan_exactly(int count, const char **specs, double timeout) {
+	static char rows[16][ROW_SIZE];
+	view_header header;
 	int found = -1;
 	for (double t = 0; t < timeout; t += 0.01) {
-		found = plan_items(labels, states, 16);
+		found = plan_rows(&header, rows, 16);
 		bool match = found == count;
 		for (int i = 0; match && i < count; i++) {
-			match = strstr(labels[i], texts[i]) != NULL && states[i] == expected[i];
+			match = row_matches(&header, rows[i], specs[i]);
 		}
 		if (match) {
 			return true;
 		}
 		indigo_usleep(10000);
 	}
-	fprintf(stderr, "Timeout waiting for a plan of %d items, found %d:\n", count, found);
-	for (int i = 0; i < found && i < 16; i++) {
-		fprintf(stderr, "  %s [%d]\n", labels[i], states[i]);
-	}
-	return false;
-}
-
-// waits until the task list is defined and no longer lists the task, a redefine deletes it for a moment
-static bool wait_task_removed(const char *name, double timeout) {
-	char label[INDIGO_VALUE_SIZE];
-	for (double t = 0; t < timeout; t += 0.01) {
-		indigo_property *property = snapshot(AGENT_SCHEDULER_TASK_STATE_PROPERTY_NAME);
-		bool defined = property != NULL;
-		indigo_release_property(property);
-		if (defined && !task_label(name, label, NULL)) {
-			return true;
-		}
-		indigo_usleep(10000);
-	}
-	fprintf(stderr, "Timeout waiting for task '%s' to be removed\n", name);
+	fprintf(stderr, "Timeout waiting for a plan of %d rows, found %d:\n", count, found);
+	print_rows(rows, found);
 	return false;
 }
 
@@ -4483,25 +5284,22 @@ static void urgent_insertion(bool fail) {
 	ASSERT_TRUE(wait_sequence_state(INDIGO_BUSY_STATE, 15));
 	// a task uploaded during the run waits for it even with a higher priority
 	REQUIRE(upload("// @task Queued\n// @priority normal 60\n// @duration 1\n" BODY_WAIT(2)));
-	const char *before[] = { " | Long | run 1/1 | normal 50 | ", " | Queued | run 1/1 | normal 60 | " };
-	const indigo_property_state before_states[] = { INDIGO_BUSY_STATE, INDIGO_IDLE_STATE };
-	ASSERT_TRUE(wait_plan_exactly(2, before, before_states, 5));
+	const char *before[] = { "ID=#1.1;NAME=Long;REPEAT=0/1;PRIORITY=normal 50;STATE=RUNNING", "ID=#2.1;NAME=Queued;REPEAT=0/1;PRIORITY=normal 60;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(2, before, 5));
 	REQUIRE(urgent("// @task Flash\n// @priority low\n// @duration 1\n" BODY_WAIT(10)));
 	ASSERT_TRUE(wait_message(fail ? "Task 'Long' preempted by an urgent task and failed" : "Task 'Long' preempted by an urgent task, it will be retried", 1, 10));
 	ASSERT_TRUE(wait_task_state("Flash", "RUNNING", 10));
 	ASSERT_TRUE(message_position("Starting task 'Flash'") > message_position("Task 'Long' preempted"));
 	// the urgent task runs first; a retried task is planned again after the waiting one of higher priority, a failed one leaves the plan
-	const char *during[] = { " | Flash | run 1/1 | urgent | ", " | Queued | run 1/1 | normal 60 | ", " | Long | run 1/1 | normal 50 | " };
-	const indigo_property_state during_states[] = { INDIGO_BUSY_STATE, INDIGO_IDLE_STATE, INDIGO_IDLE_STATE };
-	ASSERT_TRUE(wait_plan_exactly(fail ? 2 : 3, during, during_states, 5));
+	const char *during[] = { "ID=#3.1;NAME=Flash;KIND=urgent;REPEAT=0/1;PRIORITY=urgent;STATE=RUNNING", "ID=#2.1;NAME=Queued;REPEAT=0/1;PRIORITY=normal 60;STATE=PLANNED", "ID=#1.2;NAME=Long;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED" };
+	ASSERT_TRUE(wait_plan_exactly(fail ? 2 : 3, during, 5));
 	// without a retry delay the retried task is queued again at once
 	ASSERT_TRUE(wait_task_state("Long", fail ? "FAILED" : "QUEUED", 5));
 	// the preemption does not use a retry in either case
-	ASSERT_TRUE(wait_task_state("Long", "retries left 1", 5));
+	ASSERT_TRUE(wait_task("Long", "RETRIES=1", 5));
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 20));
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(history_label("Long #1", 0, label) && strstr(label, "| PREEMPTED | by Flash"));
-	ASSERT_TRUE(history_label("Flash #1", 0, label) && strstr(label, "| Flash | run 1/1 | urgent | SUCCEEDED | -"));
+	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=PREEMPTED;REPEAT=0/1;QUALITY=-;REASON=by Flash"));
+	ASSERT_TRUE(history_matches("Flash #1", 0, "NAME=Flash;KIND=urgent;PRIORITY=urgent;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
 	ASSERT_TRUE(wait_message("Task 'Queued' completed", 1, 20));
 	ASSERT_TRUE(message_position("Starting task 'Queued'") > message_position("Task 'Flash' completed"));
 	if (fail) {
@@ -4513,10 +5311,10 @@ static void urgent_insertion(bool fail) {
 		// the retried task starts again after the waiting one, its retry still unused
 		ASSERT_TRUE(wait_message("Starting task 'Long'", 2, 15));
 		ASSERT_TRUE(message_position_last("Starting task 'Long'") > message_position("Task 'Queued' completed"));
-		ASSERT_TRUE(wait_task_state("Long", "retries left 1", 5));
-		ASSERT_TRUE(wait_plan_first(" | Long | run 1/1 | normal 50 | ", INDIGO_BUSY_STATE, 5));
+		ASSERT_TRUE(wait_task("Long", "RETRIES=1", 5));
+		ASSERT_TRUE(wait_plan_first("NAME=Long;REPEAT=0/1;PRIORITY=normal 50;STATE=RUNNING", 5));
 	}
-	ASSERT_TRUE(wait_task_removed("Flash", 5));
+	ASSERT_TRUE(wait_task_gone("Flash", 5));
 	if (!fail) {
 		REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 		ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
@@ -4548,8 +5346,7 @@ static void commands_queued_at_shutdown_are_released(void) {
 	ASSERT_EQ_INT(0, __lsan_do_recoverable_leak_check());
 #endif
 	REQUIRE(start_scheduler());
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(task_label("Kept", label, NULL));
+	ASSERT_TRUE(task_matches("Kept", "NAME=Kept"));
 }
 
 // a shutdown while a task runs and requests keep the handler busy stops the queue before the client is freed; under the sanitizer build a handler using the freed client or a leaked request fails the case
@@ -4575,8 +5372,7 @@ static void repeated_shutdown_during_a_running_task(void) {
 #endif
 		REQUIRE(start_scheduler());
 	}
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(task_label("Long", label, NULL));
+	ASSERT_TRUE(task_matches("Long", "NAME=Long"));
 }
 
 static void shutdown_hook_runs_when_stop_is_pending(void) {
@@ -4687,7 +5483,7 @@ static void data_is_labelled_before_the_first_step(void) {
 	// the object name and the keywords are set before the first step of the script, which sets its own object name
 	long object = wait_imager_event("LOCAL OBJECT=Alpha", 0, 5);
 	long task = wait_imager_event("SET SCHTASK='Alpha'", 0, 5);
-	long run = wait_imager_event("SET SCHRUN=1", 0, 5);
+	long run = wait_imager_event("SET SCHRUN='#1.1'", 0, 5);
 	char event[64];
 	night_event(event, before);
 	long night = wait_imager_event(event, 0, 5);
@@ -4815,13 +5611,13 @@ static void task_folder_that_does_not_exist_yet_runs(void) {
 	ASSERT_FALSE(created);
 }
 
-static void run_number_follows_the_repeat(void) {
+static void run_id_follows_the_repeat(void) {
 	REQUIRE(set_data(false, true, false));
 	REQUIRE(upload("// @task Again\n// @repeat 2 every 0\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Again", "DONE", 30));
-	long first = wait_imager_event("SET SCHRUN=1", 0, 5);
-	long second = wait_imager_event("SET SCHRUN=2", 0, 5);
+	long first = wait_imager_event("SET SCHRUN='#1.1'", 0, 5);
+	long second = wait_imager_event("SET SCHRUN='#1.2'", 0, 5);
 	ASSERT_TRUE(first >= 0 && second > first);
 	// the keywords of the first run are removed before the second run sets its own
 	long removed = wait_imager_event("REMOVE SCHRUN", first, 5);
@@ -5048,6 +5844,8 @@ static void hook_folder_key_sets_only_the_folder(void) {
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Calibrate"));
 	ASSERT_EQ_INT(0, imager_events("SET SCHTASK='Calibrate'"));
 	ASSERT_EQ_INT(1, imager_events("SET SCHRUN="));
+	// the hook run took #1.1, the run of Work is labelled #2.1
+	ASSERT_EQ_INT(1, imager_events("SET SCHRUN='#2.1'"));
 	ASSERT_EQ_INT(3, imager_events("REMOVE "));
 }
 
@@ -5134,7 +5932,7 @@ static void data_without_an_imager_agent_runs_unlabelled(void) {
 
 static void estimates_label_nothing(void) {
 	REQUIRE(upload("// @task Estimated\nvar sequence = new Sequence(scheduler_task.name);\nsequence.set_object_name(\"Script\");\nsequence.capture_batch(2, 30);\nsequence.start();\n"));
-	ASSERT_TRUE(wait_task_state("Estimated", "estimated", 15));
+	ASSERT_TRUE(wait_task("Estimated", "DURATION~estimated", 15));
 	indigo_usleep(500000);
 	ASSERT_EQ_INT(0, imager_events(""));
 }
@@ -5223,34 +6021,34 @@ static bool start_with_crossing_task(void) {
 	// Sequencer.js defines MERIDIAN_FLIP disabled when it is loaded
 	CHECK(wait_flip(0, 0, 15));
 	CHECK(wait_task_state("Crossing", "QUEUED", 10));
-	CHECK(wait_plan_contains("Crossing", true, 10));
-	CHECK(wait_plan_contains("meridian flip", false, 5));
+	CHECK(wait_plan_contains("NAME=Crossing", true, 10));
+	CHECK(wait_plan_contains("REASON=meridian flip", false, 5));
 	return true;
 }
 
 static void visibility_flip_change_replans(void) {
 	REQUIRE(start_with_crossing_task());
 	ASSERT_TRUE(set_flip(true, 0));
-	ASSERT_TRUE(wait_plan_contains("| Crossing | run 1/1 | normal 50 | PLANNED | meridian flip", true, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Crossing;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED;REASON=meridian flip", true, 10));
 	// the penalty moves the run past the meridian
 	ASSERT_TRUE(set_setting(AGENT_SCHEDULER_SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM_NAME, 10));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", false, 10));
-	ASSERT_TRUE(wait_plan_contains("| Crossing | run 1/1 | normal 50 | PLANNED | -", true, 5));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", false, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Crossing;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED;REASON=-", true, 5));
 	// back without the penalty, then an offset the run does not reach
 	ASSERT_TRUE(set_setting(AGENT_SCHEDULER_SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM_NAME, 0));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", true, 10));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", true, 10));
 	ASSERT_TRUE(set_flip(true, 1));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", false, 10));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", false, 10));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Crossing'"));
 }
 
 static void visibility_flip_unchanged_update_keeps_the_plan(void) {
 	REQUIRE(start_with_crossing_task());
 	ASSERT_TRUE(set_flip(true, 0));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", true, 10));
-	char before[32][INDIGO_VALUE_SIZE], after[32][INDIGO_VALUE_SIZE];
-	indigo_property_state states[32];
-	int count = plan_items(before, states, 32);
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", true, 10));
+	static char before[32][ROW_SIZE], after[32][ROW_SIZE];
+	view_header header;
+	int count = plan_rows(&header, before, 32);
 	REQUIRE(count > 0);
 	unsigned flip_revision = 0;
 	pthread_mutex_lock(&cache_mutex);
@@ -5258,7 +6056,7 @@ static void visibility_flip_unchanged_update_keeps_the_plan(void) {
 	flip_revision = entry ? entry->revision : 0;
 	pthread_mutex_unlock(&cache_mutex);
 	ASSERT_TRUE(set_flip(true, 0));
-	// the same update arrived and the plan labels stay
+	// the same update arrived and the plan rows stay
 	for (int i = 0; i < 500; i++) {
 		pthread_mutex_lock(&cache_mutex);
 		unsigned now = entry ? entry->revision : 0;
@@ -5269,7 +6067,7 @@ static void visibility_flip_unchanged_update_keeps_the_plan(void) {
 		indigo_usleep(10000);
 	}
 	indigo_usleep(2000000);
-	ASSERT_EQ_INT(count, plan_items(after, states, 32));
+	ASSERT_EQ_INT(count, plan_rows(&header, after, 32));
 	for (int i = 0; i < count; i++) {
 		ASSERT_STREQ(before[i], after[i]);
 	}
@@ -5278,14 +6076,14 @@ static void visibility_flip_unchanged_update_keeps_the_plan(void) {
 static void visibility_flip_delete_disables(void) {
 	REQUIRE(start_with_crossing_task());
 	ASSERT_TRUE(set_flip(true, 0));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", true, 10));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", true, 10));
 	run_script("indigo_delete_property(\"" SCRIPTING_AGENT_NAME "\", \"MERIDIAN_FLIP\");");
 	ASSERT_TRUE(wait_flip(-1, 0, 5));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", false, 10));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", false, 10));
 	// defined again with the values the library kept
 	run_script("indigo_sequencer.on_enumerate_properties({ device: \"" SCRIPTING_AGENT_NAME "\", name: \"MERIDIAN_FLIP\" });");
 	ASSERT_TRUE(wait_flip(1, 0, 5));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", true, 10));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", true, 10));
 }
 
 // the flip is marked under COMPACT too, as information
@@ -5298,9 +6096,9 @@ static void compact_marks_the_flip(void) {
 	REQUIRE(upload_placed("Crossing", -0.6, 0, header));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_flip(0, 0, 15));
-	ASSERT_TRUE(wait_plan_contains("| Crossing | run 1/1 | normal 50 | PLANNED | -", true, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Crossing;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED;REASON=-", true, 10));
 	ASSERT_TRUE(set_flip(true, 0));
-	ASSERT_TRUE(wait_plan_contains("| Crossing | run 1/1 | normal 50 | PLANNED | meridian flip", true, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Crossing;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED;REASON=meridian flip", true, 10));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Crossing'"));
 }
 
@@ -5311,19 +6109,6 @@ static void compact_marks_the_flip(void) {
 // the scheduler night started an hour ago
 static void site_in_night(void) {
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
-}
-
-// waits until the oldest history entry of the task, given as for history_label(), contains text
-static bool history_has(const char *task, const char *text) {
-	char label[INDIGO_VALUE_SIZE];
-	for (int i = 0; i < 300; i++) {
-		if (history_label(task, 0, label) && strstr(label, text)) {
-			return true;
-		}
-		indigo_usleep(10000);
-	}
-	fprintf(stderr, "No history entry of '%s' with '%s'\n", task, text);
-	return false;
 }
 
 // starts the scheduler with Work running; Work and the hooks are uploaded by the case
@@ -5349,11 +6134,10 @@ static void unsafe_hold_aborts_a_running_task(void) {
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
 	ASSERT_TRUE(message_position("Task 'Work' aborted") < message_position("Starting hook 'Secure'"));
 	ASSERT_TRUE(wait_reason("unsafe conditions", 5));
-	ASSERT_TRUE(history_has("Work #1", "| run 1/1 | normal 50 | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Work #1", 0, "KIND=task;PRIORITY=normal 50;STATE=UNSAFE;REPEAT=0/1;QUALITY=-;REASON=unsafe conditions"));
 	// the run used no retry and had no retry delay
 	ASSERT_TRUE(wait_task_state("Work", "QUEUED", 5));
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(task_label("Work", label, NULL) && strstr(label, "retries left 1"));
+	ASSERT_TRUE(task_matches("Work", "RETRIES=1"));
 	indigo_property *state = snapshot(AGENT_SCHEDULER_STATE_PROPERTY_NAME);
 	REQUIRE(state != NULL);
 	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state->state);
@@ -5365,6 +6149,16 @@ static void unsafe_hold_aborts_a_running_task(void) {
 	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends", 1, 10));
 	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Secure'"));
+	// the hold is an event of the history from its start to its end, after the run it aborted and the unsafe hook
+	static char lines[8][ROW_SIZE];
+	REQUIRE(wait_history_count(3, 5));
+	REQUIRE(history_lines(lines, 8) == 3);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "NAME=Work;KIND=task;PRIORITY=normal 50;STATE=UNSAFE"));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[1], "NAME=Secure;KIND=hook;PRIORITY=hook unsafe;STATE=SUCCEEDED"));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[2], "ID=E1;NAME=-;KIND=hold;PRIORITY=-;STATE=ENDED;REPEAT=-;QUALITY=-;REASON=unsafe conditions"));
+	char work_start[ROW_SIZE], hold_start[ROW_SIZE], hold_end[ROW_SIZE];
+	ASSERT_TRUE(line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "START", work_start) && line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[2], "START", hold_start) && line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[2], "END", hold_end));
+	ASSERT_TRUE(strcmp(hold_start, work_start) >= 0 && strcmp(hold_end, hold_start) >= 0);
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 }
 
@@ -5378,7 +6172,7 @@ static void unsafe_hold_fails_a_task_with_preempted_fail(void) {
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Task 'Work' aborted by unsafe conditions and failed", 1, 10));
 	ASSERT_EQ_INT(0, count_messages("Task 'Work' aborted by unsafe conditions, it will be retried"));
-	ASSERT_TRUE(history_has("Work #1", "| run 1/1 | normal 50 | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Work #1", 0, "KIND=task;PRIORITY=normal 50;STATE=UNSAFE;REPEAT=0/1;QUALITY=-;REASON=unsafe conditions"));
 	// @preempted fail applies as after an urgent preemption, the retry is not used
 	ASSERT_TRUE(wait_task_state("Work", "FAILED", 5));
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
@@ -5399,7 +6193,7 @@ static void unsafe_hold_aborts_an_urgent_task(void) {
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Task 'Flash' aborted by unsafe conditions, it will be retried", 1, 10));
-	ASSERT_TRUE(history_has("Flash #1", "| run 1/1 | urgent | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Flash #1", 0, "KIND=urgent;PRIORITY=urgent;STATE=UNSAFE;REPEAT=0/1;QUALITY=-;REASON=unsafe conditions"));
 	// the one-off urgent task stays in the list
 	ASSERT_TRUE(wait_task_state("Flash", "QUEUED", 5));
 	indigo_usleep(2000000);
@@ -5407,7 +6201,7 @@ static void unsafe_hold_aborts_an_urgent_task(void) {
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Starting task 'Flash'", 2, 10));
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 20));
-	ASSERT_TRUE(wait_task_removed("Flash", 5));
+	ASSERT_TRUE(wait_task_gone("Flash", 5));
 }
 
 static void unsafe_hold_fails_an_urgent_task_with_preempted_fail(void) {
@@ -5419,9 +6213,9 @@ static void unsafe_hold_fails_an_urgent_task_with_preempted_fail(void) {
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Task 'Flash' aborted by unsafe conditions and failed", 1, 10));
-	ASSERT_TRUE(history_has("Flash #1", "| run 1/1 | urgent | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Flash #1", 0, "KIND=urgent;PRIORITY=urgent;STATE=UNSAFE;REPEAT=0/1;QUALITY=-;REASON=unsafe conditions"));
 	// the ended one-off urgent task leaves the list and is counted as an urgent failure
-	ASSERT_TRUE(wait_task_removed("Flash", 5));
+	ASSERT_TRUE(wait_task_gone("Flash", 5));
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME, 1, 5));
 	ASSERT_EQ_INT(0, state_counter(AGENT_SCHEDULER_STATE_URGENT_DONE_ITEM_NAME));
 	set_safety(INDIGO_OK_STATE);
@@ -5479,7 +6273,7 @@ static void unsafe_hold_lets_shutdown_finish(void) {
 	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 5));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
-	ASSERT_TRUE(history_has("Close", "| - | hook shutdown | SUCCEEDED | -"));
+	ASSERT_TRUE(history_matches("Close", 0, "KIND=hook;PRIORITY=hook shutdown;STATE=SUCCEEDED;REPEAT=-;QUALITY=-;REASON=-"));
 	indigo_usleep(1500000);
 	// the stop runs the shutdown hook, the unsafe hook does not run
 	ASSERT_EQ_INT(0, count_messages("aborted by unsafe conditions"));
@@ -5500,7 +6294,7 @@ static void unsafe_hold_lets_night_end_finish(void) {
 	ASSERT_TRUE(wait_message("Hook 'Morning' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
 	ASSERT_TRUE(message_position("Hook 'Morning' completed") < message_position("Starting hook 'Secure'"));
-	ASSERT_TRUE(history_has("Morning", "| - | hook night end | SUCCEEDED | -"));
+	ASSERT_TRUE(history_matches("Morning", 0, "KIND=hook;PRIORITY=hook night end;STATE=SUCCEEDED;REPEAT=-;QUALITY=-;REASON=-"));
 	ASSERT_EQ_INT(0, count_messages("aborted by unsafe conditions"));
 }
 
@@ -5517,7 +6311,7 @@ static void unsafe_hold_aborts_the_startup_hook(void) {
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Hook 'Prepare' aborted by unsafe conditions", 1, 10));
-	ASSERT_TRUE(history_has("Prepare", "| - | hook startup | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Prepare", 0, "KIND=hook;PRIORITY=hook startup;STATE=UNSAFE;REPEAT=-;QUALITY=-;REASON=unsafe conditions"));
 	// the startup hook may have prepared half of the equipment, the unsafe hook runs
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
@@ -5545,7 +6339,7 @@ static void unsafe_hold_aborts_the_idle_hook(void) {
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Hook 'Park' aborted by unsafe conditions", 1, 10));
-	ASSERT_TRUE(history_has("Park", "| - | hook idle | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Park", 0, "KIND=hook;PRIORITY=hook idle;STATE=UNSAFE;REPEAT=-;QUALITY=-;REASON=unsafe conditions"));
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends", 1, 10));
 	indigo_usleep(2000000);
@@ -5565,7 +6359,7 @@ static void unsafe_hold_aborts_the_night_start_hook(void) {
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Hook 'Evening' aborted by unsafe conditions", 1, 10));
-	ASSERT_TRUE(history_has("Evening", "| - | hook night start | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Evening", 0, "KIND=hook;PRIORITY=hook night start;STATE=UNSAFE;REPEAT=-;QUALITY=-;REASON=unsafe conditions"));
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 20));
 	// the night counts as started, its start hook does not run again
@@ -5592,7 +6386,7 @@ static void unsafe_hold_aborts_the_resume_hook(void) {
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Hook 'Prepare' aborted by unsafe conditions", 1, 10));
-	ASSERT_TRUE(history_has("Prepare", "| - | hook resume | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Prepare", 0, "KIND=hook;PRIORITY=hook resume;STATE=UNSAFE;REPEAT=-;QUALITY=-;REASON=unsafe conditions"));
 	set_safety(INDIGO_OK_STATE);
 	// the hold ends in standby, so the resume hook prepares before the urgent task
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 25));
@@ -5617,7 +6411,7 @@ static void unsafe_hold_aborts_the_safe_hook(void) {
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Hook 'Reopen' aborted by unsafe conditions", 1, 10));
-	ASSERT_TRUE(history_has("Reopen", "| - | hook safe | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Reopen", 0, "KIND=hook;PRIORITY=hook safe;STATE=UNSAFE;REPEAT=-;QUALITY=-;REASON=unsafe conditions"));
 	// a new hold, with its own unsafe hook
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 2, 15));
 	ASSERT_EQ_INT(2, count_messages("Unsafe conditions, the scheduler holds"));
@@ -6022,8 +6816,8 @@ static void safety_hooks_are_labelled(void) {
 	REQUIRE(upload("// @task Reopen\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_safety_hooks("Secure", "Reopen"));
-	ASSERT_TRUE(wait_task_state("Secure", "HOOK | hook unsafe", 5));
-	ASSERT_TRUE(wait_task_state("Reopen", "HOOK | hook safe", 5));
+	ASSERT_TRUE(wait_task("Secure", "FLAGS=hook;PRIORITY=hook unsafe", 5));
+	ASSERT_TRUE(wait_task("Reopen", "FLAGS=hook;PRIORITY=hook safe", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	// neither hook is an ordinary task: the list is finished without them
@@ -6701,7 +7495,7 @@ static void estimates_do_not_warn_under_the_owner(void) {
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 15));
 	snprintf(text, sizeof(text), "// @task Estimated\n// @window %s ..\nvar sequence = new Sequence(scheduler_task.name);\nsequence.select_imager_agent(\"Other Imager\");\nsequence.wait(60);\nsequence.start(\"Other Imager\");\n", future);
 	REQUIRE(upload(text));
-	ASSERT_TRUE(wait_task_state("Estimated", "estimated", 15));
+	ASSERT_TRUE(wait_task("Estimated", "DURATION~estimated", 15));
 	indigo_usleep(500000);
 	ASSERT_EQ_INT(0, count_scripting_messages("ignored"));
 }
@@ -7062,7 +7856,7 @@ static void abort_during_a_preemption_stop_aborts_the_task(void) {
 	hold_guider(false);
 	ASSERT_TRUE(wait_message("Task 'Long' aborted", 1, 10));
 	ASSERT_EQ_INT(0, count_messages("preempted"));
-	ASSERT_TRUE(history_has("Long #1", "| run 1/1 | normal 50 | ABORTED | -"));
+	ASSERT_TRUE(history_matches("Long #1", 0, "KIND=task;PRIORITY=normal 50;STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=-"));
 	ASSERT_TRUE(wait_task_state("Long", "RETRY", 5));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	indigo_usleep(1500000);
@@ -7079,7 +7873,7 @@ static void unsafe_report_during_a_preemption_stop_counts_as_unsafe(void) {
 	hold_guider(false);
 	ASSERT_TRUE(wait_message("Task 'Long' aborted by unsafe conditions and failed", 1, 10));
 	ASSERT_EQ_INT(0, count_messages("preempted"));
-	ASSERT_TRUE(history_has("Long #1", "| run 1/1 | normal 50 | UNSAFE | unsafe conditions"));
+	ASSERT_TRUE(history_matches("Long #1", 0, "KIND=task;PRIORITY=normal 50;STATE=UNSAFE;REPEAT=0/1;QUALITY=-;REASON=unsafe conditions"));
 	ASSERT_TRUE(wait_task_state("Long", "FAILED", 5));
 	indigo_usleep(1500000);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Flash'"));
@@ -7106,7 +7900,7 @@ static void delete_of_a_task_that_is_already_stopping(void) {
 	hold_guider(false);
 	ASSERT_TRUE(wait_message("Task 'First' aborted and deleted", 1, 10));
 	ASSERT_TRUE(wait_task_gone("First", 5));
-	ASSERT_TRUE(history_has("First #1", "| ABORTED | deleted"));
+	ASSERT_TRUE(history_matches("First #1", 0, "STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=deleted"));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Second", "RUNNING", 15));
@@ -7121,7 +7915,7 @@ static void delete_of_a_task_that_is_already_stopping(void) {
 	ASSERT_TRUE(wait_message("Task 'Second' aborted and deleted", 1, 10));
 	ASSERT_EQ_INT(0, count_messages("preempted"));
 	ASSERT_TRUE(wait_task_gone("Second", 5));
-	ASSERT_TRUE(history_has("Second #1", "| ABORTED | deleted"));
+	ASSERT_TRUE(history_matches("Second #1", 0, "STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=deleted"));
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
 }
@@ -7163,7 +7957,7 @@ static void started_sequence_without_a_result_fails_the_task(void) {
 	ASSERT_EQ_INT(0, count_messages("Task 'Mute' failed"));
 	set_remote_sequence(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Task 'Mute' failed: no result from the Scripting Agent", 1, 10));
-	ASSERT_TRUE(history_has("Mute #1", "| FAILED | no result from the Scripting Agent"));
+	ASSERT_TRUE(history_matches("Mute #1", 0, "STATE=FAILED;REPEAT=0/1;QUALITY=-;REASON=no result from the Scripting Agent"));
 	ASSERT_TRUE(wait_task_state("Mute", "FAILED", 5));
 	ASSERT_EQ_INT(0, count_messages("did not stop in time"));
 }
@@ -7178,7 +7972,7 @@ static void sequencer_disappearing_fails_the_running_task(void) {
 	ASSERT_EQ_INT(0, count_messages("Task 'Work' failed"));
 	indigo_delete_property(&remote_scripting, remote_state_property, NULL);
 	ASSERT_TRUE(wait_message("Task 'Work' failed: the Scripting Agent or Sequencer.js disappeared", 1, 10));
-	ASSERT_TRUE(history_has("Work #1", "| FAILED | the Scripting Agent or Sequencer.js disappeared"));
+	ASSERT_TRUE(history_matches("Work #1", 0, "STATE=FAILED;REPEAT=0/1;QUALITY=-;REASON=the Scripting Agent or Sequencer.js disappeared"));
 	ASSERT_TRUE(wait_reason("loading Sequencer.js", 10));
 	ASSERT_TRUE(wait_remote_script("(0, eval)(indigo_sequencer_source);", 5));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
@@ -7264,15 +8058,14 @@ static void edit_to_the_name_of_another_task_is_rejected(void) {
 	REQUIRE(upload("// @task Alpha\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Beta\n" BODY_WAIT(1)));
 	char message[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_0", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task beta\n" BODY_WAIT(2), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task beta\n" BODY_WAIT(2), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "Edit rejected: a task named 'beta' already exists") != NULL);
-	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_0");
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("Alpha", task->label);
 	indigo_release_property(task);
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(task_label("Alpha", label, NULL));
-	ASSERT_TRUE(task_label("Beta", label, NULL));
+	ASSERT_TRUE(task_matches("Alpha", "NAME=Alpha"));
+	ASSERT_TRUE(task_matches("Beta", "NAME=Beta"));
 	ASSERT_EQ_INT(2, task_count());
 }
 
@@ -7285,8 +8078,7 @@ static void urgent_task_with_an_invalid_header_or_a_taken_name_is_rejected(void)
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task stored\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "Urgent task rejected: a task named 'stored' already exists") != NULL);
 	ASSERT_EQ_INT(1, task_count());
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_FALSE(task_label("Bad", label, NULL));
+	ASSERT_FALSE(task_matches("Bad", "NAME=Bad"));
 }
 
 // RESET of a running task is rejected; a reset stored urgent task is queued behind the urgent tasks before it
@@ -7326,14 +8118,12 @@ static void visibility_too_many_runs_uses_the_compact_plan(void) {
 	REQUIRE(upload(text));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message(VISIBILITY_TOO_LARGE_MESSAGE, 1, 15));
-	ASSERT_TRUE(wait_plan_contains("| Many | run 1/70 |", true, 10));
-	char labels[1][INDIGO_VALUE_SIZE];
-	indigo_property_state states[1];
-	ASSERT_EQ_INT(70, plan_items(labels, states, 1));
+	ASSERT_TRUE(wait_plan_contains("NAME=Many;REPEAT=0/70", true, 10));
+	ASSERT_EQ_INT(70, count_plan_items("NAME=Many"));
 	// a change plans the night again, the notice is not repeated
 	snprintf(text, sizeof(text), "// @task Other\n// @priority high\n// @duration 1\n// @window %s ..\n" BODY_WAIT(1), start);
 	REQUIRE(upload(text));
-	ASSERT_TRUE(wait_plan_contains("| Other | run 1/1 |", true, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Other;REPEAT=0/1", true, 10));
 	indigo_usleep(2500000);
 	ASSERT_EQ_INT(1, count_messages(VISIBILITY_TOO_LARGE_MESSAGE));
 	ASSERT_EQ_INT(0, count_messages("Starting task"));
@@ -7348,8 +8138,8 @@ static void visibility_run_moved_into_the_night_brings_its_hooks(void) {
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 3600, false));
 	REQUIRE(upload_placed("Target", -4, 0, "// @duration 5\n"));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
-	ASSERT_TRUE(wait_plan_contains(" | Evening | - | hook night start | ", true, 15));
-	ASSERT_TRUE(wait_plan_contains(" | Morning | - | hook night end | ", true, 5));
+	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", true, 15));
+	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 5));
 	int start;
 	ASSERT_TRUE(wait_planned("Target", &start));
 	int minutes = (int)((time(NULL) % 86400) / 60);
@@ -7404,10 +8194,9 @@ static void night_end_hook_after_the_same_idle_hook_runs_once(void) {
 	indigo_usleep(4000000);
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Park'"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Later'"));
-	char label[INDIGO_VALUE_SIZE];
-	ASSERT_TRUE(history_label("Park", 0, label));
-	ASSERT_TRUE(strstr(label, "| Park | - | hook idle | SUCCEEDED | -") != NULL);
-	ASSERT_FALSE(history_label("Park", 1, label));
+	char label[ROW_SIZE];
+	ASSERT_TRUE(history_matches("Park", 0, "NAME=Park;KIND=hook;PRIORITY=hook idle;STATE=SUCCEEDED;REPEAT=-;QUALITY=-;REASON=-"));
+	ASSERT_FALSE(history_row("Park", 1, label));
 }
 
 // the safe hook names no task: told when the hold ends at night with work, the scheduler continues in standby
@@ -7432,31 +8221,27 @@ static void missing_safe_hook_task_is_reported(void) {
 static void scripting_agent_change_forgets_the_meridian_flip(void) {
 	REQUIRE(start_with_crossing_task());
 	ASSERT_TRUE(set_flip(true, 0));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", true, 10));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", true, 10));
 	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
 	REQUIRE(attach_scripting_standin());
 	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", false, 10));
-	ASSERT_TRUE(wait_plan_contains("| Crossing | run 1/1 |", true, 5));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", false, 10));
+	ASSERT_TRUE(wait_plan_contains("NAME=Crossing;REPEAT=0/1", true, 5));
 	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, SCRIPTING_AGENT_NAME));
-	ASSERT_TRUE(wait_plan_contains("meridian flip", true, 10));
+	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", true, 10));
 }
 
-// a hook task with a script error: the label is that of a hook, unchanged, the light turns Alert
-static void hook_with_a_script_error_has_an_alert_light(void) {
+// a hook task with a script error: still a hook, with the flag script error, and the task list turns Alert
+static void hook_with_a_script_error_is_flagged(void) {
 	REQUIRE(set_hooks("Broken", "", ""));
 	REQUIRE(upload("// @task Broken\nvar = ;\n"));
-	char label[INDIGO_VALUE_SIZE], before[INDIGO_VALUE_SIZE];
-	indigo_property_state state = INDIGO_IDLE_STATE;
-	ASSERT_TRUE(wait_task_state("Broken", "| HOOK | hook startup |", 5));
-	ASSERT_TRUE(task_label("Broken", before, &state));
+	ASSERT_TRUE(wait_task("Broken", "FLAGS=hook;PRIORITY=hook startup", 5));
+	ASSERT_TRUE(wait_list_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_message("Task 'Broken' has a script error: SyntaxError", 1, 20));
-	for (int i = 0; i < 500 && !(task_label("Broken", label, &state) && state == INDIGO_ALERT_STATE); i++) {
-		indigo_usleep(10000);
-	}
-	ASSERT_EQ_INT(INDIGO_ALERT_STATE, state);
-	ASSERT_STREQ(before, label);
+	ASSERT_TRUE(wait_task("Broken", "STATE=QUEUED;FLAGS=script error,hook;PRIORITY=hook startup;REASON=-", 5));
+	ASSERT_TRUE(wait_list_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_task_state("Broken", "HOOK", 5));
 }
 
 // -------------------------------------------------------------------------------- Configuration
@@ -7512,7 +8297,8 @@ static void configuration_that_cannot_be_saved_is_logged(void) {
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
-	{ "commands_and_order", commands_and_order },
+	{ "commands_by_id_and_name", commands_by_id_and_name },
+	{ "name_starting_with_hash_is_refused", name_starting_with_hash_is_refused },
 	{ "run_order_by_priority", run_order_by_priority },
 	{ "window_wait_and_expiry", window_wait_and_expiry },
 	{ "target_below_horizon_waits", target_below_horizon_waits },
@@ -7528,6 +8314,10 @@ static const indigo_test_case cases[] = {
 	{ "edit_of_running_task_is_deferred", edit_of_running_task_is_deferred },
 	{ "stop_timeout_stops_the_scheduler", stop_timeout_stops_the_scheduler },
 	{ "persistence_across_restart", persistence_across_restart },
+	{ "task_ids_are_never_reused", task_ids_are_never_reused },
+	{ "task_ids_used_up_refuse_new_tasks", task_ids_used_up_refuse_new_tasks },
+	{ "task_text_is_kept_byte_for_byte", task_text_is_kept_byte_for_byte },
+	{ "run_ids_count_every_start", run_ids_count_every_start },
 	{ "saved_task_that_no_longer_validates_is_skipped", saved_task_that_no_longer_validates_is_skipped },
 	{ "running_task_restored_without_using_a_retry", running_task_restored_without_using_a_retry },
 	{ "failure_after_start_aborts_the_sequence", failure_after_start_aborts_the_sequence },
@@ -7548,13 +8338,17 @@ static const indigo_test_case cases[] = {
 	{ "failed_startup_hook_stops_the_scheduler", failed_startup_hook_stops_the_scheduler },
 	{ "abort_runs_the_shutdown_hook", abort_runs_the_shutdown_hook },
 	{ "start_during_shutdown_hook_continues", start_during_shutdown_hook_continues },
+	{ "views_agree_on_every_run", views_agree_on_every_run },
+	{ "task_list_is_defined_again_only_on_add_and_delete", task_list_is_defined_again_only_on_add_and_delete },
 	{ "history_records_runs", history_records_runs },
-	{ "history_lists_oldest_first", history_lists_oldest_first },
+	{ "history_window_from_the_log", history_window_from_the_log },
+	{ "history_survives_delete_and_rename", history_survives_delete_and_rename },
+	{ "clean_shutdown_writes_the_running_run_aborted", clean_shutdown_writes_the_running_run_aborted },
+	{ "ids_continue_from_the_log_without_configuration", ids_continue_from_the_log_without_configuration },
 	{ "timeline_lists_history_then_plan", timeline_lists_history_then_plan },
 	{ "history_window_limits_the_timeline", history_window_limits_the_timeline },
-	{ "history_restores_entries_of_older_versions", history_restores_entries_of_older_versions },
 	{ "history_with_longest_fields_round_trips", history_with_longest_fields_round_trips },
-	{ "labels_have_uniform_columns", labels_have_uniform_columns },
+	{ "views_parse_back_by_their_header", views_parse_back_by_their_header },
 	{ "duration_estimated_measured_and_set", duration_estimated_measured_and_set },
 	{ "library_without_estimate_uses_the_default", library_without_estimate_uses_the_default },
 	{ "plan_lists_the_night", plan_lists_the_night },
@@ -7604,6 +8398,7 @@ static const indigo_test_case cases[] = {
 	{ "unknown_site_blocks_only_sky_constraints", unknown_site_blocks_only_sky_constraints },
 	{ "disabled_in_the_header_stays_disabled", disabled_in_the_header_stays_disabled },
 	{ "sky_bonuses_order_equal_priorities", sky_bonuses_order_equal_priorities },
+	{ "ties_go_to_the_lower_task_id", ties_go_to_the_lower_task_id },
 	{ "strategy_defaults_to_compact", strategy_defaults_to_compact },
 	{ "visibility_waits_for_the_plan", visibility_waits_for_the_plan },
 	{ "visibility_starts_at_the_planned_time", visibility_starts_at_the_planned_time },
@@ -7622,6 +8417,8 @@ static const indigo_test_case cases[] = {
 	{ "compact_marks_the_flip", compact_marks_the_flip },
 	{ "largest_task_text_is_stored_and_restored", largest_task_text_is_stored_and_restored },
 	{ "task_count_limit", task_count_limit },
+	{ "full_task_table_add_delete_restart_and_night", full_task_table_add_delete_restart_and_night },
+	{ "plan_takes_every_task_and_tells_its_run_limit", plan_takes_every_task_and_tells_its_run_limit },
 	{ "repeat_interval_and_retry_delay", repeat_interval_and_retry_delay },
 	{ "start_waits_for_pending_estimates", start_waits_for_pending_estimates },
 	{ "night_end_and_shutdown_share_a_task", night_end_and_shutdown_share_a_task },
@@ -7645,7 +8442,7 @@ static const indigo_test_case cases[] = {
 	{ "folder_key_names_the_folder_of_several_tasks", folder_key_names_the_folder_of_several_tasks },
 	{ "base_folder_replaces_the_imager_folder", base_folder_replaces_the_imager_folder },
 	{ "task_folder_that_does_not_exist_yet_runs", task_folder_that_does_not_exist_yet_runs },
-	{ "run_number_follows_the_repeat", run_number_follows_the_repeat },
+	{ "run_id_follows_the_repeat", run_id_follows_the_repeat },
 	{ "data_is_restored_after_a_failure", data_is_restored_after_a_failure },
 	{ "data_is_restored_after_an_abort", data_is_restored_after_an_abort },
 	{ "data_is_restored_after_a_preemption", data_is_restored_after_a_preemption },
@@ -7735,7 +8532,7 @@ static const indigo_test_case cases[] = {
 	{ "night_end_hook_after_the_same_idle_hook_runs_once", night_end_hook_after_the_same_idle_hook_runs_once },
 	{ "missing_safe_hook_task_is_reported", missing_safe_hook_task_is_reported },
 	{ "scripting_agent_change_forgets_the_meridian_flip", scripting_agent_change_forgets_the_meridian_flip },
-	{ "hook_with_a_script_error_has_an_alert_light", hook_with_a_script_error_has_an_alert_light },
+	{ "hook_with_a_script_error_is_flagged", hook_with_a_script_error_is_flagged },
 	{ "configuration_that_cannot_be_saved_is_logged", configuration_that_cannot_be_saved_is_logged },
 };
 
@@ -7756,6 +8553,10 @@ static unsigned case_timeout(int index) {
 	}
 	if (!strcmp(cases[index].name, "visibility_due_run_starts_after_a_run")) {
 		return 600;
+	}
+	// 1024 uploads, each followed by its estimate: about 40 s on a desktop computer, longer with the sanitizers and in a parallel run
+	if (!strcmp(cases[index].name, "task_count_limit") || !strcmp(cases[index].name, "full_task_table_add_delete_restart_and_night") || !strcmp(cases[index].name, "plan_takes_every_task_and_tells_its_run_limit")) {
+		return 900;
 	}
 	return 150;
 }

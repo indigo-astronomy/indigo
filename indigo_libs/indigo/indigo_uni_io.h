@@ -154,6 +154,10 @@ INDIGO_EXTERN indigo_uni_handle *indigo_uni_open_file(const char *path, int log_
  */
 INDIGO_EXTERN indigo_uni_handle *indigo_uni_create_file(const char *path, int log_level);
 
+/** Open a file for appending, created when it does not exist; every write goes to the end of the file.
+ */
+INDIGO_EXTERN indigo_uni_handle *indigo_uni_append_file(const char *path, int log_level);
+
 #if !defined(INDIGO_CLIENT)
 
 /** Open serial connection with configuration string of the form "9600-8N1".

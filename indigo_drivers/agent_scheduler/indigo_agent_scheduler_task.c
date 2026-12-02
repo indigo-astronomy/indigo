@@ -24,9 +24,12 @@
  */
 
 #include <assert.h>
+#include <ctype.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "indigo_agent_scheduler_task.h"
 
@@ -58,6 +61,17 @@ bool is_unreachable(scheduler_task *task) {
 // a task without a run in the latest plan that could run otherwise; a running or finished task keeps its state
 bool is_unplanned(scheduler_task *task) {
 	return task->unplanned && is_enabled(task) && !task->script_error && !is_unreachable(task) && task->state != TASK_RUNNING && !is_terminal_state(task->state);
+}
+
+// the sky data of a task without it, all zero: the grid and the table are not valid
+static const scheduler_task_sky no_sky;
+
+const scheduler_target_grid *task_target(const scheduler_task *task) {
+	return task->sky != NULL ? &task->sky->target : &no_sky.target;
+}
+
+const scheduler_task_points *task_points(const scheduler_task *task) {
+	return task->sky != NULL ? &task->sky->points : &no_sky.points;
 }
 
 // effective duration in seconds: @duration, the measured duration, the estimate, or the default
@@ -168,6 +182,7 @@ void scheduler_task_create(scheduler_task *task, const char *text, const schedul
 	task->state = TASK_QUEUED;
 	task->urgent_order = urgent_order;
 	task->estimate_needed = true;
+	task->next_run = 1;
 }
 
 scheduler_task_outcome scheduler_task_edit(scheduler_task *task, const char *text, const scheduler_header *header) {
@@ -333,7 +348,7 @@ void status_string(scheduler_task *task, char *status, size_t size) {
 	} else if (state == TASK_WAITING) {
 		state = TASK_QUEUED;
 	}
-	snprintf(status, size, "state=%s runs=%d retries=%d disabled=%d measured=%d", task_state_names[state], task->runs, task->retries_used, task->disabled ? 1 : 0, task->measured);
+	snprintf(status, size, "state=%s runs=%d retries=%d disabled=%d measured=%d id=%d next_run=%d", task_state_names[state], task->runs, task->retries_used, task->disabled ? 1 : 0, task->measured, task->id, task->next_run);
 }
 
 static bool status_value(const char *status, const char *key, char *value, size_t size) {
@@ -377,6 +392,9 @@ void apply_status(scheduler_task *task, const char *status) {
 	if (status_value(status, "measured", value, sizeof(value))) {
 		task->measured = atoi(value);
 	}
+	if (status_value(status, "next_run", value, sizeof(value)) && atoi(value) >= 1) {
+		task->next_run = atoi(value);
+	}
 	if (task->state == TASK_RUNNING) {
 		task->state = TASK_RETRY;
 	} else if (task->state == TASK_WAITING) {
@@ -384,4 +402,44 @@ void apply_status(scheduler_task *task, const char *status) {
 	}
 	task->delay_until = 0;
 	outcome_of(task, TASK_EVENT_RESTORE, from, TASK_MESSAGE_NONE, TASK_KEEP);
+}
+
+int scheduler_status_id(const char *status) {
+	char value[32];
+	if (!status_value(status, "id", value, sizeof(value))) {
+		return 0;
+	}
+	char reference[34];
+	snprintf(reference, sizeof(reference), "#%s", value);
+	return scheduler_reference_id(reference);
+}
+
+// -------------------------------------------------------------------------------- References
+
+int scheduler_reference_id(const char *reference) {
+	if (reference == NULL || reference[0] != '#' || !isdigit((unsigned char)reference[1])) {
+		return 0;
+	}
+	long id = 0;
+	for (const char *c = reference + 1; *c; c++) {
+		if (!isdigit((unsigned char)*c)) {
+			return 0;
+		}
+		id = id * 10 + (*c - '0');
+		if (id > SCHEDULER_MAX_TASK_ID) {
+			return 0;
+		}
+	}
+	return (int)id;
+}
+
+bool scheduler_task_matches(const scheduler_task *task, const char *reference) {
+	if (reference == NULL || *reference == 0) {
+		return false;
+	}
+	if (*reference == '#') {
+		int id = scheduler_reference_id(reference);
+		return id > 0 && id == task->id;
+	}
+	return !strcasecmp(task->header.name, reference);
 }

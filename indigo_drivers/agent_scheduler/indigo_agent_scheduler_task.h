@@ -28,6 +28,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <limits.h>
 #include <time.h>
 
 #include <indigo/indigo_bus.h>
@@ -40,6 +41,8 @@ extern "C" {
 #endif
 
 #define MAX_DURATION							86400
+// the highest task ID; the next free ID SCHEDULER_MAX_TASK_ID + 1 means that the IDs are used up
+#define SCHEDULER_MAX_TASK_ID			(INT_MAX - 1)
 
 typedef enum {
 	TASK_QUEUED = 0,
@@ -105,9 +108,19 @@ typedef enum {
 	TASK_REMOVE_FAILED
 } scheduler_task_removal;
 
+/** The sky data of a task, about 25 KB: the target grid and the table of failing points. It is allocated only while the task needs it, see SCHEDULER.md "Task limit".
+ */
+typedef struct {
+	scheduler_target_grid target;
+	scheduler_task_points points;
+} scheduler_task_sky;
+
 typedef struct {
 	bool used;
 	bool stored;
+	// the task ID, given when the task is added and never reused, and the number the next run of the task gets, see SCHEDULER.md "Task and run IDs"
+	int id;
+	int next_run;
 	char *text;
 	scheduler_header header;
 	char *pending_text;
@@ -130,8 +143,8 @@ typedef struct {
 	char unplanned_reason[INDIGO_VALUE_SIZE];
 	// why the task was WAITING at the last selection, shown in the task list only while it is WAITING
 	char waiting_reason[128];
-	scheduler_target_grid target;
-	scheduler_task_points points;
+	// the sky data, NULL while the task does not need it
+	scheduler_task_sky *sky;
 	indigo_property *property;
 } scheduler_task;
 
@@ -171,6 +184,11 @@ extern bool is_enabled(scheduler_task *task);
 extern bool is_unreachable(scheduler_task *task);
 extern bool is_unplanned(scheduler_task *task);
 
+/** The target grid and the table of failing points of a task; without sky data an invalid grid and table, which the sky checks treat as not known.
+ */
+extern const scheduler_target_grid *task_target(const scheduler_task *task);
+extern const scheduler_task_points *task_points(const scheduler_task *task);
+
 /** Effective duration in seconds, clamped to 60 .. MAX_DURATION; source is set to "set", "measured", "estimated" or "default" when not NULL.
  */
 extern int task_duration(scheduler_task *task, const char **source);
@@ -184,7 +202,7 @@ extern const int scheduler_task_transition_count;
  */
 extern bool scheduler_task_transition_listed(scheduler_task_event event, task_state from, task_state to, scheduler_task_message message, scheduler_task_removal removal, bool stored);
 
-/** A new task, QUEUED with the urgent order given and waiting for its estimate; the record is expected cleared. The text is a copy of the client's value and is never altered by the agent.
+/** A new task, QUEUED with the urgent order given, waiting for its estimate and with 1 as its next run number; the record is expected cleared and the agent gives the task ID. The text is a copy of the client's value and is never altered by the agent.
  */
 extern void scheduler_task_create(scheduler_task *task, const char *text, const scheduler_header *header, bool stored, unsigned long urgent_order);
 
@@ -216,13 +234,25 @@ extern scheduler_task_outcome scheduler_task_tick(scheduler_task *task, time_t n
  */
 extern scheduler_task_outcome scheduler_task_reset(scheduler_task *task);
 
-/** The saved runtime status of a task, the STATUS item of a saved AGENT_SCHEDULER_ADD_TASK: RUNNING is saved as RETRY and WAITING as QUEUED.
+/** The saved runtime status of a task, the STATUS item of a saved AGENT_SCHEDULER_ADD_TASK, with its task ID and next run number: RUNNING is saved as RETRY and WAITING as QUEUED.
  */
 extern void status_string(scheduler_task *task, char *status, size_t size);
 
-/** Apply a saved status to a task restored from the configuration; unknown keys and values are ignored, RUNNING becomes RETRY, WAITING becomes QUEUED and the delay is cleared.
+/** Apply a saved status to a task restored from the configuration; unknown keys and values are ignored, RUNNING becomes RETRY, WAITING becomes QUEUED and the delay is cleared. The task ID is not applied, the agent reads it with scheduler_status_id() before it creates the task; a next run number below 1 is ignored.
  */
 extern void apply_status(scheduler_task *task, const char *status);
+
+/** The task ID of a saved status, 0 when it names none or a value that is not a number from 1 to SCHEDULER_MAX_TASK_ID.
+ */
+extern int scheduler_status_id(const char *status);
+
+/** The task ID of a reference "#<id>", 0 when the reference is not '#' followed by a decimal number from 1 to SCHEDULER_MAX_TASK_ID; a task name never starts with '#'.
+ */
+extern int scheduler_reference_id(const char *reference);
+
+/** Whether a reference of a command or a hook, "#<id>" or a name compared without regard to case, names the task.
+ */
+extern bool scheduler_task_matches(const scheduler_task *task, const char *reference);
 
 #if defined(__GNUC__)
 #pragma GCC visibility pop

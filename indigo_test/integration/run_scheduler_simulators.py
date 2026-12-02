@@ -151,14 +151,44 @@ class Client:
 					return i.get("value")
 		return None
 
-	def task_label(self, name):
-		p = self.property(AGENT, "AGENT_SCHEDULER_TASK_STATE")
-		if p:
-			for i in p["items"]:
-				label = i.get("label", "")
-				if label.startswith(name + " | "):
-					return label
-		return ""
+	def view_rows(self, name):
+		# the rows of a view of the Scheduler Agent as dictionaries by the column names of its HEADER: the items after HEADER of the task list, the lines of ENTRIES of the plan, the timeline and the history; REASON, the last column, takes the rest of a row
+		p = self.property(AGENT, name)
+		if not p:
+			return []
+		values = {i["name"]: i.get("value") or "" for i in p["items"]}
+		columns = values.get("HEADER", "").split(" | ")
+		if "ENTRIES" in values:
+			lines = [line for line in values["ENTRIES"].split("\n") if line]
+		else:
+			lines = [i.get("value") or "" for i in p["items"] if i["name"] != "HEADER"]
+		rows = []
+		for line in lines:
+			parts = line.split(" | ", len(columns) - 1)
+			if len(parts) == len(columns):
+				rows.append(dict(zip(columns, parts)))
+		return rows
+
+	def task_row(self, name):
+		# the row of a task in AGENT_SCHEDULER_TASKS by its NAME, empty when it is not listed
+		for row in self.view_rows("AGENT_SCHEDULER_TASKS"):
+			if row.get("NAME") == name:
+				return row
+		return {}
+
+	def task_text(self, name):
+		return " | ".join(self.task_row(name).values())
+
+	def task_shown(self, name):
+		# the state the list shows: a hook is HOOK or DISABLED, another task the first of SCRIPT ERROR, UNREACHABLE, DISABLED and UNPLANNED its FLAGS name, or its STATE
+		row = self.task_row(name)
+		flags = row.get("FLAGS", "-").split(",")
+		if "hook" in flags:
+			return "DISABLED" if "disabled" in flags else "HOOK"
+		for flag in ("script error", "unreachable", "disabled", "unplanned"):
+			if flag in flags:
+				return flag.upper()
+		return row.get("STATE", "")
 
 	def message_count(self, text):
 		return sum(text in m for d, m in self.messages if d == AGENT)
@@ -206,7 +236,7 @@ class Run:
 			detail = str(error)
 			# the state of the scheduler and the sequence at the failure, for the report
 			snapshot = {}
-			for key in ((AGENT, "AGENT_SCHEDULER_TASK_STATE"), (AGENT, "AGENT_SCHEDULER_CURRENT"), (AGENT, "AGENT_SCHEDULER_STATE"), ("Scripting Agent", "SEQUENCE_STATE"), ("Scripting Agent", "SEQUENCE_NAME"), ("Scripting Agent", "SCHEDULER_RESULT"), ("Guider Agent", "AGENT_START_PROCESS"), ("Imager Agent", "AGENT_START_PROCESS")):
+			for key in ((AGENT, "AGENT_SCHEDULER_TASKS"), (AGENT, "AGENT_SCHEDULER_CURRENT"), (AGENT, "AGENT_SCHEDULER_STATE"), ("Scripting Agent", "SEQUENCE_STATE"), ("Scripting Agent", "SEQUENCE_NAME"), ("Scripting Agent", "SCHEDULER_RESULT"), ("Guider Agent", "AGENT_START_PROCESS"), ("Imager Agent", "AGENT_START_PROCESS")):
 				snapshot["/".join(key)] = self.client.property(*key)
 			self.results_snapshot = snapshot
 		self.results.append({"name": name, "status": status, "detail": detail, "seconds": round(time.monotonic() - started, 1), "snapshot": getattr(self, "results_snapshot", None) if status == "fail" else None})
@@ -229,7 +259,7 @@ class Run:
 		self.client.change_switch(AGENT, "AGENT_SCHEDULER_CONTROL", {item: True})
 
 	def wait_task(self, name, state, timeout):
-		self.client.wait(lambda: (" | " + state + " | ") in self.client.task_label(name), timeout, "task " + name + " in " + state + " (label '" + self.client.task_label(name) + "')")
+		self.client.wait(lambda: self.client.task_shown(name) == state, timeout, "task " + name + " in " + state + " (row '" + self.client.task_text(name) + "')")
 
 	def frames(self, prefix):
 		return [p for p in self.images.glob(prefix + "*") if p.is_file() and p.stat().st_size > 2880]
@@ -420,9 +450,9 @@ def main():
 			def guided_capture():
 				# no @duration: the scheduler estimates it from the sequence, then measures the real run
 				run.upload("// @task Zenith\n// @target " + zenith(0) + "\n// @twilight none\n// @altitude > 30\n\n" + capture_body(images, "zenith", 3, 0.5, True))
-				client.wait(lambda: " estimated" in client.task_label("Zenith"), 30, "estimated duration (label '" + client.task_label("Zenith") + "')")
+				client.wait(lambda: client.task_row("Zenith").get("DURATION", "").endswith(" estimated"), 30, "estimated duration (row '" + client.task_text("Zenith") + "')")
 				run.wait_task("Zenith", "DONE", 180)
-				assert " measured" in client.task_label("Zenith"), "no measured duration: " + client.task_label("Zenith")
+				assert client.task_row("Zenith").get("DURATION", "").endswith(" measured"), "no measured duration: " + client.task_text("Zenith")
 				frames = run.frames("zenith")
 				assert len(frames) == 3, "expected 3 frames, found %d" % len(frames)
 				assert client.state("Guider Agent", "AGENT_START_PROCESS") != "Busy", "guiding still running"
@@ -441,8 +471,7 @@ def main():
 				assert len(run.frames("burst")) == 2, "expected 2 urgent frames, found %d" % len(run.frames("burst"))
 				assert long_frames < 40, "the preempted capture was not interrupted"
 				client.wait(lambda: client.message_count("Starting task 'Long'") == 2, 60, "preempted task restarted")
-				# the label changes with the restart, AGENT_SCHEDULER_TASK_STATE may be between its delete and define just now
-				client.wait(lambda: "retries left 1" in client.task_label("Long"), 10, "a retry left after the preemption (label '" + client.task_label("Long") + "')")
+				client.wait(lambda: client.task_row("Long").get("RETRIES") == "1", 10, "a retry left after the preemption (row '" + client.task_text("Long") + "')")
 				run.control("ABORT")
 				run.wait_task("Long", "RETRY", 60)
 				client.wait(lambda: client.state("Imager Agent", "AGENT_START_PROCESS") != "Busy", 60, "imager idle after abort")
@@ -466,7 +495,7 @@ def main():
 				run.wait_task("Fragile", "FAILED", 10)
 				# the scheduler stops by itself only when every task is finished; Calibration and Zenith are done by the earlier cases
 				for name in ("Calibration", "Zenith"):
-					assert "DONE" in client.task_label(name), "an earlier case left a task to run: " + client.task_label(name)
+					assert client.task_row(name).get("STATE") == "DONE", "an earlier case left a task to run: " + client.task_text(name)
 				client.wait(lambda: client.state(AGENT, "AGENT_SCHEDULER_STATE") == "Ok", 60, "scheduler stopped")
 				assert client.message_count("Starting task 'Fragile'") == 1, "the failed task was started again"
 				assert len(run.frames("fragile")) == fragile_frames, "the failed capture continued"
@@ -476,10 +505,10 @@ def main():
 				# a target near the opposite pole never rises at the site: unreachable, never waiting
 				run.upload("// @task South\n// @target 06:00:00 " + ("-89:00:00" if latitude >= 0 else "+89:00:00") + "\n// @twilight none\n// @duration 10\n\n" + capture_body(images, "south", 1, 0.2, False), False)
 				run.wait_task("South", "UNREACHABLE", 30)
-				assert client.task_label("South").endswith(" | never rises above the horizon"), "reason of the unreachable task: " + client.task_label("South")
+				assert client.task_row("South").get("REASON") == "never rises above the horizon", "reason of the unreachable task: " + client.task_text("South")
 				client.wait(lambda: client.message_count("Task 'South' can never run: the target never rises above the horizon") == 1, 10, "unreachable message")
 				client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": "South"})
-				client.wait(lambda: not client.task_label("South"), 10, "South deleted")
+				client.wait(lambda: not client.task_row("South"), 10, "South deleted")
 				# the equator two hours before local midnight: the night plan lasts until sunrise, about 8 hours, in every season;
 				# a target on the celestial equator 7 hours east of the meridian stands 15 degrees below the horizon, rises in
 				# 1 hour and passes the global minimum altitude of 20 degrees in about 2.3 hours, so its run is planned and it waits
@@ -492,14 +521,12 @@ def main():
 				run.upload("// @task Rising\n// @target " + sexagesimal(ra.value, False) + " " + sexagesimal(dec.value, True) + "\n// @twilight none\n// @duration 10\n\n" + capture_body(images, "rising", 1, 0.2, False))
 				run.control("START")
 				run.wait_task("Rising", "WAITING", 30)
-				client.wait(lambda: client.task_label("Rising").split(" | ")[1:2] == ["WAITING"] and client.task_label("Rising").endswith(" | target below the horizon"), 30, "reason of the waiting task")
+				client.wait(lambda: client.task_row("Rising").get("STATE") == "WAITING" and client.task_row("Rising").get("REASON") == "target below the horizon", 30, "reason of the waiting task")
 				# REASON names the first planned task run of the night plan, the run of Rising
 				def next_run_reason():
-					p = client.property(AGENT, "AGENT_SCHEDULER_PLAN")
-					for item in (p["items"] if p else []):
-						columns = item.get("label", "").split(" | ")
-						if len(columns) == 6 and columns[2].startswith("run ") and columns[4] == "PLANNED":
-							return columns[1] + " starts at " + columns[0][11:16] + " UTC, as planned"
+					for row in client.view_rows("AGENT_SCHEDULER_PLAN"):
+						if row.get("KIND") != "hook" and row.get("STATE") == "PLANNED":
+							return row["NAME"] + " starts at " + row["START"][11:16] + " UTC, as planned"
 					return "no task can run tonight"
 				client.wait(lambda: next_run_reason().startswith("Rising starts at ") and client.value(AGENT, "AGENT_SCHEDULER_CURRENT", "REASON") == next_run_reason(), 30, "reason naming the planned run of Rising")
 				assert client.message_count("Starting task 'Rising'") == 0
@@ -512,7 +539,7 @@ def main():
 				body = devices_prologue() + "sequence.park();\nsequence.start();\n"
 				run.upload("// @task Park\n\n" + body)
 				client.change_text(AGENT, "AGENT_SCHEDULER_HOOKS", {"STARTUP": "", "SHUTDOWN": "Park", "IDLE": ""})
-				client.wait(lambda: "hook shutdown" in client.task_label("Park"), 10, "hook configured")
+				client.wait(lambda: client.task_row("Park").get("PRIORITY") == "hook shutdown", 10, "hook configured")
 				client.wait(lambda: client.state(AGENT, "AGENT_SCHEDULER_STATE") == "Busy", 10, "scheduler running")
 				run.control("STOP")
 				client.wait(lambda: client.message_count("Hook 'Park' completed") == 1, 120, "shutdown hook")
@@ -536,7 +563,7 @@ def main():
 				run.upload("// @task Later\n// @window " + later + " ..\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\nsequence.start();\n")
 				run.upload("// @task Evening\n\n" + devices_prologue() + "sequence.enable_cooler(20);\nsequence.unpark();\nsequence.start();\n")
 				run.upload("// @task Morning\n\n" + devices_prologue() + "sequence.disable_cooler();\nsequence.park();\nsequence.start();\n")
-				client.wait(lambda: "hook night start" in client.task_label("Evening") and "hook night end" in client.task_label("Morning"), 10, "night hooks configured")
+				client.wait(lambda: client.task_row("Evening").get("PRIORITY") == "hook night start" and client.task_row("Morning").get("PRIORITY") == "hook night end", 10, "night hooks configured")
 				# a night without work does not prepare the devices
 				client.wait(lambda: client.message_count("No task can run tonight, the night start hook is skipped") == 1, 30, "night without work")
 				assert client.message_count("Starting hook 'Evening'") == 0, "the night start hook ran without work"
@@ -568,7 +595,7 @@ def main():
 				client.wait(lambda: client.state(AGENT, "AGENT_SCHEDULER_STATE") in ("Ok", "Idle", "Alert") and not (client.value(AGENT, "AGENT_SCHEDULER_CURRENT", "TASK") or ""), 120, "scheduler stopped")
 				time.sleep(1)
 				client.change_switch(AGENT, "AGENT_SCHEDULER_TASK_COMMAND", {"DELETE_ALL": True})
-				client.wait(lambda: not (client.property(AGENT, "AGENT_SCHEDULER_TASK_STATE") or {}).get("items"), 10, "tasks deleted")
+				client.wait(lambda: client.property(AGENT, "AGENT_SCHEDULER_TASKS") is not None and not client.view_rows("AGENT_SCHEDULER_TASKS"), 10, "tasks deleted")
 				client.change_number("Mount Agent", "GEOGRAPHIC_COORDINATES", {"LATITUDE": latitude, "LONGITUDE": longitude, "ELEVATION": 140})
 				client.wait(lambda: client.value("Mount Agent", "GEOGRAPHIC_COORDINATES", "LONGITUDE") == longitude, 20, "site")
 				client.change_switch("Mount Agent", "FILTER_RELATED_AGENT_LIST", {"Imager Agent": True})
@@ -606,7 +633,7 @@ def main():
 				body += "sequence.select_frame_type(\"Light\");\n"
 				body += "sequence.start();\n"
 				run.upload("// @task LRGB\n// @target " + target + "\n// @twilight none\n// @altitude > 30\n\n" + body)
-				client.wait(lambda: " estimated" in client.task_label("LRGB"), 30, "estimated duration (label '" + client.task_label("LRGB") + "')")
+				client.wait(lambda: client.task_row("LRGB").get("DURATION", "").endswith(" estimated"), 30, "estimated duration (row '" + client.task_text("LRGB") + "')")
 				run.wait_task("LRGB", "DONE", 300)
 				for name in "LRGB":
 					frames = run.frames("lrgb_" + name + "_")
@@ -637,7 +664,7 @@ def main():
 				run.control("START")
 				run.wait_task("West field", "DONE", 180)
 				run.wait_task("East field", "DONE", 240)
-				assert "run 2/2" in client.task_label("East field"), "the repeated task did not run twice: " + client.task_label("East field")
+				assert client.task_row("East field").get("RUNS") == "2/2", "the repeated task did not run twice: " + client.task_text("East field")
 				assert client.message_index("Starting task 'West field'") < client.message_index("Starting task 'East field'"), "the normal task ran before the high one"
 				west_frames = run.frames("west_")
 				east_frames = run.frames("east_")
@@ -671,13 +698,8 @@ def main():
 				return client.value(device, name, item)
 
 			def history(name):
-				# (run, priority, result, reason) of the runs of one task in the history text, one line per run, oldest first
-				entries = []
-				for line in (client.value(AGENT, "AGENT_SCHEDULER_HISTORY", "ENTRIES") or "").split("\n"):
-					columns = line.split(" | ")
-					if len(columns) == 6 and columns[1] == name:
-						entries.append((columns[2], columns[3], columns[4], columns[5]))
-				return entries
+				# (repeat, priority, state, reason) of the runs of one task in the history rows, oldest first, by the columns of its HEADER
+				return [(row["REPEAT"], row["PRIORITY"], row["STATE"], row["REASON"]) for row in client.view_rows("AGENT_SCHEDULER_HISTORY") if row.get("NAME") == name]
 
 			def set_wind(speed):
 				# the driver ignores a change while the previous one is Busy
@@ -708,7 +730,7 @@ def main():
 				run.upload("// @task Shelter\n// @priority hook\n\n" + hook % "shelter", False)
 				run.upload("// @task Reopen\n// @priority hook\n\n" + hook % "reopen", False)
 				client.change_text(AGENT, "AGENT_SCHEDULER_HOOKS", {"UNSAFE": "Shelter", "SAFE": "Reopen"})
-				client.wait(lambda: "hook unsafe" in client.task_label("Shelter") and "hook safe" in client.task_label("Reopen"), 10, "safety hooks configured")
+				client.wait(lambda: client.task_row("Shelter").get("PRIORITY") == "hook unsafe" and client.task_row("Reopen").get("PRIORITY") == "hook safe", 10, "safety hooks configured")
 				done = client.value(AGENT, "AGENT_SCHEDULER_STATE", "DONE")
 				failed = client.value(AGENT, "AGENT_SCHEDULER_STATE", "FAILED")
 				frames = 15
@@ -730,7 +752,7 @@ def main():
 				client.wait(lambda: client.state("Imager Agent", "AGENT_START_PROCESS") != "Busy", 30, "imager idle after the abort")
 				interrupted = len(run.frames("windy"))
 				assert interrupted < frames, "the capture was not interrupted"
-				client.wait(lambda: ("run 1/1", "normal 50", "UNSAFE", "unsafe conditions") in history("Windy"), 10, "unsafe history entry (" + str(history("Windy")) + ")")
+				client.wait(lambda: ("0/1", "normal 50", "UNSAFE", "unsafe conditions") in history("Windy"), 10, "unsafe history entry (" + str(history("Windy")) + ")")
 				client.wait(lambda: client.message_count("Hook 'Shelter' completed") == 1, 60, "unsafe hook")
 				client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_CURRENT", "REASON") == "unsafe conditions", 10, "hold reason")
 				# the hold keeps everything still while the wind blows
@@ -770,7 +792,7 @@ def main():
 				# the aborted task runs again and completes, without a used retry
 				run.wait_task("Windy", "DONE", 120)
 				assert client.message_count("Starting task 'Windy'") == 2, "the task did not run once more"
-				assert "retries left 1" in client.task_label("Windy"), "the unsafe abort used a retry: " + client.task_label("Windy")
+				assert client.task_row("Windy").get("RETRIES") == "1", "the unsafe abort used a retry: " + client.task_text("Windy")
 				assert len(run.frames("windy")) == interrupted + frames, "expected %d frames, found %d" % (interrupted + frames, len(run.frames("windy")))
 				order = [client.message_index("Unsafe conditions, the scheduler holds"), client.message_index("Task 'Windy' aborted by unsafe conditions"), client.message_index("Starting hook 'Shelter'"), client.message_index("Hook 'Shelter' completed"), client.message_index("Safe conditions, the unsafe hold ends"), client.message_index("Starting hook 'Reopen'"), client.message_index("Hook 'Reopen' completed"), client.message_indexes("Starting task 'Windy'")[1], client.message_index("Task 'Windy' completed")]
 				assert -1 not in order and order == sorted(order), "messages out of order: " + str(order)
@@ -778,8 +800,8 @@ def main():
 				client.wait(lambda: client.state(AGENT, "AGENT_SCHEDULER_STATE") == "Ok", 60, "scheduler stopped")
 				assert client.value(AGENT, "AGENT_SCHEDULER_STATE", "DONE") == done + 1, "DONE %s, expected %s" % (client.value(AGENT, "AGENT_SCHEDULER_STATE", "DONE"), done + 1)
 				assert client.value(AGENT, "AGENT_SCHEDULER_STATE", "FAILED") == failed, "FAILED changed"
-				assert client.value(AGENT, "AGENT_SCHEDULER_STATE", "TOTAL") == len(client.property(AGENT, "AGENT_SCHEDULER_TASK_STATE")["items"]) == 3, "TOTAL does not match the task list"
-				assert [(n, p, r) for n, p, r, _ in history("Windy")] == [("run 1/1", "normal 50", "UNSAFE"), ("run 1/1", "normal 50", "SUCCEEDED")], "history of Windy: " + str(history("Windy"))
+				assert client.value(AGENT, "AGENT_SCHEDULER_STATE", "TOTAL") == len(client.view_rows("AGENT_SCHEDULER_TASKS")) == 3, "TOTAL does not match the task list"
+				assert [(n, p, r) for n, p, r, _ in history("Windy")] == [("0/1", "normal 50", "UNSAFE"), ("1/1", "normal 50", "SUCCEEDED")], "history of Windy: " + str(history("Windy"))
 				assert [(n, p, r) for n, p, r, _ in history("Shelter")] == [("-", "hook unsafe", "SUCCEEDED")], "history of Shelter: " + str(history("Shelter"))
 				assert [(n, p, r) for n, p, r, _ in history("Reopen")] == [("-", "hook safe", "SUCCEEDED")], "history of Reopen: " + str(history("Reopen"))
 

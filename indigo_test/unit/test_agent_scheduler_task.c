@@ -49,21 +49,23 @@ static void test_status_string_is_the_saved_format(void) {
 	task.retries_used = 1;
 	task.disabled = true;
 	task.measured = 1234;
+	task.id = 42;
+	task.next_run = 4;
 	status_string(&task, status, sizeof(status));
-	ASSERT_STREQ("state=REPEAT runs=3 retries=1 disabled=1 measured=1234", status);
+	ASSERT_STREQ("state=REPEAT runs=3 retries=1 disabled=1 measured=1234 id=42 next_run=4", status);
 	reset();
 	status_string(&task, status, sizeof(status));
-	ASSERT_STREQ("state=QUEUED runs=0 retries=0 disabled=0 measured=0", status);
+	ASSERT_STREQ("state=QUEUED runs=0 retries=0 disabled=0 measured=0 id=0 next_run=0", status);
 }
 
 static void test_status_string_saves_running_as_retry_and_waiting_as_queued(void) {
 	static const char *expected[] = { "QUEUED", "QUEUED", "RETRY", "RETRY", "REPEAT", "DONE", "FAILED", "EXPIRED" };
 	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
-		char status[INDIGO_VALUE_SIZE], text[64];
+		char status[INDIGO_VALUE_SIZE], text[128];
 		reset();
 		task.state = (task_state)state;
 		status_string(&task, status, sizeof(status));
-		snprintf(text, sizeof(text), "state=%s runs=0 retries=0 disabled=0 measured=0", expected[state]);
+		snprintf(text, sizeof(text), "state=%s runs=0 retries=0 disabled=0 measured=0 id=0 next_run=0", expected[state]);
 		ASSERT_STREQ(text, status);
 	}
 }
@@ -77,10 +79,16 @@ static void test_status_round_trip(void) {
 		task.retries_used = state;
 		task.disabled = state % 2;
 		task.measured = 600 + state;
+		task.id = 10 + state;
+		task.next_run = 3 + state;
 		status_string(&task, status, sizeof(status));
 		reset();
 		task.delay_until = 1794524400;
+		// the agent gives the ID before it applies the status
+		ASSERT_EQ_INT(10 + state, scheduler_status_id(status));
+		task.id = scheduler_status_id(status);
 		apply_status(&task, status);
+		ASSERT_EQ_INT(3 + state, task.next_run);
 		task_state saved = state == TASK_RUNNING ? TASK_RETRY : state == TASK_WAITING ? TASK_QUEUED : (task_state)state;
 		ASSERT_EQ_INT(saved, task.state);
 		ASSERT_EQ_INT(state + 2, task.runs);
@@ -91,6 +99,51 @@ static void test_status_round_trip(void) {
 		status_string(&task, again, sizeof(again));
 		ASSERT_STREQ(status, again);
 	}
+}
+
+// the ID is read apart from the status; a missing, zero, negative or malformed ID and a next run number below 1 are ignored
+static void test_status_id_and_next_run(void) {
+	ASSERT_EQ_INT(42, scheduler_status_id("state=QUEUED id=42 next_run=3"));
+	ASSERT_EQ_INT(0, scheduler_status_id("state=QUEUED runs=1"));
+	ASSERT_EQ_INT(0, scheduler_status_id("id=0"));
+	ASSERT_EQ_INT(0, scheduler_status_id("id=-5"));
+	ASSERT_EQ_INT(0, scheduler_status_id("id=4x"));
+	ASSERT_EQ_INT(0, scheduler_status_id("xid=7"));
+	ASSERT_EQ_INT(0, scheduler_status_id("id=99999999999"));
+	ASSERT_EQ_INT(2147483646, scheduler_status_id("id=2147483646"));
+	ASSERT_EQ_INT(0, scheduler_status_id("id=2147483647"));
+	reset();
+	task.id = 5;
+	task.next_run = 7;
+	apply_status(&task, "id=9 next_run=0");
+	ASSERT_EQ_INT(5, task.id);
+	ASSERT_EQ_INT(7, task.next_run);
+	apply_status(&task, "next_run=12");
+	ASSERT_EQ_INT(12, task.next_run);
+}
+
+// "#<id>" names a task by its ID, anything else by its name without regard to case
+static void test_task_references(void) {
+	ASSERT_EQ_INT(42, scheduler_reference_id("#42"));
+	ASSERT_EQ_INT(0, scheduler_reference_id("#"));
+	ASSERT_EQ_INT(0, scheduler_reference_id("#0"));
+	ASSERT_EQ_INT(0, scheduler_reference_id("#-1"));
+	ASSERT_EQ_INT(0, scheduler_reference_id("# 4"));
+	ASSERT_EQ_INT(0, scheduler_reference_id("#4.1"));
+	ASSERT_EQ_INT(0, scheduler_reference_id("42"));
+	ASSERT_EQ_INT(0, scheduler_reference_id("#99999999999"));
+	// the highest ID is SCHEDULER_MAX_TASK_ID, INT_MAX - 1
+	ASSERT_EQ_INT(2147483646, scheduler_reference_id("#2147483646"));
+	ASSERT_EQ_INT(0, scheduler_reference_id("#2147483647"));
+	reset();
+	task.id = 42;
+	strcpy(task.header.name, "M31");
+	ASSERT_TRUE(scheduler_task_matches(&task, "#42"));
+	ASSERT_TRUE(scheduler_task_matches(&task, "m31"));
+	ASSERT_FALSE(scheduler_task_matches(&task, "#43"));
+	ASSERT_FALSE(scheduler_task_matches(&task, "M3"));
+	ASSERT_FALSE(scheduler_task_matches(&task, ""));
+	ASSERT_FALSE(scheduler_task_matches(&task, NULL));
 }
 
 // a status written by hand or by another version: RUNNING and WAITING are not restored as such
@@ -286,6 +339,9 @@ static void test_create_is_queued_with_a_copy_of_the_text(void) {
 	ASSERT_TRUE(task.estimate_needed);
 	ASSERT_EQ_INT(0, task.runs);
 	ASSERT_EQ_INT(0, task.retries_used);
+	// the first run is number 1, the agent gives the ID
+	ASSERT_EQ_INT(1, task.next_run);
+	ASSERT_EQ_INT(0, task.id);
 	free_text();
 	memset(&task, 0, sizeof(task));
 	scheduler_task_create(&task, "", &header, true, 18);
@@ -632,8 +688,13 @@ static void test_reset_queues_and_clears_the_counters(void) {
 			task.estimate_needed = false;
 			task.script_error = script_error;
 			task.disabled = true;
+			task.id = 42;
+			task.next_run = 5;
 			strcpy(task.waiting_reason, "the target is too low");
 			scheduler_task_outcome outcome = scheduler_task_reset(&task);
+			// the ID and the run numbers are never given again
+			ASSERT_EQ_INT(42, task.id);
+			ASSERT_EQ_INT(5, task.next_run);
 			ASSERT_EQ_INT(TASK_QUEUED, task.state);
 			ASSERT_EQ_INT(TASK_QUEUED, outcome.state);
 			ASSERT_EQ_INT(TASK_MESSAGE_NONE, outcome.message);
@@ -659,13 +720,13 @@ static void test_saved_form_of_running_and_waiting_tasks(void) {
 	transition_task(TASK_QUEUED, true);
 	scheduler_task_select(&task, false, "the target is too low", false);
 	status_string(&task, status, sizeof(status));
-	ASSERT_STREQ("state=QUEUED runs=0 retries=0 disabled=0 measured=0", status);
+	ASSERT_STREQ("state=QUEUED runs=0 retries=0 disabled=0 measured=0 id=0 next_run=0", status);
 	transition_task(TASK_QUEUED, true);
 	scheduler_task_start(&task);
 	task.retries_used = 1;
 	task.measured = 300;
 	status_string(&task, status, sizeof(status));
-	ASSERT_STREQ("state=RETRY runs=0 retries=1 disabled=0 measured=300", status);
+	ASSERT_STREQ("state=RETRY runs=0 retries=1 disabled=0 measured=300 id=0 next_run=0", status);
 	transition_task(TASK_QUEUED, true);
 	task.delay_until = NOW + 600;
 	apply_status(&task, status);
@@ -804,6 +865,8 @@ int main(void) {
 		{ "status_string_is_the_saved_format", test_status_string_is_the_saved_format },
 		{ "status_string_saves_running_as_retry_and_waiting_as_queued", test_status_string_saves_running_as_retry_and_waiting_as_queued },
 		{ "status_round_trip", test_status_round_trip },
+		{ "status_id_and_next_run", test_status_id_and_next_run },
+		{ "task_references", test_task_references },
 		{ "apply_status_restores_running_as_retry_and_waiting_as_queued", test_apply_status_restores_running_as_retry_and_waiting_as_queued },
 		{ "apply_status_keeps_what_it_does_not_name", test_apply_status_keeps_what_it_does_not_name },
 		{ "apply_status_reads_a_bounded_value", test_apply_status_reads_a_bounded_value },

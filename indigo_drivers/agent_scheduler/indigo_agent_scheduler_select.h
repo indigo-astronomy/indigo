@@ -19,7 +19,7 @@
 // version history
 // 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
 
-/** INDIGO Scheduler agent selection: hook kinds, urgent and ordinary selection, the all-finished rule, the plan input and the task list labels and lights
+/** INDIGO Scheduler agent selection: hook kinds, urgent and ordinary selection, the all-finished rule, the plan input and the task list rows, flags and list state
  \file indigo_agent_scheduler_select.h
  */
 
@@ -40,7 +40,10 @@
 extern "C" {
 #endif
 
-#define MAX_TASKS									128
+// the task limit, also the most tasks a plan takes, so every task is planned
+#define MAX_TASKS									SCHEDULER_PLAN_MAX_TASKS
+// the columns of AGENT_SCHEDULER_TASKS, SCHEDULER_DATA_MODEL.md section 5.1; REASON is always the last one
+#define SCHEDULER_TASKS_HEADER		"ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | REASON"
 
 typedef enum {
 	RUN_IDLE = 0,
@@ -63,12 +66,12 @@ typedef enum {
 
 #define RUN_KIND_COUNT						9
 
-/** What the selection reads: the task records by slot, the task list order, the task names of AGENT_SCHEDULER_HOOKS by kind (empty or NULL when not set, the RUN_TASK entry unused), the sky, the settings, the task being estimated and the run in progress.
+/** What the selection reads: the task records by slot, the slots of the tasks in ascending task ID order, the tasks of AGENT_SCHEDULER_HOOKS by kind as "#<id>" or a name (empty or NULL when not set, the RUN_TASK entry unused), the sky, the settings, the task being estimated and the run in progress.
  */
 typedef struct {
 	scheduler_task *tasks;
-	const int *order;
-	int order_count;
+	const int *slots;
+	int slot_count;
 	const char *hooks[RUN_KIND_COUNT];
 	const scheduler_sky_grid *sky;
 	double setting_weight;
@@ -112,7 +115,7 @@ typedef struct {
 #pragma GCC visibility push(hidden)
 #endif
 
-/** The hook a task serves, RUN_TASK for an ordinary task; the first kind in the order of run_kind whose name matches the task name, ignoring case.
+/** The hook a task serves, RUN_TASK for an ordinary task; the first kind in the order of run_kind whose reference is the task ID or matches the task name, ignoring case.
  */
 extern run_kind scheduler_hook_kind(const scheduler_model *model, scheduler_task *task);
 
@@ -124,11 +127,11 @@ extern bool scheduler_is_hook(const scheduler_model *model, scheduler_task *task
  */
 extern bool scheduler_estimate_pending(const scheduler_model *model, int slot);
 
-/** The eligible urgent task submitted first, -1 if none.
+/** The eligible urgent task submitted first, -1 if none; tasks are visited in task ID order, so every tie goes to the lower task ID.
  */
 extern int scheduler_select_urgent(const scheduler_model *model, time_t now);
 
-/** Selects the task to run now: every selectable task that is not waiting for its estimate becomes WAITING with the reason or QUEUED; the urgent task submitted first wins, otherwise the best score, nothing while an estimate is pending. Plans nothing and publishes nothing.
+/** Selects the task to run now: every selectable task that is not waiting for its estimate becomes WAITING with the reason or QUEUED; the urgent task submitted first wins, otherwise the best score with ties to the lower task ID, nothing while an estimate is pending. Plans nothing and publishes nothing.
  */
 extern void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_selection *selection);
 
@@ -136,7 +139,7 @@ extern void scheduler_select_task(const scheduler_model *model, time_t now, sche
  */
 extern bool scheduler_all_tasks_finished(const scheduler_model *model);
 
-/** The input of the plan: the tasks in list order that are neither hooks nor finished, with the slots they come from; no run is available before hold_end. Returns the count.
+/** The input of the plan: the tasks in task ID order that are neither hooks nor finished, with the slots they come from; no run is available before hold_end. Returns the count.
  */
 extern int scheduler_plan_input(const scheduler_model *model, time_t now, time_t hold_end, scheduler_plan_task *plan_tasks, int *plan_slots);
 
@@ -144,13 +147,17 @@ extern int scheduler_plan_input(const scheduler_model *model, time_t now, time_t
  */
 extern const char *scheduler_task_priority_text(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
 
-/** The label of the task in AGENT_SCHEDULER_TASK_STATE.
+/** The FLAGS column of the task list: the conditions that are not states, "disabled", "script error", "unreachable", "hook" and "unplanned", separated by commas, "-" for none.
  */
-extern void scheduler_task_state_label(const scheduler_model *model, scheduler_task *task, char *label, size_t size);
+extern void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
 
-/** The light of the task in AGENT_SCHEDULER_TASK_STATE.
+/** The row of the task in AGENT_SCHEDULER_TASKS, SCHEDULER_TASKS_HEADER, without a line feed; next is the NEXT column (the planned start in ISO 8601 UTC) and last the LAST column (the ID and the state of the latest finished run), NULL or empty for "-".
  */
-extern indigo_property_state scheduler_task_light(const scheduler_model *model, scheduler_task *task);
+extern void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size);
+
+/** The state of AGENT_SCHEDULER_TASKS: Alert while a task is FAILED, EXPIRED, has a script error or is unreachable, Busy while a task or a hook runs, Ok otherwise.
+ */
+extern indigo_property_state scheduler_tasks_state(const scheduler_model *model);
 
 #if defined(__GNUC__)
 #pragma GCC visibility pop

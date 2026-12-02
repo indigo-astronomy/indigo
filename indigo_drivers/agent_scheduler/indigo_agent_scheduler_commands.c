@@ -47,22 +47,58 @@ static void update_reachability(indigo_device *device, scheduler_task *task) {
 	}
 }
 
+// SCHEDULER.md "Task limit": a task with @target or a twilight limit needs its sky data while it is enabled and not finished or serves a hook, and while it is the task of the current run; no other task's sky data is read
+static bool sky_data_needed(indigo_device *device, scheduler_task *task) {
+	if (!task->header.has_target && task->header.twilight == SCHEDULER_TWILIGHT_NONE) {
+		return false;
+	}
+	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current == (int)(task - PRIVATE_DATA->tasks)) {
+		return true;
+	}
+	return is_enabled(task) && (!is_terminal_state(task->state) || is_hook(device, task));
+}
+
+// the target grid and the table of failing points of a task that needs them, built on the sky grid and the altitude limits only, so their values do not depend on when they are built; a task that does not need them releases them
+static void build_sky_data(indigo_device *device, scheduler_task *task) {
+	if (!sky_data_needed(device, task)) {
+		free(task->sky);
+		task->sky = NULL;
+		return;
+	}
+	if (task->sky == NULL) {
+		task->sky = indigo_safe_malloc(sizeof(scheduler_task_sky));
+	}
+	if (task->header.has_target && PRIVATE_DATA->sky.valid) {
+		indigo_scheduler_target_build(&PRIVATE_DATA->sky, &task->header, &task->sky->target);
+	} else {
+		task->sky->target.valid = false;
+	}
+	indigo_scheduler_points_build(&PRIVATE_DATA->sky, &task->sky->target, &task->header, &task->sky->points);
+}
+
 // the target grid, the table of failing points and the reachability of a task
 void build_target(indigo_device *device, scheduler_task *task) {
-	if (task->header.has_target && PRIVATE_DATA->sky.valid) {
-		indigo_scheduler_target_build(&PRIVATE_DATA->sky, &task->header, &task->target);
-	} else {
-		task->target.valid = false;
-	}
-	indigo_scheduler_points_build(&PRIVATE_DATA->sky, &task->target, &task->header, &task->points);
+	build_sky_data(device, task);
 	update_reachability(device, task);
 	PRIVATE_DATA->due.plan_dirty = true;
 }
 
-static int create_task(indigo_device *device, const char *text, scheduler_header *header, bool stored) {
+// at every pass before the sky data is read: a task that came to need it, enabled, reset or named as a hook, gets it, and one that no longer needs it, disabled or finished, releases it; the plan is not touched, the change that caused it already asked for a plan
+void update_sky_data(indigo_device *device) {
+	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
+		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
+		if ((task->sky != NULL) != sky_data_needed(device, task)) {
+			build_sky_data(device, task);
+		}
+	}
+}
+
+// a new task in a free slot, with the ID given or, for 0, the next free ID; -1 when every slot is taken, -2 when the task IDs are used up
+static int create_task(indigo_device *device, const char *text, scheduler_header *header, bool stored, int id) {
 	int slot = -1;
+	// a slot whose property still owes the bus a delete under the name of its former task is not taken
 	for (int i = 0; i < MAX_TASKS; i++) {
-		if (!PRIVATE_DATA->tasks[i].used) {
+		if (!PRIVATE_DATA->tasks[i].used && PRIVATE_DATA->publication.tasks[i] == 0) {
 			slot = i;
 			break;
 		}
@@ -70,14 +106,40 @@ static int create_task(indigo_device *device, const char *text, scheduler_header
 	if (slot < 0) {
 		return -1;
 	}
+	if (id <= 0 || id > SCHEDULER_MAX_TASK_ID) {
+		// the counter is never above SCHEDULER_MAX_TASK_ID + 1, which means used up
+		if (PRIVATE_DATA->next_task_id > SCHEDULER_MAX_TASK_ID) {
+			return -2;
+		}
+		id = PRIVATE_DATA->next_task_id;
+	}
+	// an ID is never given twice while the configuration is kept
+	if (id >= PRIVATE_DATA->next_task_id) {
+		PRIVATE_DATA->next_task_id = id + 1;
+	}
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	indigo_property *property = task->property;
+	// a client enumeration reads the slot under the mutex: the name, the label and the text are those of the new task before the slot is used
+	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 	memset(task, 0, sizeof(*task));
 	task->property = property;
+	snprintf(property->name, sizeof(property->name), AGENT_SCHEDULER_TASK_PROPERTY_NAME, id);
+	INDIGO_COPY_VALUE(property->label, header->name);
+	indigo_set_text_item_value(property->items, text);
+	property->state = INDIGO_OK_STATE;
 	// the text is the client's value, the agent never alters it
 	scheduler_task_create(task, text, header, stored, ++PRIVATE_DATA->urgent_counter);
+	task->id = id;
+	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 	build_target(device, task);
-	PRIVATE_DATA->order[PRIVATE_DATA->order_count++] = slot;
+	// the slots stay in task ID order, the tie order of the selection and the plan
+	int index = PRIVATE_DATA->slot_count;
+	while (index > 0 && PRIVATE_DATA->tasks[PRIVATE_DATA->slots[index - 1]].id > id) {
+		PRIVATE_DATA->slots[index] = PRIVATE_DATA->slots[index - 1];
+		index--;
+	}
+	PRIVATE_DATA->slots[index] = slot;
+	PRIVATE_DATA->slot_count++;
 	if (stored) {
 		define_task_property(device, slot);
 	}
@@ -91,13 +153,20 @@ void remove_task(indigo_device *device, int slot) {
 	}
 	free(task->text);
 	free(task->pending_text);
+	free(task->sky);
 	indigo_property *property = task->property;
+	// the name stays until the delete is published, the text of the deleted task goes at once
+	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 	memset(task, 0, sizeof(*task));
 	task->property = property;
-	int index = order_index(device, slot);
-	if (index >= 0) {
-		memmove(PRIVATE_DATA->order + index, PRIVATE_DATA->order + index + 1, (PRIVATE_DATA->order_count - index - 1) * sizeof(int));
-		PRIVATE_DATA->order_count--;
+	indigo_set_text_item_value(property->items, "");
+	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
+		if (PRIVATE_DATA->slots[i] == slot) {
+			memmove(PRIVATE_DATA->slots + i, PRIVATE_DATA->slots + i + 1, (PRIVATE_DATA->slot_count - i - 1) * sizeof(int));
+			PRIVATE_DATA->slot_count--;
+			break;
+		}
 	}
 	if (PRIVATE_DATA->estimate_slot == slot) {
 		PRIVATE_DATA->estimate_slot = -1;
@@ -334,18 +403,33 @@ static void add_task(indigo_device *device, indigo_property *request, bool confi
 		reject(device, ADD_TASK_PROPERTY, "Task rejected: a task named '%s' already exists", header.name);
 		return;
 	}
-	int slot = create_task(device, text, &header, true);
+	const char *status = config_reader && status_item ? indigo_get_text_item_value(status_item) : "";
+	// a restored task keeps its saved ID unless another task has it
+	int id = scheduler_status_id(status);
+	if (id > 0 && task_slot(device, id) >= 0) {
+		id = 0;
+	}
+	int slot = create_task(device, text, &header, true, id);
+	if (slot == -2) {
+		reject(device, ADD_TASK_PROPERTY, "Task rejected: the task IDs are used up");
+		return;
+	}
 	if (slot < 0) {
 		reject(device, ADD_TASK_PROPERTY, "Task rejected: at most %d tasks can be stored", MAX_TASKS);
 		return;
 	}
-	if (config_reader && status_item && *indigo_get_text_item_value(status_item)) {
-		apply_status(PRIVATE_DATA->tasks + slot, indigo_get_text_item_value(status_item));
+	scheduler_task *task = PRIVATE_DATA->tasks + slot;
+	if (*status) {
+		apply_status(task, status);
 	} else {
 		schedule_save(device);
 	}
 	ADD_TASK_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, ADD_TASK_PROPERTY, NULL);
+	if (config_reader) {
+		indigo_update_property(device, ADD_TASK_PROPERTY, NULL);
+	} else {
+		indigo_update_property(device, ADD_TASK_PROPERTY, "Task #%d '%s' added", task->id, task->header.name);
+	}
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
@@ -380,6 +464,7 @@ static void delete_task(indigo_device *device, indigo_property *request) {
 	indigo_item *item = indigo_get_item(request, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME);
 	const char *name = item ? indigo_get_text_item_value(item) : "";
 	indigo_set_text_item_value(DELETE_TASK_NAME_ITEM, "");
+	// "#<id>" or the name
 	int slot = find_task(device, name);
 	if (slot < 0) {
 		reject(device, DELETE_TASK_PROPERTY, "Task '%s' not found", name);
@@ -419,11 +504,17 @@ static void urgent_task(indigo_device *device, indigo_property *request) {
 		return;
 	}
 	header.priority_class = SCHEDULER_PRIORITY_URGENT;
-	int slot = create_task(device, text, &header, false);
+	int slot = create_task(device, text, &header, false, 0);
+	if (slot == -2) {
+		reject(device, URGENT_TASK_PROPERTY, "Urgent task rejected: the task IDs are used up");
+		return;
+	}
 	if (slot < 0) {
 		reject(device, URGENT_TASK_PROPERTY, "Urgent task rejected: too many tasks");
 		return;
 	}
+	// the urgent task is not saved, but the next task ID it advanced is
+	schedule_save(device);
 	URGENT_TASK_PROPERTY->state = INDIGO_OK_STATE;
 	indigo_update_property(device, URGENT_TASK_PROPERTY, PRIVATE_DATA->started ? NULL : "Urgent task queued, but the scheduler is not running");
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
@@ -487,7 +578,7 @@ static void delete_all_tasks(indigo_device *device) {
 static void task_command(indigo_device *device, indigo_property *request) {
 	indigo_property_copy_values(TASK_COMMAND_PROPERTY, request, false);
 	const char *name = indigo_get_text_item_value(TASK_NAME_NAME_ITEM);
-	bool reset = TASK_COMMAND_RESET_ITEM->sw.value, enable = TASK_COMMAND_ENABLE_ITEM->sw.value, disable = TASK_COMMAND_DISABLE_ITEM->sw.value, up = TASK_COMMAND_UP_ITEM->sw.value, down = TASK_COMMAND_DOWN_ITEM->sw.value, reset_all = TASK_COMMAND_RESET_ALL_ITEM->sw.value, delete_all = TASK_COMMAND_DELETE_ALL_ITEM->sw.value;
+	bool reset = TASK_COMMAND_RESET_ITEM->sw.value, enable = TASK_COMMAND_ENABLE_ITEM->sw.value, disable = TASK_COMMAND_DISABLE_ITEM->sw.value, reset_all = TASK_COMMAND_RESET_ALL_ITEM->sw.value, delete_all = TASK_COMMAND_DELETE_ALL_ITEM->sw.value;
 	for (int i = 0; i < TASK_COMMAND_PROPERTY->count; i++) {
 		TASK_COMMAND_PROPERTY->items[i].sw.value = false;
 	}
@@ -501,13 +592,13 @@ static void task_command(indigo_device *device, indigo_property *request) {
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 		return;
 	}
+	// "#<id>" or the name
 	int slot = find_task(device, name);
 	if (slot < 0) {
 		reject(device, TASK_COMMAND_PROPERTY, "Task '%s' not found", name);
 		return;
 	}
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
-	int index = order_index(device, slot);
 	if (reset) {
 		if (task_is_running(device, slot)) {
 			reject(device, TASK_COMMAND_PROPERTY, "Task '%s' is running and cannot be reset", name);
@@ -519,17 +610,46 @@ static void task_command(indigo_device *device, indigo_property *request) {
 		task->disabled = false;
 	} else if (disable) {
 		task->disabled = true;
-	} else if (up && index > 0) {
-		PRIVATE_DATA->order[index] = PRIVATE_DATA->order[index - 1];
-		PRIVATE_DATA->order[index - 1] = slot;
-	} else if (down && index >= 0 && index < PRIVATE_DATA->order_count - 1) {
-		PRIVATE_DATA->order[index] = PRIVATE_DATA->order[index + 1];
-		PRIVATE_DATA->order[index + 1] = slot;
 	}
 	TASK_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
 	indigo_update_property(device, TASK_COMMAND_PROPERTY, NULL);
 	schedule_save(device);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+}
+
+// a saved counter, clamped to 0 .. limit; -1 when the item is missing or empty
+static long saved_counter(indigo_property *request, const char *name, long limit) {
+	indigo_item *item = indigo_get_item(request, name);
+	const char *value = item ? indigo_get_text_item_value(item) : "";
+	if (*value == 0) {
+		return -1;
+	}
+	long counter = atol(value);
+	return counter < 0 ? 0 : counter > limit ? limit : counter;
+}
+
+// the saved ID counters, urgent counters and safety; an ID counter never goes back, so the next task ID is the larger of the saved counter and the highest stored task ID + 1 whatever the order in which the configuration restores them
+static void restore_state(indigo_device *device, indigo_property *request) {
+	long next_task_id = saved_counter(request, AGENT_SCHEDULER_RESTORE_STATE_NEXT_TASK_ID_ITEM_NAME, (long)SCHEDULER_MAX_TASK_ID + 1);
+	if (next_task_id > PRIVATE_DATA->next_task_id) {
+		PRIVATE_DATA->next_task_id = (int)next_task_id;
+	}
+	long next_event_id = saved_counter(request, AGENT_SCHEDULER_RESTORE_STATE_NEXT_EVENT_ID_ITEM_NAME, INT_MAX);
+	if (next_event_id > PRIVATE_DATA->next_event_id) {
+		PRIVATE_DATA->next_event_id = (int)next_event_id;
+	}
+	long urgent_done = saved_counter(request, AGENT_SCHEDULER_RESTORE_STATE_URGENT_DONE_ITEM_NAME, MAX_URGENT_COUNT);
+	if (urgent_done >= 0) {
+		PRIVATE_DATA->urgent_done = (int)urgent_done;
+	}
+	long urgent_failed = saved_counter(request, AGENT_SCHEDULER_RESTORE_STATE_URGENT_FAILED_ITEM_NAME, MAX_URGENT_COUNT);
+	if (urgent_failed >= 0) {
+		PRIVATE_DATA->urgent_failed = (int)urgent_failed;
+	}
+	indigo_item *safety = indigo_get_item(request, AGENT_SCHEDULER_RESTORE_STATE_SAFETY_ITEM_NAME);
+	if (safety != NULL) {
+		scheduler_safety_restore(indigo_get_text_item_value(safety), time(NULL), &PRIVATE_DATA->saved_unsafe, &PRIVATE_DATA->safety.last_unsafe);
+	}
 }
 
 static void control(indigo_device *device, indigo_property *request) {
@@ -563,6 +683,11 @@ static void control(indigo_device *device, indigo_property *request) {
 			PRIVATE_DATA->hold = hold_safe(device, now) ? HOLD_NONE : HOLD_START;
 			PRIVATE_DATA->unsafe_hook_done = PRIVATE_DATA->hand_abort_done = true;
 			postponed = PRIVATE_DATA->hold == HOLD_START;
+			// the stopped period ends, a postponed start begins the unsafe hold
+			end_event(device, RECORD_KIND_STOPPED);
+			if (postponed) {
+				begin_event(device, RECORD_KIND_HOLD, PRIVATE_DATA->safety.unsafe_missing ? "no safety information" : "unsafe conditions");
+			}
 		}
 		PRIVATE_DATA->started = true;
 		PRIVATE_DATA->stop_requested = false;
@@ -664,29 +789,35 @@ void command_handler(indigo_device *device, void *data) {
 		}
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	} else if (indigo_property_match_changeable(CLEAR_HISTORY_PROPERTY, request)) {
-		scheduler_history_clear(&PRIVATE_DATA->history);
-		update_history_property(device);
 		CLEAR_HISTORY_ITEM->sw.value = false;
-		CLEAR_HISTORY_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, CLEAR_HISTORY_PROPERTY, NULL);
-		schedule_save(device);
+		if (clear_history(device)) {
+			CLEAR_HISTORY_PROPERTY->state = INDIGO_OK_STATE;
+			indigo_update_property(device, CLEAR_HISTORY_PROPERTY, NULL);
+			schedule_save(device);
+		} else {
+			reject(device, CLEAR_HISTORY_PROPERTY, "The history log could not be renamed, the history is kept");
+		}
+	} else if (indigo_property_match_changeable(HISTORY_QUERY_PROPERTY, request)) {
+		query_history(device, request);
 	} else if (indigo_property_match_changeable(TIMELINE_HISTORY_WINDOW_PROPERTY, request)) {
+		double nights = TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM->number.value;
 		indigo_property_copy_values(TIMELINE_HISTORY_WINDOW_PROPERTY, request, false);
+		// a longer window reads the older nights from the log, a shorter one drops them
+		if (TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM->number.value != nights) {
+			read_history_window(device);
+		}
 		TIMELINE_HISTORY_WINDOW_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, TIMELINE_HISTORY_WINDOW_PROPERTY, NULL);
 		if (!command->config_reader) {
 			schedule_save(device);
 		}
-		PRIVATE_DATA->due.timeline_dirty = true;
-	} else if (indigo_property_match_changeable(RESTORE_HISTORY_PROPERTY, request)) {
+	} else if (indigo_property_match_changeable(RESTORE_STATE_PROPERTY, request)) {
 		if (command->config_reader) {
-			indigo_item *item = indigo_get_item(request, AGENT_SCHEDULER_RESTORE_HISTORY_ENTRIES_ITEM_NAME);
-			scheduler_history_restore(&PRIVATE_DATA->history, item ? indigo_get_text_item_value(item) : "", time(NULL), &PRIVATE_DATA->saved_unsafe, &PRIVATE_DATA->safety.last_unsafe);
-			update_history_property(device);
-			RESTORE_HISTORY_PROPERTY->state = INDIGO_OK_STATE;
-			indigo_update_property(device, RESTORE_HISTORY_PROPERTY, NULL);
+			restore_state(device, request);
+			RESTORE_STATE_PROPERTY->state = INDIGO_OK_STATE;
+			indigo_update_property(device, RESTORE_STATE_PROPERTY, NULL);
 		} else {
-			reject(device, RESTORE_HISTORY_PROPERTY, "The history is restored only from the configuration");
+			reject(device, RESTORE_STATE_PROPERTY, "The state is restored only from the configuration");
 		}
 	} else if (indigo_property_match_changeable(NIGHT_PROPERTY, request)) {
 		indigo_property_copy_values(NIGHT_PROPERTY, request, false);

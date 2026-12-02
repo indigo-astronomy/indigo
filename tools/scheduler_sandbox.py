@@ -68,8 +68,8 @@ Tasks (the body only waits, so no equipment is needed):
   hold                            add a task for the day after tomorrow, which keeps the scheduler
                                   running when all other tasks are finished
   upload FILE | urgent_file FILE  upload a task file as stored or urgent task
-  delete NAME
-  reset | enable | disable | up | down NAME
+  delete NAME                     NAME is a task name or #ID, the ID shown in the task list
+  reset | enable | disable NAME
   reset_all                       reset every task but a running one
   delete_all                      delete every task that is not a hook task; the scheduler must be
                                   stopped, and this prompt does not ask for a confirmation
@@ -83,8 +83,9 @@ Scheduler:
   set ITEM=VALUE ...              settings, for example set NIGHT_START_OFFSET=-30 IDLE_HOOK_DELAY=1
 Watching (new scheduler messages are printed after every command):
   status                          scheduler state, current task and the task list
-  plan | timeline | history [N]   the night plan; the history inside AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW
-                                  followed by the plan; the last N runs of the history (default 10)
+  plan | timeline | history [N]   the night plan; the finished runs and events inside
+                                  AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW, the running run and the plan; the last N
+                                  rows (runs and events) of the history (default 10)
   wait SECONDS                    wait and print messages as they come
   until TEXT [SECONDS]            wait for a message containing TEXT (default 60 s), counting the
                                   messages since the previous command began
@@ -355,14 +356,23 @@ class Sandbox:
 		self.client.change("Switch", AGENT, "AGENT_SCHEDULER_TASK_COMMAND", {item: True})
 		time.sleep(0.3)
 
-	def show_list(self, name, title):
-		p = self.client.property(AGENT, name)
-		self.say(title + ":")
-		items = (p or {}).get("items", [])
-		if not items:
+	def show_table(self, name, title):
+		# the views are text tables: HEADER names the columns, the rows are the other items (the task list) or the lines of ENTRIES (the plan, the timeline and the history)
+		p = self.client.property(AGENT, name) or {}
+		values = {i.get("name"): i.get("value") or "" for i in p.get("items", [])}
+		self.say("%s (%s):" % (title, p.get("state", "?")))
+		if values.get("NIGHT"):
+			self.say("  " + values["NIGHT"])
+		if "ENTRIES" in values:
+			rows = [line for line in values["ENTRIES"].split("\n") if line]
+		else:
+			rows = [value for key, value in values.items() if key != "HEADER"]
+		if values.get("HEADER"):
+			self.say("  " + values["HEADER"])
+		if not rows:
 			self.say("  (empty)")
-		for i in items:
-			self.say("  %-5s %s" % (i.get("value", ""), i.get("label", "")))
+		for row in rows:
+			self.say("  " + row)
 
 	def status(self):
 		state = (self.client.property(AGENT, "AGENT_SCHEDULER_STATE") or {})
@@ -374,7 +384,7 @@ class Sandbox:
 		self.say("  %-10s %s" % ("strategy", strategy[0] if strategy else "?"))
 		hooks = {i["name"]: i.get("value") for i in (self.client.property(AGENT, "AGENT_SCHEDULER_HOOKS") or {}).get("items", []) if i.get("value")}
 		self.say("  hooks      " + (", ".join("%s=%s" % h for h in hooks.items()) or "none"))
-		self.show_list("AGENT_SCHEDULER_TASK_STATE", "tasks")
+		self.show_table("AGENT_SCHEDULER_TASKS", "tasks")
 
 	def show_site(self):
 		longitude = self.client.value("Mount Agent", "GEOGRAPHIC_COORDINATES", "LONGITUDE") or 0
@@ -425,8 +435,8 @@ class Sandbox:
 			elif verb == "delete":
 				self.client.change("Text", AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": arguments[0]})
 				time.sleep(0.3)
-			elif verb in ("reset", "enable", "disable", "up", "down"):
-				self.command(arguments[0], {"up": "MOVE_UP", "down": "MOVE_DOWN"}.get(verb, verb.upper()))
+			elif verb in ("reset", "enable", "disable"):
+				self.command(arguments[0], verb.upper())
 			elif verb in ("reset_all", "delete_all"):
 				self.client.change("Switch", AGENT, "AGENT_SCHEDULER_TASK_COMMAND", {verb.upper(): True})
 				time.sleep(0.3)
@@ -466,9 +476,9 @@ class Sandbox:
 			elif verb == "status":
 				self.status()
 			elif verb == "plan":
-				self.show_list("AGENT_SCHEDULER_PLAN", "night plan")
+				self.show_table("AGENT_SCHEDULER_PLAN", "night plan")
 			elif verb == "timeline":
-				self.show_list("AGENT_SCHEDULER_TIMELINE", "timeline")
+				self.show_table("AGENT_SCHEDULER_TIMELINE", "timeline")
 			elif verb == "history":
 				count = int(arguments[0]) if arguments else 10
 				text = self.client.value(AGENT, "AGENT_SCHEDULER_HISTORY", "ENTRIES") or ""

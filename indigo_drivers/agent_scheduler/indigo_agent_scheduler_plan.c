@@ -31,7 +31,7 @@
 
 #include "indigo_agent_scheduler_plan.h"
 
-#define MAX_PLAN_TASKS	256
+#define MAX_PLAN_TASKS	SCHEDULER_PLAN_MAX_TASKS
 
 // hours of hour angle per hour of time
 #define SIDEREAL_RATE	1.00273790935
@@ -345,6 +345,20 @@ static int store_final_hooks(const plan_context *ctx, plan_state *state, schedul
 		state->next_hook++;
 	}
 	return stored;
+}
+
+time_t indigo_scheduler_plan_cut(const scheduler_plan_run *runs, int stored, int max_runs, time_t end) {
+	int counted = 0;
+	time_t cut = 0;
+	for (int i = 0; i < stored; i++) {
+		if (runs[i].task >= 0 || runs[i].start < end) {
+			counted++;
+		}
+		if (runs[i].task >= 0 && runs[i].end > cut) {
+			cut = runs[i].end;
+		}
+	}
+	return counted >= max_runs ? cut : 0;
 }
 
 int indigo_scheduler_plan(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, time_t now, time_t end, double setting_weight, double altitude_weight, scheduler_plan_run *runs, int max_runs) {

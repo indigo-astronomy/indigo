@@ -40,13 +40,24 @@
 
 #define LATITUDE					48.15
 #define LONGITUDE					17.11
+// a row of the task list: the reason of at most INDIGO_VALUE_SIZE bytes and the other columns
+#define SCHEDULER_TASK_ROW_TEST_SIZE	1024
 
 static scheduler_sky_grid sky;
 static scheduler_task tasks[MAX_TASKS];
 static int order[MAX_TASKS];
 static scheduler_model model;
 
+// the sky data of the tasks, allocated by build_task() like the agent does for a task that needs it
+static void free_sky(scheduler_task *task) {
+	free(task->sky);
+	task->sky = NULL;
+}
+
 static void reset(time_t sky_start) {
+	for (int i = 0; i < MAX_TASKS; i++) {
+		free_sky(tasks + i);
+	}
 	memset(tasks, 0, sizeof(tasks));
 	memset(order, 0, sizeof(order));
 	memset(&model, 0, sizeof(model));
@@ -54,7 +65,7 @@ static void reset(time_t sky_start) {
 		indigo_scheduler_sky_build(&sky, sky_start, LATITUDE, LONGITUDE, 140);
 	}
 	model.tasks = tasks;
-	model.order = order;
+	model.slots = order;
 	model.sky = &sky;
 	model.estimate_slot = -1;
 	model.current = -1;
@@ -63,17 +74,21 @@ static void reset(time_t sky_start) {
 }
 
 static void build_task(scheduler_task *task) {
-	if (task->header.has_target) {
-		indigo_scheduler_target_build(&sky, &task->header, &task->target);
-	} else {
-		task->target.valid = false;
+	if (task->sky == NULL) {
+		task->sky = indigo_safe_malloc(sizeof(scheduler_task_sky));
 	}
-	indigo_scheduler_points_build(&sky, &task->target, &task->header, &task->points);
+	if (task->header.has_target) {
+		indigo_scheduler_target_build(&sky, &task->header, &task->sky->target);
+	} else {
+		task->sky->target.valid = false;
+	}
+	indigo_scheduler_points_build(&sky, &task->sky->target, &task->header, &task->sky->points);
 }
 
 // a task in slot from its header lines and a one-line body, appended to the list, QUEUED with the urgent order given
 static scheduler_task *add(int slot, const char *header_text, unsigned long urgent_order) {
 	scheduler_task *task = tasks + slot;
+	free_sky(task);
 	memset(task, 0, sizeof(*task));
 	char text[2048], error[256] = "";
 	size_t body = 0;
@@ -87,7 +102,7 @@ static scheduler_task *add(int slot, const char *header_text, unsigned long urge
 	task->state = TASK_QUEUED;
 	task->urgent_order = urgent_order;
 	build_task(task);
-	order[model.order_count++] = slot;
+	order[model.slot_count++] = slot;
 	return task;
 }
 
@@ -118,6 +133,26 @@ static void test_hook_kinds(void) {
 	// the RUN_TASK entry is never read
 	model.hooks[RUN_TASK] = "Helper";
 	ASSERT_EQ_INT(RUN_TASK, scheduler_hook_kind(&model, helper));
+}
+
+static void test_hook_by_task_id(void) {
+	reset(T_NOVEMBER_NOON);
+	scheduler_task *park = add(3, "// @task Park\n", 1);
+	scheduler_task *flats = add(5, "// @task Flats\n", 2);
+	park->id = 7;
+	flats->id = 42;
+	// "#<id>" names the task with that ID, a different or invalid ID none
+	model.hooks[RUN_SHUTDOWN_HOOK] = "#7";
+	model.hooks[RUN_IDLE_HOOK] = "#42";
+	ASSERT_EQ_INT(RUN_SHUTDOWN_HOOK, scheduler_hook_kind(&model, park));
+	ASSERT_EQ_INT(RUN_IDLE_HOOK, scheduler_hook_kind(&model, flats));
+	model.hooks[RUN_SHUTDOWN_HOOK] = "#8";
+	model.hooks[RUN_IDLE_HOOK] = "#42x";
+	ASSERT_EQ_INT(RUN_TASK, scheduler_hook_kind(&model, park));
+	ASSERT_EQ_INT(RUN_TASK, scheduler_hook_kind(&model, flats));
+	model.hooks[RUN_IDLE_HOOK] = "#0";
+	flats->id = 0;
+	ASSERT_EQ_INT(RUN_TASK, scheduler_hook_kind(&model, flats));
 }
 
 static void test_hooks_never_selected(void) {
@@ -237,6 +272,26 @@ static void test_best_score_and_planned(void) {
 	}
 }
 
+// the slots are in task ID order: of two tasks with the same score the one listed first, the lower task ID, wins, whatever their slots
+static void test_score_tie_to_lower_id(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 3600;
+	scheduler_task *older = add(9, "// @task Older\n// @priority normal 50\n", 1);
+	scheduler_task *newer = add(2, "// @task Newer\n// @priority normal 50\n", 2);
+	older->id = 3;
+	newer->id = 4;
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(9, selection.slot);
+	ASSERT_TRUE(selection.candidates[2] && selection.candidates[9]);
+	// the plan input lists them in the same order
+	static scheduler_plan_task plan_tasks[MAX_TASKS];
+	int plan_slots[MAX_TASKS];
+	ASSERT_EQ_INT(2, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
+	ASSERT_EQ_INT(9, plan_slots[0]);
+	ASSERT_EQ_INT(2, plan_slots[1]);
+}
+
 static void test_estimate_pending(void) {
 	reset(T_NOVEMBER_NOON);
 	time_t now = T_NOVEMBER_NOON + 3600;
@@ -288,22 +343,22 @@ static void test_waiting_reasons(void) {
 	ASSERT_EQ_INT(TASK_WAITING, night->state);
 	const char *reason = NULL;
 	bool later = false;
-	ASSERT_FALSE(indigo_scheduler_points_check(&sky, &night->points, &night->header, now, now + 1800, &reason, &later));
+	ASSERT_FALSE(indigo_scheduler_points_check(&sky, task_points(night), &night->header, now, now + 1800, &reason, &later));
 	ASSERT_FALSE(later);
 	ASSERT_STREQ(reason, night->waiting_reason);
 	ASSERT_TRUE(strstr(night->waiting_reason, "before the end of the run") == NULL);
 	// shortly before the astronomical dawn the constraints hold now and fail within the run
-	time_t dawn = indigo_scheduler_points_next(&sky, &night->points, &night->header, now, 60, 0, NULL);
+	time_t dawn = indigo_scheduler_points_next(&sky, task_points(night), &night->header, now, 60, 0, NULL);
 	ASSERT_TRUE(dawn > now);
 	time_t end = dawn;
-	while (indigo_scheduler_points_ok(&sky, &night->points, &night->header, end, end + 60, &reason)) {
+	while (indigo_scheduler_points_ok(&sky, task_points(night), &night->header, end, end + 60, &reason)) {
 		end += 60;
 	}
 	time_t late = end - 600;
 	scheduler_select_task(&model, late, &selection);
 	ASSERT_EQ_INT(SELECTION_WAITING, selection.reason);
-	ASSERT_TRUE(indigo_scheduler_points_check(&sky, &night->points, &night->header, late, late + 60, &reason, &later));
-	ASSERT_FALSE(indigo_scheduler_points_check(&sky, &night->points, &night->header, late, late + 1800, &reason, &later));
+	ASSERT_TRUE(indigo_scheduler_points_check(&sky, task_points(night), &night->header, late, late + 60, &reason, &later));
+	ASSERT_FALSE(indigo_scheduler_points_check(&sky, task_points(night), &night->header, late, late + 1800, &reason, &later));
 	ASSERT_TRUE(later);
 	char expected[128];
 	snprintf(expected, sizeof(expected), "%s before the end of the run", reason);
@@ -372,89 +427,106 @@ static void test_all_tasks_finished(void) {
 	}
 }
 
-// -------------------------------------------------------------------------------- Labels and lights
+// -------------------------------------------------------------------------------- Task list rows
 
-static void test_labels_and_lights(void) {
+static void test_task_rows_flags_and_list_state(void) {
 	reset(T_NOVEMBER_NOON);
-	char label[INDIGO_VALUE_SIZE], text[48];
+	char row[SCHEDULER_TASK_ROW_TEST_SIZE], text[48];
 	scheduler_task *task = add(0, "// @task M31\n// @priority high 70\n// @repeat 3 every 10\n// @retry 2 after 5\n// @duration 75\n", 1);
+	task->id = 12;
 	task->runs = 1;
 	task->retries_used = 1;
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("M31 | QUEUED | high 70 | run 1/3 | retries left 1 | 1h15 set | -", label);
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, scheduler_task_light(&model, task));
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | QUEUED | - | high 70 | 1/3 | 1 | 1h15 set | - | - | -", row);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, scheduler_tasks_state(&model));
 	ASSERT_STREQ("high 70", scheduler_task_priority_text(&model, task, text, sizeof(text)));
-	// the reason column is filled for a waiting task
+	// NEXT and LAST as the store gives them
+	scheduler_task_row(&model, task, "2026-12-01T21:55:00Z", "#12.1 SUCCEEDED", row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | QUEUED | - | high 70 | 1/3 | 1 | 1h15 set | 2026-12-01T21:55:00Z | #12.1 SUCCEEDED | -", row);
+	// the reason column is filled for a waiting task, STATE is the state of the state machine
 	task->state = TASK_WAITING;
 	strcpy(task->waiting_reason, "the sun is too high before the end of the run");
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("M31 | WAITING | high 70 | run 1/3 | retries left 1 | 1h15 set | the sun is too high before the end of the run", label);
-	// unplanned before waiting
+	scheduler_task_row(&model, task, "", "", row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | WAITING | - | high 70 | 1/3 | 1 | 1h15 set | - | - | the sun is too high before the end of the run", row);
+	// unplanned is a flag, its reason before the waiting reason
 	task->unplanned = true;
 	strcpy(task->unplanned_reason, "no time left tonight");
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("M31 | UNPLANNED | high 70 | run 1/3 | retries left 1 | 1h15 set | no time left tonight", label);
-	// disabled before unplanned, without a reason
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | WAITING | unplanned | high 70 | 1/3 | 1 | 1h15 set | - | - | no time left tonight", row);
+	// disabled: no longer unplanned, without a reason
 	task->disabled = true;
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("M31 | DISABLED | high 70 | run 1/3 | retries left 1 | 1h15 set | -", label);
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, scheduler_task_light(&model, task));
-	// unreachable before disabled
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | WAITING | disabled | high 70 | 1/3 | 1 | 1h15 set | - | - | -", row);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, scheduler_tasks_state(&model));
+	// unreachable, with its reason; the list is Alert
 	strcpy(task->unreachable, "the target never rises");
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("M31 | UNREACHABLE | high 70 | run 1/3 | retries left 1 | 1h15 set | the target never rises", label);
-	ASSERT_EQ_INT(INDIGO_ALERT_STATE, scheduler_task_light(&model, task));
-	// a script error before everything, without a reason
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | WAITING | disabled,unreachable | high 70 | 1/3 | 1 | 1h15 set | - | - | the target never rises", row);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, scheduler_tasks_state(&model));
+	// a script error, without a reason
 	task->script_error = true;
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("M31 | SCRIPT ERROR | high 70 | run 1/3 | retries left 1 | 1h15 set | -", label);
-	ASSERT_EQ_INT(INDIGO_ALERT_STATE, scheduler_task_light(&model, task));
-	// the lights of the states
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | WAITING | disabled,script error,unreachable | high 70 | 1/3 | 1 | 1h15 set | - | - | -", row);
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, scheduler_tasks_state(&model));
+	// every state of the state machine, the list Alert for FAILED and EXPIRED
 	task->script_error = task->disabled = task->unplanned = false;
 	task->unreachable[0] = 0;
 	task->waiting_reason[0] = 0;
 	static const task_state states[] = { TASK_QUEUED, TASK_WAITING, TASK_RUNNING, TASK_RETRY, TASK_REPEAT, TASK_DONE, TASK_FAILED, TASK_EXPIRED };
-	static const indigo_property_state lights[] = { INDIGO_IDLE_STATE, INDIGO_IDLE_STATE, INDIGO_BUSY_STATE, INDIGO_IDLE_STATE, INDIGO_IDLE_STATE, INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_ALERT_STATE };
+	static const indigo_property_state list_states[] = { INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_ALERT_STATE, INDIGO_ALERT_STATE };
 	for (int i = 0; i < 8; i++) {
 		task->state = states[i];
-		ASSERT_EQ_INT(lights[i], scheduler_task_light(&model, task));
-		scheduler_task_state_label(&model, task, label, sizeof(label));
-		char expected[INDIGO_VALUE_SIZE];
-		snprintf(expected, sizeof(expected), "M31 | %s | high 70 | run 1/3 | retries left 1 | 1h15 set | -", task_state_names[states[i]]);
-		ASSERT_STREQ(expected, label);
+		ASSERT_EQ_INT(list_states[i], scheduler_tasks_state(&model));
+		scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+		char expected[SCHEDULER_TASK_ROW_TEST_SIZE];
+		snprintf(expected, sizeof(expected), "#12 | M31 | %.16s | - | high 70 | 1/3 | 1 | 1h15 set | - | - | -", task_state_names[states[i]]);
+		ASSERT_STREQ(expected, row);
 	}
-	// a running unreachable task keeps its state
+	// Busy while a run is in progress
 	task->state = TASK_RUNNING;
+	model.phase = RUN_RUNNING;
+	model.current = 0;
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, scheduler_tasks_state(&model));
+	// a running unreachable task keeps its state and has no flag
 	strcpy(task->unreachable, "never");
-	ASSERT_EQ_INT(INDIGO_BUSY_STATE, scheduler_task_light(&model, task));
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | RUNNING | - | high 70 | 1/3 | 1 | 1h15 set | - | - | -", row);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, scheduler_tasks_state(&model));
+	model.phase = RUN_IDLE;
+	model.current = -1;
+	task->state = TASK_QUEUED;
+	task->unreachable[0] = 0;
 	// urgent tasks and the duration sources
 	task = add(1, "// @task Burst\n// @priority urgent\n", 2);
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("Burst | QUEUED | urgent | run 0/1 | retries left 0 | 1h00 default | -", label);
+	task->id = 13;
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#13 | Burst | QUEUED | - | urgent | 0/1 | 0 | 1h00 default | - | - | -", row);
 	task->estimated = true;
 	task->estimate = 61;
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("Burst | QUEUED | urgent | run 0/1 | retries left 0 | 0h02 estimated | -", label);
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#13 | Burst | QUEUED | - | urgent | 0/1 | 0 | 0h02 estimated | - | - | -", row);
 	task->measured = 7200;
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("Burst | QUEUED | urgent | run 0/1 | retries left 0 | 2h00 measured | -", label);
-	// hooks: HOOK or DISABLED, the hook served, no counters, no reason, an Idle light also with a script error cleared or unreachable
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#13 | Burst | QUEUED | - | urgent | 0/1 | 0 | 2h00 measured | - | - | -", row);
+	// hooks: the hook flag and the hook served, no counters and no reason; an unreachable hook neither has the flag nor makes the list Alert, a script error does
 	task = add(2, "// @task Park\n", 3);
+	task->id = 7;
 	model.hooks[RUN_NIGHT_END_HOOK] = "park";
 	strcpy(task->unreachable, "never");
 	task->state = TASK_WAITING;
 	strcpy(task->waiting_reason, "hidden");
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("Park | HOOK | hook night end | - | - | - | -", label);
-	ASSERT_EQ_INT(INDIGO_IDLE_STATE, scheduler_task_light(&model, task));
+	scheduler_task_row(&model, task, NULL, "#7.4 SUCCEEDED", row, sizeof(row));
+	ASSERT_STREQ("#7 | Park | WAITING | hook | hook night end | - | - | 1h00 default | - | #7.4 SUCCEEDED | -", row);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, scheduler_tasks_state(&model));
 	task->disabled = true;
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("Park | DISABLED | hook night end | - | - | - | -", label);
+	scheduler_task_flags(&model, task, text, sizeof(text));
+	ASSERT_STREQ("disabled,hook", text);
 	task->script_error = true;
-	ASSERT_EQ_INT(INDIGO_ALERT_STATE, scheduler_task_light(&model, task));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, scheduler_tasks_state(&model));
 	task = add(3, "// @task Helper\n// @priority hook\n", 4);
-	scheduler_task_state_label(&model, task, label, sizeof(label));
-	ASSERT_STREQ("Helper | HOOK | hook | - | - | - | -", label);
+	task->id = 8;
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#8 | Helper | QUEUED | hook | hook | - | - | 1h00 default | - | - | -", row);
 	static const char *texts[] = { "hook startup", "hook shutdown", "hook night start", "hook night end", "hook idle", "hook resume", "hook unsafe", "hook safe" };
 	for (int kind = RUN_STARTUP_HOOK; kind < RUN_KIND_COUNT; kind++) {
 		memset(model.hooks, 0, sizeof(model.hooks));
@@ -538,17 +610,20 @@ static void random_header(char *text, size_t size, int index, time_t now) {
 	}
 }
 
+// the slots of the random task sets: the 128 slots of the task table when the golden values of the seeded regression were recorded, so the same seed gives the same sets with any MAX_TASKS
+#define RANDOM_SLOTS		128
+
 // a random task set, hook names, settings, run in progress and time; returns now
 static time_t random_case(time_t *hold_end) {
 	static const time_t skies[] = { T_NOVEMBER_NOON, T_JUNE_NOON };
 	reset(skies[pick(2)]);
 	time_t now = sky.start + pick(30 * 60) * 60 + pick(60);
 	int count = pick(13);
-	bool used[MAX_TASKS] = { false };
+	bool used[RANDOM_SLOTS] = { false };
 	for (int i = 0; i < count; i++) {
 		int slot;
 		do {
-			slot = pick(MAX_TASKS);
+			slot = pick(RANDOM_SLOTS);
 		} while (used[slot]);
 		used[slot] = true;
 		char header[1024];
@@ -597,6 +672,47 @@ static time_t random_case(time_t *hold_end) {
 	return now;
 }
 
+// a task without sky data, which the agent keeps only for the tasks that need it: with @target or a twilight limit its sky checks say the site is not known, without them it is eligible as before
+static void test_task_without_sky_data(void) {
+	reset(T_NOVEMBER_NOON);
+	time_t now = T_NOVEMBER_NOON + 12 * 3600;
+	scheduler_task *target = add(0, "// @task Target\n// @target 05:35:17 -05:23:28\n// @duration 30\n", 1);
+	scheduler_task *dark = add(1, "// @task Dark\n// @twilight astronomical\n// @duration 30\n", 2);
+	scheduler_task *plain = add(2, "// @task Plain\n// @duration 30\n", 3);
+	const char *reason = NULL;
+	bool later = false;
+	// with the sky data the target and the dark task can run at midnight
+	ASSERT_TRUE(indigo_scheduler_points_check(&sky, task_points(target), &target->header, now, now + 1800, &reason, &later));
+	ASSERT_TRUE(indigo_scheduler_points_check(&sky, task_points(dark), &dark->header, now, now + 1800, &reason, &later));
+	for (int i = 0; i < 3; i++) {
+		free_sky(tasks + i);
+	}
+	ASSERT_FALSE(task_target(target)->valid);
+	ASSERT_FALSE(task_points(target)->valid);
+	ASSERT_FALSE(indigo_scheduler_points_check(&sky, task_points(target), &target->header, now, now + 1800, &reason, &later));
+	ASSERT_STREQ("site coordinates unknown", reason);
+	ASSERT_FALSE(indigo_scheduler_points_check(&sky, task_points(dark), &dark->header, now, now + 1800, &reason, &later));
+	ASSERT_STREQ("site coordinates unknown", reason);
+	ASSERT_TRUE(indigo_scheduler_points_check(&sky, task_points(plain), &plain->header, now, now + 1800, &reason, &later));
+	ASSERT_EQ_INT(-1, (int)indigo_scheduler_run_quality(&sky, task_target(target), &target->header, now, 1800));
+	// the selection runs the plain task and tells why the others wait
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(2, selection.slot);
+	ASSERT_EQ_INT(TASK_WAITING, target->state);
+	ASSERT_STREQ("site coordinates unknown", target->waiting_reason);
+	ASSERT_EQ_INT(TASK_WAITING, dark->state);
+	// the plan input points to the invalid grid and table, never to NULL
+	static scheduler_plan_task plan_tasks[MAX_TASKS];
+	int plan_slots[MAX_TASKS];
+	int count = scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots);
+	ASSERT_EQ_INT(3, count);
+	for (int i = 0; i < count; i++) {
+		ASSERT_TRUE(plan_tasks[i].target != NULL && !plan_tasks[i].target->valid);
+		ASSERT_TRUE(plan_tasks[i].points != NULL && !plan_tasks[i].points->valid);
+	}
+}
+
 // -------------------------------------------------------------------------------- Seeded regression
 
 // the golden values were recorded on Linux; the hash covers times and texts computed with floating point and differs on other
@@ -631,7 +747,7 @@ static unsigned hash_int(unsigned hash, long long value) {
 	return hash_text(hash, text);
 }
 
-// the urgent selection and the all-finished rule before the selection, the selection, then the task states, waiting reasons, candidates, labels, lights and plan input after it
+// the urgent selection and the all-finished rule before the selection, the selection, then the task states, waiting reasons, candidates, task list rows, the list state and plan input after it
 static void regression_case(regression_result *result) {
 	time_t hold_end;
 	time_t now = random_case(&hold_end);
@@ -648,16 +764,16 @@ static void regression_case(regression_result *result) {
 			hash = hash_int(hash, slot);
 		}
 	}
-	for (int i = 0; i < model.order_count; i++) {
+	for (int i = 0; i < model.slot_count; i++) {
 		scheduler_task *task = tasks + order[i];
-		char label[INDIGO_VALUE_SIZE];
-		scheduler_task_state_label(&model, task, label, sizeof(label));
+		char row[SCHEDULER_TASK_ROW_TEST_SIZE];
+		scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
 		hash = hash_int(hash, task->state);
 		hash = hash_text(hash, task->waiting_reason);
-		hash = hash_text(hash, label);
-		hash = hash_int(hash, scheduler_task_light(&model, task));
+		hash = hash_text(hash, row);
 		hash = hash_int(hash, scheduler_hook_kind(&model, task));
 	}
+	hash = hash_int(hash, scheduler_tasks_state(&model));
 	static scheduler_plan_task plan_tasks[MAX_TASKS];
 	int plan_slots[MAX_TASKS];
 	int count = scheduler_plan_input(&model, now, hold_end, plan_tasks, plan_slots);
@@ -678,509 +794,510 @@ static void regression_case(regression_result *result) {
 	result->hash = hash;
 }
 
-// recorded from the first extracted version of indigo_agent_scheduler_select.c, before any later edit: slot, reason, urgent slot, all finished, hash;
-// compiled with -DRECORD_GOLDEN the case prints these lines
+// slot, reason, urgent slot, all finished, hash; the first four columns are recorded from the first extracted version of indigo_agent_scheduler_select.c,
+// before any later edit, and are unchanged; the hash column was recorded again in step 3 of SCHEDULER_DATA_MODEL.md, when it changed from the light labels
+// and lights of AGENT_SCHEDULER_TASK_STATE to the rows and the state of AGENT_SCHEDULER_TASKS; compiled with -DRECORD_GOLDEN the case prints these lines
 static const regression_result golden[REGRESSION_CASES] = {
-	{ 56, 0, -1, 0, 0x2deb3318u },
-	{ -1, 4, -1, 0, 0x9158311du },
-	{ 0, 0, 0, 0, 0x4988e14bu },
-	{ -1, 4, -1, 0, 0x82afc756u },
-	{ 123, 0, 123, 0, 0xbdb3ddf4u },
-	{ -1, 5, -1, 0, 0xb6fe6619u },
-	{ 14, 0, 14, 0, 0x2d4e502bu },
-	{ -1, 5, -1, 1, 0x058f97acu },
-	{ -1, 3, -1, 0, 0x4ce5ee47u },
-	{ -1, 4, -1, 0, 0x85986a89u },
-	{ -1, 4, -1, 0, 0x78b2661bu },
-	{ -1, 5, -1, 1, 0xdf1b001fu },
-	{ -1, 4, -1, 0, 0x13d33a06u },
-	{ -1, 5, -1, 0, 0x6bfd2b55u },
-	{ 95, 1, -1, 0, 0xaa04207cu },
-	{ -1, 5, -1, 0, 0x444124eau },
-	{ -1, 5, -1, 1, 0xbbf66990u },
-	{ 50, 0, 50, 0, 0x2d552ba0u },
-	{ -1, 5, -1, 0, 0x39ed13e4u },
-	{ 87, 0, 87, 0, 0xe6122c0du },
-	{ -1, 4, -1, 0, 0x9b78cd0bu },
-	{ 51, 1, -1, 0, 0xfc8fbbcau },
-	{ 125, 1, -1, 0, 0x193b8be3u },
-	{ -1, 5, -1, 0, 0xca1ebe09u },
-	{ -1, 3, -1, 0, 0x58edd9b1u },
-	{ 8, 0, 8, 0, 0xf2d8977au },
-	{ -1, 4, -1, 0, 0x20d3f408u },
-	{ -1, 5, -1, 0, 0x9b87dd66u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 94, 0, 94, 0, 0x43ff7823u },
-	{ -1, 3, -1, 0, 0xc8b50063u },
-	{ -1, 4, -1, 0, 0xbc61003eu },
-	{ -1, 5, -1, 1, 0x331fcc29u },
-	{ -1, 5, -1, 1, 0x8487e684u },
-	{ -1, 4, -1, 0, 0x8c527b1fu },
-	{ -1, 3, -1, 0, 0x9c982e98u },
-	{ 121, 1, -1, 0, 0x08b9536cu },
-	{ 29, 0, -1, 0, 0x86460c80u },
-	{ -1, 4, -1, 0, 0xeb542e76u },
-	{ -1, 3, -1, 0, 0x2fd1d8d8u },
-	{ 42, 1, -1, 0, 0x5da39284u },
-	{ -1, 3, -1, 0, 0x25b347b6u },
-	{ 29, 0, 29, 0, 0x411d99cbu },
-	{ -1, 5, -1, 1, 0x4535abc1u },
-	{ -1, 4, -1, 0, 0x65b783c8u },
-	{ 101, 0, 101, 0, 0x155f28f4u },
-	{ 12, 0, -1, 0, 0x79224901u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0x1f9a550au },
-	{ -1, 5, -1, 0, 0x65553e21u },
-	{ -1, 3, -1, 0, 0x6c863c65u },
-	{ -1, 3, -1, 0, 0xa21fd94cu },
-	{ -1, 3, -1, 0, 0x4c1ef573u },
-	{ -1, 4, -1, 0, 0xfd6bc98du },
-	{ -1, 3, -1, 0, 0xbc78e49au },
-	{ 107, 1, -1, 0, 0xea3c4981u },
-	{ -1, 5, -1, 1, 0x811e5443u },
-	{ -1, 5, -1, 0, 0x9c7340a7u },
-	{ -1, 4, -1, 0, 0xe5a0c5deu },
-	{ -1, 3, -1, 0, 0x7d0978d0u },
-	{ 105, 0, 105, 0, 0xfbc0cbc2u },
-	{ -1, 3, -1, 0, 0xec8c515au },
-	{ -1, 3, -1, 0, 0xc26af017u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 1, 0xc038e7c9u },
-	{ -1, 5, -1, 0, 0xa3d51ca3u },
-	{ 118, 1, -1, 0, 0xef1841acu },
-	{ -1, 4, -1, 0, 0x4ea77814u },
-	{ 110, 0, 110, 0, 0x89c7fe20u },
-	{ -1, 3, -1, 0, 0x7f6033b5u },
-	{ -1, 5, -1, 1, 0xc826429fu },
-	{ -1, 4, -1, 0, 0xa4dc2180u },
-	{ 12, 0, 12, 0, 0x0d4b8c2cu },
-	{ -1, 5, -1, 0, 0xb52f4925u },
-	{ 15, 0, 15, 0, 0x32c86d8du },
-	{ -1, 4, -1, 0, 0xe7b0a272u },
-	{ -1, 5, -1, 1, 0x5425cc42u },
-	{ 105, 0, 105, 0, 0xc08d4b6bu },
-	{ -1, 4, -1, 0, 0x68ea9c82u },
-	{ -1, 3, -1, 0, 0xcb243cd3u },
-	{ 122, 0, -1, 0, 0x98645156u },
-	{ 48, 0, -1, 0, 0x94534517u },
-	{ -1, 4, -1, 0, 0x61305ee8u },
-	{ 47, 0, 47, 0, 0x7c611c16u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0x4981163du },
-	{ -1, 3, -1, 0, 0xffd1a85bu },
-	{ -1, 3, -1, 0, 0x4c17551fu },
-	{ -1, 3, -1, 0, 0x09e44eafu },
-	{ 60, 0, 60, 0, 0xe48f5007u },
-	{ -1, 5, -1, 1, 0x24f0ed73u },
-	{ -1, 5, -1, 0, 0x51f979d2u },
-	{ -1, 4, -1, 0, 0xea683ba7u },
-	{ 115, 0, -1, 0, 0x76131590u },
-	{ -1, 4, -1, 0, 0xe729ee1au },
-	{ 112, 0, -1, 0, 0xeff2a723u },
-	{ -1, 5, -1, 1, 0x5e5f2125u },
-	{ 111, 1, -1, 0, 0x4f59ca66u },
-	{ -1, 3, -1, 0, 0x6c438daeu },
-	{ -1, 5, -1, 1, 0xaa36578du },
-	{ 60, 1, -1, 0, 0x4fdc2820u },
-	{ -1, 3, -1, 0, 0xab85f6f0u },
-	{ -1, 3, -1, 0, 0xd4c3dbe3u },
-	{ -1, 5, -1, 0, 0x5b711e33u },
-	{ -1, 5, -1, 1, 0x501f48a5u },
-	{ -1, 3, -1, 0, 0x76b35b4eu },
-	{ -1, 5, -1, 1, 0x70f544d6u },
-	{ -1, 5, -1, 1, 0x6b2c07e6u },
-	{ -1, 4, -1, 0, 0xbf73369eu },
-	{ -1, 5, -1, 0, 0x17b4567eu },
-	{ -1, 3, -1, 0, 0x08b73df2u },
-	{ 93, 1, -1, 0, 0x74862cdeu },
-	{ -1, 4, -1, 0, 0x1e041aacu },
-	{ 124, 0, -1, 0, 0x0aeb528au },
-	{ -1, 4, -1, 0, 0x417aac83u },
-	{ 108, 0, 108, 0, 0x4e39ecf6u },
-	{ -1, 5, -1, 1, 0x7494f35du },
-	{ -1, 4, -1, 0, 0x48a0b11fu },
-	{ -1, 5, -1, 0, 0x8e334c5cu },
-	{ -1, 3, -1, 0, 0x6931e06du },
-	{ -1, 5, -1, 0, 0xdac10ef2u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 3, -1, 0, 0x19ff3d50u },
-	{ 92, 0, -1, 0, 0x26dc9ec3u },
-	{ 84, 0, 84, 0, 0xdcca4386u },
-	{ -1, 4, -1, 0, 0x9caf59a6u },
-	{ -1, 4, -1, 0, 0x41dbcf0du },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 13, 0, 13, 0, 0xb9707e12u },
-	{ -1, 4, -1, 0, 0x4916c1a3u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 3, -1, 0, 0xedd9db53u },
-	{ 0, 1, -1, 0, 0xa976b779u },
-	{ 43, 0, -1, 0, 0xff3353b8u },
-	{ -1, 4, -1, 0, 0x294bc3fbu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0x1e096b72u },
-	{ -1, 5, -1, 0, 0xedb79030u },
-	{ -1, 3, -1, 0, 0xfa9644e1u },
-	{ -1, 5, -1, 1, 0x9cf65437u },
-	{ -1, 3, -1, 0, 0xcba84a9du },
-	{ -1, 4, -1, 0, 0x10d44712u },
-	{ -1, 3, -1, 0, 0xb28ad3fbu },
-	{ -1, 4, -1, 0, 0x5a9ab478u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0xa06a4df1u },
-	{ 4, 0, 4, 0, 0x69f97626u },
-	{ 58, 0, -1, 0, 0xbab04a7eu },
-	{ 19, 0, -1, 0, 0xe322a048u },
-	{ 0, 0, -1, 0, 0xc2e4dec5u },
-	{ -1, 4, -1, 0, 0x3451c1a8u },
-	{ 42, 1, -1, 0, 0x48add6d7u },
-	{ -1, 5, -1, 1, 0x2a7f322au },
-	{ -1, 3, -1, 0, 0x69f40088u },
-	{ 15, 0, 15, 0, 0xc6a4a196u },
-	{ -1, 4, -1, 0, 0x4385c90du },
-	{ -1, 4, -1, 0, 0xdafb4b43u },
-	{ -1, 4, -1, 0, 0x3a86330eu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 10, 0, 10, 0, 0x6956cc49u },
-	{ -1, 5, -1, 0, 0xb68609aeu },
-	{ -1, 3, -1, 0, 0xea04adeau },
-	{ -1, 5, -1, 1, 0x66f0efbeu },
-	{ -1, 4, -1, 0, 0x1d6404ceu },
-	{ -1, 3, -1, 0, 0xedc3cd1cu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 3, -1, 0, 0xd2764049u },
-	{ 57, 1, -1, 0, 0x516cf02du },
-	{ 95, 0, 95, 0, 0xf4f741eau },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 1, 0x4ae21236u },
-	{ -1, 4, -1, 0, 0xe6b37861u },
-	{ -1, 3, -1, 0, 0x3b9bd6f2u },
-	{ -1, 5, -1, 0, 0x726c3a10u },
-	{ -1, 4, -1, 0, 0xfb6f16c5u },
-	{ -1, 5, -1, 0, 0x83921d54u },
-	{ -1, 4, -1, 0, 0x1888ad7cu },
-	{ -1, 5, -1, 1, 0x6ffce26fu },
-	{ -1, 4, -1, 0, 0x30503492u },
-	{ -1, 3, -1, 0, 0x447306ecu },
-	{ 35, 0, 35, 0, 0x005ade83u },
-	{ -1, 4, -1, 0, 0x16b1a867u },
-	{ -1, 5, -1, 0, 0xff7c84f4u },
-	{ 100, 1, -1, 0, 0xf4df6555u },
-	{ -1, 5, -1, 1, 0xb2d90656u },
-	{ -1, 5, -1, 1, 0xa90f8f61u },
-	{ 33, 0, 33, 0, 0xcbce9b44u },
-	{ -1, 5, -1, 0, 0x1e01baacu },
-	{ -1, 4, -1, 0, 0xc5cf7f1eu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 0, 0x961428a6u },
-	{ 14, 0, -1, 0, 0x78521999u },
-	{ -1, 4, -1, 0, 0x8cc3b014u },
-	{ -1, 4, -1, 0, 0xf7250c7eu },
-	{ -1, 5, -1, 1, 0x8f4592cau },
-	{ 3, 0, 3, 0, 0x398524c0u },
-	{ -1, 5, -1, 0, 0x1f98b2b6u },
-	{ 66, 1, -1, 0, 0x1be5170du },
-	{ -1, 4, -1, 0, 0x8fdc5d3du },
-	{ 64, 0, -1, 0, 0xbec7ac2fu },
-	{ -1, 4, -1, 0, 0xc1e545f3u },
-	{ -1, 5, -1, 0, 0xf1a1eba2u },
-	{ -1, 3, -1, 0, 0x184e1b80u },
-	{ -1, 5, -1, 1, 0x22e32af9u },
-	{ 62, 1, -1, 0, 0xbee5857eu },
-	{ -1, 4, -1, 0, 0x43e3be87u },
-	{ 11, 1, -1, 0, 0x05e7ffeeu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 57, 0, -1, 0, 0xe7eecfdbu },
-	{ 113, 0, 113, 0, 0xeddc3c80u },
-	{ -1, 5, -1, 1, 0x8f888044u },
-	{ -1, 3, -1, 0, 0xa9772b92u },
-	{ -1, 3, -1, 0, 0x1ad38767u },
-	{ -1, 5, -1, 0, 0xc153a769u },
-	{ -1, 4, -1, 0, 0x01a9ee92u },
-	{ 13, 0, 13, 0, 0x4972ba34u },
-	{ 66, 1, -1, 0, 0x0af162c9u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 0, 0x453c5410u },
-	{ -1, 5, -1, 0, 0x94c1f60au },
-	{ 107, 0, -1, 0, 0x959acb4eu },
-	{ -1, 5, -1, 0, 0x3baf409bu },
-	{ -1, 3, -1, 0, 0xc85bacdeu },
-	{ 85, 0, 85, 0, 0xded5000cu },
-	{ -1, 5, -1, 0, 0xe48dd108u },
-	{ -1, 4, -1, 0, 0x94b649e1u },
-	{ -1, 4, -1, 0, 0xcf2b9106u },
-	{ -1, 4, -1, 0, 0x382e321cu },
-	{ 18, 1, -1, 0, 0xee3711b3u },
-	{ -1, 4, -1, 0, 0x58fa7548u },
-	{ 63, 0, 63, 0, 0x4cbf3768u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 81, 1, -1, 0, 0x17bc0867u },
-	{ 64, 1, -1, 0, 0x834f693bu },
-	{ -1, 5, -1, 0, 0xbf79eb31u },
-	{ -1, 5, -1, 0, 0x9061d43cu },
-	{ -1, 4, -1, 0, 0x2951a210u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 0, 0x38153ec6u },
-	{ -1, 5, -1, 1, 0x937bd6d7u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0x05b5aabbu },
-	{ -1, 5, -1, 0, 0x3cce4c69u },
-	{ -1, 4, -1, 0, 0x3690450cu },
-	{ -1, 5, -1, 1, 0x91e64464u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0x02167b9fu },
-	{ -1, 4, -1, 0, 0xd2145d72u },
-	{ -1, 5, -1, 1, 0x00a8f11au },
-	{ 124, 0, 124, 0, 0x370e5eccu },
-	{ -1, 5, -1, 0, 0x1505cffau },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 108, 1, -1, 0, 0x84b5e6adu },
-	{ 87, 0, -1, 0, 0x5c6195d2u },
-	{ -1, 3, -1, 0, 0x004a6c42u },
-	{ -1, 3, -1, 0, 0x95ecbb94u },
-	{ -1, 4, -1, 0, 0x47c1c8c0u },
-	{ 110, 0, 110, 0, 0xc6d21a30u },
-	{ -1, 3, -1, 0, 0xee389b01u },
-	{ -1, 5, -1, 0, 0x1c8f8ff4u },
-	{ 115, 0, -1, 0, 0x78b23861u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 110, 1, -1, 0, 0x0bf59149u },
-	{ -1, 3, -1, 0, 0xc564102eu },
-	{ 65, 0, 65, 0, 0x68f57c77u },
-	{ -1, 5, -1, 0, 0x734b563bu },
-	{ -1, 3, -1, 0, 0x528d9bb0u },
-	{ -1, 4, -1, 0, 0xc09b106bu },
-	{ -1, 4, -1, 0, 0xb0f2e95fu },
-	{ -1, 5, -1, 0, 0xd9b3b99au },
-	{ -1, 4, -1, 0, 0x0ca8fc99u },
-	{ -1, 3, -1, 0, 0x00cc7d5fu },
-	{ -1, 3, -1, 0, 0x283f9fa9u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 76, 1, -1, 0, 0x07524fa8u },
-	{ -1, 4, -1, 0, 0x904d2d78u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 0, 0x5bfc69b8u },
-	{ -1, 5, -1, 1, 0x14925790u },
-	{ -1, 5, -1, 1, 0xda9a0d15u },
-	{ -1, 4, -1, 0, 0x4f5018dbu },
-	{ -1, 4, -1, 0, 0x30578c80u },
-	{ -1, 3, -1, 0, 0x2882a411u },
-	{ 121, 1, -1, 0, 0x2d1b3db2u },
-	{ -1, 5, -1, 1, 0x0d5f1b23u },
-	{ 21, 1, -1, 0, 0xae541091u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0xc57d5d3cu },
-	{ -1, 4, -1, 0, 0x3dd41d25u },
-	{ 3, 1, -1, 0, 0x595f8841u },
-	{ 16, 0, -1, 0, 0x5becbf4cu },
-	{ -1, 5, -1, 0, 0x6730e00cu },
-	{ 124, 1, -1, 0, 0xdfefc441u },
-	{ -1, 3, -1, 0, 0x53a754e0u },
-	{ -1, 5, -1, 1, 0x6bd48787u },
-	{ 44, 0, 44, 0, 0x8e4f2a5du },
-	{ 93, 1, -1, 0, 0x23065053u },
-	{ -1, 5, -1, 1, 0x30537ba9u },
-	{ -1, 5, -1, 1, 0x9a09c4edu },
-	{ -1, 5, -1, 1, 0x6a5998fdu },
-	{ 93, 1, -1, 0, 0xce53135cu },
-	{ -1, 5, -1, 1, 0x95044620u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 3, -1, 0, 0xac855404u },
-	{ -1, 4, -1, 0, 0xeee82398u },
-	{ -1, 3, -1, 0, 0xb48736deu },
-	{ -1, 5, -1, 0, 0xd95543fdu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 0, 0x0bac6097u },
-	{ -1, 5, -1, 0, 0x461da1b5u },
-	{ -1, 5, -1, 0, 0x426aee4du },
-	{ -1, 5, -1, 0, 0x34ed4c42u },
-	{ -1, 5, -1, 0, 0x051987b5u },
-	{ 31, 0, 31, 0, 0xb6d1ca4au },
-	{ 8, 0, -1, 0, 0x4f2de02eu },
-	{ 126, 1, -1, 0, 0xb3c53a00u },
-	{ 100, 0, 100, 0, 0xc352b281u },
-	{ -1, 5, -1, 0, 0x8abb416bu },
-	{ -1, 4, -1, 0, 0xd1c55dcbu },
-	{ -1, 4, -1, 0, 0x2b6b65bfu },
-	{ -1, 4, -1, 0, 0x180823efu },
-	{ 76, 0, 76, 0, 0xa430b3d2u },
-	{ -1, 4, -1, 0, 0x464f8105u },
-	{ -1, 4, -1, 0, 0xf9840ea9u },
-	{ 66, 1, -1, 0, 0x477fb2c3u },
-	{ -1, 3, -1, 0, 0x8eed1d38u },
-	{ -1, 5, -1, 1, 0xd5a9caf8u },
-	{ 38, 0, -1, 0, 0xc24800c5u },
-	{ 92, 1, -1, 0, 0xf1ba6329u },
-	{ -1, 5, -1, 0, 0x47c0a896u },
-	{ -1, 5, -1, 0, 0x8a378ee8u },
-	{ -1, 5, -1, 1, 0xc4d8f6beu },
-	{ -1, 3, -1, 0, 0xc0f74162u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 3, -1, 0, 0x2b55fd58u },
-	{ -1, 5, -1, 1, 0xce618e9au },
-	{ -1, 5, -1, 0, 0x75902611u },
-	{ -1, 4, -1, 0, 0xe7d5cebbu },
-	{ -1, 4, -1, 0, 0xc45a069cu },
-	{ -1, 5, -1, 1, 0xe5d2ae9bu },
-	{ -1, 3, -1, 0, 0x39976c73u },
-	{ -1, 5, -1, 1, 0x098a3d10u },
-	{ -1, 4, -1, 0, 0xe76bc36au },
-	{ -1, 4, -1, 0, 0xd8fce294u },
-	{ -1, 3, -1, 0, 0x9682788cu },
-	{ -1, 4, -1, 0, 0x4359add9u },
-	{ -1, 5, -1, 0, 0x54605312u },
-	{ -1, 5, -1, 0, 0x7e437c0cu },
-	{ -1, 4, -1, 0, 0x322689ebu },
-	{ -1, 3, -1, 0, 0x3a5b11dfu },
-	{ -1, 4, -1, 0, 0x8316b1c8u },
-	{ -1, 4, -1, 0, 0x91d864c6u },
-	{ -1, 4, -1, 0, 0xbe88fb94u },
-	{ -1, 5, -1, 1, 0x8bfcc772u },
-	{ -1, 4, -1, 0, 0x84d7de0au },
-	{ -1, 5, -1, 0, 0x2c09f330u },
-	{ -1, 5, -1, 1, 0x54d83766u },
-	{ -1, 5, -1, 0, 0xb5565ab5u },
-	{ 22, 1, -1, 0, 0x011e5768u },
-	{ -1, 5, -1, 1, 0xbf10e81du },
-	{ -1, 4, -1, 0, 0x7dac42e0u },
-	{ -1, 4, -1, 0, 0x32421896u },
-	{ -1, 3, -1, 0, 0xc769b86du },
-	{ -1, 3, -1, 0, 0xd13d44dbu },
-	{ 125, 0, -1, 0, 0xd855ce03u },
-	{ -1, 4, -1, 0, 0x0a175ffau },
-	{ -1, 4, -1, 0, 0xa0e81eabu },
-	{ 119, 0, -1, 0, 0x5b9ac3e6u },
-	{ -1, 5, -1, 1, 0x1fc3418du },
-	{ -1, 4, -1, 0, 0x7d657285u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 103, 1, -1, 0, 0xcee2430au },
-	{ 52, 1, -1, 0, 0x70112ba9u },
-	{ 22, 0, -1, 0, 0xfcde6986u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 4, 0, 4, 0, 0x8b98fdf2u },
-	{ -1, 4, -1, 0, 0x7ccb2f45u },
-	{ 44, 0, 44, 0, 0x0a160fe2u },
-	{ -1, 5, -1, 0, 0xb5a00aaau },
-	{ -1, 5, -1, 1, 0x80f26065u },
-	{ 36, 0, 36, 0, 0x7ec41b9au },
-	{ -1, 4, -1, 0, 0xdd27ddb7u },
-	{ -1, 3, -1, 0, 0x6260ccb5u },
-	{ -1, 5, -1, 0, 0x4430a60du },
-	{ -1, 4, -1, 0, 0xd56ce4f1u },
-	{ -1, 3, -1, 0, 0x9194110du },
-	{ -1, 4, -1, 0, 0x917eb31bu },
-	{ -1, 4, -1, 0, 0x11d94f53u },
-	{ -1, 4, -1, 0, 0x6471d9d2u },
-	{ -1, 4, -1, 0, 0xc5e83e6du },
-	{ -1, 4, -1, 0, 0xac66a80au },
-	{ -1, 5, -1, 1, 0xdda76943u },
-	{ 110, 0, 110, 0, 0x036c3dd7u },
-	{ -1, 3, -1, 0, 0x0fb87570u },
-	{ -1, 4, -1, 0, 0xcda3395au },
-	{ 50, 1, -1, 0, 0x3669e692u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0xee82340du },
-	{ -1, 4, -1, 0, 0x6e672e2bu },
-	{ 105, 0, 105, 0, 0x2c8ad5aau },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 37, 1, -1, 0, 0xdf30944eu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 4, -1, 0, 0x6f70f61cu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 0, 0xdad83cd6u },
-	{ -1, 4, -1, 0, 0x74c18542u },
-	{ -1, 3, -1, 0, 0x33957e11u },
-	{ -1, 3, -1, 0, 0x87e2b9aau },
-	{ -1, 5, -1, 0, 0x60c462a0u },
-	{ 31, 1, -1, 0, 0x44b6958du },
-	{ -1, 5, -1, 1, 0x5fe269bau },
-	{ -1, 5, -1, 0, 0x323dd7adu },
-	{ -1, 3, -1, 0, 0xb0efc3adu },
-	{ -1, 4, -1, 0, 0xc91bacd0u },
-	{ -1, 4, -1, 0, 0x9d02adaau },
-	{ 55, 0, 55, 0, 0xa8705086u },
-	{ 37, 0, 37, 0, 0xb11ff172u },
-	{ 69, 0, -1, 0, 0x83726effu },
-	{ -1, 5, -1, 0, 0xa4c32742u },
-	{ 118, 0, 118, 0, 0x777b19b2u },
-	{ 100, 0, 100, 0, 0xdef93aa7u },
-	{ -1, 5, -1, 0, 0x60a13f55u },
-	{ -1, 5, -1, 0, 0x25ecfba0u },
-	{ 6, 1, -1, 0, 0x23335c7cu },
-	{ -1, 5, -1, 0, 0x30976165u },
-	{ -1, 5, -1, 0, 0x1d14fb14u },
-	{ 110, 0, -1, 0, 0x2dc3cca4u },
-	{ 126, 0, -1, 0, 0x9d2efa30u },
-	{ 117, 1, -1, 0, 0xdc7cc3cbu },
-	{ 23, 1, -1, 0, 0x424a765cu },
-	{ -1, 3, -1, 0, 0xbcd7123cu },
-	{ -1, 5, -1, 0, 0xe45133f6u },
-	{ -1, 5, -1, 0, 0xe960de47u },
-	{ -1, 4, -1, 0, 0x41a16acbu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 0, 0xabbcbe1du },
-	{ 5, 0, 5, 0, 0xa8de5423u },
-	{ 13, 0, 13, 0, 0xd2e4ac58u },
-	{ 106, 0, 106, 0, 0x6f5bcbb0u },
-	{ -1, 5, -1, 1, 0xe606bac9u },
-	{ -1, 3, -1, 0, 0x46edd3a3u },
-	{ -1, 5, -1, 0, 0xd52b3a96u },
-	{ -1, 4, -1, 0, 0x6406ad82u },
-	{ -1, 4, -1, 0, 0x3c0a1d03u },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ -1, 5, -1, 0, 0xd9a428f7u },
-	{ 100, 0, -1, 0, 0xcd781ec0u },
-	{ 49, 0, -1, 0, 0x7157dafdu },
-	{ 12, 0, 12, 0, 0x5552fc17u },
-	{ -1, 4, -1, 0, 0xeb1b7c82u },
-	{ -1, 4, -1, 0, 0xf8191acfu },
-	{ -1, 4, -1, 0, 0xa86f87d2u },
-	{ -1, 5, -1, 0, 0xe876d55du },
-	{ -1, 3, -1, 0, 0x98f697cau },
-	{ -1, 3, -1, 0, 0xd2d0aa24u },
-	{ -1, 3, -1, 0, 0x74e58981u },
-	{ -1, 3, -1, 0, 0xfc35b66fu },
-	{ -1, 3, -1, 0, 0xee141357u },
-	{ 127, 1, -1, 0, 0xfec1a61cu },
-	{ -1, 3, -1, 0, 0x5486abd8u },
-	{ 78, 1, -1, 0, 0x01307b7du },
-	{ -1, 4, -1, 0, 0x54027615u },
-	{ -1, 3, -1, 0, 0xda470988u },
-	{ -1, 5, -1, 0, 0xd6958f36u },
-	{ 26, 1, -1, 0, 0x3b51cdd4u },
-	{ -1, 5, -1, 1, 0x74365d0cu },
-	{ -1, 3, -1, 0, 0x608cbf92u },
-	{ 124, 0, -1, 0, 0x5b3df9a2u },
-	{ -1, 4, -1, 0, 0xf469d75bu },
-	{ -1, 3, -1, 0, 0x900006fdu },
-	{ -1, 3, -1, 0, 0x2f4927bcu },
-	{ -1, 3, -1, 0, 0xe680c839u },
-	{ 23, 0, -1, 0, 0x5fa01c34u },
-	{ -1, 4, -1, 0, 0xdf80f805u },
-	{ -1, 5, -1, 1, 0xb1203db2u },
-	{ -1, 4, -1, 0, 0x8c5d24f5u },
-	{ -1, 3, -1, 0, 0x11ba9078u },
-	{ -1, 3, -1, 0, 0xe01d78e6u },
-	{ -1, 3, -1, 0, 0x2c736fb1u },
-	{ -1, 3, -1, 0, 0x00cec25cu },
-	{ -1, 2, -1, 0, 0x336ad495u },
-	{ 111, 0, 111, 0, 0xf37436c5u },
-	{ -1, 5, -1, 0, 0xe38c168bu },
-	{ -1, 3, -1, 0, 0x95edeb45u },
-	{ -1, 4, -1, 0, 0x89235aa1u },
-	{ -1, 5, -1, 1, 0x06908b32u },
-	{ -1, 3, -1, 0, 0xa5329d12u },
-	{ -1, 5, -1, 0, 0xf612f8ebu },
-	{ 86, 0, -1, 0, 0x2ebf5b39u },
-	{ -1, 5, -1, 0, 0x9b8b2682u },
-	{ 20, 0, 20, 0, 0xe19f5ca1u },
-	{ -1, 5, -1, 0, 0x292c721bu },
+	{ 56, 0, -1, 0, 0x30e3621fu },
+	{ -1, 4, -1, 0, 0x0d5d4f02u },
+	{ 0, 0, 0, 0, 0xa9e20647u },
+	{ -1, 4, -1, 0, 0x7fa76b95u },
+	{ 123, 0, 123, 0, 0x189a48c8u },
+	{ -1, 5, -1, 0, 0x1de5a10du },
+	{ 14, 0, 14, 0, 0xca6ec4b8u },
+	{ -1, 5, -1, 1, 0x93aba032u },
+	{ -1, 3, -1, 0, 0xca5a7ec2u },
+	{ -1, 4, -1, 0, 0x4477338fu },
+	{ -1, 4, -1, 0, 0xe021226au },
+	{ -1, 5, -1, 1, 0x601fb0a1u },
+	{ -1, 4, -1, 0, 0x40d57273u },
+	{ -1, 5, -1, 0, 0x1043b587u },
+	{ 95, 1, -1, 0, 0x373d07fdu },
+	{ -1, 5, -1, 0, 0xef805dafu },
+	{ -1, 5, -1, 1, 0xb337ed4bu },
+	{ 50, 0, 50, 0, 0x2021529du },
+	{ -1, 5, -1, 0, 0xc05fa356u },
+	{ 87, 0, 87, 0, 0x6b803206u },
+	{ -1, 4, -1, 0, 0xe5f70eb2u },
+	{ 51, 1, -1, 0, 0xd5cf5f93u },
+	{ 125, 1, -1, 0, 0xe63c7cceu },
+	{ -1, 5, -1, 0, 0xdf91037au },
+	{ -1, 3, -1, 0, 0x6b3eca89u },
+	{ 8, 0, 8, 0, 0xec2c20ceu },
+	{ -1, 4, -1, 0, 0x41f4aca5u },
+	{ -1, 5, -1, 0, 0x666c1afeu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 94, 0, 94, 0, 0xb51c694au },
+	{ -1, 3, -1, 0, 0xce047cbcu },
+	{ -1, 4, -1, 0, 0x7db50e37u },
+	{ -1, 5, -1, 1, 0xf70afb6eu },
+	{ -1, 5, -1, 1, 0x77d90107u },
+	{ -1, 4, -1, 0, 0x5d9fa8deu },
+	{ -1, 3, -1, 0, 0x8797ee7du },
+	{ 121, 1, -1, 0, 0xb625180du },
+	{ 29, 0, -1, 0, 0x35615c76u },
+	{ -1, 4, -1, 0, 0x6ce2555au },
+	{ -1, 3, -1, 0, 0x25cc7d28u },
+	{ 42, 1, -1, 0, 0x595cbeeeu },
+	{ -1, 3, -1, 0, 0x180e46f9u },
+	{ 29, 0, 29, 0, 0xc0cdd818u },
+	{ -1, 5, -1, 1, 0xa578d4abu },
+	{ -1, 4, -1, 0, 0xd1cc52acu },
+	{ 101, 0, 101, 0, 0x932667bau },
+	{ 12, 0, -1, 0, 0x1a1d31b2u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0xc549c8bfu },
+	{ -1, 5, -1, 0, 0x271a9aaeu },
+	{ -1, 3, -1, 0, 0xd475d5b8u },
+	{ -1, 3, -1, 0, 0x6cee6fabu },
+	{ -1, 3, -1, 0, 0x7ad6d7b8u },
+	{ -1, 4, -1, 0, 0x3a761a97u },
+	{ -1, 3, -1, 0, 0x41122a09u },
+	{ 107, 1, -1, 0, 0x69958bc8u },
+	{ -1, 5, -1, 1, 0x8c4f2050u },
+	{ -1, 5, -1, 0, 0xfc8edc0du },
+	{ -1, 4, -1, 0, 0xd6d16e73u },
+	{ -1, 3, -1, 0, 0x360cc615u },
+	{ 105, 0, 105, 0, 0xa4559342u },
+	{ -1, 3, -1, 0, 0xd9639504u },
+	{ -1, 3, -1, 0, 0x9525c06au },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 1, 0x074199f3u },
+	{ -1, 5, -1, 0, 0x77ce2b26u },
+	{ 118, 1, -1, 0, 0xdd032365u },
+	{ -1, 4, -1, 0, 0x09a19cb4u },
+	{ 110, 0, 110, 0, 0x66471abcu },
+	{ -1, 3, -1, 0, 0x458a69b7u },
+	{ -1, 5, -1, 1, 0x8ed1d48bu },
+	{ -1, 4, -1, 0, 0xb6f7b88cu },
+	{ 12, 0, 12, 0, 0x69dc8916u },
+	{ -1, 5, -1, 0, 0xdd7cb423u },
+	{ 15, 0, 15, 0, 0xe3659a81u },
+	{ -1, 4, -1, 0, 0x7bcf3e3bu },
+	{ -1, 5, -1, 1, 0x771987d4u },
+	{ 105, 0, 105, 0, 0x1b1b46edu },
+	{ -1, 4, -1, 0, 0xbc1ff853u },
+	{ -1, 3, -1, 0, 0x2d49ebf8u },
+	{ 122, 0, -1, 0, 0xfb8a6389u },
+	{ 48, 0, -1, 0, 0x39b211aau },
+	{ -1, 4, -1, 0, 0x807594aeu },
+	{ 47, 0, 47, 0, 0xd39d78abu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0x6d6f6815u },
+	{ -1, 3, -1, 0, 0x93286c6au },
+	{ -1, 3, -1, 0, 0xe5e11f24u },
+	{ -1, 3, -1, 0, 0x1441243cu },
+	{ 60, 0, 60, 0, 0x77e99877u },
+	{ -1, 5, -1, 1, 0xca67bfcau },
+	{ -1, 5, -1, 0, 0x906c4875u },
+	{ -1, 4, -1, 0, 0x070e64c9u },
+	{ 115, 0, -1, 0, 0xfdd9afeau },
+	{ -1, 4, -1, 0, 0x9675d267u },
+	{ 112, 0, -1, 0, 0xb6f15ad3u },
+	{ -1, 5, -1, 1, 0xe9f9e0dau },
+	{ 111, 1, -1, 0, 0x74df9e36u },
+	{ -1, 3, -1, 0, 0x0adf8662u },
+	{ -1, 5, -1, 1, 0x254eb298u },
+	{ 60, 1, -1, 0, 0x93d77e6bu },
+	{ -1, 3, -1, 0, 0x0bec94fcu },
+	{ -1, 3, -1, 0, 0x4a01421au },
+	{ -1, 5, -1, 0, 0x35bfc339u },
+	{ -1, 5, -1, 1, 0x0d5e1c05u },
+	{ -1, 3, -1, 0, 0xa3b0de5cu },
+	{ -1, 5, -1, 1, 0x00bde208u },
+	{ -1, 5, -1, 1, 0x4ca65339u },
+	{ -1, 4, -1, 0, 0xcb2a7bd9u },
+	{ -1, 5, -1, 0, 0x5a622ae3u },
+	{ -1, 3, -1, 0, 0x67a51724u },
+	{ 93, 1, -1, 0, 0x22cb0328u },
+	{ -1, 4, -1, 0, 0x1558263du },
+	{ 124, 0, -1, 0, 0xeb5f4f12u },
+	{ -1, 4, -1, 0, 0x067bbaa9u },
+	{ 108, 0, 108, 0, 0xe47952f6u },
+	{ -1, 5, -1, 1, 0xa32b3115u },
+	{ -1, 4, -1, 0, 0x1b1a7adfu },
+	{ -1, 5, -1, 0, 0x3e7bc6a1u },
+	{ -1, 3, -1, 0, 0xe314c83cu },
+	{ -1, 5, -1, 0, 0xdc047121u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 3, -1, 0, 0xbfcfc149u },
+	{ 92, 0, -1, 0, 0xe63be816u },
+	{ 84, 0, 84, 0, 0xb3a9cf53u },
+	{ -1, 4, -1, 0, 0x1111f5acu },
+	{ -1, 4, -1, 0, 0x8ee5889du },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 13, 0, 13, 0, 0x41469b4cu },
+	{ -1, 4, -1, 0, 0x7b4e147eu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 3, -1, 0, 0xa2abffc7u },
+	{ 0, 1, -1, 0, 0xd24af42bu },
+	{ 43, 0, -1, 0, 0x3ec83a1du },
+	{ -1, 4, -1, 0, 0x4f6042ecu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0x77466d86u },
+	{ -1, 5, -1, 0, 0x5569eb86u },
+	{ -1, 3, -1, 0, 0x1695df83u },
+	{ -1, 5, -1, 1, 0x0e2079f6u },
+	{ -1, 3, -1, 0, 0x41d5d9e4u },
+	{ -1, 4, -1, 0, 0x7668a2a5u },
+	{ -1, 3, -1, 0, 0x848478b3u },
+	{ -1, 4, -1, 0, 0x6eaa06f2u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0xaeec0617u },
+	{ 4, 0, 4, 0, 0x13d2558fu },
+	{ 58, 0, -1, 0, 0x4d026c7bu },
+	{ 19, 0, -1, 0, 0x6dcdf554u },
+	{ 0, 0, -1, 0, 0xae862999u },
+	{ -1, 4, -1, 0, 0x8ab975d8u },
+	{ 42, 1, -1, 0, 0xa9568fc4u },
+	{ -1, 5, -1, 1, 0xc0454322u },
+	{ -1, 3, -1, 0, 0x023aefe1u },
+	{ 15, 0, 15, 0, 0xde629ecau },
+	{ -1, 4, -1, 0, 0x904fb8d0u },
+	{ -1, 4, -1, 0, 0x782dfae0u },
+	{ -1, 4, -1, 0, 0xc017c098u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 10, 0, 10, 0, 0x28af7f65u },
+	{ -1, 5, -1, 0, 0x31c14909u },
+	{ -1, 3, -1, 0, 0x1cc3c4f9u },
+	{ -1, 5, -1, 1, 0x39bd3d16u },
+	{ -1, 4, -1, 0, 0x91d1230du },
+	{ -1, 3, -1, 0, 0x0492ccc8u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 3, -1, 0, 0x1607a930u },
+	{ 57, 1, -1, 0, 0x849413f2u },
+	{ 95, 0, 95, 0, 0x37db76c6u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 1, 0x145af69cu },
+	{ -1, 4, -1, 0, 0xa06e58f2u },
+	{ -1, 3, -1, 0, 0xf2c5a1f4u },
+	{ -1, 5, -1, 0, 0x4b4a331du },
+	{ -1, 4, -1, 0, 0x64f0a03cu },
+	{ -1, 5, -1, 0, 0xc1d21bdeu },
+	{ -1, 4, -1, 0, 0x97ef5cfcu },
+	{ -1, 5, -1, 1, 0xc50f508au },
+	{ -1, 4, -1, 0, 0x51aae254u },
+	{ -1, 3, -1, 0, 0x3fdf0173u },
+	{ 35, 0, 35, 0, 0x754ac4a6u },
+	{ -1, 4, -1, 0, 0x438e30e9u },
+	{ -1, 5, -1, 0, 0x29c4d601u },
+	{ 100, 1, -1, 0, 0xd8f28458u },
+	{ -1, 5, -1, 1, 0xe86b183fu },
+	{ -1, 5, -1, 1, 0x4b331f27u },
+	{ 33, 0, 33, 0, 0x63ca1b8cu },
+	{ -1, 5, -1, 0, 0x29c24b2du },
+	{ -1, 4, -1, 0, 0x0b1e9084u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 0, 0x4077b9fdu },
+	{ 14, 0, -1, 0, 0x301486a5u },
+	{ -1, 4, -1, 0, 0x4a435da3u },
+	{ -1, 4, -1, 0, 0x209c722au },
+	{ -1, 5, -1, 1, 0x246c5572u },
+	{ 3, 0, 3, 0, 0x26bf2600u },
+	{ -1, 5, -1, 0, 0x65efc53au },
+	{ 66, 1, -1, 0, 0xb0091962u },
+	{ -1, 4, -1, 0, 0x17ab49ffu },
+	{ 64, 0, -1, 0, 0xad2ad99eu },
+	{ -1, 4, -1, 0, 0x9b48854fu },
+	{ -1, 5, -1, 0, 0x04378c97u },
+	{ -1, 3, -1, 0, 0x1f7f4557u },
+	{ -1, 5, -1, 1, 0xc065999fu },
+	{ 62, 1, -1, 0, 0xfa15d880u },
+	{ -1, 4, -1, 0, 0x6a580ccbu },
+	{ 11, 1, -1, 0, 0xa578aaecu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 57, 0, -1, 0, 0x0a971fb7u },
+	{ 113, 0, 113, 0, 0xadb685ecu },
+	{ -1, 5, -1, 1, 0xd4dc30f7u },
+	{ -1, 3, -1, 0, 0xe5c0d671u },
+	{ -1, 3, -1, 0, 0x7ea3f8fdu },
+	{ -1, 5, -1, 0, 0xa8f66775u },
+	{ -1, 4, -1, 0, 0x80f50ce1u },
+	{ 13, 0, 13, 0, 0xd01dc466u },
+	{ 66, 1, -1, 0, 0x127a5272u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 0, 0x088be6f2u },
+	{ -1, 5, -1, 0, 0x6293cb08u },
+	{ 107, 0, -1, 0, 0xaef30588u },
+	{ -1, 5, -1, 0, 0xc84506efu },
+	{ -1, 3, -1, 0, 0x1a822cddu },
+	{ 85, 0, 85, 0, 0xc0169493u },
+	{ -1, 5, -1, 0, 0xc2958401u },
+	{ -1, 4, -1, 0, 0xef290b58u },
+	{ -1, 4, -1, 0, 0x7f9f5277u },
+	{ -1, 4, -1, 0, 0x52804cf6u },
+	{ 18, 1, -1, 0, 0xbfb26055u },
+	{ -1, 4, -1, 0, 0xcded30fdu },
+	{ 63, 0, 63, 0, 0x3f889fd5u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 81, 1, -1, 0, 0x051b5d61u },
+	{ 64, 1, -1, 0, 0x755c3155u },
+	{ -1, 5, -1, 0, 0x462ee4a8u },
+	{ -1, 5, -1, 0, 0x547e3e07u },
+	{ -1, 4, -1, 0, 0x3d71e5dcu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 0, 0x2391481eu },
+	{ -1, 5, -1, 1, 0x18365736u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0xc4de5c50u },
+	{ -1, 5, -1, 0, 0x68a9c555u },
+	{ -1, 4, -1, 0, 0xe19d553au },
+	{ -1, 5, -1, 1, 0xaf86f66bu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0xd01b092cu },
+	{ -1, 4, -1, 0, 0x6b5ac8e4u },
+	{ -1, 5, -1, 1, 0x872fbd36u },
+	{ 124, 0, 124, 0, 0xcac3f08bu },
+	{ -1, 5, -1, 0, 0xd87d1fc7u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 108, 1, -1, 0, 0xbc8de66du },
+	{ 87, 0, -1, 0, 0xa8f24539u },
+	{ -1, 3, -1, 0, 0x7f50b0a8u },
+	{ -1, 3, -1, 0, 0xd3d832a1u },
+	{ -1, 4, -1, 0, 0x06d7e8e1u },
+	{ 110, 0, 110, 0, 0x97f9edcfu },
+	{ -1, 3, -1, 0, 0xff72e4e7u },
+	{ -1, 5, -1, 0, 0xfb238522u },
+	{ 115, 0, -1, 0, 0xe247d6cau },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 110, 1, -1, 0, 0xe60b364au },
+	{ -1, 3, -1, 0, 0x285d7c55u },
+	{ 65, 0, 65, 0, 0xa9fb3814u },
+	{ -1, 5, -1, 0, 0x5871978bu },
+	{ -1, 3, -1, 0, 0xea03152cu },
+	{ -1, 4, -1, 0, 0xb7a2d563u },
+	{ -1, 4, -1, 0, 0xbc5c516eu },
+	{ -1, 5, -1, 0, 0xce96272eu },
+	{ -1, 4, -1, 0, 0x11ef5e0cu },
+	{ -1, 3, -1, 0, 0xccf26ae7u },
+	{ -1, 3, -1, 0, 0x8372beaau },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 76, 1, -1, 0, 0x6f7630a5u },
+	{ -1, 4, -1, 0, 0x8fe151feu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 0, 0x568e0c83u },
+	{ -1, 5, -1, 1, 0x1b3c5ba9u },
+	{ -1, 5, -1, 1, 0x1f8b1f71u },
+	{ -1, 4, -1, 0, 0x58935a85u },
+	{ -1, 4, -1, 0, 0xd2c63eeau },
+	{ -1, 3, -1, 0, 0xde46d5d8u },
+	{ 121, 1, -1, 0, 0x4709b584u },
+	{ -1, 5, -1, 1, 0xa644a9abu },
+	{ 21, 1, -1, 0, 0x156e53d1u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0x64549cc4u },
+	{ -1, 4, -1, 0, 0xb1cc6998u },
+	{ 3, 1, -1, 0, 0xed0af05eu },
+	{ 16, 0, -1, 0, 0x09375142u },
+	{ -1, 5, -1, 0, 0x2a068e77u },
+	{ 124, 1, -1, 0, 0x008b59e4u },
+	{ -1, 3, -1, 0, 0xc7dabf5cu },
+	{ -1, 5, -1, 1, 0xdb33a97eu },
+	{ 44, 0, 44, 0, 0x23f4326bu },
+	{ 93, 1, -1, 0, 0x32ee6ae4u },
+	{ -1, 5, -1, 1, 0x657c6247u },
+	{ -1, 5, -1, 1, 0xbbba1c94u },
+	{ -1, 5, -1, 1, 0x03a7d361u },
+	{ 93, 1, -1, 0, 0x13d33968u },
+	{ -1, 5, -1, 1, 0x57478717u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 3, -1, 0, 0xd2a55437u },
+	{ -1, 4, -1, 0, 0x9035e9a6u },
+	{ -1, 3, -1, 0, 0xc3f4a65du },
+	{ -1, 5, -1, 0, 0xc7bc5a2eu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 0, 0xebdb1240u },
+	{ -1, 5, -1, 0, 0xd21874cau },
+	{ -1, 5, -1, 0, 0xc9f3a265u },
+	{ -1, 5, -1, 0, 0xc3398566u },
+	{ -1, 5, -1, 0, 0x13b356cau },
+	{ 31, 0, 31, 0, 0xea347c27u },
+	{ 8, 0, -1, 0, 0xc5ec803fu },
+	{ 126, 1, -1, 0, 0x47c38918u },
+	{ 100, 0, 100, 0, 0x3f5834f4u },
+	{ -1, 5, -1, 0, 0x43a0789bu },
+	{ -1, 4, -1, 0, 0x2d71d213u },
+	{ -1, 4, -1, 0, 0xa86d95f7u },
+	{ -1, 4, -1, 0, 0xa7bbcf04u },
+	{ 76, 0, 76, 0, 0x8459f9b4u },
+	{ -1, 4, -1, 0, 0xa0f8377eu },
+	{ -1, 4, -1, 0, 0x0bfa8b76u },
+	{ 66, 1, -1, 0, 0x1fc86cc0u },
+	{ -1, 3, -1, 0, 0xaf45cbb7u },
+	{ -1, 5, -1, 1, 0x427b1c91u },
+	{ 38, 0, -1, 0, 0xceb31df2u },
+	{ 92, 1, -1, 0, 0x448fb57fu },
+	{ -1, 5, -1, 0, 0xa286891du },
+	{ -1, 5, -1, 0, 0x1ae35c5fu },
+	{ -1, 5, -1, 1, 0x3552a0fcu },
+	{ -1, 3, -1, 0, 0x37904fc5u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 3, -1, 0, 0x69430386u },
+	{ -1, 5, -1, 1, 0x699f10e8u },
+	{ -1, 5, -1, 0, 0x4d13b314u },
+	{ -1, 4, -1, 0, 0xe2257890u },
+	{ -1, 4, -1, 0, 0xce09f68cu },
+	{ -1, 5, -1, 1, 0x1b0a3ed5u },
+	{ -1, 3, -1, 0, 0xcb50407du },
+	{ -1, 5, -1, 1, 0x680abad0u },
+	{ -1, 4, -1, 0, 0x0b92a902u },
+	{ -1, 4, -1, 0, 0x36f46a25u },
+	{ -1, 3, -1, 0, 0xd3ee4c27u },
+	{ -1, 4, -1, 0, 0x0b1b0bd1u },
+	{ -1, 5, -1, 0, 0x140e1758u },
+	{ -1, 5, -1, 0, 0x74bdfb3eu },
+	{ -1, 4, -1, 0, 0x90898e23u },
+	{ -1, 3, -1, 0, 0x0b358161u },
+	{ -1, 4, -1, 0, 0x4cf31733u },
+	{ -1, 4, -1, 0, 0x48ce34a4u },
+	{ -1, 4, -1, 0, 0x89f221b0u },
+	{ -1, 5, -1, 1, 0xf09cd2c0u },
+	{ -1, 4, -1, 0, 0xaf9ee4bcu },
+	{ -1, 5, -1, 0, 0x57ba299au },
+	{ -1, 5, -1, 1, 0x96b8e4b3u },
+	{ -1, 5, -1, 0, 0x87ddffe4u },
+	{ 22, 1, -1, 0, 0xf951ec90u },
+	{ -1, 5, -1, 1, 0x24ab23f6u },
+	{ -1, 4, -1, 0, 0x73e52069u },
+	{ -1, 4, -1, 0, 0xabecf594u },
+	{ -1, 3, -1, 0, 0x3e365a2du },
+	{ -1, 3, -1, 0, 0x2f8fb10du },
+	{ 125, 0, -1, 0, 0x665557aau },
+	{ -1, 4, -1, 0, 0xd1af11acu },
+	{ -1, 4, -1, 0, 0xf6161e7au },
+	{ 119, 0, -1, 0, 0x8bdec4dau },
+	{ -1, 5, -1, 1, 0x9da6060cu },
+	{ -1, 4, -1, 0, 0x7aeaadfau },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 103, 1, -1, 0, 0xfd6ca88du },
+	{ 52, 1, -1, 0, 0xc0687fd2u },
+	{ 22, 0, -1, 0, 0x89500e6du },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 4, 0, 4, 0, 0x0a415dbcu },
+	{ -1, 4, -1, 0, 0x4f94b04cu },
+	{ 44, 0, 44, 0, 0x2ff4e41eu },
+	{ -1, 5, -1, 0, 0x702075aau },
+	{ -1, 5, -1, 1, 0x001dc912u },
+	{ 36, 0, 36, 0, 0x9da308ccu },
+	{ -1, 4, -1, 0, 0x478b271eu },
+	{ -1, 3, -1, 0, 0xd276f053u },
+	{ -1, 5, -1, 0, 0x9ed91920u },
+	{ -1, 4, -1, 0, 0x2bc32a47u },
+	{ -1, 3, -1, 0, 0x6ff39607u },
+	{ -1, 4, -1, 0, 0xec2a043bu },
+	{ -1, 4, -1, 0, 0xda9e941eu },
+	{ -1, 4, -1, 0, 0x6deb526fu },
+	{ -1, 4, -1, 0, 0x8fe182e1u },
+	{ -1, 4, -1, 0, 0x351c6dd4u },
+	{ -1, 5, -1, 1, 0x4c148390u },
+	{ 110, 0, 110, 0, 0x70d4b541u },
+	{ -1, 3, -1, 0, 0xc848ad01u },
+	{ -1, 4, -1, 0, 0x56b77cb5u },
+	{ 50, 1, -1, 0, 0xe58cd755u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0xd5c38153u },
+	{ -1, 4, -1, 0, 0xee83adb5u },
+	{ 105, 0, 105, 0, 0x7a198b9au },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 37, 1, -1, 0, 0x62c2650eu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 4, -1, 0, 0xdd73aa36u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 0, 0xcbd4369fu },
+	{ -1, 4, -1, 0, 0x8f234000u },
+	{ -1, 3, -1, 0, 0x33cf8befu },
+	{ -1, 3, -1, 0, 0xbcbefea4u },
+	{ -1, 5, -1, 0, 0xb419440au },
+	{ 31, 1, -1, 0, 0x6e3f09cfu },
+	{ -1, 5, -1, 1, 0x90624837u },
+	{ -1, 5, -1, 0, 0xe2dd391eu },
+	{ -1, 3, -1, 0, 0x40e5098bu },
+	{ -1, 4, -1, 0, 0x0b331304u },
+	{ -1, 4, -1, 0, 0x99250ad4u },
+	{ 55, 0, 55, 0, 0xfb610b82u },
+	{ 37, 0, 37, 0, 0x1b447c09u },
+	{ 69, 0, -1, 0, 0xf5b009e4u },
+	{ -1, 5, -1, 0, 0x35b769b0u },
+	{ 118, 0, 118, 0, 0xa26806f5u },
+	{ 100, 0, 100, 0, 0xe7cc2050u },
+	{ -1, 5, -1, 0, 0x90d4c698u },
+	{ -1, 5, -1, 0, 0x66a67c87u },
+	{ 6, 1, -1, 0, 0x9bb69fb2u },
+	{ -1, 5, -1, 0, 0xf8f0141eu },
+	{ -1, 5, -1, 0, 0x147d3791u },
+	{ 110, 0, -1, 0, 0xdf63c53fu },
+	{ 126, 0, -1, 0, 0x47233380u },
+	{ 117, 1, -1, 0, 0xe3c5cac0u },
+	{ 23, 1, -1, 0, 0xdefac406u },
+	{ -1, 3, -1, 0, 0x3b76eaedu },
+	{ -1, 5, -1, 0, 0x9b5accd2u },
+	{ -1, 5, -1, 0, 0xe421e2fdu },
+	{ -1, 4, -1, 0, 0x01c6a199u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 0, 0x9ea5e2f6u },
+	{ 5, 0, 5, 0, 0xd55412a0u },
+	{ 13, 0, 13, 0, 0x8a254ffau },
+	{ 106, 0, 106, 0, 0x02e150e4u },
+	{ -1, 5, -1, 1, 0x43061123u },
+	{ -1, 3, -1, 0, 0x4d7f3374u },
+	{ -1, 5, -1, 0, 0xdc2ba656u },
+	{ -1, 4, -1, 0, 0x2404bf6bu },
+	{ -1, 4, -1, 0, 0x4357afdbu },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ -1, 5, -1, 0, 0x71d794dfu },
+	{ 100, 0, -1, 0, 0xf55f921eu },
+	{ 49, 0, -1, 0, 0x7c965d9bu },
+	{ 12, 0, 12, 0, 0xc62f6a1eu },
+	{ -1, 4, -1, 0, 0xc6c067b1u },
+	{ -1, 4, -1, 0, 0x40a547f1u },
+	{ -1, 4, -1, 0, 0xaf76b26eu },
+	{ -1, 5, -1, 0, 0xb9251ed8u },
+	{ -1, 3, -1, 0, 0xfc5b6a54u },
+	{ -1, 3, -1, 0, 0x0ca12812u },
+	{ -1, 3, -1, 0, 0xd65ddb55u },
+	{ -1, 3, -1, 0, 0xfe300711u },
+	{ -1, 3, -1, 0, 0xb7bc1bdfu },
+	{ 127, 1, -1, 0, 0xe098a20cu },
+	{ -1, 3, -1, 0, 0xeadc901eu },
+	{ 78, 1, -1, 0, 0x2273c739u },
+	{ -1, 4, -1, 0, 0x16625cfdu },
+	{ -1, 3, -1, 0, 0xaa83e354u },
+	{ -1, 5, -1, 0, 0xad14f078u },
+	{ 26, 1, -1, 0, 0xe8e1d70fu },
+	{ -1, 5, -1, 1, 0x91c0b038u },
+	{ -1, 3, -1, 0, 0xc6ac6308u },
+	{ 124, 0, -1, 0, 0x09d5dca4u },
+	{ -1, 4, -1, 0, 0xe5a0a962u },
+	{ -1, 3, -1, 0, 0xbf3cbf50u },
+	{ -1, 3, -1, 0, 0xbe821f52u },
+	{ -1, 3, -1, 0, 0x755b7a83u },
+	{ 23, 0, -1, 0, 0x7b6ea50eu },
+	{ -1, 4, -1, 0, 0x8566766bu },
+	{ -1, 5, -1, 1, 0xd7e16618u },
+	{ -1, 4, -1, 0, 0x1bcbf6a0u },
+	{ -1, 3, -1, 0, 0x8eb08398u },
+	{ -1, 3, -1, 0, 0x90da97ddu },
+	{ -1, 3, -1, 0, 0xaaaade10u },
+	{ -1, 3, -1, 0, 0x760e4c84u },
+	{ -1, 2, -1, 0, 0x16f64d7cu },
+	{ 111, 0, 111, 0, 0x217ae473u },
+	{ -1, 5, -1, 0, 0xf0ff6022u },
+	{ -1, 3, -1, 0, 0x699a6924u },
+	{ -1, 4, -1, 0, 0x21093623u },
+	{ -1, 5, -1, 1, 0xb7998b83u },
+	{ -1, 3, -1, 0, 0x1186cf08u },
+	{ -1, 5, -1, 0, 0x61e12f75u },
+	{ 86, 0, -1, 0, 0x551298ebu },
+	{ -1, 5, -1, 0, 0x39130851u },
+	{ 20, 0, 20, 0, 0xf56c744bu },
+	{ -1, 5, -1, 0, 0x55aae31bu },
 };
 
 static void test_seeded_regression(void) {
@@ -1222,7 +1339,7 @@ static void test_plan_input(void) {
 		time_t now = random_case(&hold_end);
 		int count = scheduler_plan_input(&model, now, hold_end, plan_tasks, plan_slots);
 		int expected = 0;
-		for (int i = 0; i < model.order_count; i++) {
+		for (int i = 0; i < model.slot_count; i++) {
 			int slot = order[i];
 			scheduler_task *task = tasks + slot;
 			// hooks and finished tasks have no runs
@@ -1240,8 +1357,8 @@ static void test_plan_input(void) {
 			// in the order of the list
 			ASSERT_EQ_INT(slot, plan_slots[expected]);
 			ASSERT_TRUE(plan_task->header == &task->header);
-			ASSERT_TRUE(plan_task->target == &task->target);
-			ASSERT_TRUE(plan_task->points == &task->points);
+			ASSERT_TRUE(plan_task->target == &task->sky->target);
+			ASSERT_TRUE(plan_task->points == &task->sky->points);
 			// a disabled task, a script error and an unreachable target keep a task out of new runs
 			bool selectable = task->header.enabled && !task->disabled && !task->script_error && !(task->unreachable[0] && task->state != TASK_RUNNING);
 			ASSERT_EQ_INT(selectable, plan_task->selectable);
@@ -1282,14 +1399,17 @@ static void test_plan_input(void) {
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "hook_kinds", test_hook_kinds },
+		{ "hook_by_task_id", test_hook_by_task_id },
 		{ "hooks_never_selected", test_hooks_never_selected },
 		{ "urgent_order", test_urgent_order },
 		{ "best_score_and_planned", test_best_score_and_planned },
+		{ "score_tie_to_lower_id", test_score_tie_to_lower_id },
 		{ "estimate_pending", test_estimate_pending },
 		{ "waiting_reasons", test_waiting_reasons },
 		{ "no_tasks_and_not_ready", test_no_tasks_and_not_ready },
 		{ "all_tasks_finished", test_all_tasks_finished },
-		{ "labels_and_lights", test_labels_and_lights },
+		{ "task_rows_flags_and_list_state", test_task_rows_flags_and_list_state },
+		{ "task_without_sky_data", test_task_without_sky_data },
 #ifdef __linux__
 		{ "seeded_regression", test_seeded_regression },
 #endif

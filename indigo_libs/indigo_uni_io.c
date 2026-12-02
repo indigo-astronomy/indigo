@@ -531,6 +531,27 @@ indigo_uni_handle *indigo_uni_create_file(const char *path, int log_level) {
 	return NULL;
 }
 
+indigo_uni_handle *indigo_uni_append_file(const char *path, int log_level) {
+#if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)
+	int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+#elif defined(INDIGO_WINDOWS)
+	int fd = _open(path, _O_WRONLY | _O_BINARY | _O_CREAT | _O_APPEND, _S_IREAD | _S_IWRITE);
+#else
+#pragma message ("TODO: indigo_uni_append_file()")
+#endif
+	if (fd >= 0) {
+		indigo_uni_handle *handle = indigo_safe_malloc(sizeof(indigo_uni_handle));
+		handle->index = next_handle_index();
+		handle->type = INDIGO_FILE_HANDLE;
+		handle->fd = fd;
+		handle->log_level = log_level;
+		indigo_log_on_level(log_level, "%d <- // %s opened for appending", handle->index, path);
+		return handle;
+	}
+	indigo_error("Failed to open %s for appending", path);
+	return NULL;
+}
+
 #if !defined(INDIGO_CLIENT)
 static int map_baudrate(const char *baudrate) {
 #if defined(INDIGO_WINDOWS)

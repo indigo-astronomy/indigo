@@ -403,6 +403,55 @@ static void test_max_runs(void) {
 	ASSERT_EQ_INT(10, indigo_scheduler_plan(&sky, tasks, 1, T_NOVEMBER_NOON, indigo_scheduler_night_end(&sky, T_NOVEMBER_NOON), 0, 0, runs, 10));
 }
 
+// the run limit cuts a plan off only when it is reached before the end, not counting the final hooks at the end; a task left out is cut off only when it can still start after the cut, a task whose time was taken by earlier runs is not
+static void test_plan_cut(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	time_t end = indigo_scheduler_night_end(&sky, T_NOVEMBER_NOON);
+	// 256 runs of a minute fill the plan in the first hours of the night
+	add_task(0, "many", SCHEDULER_PRIORITY_NORMAL, 50, 1);
+	headers[0].repeat = 1000;
+	tasks[0].runs_left = 1000;
+	// a task of lower priority that could run all night, and one whose window lies in the first 20 minutes of the night
+	add_task(1, "cut off", SCHEDULER_PRIORITY_LOW, 50, 30);
+	add_task(2, "window taken", SCHEDULER_PRIORITY_LOW, 50, 10);
+	headers[2].window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	headers[2].has_window_start = true;
+	headers[2].window_start = dark;
+	headers[2].has_window_end = true;
+	headers[2].window_end = dark + 20 * 60;
+	for (int i = 0; i < 3; i++) {
+		build_task(i);
+	}
+	scheduler_plan_hook hooks[1] = { { end, 120, false } };
+	int stored = indigo_scheduler_plan_with_hooks(&sky, tasks, 3, hooks, 1, T_NOVEMBER_NOON, end, 0, 0, runs, 256);
+	ASSERT_EQ_INT(256, stored);
+	for (int i = 0; i < stored; i++) {
+		ASSERT_EQ_INT(0, runs[i].task);
+	}
+	time_t cut = indigo_scheduler_plan_cut(runs, stored, 256, end);
+	ASSERT_EQ_INT((int)runs[255].end, (int)cut);
+	ASSERT_TRUE(cut < end);
+	// both left-out tasks could run tonight by their own constraints, only the first one after the cut
+	ASSERT_TRUE(indigo_scheduler_points_next(&sky, &points[1], &headers[1], T_NOVEMBER_NOON, tasks[1].duration, end, NULL) > 0);
+	ASSERT_TRUE(indigo_scheduler_points_next(&sky, &points[2], &headers[2], T_NOVEMBER_NOON, tasks[2].duration, end, NULL) > 0);
+	ASSERT_TRUE(indigo_scheduler_points_next(&sky, &points[1], &headers[1], cut, tasks[1].duration, end, NULL) > 0);
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_points_next(&sky, &points[2], &headers[2], cut, tasks[2].duration, end, NULL));
+	// a plan that ended at the end with 255 runs and the end hook as the 256th entry was not cut
+	static scheduler_plan_run synthetic[256];
+	for (int i = 0; i < 255; i++) {
+		synthetic[i] = (scheduler_plan_run){ 0, -1, i + 1, dark + i * 60, dark + i * 60 + 60, false };
+	}
+	synthetic[255] = (scheduler_plan_run){ -1, 0, 1, end, end + 120, false };
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_plan_cut(synthetic, 256, 256, end));
+	// a hook before the end counts, the plan is cut after the last task run
+	synthetic[255].start = end - 600;
+	synthetic[255].end = end - 480;
+	ASSERT_EQ_INT((int)(dark + 255 * 60), (int)indigo_scheduler_plan_cut(synthetic, 256, 256, end));
+	// fewer runs than the limit are never a cut
+	ASSERT_EQ_INT(0, (int)indigo_scheduler_plan_cut(synthetic, 200, 256, end));
+}
+
 // deterministic pseudo random numbers, the tests never depend on the platform rand()
 static uint32_t random_state = 20261113;
 
@@ -413,6 +462,46 @@ static double random_unit(void) {
 
 static double seconds(struct timespec *from, struct timespec *to) {
 	return (to->tv_sec - from->tv_sec) + (to->tv_nsec - from->tv_nsec) / 1e9;
+}
+
+// the plan takes a full task table, SCHEDULER_PLAN_MAX_TASKS tasks, whole: when only the last task can run, both strategies plan it; a call with more tasks plans the first SCHEDULER_PLAN_MAX_TASKS only, as plan.h documents
+static void test_full_task_table(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	int count = SCHEDULER_PLAN_MAX_TASKS + 1;
+	scheduler_header *full_headers = indigo_safe_malloc(sizeof(scheduler_header) * count);
+	scheduler_task_points *full_points = indigo_safe_malloc(sizeof(scheduler_task_points) * count);
+	scheduler_plan_task *full_tasks = indigo_safe_malloc(sizeof(scheduler_plan_task) * count);
+	static scheduler_target_grid no_target;
+	for (int i = 0; i < count; i++) {
+		snprintf(full_headers[i].name, sizeof(full_headers[i].name), "task %d", i);
+		full_headers[i].priority_class = SCHEDULER_PRIORITY_NORMAL;
+		full_headers[i].repeat = 1;
+		full_headers[i].enabled = true;
+		full_headers[i].twilight = SCHEDULER_TWILIGHT_ASTRONOMICAL;
+		indigo_scheduler_points_build(&sky, &no_target, &full_headers[i], &full_points[i]);
+		full_tasks[i].header = full_headers + i;
+		full_tasks[i].target = &no_target;
+		full_tasks[i].points = full_points + i;
+		full_tasks[i].duration = 1800;
+		full_tasks[i].runs_left = 1;
+		// only the last task of the table and the one beyond it can run
+		full_tasks[i].selectable = i >= SCHEDULER_PLAN_MAX_TASKS - 1;
+	}
+	time_t end = indigo_scheduler_night_end(&sky, T_NOVEMBER_NOON);
+	int planned = indigo_scheduler_plan(&sky, full_tasks, SCHEDULER_PLAN_MAX_TASKS, T_NOVEMBER_NOON, end, 1, 1, runs, 256);
+	ASSERT_EQ_INT(1, planned);
+	ASSERT_EQ_INT(SCHEDULER_PLAN_MAX_TASKS - 1, runs[0].task);
+	scheduler_plan_info info;
+	planned = indigo_scheduler_plan_visibility(&sky, full_tasks, SCHEDULER_PLAN_MAX_TASKS, NULL, 0, T_NOVEMBER_NOON, end, 1, 1, NULL, NULL, 0, runs, 256, &info);
+	ASSERT_EQ_INT(1, planned);
+	ASSERT_EQ_INT(SCHEDULER_PLAN_MAX_TASKS - 1, runs[0].task);
+	// beyond the limit the last task is not taken
+	planned = indigo_scheduler_plan(&sky, full_tasks, count, T_NOVEMBER_NOON, end, 1, 1, runs, 256);
+	ASSERT_EQ_INT(1, planned);
+	ASSERT_EQ_INT(SCHEDULER_PLAN_MAX_TASKS - 1, runs[0].task);
+	free(full_headers);
+	free(full_points);
+	free(full_tasks);
 }
 
 static void test_performance(void) {
@@ -1957,6 +2046,8 @@ static void test_visibility_flip_never_fewer_runs(void) {
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "score", test_score },
+		{ "full_task_table", test_full_task_table },
+		{ "plan_cut", test_plan_cut },
 		{ "altitude_term", test_altitude_term },
 		{ "altitude_term_is_relative", test_altitude_term_is_relative },
 		{ "runs_near_transit", test_runs_near_transit },

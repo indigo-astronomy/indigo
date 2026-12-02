@@ -212,6 +212,10 @@ static void test_rejected_headers(void) {
 	assert_rejected("// @task 12345678901234567890123456789012345678901\n" BODY, "line 1: @task");
 	assert_rejected("// @task A\x01\n" BODY, "line 1: @task");
 	assert_rejected("// @task A|B\n" BODY, "line 1: @task");
+	// "#<n>" in a command always means a task ID, so a name never starts with '#'; inside a name '#' is allowed
+	assert_rejected("// @task #42\n" BODY, "line 1: @task");
+	assert_rejected("// @task #Orion\n" BODY, "line 1: @task");
+	ASSERT_TRUE(parse("// @task Orion #2\n" BODY));
 }
 
 // the line, key, @ha, sexagesimal and absolute window forms the other cases do not reach

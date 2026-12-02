@@ -225,7 +225,7 @@ static const struct {
 
 // labels the data of a run with its task, before the script runs; nothing is applied when the Imager Agent is not known
 // a hook may deselect the camera, which takes CCD_LOCAL_MODE from the Imager Agent and loses the restore, so a hook is not labelled; only its @folder sets the folder
-static void apply_context(indigo_device *device, scheduler_task *task, int run_number) {
+static void apply_context(indigo_device *device, scheduler_task *task) {
 	bool hook = PRIVATE_DATA->kind != RUN_TASK;
 	PRIVATE_DATA->context_applied = PRIVATE_DATA->context_fits = false;
 	PRIVATE_DATA->context_headers = 0;
@@ -256,7 +256,10 @@ static void apply_context(indigo_device *device, scheduler_task *task, int run_n
 		char night[32];
 		fits_string(task->header.name, value, sizeof(value));
 		set_fits_header(device, "SCHTASK", value);
-		snprintf(value, sizeof(value), "%d", run_number);
+		// the run ID, "#<task ID>.<run>"
+		char run[32];
+		snprintf(run, sizeof(run), "#%d.%d", task->id, PRIVATE_DATA->run_id);
+		fits_string(run, value, sizeof(value));
 		set_fits_header(device, "SCHRUN", value);
 		indigo_timetoisolocal(time(NULL) - 12 * 3600, night, sizeof(night));
 		night[10] = 0;
@@ -304,6 +307,11 @@ static void restore_context(indigo_device *device) {
 
 void stop_scheduler(indigo_device *device, indigo_property_state state, const char *message) {
 	scheduler_process_state from = process_state(device);
+	// the hold ends with the stop, and the stopped period lasts until the next START
+	end_event(device, RECORD_KIND_HOLD);
+	if (PRIVATE_DATA->started) {
+		begin_event(device, RECORD_KIND_STOPPED, message);
+	}
 	release_owner(device);
 	PRIVATE_DATA->started = false;
 	if (!PRIVATE_DATA->context_applied) {
@@ -320,19 +328,51 @@ void stop_scheduler(indigo_device *device, indigo_property_state state, const ch
 	set_scheduler_state(device, state, message);
 }
 
-// records the end of the current run with the run and priority columns the plan shows for it
-static void add_history(indigo_device *device, scheduler_task *task, run_result result, const char *reason) {
-	char mark = PRIVATE_DATA->kind != RUN_TASK ? 'H' : is_urgent(task) ? 'U' : ' ';
-	char priority[48], text[48];
-	int repeat = 0;
-	if (PRIVATE_DATA->kind != RUN_TASK) {
-		snprintf(priority, sizeof(priority), "hook %s", plan_hook_name(PRIVATE_DATA->kind));
+// the running record of a run that starts, SCHEDULER_DATA_MODEL.md section 3, with the priority column of the plan and the expected end and quality
+static void begin_run_record(indigo_device *device, scheduler_task *task, run_kind kind) {
+	scheduler_record *run = &PRIVATE_DATA->records.running;
+	char priority[SCHEDULER_PRIORITY_SIZE], text[SCHEDULER_PRIORITY_SIZE];
+	memset(run, 0, sizeof(*run));
+	run->task = task->id;
+	run->number = PRIVATE_DATA->run_id;
+	if (kind != RUN_TASK) {
+		run->kind = RECORD_KIND_HOOK;
+		snprintf(priority, sizeof(priority), "hook %s", plan_hook_name(kind));
 	} else {
+		run->kind = is_urgent(task) ? RECORD_KIND_URGENT : RECORD_KIND_TASK;
 		snprintf(priority, sizeof(priority), "%s", task_priority_text(device, task, text, sizeof(text)));
-		repeat = task->header.repeat;
+		run->done = task->runs;
+		run->repeat = task->header.repeat;
 	}
-	scheduler_history_insert(&PRIVATE_DATA->history, task->header.name, PRIVATE_DATA->run_number, repeat, priority, PRIVATE_DATA->run_start, time(NULL), result, mark, reason);
-	update_history_property(device);
+	run->start = PRIVATE_DATA->run_start;
+	run->end = run->start + task_duration(task, NULL);
+	run->state = RECORD_RUNNING;
+	run->quality = run_quality(device, task, run->start, run->end);
+	scheduler_night_date(run->start, site_longitude(device), run->night, sizeof(run->night));
+	scheduler_record_set_text(run, task->header.name, priority, "");
+	PRIVATE_DATA->records.running_valid = true;
+	scheduler_records_touch(&PRIVATE_DATA->records);
+}
+
+// the end of the current run: its record is appended to the log and the history, with the successful runs counted and the quality achieved, or the expected one when the sky grid no longer covers the start
+static void add_history(indigo_device *device, scheduler_task *task, run_result result, const char *reason) {
+	scheduler_record *run = &PRIVATE_DATA->records.running;
+	if (!PRIVATE_DATA->records.running_valid) {
+		begin_run_record(device, task, PRIVATE_DATA->kind);
+	}
+	PRIVATE_DATA->records.running_valid = false;
+	scheduler_records_touch(&PRIVATE_DATA->records);
+	run->end = time(NULL);
+	run->state = run_result_state(result);
+	if (run->repeat > 0 && result == RESULT_SUCCEEDED) {
+		run->done = task->runs + 1;
+	}
+	int quality = run_quality(device, task, run->start, run->end);
+	if (quality >= 0) {
+		run->quality = quality;
+	}
+	scheduler_record_set_text(run, run->name, run->priority, reason);
+	finish_record(device, run);
 }
 
 // a run or hook that ends RUN_END_TOLERANCE or more before or after its planned end changes the plan, which is computed anew from its end; one that ends on time keeps it
@@ -413,11 +453,11 @@ static void finish_hook(indigo_device *device, run_result result, const char *me
 // a one-off urgent task that ends leaves the task list, its outcome is counted apart
 static void count_urgent(indigo_device *device, bool success) {
 	if (success) {
-		if (PRIVATE_DATA->history.urgent_done < MAX_URGENT_COUNT) {
-			PRIVATE_DATA->history.urgent_done++;
+		if (PRIVATE_DATA->urgent_done < MAX_URGENT_COUNT) {
+			PRIVATE_DATA->urgent_done++;
 		}
-	} else if (PRIVATE_DATA->history.urgent_failed < MAX_URGENT_COUNT) {
-		PRIVATE_DATA->history.urgent_failed++;
+	} else if (PRIVATE_DATA->urgent_failed < MAX_URGENT_COUNT) {
+		PRIVATE_DATA->urgent_failed++;
 	}
 }
 
@@ -600,8 +640,10 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->current = slot;
 	PRIVATE_DATA->kind = kind;
 	PRIVATE_DATA->run_start = time(NULL);
-	PRIVATE_DATA->run_number = kind == RUN_TASK ? task->runs + 1 : 1;
-	apply_context(device, task, PRIVATE_DATA->run_number);
+	// every start, of a task or a hook, takes the next run number of the task; it is saved with the status at the end of the run
+	PRIVATE_DATA->run_id = task->next_run++;
+	begin_run_record(device, task, kind);
+	apply_context(device, task);
 	set_phase(device, RUN_STARTING);
 	PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTINGS_START_TIMEOUT_ITEM->number.value;
 	PRIVATE_DATA->due.plan_dirty = true;
@@ -627,7 +669,6 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 		}
 		indigo_send_message(device, NULL, "Starting hook '%s'", task->header.name);
 	}
-	refresh(device);
 	// the Scripting Agent runs the scripts in the order they are sent, the take comes before the task when the tick has not sent it yet
 	if (PRIVATE_DATA->started && !PRIVATE_DATA->owner_released && !owner_is_current(device)) {
 		send_owner_script(device, true);
@@ -671,8 +712,10 @@ static void refresh_sky(indigo_device *device, time_t now) {
 		if (sky->valid) {
 			sky->valid = false;
 			for (int i = 0; i < MAX_TASKS; i++) {
-				PRIVATE_DATA->tasks[i].target.valid = false;
-				PRIVATE_DATA->tasks[i].points.valid = false;
+				if (PRIVATE_DATA->tasks[i].sky != NULL) {
+					PRIVATE_DATA->tasks[i].sky->target.valid = false;
+					PRIVATE_DATA->tasks[i].sky->points.valid = false;
+				}
 			}
 			PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 		}
@@ -708,8 +751,8 @@ static bool estimate_pending(indigo_device *device, int slot) {
 
 // updates delays and expiry of all tasks
 static void update_task_states(indigo_device *device, time_t now) {
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		int slot = PRIVATE_DATA->order[i];
+	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
+		int slot = PRIVATE_DATA->slots[i];
 		scheduler_task *task = PRIVATE_DATA->tasks + slot;
 		if (is_hook(device, task)) {
 			continue;
@@ -930,8 +973,8 @@ static void process_estimation(indigo_device *device) {
 	if (!ready) {
 		return;
 	}
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->order[i];
+	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
+		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];
 		if (task->estimate_needed && task->state != TASK_RUNNING) {
 			task->estimate_needed = false;
 			int token = ++PRIVATE_DATA->token;
@@ -941,7 +984,7 @@ static void process_estimation(indigo_device *device) {
 			observed->estimate_received = false;
 			observed->estimate_counts = false;
 			pthread_mutex_unlock(&observed->mutex);
-			PRIVATE_DATA->estimate_slot = PRIVATE_DATA->order[i];
+			PRIVATE_DATA->estimate_slot = PRIVATE_DATA->slots[i];
 			PRIVATE_DATA->estimate_deadline = indigo_monotonic_time() + ESTIMATE_TIMEOUT;
 			const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
 			const char *values[] = { script };
@@ -970,8 +1013,8 @@ static void process_library(indigo_device *device) {
 		return;
 	}
 	bool needed = PRIVATE_DATA->started;
-	for (int i = 0; i < PRIVATE_DATA->order_count && !needed; i++) {
-		needed = PRIVATE_DATA->tasks[PRIVATE_DATA->order[i]].estimate_needed;
+	for (int i = 0; i < PRIVATE_DATA->slot_count && !needed; i++) {
+		needed = PRIVATE_DATA->tasks[PRIVATE_DATA->slots[i]].estimate_needed;
 	}
 	if (needed && (PRIVATE_DATA->library_sent == 0 || indigo_monotonic_time() - PRIVATE_DATA->library_sent > LIBRARY_RETRY_INTERVAL)) {
 		load_library(device);
@@ -1191,8 +1234,8 @@ static bool idle_task(indigo_device *device, scheduler_idle *idle) {
 static bool idle_hook(indigo_device *device, scheduler_idle *idle) {
 	time_t now = idle->now;
 	PRIVATE_DATA->chain_slot = -1;
-	for (int i = 0; i < PRIVATE_DATA->order_count; i++) {
-		if (estimate_pending(device, PRIVATE_DATA->order[i])) {
+	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
+		if (estimate_pending(device, PRIVATE_DATA->slots[i])) {
 			PRIVATE_DATA->idle_since = 0;
 			return true;
 		}
@@ -1247,8 +1290,10 @@ static void step_flip(indigo_device *device, scheduler_pass_state *pass) {
 	pass->plan = PRIVATE_DATA->due.plan_dirty || indigo_monotonic_time() >= PRIVATE_DATA->due.plan_due;
 }
 
+// the sky grid, then the sky data of the tasks that need it, before any step reads it
 static void step_sky(indigo_device *device, scheduler_pass_state *pass) {
 	refresh_sky(device, pass->now);
+	update_sky_data(device);
 }
 
 static void step_nights(indigo_device *device, scheduler_pass_state *pass) {
@@ -1323,17 +1368,17 @@ void scheduler_pass(indigo_device *device) {
 	for (int i = 0; i < (int)(sizeof(pass_steps) / sizeof(pass_steps[0])); i++) {
 		pass_steps[i](device, &pass);
 	}
-	refresh(device);
 	// a valid VISIBILITY plan is kept, it is not computed again at every check
 	if (pass.plan && !PRIVATE_DATA->due.plan_dirty && visibility_plan_valid(device, pass.now)) {
 		PRIVATE_DATA->due.plan_due = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
 	} else if (pass.plan || PRIVATE_DATA->due.plan_dirty) {
 		plan_now(device, pass.now);
 	}
-	// history entries leave the window of the timeline at the regular check, also while a task runs
-	if (pass.plan || PRIVATE_DATA->due.timeline_dirty) {
-		update_timeline(device);
+	// history entries leave the window of the history at the regular check, also while a task runs
+	if (pass.plan) {
+		prune_history(device, pass.now);
 	}
+	publish_views(device, pass.now);
 	PRIVATE_DATA->publication.deferred = false;
 	publish_pending(device);
 	if (PRIVATE_DATA->due.save_due > 0 && indigo_monotonic_time() >= PRIVATE_DATA->due.save_due) {

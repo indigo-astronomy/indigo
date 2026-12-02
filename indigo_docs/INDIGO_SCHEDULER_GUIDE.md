@@ -35,7 +35,7 @@ See also: [Sequencer.js](../indigo_drivers/agent_scripting/library/Sequencer.md)
 - The duration of a run comes from `@duration`, from the last successful run or from an estimate of the sequence. See [Task duration](#task-duration).
 - Every task has a priority class, `low`, `normal`, `high` or `urgent`, and a level. Within a class, a score adds bonuses for setting targets and for targets near culmination. See [Priorities](#priorities).
 - Two strategies: `COMPACT` starts the best task at once, `VISIBILITY` plans the night so that targets run close to their culmination. See [Choosing a strategy](#choosing-a-strategy).
-- The night plan shows the expected runs and hooks for the rest of the night. The task list marks the tasks without a planned run as `UNPLANNED`, with the reason. See [The night plan](#the-night-plan).
+- The night plan shows the expected runs and hooks for the rest of the night. The task list flags the tasks without a planned run as `unplanned`, with the reason. See [The night plan](#the-night-plan).
 - The night plan takes meridian flips into account, and `VISIBILITY` avoids short flips. See [Meridian flips](#meridian-flips).
 
 **Runs**
@@ -106,21 +106,18 @@ The examples in this guide use `indigo_prop_tool`, which can do everything:
   ```
 
 - **Set short values** with `set`. It splits values at `;`, so it cannot send a task. `ITEM=` or `ITEM=""` sends an empty value. This clears a text item, such as a hook.
-- **Read values** with `get`. It prints light items as `ON` or `OFF`, or with `-e` as their state, but never their text.
-- **Read the task list, the night plan and the timeline** with `list -e`. It prints the label of each item after `  # `, and the state of each light as `IDLE`, `OK`, `BUSY` or `ALERT`:
+- **Read values** with `get`. `indigo_prop_tool` prints only the first 80 characters of a long text unless you add `-f`, which prints the whole text.
+- **Read the task list, the night plan, the timeline and the history** with `get -f`. They are text tables, see [Views](#views): the task list has a row per task item, the others have their rows in `ENTRIES`, one per line:
 
   ```
-  indigo_prop_tool list -e "Scheduler Agent.AGENT_SCHEDULER_TIMELINE"
-  ```
-
-  ```
-  Scheduler Agent.AGENT_SCHEDULER_TIMELINE.LINE_0 = OK  # 2026-11-20 20:02-20:02 | Test | run 1/1 | normal 50 | SUCCEEDED | -
-  ```
-
-  The whole history is the text of `AGENT_SCHEDULER_HISTORY`, one line per run. `indigo_prop_tool` prints only the first 80 characters of a long text unless you add `-f`, which prints the whole text:
-
-  ```
+  indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASKS"
+  indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_PLAN.NIGHT;ENTRIES"
+  indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TIMELINE.ENTRIES"
   indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES"
+  ```
+
+  ```
+  2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
   ```
 - **Reach a remote server** with `-r host` after the command word, for example `indigo_prop_tool get -r host ...`. Options before the command word are not recognised.
 - **See the result** with `-s`. It prints the state of the property you change: `[OK]` for an accepted upload, `[ALERT]` for a rejected one.
@@ -150,7 +147,7 @@ This walk-through needs only the Scheduler and Scripting Agents. The test task w
 
    An accepted upload ends with `[OK]`. A rejected one ends with `[ALERT]` and a message that names the problem, for example `Scheduler Agent: Task rejected: line 2: @bogus: unknown key`.
 
-   The task appears in the task list `AGENT_SCHEDULER_TASK_STATE` as `Test | QUEUED | normal 50 | run 0/1 | retries left 0 | 0h01 set | -`. `indigo_prop_tool list -e "Scheduler Agent.AGENT_SCHEDULER_TASK_STATE"` shows it. The column before the last is the duration and where it comes from. `set` means that it comes from `@duration`. The last column is the reason why a task will not run, `-` here. The task also gets its own property, `AGENT_SCHEDULER_TASK_0`.
+   The task gets its task ID, `#1` for the first task, and its own property, `AGENT_SCHEDULER_TASK_1`. It appears in the task list `AGENT_SCHEDULER_TASKS` as the item `1`, `#1 | Test | QUEUED | - | normal 50 | 0/1 | 0 | 0h01 set | 2026-11-20T20:02:00Z | - | -`. `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASKS"` shows it; its `HEADER` item names the columns. `0h01 set` is the duration and where it comes from, `set` means that it comes from `@duration`. The time is the planned start of its next run. The last column is the reason why a task will not run, `-` here.
 
 3. Start the scheduler:
 
@@ -164,19 +161,21 @@ This walk-through needs only the Scheduler and Scripting Agents. The test task w
    indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_CURRENT.CURRENT;REASON"
    ```
 
-   While the task runs, `CURRENT` is `Test`. Ten seconds later the task is `DONE`. Nothing is left to do, so the scheduler stops by itself with the message `All tasks finished, the scheduler stopped`.
+   While the task runs, `CURRENT` is its run ID and name, `#1.1 Test`. Ten seconds later the task is `DONE`. Nothing is left to do, so the scheduler stops by itself with the message `All tasks finished, the scheduler stopped`.
 
    The history `AGENT_SCHEDULER_HISTORY` now has the run, and the timeline `AGENT_SCHEDULER_TIMELINE` shows it before the planned runs, of which there are none left. Show the timeline with:
 
    ```
-   indigo_prop_tool list -e "Scheduler Agent.AGENT_SCHEDULER_TIMELINE"
+   indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TIMELINE.ENTRIES"
    ```
 
-   The run is its item, for example:
+   The run is a row, for example:
 
    ```
-   Scheduler Agent.AGENT_SCHEDULER_TIMELINE.LINE_0 = OK  # 2026-11-20 20:02-20:02 | Test | run 1/1 | normal 50 | SUCCEEDED | -
+   2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
    ```
+
+   The stopped scheduler adds an event row after it, `E1 | - | stopped`, with the state `ACTIVE` until the next `START`.
 
 5. Remove the task:
 
@@ -237,8 +236,8 @@ indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_ADD_TASK.TASK=m3
 The task name comes from `@task`, not from the file name. On upload, three things happen:
 
 1. **The scheduler checks the header.** A wrong header rejects the upload, and nothing is stored. A message names the problem, for example `Task rejected: line 4: @altitude: expected '> degrees' with degrees 0-90`.
-2. **The scheduler stores the task.** The task gets a line in the task list and its own property `AGENT_SCHEDULER_TASK_<n>`.
-3. **The scheduler estimates the duration.** An error in the body, even a syntax error, marks the task `SCRIPT ERROR`. The task does not run until you fix it.
+2. **The scheduler stores the task.** The task gets a task ID, for example `#42`, a line in the task list and its own property `AGENT_SCHEDULER_TASK_42`. The scheduler answers `Task #42 'M31 LRGB' added`.
+3. **The scheduler estimates the duration.** An error in the body, even a syntax error, flags the task `script error` in the task list. The task does not run until you fix it.
 
 Details: [Header syntax](#header-syntax), [Header keys](#header-keys), [Rules for the body](#rules-for-the-body), [Managing tasks](#managing-tasks).
 
@@ -271,7 +270,7 @@ The Moon keys apply only while the Moon is above the horizon.
 
 The default `MIN_ALTITUDE` of 20° holds every target with a lower `@altitude`, or without one, at 20°. Set `MIN_ALTITUDE` to 0 to let such tasks run down to their own `@altitude` or to the horizon.
 
-A task whose target can never stand within the limits shows `UNREACHABLE`. This happens when `MAX_ALTITUDE` is not above the task's `@altitude`, when the target culminates below the effective minimum, or when a circumpolar target never sinks below `MAX_ALTITUDE`. A message says why, for example `Task 'M31' can never run: the target culminates at 15.3°, below the minimum altitude 20°`, and the last column of its label in the task list gives the same reason, `culminates at 15.3°, below the minimum altitude 20°`. The task is skipped until a change of the limits, the site or the task makes it reachable again. A target that never rises at all is reported as `never rises above the horizon`. A hook task is never marked: hooks ignore the sky constraints.
+A task whose target can never stand within the limits has the flag `unreachable` in the task list. This happens when `MAX_ALTITUDE` is not above the task's `@altitude`, when the target culminates below the effective minimum, or when a circumpolar target never sinks below `MAX_ALTITUDE`. A message says why, for example `Task 'M31' can never run: the target culminates at 15.3°, below the minimum altitude 20°`, and the last column of its row in the task list gives the same reason, `culminates at 15.3°, below the minimum altitude 20°`. The task is skipped until a change of the limits, the site or the task makes it reachable again. A target that never rises at all is reported as `never rises above the horizon`. A hook task is never marked: hooks ignore the sky constraints.
 
 **Time windows.** A window has a start, an end, or both:
 
@@ -378,7 +377,7 @@ With the default settings, each bonus adds at most 100 points. The two bonuses t
 
 Even at the highest weights, the bonuses never lift a task into a higher class.
 
-**Equal scores.** When two tasks have the same score, the task higher in the task list wins. `MOVE_UP` and `MOVE_DOWN` change the list order.
+**Equal scores.** When two tasks have the same score, the task with the lower task ID wins, that is the older task. To prefer a task, raise its `@priority` level.
 
 **A bonus is not a condition.** Bonuses only rank the tasks that can run now. A task with no bonus still starts when it has the best score, or when it is the only task that can run. Only the constraints decide whether a task can run.
 
@@ -404,7 +403,7 @@ The scheduler decides what to start each time nothing runs:
 
 Each decision has four steps.
 
-1. **Find the tasks that can run now.** A task can run now when all its constraints hold from now until the end of its run. Example: a one-hour run on a target with `@altitude > 30`. If the target sinks below 30° after twenty minutes, the task cannot run now. It shows `WAITING` in the task list, with the reason `target below the altitude limit before the end of the run`, or `UNPLANNED` when no later run fits in the night plan.
+1. **Find the tasks that can run now.** A task can run now when all its constraints hold from now until the end of its run. Example: a one-hour run on a target with `@altitude > 30`. If the target sinks below 30° after twenty minutes, the task cannot run now. It shows `WAITING` in the task list, with the reason `target below the altitude limit before the end of the run`, or keeps its state with the flag `unplanned` when no later run fits in the night plan.
 2. **Start an urgent task, if one can run.** When several urgent tasks can run, the one submitted first starts.
 3. **Rank the other tasks.** The class decides first, then the score.
 4. **Start the best task.** When it starts depends on the strategy:
@@ -515,17 +514,17 @@ When the queue fills the night, `VISIBILITY` only fine-tunes the times. The flip
 
 ### The night plan
 
-The night plan `AGENT_SCHEDULER_PLAN` shows what the scheduler expects to do for the rest of the night. It has one item per planned run, in order:
+The night plan `AGENT_SCHEDULER_PLAN` shows what the scheduler expects to do for the rest of the night. Its `ENTRIES` have one row per planned run, in order:
 
 ```
-2026-11-20 20:14-20:44 | SN 2026abc | run 1/1 | urgent | PLANNED | -
-2026-11-20 20:44-22:36 | M31 LRGB | run 1/2 | normal 60 | PLANNED | -
-2026-11-20 23:36-01:28 | M31 LRGB | run 2/2 | normal 60 | PLANNED | -
-2026-11-21 01:45-02:45 | M81 | run 1/1 | normal 50 | PLANNED | -
-2026-11-21 05:10-05:12 | Morning | - | hook night end | PLANNED | -
+2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:00Z | #9.1 | SN 2026abc | urgent | urgent | PLANNED | 0/1 | 78% | -
+2026-11-20 | 2026-11-20T20:44:00Z | 2026-11-20T22:36:00Z | #3.2 | M31 LRGB | task | normal 60 | PLANNED | 1/3 | 85% | -
+2026-11-20 | 2026-11-20T23:36:00Z | 2026-11-21T01:28:00Z | #3.3 | M31 LRGB | task | normal 60 | PLANNED | 2/3 | 91% | -
+2026-11-20 | 2026-11-21T01:45:00Z | 2026-11-21T02:45:00Z | #5.1 | M81 | task | normal 50 | PLANNED | 0/1 | 88% | -
+2026-11-20 | 2026-11-21T05:10:00Z | 2026-11-21T05:12:00Z | #2.6 | Morning | hook | hook night end | PLANNED | - | - | -
 ```
 
-Each run shows its expected start and end in UTC, the task, the run number and the priority. The night hooks appear at their expected times, such as `Morning` above. A gap between two runs is idle time. With `COMPACT`, nothing can run in the gap. With `VISIBILITY`, the plan waits there for a better time. The plan lists only the planned runs. A task that will not run before the end of the plan is not listed: the task list shows it as `UNPLANNED`, with the reason in the last column, for example `M42 | UNPLANNED | normal 50 | run 0/1 | retries left 0 | 1h00 set | target below the altitude limit`. Disabled tasks, tasks with a script error and `UNREACHABLE` tasks keep their states there.
+Each run shows its expected start and end in UTC, the run ID it will get, the task, the priority, the successful runs of the repeat before it and the expected quality. Its `NIGHT` item gives the night, its dusk and dawn and the end of the plan. The night hooks appear at their expected times, such as `Morning` above. A gap between two runs is idle time. With `COMPACT`, nothing can run in the gap. With `VISIBILITY`, the plan waits there for a better time. The plan lists only the planned runs. A task that will not run before the end of the plan is not listed: the task list flags it `unplanned`, with the reason in the last column, for example `#7 | M42 | QUEUED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit`. Disabled tasks, tasks with a script error and unreachable tasks keep their flags there.
 
 **The plan is a forecast.** It assumes that every run succeeds and takes its expected duration. It cannot show where an urgent task will interrupt a run. During the day the plan shows the coming night. While the scheduler is stopped, it shows the plan that `START` would follow.
 
@@ -584,7 +583,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HOOKS.STARTUP=Startup;SHUT
 
 A session lasts from `START` until the scheduler stops. `START` runs `Startup`, which unparks the mount and sets the flip for the session. After `IDLE_HOOK_DELAY` minutes without a task start, `Park` parks the mount. `Unpark` unparks it before the next task. `Park` parks it again when the scheduler stops.
 
-A hook task is never scheduled as an ordinary task. Its constraints are ignored. The task list shows it with the state `HOOK`.
+A hook task is never scheduled as an ordinary task. Its constraints are ignored. The task list shows it with the flag `hook`.
 
 **The scheduler night.** `STARTUP` and `SHUTDOWN` run once per session, which may last many nights. The night hooks `NIGHT_START` and `NIGHT_END` run every night. They follow the **scheduler night**.
 
@@ -749,7 +748,7 @@ Details: [Meridian flip rules](#meridian-flip-rules).
 By default, the Imager Agent saves the frames of all tasks into the same folder. The scheduler can mark the frames with the task that made them. Before every run, it sets on the Imager Agent:
 
 - the **object name** to the task name, so `%o` in the file name prefix stands for the task;
-- the FITS keywords **`SCHTASK`**, **`SCHRUN`** and **`SCHNIGHT`**: the task name, the run number and the date of the night;
+- the FITS keywords **`SCHTASK`**, **`SCHRUN`** and **`SCHNIGHT`**: the task name, the run ID and the date of the night;
 - the FITS keywords **`OBSERVER`**, **`PI_NAME`** and **`PROPID`**, from the header keys `@observer`, `@pi` and `@project`;
 - a **folder** of the task's own, if you ask for it.
 
@@ -842,18 +841,19 @@ Every run, including a rerun, executes the whole sequence from the beginning. Fr
 
 **What counts as success.** A run succeeds when its sequence ends in the Ok state, even when it ends early through a checkpoint. A sequence that ends in the Alert state fails.
 
-**The history.** `AGENT_SCHEDULER_HISTORY` is a text with one line per finished run, newest last:
+**The history.** `AGENT_SCHEDULER_HISTORY` is a text with one row per finished run or event of the last 7 nights, newest last:
 
 ```
-2026-11-20 20:02-20:04 | Evening | - | hook night start | SUCCEEDED | -
-2026-11-20 20:44-21:10 | M31 LRGB | run 1/2 | normal 60 | PREEMPTED | by SN 2026abc
-2026-11-20 21:10-21:40 | SN 2026abc | run 1/1 | urgent | SUCCEEDED | -
-2026-11-21 01:28-03:31 | NGC 7000 Ha | run 1/1 | normal 50 | SUCCEEDED | -
+2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:04:10Z | #3.1 | Evening | hook | hook night start | SUCCEEDED | - | - | -
+2026-11-20 | 2026-11-20T20:44:00Z | 2026-11-20T21:10:05Z | #12.1 | M31 LRGB | task | normal 60 | PREEMPTED | 0/2 | 88% | by SN 2026abc
+2026-11-20 | 2026-11-20T21:10:05Z | 2026-11-20T21:40:12Z | #14.1 | SN 2026abc | urgent | urgent | SUCCEEDED | 1/1 | - | -
+2026-11-20 | 2026-11-20T21:50:30Z | 2026-11-20T22:31:02Z | E5 | - | hold | - | ENDED | - | - | unsafe conditions
+2026-11-20 | 2026-11-21T01:28:00Z | 2026-11-21T03:31:44Z | #9.4 | NGC 7000 Ha | task | normal 50 | SUCCEEDED | 1/1 | 93% | -
 ```
 
-Each line shows the time, the task, the run, the priority and the result, in the columns of the night plan. A failed run usually ends with the failure message of the step that failed.
+Each row shows the night, the start and end in UTC, the run ID, the task, the kind, the priority, the result, the successful runs of the repeat, the run quality and the reason. The rows `E<n>` are periods without task work: the unsafe hold (`hold`) and a stopped scheduler (`stopped`). A failed run usually ends with the failure message of the step that failed. The scheduler also writes every row to a log file, from which it reads the history after a restart and answers queries of older nights.
 
-**The timeline.** `AGENT_SCHEDULER_TIMELINE` puts the recent history and the night plan into one list: the runs that ended within the last 16 hours, then the running task and the planned runs. A finished run is Ok when it succeeded and Alert otherwise, the running one is Busy and the planned ones are Idle. `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` sets how many hours of history it shows: `-1` for all of it, `0` for none.
+**The timeline.** `AGENT_SCHEDULER_TIMELINE` puts the recent history and the night plan into one table: the runs and events that ended within the last 16 hours, the active event, the running run and the planned runs, in start order. A run has the same row there as in the history or the plan; its state says whether it succeeded, runs or is planned. `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` sets how many hours of history it shows: `-1` for all of it, `0` for none.
 
 Details: [The history](#the-history).
 
@@ -871,7 +871,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CONTROL.STOP=ON"
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CONTROL.ABORT=ON"
 ```
 
-**The automatic stop.** The scheduler stops by itself, after its `SHUTDOWN` hook, when every task is `DONE`, `FAILED`, `EXPIRED`, disabled or has a script error. With no tasks at all, or only hook tasks, it keeps running, ready for urgent tasks. A task that you add or reset before the shutdown hook starts cancels this automatic stop.
+**The automatic stop.** The scheduler stops by itself, after its `SHUTDOWN` hook, when every task other than a hook task is `DONE`, `FAILED` or `EXPIRED`, is disabled, has a script error or is unreachable. With no tasks at all, or only hook tasks, it keeps running, ready for urgent tasks. A task that you add or reset before the shutdown hook starts cancels this automatic stop.
 
 **Several nights.** Leave the scheduler started, and the unfinished tasks continue the next night.
 
@@ -1032,7 +1032,7 @@ See also: [Constraints](#constraints), [Priorities](#priorities), [Where the dat
 - **Whole run.** All constraints must hold from the start of a run until its expected end. The scheduler checks this when the task would start, with the expected duration.
 - **Five-minute grid.** The sky constraints are checked every five minutes. A task with a twilight limit, set by `@twilight` or by default with `@target`, may therefore start up to five minutes after it.
 - **Horizon.** A task with `@target` needs the target above 0°, even without `@altitude`.
-- **Altitude limits.** A task with `@target` needs the target at or above the larger of `MIN_ALTITUDE` and `@altitude`, and at or below `MAX_ALTITUDE`. A task whose target can never meet them is `UNREACHABLE`: `MAX_ALTITUDE` is not above `@altitude`, the upper culmination `90° − |latitude − declination|` is below the effective minimum, or the lower culmination `|latitude + declination| − 90°` is above `MAX_ALTITUDE`.
+- **Altitude limits.** A task with `@target` needs the target at or above the larger of `MIN_ALTITUDE` and `@altitude`, and at or below `MAX_ALTITUDE`. A task whose target can never meet them is `unreachable`: `MAX_ALTITUDE` is not above `@altitude`, the upper culmination `90° − |latitude − declination|` is below the effective minimum, or the lower culmination `|latitude + declination| − 90°` is above `MAX_ALTITUDE`.
 - **Hour angle.** `@ha 22 .. 2` is not valid, because the range is −12 to +12. Write `@ha 10 .. -10` for a range that wraps across 12h.
 - **The Moon.** `@moon` and `@illumination` are ignored while the Moon is below the horizon.
 - **Moon width.** With `width w`, the required distance is `d / (1 + (t / w)²)`. Here `d` is the distance in the header and `t` the days from full moon.
@@ -1174,11 +1174,12 @@ A hook aborted by the unsafe hold is not a failure. Its history entry has the re
 - One task may serve several hooks, for example `Park` as `SHUTDOWN`, `NIGHT_END` and `IDLE`. The task list shows the first of them, in the order of the `AGENT_SCHEDULER_HOOKS` items.
 - When two hooks naming the same task are due one right after the other, the task runs once. An example is `STARTUP` and `NIGHT_START` on `START` during the night.
 - A hook task is never scheduled as an ordinary task. Its constraints are ignored.
-- The task list shows it as, for example, `Park | HOOK | hook shutdown | - | - | -`. The history shows its runs with `-` as the run and the hook as the priority, for example `hook shutdown`.
+- The task list shows it with the flag `hook`, for example `#4 | Park | QUEUED | hook | hook shutdown | - | - | 0h05 set | - | #4.2 SUCCEEDED | -`. The history shows its runs with the kind `hook`, `-` as the repeat and the hook as the priority, for example `hook shutdown`.
 - Only the night hooks appear in the night plan in advance. `@duration` sets their length there.
+- A hook item takes the task name or the task ID, for example `SHUTDOWN=#7`. The ID keeps naming the task after a rename.
 - To remove a hook, set its item to an empty value: `indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HOOKS.IDLE="`. Its task then becomes an ordinary task, unless it has `@priority hook`.
 
-**Disabled hook tasks.** A hook task disabled with `DISABLE` or `@enabled no` does not run. The scheduler sends a message such as `The idle hook 'Park' is disabled, skipped`, once per idle period. It continues as for a hook that names no task. The night plan leaves the hook out. The task list shows it as, for example, `Park | DISABLED | hook idle | - | - | -`. `ENABLE` makes the hook run again from the next occasion.
+**Disabled hook tasks.** A hook task disabled with `DISABLE` or `@enabled no` does not run. The scheduler sends a message such as `The idle hook 'Park' is disabled, skipped`, once per idle period. It continues as for a hook that names no task. The night plan leaves the hook out. The task list shows it as, for example, `#4 | Park | QUEUED | disabled,hook | hook idle | - | - | 0h05 set | - | - | -`. `ENABLE` makes the hook run again from the next occasion.
 
 **`@priority hook`.** Such a task is a hook task even while no hook names it. It is never scheduled as an ordinary task. Upload it before you name it in `AGENT_SCHEDULER_HOOKS`, so that it does not start at once on a running scheduler.
 
@@ -1260,7 +1261,7 @@ See also: [Urgent tasks](#urgent-tasks).
 | `FITS` | on | Set `SCHTASK`, `SCHRUN` and `SCHNIGHT`, and `OBSERVER`, `PI_NAME` and `PROPID` for the tasks that have the keys |
 | `FOLDER` | off | Save every task in a subfolder named after it (`CCD_LOCAL_MODE.DIR`) |
 
-**FITS keywords.** `SCHTASK` is the task name, in quotes. `SCHRUN` is the run number, as `scheduler_task.run`. `SCHNIGHT` is the date of the night, as `%N` in the file name prefix, for example `'2026-11-16'`.
+**FITS keywords.** `SCHTASK` is the task name, in quotes. `SCHRUN` is the run ID `#<task ID>.<run>`, in quotes, for example `'#42.3'`: the run number counts every start of the task, also failed, preempted, aborted and hook runs, so every frame leads to exactly one run. It is not `scheduler_task.run`, which counts the successful runs towards `@repeat`. `SCHNIGHT` is the date of the night, as `%N` in the file name prefix, for example `'2026-11-16'`.
 
 **Folders.**
 
@@ -1312,12 +1313,13 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TASK_NAME.NAME=M31 LRGB"
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TASK_COMMAND.DISABLE=ON"
 ```
 
+`NAME` takes the task name or the task ID, for example `#42`. A task name never starts with `#`.
+
 | Command | What it does |
 |---|---|
 | `RESET` | Puts the task back to `QUEUED` and clears its run and retry counters. Use it to run a `DONE`, `FAILED` or `EXPIRED` task again, or to retry a task after a script error. A running task cannot be reset |
 | `DISABLE` | Keeps the task but never selects it. A running task finishes its run first. A disabled hook task is skipped like a hook that names no task |
 | `ENABLE` | Undoes `DISABLE`. A task with `@enabled no` in its header stays disabled until you edit the header |
-| `MOVE_UP`, `MOVE_DOWN` | Moves the task in the list. The list order decides only between tasks with equal scores |
 | `RESET_ALL` | Resets every task as `RESET` does. A running task is left alone, and the message says so. Pending urgent tasks keep their order |
 | `DELETE_ALL` | Deletes every stored and urgent task, except the hook tasks. Hook tasks are the tasks named as hooks and the tasks with `@priority hook`. It is accepted only while the scheduler is stopped |
 
@@ -1329,16 +1331,16 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TASK_COMMAND.DISABLE=ON"
 > indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TASK_COMMAND.DELETE_ALL=ON"
 > ```
 
-**Changing the order.** The list order matters only when two tasks have the same score. To prefer a task, raise its `@priority` level, or its class when the level is not enough. With the default weights, the setting and altitude bonuses can outweigh a difference in level.
+**Changing the order.** The task ID decides only when two tasks have the same score: the lower ID, the older task, wins. To prefer a task, raise its `@priority` level, or its class when the level is not enough. With the default weights, the setting and altitude bonuses can outweigh a difference in level.
 
-**Editing a task.** Every stored task has a property `AGENT_SCHEDULER_TASK_<n>` in the group "Tasks". Its property label is the task name. Its `TASK` item holds the full text. The number `<n>` can change after a restart, so find a task by its label:
+**Editing a task.** Every stored task has a property `AGENT_SCHEDULER_TASK_<id>` in the group "Tasks", named by its task ID. Its property label is the task name. Its `TASK` item holds the text exactly as you uploaded it. The task ID never changes, also not after a rename or a restart, and it is never given to another task, so you can keep it. To find a task by its name, look at the labels:
 
 ```
 indigo_prop_tool list -e "Scheduler Agent" | grep -A3 "AGENT_SCHEDULER_TASK_[0-9]"
 ```
 
 ```
-Name : Scheduler Agent.AGENT_SCHEDULER_TASK_0 (RW, TEXT_VECTOR)
+Name : Scheduler Agent.AGENT_SCHEDULER_TASK_42 (RW, TEXT_VECTOR)
 State: OK
 Group: Tasks
 Label: M31 LRGB
@@ -1347,15 +1349,15 @@ Label: M31 LRGB
 To edit the task, change its file and upload it to that property:
 
 ```
-indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_TASK_0.TASK=m31.task"
+indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_TASK_42.TASK=m31.task"
 ```
 
 - An edit is checked like an upload. An invalid edit is rejected, and the stored task stays unchanged.
-- An edit may rename the task by changing `@task`. The new name must be unique.
+- An edit may rename the task by changing `@task`. The new name must be unique. The task keeps its ID.
 - An edit keeps the task's state and counters, but forgets its measured duration. To run a finished task again, use `RESET`.
 - An edit of a running task takes effect when the run ends.
 
-Keep your task files, which are the easiest copy to edit. `indigo_prop_tool get` prints only the first 80 characters of a long text; with `-f` it prints the whole text, for example `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASK_0.TASK" > m31.task`. An INDIGO client shows the full text too.
+Keep your task files, which are the easiest copy to edit. `indigo_prop_tool get` prints only the first 80 characters of a long text; with `-f` it prints the whole text, for example `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASK_42.TASK" > m31.task`. An INDIGO client shows the full text too.
 
 **Deleting a task.** This deletes a stored task or a pending urgent task, including a hook task:
 
@@ -1363,9 +1365,9 @@ Keep your task files, which are the easiest copy to edit. `indigo_prop_tool get`
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_DELETE_TASK.NAME=M31 LRGB"
 ```
 
-A running task is aborted first. The history records the run as `ABORTED`, with the reason `deleted`. The history entries of a deleted task are kept.
+`NAME` may also be the task ID, for example `#42`. A running task is aborted first. The history records the run as `ABORTED`, with the reason `deleted`. The history entries of a deleted task are kept.
 
-**Upload limits.** At most 128 tasks, counting hook tasks and pending urgent tasks. At most 16 KiB of text per task. Task names of at most 40 bytes, unique among all tasks. The body must not be empty.
+**Upload limits.** At most 1024 tasks, counting hook tasks and pending urgent tasks. A client that connects receives the text of every stored task, so a full table of large tasks makes the connection slower. At most 16 KiB of text per task. Task names of at most 40 bytes, unique among all tasks, not starting with `#`. The body must not be empty.
 
 See also: [Tasks](#tasks).
 
@@ -1427,7 +1429,7 @@ Its items count the tasks:
 
 | Item | Meaning |
 |---|---|
-| `CURRENT` | The running task or hook, empty when none runs |
+| `CURRENT` | The run in progress, its run ID and the task or hook name, for example `#42.2 Orion Nebula`; empty when none runs |
 | `REASON` | Why nothing runs now. When the tasks only wait for their constraints, or `VISIBILITY` waits for a better time, it names the next planned run and its start time, or says `no task can run tonight`; why each task waits is in the task list |
 
 ```
@@ -1438,72 +1440,83 @@ indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_CURRENT.CURRENT;REASON"
 
 See also: [Starting, stopping and restarting](#starting-stopping-and-restarting).
 
-### Label format
+### Views
 
-The item labels of `AGENT_SCHEDULER_TASK_STATE`, `AGENT_SCHEDULER_PLAN` and `AGENT_SCHEDULER_TIMELINE` and the lines of the text of `AGENT_SCHEDULER_HISTORY` are meant to be parsed by clients. Every item label of the task list has exactly seven columns, and every item label of the night plan and the timeline and every line of the history exactly six, always in the same order. The columns are joined by ` | `: space, pipe, space.
+The task list `AGENT_SCHEDULER_TASKS`, the night plan `AGENT_SCHEDULER_PLAN`, the timeline `AGENT_SCHEDULER_TIMELINE` and the history `AGENT_SCHEDULER_HISTORY` are read-only text properties meant to be parsed by clients. They are text tables:
 
+- The item `HEADER` names the columns, joined by ` | `: space, pipe, space. A row has as many columns, joined the same way, always in the order of `HEADER`. Find a column by its name in `HEADER`: new columns are only ever added before the last one.
 - An empty column is `-`.
-- The separators, placeholders, fixed words and times are ASCII. The times are UTC. Names and reasons are UTF-8 text.
-- A time range is `YYYY-MM-DD HH:MM-HH:MM`, dated by its start.
-- State and result are fixed words in capitals.
-- The only free text, a reason, is the last column. It may contain ` | `. Split an item label at the first six separators of the task list, or the first five of the night plan, the timeline and the history, only.
-- An item label or a history line is at most 511 bytes. When it is longer, only the last column is cut.
+- The only free text, `REASON`, is always the last column. It may contain ` | `: split a row into as many columns as `HEADER` has, and let the last column take the rest. A reason is at most 511 bytes.
+- Times are UTC, `YYYY-MM-DDTHH:MM:SSZ`; a night is the date of its evening, `YYYY-MM-DD`. The separators, placeholders, fixed words and times are ASCII. Names and reasons are UTF-8 text.
 - Task names cannot contain `|`. A task with such a name in its `@task` line has a header error.
+- The plan, the timeline and the history share one row format, so one parser reads all three, and a run has the same row in each of them. Their rows are the lines of their item `ENTRIES`, separated by a line feed, with none after the last.
+- The scheduler builds the views together at the end of each of its checks, so they never contradict each other. The task list is defined again only when a task is added or deleted; the plan, the timeline and the history are only updated.
 
-| List | Columns |
-|---|---|
-| task list | name, state, priority, runs, retries, duration, reason |
-| night plan | when, name, run, priority, state, reason |
-| history | when, name, run, priority, result, reason |
-| timeline | the history entries, then the night plan |
+| View | Rows | Columns |
+|---|---|---|
+| task list | one item per task, named by its task ID | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| REASON` |
+| night plan | `ENTRIES`: the running run, then the planned runs | `NIGHT \| START \| END \| ID \| NAME \| KIND \| PRIORITY \| STATE \| REPEAT \| QUALITY \| REASON` |
+| timeline | `ENTRIES`: the finished runs and events of the window, the active event, the running run and the planned runs, in start order | the row format of the night plan |
+| history | `ENTRIES`: the finished runs and events of the last nights, oldest first | the row format of the night plan |
 
 ### The task list
 
-`AGENT_SCHEDULER_TASK_STATE` has one light item per task, in list order. The columns are the name, state, priority, completed runs, retries left, duration and reason:
+`AGENT_SCHEDULER_TASKS` has the item `HEADER`, then one item per task, in task ID order, named by the task ID and labelled `#<id>`. Each holds the row of its task:
 
 ```
-M31 LRGB | REPEAT | normal 60 | run 1/2 | retries left 1 | 1h52 estimated | -
-SN 2026abc | RUNNING | urgent | run 0/1 | retries left 0 | 0h30 set | -
-M42 | UNPLANNED | normal 50 | run 0/1 | retries left 0 | 1h00 set | target below the altitude limit
-Orion Nebula | WAITING | high 50 | run 0/1 | retries left 0 | 0h31 measured | target below the altitude limit
-NGC 253 | UNREACHABLE | normal 50 | run 0/1 | retries left 0 | 1h00 set | culminates at 16.7°, below the minimum altitude 20°
-Park | HOOK | hook shutdown | - | - | - | -
+ID | NAME | STATE | FLAGS | PRIORITY | RUNS | RETRIES | DURATION | NEXT | LAST | REASON
+#3 | M31 LRGB | REPEAT | - | normal 60 | 1/2 | 1 | 1h52 estimated | 2026-11-20T23:36:00Z | #3.1 SUCCEEDED | -
+#9 | SN 2026abc | RUNNING | - | urgent | 0/1 | 0 | 0h30 set | - | - | -
+#7 | M42 | QUEUED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit
+#12 | Orion Nebula | WAITING | - | high 50 | 0/1 | 0 | 0h31 measured | 2026-11-21T01:10:00Z | #12.1 UNSAFE | target below the altitude limit
+#15 | NGC 253 | QUEUED | unreachable | normal 50 | 0/1 | 0 | 1h00 set | - | - | culminates at 16.7°, below the minimum altitude 20°
+#4 | Park | QUEUED | hook | hook shutdown | - | - | 0h05 set | - | #4.2 SUCCEEDED | -
 ```
 
-- **Priority.** `urgent`, or the class and level such as `normal 60`. A task that serves as a hook shows its hook: `hook startup`, `hook shutdown`, `hook night start`, `hook night end`, `hook idle` or `hook resume`. A task with `@priority hook` that no hook names shows `hook`.
-- **Runs.** `run <done>/<repeat>`, always shown.
-- **Retries.** `retries left <n>`, always shown.
+- **ID.** The task ID, `#<id>`.
+- **State.** The state of the task, see the table below. It is only ever a state of the scheduler's state machine.
+- **Flags.** The conditions that keep a task from running and are not states, separated by commas, `-` for none: `disabled`, `script error`, `unreachable`, `hook` and `unplanned`, see the table below.
+- **Priority.** `urgent`, or the class and level such as `normal 60`. A task that serves as a hook shows its hook: `hook startup`, `hook shutdown`, `hook night start`, `hook night end`, `hook idle`, `hook resume`, `hook unsafe` or `hook safe`. A task with `@priority hook` that no hook names shows `hook`.
+- **Runs.** `<done>/<repeat>`, `-` for a hook.
+- **Retries.** The retries left, `-` for a hook.
 - **Duration.** Hours and minutes, followed by the source: `set`, `measured`, `estimated` or `default`.
-- **Reason.** Why the task will not run: for an `UNPLANNED` task the reason of the night plan, see [Reasons](#reasons), or `no time left tonight` for a task that finds no room after the planned runs; for an `UNREACHABLE` task the reason of its `can never run` message; for a `WAITING` task the first constraint that fails for its run from now, see [Reasons](#reasons). A sky constraint that holds now but fails before the run would end gets ` before the end of the run`, for example `target below the horizon before the end of the run` for a target that sets during the run. It is `-` for every other task, hooks included.
+- **Next.** The planned start of the next run of the task, from the night plan, `-` when the plan has none.
+- **Last.** The run ID and the result of the latest finished run in the history, `-` when there is none.
+- **Reason.** Why the task will not run: for an `unplanned` task the reason of the night plan, see [Reasons](#reasons), or `no time left tonight` for a task that finds no room after the planned runs, or `the plan holds at most 256 runs` for a task that could still start after the plan was cut off by its limit of 256 runs; for an `unreachable` task the reason of its `can never run` message; for a `WAITING` task the first constraint that fails for its run from now, see [Reasons](#reasons). A sky constraint that holds now but fails before the run would end gets ` before the end of the run`, for example `target below the horizon before the end of the run` for a target that sets during the run. It is `-` for every other task, a disabled task, a task with a script error and a hook included.
 - **A snapshot.** `WAITING`, `QUEUED` and the reason of a waiting task come from the last check of the scheduler, every `IDLE_CHECK_INTERVAL` seconds while nothing runs. While a task runs, the list keeps what the check before it found.
-- A hook task has `-` for the runs, the retries, the duration and the reason.
+- **Property state.** Alert while a task is `FAILED` or `EXPIRED`, has a script error or is unreachable; Busy while a task or a hook runs; Ok otherwise.
 
-| State | Light | Meaning |
-|---|---|---|
-| `QUEUED` | Idle | Ready to run |
-| `WAITING` | Idle | Its constraints do not hold now. The reason column says why, the night plan shows when they will |
-| `UNPLANNED` | Idle | It could run, but the night plan has no run of it before its end. The reason column says why. Shown instead of `QUEUED`, `WAITING`, `RETRY` or `REPEAT`; it is not a state of its own, and the scheduler selects the task as before when it can run |
-| `RUNNING` | Busy | Its sequence is executing |
-| `RETRY` | Idle | Failed or interrupted. It will run again after the retry delay |
-| `REPEAT` | Idle | Completed a run. More runs follow after the repeat interval |
-| `DONE` | Ok | All runs completed |
-| `FAILED` | Alert | Failed with no retries left, or interrupted by an urgent task or the unsafe hold with `@preempted fail` |
-| `EXPIRED` | Alert | The end of its `@window` passed before it completed |
-| `DISABLED` | Idle | `@enabled no`, or disabled by command. A disabled hook task shows it too, with its hook in the priority column |
-| `SCRIPT ERROR` | Alert | The body has an error. Fix it with an edit |
-| `UNREACHABLE` | Alert | The target can never stand within the altitude limits. The reason column gives the numbers. Change the limits or the task |
-| `HOOK` | Idle | The task is named in `AGENT_SCHEDULER_HOOKS` or has `@priority hook`. Its state is not tracked |
+| State | Meaning |
+|---|---|
+| `QUEUED` | Ready to run |
+| `WAITING` | Its constraints do not hold now. The reason column says why, the night plan shows when they will |
+| `RUNNING` | Its sequence is executing |
+| `RETRY` | Failed or interrupted. It will run again after the retry delay |
+| `REPEAT` | Completed a run. More runs follow after the repeat interval |
+| `DONE` | All runs completed |
+| `FAILED` | Failed with no retries left, or interrupted by an urgent task or the unsafe hold with `@preempted fail` |
+| `EXPIRED` | The end of its `@window` passed before it completed |
+
+| Flag | Meaning |
+|---|---|
+| `disabled` | `@enabled no`, or disabled by command. A disabled hook task has it too, with its hook in the priority column |
+| `script error` | The body has an error. Fix it with an edit |
+| `unreachable` | The target can never stand within the altitude limits. The reason column gives the numbers. Change the limits or the task. A hook task never has it |
+| `hook` | The task is named in `AGENT_SCHEDULER_HOOKS` or has `@priority hook`. Its state is not tracked |
+| `unplanned` | It could run, but the night plan has no run of it before its end. The reason column says why. The scheduler selects the task as before when it can run |
 
 ### Night plan items
 
-The columns of `AGENT_SCHEDULER_PLAN` are when, name, run, priority, state and reason.
+`AGENT_SCHEDULER_PLAN` has the items `HEADER`, `NIGHT` and `ENTRIES`. `NIGHT` is the night of the plan, `2026-11-20 | dusk 2026-11-20T16:41:18Z | dawn 2026-11-21T03:46:05Z | plan end 2026-11-21T05:23:46Z`: its date, the start and the end of the scheduler night at the night limit (`-` when there is no such night) and the end of the plan. `ENTRIES` has the rows in the row format of [The history](#the-history).
 
-- **States.** `RUNNING` (Busy light) marks the running task or hook. `PLANNED` (Idle light) marks a planned run.
+- **States.** `RUNNING` marks the running task or hook, the first row. `PLANNED` marks a planned run.
+- **Run IDs.** A planned run has the run ID it will get if it is the next run of its task to start. When the plan changes, the number goes to whichever run of the task starts next.
+- **Repeat and quality.** `REPEAT` is the successful runs of the repeat before the run, `QUALITY` the expected quality, see [The history](#the-history).
 - **Reasons.** The reason of a planned run is `-`, or `meridian flip` for a run that is expected to flip.
-- **Night hooks** have `-` as the run and `hook night start` or `hook night end` as the priority.
-- **Only planned runs.** Tasks without a run before the end of the plan are not listed. The task list shows such a task as `UNPLANNED` with the reason. Disabled tasks, tasks with a script error and `UNREACHABLE` tasks are not listed either; their reasons are in the task list too. The reason of an `UNREACHABLE` task gives the numbers: `never rises above the horizon`, `culminates at 15.3°, below the minimum altitude 20°` (or `below the task's @altitude 40°`), `never below 50.2°, above the maximum altitude 45°`, or `maximum altitude 30° is not above the task's @altitude 40°`.
+- **Night hooks** have the kind `hook`, `-` as the repeat and `hook night start` or `hook night end` as the priority.
+- **Only planned runs.** Tasks without a run before the end of the plan are not listed. The task list flags such a task `unplanned`, with the reason. Disabled tasks, tasks with a script error and unreachable tasks are not listed either; their reasons are in the task list too. The reason of an unreachable task gives the numbers: `never rises above the horizon`, `culminates at 15.3°, below the minimum altitude 20°` (or `below the task's @altitude 40°`), `never below 50.2°, above the maximum altitude 45°`, or `maximum altitude 30° is not above the task's @altitude 40°`.
 
-**Hook items.** A running hook of any kind is the first item, for example `2026-11-20 19:58-20:03 | Evening | - | hook night start | RUNNING | -`. Its end is its start plus its duration, but not earlier than a minute from now. The planned runs follow from that end. A running night hook replaces its planned item. Only the night hooks are forecast. `STARTUP`, `SHUTDOWN`, `IDLE` and `RESUME` show up only while they run.
+**Hook rows.** A running hook of any kind is the first row, for example `2026-11-20 | 2026-11-20T19:58:00Z | 2026-11-20T20:03:00Z | #2.5 | Evening | hook | hook night start | RUNNING | - | - | -`. Its end is its start plus its duration. The planned runs follow from its end, but not earlier than a minute from now. A running night hook replaces its planned row. Only the night hooks are forecast. `STARTUP`, `SHUTDOWN`, `IDLE` and `RESUME` show up only while they run.
 
 **Time span.** The plan normally lasts until the next sunrise. When the Sun does not set and rise again within the next 48 hours, the plan covers 24 hours. When the scheduler night ends after sunrise, the plan lasts until the scheduler night ends. The scheduler computes the plan again whenever something changes. It also checks the plan every `IDLE_CHECK_INTERVAL` seconds. A `COMPACT` plan is then computed again. A valid `VISIBILITY` plan keeps its times.
 
@@ -1511,25 +1524,54 @@ See also: [The night plan](#the-night-plan).
 
 ### The history
 
-`AGENT_SCHEDULER_HISTORY` is a read-only text property. Its item `ENTRIES` holds the finished runs, one line per run, oldest first and newest last. It keeps up to 200 runs. The columns are those of the night plan: when, name, run, priority, result and reason. The run is `run <n>/<repeat>` for a task, with the repeat count it had when the run ended, and `-` for a hook. The priority is shown as in the plan: `normal 50` and the like for a task, `urgent` for an urgent task, and `hook startup`, `hook night end` and so on for a hook. A run saved by an older version of the scheduler shows `-` in both columns.
+`AGENT_SCHEDULER_HISTORY` is a read-only text property. Its item `HEADER` names the columns and its item `ENTRIES` holds the finished runs and events of the last `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.NIGHTS` nights, 7 by default, one row per record, oldest first and newest last:
 
-The light of a run in the timeline follows its result:
+```
+NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON
+```
 
-| Result | Light | Meaning |
-|---|---|---|
-| `SUCCEEDED` | Ok | The sequence ended Ok |
-| `FAILED` | Alert | The sequence ended Alert, or the task could not start. The reason follows. For a failed step, it is the failure message of the step, for example `There is no CCD_GAIN on Imager Agent`. `Sequencer.js` publishes it in `SEQUENCE_FAILURE`. A sequence aborted by hand, outside the scheduler, has no reason |
-| `PREEMPTED` | Alert | An urgent task interrupted the run. The reason names the urgent task. It says `did not stop in time` when the sequence did not stop within `STOP_TIMEOUT` |
-| `ABORTED` | Alert | `ABORT`, or a delete of the running task. A deleted task has the reason `deleted`. A run aborted by `ABORT` that does not stop within `STOP_TIMEOUT` has the reason `did not stop in time` |
-| `UNSAFE` | Alert | The unsafe hold aborted the run. The reason is `unsafe conditions` |
+- `NIGHT` is the date of the evening on which the night began, `START` and `END` are UTC times `YYYY-MM-DDTHH:MM:SSZ`.
+- `ID` is the run ID `#<task ID>.<run>`, which is also the `SCHRUN` keyword of the frames, or `E<n>` for an event.
+- `NAME` is the name the task had when the run ended; renaming or deleting the task does not change its rows.
+- `KIND` is `task`, `urgent` or `hook` for a run, `hold` (the unsafe hold) or `stopped` (from a stop to the next `START`) for an event.
+- `PRIORITY` is shown as in the plan: `normal 50` and the like for a task, `urgent` for an urgent task, and `hook startup`, `hook night end` and so on for a hook.
+- `STATE` is the result of a run, or `ENDED` for an event. `REPEAT` is `<done>/<repeat>`, the successful runs of the repeat count, `-` for a hook. `QUALITY` is the mean altitude of the target relative to its culmination during the run, `-` without `@target`.
+- `REASON` is always the last column and may contain ` | `: split a row at the first ten separators only. An empty column is `-`.
 
-The history survives restarts. To clear it, together with the urgent counters of `AGENT_SCHEDULER_STATE` and the history part of the timeline:
+The result of a run:
+
+| Result | Meaning |
+|---|---|
+| `SUCCEEDED` | The sequence ended Ok |
+| `FAILED` | The sequence ended Alert, or the task could not start. The reason follows. For a failed step, it is the failure message of the step, for example `There is no CCD_GAIN on Imager Agent`. `Sequencer.js` publishes it in `SEQUENCE_FAILURE`. A sequence aborted by hand, outside the scheduler, has no reason |
+| `PREEMPTED` | An urgent task interrupted the run. The reason names the urgent task. It says `did not stop in time` when the sequence did not stop within `STOP_TIMEOUT` |
+| `ABORTED` | `ABORT`, or a delete of the running task. A deleted task has the reason `deleted`. A run aborted by `ABORT` that does not stop within `STOP_TIMEOUT` has the reason `did not stop in time` |
+| `UNSAFE` | The unsafe hold aborted the run. The reason is `unsafe conditions` |
+
+In the plan and the timeline a run in progress has the state `RUNNING` and a planned run `PLANNED`; an event in progress has the state `ACTIVE` and its start as its end until it ends.
+
+The history survives restarts: every row is appended to the log file `Scheduler_Agent.history` beside the configuration in the INDIGO configuration folder, and the history is read from it when the scheduler starts. A run that is still running when the server shuts down is written as `ABORTED` with the reason `agent stopped`.
+
+To find older rows, write a query to `AGENT_SCHEDULER_HISTORY_QUERY`: `FROM` and `TO` are a night date (`2026-11-20`) or a UTC time (`2026-11-20T21:00:00Z`), empty for open; `TASK` is `#42` or a task name, empty for all. The rows are in `AGENT_SCHEDULER_HISTORY_RESULT.ENTRIES`, at most 10 000:
+
+```
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HISTORY_QUERY.FROM=2026-11-01;TO=2026-11-30;TASK=#12"
+indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_HISTORY_RESULT.ENTRIES"
+```
+
+To show more nights in the history:
+
+```
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.NIGHTS=30"
+```
+
+To clear the history, together with the urgent counters of `AGENT_SCHEDULER_STATE` and the finished rows of the timeline. The log file is renamed with the time of the clear and kept; a new one starts:
 
 ```
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CLEAR_HISTORY.CLEAR=ON"
 ```
 
-**The timeline.** `AGENT_SCHEDULER_TIMELINE` lists the runs of the history that ended inside the history window, oldest first, followed by the items of the night plan: the running task or hook (Busy) and the planned runs (Idle). Its labels have the six columns of the plan. `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` is the window: the runs that ended within that many hours, 16 by default, up to 8760; `-1` shows the whole history and `0` none. The window is saved with the configuration. A run leaves the timeline at the next check after its end falls out of the window, within `IDLE_CHECK_INTERVAL` seconds, also while a task runs. To show the last two nights:
+**The timeline.** `AGENT_SCHEDULER_TIMELINE` has the items `HEADER` and `ENTRIES`, in the row format of the history: the runs and events of the history that ended inside the window, the active event, the running run and the planned runs of the night plan, in start order. `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS` is the window: the records that ended within that many hours, 16 by default, up to 8760; `-1` shows all records of the history and `0` none. The window is saved with the configuration. A record leaves the timeline as soon as its end falls out of the window, also while a task runs. To show the last two nights:
 
 ```
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS=40"
@@ -1577,7 +1619,7 @@ A rejected request puts the property you changed into the Alert state. A message
 
 ### Reasons
 
-The reason column of a `WAITING` or `UNPLANNED` task in the task list explains why the task does not run, and `REASON` in `AGENT_SCHEDULER_CURRENT` why nothing runs. The constraint reasons appear only in the task list; a waiting task adds ` before the end of the run` to a sky reason that holds now and fails later in its run:
+The reason column of a `WAITING` or `unplanned` task in the task list explains why the task does not run, and `REASON` in `AGENT_SCHEDULER_CURRENT` why nothing runs. The constraint reasons appear only in the task list; a waiting task adds ` before the end of the run` to a sky reason that holds now and fails later in its run:
 
 | Reason | Meaning |
 |---|---|
@@ -1628,9 +1670,9 @@ See also: [Starting, stopping and restarting](#starting-stopping-and-restarting)
 | The Scripting Agent warns `... agent '...' ignored, '...' is used (agents of Scheduler Agent)` | A task or a sequence started by hand asks for other agents than those of `AGENT_SCHEDULER_AGENTS`. Configure the agents there. To run a sequence on other agents, stop the scheduler first |
 | `SEQUENCER_OWNER` names the Scheduler Agent, but no scheduler runs | The scheduler was gone before it could release the sequencer. A started Scheduler Agent releases it by itself; otherwise set `SEQUENCER_RELEASE` of the Scripting Agent, or restart the Scripting Agent |
 | The upload is rejected | The message of the Scheduler Agent names the line and the problem. See [Header keys](#header-keys) |
-| A task shows `UNREACHABLE` | Its target can never stand within `MIN_ALTITUDE`, `MAX_ALTITUDE` and its `@altitude` at this site. The reason column of the task list and the message give the numbers. Lower `MIN_ALTITUDE` or the task's `@altitude`, or raise `MAX_ALTITUDE` |
+| A task has the flag `unreachable` | Its target can never stand within `MIN_ALTITUDE`, `MAX_ALTITUDE` and its `@altitude` at this site. The reason column of the task list and the message give the numbers. Lower `MIN_ALTITUDE` or the task's `@altitude`, or raise `MAX_ALTITUDE` |
 | A low target waits with `target below the altitude limit`, although its `@altitude` is lower | `MIN_ALTITUDE` (default 20°) is higher. Lower it |
-| A task shows `SCRIPT ERROR` | The message names the JavaScript error. Fix the body with an edit. Or `RESET` the task after fixing an agent the body needed |
+| A task has the flag `script error` | The message names the JavaScript error. Fix the body with an edit. Or `RESET` the task after fixing an agent the body needed |
 | A task shows `1h00 default` | The duration cannot be estimated from the sequence. Set `@duration`. See [Task duration](#task-duration) |
 | `another sequence is running` | A sequence started by hand occupies the Scripting Agent. Stop it, or submit an urgent task, which aborts it |
 | `REASON` stays `loading Sequencer.js` after the message `The Scripting Agent '<name>' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client` | The Scripting Agent, usually one on another server, comes from an older INDIGO without the embedded `Sequencer.js`. Update INDIGO on its host, or load `Sequencer.js` into it from a client. The scheduler tries again every 30 seconds and uses the library as soon as it is there |
@@ -1654,31 +1696,33 @@ All properties belong to the device "Scheduler Agent".
 | Property | Type | Items | Use |
 |---|---|---|---|
 | `AGENT_SCHEDULER_ADD_TASK` | text | `TASK` | Upload a task |
-| `AGENT_SCHEDULER_TASK_<n>` | text | `TASK` | One stored task: read to download, write to edit |
+| `AGENT_SCHEDULER_TASK_<id>` | text | `TASK` | One stored task, named by its task ID: read to download, write to edit |
 | `AGENT_SCHEDULER_URGENT_TASK` | text | `TASK` | Submit a one-off urgent task |
-| `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task |
-| `AGENT_SCHEDULER_TASK_NAME` | text | `NAME` | The task that `AGENT_SCHEDULER_TASK_COMMAND` applies to |
-| `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET`, `ENABLE`, `DISABLE`, `MOVE_UP`, `MOVE_DOWN`, `RESET_ALL`, `DELETE_ALL` | Task commands. The last two apply to all tasks and ask for a confirmation |
+| `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task, by name or `#<id>` |
+| `AGENT_SCHEDULER_TASK_NAME` | text | `NAME` | The task that `AGENT_SCHEDULER_TASK_COMMAND` applies to, by name or `#<id>` |
+| `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET`, `ENABLE`, `DISABLE`, `RESET_ALL`, `DELETE_ALL` | Task commands. The last two apply to all tasks and ask for a confirmation |
 | `AGENT_SCHEDULER_CONTROL` | switch | `START`, `STOP`, `ABORT` | Run the scheduler |
 | `AGENT_SCHEDULER_STATE` | number | `DONE`, `FAILED`, `URGENT_DONE`, `URGENT_FAILED`, `TOTAL` | Scheduler state and task counters |
-| `AGENT_SCHEDULER_CURRENT` | text | `CURRENT`, `REASON` | What runs now and why nothing runs |
-| `AGENT_SCHEDULER_TASK_STATE` | light | one per task | The task list |
-| `AGENT_SCHEDULER_PLAN` | light | one per planned run | The night plan |
-| `AGENT_SCHEDULER_TIMELINE` | light | one per entry | The recent history followed by the night plan |
-| `AGENT_SCHEDULER_HISTORY` | text, read-only | `ENTRIES` | The run history, one line per run |
-| `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS` | How many hours of history the timeline shows, `-1` all, `0` none |
-| `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history |
+| `AGENT_SCHEDULER_CURRENT` | text | `CURRENT`, `REASON` | What runs now, by run ID and name, and why nothing runs |
+| `AGENT_SCHEDULER_TASKS` | text, read-only | `HEADER`, one per task | The task list, see [Views](#views) |
+| `AGENT_SCHEDULER_PLAN` | text, read-only | `HEADER`, `NIGHT`, `ENTRIES` | The night plan |
+| `AGENT_SCHEDULER_TIMELINE` | text, read-only | `HEADER`, `ENTRIES` | The recent history, the running run and the night plan |
+| `AGENT_SCHEDULER_HISTORY` | text, read-only | `HEADER`, `ENTRIES` | The run history of the last nights, one row per run or event |
+| `AGENT_SCHEDULER_HISTORY_QUERY` | text | `FROM`, `TO`, `TASK` | A query of the history log |
+| `AGENT_SCHEDULER_HISTORY_RESULT` | text, read-only | `HEADER`, `ENTRIES` | The rows the query found |
+| `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS`, `NIGHTS` | How many hours of history the timeline shows, `-1` all, `0` none; how many nights the history holds |
+| `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history; the log file is renamed and kept |
 | `AGENT_SCHEDULER_SETTINGS` | number | see [Settings](#settings) | Settings |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER` | What the scheduler sets on the Imager Agent for a run |
 | `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent folder of the task folders, empty for the folder of the Imager Agent |
-| `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | Hook task names |
+| `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | Hook tasks, by name or `#<id>` |
 | `AGENT_SCHEDULER_NIGHT` | switch | `CIVIL`, `NAUTICAL`, `ASTRONOMICAL` | The night limit of the scheduler night |
 | `AGENT_SCHEDULER_STRATEGY` | switch | `COMPACT`, `VISIBILITY` | How the next task is chosen |
 | `AGENT_SCHEDULER_SAFETY_MISSING` | switch | `SAFE`, `UNSAFE` | How missing safety information counts |
 | `AGENT_SCHEDULER_AGENTS` | text | `SCRIPTING`, `IMAGER`, `MOUNT`, `GUIDER`, `AUX`, `SOLVER` | The agents the scheduler uses |
 | `AGENT_SCHEDULER_<role>_AGENT_LIST` | switch | the agents of the role on the bus, `AUTOMATIC` for the solver | Select an agent for `AGENT_SCHEDULER_AGENTS`; `<role>` is `SCRIPTING`, `IMAGER`, `MOUNT`, `GUIDER`, `AUX` or `SOLVER` |
 
-`AGENT_SCHEDULER_ADD_TASK.STATUS` and `AGENT_SCHEDULER_RESTORE_HISTORY` only restore the configuration. Leave them alone.
+`AGENT_SCHEDULER_ADD_TASK.STATUS` and `AGENT_SCHEDULER_RESTORE_STATE` only restore the configuration. Leave them alone.
 
 See also: [PROPERTIES.md](PROPERTIES.md) for the items, [SCHEDULER.md](../indigo_drivers/agent_scheduler/doc/SCHEDULER.md) for the exact behaviour.
 

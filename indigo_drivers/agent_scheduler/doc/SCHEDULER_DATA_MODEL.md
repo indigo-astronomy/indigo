@@ -1,6 +1,6 @@
 # Scheduler Agent: task and run identities, views as text tables
 
-Status: design, not implemented. It describes a planned change of the Scheduler Agent; the current behaviour is described in [SCHEDULER.md](SCHEDULER.md).
+Status: implemented. It describes the change of the Scheduler Agent in four steps; the current behaviour is described in [SCHEDULER.md](SCHEDULER.md). Implemented: step 1, the task, run and event IDs of section 2, `AGENT_SCHEDULER_TASK_<id>` (5.2), the removal of `MOVE_UP` and `MOVE_DOWN`, the commands and hooks by `#<id>` (5.7), and `AGENT_SCHEDULER_RESTORE_STATE` with the `STATUS` fields; step 2, the record store of section 3 with the finished records, the running run and the `hold` and `stopped` events, the row format of section 4, `AGENT_SCHEDULER_HISTORY` with `HEADER` and the window of `NIGHTS` (5.5), `AGENT_SCHEDULER_HISTORY_QUERY` and `AGENT_SCHEDULER_HISTORY_RESULT` (5.6), the load rule of 6.1 with the log file, and the log file of 6.2; `AGENT_SCHEDULER_RESTORE_HISTORY` is removed; step 3, the planned records, `publish_views()`, `AGENT_SCHEDULER_TASKS` (5.1), which replaces `AGENT_SCHEDULER_TASK_STATE`, the text properties `AGENT_SCHEDULER_PLAN` and `AGENT_SCHEDULER_TIMELINE` (5.3, 5.4), which replace the light lists, and `CURRENT` with the run ID (5.7); step 4, the task limit of 1024 of section 7, with the sky data only for the tasks that need it ([SCHEDULER.md, Task limit](SCHEDULER.md#task-limit)). Open decision 4 stays open: the task texts stay in the configuration until the load time has been measured on a Raspberry Pi. Decided in step 3: the timeline lists the active event (`ACTIVE`, `END` equal to `START` until it ends) beside the running run; `AGENT_SCHEDULER_TASKS` is Busy while a task or a hook runs; a record belongs to the history window when its end falls in it.
 
 ## 1. Goals
 
@@ -220,7 +220,7 @@ This is a separate step after sections 2–6.
 | Properties | one per task, changed only by edits; the rest constant | sections 5.1–5.2 |
 | Enumeration at connect | all task texts: about 1–2 MB with typical texts, at most 16 MiB | none; measure with real task sets |
 | `AGENT_SCHEDULER_TASKS` update | about 150 bytes per row, about 150 KB per update | at most one update per pass; a pass changes it only when a row changes |
-| Memory | about 26 KB of sky data per task (13.9 KB target grid, 11.6 KB points): about 26 MB | build the sky data only for enabled tasks with `@target` that are not finished |
+| Memory | about 26 KB of sky data per task (13.9 KB target grid, 11.6 KB points): about 26 MB | build the sky data only for enabled tasks with `@target` (or `@twilight`, whose table of failing points needs it) that are not finished, for tasks that serve a hook and for the task of the current run |
 | Hourly sky rebuild | about 0.1 ms per task: about 0.1 s | none |
 | Configuration | up to 16 MiB with 16 KiB task texts | measure loading on a Raspberry Pi; if it is too slow, store the task texts as files `<config>.tasks/<id>.js` and keep only the status in the configuration |
 | VISIBILITY | unchanged: more than 64 runs fall back to COMPACT | none |

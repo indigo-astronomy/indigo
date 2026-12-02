@@ -447,6 +447,10 @@ static bool make_config_file_name(char *device_name, int profile, const char *su
 	return false;
 }
 
+bool indigo_config_file_path(char *device_name, int profile, const char *suffix, char *path, int size) {
+	return make_config_file_name(device_name, profile, suffix, path, size);
+}
+
 bool test_config_file(char *device_name, int profile, char *suffix) {
 	char path[512];
 	if (make_config_file_name(device_name, profile, suffix, path, sizeof(path))) {

@@ -61,6 +61,14 @@
 // executed with every strategy, printed run by run and written to the JSON
 // file with the sun and target altitudes on the grid, from which
 // tools/scheduler_plan_charts.py draws the charts of the guide.
+//
+// The full task table follows: a night of 1024 random tasks (the task limit of
+// the agent, which the plan takes whole) executed with COMPACT and VISIBILITY,
+// once with every task able to run and once with 64 of them spread over the
+// table, the others disabled as the agent passes them to the plan. Reported per
+// set and strategy: the tasks able to run, the distinct tasks that ran and the
+// highest task index among them, the runs executed, the plans and their time
+// (mean and max) and, for VISIBILITY, how the plans were decided.
 
 #include <math.h>
 #include <stdio.h>
@@ -79,7 +87,9 @@
 #define LATITUDE		42
 #define LONGITUDE		23
 
-#define MAX_TASKS		16
+// the task limit of the agent, MAX_TASKS of indigo_agent_scheduler_select.h; the random nights use up to 10
+#define MAX_TASKS		1024
+#define FULL_TABLE_ACTIVE	64
 #define MAX_RUNS		256
 #define MAX_SAMPLES	200000
 
@@ -256,6 +266,11 @@ static bool changed(const scheduler_plan_run *previous, int previous_count, cons
 	}
 }
 
+// the plan times of the full table nights, in seconds
+static double full_plan_time, full_plan_max;
+static int full_plans;
+static bool full_timed;
+
 static night_result run_night(strategy kind, bool timed) {
 	night_result result = { 0 };
 	scheduler_plan_task state[MAX_TASKS];
@@ -279,6 +294,8 @@ static night_result run_night(strategy kind, bool timed) {
 			}
 		}
 		int count;
+		struct timespec plan_from, plan_to;
+		clock_gettime(CLOCK_MONOTONIC, &plan_from);
 		if (kind == STRATEGY_COMPACT) {
 			count = indigo_scheduler_plan_with_hooks(&sky, state, task_count, hooks, hook_count, t, T_END + 1, 1, 1, plan, MAX_RUNS);
 		} else {
@@ -297,6 +314,13 @@ static night_result run_night(strategy kind, bool timed) {
 				}
 				results[info.result]++;
 			}
+		}
+		clock_gettime(CLOCK_MONOTONIC, &plan_to);
+		if (full_timed) {
+			double seconds = elapsed(&plan_from, &plan_to);
+			full_plan_time += seconds;
+			full_plan_max = seconds > full_plan_max ? seconds : full_plan_max;
+			full_plans++;
 		}
 		if (have_previous && changed(previous, previous_count, plan, count)) {
 			result.changes++;
@@ -359,6 +383,53 @@ static night_result run_night(strategy kind, bool timed) {
 		have_previous = true;
 	}
 	return result;
+}
+
+// the full task table: MAX_TASKS random tasks as random_night() makes them, of which every (MAX_TASKS / active)-th can run; the others are disabled, as the agent passes a disabled task to the plan; returns the count of tasks able to run
+static int full_table_night(int active) {
+	int selectable = 0;
+	task_count = 0;
+	random_state = 20261202;
+	for (int i = 0; i < MAX_TASKS; i++) {
+		char text[256];
+		double ra = (random_next() % 2400) / 100.0, dec = -10 + (random_next() % 8000) / 100.0;
+		int altitude = 10 + random_next() % 25;
+		bool repeated = random_next() % 4 == 0, high = random_next() % 5 == 0;
+		snprintf(text, sizeof(text), "// @task T%d\n// @target %.3f %.2f\n// @altitude > %d\n// @twilight astronomical\n%s%sx();\n", i, ra, dec, altitude, repeated ? "// @repeat 2 every 60\n" : "", high ? "// @priority high\n" : "");
+		add_task(text, 10 + random_next() % 141);
+		tasks[i].selectable = i % (MAX_TASKS / active) == 0;
+		selectable += tasks[i].selectable;
+	}
+	return selectable;
+}
+
+static void print_full_table(void) {
+	static const int active[] = { MAX_TASKS, FULL_TABLE_ACTIVE };
+	for (int a = 0; a < 2; a++) {
+		for (int kind = STRATEGY_COMPACT; kind <= STRATEGY_VISIBILITY; kind++) {
+			int selectable = full_table_night(active[a]);
+			memset(results, 0, sizeof(results));
+			full_plan_time = full_plan_max = 0;
+			full_plans = 0;
+			full_timed = true;
+			night_result result = run_night(kind, false);
+			full_timed = false;
+			// the tasks that ran, to see that tasks late in the table are planned
+			bool ran[MAX_TASKS] = { false };
+			int distinct = 0, highest = -1;
+			for (int r = 0; r < executed_count; r++) {
+				int i = executed[r].task;
+				distinct += !ran[i];
+				ran[i] = true;
+				highest = i > highest ? i : highest;
+			}
+			printf("full table of %d tasks, %4d able to run, %-10s tasks run %3d (highest index %4d)  runs %3d  violations %d  plans %3d  plan time mean %.1f ms max %.1f ms", task_count, selectable, strategy_names[kind], distinct, highest, result.runs, result.violations, full_plans, full_plans > 0 ? full_plan_time / full_plans * 1000 : 0, full_plan_max * 1000);
+			if (kind == STRATEGY_VISIBILITY) {
+				printf("  (%d planned, %d COMPACT not worse, %d no arrangement, %d too large)", results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE]);
+			}
+			printf("\n");
+		}
+	}
 }
 
 static int compare(const void *a, const void *b) {
@@ -516,5 +587,6 @@ int main(int argc, char **argv) {
 	}
 	printf("VISIBILITY plans: %d planned, %d COMPACT not worse, %d no arrangement, %d too large\n", results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE]);
 	print_timing();
+	print_full_table();
 	return 0;
 }

@@ -36,6 +36,10 @@
 extern "C" {
 #endif
 
+/** The most tasks a plan takes, the task limit of the agent. A call with more plans only the first SCHEDULER_PLAN_MAX_TASKS tasks; the agent never passes more, its task table has exactly this size.
+ */
+#define SCHEDULER_PLAN_MAX_TASKS	1024
+
 /** The most task runs the VISIBILITY plan arranges; a night with more is planned as COMPACT.
  */
 #define SCHEDULER_VISIBILITY_MAX_RUNS	64
@@ -133,6 +137,10 @@ extern int indigo_scheduler_plan_with_hooks(const scheduler_sky_grid *sky, const
 /** The night plan of the VISIBILITY strategy, with the same inputs and runs as indigo_scheduler_plan_with_hooks(). It never plans fewer task runs than the COMPACT plan, starts from its runs, adds the runs COMPACT leaves out where they fit, and chooses their order and start times, on whole UTC minutes, so that the summed run quality weighted by the run duration is highest. Runs of urgent tasks keep their COMPACT start. The COMPACT plan is returned when no arrangement is better. previous (may be NULL) is the rest of the last VISIBILITY plan, with task indexes into tasks; it seeds the search and wins ties. With their starts, passed while no input of the plan changed, it is kept unless a plan with more task runs is found, also when the COMPACT plan has a higher value at the same runs, and with the same runs in the same order and starts that are still valid it keeps those starts exactly, so a plan computed again while nothing changes does not move. Without starts (0) it is replaced by a plan with a higher value, as a new plan. flip (may be NULL) adds the cost of a meridian flip to every run that is not urgent. info (may be NULL) tells what was decided.
  */
 extern int indigo_scheduler_plan_visibility(const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, time_t end, double setting_weight, double altitude_weight, const scheduler_flip *flip, const scheduler_plan_run *previous, int previous_count, scheduler_plan_run *runs, int max_runs, scheduler_plan_info *info);
+
+/** Where a plan of stored runs was cut off by its run limit max_runs before end: the latest end of its task runs, 0 when the plan was not cut. A plan is cut when it holds max_runs runs not counting the final hooks that start at or after end, which are added after the simulation ended at end. A task left out of a cut plan was left out by the limit only when it can still start between the cut and end.
+ */
+extern time_t indigo_scheduler_plan_cut(const scheduler_plan_run *runs, int stored, int max_runs, time_t end);
 
 /** The best start times of the VISIBILITY plan for task runs in a fixed order, given as task indexes into tasks, without urgent runs; for tests. Stores the starts and returns the summed quality weighted by the run duration, or -1 when the order has no feasible arrangement.
  */

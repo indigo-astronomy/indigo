@@ -19,7 +19,7 @@
 // version history
 // 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
 
-/** INDIGO Scheduler agent selection: hook kinds, urgent and ordinary selection, the all-finished rule, the plan input and the task list labels and lights
+/** INDIGO Scheduler agent selection: hook kinds, urgent and ordinary selection, the all-finished rule, the plan input and the task list rows, flags and list state
  \file indigo_agent_scheduler_select.c
  */
 
@@ -28,13 +28,12 @@
 #include <strings.h>
 
 #include "indigo_agent_scheduler_select.h"
-#include "indigo_agent_scheduler_history.h"
 
 // the hook a task serves, RUN_TASK for an ordinary task
 run_kind scheduler_hook_kind(const scheduler_model *model, scheduler_task *task) {
 	for (int kind = RUN_STARTUP_HOOK; kind < RUN_KIND_COUNT; kind++) {
-		const char *name = model->hooks[kind];
-		if (name != NULL && *name && !strcasecmp(name, task->header.name)) {
+		const char *reference = model->hooks[kind];
+		if (reference != NULL && *reference && scheduler_task_matches(task, reference)) {
 			return (run_kind)kind;
 		}
 	}
@@ -49,11 +48,11 @@ bool scheduler_is_hook(const scheduler_model *model, scheduler_task *task) {
 // the task can run from now for its duration; later tells whether the sky constraints hold now and fail only later in the run
 static bool eligible_now(const scheduler_model *model, scheduler_task *task, time_t now, const char **reason, bool *later) {
 	int duration = task_duration(task, NULL);
-	return indigo_scheduler_points_check(model->sky, &task->points, &task->header, now, now + duration, reason, later);
+	return indigo_scheduler_points_check(model->sky, task_points(task), &task->header, now, now + duration, reason, later);
 }
 
 static double score(const scheduler_model *model, scheduler_task *task, time_t now) {
-	return indigo_scheduler_score(model->sky, &task->target, &task->points, &task->header, now, model->setting_weight, model->altitude_weight);
+	return indigo_scheduler_score(model->sky, task_target(task), task_points(task), &task->header, now, model->setting_weight, model->altitude_weight);
 }
 
 // a task waits for its estimate, which also finds script errors before the first run
@@ -64,8 +63,8 @@ bool scheduler_estimate_pending(const scheduler_model *model, int slot) {
 // selects the eligible urgent task submitted first, -1 if none
 int scheduler_select_urgent(const scheduler_model *model, time_t now) {
 	int best = -1;
-	for (int i = 0; i < model->order_count; i++) {
-		int slot = model->order[i];
+	for (int i = 0; i < model->slot_count; i++) {
+		int slot = model->slots[i];
 		scheduler_task *task = model->tasks + slot;
 		const char *reason;
 		bool later;
@@ -86,8 +85,8 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 	// the eligible tasks without urgency, by slot, which may start when the VISIBILITY plan names them
 	bool *candidates = selection->candidates;
 	memset(selection->candidates, 0, sizeof(selection->candidates));
-	for (int i = 0; i < model->order_count; i++) {
-		int slot = model->order[i];
+	for (int i = 0; i < model->slot_count; i++) {
+		int slot = model->slots[i];
 		scheduler_task *task = model->tasks + slot;
 		if (!is_selectable_state(task->state) || !is_enabled(task) || task->script_error || is_unreachable(task) || scheduler_is_hook(model, task)) {
 			continue;
@@ -126,7 +125,7 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 		selection->reason = SELECTION_PLANNED;
 	} else if (best >= 0) {
 		selection->reason = SELECTION_TASK;
-	} else if (model->order_count == 0) {
+	} else if (model->slot_count == 0) {
 		selection->reason = SELECTION_NO_TASKS;
 	} else if (estimating) {
 		selection->reason = SELECTION_ESTIMATING;
@@ -140,12 +139,12 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 
 // an empty list keeps the scheduler running, ready for urgent tasks
 bool scheduler_all_tasks_finished(const scheduler_model *model) {
-	if (model->order_count == 0) {
+	if (model->slot_count == 0) {
 		return false;
 	}
 	bool any = false;
-	for (int i = 0; i < model->order_count; i++) {
-		scheduler_task *task = model->tasks + model->order[i];
+	for (int i = 0; i < model->slot_count; i++) {
+		scheduler_task *task = model->tasks + model->slots[i];
 		if (scheduler_is_hook(model, task)) {
 			continue;
 		}
@@ -157,11 +156,11 @@ bool scheduler_all_tasks_finished(const scheduler_model *model) {
 	return any;
 }
 
-// the tasks the plan arranges, in list order
+// the tasks the plan arranges, in task ID order
 int scheduler_plan_input(const scheduler_model *model, time_t now, time_t hold_end, scheduler_plan_task *plan_tasks, int *plan_slots) {
 	int count = 0;
-	for (int i = 0; i < model->order_count; i++) {
-		int slot = model->order[i];
+	for (int i = 0; i < model->slot_count; i++) {
+		int slot = model->slots[i];
 		scheduler_task *task = model->tasks + slot;
 		if (scheduler_is_hook(model, task) || is_terminal_state(task->state)) {
 			continue;
@@ -170,8 +169,8 @@ int scheduler_plan_input(const scheduler_model *model, time_t now, time_t hold_e
 		scheduler_plan_task *plan_task = plan_tasks + count;
 		plan_slots[count] = slot;
 		plan_task->header = &task->header;
-		plan_task->target = &task->target;
-		plan_task->points = &task->points;
+		plan_task->target = task_target(task);
+		plan_task->points = task_points(task);
 		plan_task->selectable = is_enabled(task) && !task->script_error && !is_unreachable(task);
 		plan_task->duration = task_duration(task, NULL);
 		plan_task->runs_left = task->header.repeat - task->runs;
@@ -207,40 +206,59 @@ const char *scheduler_task_priority_text(const scheduler_model *model, scheduler
 	return text;
 }
 
-void scheduler_task_state_label(const scheduler_model *model, scheduler_task *task, char *label, size_t size) {
-	bool hook = scheduler_is_hook(model, task);
-	const char *state = hook ? is_enabled(task) ? "HOOK" : "DISABLED" : task->script_error ? "SCRIPT ERROR" : is_unreachable(task) ? "UNREACHABLE" : !is_enabled(task) ? "DISABLED" : is_unplanned(task) ? "UNPLANNED" : task_state_names[task->state];
-	// the reason column is filled only for an unreachable, unplanned or waiting task
-	const char *reason = hook || task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
-	char priority[48], runs[32] = "", retries[32] = "", duration[48] = "";
-	const char *priority_text = scheduler_task_priority_text(model, task, priority, sizeof(priority));
-	if (!hook) {
-		const char *source;
-		snprintf(runs, sizeof(runs), "run %d/%d", task->runs, task->header.repeat);
-		snprintf(retries, sizeof(retries), "retries left %d", task->header.retry - task->retries_used);
-		int minutes = (task_duration(task, &source) + 59) / 60;
-		snprintf(duration, sizeof(duration), "%dh%02d %s", minutes / 60, minutes % 60, source);
-	}
-	const char *columns[] = { task->header.name, state, priority_text, runs, retries, duration, reason };
-	join_label(label, size, 7, columns);
+// a flag appended to the comma-separated list
+static void add_flag(char *text, size_t size, const char *flag) {
+	size_t length = strlen(text);
+	snprintf(text + length, size - length, "%s%s", length > 0 ? "," : "", flag);
 }
 
-indigo_property_state scheduler_task_light(const scheduler_model *model, scheduler_task *task) {
-	if (task->script_error || (is_unreachable(task) && !scheduler_is_hook(model, task))) {
-		return INDIGO_ALERT_STATE;
+void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, char *text, size_t size) {
+	bool hook = scheduler_is_hook(model, task);
+	*text = 0;
+	if (!is_enabled(task)) {
+		add_flag(text, size, "disabled");
 	}
-	if (!is_enabled(task) || scheduler_is_hook(model, task)) {
-		return INDIGO_IDLE_STATE;
+	if (task->script_error) {
+		add_flag(text, size, "script error");
 	}
-	switch (task->state) {
-		case TASK_RUNNING:
-			return INDIGO_BUSY_STATE;
-		case TASK_DONE:
-			return INDIGO_OK_STATE;
-		case TASK_FAILED:
-		case TASK_EXPIRED:
+	// a hook never runs as a task, its altitude limits do not apply
+	if (is_unreachable(task) && !hook) {
+		add_flag(text, size, "unreachable");
+	}
+	if (hook) {
+		add_flag(text, size, "hook");
+	}
+	if (is_unplanned(task) && !hook) {
+		add_flag(text, size, "unplanned");
+	}
+	if (*text == 0) {
+		snprintf(text, size, "-");
+	}
+}
+
+void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size) {
+	bool hook = scheduler_is_hook(model, task);
+	// the reason column is filled only for an unreachable, unplanned or waiting task
+	const char *reason = hook || task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
+	char flags[64], priority[48], runs[32] = "-", retries[32] = "-", duration[48];
+	const char *source;
+	scheduler_task_flags(model, task, flags, sizeof(flags));
+	const char *priority_text = scheduler_task_priority_text(model, task, priority, sizeof(priority));
+	if (!hook) {
+		snprintf(runs, sizeof(runs), "%d/%d", task->runs, task->header.repeat);
+		snprintf(retries, sizeof(retries), "%d", task->header.retry - task->retries_used);
+	}
+	int minutes = (task_duration(task, &source) + 59) / 60;
+	snprintf(duration, sizeof(duration), "%dh%02d %s", minutes / 60, minutes % 60, source);
+	snprintf(row, size, "#%d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", task->id, task->header.name, task_state_names[task->state], flags, priority_text, runs, retries, duration, next && *next ? next : "-", last && *last ? last : "-", *reason ? reason : "-");
+}
+
+indigo_property_state scheduler_tasks_state(const scheduler_model *model) {
+	for (int i = 0; i < model->slot_count; i++) {
+		scheduler_task *task = model->tasks + model->slots[i];
+		if (task->state == TASK_FAILED || task->state == TASK_EXPIRED || task->script_error || (is_unreachable(task) && !scheduler_is_hook(model, task))) {
 			return INDIGO_ALERT_STATE;
-		default:
-			return INDIGO_IDLE_STATE;
+		}
 	}
+	return model->phase != RUN_IDLE && model->current >= 0 ? INDIGO_BUSY_STATE : INDIGO_OK_STATE;
 }

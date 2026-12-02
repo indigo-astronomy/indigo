@@ -343,6 +343,11 @@ INDIGO_EXTERN indigo_result indigo_device_detach(indigo_device *device);
 
 INDIGO_EXTERN indigo_uni_handle *indigo_open_config_file(char *device_name, int profile, bool create, const char *suffix);
 
+/** Path of a config file of the device and profile with the suffix (".config", ".common", ...), as indigo_open_config_file() names it; the config folder is created when missing. Returns false when it can't be made.
+ */
+
+INDIGO_EXTERN bool indigo_config_file_path(char *device_name, int profile, const char *suffix, char *path, int size);
+
 /** Load properties.
  */
 INDIGO_EXTERN indigo_result indigo_load_properties(indigo_device *device, bool default_properties);

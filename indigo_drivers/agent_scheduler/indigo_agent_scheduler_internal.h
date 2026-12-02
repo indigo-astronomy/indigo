@@ -37,6 +37,7 @@
 #include <pthread.h>
 #include <time.h>
 #include <ctype.h>
+#include <limits.h>
 
 #include <indigo/indigo_driver_xml.h>
 #include <indigo/indigo_uni_io.h>
@@ -47,6 +48,7 @@
 #include "indigo_agent_scheduler_plan.h"
 #include "indigo_agent_scheduler_night.h"
 #include "indigo_agent_scheduler_task.h"
+#include "indigo_agent_scheduler_records.h"
 #include "indigo_agent_scheduler_history.h"
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_observe.h"
@@ -57,10 +59,9 @@
 #define TASKS_GROUP								"Tasks"
 #define AGENTS_GROUP							"Agents"
 #define ESTIMATE_TIMEOUT					10
+// the most runs of a plan; a task that could still run after the plan was cut off by this limit, see indigo_scheduler_plan_cut(), is unplanned with PLAN_FULL_REASON
 #define MAX_PLAN_RUNS							256
-#define MAX_PLAN_ITEMS						MAX_PLAN_RUNS
-// the timeline lists the history entries inside the window followed by the night plan
-#define MAX_TIMELINE_ITEMS				(MAX_HISTORY + MAX_PLAN_ITEMS)
+#define PLAN_FULL_REASON					"the plan holds at most 256 runs"
 #define LIBRARY_RETRY_INTERVAL		30
 #define SAVE_DELAY								2
 #define SKY_REFRESH_INTERVAL			3600
@@ -80,17 +81,16 @@
 #define DELETE_TASK_NAME_ITEM			(DELETE_TASK_PROPERTY->items + 0)
 #define URGENT_TASK_PROPERTY			(PRIVATE_DATA->urgent_task_property)
 #define URGENT_TASK_TASK_ITEM			(URGENT_TASK_PROPERTY->items + 0)
-#define TASK_STATE_PROPERTY				(PRIVATE_DATA->task_state_property)
+#define TASKS_PROPERTY						(PRIVATE_DATA->tasks_property)
+#define TASKS_HEADER_ITEM					(TASKS_PROPERTY->items + 0)
 #define TASK_NAME_PROPERTY				(PRIVATE_DATA->task_name_property)
 #define TASK_NAME_NAME_ITEM				(TASK_NAME_PROPERTY->items + 0)
 #define TASK_COMMAND_PROPERTY			(PRIVATE_DATA->task_command_property)
 #define TASK_COMMAND_RESET_ITEM		(TASK_COMMAND_PROPERTY->items + 0)
 #define TASK_COMMAND_ENABLE_ITEM	(TASK_COMMAND_PROPERTY->items + 1)
 #define TASK_COMMAND_DISABLE_ITEM	(TASK_COMMAND_PROPERTY->items + 2)
-#define TASK_COMMAND_UP_ITEM			(TASK_COMMAND_PROPERTY->items + 3)
-#define TASK_COMMAND_DOWN_ITEM		(TASK_COMMAND_PROPERTY->items + 4)
-#define TASK_COMMAND_RESET_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 5)
-#define TASK_COMMAND_DELETE_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 6)
+#define TASK_COMMAND_RESET_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 3)
+#define TASK_COMMAND_DELETE_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 4)
 #define CONTROL_PROPERTY					(PRIVATE_DATA->control_property)
 #define CONTROL_START_ITEM				(CONTROL_PROPERTY->items + 0)
 #define CONTROL_STOP_ITEM					(CONTROL_PROPERTY->items + 1)
@@ -145,15 +145,33 @@
 #define SAFETY_MISSING_SAFE_ITEM	(SAFETY_MISSING_PROPERTY->items + 0)
 #define SAFETY_MISSING_UNSAFE_ITEM	(SAFETY_MISSING_PROPERTY->items + 1)
 #define HISTORY_PROPERTY					(PRIVATE_DATA->history_property)
-#define HISTORY_ENTRIES_ITEM			(HISTORY_PROPERTY->items + 0)
+#define HISTORY_HEADER_ITEM				(HISTORY_PROPERTY->items + 0)
+#define HISTORY_ENTRIES_ITEM			(HISTORY_PROPERTY->items + 1)
+#define HISTORY_QUERY_PROPERTY		(PRIVATE_DATA->history_query_property)
+#define HISTORY_QUERY_FROM_ITEM		(HISTORY_QUERY_PROPERTY->items + 0)
+#define HISTORY_QUERY_TO_ITEM			(HISTORY_QUERY_PROPERTY->items + 1)
+#define HISTORY_QUERY_TASK_ITEM		(HISTORY_QUERY_PROPERTY->items + 2)
+#define HISTORY_RESULT_PROPERTY		(PRIVATE_DATA->history_result_property)
+#define HISTORY_RESULT_HEADER_ITEM	(HISTORY_RESULT_PROPERTY->items + 0)
+#define HISTORY_RESULT_ENTRIES_ITEM	(HISTORY_RESULT_PROPERTY->items + 1)
 #define TIMELINE_HISTORY_WINDOW_PROPERTY	(PRIVATE_DATA->timeline_history_window_property)
 #define TIMELINE_HISTORY_WINDOW_HOURS_ITEM	(TIMELINE_HISTORY_WINDOW_PROPERTY->items + 0)
+#define TIMELINE_HISTORY_WINDOW_NIGHTS_ITEM	(TIMELINE_HISTORY_WINDOW_PROPERTY->items + 1)
 #define CLEAR_HISTORY_PROPERTY		(PRIVATE_DATA->clear_history_property)
 #define CLEAR_HISTORY_ITEM				(CLEAR_HISTORY_PROPERTY->items + 0)
-#define RESTORE_HISTORY_PROPERTY	(PRIVATE_DATA->restore_history_property)
 #define PLAN_PROPERTY							(PRIVATE_DATA->plan_property)
+#define PLAN_HEADER_ITEM					(PLAN_PROPERTY->items + 0)
+#define PLAN_NIGHT_ITEM						(PLAN_PROPERTY->items + 1)
+#define PLAN_ENTRIES_ITEM					(PLAN_PROPERTY->items + 2)
 #define TIMELINE_PROPERTY					(PRIVATE_DATA->timeline_property)
-#define RESTORE_HISTORY_ITEM			(RESTORE_HISTORY_PROPERTY->items + 0)
+#define TIMELINE_HEADER_ITEM			(TIMELINE_PROPERTY->items + 0)
+#define TIMELINE_ENTRIES_ITEM			(TIMELINE_PROPERTY->items + 1)
+#define RESTORE_STATE_PROPERTY		(PRIVATE_DATA->restore_state_property)
+#define RESTORE_STATE_NEXT_TASK_ID_ITEM	(RESTORE_STATE_PROPERTY->items + 0)
+#define RESTORE_STATE_NEXT_EVENT_ID_ITEM	(RESTORE_STATE_PROPERTY->items + 1)
+#define RESTORE_STATE_URGENT_DONE_ITEM	(RESTORE_STATE_PROPERTY->items + 2)
+#define RESTORE_STATE_URGENT_FAILED_ITEM	(RESTORE_STATE_PROPERTY->items + 3)
+#define RESTORE_STATE_SAFETY_ITEM	(RESTORE_STATE_PROPERTY->items + 4)
 #define AGENTS_PROPERTY						(PRIVATE_DATA->agents_property)
 #define AGENT_LIST_PROPERTY(role)	(PRIVATE_DATA->agent_list_properties[role])
 
@@ -164,7 +182,7 @@ typedef enum {
 	NIGHT_NOTICE_ENDLESS
 } night_notice;
 
-// what the passes have to do: a decision now or at the next check, the plan now or at its regular check, the timeline and the save of the configuration
+// what the passes have to do: a decision now or at the next check, the plan now or at its regular check and the save of the configuration
 typedef struct {
 	// a decision is due at the next pass, otherwise at next_check
 	bool dirty;
@@ -174,8 +192,6 @@ typedef struct {
 	double plan_due;
 	// an input of the plan changed since the last plan, not only the time or the progress of the runs: the last VISIBILITY plan seeds the next one but is not kept as it is
 	bool plan_changed;
-	// the history or the plan changed since the timeline was published
-	bool timeline_dirty;
 	// the configuration is saved at save_due, 0 when nothing is to be saved
 	double save_due;
 } scheduler_due;
@@ -183,16 +199,15 @@ typedef struct {
 // the message-less publications a pass collects, SCHEDULER.md "Publishing": the values are applied to the properties where they change, the bus learns them once at the end of the pass in the order of the bits
 typedef enum {
 	PUBLISH_TASKS = 1 << 0,
-	PUBLISH_TASK_STATE_DEFINE = 1 << 1,
-	PUBLISH_TASK_STATE_UPDATE = 1 << 2,
+	PUBLISH_TASK_LIST_DEFINE = 1 << 1,
+	PUBLISH_TASK_LIST_UPDATE = 1 << 2,
 	PUBLISH_STATE = 1 << 3,
 	PUBLISH_CURRENT = 1 << 4,
-	PUBLISH_PLAN_DEFINE = 1 << 5,
-	PUBLISH_PLAN_UPDATE = 1 << 6,
-	PUBLISH_TIMELINE_DEFINE = 1 << 7,
-	PUBLISH_TIMELINE_UPDATE = 1 << 8,
+	PUBLISH_HISTORY = 1 << 5,
+	PUBLISH_PLAN = 1 << 6,
+	PUBLISH_TIMELINE = 1 << 7,
 	// two bits per role, define and update, from PUBLISH_SELECTORS on
-	PUBLISH_SELECTORS = 1 << 9
+	PUBLISH_SELECTORS = 1 << 8
 } publish_bit;
 
 #define PUBLISH_SELECTOR_DEFINE(role)	(PUBLISH_SELECTORS << (2 * (role)))
@@ -205,6 +220,15 @@ typedef enum {
 	TASK_PUBLISH_UPDATE = 1 << 2
 } task_publish_bit;
 
+// what the run views were last built from: the generation of the record store, the HOURS window, the time of the timeline and the first time a finished record leaves it (0 for none)
+typedef struct {
+	bool valid;
+	unsigned generation;
+	double hours;
+	time_t timeline_time;
+	time_t timeline_expiry;
+} scheduler_views_built;
+
 typedef struct {
 	// inside a pass the publications wait for its end; outside, every publication is made at once
 	bool deferred;
@@ -216,7 +240,7 @@ typedef struct {
 	indigo_property *add_task_property;
 	indigo_property *delete_task_property;
 	indigo_property *urgent_task_property;
-	indigo_property *task_state_property;
+	indigo_property *tasks_property;
 	indigo_property *task_name_property;
 	indigo_property *task_command_property;
 	indigo_property *control_property;
@@ -229,7 +253,9 @@ typedef struct {
 	indigo_property *history_property;
 	indigo_property *timeline_history_window_property;
 	indigo_property *clear_history_property;
-	indigo_property *restore_history_property;
+	indigo_property *history_query_property;
+	indigo_property *history_result_property;
+	indigo_property *restore_state_property;
 	indigo_property *plan_property;
 	indigo_property *timeline_property;
 	indigo_property *night_property;
@@ -246,14 +272,7 @@ typedef struct {
 	double owner_sent;
 	bool owner_released;
 	unsigned manual_release_baseline;
-	char plan_labels[MAX_PLAN_ITEMS][INDIGO_VALUE_SIZE];
-	indigo_property_state plan_states[MAX_PLAN_ITEMS];
-	int plan_count;
-	// the published timeline
-	char timeline_labels[MAX_TIMELINE_ITEMS][INDIGO_VALUE_SIZE];
-	indigo_property_state timeline_states[MAX_TIMELINE_ITEMS];
-	int timeline_count;
-	// the input and the runs of the last plan, the hooks it was made with and the labels built for the plan and the timeline before they are published
+	// the input and the runs of the last plan and the hooks it was made with
 	scheduler_plan_task plan_tasks[MAX_TASKS];
 	int plan_slots[MAX_TASKS];
 	scheduler_plan_run plan_runs[MAX_PLAN_RUNS];
@@ -261,10 +280,9 @@ typedef struct {
 	int plan_run_count;
 	int plan_hook_slots[3];
 	const char *plan_hook_names[3];
-	char plan_build_labels[MAX_PLAN_ITEMS][INDIGO_VALUE_SIZE];
-	indigo_property_state plan_build_states[MAX_PLAN_ITEMS];
-	char timeline_build_labels[MAX_TIMELINE_ITEMS][INDIGO_VALUE_SIZE];
-	indigo_property_state timeline_build_states[MAX_TIMELINE_ITEMS];
+	// the NIGHT item of the plan: the night the last plan was made for, its start and end (0 when not known) and the end of the plan
+	char plan_night_date[SCHEDULER_DATE_SIZE];
+	time_t plan_night_start, plan_night_end, plan_end;
 	scheduler_observed observed;
 	// the directory and the object name of the Imager Agent before the first run, restored after every run
 	bool original_valid;
@@ -275,17 +293,22 @@ typedef struct {
 	bool context_fits;
 	// bit i set when the data header i of data_headers was set for the run
 	int context_headers;
-	// the run history and the finished one-off urgent tasks, which leave the task list
-	scheduler_history history;
+	// the record store, SCHEDULER_DATA_MODEL.md section 3: the finished records of the history window, the running run, the active events and the planned runs of the last plan; the history log file is read at every configuration load
+	scheduler_records records;
+	// the finished one-off urgent tasks, which leave the task list; cleared with the history, saved in AGENT_SCHEDULER_RESTORE_STATE
+	int urgent_done;
+	int urgent_failed;
 	scheduler_task tasks[MAX_TASKS];
-	int order[MAX_TASKS];
-	int order_count;
+	// the slots of the used tasks in ascending task ID order, the tie order of the selection and the plan, and the next free task and event IDs
+	int slots[MAX_TASKS];
+	int slot_count;
+	int next_task_id;
+	int next_event_id;
 	// guards the task texts and the task list against client enumerations, never held while calling the bus
 	pthread_mutex_t property_mutex;
-	char task_state_labels[MAX_TASKS][INDIGO_VALUE_SIZE];
-	char label_buffer[MAX_TASKS][INDIGO_VALUE_SIZE];
-	int task_state_slots[MAX_TASKS];
-	int task_state_count;
+	// the task IDs of the items of AGENT_SCHEDULER_TASKS as clients have them; the list is defined again only when they change, on an add or a delete
+	int listed_ids[MAX_TASKS];
+	int listed_id_count;
 	unsigned long urgent_counter;
 	bool shutting_down;
 	// requests queued for the handler and not yet taken by it, released at shutdown
@@ -324,7 +347,8 @@ typedef struct {
 	run_phase phase;
 	run_kind kind;
 	time_t run_start;
-	int run_number;
+	// the run number of the run ID "#<task ID>.<run>" of the current run, taken from the task's next run number at the start
+	int run_id;
 	int current;
 	stop_reason stop;
 	char stop_message[INDIGO_VALUE_SIZE];
@@ -341,6 +365,7 @@ typedef struct {
 	unsigned library_missing_told;
 	scheduler_due due;
 	scheduler_publication publication;
+	scheduler_views_built views_built;
 	scheduler_sky_grid sky;
 	char reason[INDIGO_VALUE_SIZE];
 	// the reason names the plan's next task run and follows every new plan until another reason replaces it
@@ -374,14 +399,25 @@ extern indigo_client *agent_client;
 // indigo_agent_scheduler.c
 extern void build_model(indigo_device *device, scheduler_model *model);
 extern bool is_hook(indigo_device *device, scheduler_task *task);
-extern int find_task(indigo_device *device, const char *name);
+extern int find_task(indigo_device *device, const char *reference);
+extern int task_slot(indigo_device *device, int id);
 extern bool name_taken(indigo_device *device, const char *name, int except);
-extern int order_index(indigo_device *device, int slot);
 extern const char *agent_name(indigo_device *device, agent_role role);
 
 // indigo_agent_scheduler_persist.c
 extern void save_config(indigo_device *device);
 extern void schedule_save(indigo_device *device);
+extern bool history_log_path(indigo_device *device, char *path, size_t size);
+extern double site_longitude(indigo_device *device);
+extern void read_history_window(indigo_device *device);
+extern void load_history(indigo_device *device);
+extern void finish_record(indigo_device *device, scheduler_record *record);
+extern void begin_event(indigo_device *device, scheduler_record_kind kind, const char *reason);
+extern void end_event(indigo_device *device, scheduler_record_kind kind);
+extern void write_shutdown_records(indigo_device *device);
+extern void prune_history(indigo_device *device, time_t now);
+extern bool clear_history(indigo_device *device);
+extern void query_history(indigo_device *device, indigo_property *request);
 
 // indigo_agent_scheduler_publish.c
 extern void define_task_property(indigo_device *device, int slot);
@@ -389,12 +425,11 @@ extern void publish_task_property(indigo_device *device, int slot, task_publish_
 extern void publish_pending(indigo_device *device);
 extern const char *task_priority_text(indigo_device *device, scheduler_task *task, char *text, size_t size);
 extern void set_scheduler_state(indigo_device *device, indigo_property_state state, const char *message);
-extern void update_history_property(indigo_device *device);
-extern void refresh(indigo_device *device);
+extern void publish_views(indigo_device *device, time_t now);
 extern int compare_names(const void *a, const void *b);
 extern void update_selector(indigo_device *device, agent_role role);
 extern const char *plan_hook_name(run_kind kind);
-extern void update_timeline(indigo_device *device);
+extern int run_quality(indigo_device *device, scheduler_task *task, time_t start, time_t end);
 extern void update_plan(indigo_device *device, time_t now);
 extern void set_next_run_reason(indigo_device *device);
 extern int select_planned(indigo_device *device, time_t now, const bool *candidates, int best);
@@ -403,6 +438,7 @@ extern bool visibility_plan_valid(indigo_device *device, time_t now);
 // indigo_agent_scheduler_commands.c
 extern void set_altitude_limits(indigo_device *device);
 extern void build_target(indigo_device *device, scheduler_task *task);
+extern void update_sky_data(indigo_device *device);
 extern void remove_task(indigo_device *device, int slot);
 extern void replace_text(indigo_device *device, int slot, const char *text, scheduler_header *header);
 extern void stop_commands(indigo_device *device);

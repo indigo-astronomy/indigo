@@ -287,7 +287,7 @@ class Topology:
 	def snapshot(self):
 		if not self.client:
 			return None
-		keys = [(AGENT, "AGENT_SCHEDULER_TASK_STATE"), (AGENT, "AGENT_SCHEDULER_CURRENT"), (AGENT, "AGENT_SCHEDULER_STATE"), (self.scripting, "SEQUENCE_STATE"), (self.scripting, "SCHEDULER_RESULT"), (self.imager, "AGENT_START_PROCESS")]
+		keys = [(AGENT, "AGENT_SCHEDULER_TASKS"), (AGENT, "AGENT_SCHEDULER_CURRENT"), (AGENT, "AGENT_SCHEDULER_STATE"), (self.scripting, "SEQUENCE_STATE"), (self.scripting, "SCHEDULER_RESULT"), (self.imager, "AGENT_START_PROCESS")]
 		return {"/".join(k): self.client.property(*k) for k in keys}
 
 	# ---------------------------------------------------------------------------- helpers
@@ -303,12 +303,12 @@ class Topology:
 		assert self.client.state(*key) == "Ok", "upload rejected: " + str(self.client.messages[-1:])
 
 	def task_items(self):
-		return (self.client.property(AGENT, "AGENT_SCHEDULER_TASK_STATE") or {}).get("items", [])
+		# the rows of the task list by the columns of its HEADER
+		return self.client.view_rows("AGENT_SCHEDULER_TASKS")
 
 	def task_state(self, name):
-		label = self.client.task_label(name)
-		columns = label.split(" | ")
-		return columns[1] if len(columns) > 1 else None
+		# the state the task list shows, see Client.task_shown()
+		return self.client.task_shown(name) or None
 
 	def wait(self, predicate, timeout, describe):
 		"""Client.wait with a description made at the timeout, so that it shows the final state."""
@@ -318,22 +318,17 @@ class Topology:
 			raise TimeoutError("timed out waiting for " + (describe() if callable(describe) else describe)) from None
 
 	def wait_task(self, name, state, timeout):
-		self.wait(lambda: self.task_state(name) == state, timeout, lambda: "task " + name + " in " + state + " (label '" + self.client.task_label(name) + "')")
+		self.wait(lambda: self.task_state(name) == state, timeout, lambda: "task " + name + " in " + state + " (row '" + self.client.task_text(name) + "')")
 
 	def wait_tasks(self, names, state, timeout):
-		self.wait(lambda: all(self.task_state(n) == state for n in names), timeout, lambda: "tasks in " + state + ": " + str({n: self.client.task_label(n) for n in names if self.task_state(n) != state}))
+		self.wait(lambda: all(self.task_state(n) == state for n in names), timeout, lambda: "tasks in " + state + ": " + str({n: self.client.task_text(n) for n in names if self.task_state(n) != state}))
 
 	def counter(self, item):
 		return self.client.value(AGENT, "AGENT_SCHEDULER_STATE", item)
 
 	def history(self, name):
-		# (priority, result, reason) of the runs of one task in the history text, one line per run, oldest first
-		entries = []
-		for line in (self.client.value(AGENT, "AGENT_SCHEDULER_HISTORY", "ENTRIES") or "").split("\n"):
-			columns = line.split(" | ")
-			if len(columns) == 6 and columns[1] == name:
-				entries.append((columns[3], columns[4], columns[5]))
-		return entries
+		# (priority, state, reason) of the runs of one task in the history rows, oldest first, by the columns of its HEADER
+		return [(row["PRIORITY"], row["STATE"], row["REASON"]) for row in self.client.view_rows("AGENT_SCHEDULER_HISTORY") if row.get("NAME") == name]
 
 	def frames(self, name):
 		# the folder of the task, named after it by the scheduler (FOLDER of AGENT_SCHEDULER_DATA)
@@ -369,12 +364,12 @@ class Topology:
 		self.client.wait(lambda: not self.busy(self.scripting, "SEQUENCE_STATE") and not self.busy(self.imager, "AGENT_START_PROCESS"), timeout, "sequence and imager idle")
 
 	def assert_no_busy_task(self):
-		busy = [i.get("label") for i in self.task_items() if i.get("value") == "Busy"]
-		assert not busy, "tasks left Busy: " + str(busy)
+		busy = [row.get("NAME") for row in self.task_items() if row.get("STATE") == "RUNNING"]
+		assert not busy, "tasks left RUNNING: " + str(busy)
 
 	def delete_all(self):
 		self.client.change_switch(AGENT, "AGENT_SCHEDULER_TASK_COMMAND", {"DELETE_ALL": True})
-		self.client.wait(lambda: not self.task_items(), 10, "tasks deleted")
+		self.client.wait(lambda: self.client.property(AGENT, "AGENT_SCHEDULER_TASKS") is not None and not self.task_items(), 10, "tasks deleted")
 
 	# ---------------------------------------------------------------------------- run
 
@@ -495,8 +490,8 @@ class Topology:
 			self.wait_stopped()
 			assert client.state(AGENT, "AGENT_SCHEDULER_STATE") == "Alert", "state after ABORT " + str(client.state(AGENT, "AGENT_SCHEDULER_STATE"))
 			# an abort does not consume a retry; RETRY returns to QUEUED at once without a retry delay
-			self.wait(lambda: self.task_state(running) in ("RETRY", "QUEUED"), 30, lambda: "task " + running + " back in the queue (label '" + client.task_label(running) + "')")
-			assert "retries left 2" in client.task_label(running), "the abort used a retry: " + client.task_label(running)
+			self.wait(lambda: self.task_state(running) in ("RETRY", "QUEUED"), 30, lambda: "task " + running + " back in the queue (row '" + client.task_text(running) + "')")
+			assert client.task_row(running).get("RETRIES") == "2", "the abort used a retry: " + client.task_text(running)
 			self.wait_idle_agents()
 			interrupted = len(self.frames(running))
 			time.sleep(1)
@@ -515,7 +510,7 @@ class Topology:
 			assert runs and runs[-1][1] == "SUCCEEDED" and all(r == "ABORTED" for _, r, _ in runs[:-1]), "history of %s: %s" % (name, runs)
 			assert client.message_count("Starting task '" + name + "'") == len(runs), "task %s: %d starts for %d runs" % (name, client.message_count("Starting task '" + name + "'"), len(runs))
 			assert client.message_count("Task '" + name + "' completed") == 1, "task %s completed %d times" % (name, client.message_count("Task '" + name + "' completed"))
-			assert "retries left 2" in client.task_label(name), "aborts used retries: " + client.task_label(name)
+			assert client.task_row(name).get("RETRIES") == "2", "aborts used retries: " + client.task_text(name)
 			# the aborted runs saved fewer frames than a full run, the completed run all of them
 			frames = len(self.frames(name))
 			aborted = len(runs) - 1
@@ -542,16 +537,16 @@ class Topology:
 			# the Scripting Agent disappeared with the link: the run fails and is retried, the scheduler waits for the agent
 			self.wait(lambda: client.message_count("Task 'Link' failed: the Scripting Agent or Sequencer.js disappeared, it will be retried") == 1, 20, lambda: "failure of the run (" + str(client.messages[-3:]) + ")")
 			self.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_CURRENT", "REASON") == "waiting for the Scripting Agent", 20, lambda: "reason (" + str(client.property(AGENT, "AGENT_SCHEDULER_CURRENT")) + ")")
-			assert "retries left 0" in client.task_label("Link"), "the failure did not use the retry: " + client.task_label("Link")
+			assert client.task_row("Link").get("RETRIES") == "0", "the failure did not use the retry: " + client.task_text("Link")
 		else:
 			# the local Scripting Agent keeps the sequence, which waits for the Imager Agent
-			assert self.task_state("Link") == "RUNNING", "the run ended with the link: " + client.task_label("Link")
+			assert self.task_state("Link") == "RUNNING", "the run ended with the link: " + client.task_text("Link")
 		hold = time.monotonic() + 5
 		self.wait(lambda: time.monotonic() >= hold, 10, "link down")
 		assert client.state(AGENT, "AGENT_SCHEDULER_STATE") == "Busy", "the scheduler stopped while the link was down"
 		assert client.message_count("Starting task") == starts, "a task started while the link was down"
 		if not remote:
-			assert self.task_state("Link") == "RUNNING", "the run ended while the link was down: " + client.task_label("Link")
+			assert self.task_state("Link") == "RUNNING", "the run ended while the link was down: " + client.task_text("Link")
 		# server A tried to connect again while the link was cut, every attempt was refused
 		assert self.relay.refused > refused, "server A did not try to reconnect while the link was down"
 		accepted = self.relay.accepted
@@ -573,7 +568,7 @@ class Topology:
 		else:
 			assert [r for _, r, _ in self.history("Link")] == ["SUCCEEDED"], "history of Link: " + str(self.history("Link"))
 			assert client.message_count("Starting task 'Link'") == 1, "Link started %d times" % client.message_count("Starting task 'Link'")
-			assert "retries left 1" in client.task_label("Link"), "the link loss used a retry: " + client.task_label("Link")
+			assert client.task_row("Link").get("RETRIES") == "1", "the link loss used a retry: " + client.task_text("Link")
 			# the batch went on in server B during the loss and the sequence resumed with it
 			assert len(self.frames("Link")) == frames, "Link: expected %d frames, found %d" % (frames, len(self.frames("Link")))
 		self.assert_frames_belong("Link")

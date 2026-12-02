@@ -19,7 +19,7 @@
 // version history
 // 3.0 by Rumen G. Bogdanovski <rumenastro@gmail.com>
 
-/** INDIGO Scheduler agent run history, its saved form and the light labels
+/** INDIGO Scheduler agent run results and the saved safety
  \file indigo_agent_scheduler_history.h
  */
 
@@ -33,14 +33,12 @@
 #include <indigo/indigo_bus.h>
 
 #include "indigo_agent_scheduler_header.h"
+#include "indigo_agent_scheduler_records.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define MAX_HISTORY								200
-// the fields of a saved history entry: task, run, start, end, result, mark, reason, repeat and priority
-#define HISTORY_FIELDS						9
 #define MAX_URGENT_COUNT					1000000
 
 typedef enum {
@@ -51,75 +49,26 @@ typedef enum {
 	RESULT_UNSAFE
 } run_result;
 
-typedef struct {
-	char task[SCHEDULER_TASK_NAME_SIZE];
-	int run;
-	time_t start, end;
-	run_result result;
-	char mark;
-	char reason[INDIGO_VALUE_SIZE];
-	// the repeat count of the task (0 for a hook and a restored entry without it) and the priority column of the plan
-	int repeat;
-	char priority[48];
-} history_entry;
-
-/** The run history, newest entry first, and the counters of the finished one-off urgent tasks, which leave the task list; saved and cleared with the history.
- */
-typedef struct {
-	history_entry entries[MAX_HISTORY];
-	int count;
-	int urgent_done;
-	int urgent_failed;
-} scheduler_history;
-
 // the functions are internal to the agent; hidden, so a loaded driver library neither exports nor interposes them
 #if defined(__GNUC__)
 #pragma GCC visibility push(hidden)
 #endif
 
-/** The names of the run results, used in messages and in the saved history.
+/** The names of the run results, used in messages.
  */
 extern const char *run_result_names[];
 
-/** Light label of the task list, the night plan and the history: columns joined by " | ", an empty or NULL column is "-", the last column is the only one cut, the label is cut to size - 1 bytes without splitting a UTF-8 sequence.
+/** The state of the record of a run that ended with the result.
  */
-extern void join_label(char *label, size_t size, int count, const char **columns);
+extern scheduler_record_state run_result_state(run_result result);
 
-/** "YYYY-MM-DD HH:MM-HH:MM" in UTC, dated by the start.
+/** The SAFETY item of AGENT_SCHEDULER_RESTORE_STATE: "unsafe <time>" when the conditions were unsafe at the save, "safe <time>" otherwise, with the time of the latest unsafe report in ISO 8601 UTC ("2026-12-01T18:02:15Z"); empty when the conditions have never been unsafe.
  */
-extern void time_range(time_t start_time, time_t end_time, char *text, size_t size);
+extern void scheduler_safety_text(time_t last_unsafe, bool unsafe, char *text, size_t size);
 
-/** The light of a history entry in the timeline.
+/** Restore the SAFETY item: "unsafe" sets saved_unsafe and last_unsafe to now, because the conditions while the server was down are unknown; "safe" sets last_unsafe to the saved time. An empty or invalid value leaves both unchanged and returns false.
  */
-extern indigo_property_state history_light(run_result result);
-
-/** The label of a history entry: when, name, run, priority, result and reason.
- */
-extern void history_label(const history_entry *entry, char *label, size_t size);
-
-/** Remove all entries and clear the urgent counters.
- */
-extern void scheduler_history_clear(scheduler_history *history);
-
-/** Insert an entry as the newest one; the oldest entry is dropped at MAX_HISTORY. Tabs and line breaks in the reason and the priority become spaces, a negative repeat count becomes 0.
- */
-extern void scheduler_history_insert(scheduler_history *history, const char *task, int run, int repeat, const char *priority, time_t start, time_t end, run_result result, char mark, const char *reason);
-
-/** The value of AGENT_SCHEDULER_HISTORY: one label per entry, oldest first, separated by line breaks; the result is allocated.
- */
-extern char *scheduler_history_lines(const scheduler_history *history);
-
-/** The labels and lights of the timeline entries whose run ended inside the window of hours before now, oldest first; a negative window takes every entry, 0 none. Returns the count, at most MAX_HISTORY.
- */
-extern int scheduler_history_timeline(const scheduler_history *history, time_t now, double window, char (*labels)[INDIGO_VALUE_SIZE], indigo_property_state *states);
-
-/** The saved form, the value of RESTORE_HISTORY.ENTRIES: the "#urgent" line when a counter is not 0, the "#safety" line when last_unsafe is not 0, and one tab-separated line per entry, oldest first; the result is allocated.
- */
-extern char *scheduler_history_text(const scheduler_history *history, time_t last_unsafe, bool unsafe);
-
-/** Replace the history by a saved form, including the entries of older versions with 5 to 8 fields. A "#safety" line sets saved_unsafe and last_unsafe, which an unsafe save sets to now; without it both stay unchanged.
- */
-extern void scheduler_history_restore(scheduler_history *history, const char *text, time_t now, bool *saved_unsafe, time_t *last_unsafe);
+extern bool scheduler_safety_restore(const char *text, time_t now, bool *saved_unsafe, time_t *last_unsafe);
 
 #if defined(__GNUC__)
 #pragma GCC visibility pop

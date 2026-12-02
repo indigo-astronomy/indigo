@@ -174,18 +174,18 @@ With **-e**, **list** also prints the label of each item after `  # ` at the end
 an item with an empty label has no `  # ` part. Number items show their range in brackets.
 Without **-e**, light items are shown as `ON` for any state other than Idle and `OFF` for Idle.
 With **-e**, **list** and **get** show the state of a light item instead: `IDLE`, `OK`, `BUSY` or `ALERT`.
-Agents that keep their information in item labels, such as the timeline of the Scheduler Agent,
-can be read this way:
+A light and its label, for example the safety of the Auxiliary Agent, can be read this way:
 ```
-indigo@indigosky:~ $ indigo_prop_tool list -e "Scheduler Agent.AGENT_SCHEDULER_TIMELINE"
+indigo@indigosky:~ $ indigo_prop_tool list -e "Auxiliary Agent.AGENT_AUX_SAFETY"
 Protocol version = 3.0
 
-Name : Scheduler Agent.AGENT_SCHEDULER_TIMELINE (RO, LIGHT_VECTOR)
+Name : Auxiliary Agent.AGENT_AUX_SAFETY (RO, LIGHT_VECTOR)
 State: OK
-Group: Scheduler
-Label: Timeline
+Group: Agent
+Label: Safety
 Items:
-Scheduler Agent.AGENT_SCHEDULER_TIMELINE.LINE_0 = OK  # 2026-11-20 20:02-20:02 | Test | run 1/1 | normal 50 | SUCCEEDED | -
+Auxiliary Agent.AGENT_AUX_SAFETY.SAFE = OK  # Safe
+...
 ```
 
 The output without **-e** does not change, so scripts that parse it keep working.
@@ -196,8 +196,7 @@ By default **list**, **get** and the output of **set** and **-w** show only the 
 of a longer text value, followed by the number of characters left out:
 ```
 indigo@indigosky:~ $ indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES"
-2026-11-20 20:02-20:02 | Test | run 1/1 | normal 50 | SUCCEEDED | -
-2026-11-21 2 + 63 characters
+2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task |  + 161 characters
 
 ```
 
@@ -208,12 +207,13 @@ and with **-e** the item label, follow the last line of the value; with **-s** t
 prefix appears only on the first line. **get** prints the value followed by one line break:
 ```
 indigo@indigosky:~ $ indigo_prop_tool list -f "Scheduler Agent.AGENT_SCHEDULER_HISTORY"
-Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES = "2026-11-20 20:02-20:02 | Test | run 1/1 | normal 50 | SUCCEEDED | -
-2026-11-21 20:10-21:10 | M 42 | run 1/2 | normal 50 | FAILED | guiding lost"
+Scheduler Agent.AGENT_SCHEDULER_HISTORY.HEADER = "NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON"
+Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES = "2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
+2026-11-21 | 2026-11-21T20:10:00Z | 2026-11-21T21:10:00Z | #2.1 | M 42 | task | normal 50 | FAILED | 0/2 | 87% | guiding lost"
 
 indigo@indigosky:~ $ indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES"
-2026-11-20 20:02-20:02 | Test | run 1/1 | normal 50 | SUCCEEDED | -
-2026-11-21 20:10-21:10 | M 42 | run 1/2 | normal 50 | FAILED | guiding lost
+2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
+2026-11-21 | 2026-11-21T20:10:00Z | 2026-11-21T21:10:00Z | #2.1 | M 42 | task | normal 50 | FAILED | 0/2 | 87% | guiding lost
 ```
 
 A multiline value cannot be told apart from several values in the output of **get**, so get one

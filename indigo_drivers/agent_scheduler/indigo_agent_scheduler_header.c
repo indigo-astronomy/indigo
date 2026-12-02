@@ -316,9 +316,10 @@ static bool parse_value(int key, char *value, scheduler_header *header, const ch
 	char *s;
 	switch (key) {
 		case KEY_TASK: {
-			*expected = "a name of 1 to 40 characters without '|'";
+			*expected = "a name of 1 to 40 characters without '|' that does not start with '#'";
 			size_t length = strlen(value);
-			if (length == 0 || length >= SCHEDULER_TASK_NAME_SIZE) {
+			// "#<n>" in a command always means a task ID
+			if (length == 0 || length >= SCHEDULER_TASK_NAME_SIZE || *value == '#') {
 				return false;
 			}
 			for (const char *c = value; *c; c++) {

@@ -210,6 +210,7 @@ void enter_hold(indigo_device *device) {
 		indigo_send_message(device, NULL, "Unsafe conditions, the scheduler holds");
 	}
 	PRIVATE_DATA->hold = HOLD_RUN;
+	begin_event(device, RECORD_KIND_HOLD, PRIVATE_DATA->safety.unsafe_missing ? "no safety information" : "unsafe conditions");
 	PRIVATE_DATA->unsafe_hook_done = false;
 	// the Scripting Agent runs one sequence, a sequence started by hand can run only while the scheduler runs nothing
 	PRIVATE_DATA->hand_abort_done = PRIVATE_DATA->phase != RUN_IDLE;
@@ -236,6 +237,7 @@ static bool end_hold(indigo_device *device, time_t now) {
 	scheduler_process_state from = process_state(device);
 	hold_kind kind = PRIVATE_DATA->hold;
 	PRIVATE_DATA->hold = HOLD_NONE;
+	end_event(device, RECORD_KIND_HOLD);
 	check_process_transition(device, from);
 	PRIVATE_DATA->idle_since = 0;
 	PRIVATE_DATA->idle_hook_done = false;
