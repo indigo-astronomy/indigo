@@ -1,0 +1,522 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c9a73857-83ca-40c2-aaae-4487f1e8d47c",
+  "revision": 26,
+  "title": "indigo_agent_scheduler: data model step 2, record store and history log file",
+  "description": "Step 2 of SCHEDULER_DATA_MODEL.md (sections 2.3, 3, 4, 5.5, 5.6, 6.1 load rule, 6.2). Requires step 1.\n- New module indigo_agent_scheduler_records.c/.h: the record store, the single source of truth for runs and events (section 3); in this step it holds finished runs, the running run and events.\n- The shared row format (section 4) with strict ISO 8601 UTC times (YYYY-MM-DDTHH:MM:SSZ); times stay time_t internally and are converted only by two shared helpers in the records module.\n- Log file <config without extension>.history per profile: append and flush when a record ends, read only the history window from the end at startup, ignore a partial last line, rename on CLEAR_HISTORY; file I/O only through the portable INDIGO API (Linux, macOS, Windows, including rename).\n- scheduler_history and AGENT_SCHEDULER_RESTORE_HISTORY removed; AGENT_SCHEDULER_HISTORY becomes HEADER + ENTRIES for the window of the last N nights (new item NIGHTS of TIMELINE_HISTORY_WINDOW, default 7).\n- Event records E<n> for the unsafe hold and a stopped scheduler; a run in progress at a clean shutdown is written as ABORTED 'agent stopped'; a run lost in a crash leaves no line.\n- AGENT_SCHEDULER_HISTORY_QUERY and AGENT_SCHEDULER_HISTORY_RESULT (at most 10 000 lines).\n- The load rule also reads the highest IDs of the current log file.\nTests: unit tests for the row format (including a reason containing |), the ISO helpers, the log file (append, window, partial line, clear, query); integration: history survives delete and rename, clean shutdown writes ABORTED, next IDs from the log after a restart with the configuration removed.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T23:54:37.109734Z",
+  "status": "closed",
+  "branch": "ticket/c9a73857-83ca-40c2-aaae-4487f1e8d47c",
+  "related_ticket_id": "046e6559-b276-4483-96f7-96c4254faa2a",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1eda406e-fbba-4f3f-a9e7-7faeb986ca6d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T02:17:06.046351Z",
+          "last_activity_at": "2026-12-02T03:17:53.230048Z",
+          "ended_at": "2026-12-02T03:17:53.230048Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3647183.697,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T02:17:06.046351Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/c9a73857-83ca-40c2-aaae-4487f1e8d47c"
+        },
+        {
+          "at": "2026-12-02T03:17:53.230048Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3647183.697,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "aad0f60b-c4bb-4491-bc4b-e202ad364d7a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e7737edb-8fe1-41eb-89b4-dd05795aedf7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T03:17:53.230081Z",
+          "last_activity_at": "2026-12-02T03:30:15.712264Z",
+          "ended_at": "2026-12-02T03:30:15.712264Z",
+          "outcome": {
+            "summary": "Pass. Reviewed 9a1a454db..7197968aa: the records module, persist/exec/commands/hooks/main changes, the core additions, the docs, the projects and the tests. Ran test_agent_scheduler_records and test_agent_scheduler_history (all pass) and integration test_agent_scheduler (235/235 pass). Verified: core indigo_uni_append_file() mirrors indigo_uni_create_file() (O_APPEND / _O_APPEND|_O_BINARY), indigo_config_file_path() is a thin wrapper of make_config_file_name, both declared with INDIGO_EXTERN and doc comments in the neighbouring style; the agent has no platform code (strcasecmp maps to _stricmp, the rename stamp has no colons, no persistent handle, so the Windows map/rename sharing modes do not conflict); time_t is turned into ISO text only by the two helpers (exec.c:264 SCHNIGHT is pre-existing and accepted); a crash leaves no line; write_shutdown_records runs after stop_commands, clears running_valid/event_valid, so it is written once; load_history is queued on CONFIG.LOAD ahead of the replays and RESTORE_STATE uses max(), so the order does not matter; CLEAR renames and resets the urgent counters only on success; history survives delete and rename (records copy the name); PROPERTIES.md, indigo_names.h, Xcode (no .factory2) and vcxproj are updated; no README change; formatting is clean (no blank lines in functions, single-line calls). Minor, non-blocking observations: (1) indigo_agent_scheduler_records.c:301-305: in a file whose header names KIND, an unknown KIND value defaults to task/hold instead of rejecting the row, and the fallback is meant only for headers without KIND. (2) records.c:545 scheduler_log_read_window stops at the first row older than the window. A record whose night is older than the rows before it (for example a stopped event spanning the boundary) ends the read early, but by construction such rows only precede older rows, so nothing inside the window is lost. (3) persist.c:129 the window read at startup uses longitude 0 while the site is still u",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 742482.183,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T03:17:53.230081Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T03:30:15.712264Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Reviewed 9a1a454db..7197968aa: the records module, persist/exec/commands/hooks/main changes, the core additions, the docs, the projects and the tests. Ran test_agent_scheduler_records and test_agent_scheduler_history (all pass) and integration test_agent_scheduler (235/235 pass). Verified: core indigo_uni_append_file() mirrors indigo_uni_create_file() (O_APPEND / _O_APPEND|_O_BINARY), indigo_config_file_path() is a thin wrapper of make_config_file_name, both declared with INDIGO_EXTERN and doc comments in the neighbouring style; the agent has no platform code (strcasecmp maps to _stricmp, the rename stamp has no colons, no persistent handle, so the Windows map/rename sharing modes do not conflict); time_t is turned into ISO text only by the two helpers (exec.c:264 SCHNIGHT is pre-existing and accepted); a crash leaves no line; write_shutdown_records runs after stop_commands, clears running_valid/event_valid, so it is written once; load_history is queued on CONFIG.LOAD ahead of the replays and RESTORE_STATE uses max(), so the order does not matter; CLEAR renames and resets the urgent counters only on success; history survives delete and rename (records copy the name); PROPERTIES.md, indigo_names.h, Xcode (no .factory2) and vcxproj are updated; no README change; formatting is clean (no blank lines in functions, single-line calls). Minor, non-blocking observations: (1) indigo_agent_scheduler_records.c:301-305: in a file whose header names KIND, an unknown KIND value defaults to task/hold instead of rejecting the row, and the fallback is meant only for headers without KIND. (2) records.c:545 scheduler_log_read_window stops at the first row older than the window. A record whose night is older than the rows before it (for example a stopped event spanning the boundary) ends the read early, but by construction such rows only precede older rows, so nothing inside the window is lost. (3) persist.c:129 the window read at startup uses longitude 0 while the site is still u"
+        }
+      ],
+      "result": {
+        "summary": "Pass. Reviewed 9a1a454db..7197968aa: the records module, persist/exec/commands/hooks/main changes, the core additions, the docs, the projects and the tests. Ran test_agent_scheduler_records and test_agent_scheduler_history (all pass) and integration test_agent_scheduler (235/235 pass). Verified: core indigo_uni_append_file() mirrors indigo_uni_create_file() (O_APPEND / _O_APPEND|_O_BINARY), indigo_config_file_path() is a thin wrapper of make_config_file_name, both declared with INDIGO_EXTERN and doc comments in the neighbouring style; the agent has no platform code (strcasecmp maps to _stricmp, the rename stamp has no colons, no persistent handle, so the Windows map/rename sharing modes do not conflict); time_t is turned into ISO text only by the two helpers (exec.c:264 SCHNIGHT is pre-existing and accepted); a crash leaves no line; write_shutdown_records runs after stop_commands, clears running_valid/event_valid, so it is written once; load_history is queued on CONFIG.LOAD ahead of the replays and RESTORE_STATE uses max(), so the order does not matter; CLEAR renames and resets the urgent counters only on success; history survives delete and rename (records copy the name); PROPERTIES.md, indigo_names.h, Xcode (no .factory2) and vcxproj are updated; no README change; formatting is clean (no blank lines in functions, single-line calls). Minor, non-blocking observations: (1) indigo_agent_scheduler_records.c:301-305: in a file whose header names KIND, an unknown KIND value defaults to task/hold instead of rejecting the row, and the fallback is meant only for headers without KIND. (2) records.c:545 scheduler_log_read_window stops at the first row older than the window. A record whose night is older than the rows before it (for example a stopped event spanning the boundary) ends the read early, but by construction such rows only precede older rows, so nothing inside the window is lost. (3) persist.c:129 the window read at startup uses longitude 0 while the site is still u",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 742482.183,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "47d61a6a-da7c-43e9-9a51-f5bcbf8f12b6",
+      "event": "ticket/created",
+      "at": "2026-12-01T23:54:37.110301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "cba9cc2a-6ba3-42f8-84e5-055eb5a6a400",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T23:59:02.955042Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "004efc10-0a8d-4427-b9ed-eaac96387449",
+      "event": "task/progress",
+      "at": "2026-12-02T02:17:06.046480Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Implementation started on branch ticket/c9a73857-83ca-40c2-aaae-4487f1e8d47c"
+    },
+    {
+      "event_id": "6fc7e5c4-ab56-45e2-b6ae-29eca36d977c",
+      "event": "ticket/started",
+      "at": "2026-12-02T02:17:06.047344Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/c9a73857-83ca-40c2-aaae-4487f1e8d47c",
+      "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a"
+    },
+    {
+      "event_id": "c170763a-9bfb-4e30-b60a-86cdeb7c8350",
+      "event": "task/progress",
+      "at": "2026-12-02T02:19:18.231432Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Implementer launched",
+      "attempt_id": "1eda406e-fbba-4f3f-a9e7-7faeb986ca6d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9a815670-08ef-44e5-b47a-bef18b453209",
+      "event": "task/progress",
+      "at": "2026-12-02T02:24:45.819722Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Writing the records module (row format, ISO helpers, log file)"
+    },
+    {
+      "event_id": "646f8c4c-db26-40ca-83fd-6f87c32083d0",
+      "event": "task/progress",
+      "at": "2026-12-02T02:34:12.958494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Records module and unit tests pass; updating the scheduler integration tests"
+    },
+    {
+      "event_id": "73eeea0f-850f-4c81-a28c-c78dbbb3877f",
+      "event": "task/progress",
+      "at": "2026-12-02T02:39:51.028115Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Running scheduler integration cases: history, timeline, ids, shutdown"
+    },
+    {
+      "event_id": "1fc99068-80b9-4de1-a2f2-4029e00e3e03",
+      "event": "task/progress",
+      "at": "2026-12-02T02:43:03.797544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Running tools/run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "b07acaf1-f14d-4dba-be32-c00a43fa3832",
+      "event": "ticket/note",
+      "at": "2026-12-02T02:46:37.536044Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Design choice (step 2): file I/O needed two small additions to the portable core API, since no existing indigo_uni_* call can open a file for appending and the config file path builder was static: indigo_uni_append_file() in indigo_libs/indigo_uni_io.c (O_APPEND on POSIX, _O_APPEND on Windows) and indigo_config_file_path() in indigo_libs/indigo_driver.c (wraps make_config_file_name). The log is read with indigo_uni_map_file() and renamed with indigo_uni_replace_file(). The agent has no platform-specific code. Please confirm the core additions are acceptable.",
+      "tokens": null
+    },
+    {
+      "event_id": "31900cbf-55c8-4d76-a156-ce703bf3a1c0",
+      "event": "ticket/note",
+      "at": "2026-12-02T02:46:37.648426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Design choice (step 2): NIGHT column = UTC date of the local mean solar time at the site longitude moved back 12 h (noon-to-noon night, longitude 0 while the site is unknown). This differs from the existing SCHNIGHT FITS keyword, which uses the computer's local clock minus 12 h. Unifying the two was left out of scope; owner may want one rule for both.",
+      "tokens": null
+    },
+    {
+      "event_id": "3ece95cc-6273-4074-8190-c7afc978dae7",
+      "event": "ticket/note",
+      "at": "2026-12-02T02:46:37.763484Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Design choice (step 2): the log is read on the handler when CONFIG.LOAD arrives (queued before the replayed changes), so each profile reads its own <config>.history; a NIGHTS change re-reads the window. The timeline stays the light list of step 1 and shows only runs, not hold/stopped events (events go to AGENT_SCHEDULER_HISTORY and the log). QUALITY of a finished run = achieved quality over its actual start/end; when the sky grid no longer covers the start (hourly rebuild) the expected quality computed at the run start is kept. A stopped event is begun only when the scheduler stops after it ran (not at agent start). No migration of the old RESTORE_HISTORY entries of an existing configuration into the log: an old config's RESTORE_HISTORY is skipped by the restore as an undefined property, so the old history is lost on upgrade.",
+      "tokens": null
+    },
+    {
+      "event_id": "8516eee8-d4a8-44eb-9fc8-8d22d821c505",
+      "event": "ticket/note",
+      "at": "2026-12-02T02:46:37.876537Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Design choice (step 2): CLEAR_HISTORY that cannot rename the log is refused with Alert and keeps the history and the urgent counters (conservative: the counters reset only together with a successful clear). The query FROM/TO: a date compares with NIGHT, a time with START, both inclusive; TASK '#id' matches the task ID, a name matches the recorded name case-insensitively; the result is re-serialized in the current row format; at most 10000 newest rows, Alert when truncated.",
+      "tokens": null
+    },
+    {
+      "event_id": "d4506422-76cc-4bf3-954a-6280006e7526",
+      "event": "task/progress",
+      "at": "2026-12-02T02:56:22.596259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ee1286a3-b59f-4fb4-9f90-30dff2386165",
+      "event": "task/progress",
+      "at": "2026-12-02T02:56:22.666922Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ef2d524a-93e5-4604-8698-922c7ed4e23e",
+      "event": "task/progress",
+      "at": "2026-12-02T02:56:22.671641Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b5c544e6-0555-49d8-a6d5-27e1fec2f5be",
+      "event": "task/progress",
+      "at": "2026-12-02T03:02:44.695781Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e25b4440-7096-4b36-9d1e-1bf600a58516",
+      "event": "check/passed",
+      "at": "2026-12-02T03:02:44.701734Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7197968aa8a0fe8ab48125fdc487eae701ea73da",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d3291580-c95b-4732-9fe1-45f1ae10afa8",
+      "event": "task/progress",
+      "at": "2026-12-02T03:03:37.255607Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1b09d6c9-fbbf-4b26-9183-031262da622d",
+      "text": "Final run: tools/run_driver_test.py agent_scheduler --no-record on the final tree"
+    },
+    {
+      "event_id": "e25da964-ae84-438a-9503-98f020cdc574",
+      "event": "task/progress",
+      "at": "2026-12-02T03:17:53.230144Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aad0f60b-c4bb-4491-bc4b-e202ad364d7a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "08cc8433-1990-4da3-a862-b45613403c1e",
+      "event": "review/started",
+      "at": "2026-12-02T03:17:53.230713Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "9881136c-e3c0-4067-9d68-83b3aac6d0a9",
+      "event": "task/progress",
+      "at": "2026-12-02T03:18:11.427336Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aad0f60b-c4bb-4491-bc4b-e202ad364d7a",
+      "text": "Reviewer launched",
+      "attempt_id": "e7737edb-8fe1-41eb-89b4-dd05795aedf7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "150579d3-a447-49cf-8746-7fa744f968ba",
+      "event": "task/progress",
+      "at": "2026-12-02T03:21:11.819668Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aad0f60b-c4bb-4491-bc4b-e202ad364d7a",
+      "text": "Building and running scheduler unit tests in the ticket worktree"
+    },
+    {
+      "event_id": "8ab64143-b22c-4634-8dc1-b8a52a690b51",
+      "event": "task/progress",
+      "at": "2026-12-02T03:21:19.071467Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aad0f60b-c4bb-4491-bc4b-e202ad364d7a",
+      "text": "Running integration test_agent_scheduler in the worktree"
+    },
+    {
+      "event_id": "d673757c-42a2-4361-bb78-0dff7d46a7a5",
+      "event": "task/progress",
+      "at": "2026-12-02T03:30:15.712342Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aad0f60b-c4bb-4491-bc4b-e202ad364d7a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "71872143-195f-42d3-a9ff-550693a39a5d",
+      "event": "review/passed",
+      "at": "2026-12-02T03:30:15.712971Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aad0f60b-c4bb-4491-bc4b-e202ad364d7a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "7197968aa8a0fe8ab48125fdc487eae701ea73da"
+    },
+    {
+      "event_id": "8c867c7e-c11f-4704-a07c-aa140b49bc60",
+      "event": "ticket/note",
+      "at": "2026-12-02T03:30:37.737259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review passed with non-blocking minor findings, carried to the owner's morning report: (1) records.c:301-305 an unknown KIND value falls back to task/hold instead of rejecting the row when the header has KIND; (2) records.c:545 the window read stops at the first older row, so a record spanning the window start (a long stopped event) is left out; (3) persist.c:129 the startup window read uses longitude 0 before the site is known (documented rule); (4) the append opens the file up to three times. Open points from the implementer: core additions indigo_uni_append_file() and indigo_config_file_path() need owner approval; NIGHT (site mean solar time) vs SCHNIGHT (local clock) not unified; old RESTORE_HISTORY not migrated (unreleased agent).",
+      "tokens": null
+    },
+    {
+      "event_id": "f6567417-6908-43de-8897-4cf05f4ba0a8",
+      "event": "ticket/closed",
+      "at": "2026-12-02T03:30:38.094482Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-02T03:30:38.094458Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "eb08ebe1bd6d0dd2315e87b269d1fa8632aa2938"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7197968aa8a0fe8ab48125fdc487eae701ea73da",
+        "tree": "44561956a7dbcb898395246bc22f5acd5aa0e1dd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T02:56:22.666166Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/c9a73857-83ca-40c2-aaae-4487f1e8d47c/44561956a7db-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "7197968aa8a0fe8ab48125fdc487eae701ea73da",
+        "tree": "44561956a7dbcb898395246bc22f5acd5aa0e1dd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T03:02:44.694590Z",
+        "duration_s": 382.0,
+        "log": "/tmp/factory-flow/c9a73857-83ca-40c2-aaae-4487f1e8d47c/44561956a7db-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Reviewed 9a1a454db..7197968aa: the records module, persist/exec/commands/hooks/main changes, the core additions, the docs, the projects and the tests. Ran test_agent_scheduler_records and test_agent_scheduler_history (all pass) and integration test_agent_scheduler (235/235 pass). Verified: core indigo_uni_append_file() mirrors indigo_uni_create_file() (O_APPEND / _O_APPEND|_O_BINARY), indigo_config_file_path() is a thin wrapper of make_config_file_name, both declared with INDIGO_EXTERN and doc comments in the neighbouring style; the agent has no platform code (strcasecmp maps to _stricmp, the rename stamp has no colons, no persistent handle, so the Windows map/rename sharing modes do not conflict); time_t is turned into ISO text only by the two helpers (exec.c:264 SCHNIGHT is pre-existing and accepted); a crash leaves no line; write_shutdown_records runs after stop_commands, clears running_valid/event_valid, so it is written once; load_history is queued on CONFIG.LOAD ahead of the replays and RESTORE_STATE uses max(), so the order does not matter; CLEAR renames and resets the urgent counters only on success; history survives delete and rename (records copy the name); PROPERTIES.md, indigo_names.h, Xcode (no .factory2) and vcxproj are updated; no README change; formatting is clean (no blank lines in functions, single-line calls). Minor, non-blocking observations: (1) indigo_agent_scheduler_records.c:301-305: in a file whose header names KIND, an unknown KIND value defaults to task/hold instead of rejecting the row, and the fallback is meant only for headers without KIND. (2) records.c:545 scheduler_log_read_window stops at the first row older than the window. A record whose night is older than the rows before it (for example a stopped event spanning the boundary) ends the read early, but by construction such rows only precede older rows, so nothing inside the window is lost. (3) persist.c:129 the window read at startup uses longitude 0 while the site is still unknown, so the oldest night at the boundary may differ by one day until the next NIGHTS change; this matches the documented longitude-0 rule. (4) scheduler_log_append opens the file up to three times per append (size, last byte, append) plus fsync; this is fine for the rate at which records end.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "7197968aa8a0fe8ab48125fdc487eae701ea73da",
+        "tree": "44561956a7dbcb898395246bc22f5acd5aa0e1dd",
+        "at": "2026-12-02T03:30:15.712237Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-02T02:46:37.535511Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Design choice (step 2): file I/O needed two small additions to the portable core API, since no existing indigo_uni_* call can open a file for appending and the config file path builder was static: indigo_uni_append_file() in indigo_libs/indigo_uni_io.c (O_APPEND on POSIX, _O_APPEND on Windows) and indigo_config_file_path() in indigo_libs/indigo_driver.c (wraps make_config_file_name). The log is read with indigo_uni_map_file() and renamed with indigo_uni_replace_file(). The agent has no platform-specific code. Please confirm the core additions are acceptable.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T02:46:37.647879Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Design choice (step 2): NIGHT column = UTC date of the local mean solar time at the site longitude moved back 12 h (noon-to-noon night, longitude 0 while the site is unknown). This differs from the existing SCHNIGHT FITS keyword, which uses the computer's local clock minus 12 h. Unifying the two was left out of scope; owner may want one rule for both.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T02:46:37.762935Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Design choice (step 2): the log is read on the handler when CONFIG.LOAD arrives (queued before the replayed changes), so each profile reads its own <config>.history; a NIGHTS change re-reads the window. The timeline stays the light list of step 1 and shows only runs, not hold/stopped events (events go to AGENT_SCHEDULER_HISTORY and the log). QUALITY of a finished run = achieved quality over its actual start/end; when the sky grid no longer covers the start (hourly rebuild) the expected quality computed at the run start is kept. A stopped event is begun only when the scheduler stops after it ran (not at agent start). No migration of the old RESTORE_HISTORY entries of an existing configuration into the log: an old config's RESTORE_HISTORY is skipped by the restore as an undefined property, so the old history is lost on upgrade.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T02:46:37.875986Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Design choice (step 2): CLEAR_HISTORY that cannot rename the log is refused with Alert and keeps the history and the urgent counters (conservative: the counters reset only together with a successful clear). The query FROM/TO: a date compares with NIGHT, a time with START, both inclusive; TASK '#id' matches the task ID, a name matches the recorded name case-insensitively; the result is re-serialized in the current row format; at most 10000 newest rows, Alert when truncated.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T03:30:37.736503Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review passed with non-blocking minor findings, carried to the owner's morning report: (1) records.c:301-305 an unknown KIND value falls back to task/hold instead of rejecting the row when the header has KIND; (2) records.c:545 the window read stops at the first older row, so a record spanning the window start (a long stopped event) is left out; (3) persist.c:129 the startup window read uses longitude 0 before the site is known (documented rule); (4) the append opens the file up to three times. Open points from the implementer: core additions indigo_uni_append_file() and indigo_config_file_path() need owner approval; NIGHT (site mean solar time) vs SCHNIGHT (local clock) not unified; old RESTORE_HISTORY not migrated (unreleased agent).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "eb08ebe1bd6d0dd2315e87b269d1fa8632aa2938",
+      "tree": "44561956a7dbcb898395246bc22f5acd5aa0e1dd",
+      "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a",
+      "at": "2026-12-02T03:30:37.928242Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T23:54:37.109734Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-01T23:59:02.955015Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4389665.88,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 32,
+    "sha256": "6831237b28a61df4fbc28478306ff9be14d1116bebbe0f1232bffb3a9eaf96f6"
+  }
+}
