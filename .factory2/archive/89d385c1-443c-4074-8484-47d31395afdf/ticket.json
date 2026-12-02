@@ -1,0 +1,687 @@
+{
+  "schema_version": 1,
+  "ticket_id": "89d385c1-443c-4074-8484-47d31395afdf",
+  "revision": 29,
+  "title": "indigo_libs: config restore polls for the driver reply every 1 ms instead of 10 ms",
+  "description": "config_restore_handler() in indigo_libs/indigo_driver.c reschedules itself with indigo_execute_background_handler_in(device, 0.01, config_restore_handler) while it waits for the reply to a replayed property, so every property answered from a driver's handler queue costs at least 10 ms. Owner decision 2026-12-02: change the delay to 0.001 (option A). Measured on an i5-9400, Linux, scratch build (36 runs, medians): simulators answering synchronously unchanged; Imager Agent and Guider restores 3-6x faster (e.g. 44 -> 11 ms); Scheduler Agent 100 tasks 1.23 -> 0.23 s, 1024 tasks 11.75 -> 2.26 s with process CPU 3.56 -> 2.00 s; LX200 on its serial simulator 282 -> 285 ms, CPU 12 -> 20 ms; idle CPU after the restore identical. One poll costs about 30 us CPU and waits 1.1 ms. Worst case, a driver that never answers: about 3% of one core instead of 0.35% for the 5 s CONFIG_RESTORE_ACK_TIMEOUT per property, at most 120 s per device; estimated 10-15% of a core on a Raspberry Pi. Windows (pthreads4w, 15.6 ms tick) behaves the same with both values. Change: the one delay value, preferably as a named constant next to CONFIG_RESTORE_ACK_TIMEOUT; document it in indigo_docs where the restore is described; no driver changes. Tests: existing config restore tests of the core and the agent_scheduler restore tests pass; record restore times for agent_scheduler with 1024 tasks before and after.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-02T20:29:26.011986Z",
+  "status": "closed",
+  "branch": "ticket/89d385c1-443c-4074-8484-47d31395afdf",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "95644ee1-92f3-4ebd-8560-6bf3cff49dcd",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T20:32:03.052032Z",
+          "last_activity_at": "2026-12-02T21:53:14.522040Z",
+          "ended_at": "2026-12-02T21:53:14.522040Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4871470.008,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c485c37d-7041-4805-83c5-48f657a50799",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-02T21:53:59.097841Z",
+          "last_activity_at": "2026-12-02T22:00:36.531406Z",
+          "ended_at": "2026-12-02T22:00:36.531406Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 397433.565,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T20:32:03.052032Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/89d385c1-443c-4074-8484-47d31395afdf"
+        },
+        {
+          "at": "2026-12-02T21:53:14.522040Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-02T21:53:59.097841Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-02T22:00:36.531406Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 5268903.573,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ce1dce04-2a8e-4583-a4de-773c0beccb0d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-02T21:53:14.522076Z",
+          "last_activity_at": "2026-12-02T21:53:59.097605Z",
+          "ended_at": "2026-12-02T21:53:59.097605Z",
+          "outcome": {
+            "summary": "indigo_docs/DRIVER_DEVELOPMENT_BASICS.md:574: the new sentence says the restore 'skips a driver that does not answer after the 5 s acknowledgement timeout'. Per indigo_libs/indigo_driver.c:673-675 (config_restore_skip) the restore skips only that property, continues with the driver's remaining properties, and ends with CONFIG ALERT naming it ('...except X which the driver did not accept'). Also the wait covers the end of BUSY, not just the first reply (line 665), and the 5 s timer applies only while no update at all has arrived. Suggested wording: 'The restore waits for each requested property to be answered and leave BUSY, checking every 1 ms (CONFIG_RESTORE_POLL_INTERVAL); a property the driver does not answer within the 5 s acknowledgement timeout (CONFIG_RESTORE_ACK_TIMEOUT) is skipped, the restore continues, and CONFIG ends in ALERT naming it.' Everything else is fine: diff vs master is only the three listed files; indigo_libs/indigo_driver.c:544 define matches its neighbour at :543 (same space style), used only at :677, no other restore logic touched; SCHEDULER.md:673 accurate; git grep finds no other 10 ms restore poll statement; restore-timing tests in test_agent_scheduler.c pass (268/268 log); Windows 15.6 ms tick makes both values equivalent, no regression.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 44575.529,
+          "tokens": null
+        },
+        {
+          "attempt_id": "800dc0cd-77de-4f88-a65e-4d33ff9db656",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T22:00:36.531457Z",
+          "last_activity_at": "2026-12-02T22:01:11.825383Z",
+          "ended_at": "2026-12-02T22:01:11.825383Z",
+          "outcome": {
+            "summary": "Round 2: the new sentence in indigo_docs/DRIVER_DEVELOPMENT_BASICS.md:574 matches indigo_libs/indigo_driver.c. The wait continues until the property is updated and leaves BUSY (driver.c:665-670). The 5 s ack timeout applies only while dispatched && !updated (driver.c:671-674). A skip goes through config_restore_skip (driver.c:631-639), which records the name in unrestored, and the restore continues. CONFIG ends in ALERT with a message naming the skipped properties (driver.c:687-693). This does not contradict the paragraph: a requested property's ALERT is likewise skipped and also leaves CONFIG in ALERT (driver.c:572-577, 666-667). Non-blocking: if the overall 120 s deadline or a failure aborts the restore, the message is the generic 'failed or timed out' text rather than the names; the paragraph already lists restore timeout as a failure. Non-blocking: SCHEDULER.md:673 'at least 1 ms per saved property' holds only for replies that come from a queue, because synchronous answers are not polled. That is the scheduler's case, and the wording is carried over from the previous text. The diff against master, excluding .factory2, touches only indigo_libs/indigo_driver.c (define at 544, use at 677), DRIVER_DEVELOPMENT_BASICS.md and agent_scheduler/doc/SCHEDULER.md.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 35293.926,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T21:53:14.522076Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T21:53:59.097605Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "indigo_docs/DRIVER_DEVELOPMENT_BASICS.md:574: the new sentence says the restore 'skips a driver that does not answer after the 5 s acknowledgement timeout'. Per indigo_libs/indigo_driver.c:673-675 (config_restore_skip) the restore skips only that property, continues with the driver's remaining properties, and ends with CONFIG ALERT naming it ('...except X which the driver did not accept'). Also the wait covers the end of BUSY, not just the first reply (line 665), and the 5 s timer applies only while no update at all has arrived. Suggested wording: 'The restore waits for each requested property to be answered and leave BUSY, checking every 1 ms (CONFIG_RESTORE_POLL_INTERVAL); a property the driver does not answer within the 5 s acknowledgement timeout (CONFIG_RESTORE_ACK_TIMEOUT) is skipped, the restore continues, and CONFIG ends in ALERT naming it.' Everything else is fine: diff vs master is only the three listed files; indigo_libs/indigo_driver.c:544 define matches its neighbour at :543 (same space style), used only at :677, no other restore logic touched; SCHEDULER.md:673 accurate; git grep finds no other 10 ms restore poll statement; restore-timing tests in test_agent_scheduler.c pass (268/268 log); Windows 15.6 ms tick makes both values equivalent, no regression."
+        },
+        {
+          "at": "2026-12-02T22:00:36.531457Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T22:01:11.825383Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2: the new sentence in indigo_docs/DRIVER_DEVELOPMENT_BASICS.md:574 matches indigo_libs/indigo_driver.c. The wait continues until the property is updated and leaves BUSY (driver.c:665-670). The 5 s ack timeout applies only while dispatched && !updated (driver.c:671-674). A skip goes through config_restore_skip (driver.c:631-639), which records the name in unrestored, and the restore continues. CONFIG ends in ALERT with a message naming the skipped properties (driver.c:687-693). This does not contradict the paragraph: a requested property's ALERT is likewise skipped and also leaves CONFIG in ALERT (driver.c:572-577, 666-667). Non-blocking: if the overall 120 s deadline or a failure aborts the restore, the message is the generic 'failed or timed out' text rather than the names; the paragraph already lists restore timeout as a failure. Non-blocking: SCHEDULER.md:673 'at least 1 ms per saved property' holds only for replies that come from a queue, because synchronous answers are not polled. That is the scheduler's case, and the wording is carried over from the previous text. The diff against master, excluding .factory2, touches only indigo_libs/indigo_driver.c (define at 544, use at 677), DRIVER_DEVELOPMENT_BASICS.md and agent_scheduler/doc/SCHEDULER.md."
+        }
+      ],
+      "result": {
+        "summary": "Round 2: the new sentence in indigo_docs/DRIVER_DEVELOPMENT_BASICS.md:574 matches indigo_libs/indigo_driver.c. The wait continues until the property is updated and leaves BUSY (driver.c:665-670). The 5 s ack timeout applies only while dispatched && !updated (driver.c:671-674). A skip goes through config_restore_skip (driver.c:631-639), which records the name in unrestored, and the restore continues. CONFIG ends in ALERT with a message naming the skipped properties (driver.c:687-693). This does not contradict the paragraph: a requested property's ALERT is likewise skipped and also leaves CONFIG in ALERT (driver.c:572-577, 666-667). Non-blocking: if the overall 120 s deadline or a failure aborts the restore, the message is the generic 'failed or timed out' text rather than the names; the paragraph already lists restore timeout as a failure. Non-blocking: SCHEDULER.md:673 'at least 1 ms per saved property' holds only for replies that come from a queue, because synchronous answers are not polled. That is the scheduler's case, and the wording is carried over from the previous text. The diff against master, excluding .factory2, touches only indigo_libs/indigo_driver.c (define at 544, use at 677), DRIVER_DEVELOPMENT_BASICS.md and agent_scheduler/doc/SCHEDULER.md.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 79869.455,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "8689e051-aca1-4db0-9eb8-9823068c7d48",
+      "event": "ticket/created",
+      "at": "2026-12-02T20:29:26.012641Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b91d97dd-ce92-4725-b0d2-30175bccf059",
+      "event": "ticket/confirmed",
+      "at": "2026-12-02T20:31:47.632208Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fc5eefad-04a2-4405-8f74-6e7a42056b7f",
+      "event": "task/progress",
+      "at": "2026-12-02T20:32:03.052226Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Implementation started on branch ticket/89d385c1-443c-4074-8484-47d31395afdf"
+    },
+    {
+      "event_id": "5f4804cb-3c19-4529-a1d4-f0bc119f787b",
+      "event": "ticket/started",
+      "at": "2026-12-02T20:32:03.053278Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/89d385c1-443c-4074-8484-47d31395afdf",
+      "base": "master"
+    },
+    {
+      "event_id": "ef09f6e3-f5e7-4d98-9507-792c66f05740",
+      "event": "task/progress",
+      "at": "2026-12-02T20:35:31.656248Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Implementer launched",
+      "attempt_id": "95644ee1-92f3-4ebd-8560-6bf3cff49dcd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "069934dd-f2a7-49c1-9e78-d9410b498c09",
+      "event": "task/progress",
+      "at": "2026-12-02T20:35:37.384379Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dc878b92-45dc-404a-be07-f2981c98c9bc",
+      "event": "task/progress",
+      "at": "2026-12-02T20:35:37.398079Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1a0f3fce-7fff-4bd0-b1cc-0c4159e3d972",
+      "event": "task/progress",
+      "at": "2026-12-02T20:35:37.403532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c8d257f0-8a9e-4f45-a89b-a8531180d014",
+      "event": "task/progress",
+      "at": "2026-12-02T20:42:23.779160Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "94fb2d3e-cb6f-4a98-bd82-50abed3ac099",
+      "event": "check/passed",
+      "at": "2026-12-02T20:42:23.784726Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c732b09506e27e783e2ac8edb28f321b06e2868d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "dd2bacb5-c19b-4e2e-b853-903f459e0387",
+      "event": "task/progress",
+      "at": "2026-12-02T20:44:18.186607Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Running restore tests and agent_scheduler"
+    },
+    {
+      "event_id": "e4216019-9d7f-47af-95f0-951a78202df3",
+      "event": "task/progress",
+      "at": "2026-12-02T21:33:37.605744Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6403fe42-8bdc-4546-92d7-35a1068ac39a",
+      "event": "task/progress",
+      "at": "2026-12-02T21:33:37.629808Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c17185f4-79fc-45b9-8969-f66e6039dc5f",
+      "event": "task/progress",
+      "at": "2026-12-02T21:33:37.635140Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "1574fa0a-fe98-4722-9a78-77a24e72d2e8",
+      "event": "task/progress",
+      "at": "2026-12-02T21:39:58.919842Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d3cac9c4-7e8c-4dd7-a096-33d7667823a8",
+      "event": "check/passed",
+      "at": "2026-12-02T21:39:58.937082Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "6259cbf9ad8cc8711e958015d86d259199654b6a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a136351e-be43-4e75-916c-e59245828c68",
+      "event": "ticket/note",
+      "at": "2026-12-02T21:53:14.388115Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Coordinator: master merged into the ticket branch with the owner's permission (the implementer's merge had been denied); SCHEDULER.md:673 updated to 1 ms (CONFIG_RESTORE_POLL_INTERVAL); flow check passed; run_driver_test.py agent_scheduler --no-record on the merged tree: see result line in the log /tmp/claude-1000/-home-rumen-work-indigo-git/08241437-99c2-4785-82ec-19718a382f07/scratchpad/baseline/poll_driver_test2.log. Implementer results: test_bus_lifecycle 5/5, 1023-task load 2.6 s (before: 11.75 s, earlier measurement).",
+      "tokens": null
+    },
+    {
+      "event_id": "9a6b7d7c-34a7-4482-9df4-0f670b467017",
+      "event": "task/progress",
+      "at": "2026-12-02T21:53:14.522142Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2ee66ab3-7c29-449b-b234-d866760de0dc",
+      "event": "review/started",
+      "at": "2026-12-02T21:53:14.522712Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2e6a21f3-72cc-43c6-884f-a53362107fa5",
+      "event": "task/progress",
+      "at": "2026-12-02T21:53:28.152732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "text": "Reviewer launched",
+      "attempt_id": "ce1dce04-2a8e-4583-a4de-773c0beccb0d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1461efd3-eb7a-4096-a2ef-5cd7ff3ef460",
+      "event": "task/progress",
+      "at": "2026-12-02T21:53:59.097828Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "6e2810f7-e500-4e5c-8437-1c67980fc496",
+      "event": "task/progress",
+      "at": "2026-12-02T21:53:59.097928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "c662afcd-b5e7-46da-ad99-f2422682830a",
+      "event": "review/changes_requested",
+      "at": "2026-12-02T21:53:59.098980Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "6259cbf9ad8cc8711e958015d86d259199654b6a"
+    },
+    {
+      "event_id": "722cf536-5eec-4bc9-b4bf-9e7af6c46590",
+      "event": "task/progress",
+      "at": "2026-12-02T21:54:19.027939Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ac58eec6-3cba-4fb0-814a-b55cc98f48b0",
+      "event": "task/progress",
+      "at": "2026-12-02T21:54:19.084305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c1f53bec-f5b1-4dee-b4a1-6c21a6134832",
+      "event": "task/progress",
+      "at": "2026-12-02T21:54:19.097745Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d2b54e1f-ad1d-42ea-b11c-8c69ce94133b",
+      "event": "task/progress",
+      "at": "2026-12-02T22:00:36.373780Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "719def5f-9b5b-42b7-acaa-8f139e3f1d63",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "838ae3f5-aed8-4f23-b4d6-4c09d7110bb4",
+      "event": "check/passed",
+      "at": "2026-12-02T22:00:36.379736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8526a334321e622ce5e97c708d0f5fbfa9372e78",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7f76faf4-664e-442a-a5d1-be3c1d5f8d38",
+      "event": "task/progress",
+      "at": "2026-12-02T22:00:36.531616Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2b1d0039-951d-42fa-b92c-760215b6d7ee",
+      "event": "review/started",
+      "at": "2026-12-02T22:00:36.532513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "12bedc02-a20c-4b32-83d3-987bca9adc76",
+      "event": "task/progress",
+      "at": "2026-12-02T22:00:49.938182Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "800dc0cd-77de-4f88-a65e-4d33ff9db656",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7d5f7535-60f4-493e-81bd-f331c3a05de7",
+      "event": "task/progress",
+      "at": "2026-12-02T22:01:11.825460Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bcd7e0df-df0f-4c1f-a52a-e818a0e52b76",
+      "event": "review/passed",
+      "at": "2026-12-02T22:01:11.826164Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a09568f7-09dc-4385-be7d-ebc362b0a4ad",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8526a334321e622ce5e97c708d0f5fbfa9372e78"
+    },
+    {
+      "event_id": "e6729682-153a-4aba-9528-05669f987021",
+      "event": "ticket/closed",
+      "at": "2026-12-02T22:01:25.370413Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-02T22:01:25.370387Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5a37ce261b2a0bf73fa91b1a05e5e73061498999"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c732b09506e27e783e2ac8edb28f321b06e2868d",
+        "tree": "86a626c126be97009dc9dcd6a75a3c609c4ed85a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T20:35:37.397369Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/89d385c1-443c-4074-8484-47d31395afdf/86a626c126be-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c732b09506e27e783e2ac8edb28f321b06e2868d",
+        "tree": "86a626c126be97009dc9dcd6a75a3c609c4ed85a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T20:42:23.778350Z",
+        "duration_s": 406.4,
+        "log": "/tmp/factory-flow/89d385c1-443c-4074-8484-47d31395afdf/86a626c126be-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6259cbf9ad8cc8711e958015d86d259199654b6a",
+        "tree": "53bb40bd2d94da46b1abc4c84dcb72ea559a9f0d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T21:33:37.628524Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/89d385c1-443c-4074-8484-47d31395afdf/53bb40bd2d94-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "6259cbf9ad8cc8711e958015d86d259199654b6a",
+        "tree": "53bb40bd2d94da46b1abc4c84dcb72ea559a9f0d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T21:39:58.900881Z",
+        "duration_s": 381.3,
+        "log": "/tmp/factory-flow/89d385c1-443c-4074-8484-47d31395afdf/53bb40bd2d94-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8526a334321e622ce5e97c708d0f5fbfa9372e78",
+        "tree": "e9ac32765cf4976c0529367e057e4bd85e2866a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T21:54:19.080190Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/89d385c1-443c-4074-8484-47d31395afdf/e9ac32765cf4-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8526a334321e622ce5e97c708d0f5fbfa9372e78",
+        "tree": "e9ac32765cf4976c0529367e057e4bd85e2866a5",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T22:00:36.372387Z",
+        "duration_s": 377.3,
+        "log": "/tmp/factory-flow/89d385c1-443c-4074-8484-47d31395afdf/e9ac32765cf4-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "indigo_docs/DRIVER_DEVELOPMENT_BASICS.md:574: the new sentence says the restore 'skips a driver that does not answer after the 5 s acknowledgement timeout'. Per indigo_libs/indigo_driver.c:673-675 (config_restore_skip) the restore skips only that property, continues with the driver's remaining properties, and ends with CONFIG ALERT naming it ('...except X which the driver did not accept'). Also the wait covers the end of BUSY, not just the first reply (line 665), and the 5 s timer applies only while no update at all has arrived. Suggested wording: 'The restore waits for each requested property to be answered and leave BUSY, checking every 1 ms (CONFIG_RESTORE_POLL_INTERVAL); a property the driver does not answer within the 5 s acknowledgement timeout (CONFIG_RESTORE_ACK_TIMEOUT) is skipped, the restore continues, and CONFIG ends in ALERT naming it.' Everything else is fine: diff vs master is only the three listed files; indigo_libs/indigo_driver.c:544 define matches its neighbour at :543 (same space style), used only at :677, no other restore logic touched; SCHEDULER.md:673 accurate; git grep finds no other 10 ms restore poll statement; restore-timing tests in test_agent_scheduler.c pass (268/268 log); Windows 15.6 ms tick makes both values equivalent, no regression.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "6259cbf9ad8cc8711e958015d86d259199654b6a",
+        "tree": "53bb40bd2d94da46b1abc4c84dcb72ea559a9f0d",
+        "at": "2026-12-02T21:53:59.097462Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2: the new sentence in indigo_docs/DRIVER_DEVELOPMENT_BASICS.md:574 matches indigo_libs/indigo_driver.c. The wait continues until the property is updated and leaves BUSY (driver.c:665-670). The 5 s ack timeout applies only while dispatched && !updated (driver.c:671-674). A skip goes through config_restore_skip (driver.c:631-639), which records the name in unrestored, and the restore continues. CONFIG ends in ALERT with a message naming the skipped properties (driver.c:687-693). This does not contradict the paragraph: a requested property's ALERT is likewise skipped and also leaves CONFIG in ALERT (driver.c:572-577, 666-667). Non-blocking: if the overall 120 s deadline or a failure aborts the restore, the message is the generic 'failed or timed out' text rather than the names; the paragraph already lists restore timeout as a failure. Non-blocking: SCHEDULER.md:673 'at least 1 ms per saved property' holds only for replies that come from a queue, because synchronous answers are not polled. That is the scheduler's case, and the wording is carried over from the previous text. The diff against master, excluding .factory2, touches only indigo_libs/indigo_driver.c (define at 544, use at 677), DRIVER_DEVELOPMENT_BASICS.md and agent_scheduler/doc/SCHEDULER.md.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "8526a334321e622ce5e97c708d0f5fbfa9372e78",
+        "tree": "e9ac32765cf4976c0529367e057e4bd85e2866a5",
+        "at": "2026-12-02T22:01:11.825357Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-02T21:53:14.387535Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Coordinator: master merged into the ticket branch with the owner's permission (the implementer's merge had been denied); SCHEDULER.md:673 updated to 1 ms (CONFIG_RESTORE_POLL_INTERVAL); flow check passed; run_driver_test.py agent_scheduler --no-record on the merged tree: see result line in the log /tmp/claude-1000/-home-rumen-work-indigo-git/08241437-99c2-4785-82ec-19718a382f07/scratchpad/baseline/poll_driver_test2.log. Implementer results: test_bus_lifecycle 5/5, 1023-task load 2.6 s (before: 11.75 s, earlier measurement).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5a37ce261b2a0bf73fa91b1a05e5e73061498999",
+      "tree": "e9ac32765cf4976c0529367e057e4bd85e2866a5",
+      "base": "master",
+      "at": "2026-12-02T22:01:25.099083Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-02T20:29:26.011986Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-02T20:31:47.632102Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5348773.028,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 42,
+    "sha256": "1b0f887a56d31ed3b27918feb70dedd10ca5072f083af59e8585cf960b2c924f"
+  }
+}
