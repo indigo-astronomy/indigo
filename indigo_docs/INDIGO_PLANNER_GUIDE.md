@@ -722,6 +722,8 @@ A change of the strategy or the night makes the plan dirty. It never stops a run
 | `START_TIMEOUT` | s | 30 | 5..600 | time for the Scripting Agent to confirm a start or the ownership |
 | `STOP_TIMEOUT` | s | 60 | 1..3600 | time for an aborted sequence and the agents to stop |
 
+`AGENT_START_PROCESS.RESET` returns all features and settings to the defaults above, saves them and makes the plan dirty; the tasks and their records are kept. It is refused with `A process is already running` while `RESCHEDULE_PLAN` or `EXECUTE_PLAN` runs.
+
 ### Planner state
 
 `AGENT_PLANNER_STATUS` (read-only):
@@ -774,6 +776,8 @@ The running execution is the `RUNNING` record of the running task, and the next 
 | `Stored task <uuid> was not restored: <error>` | a task of the configuration file was refused; its text is kept and saved again, except a text that was cut at the limit of a configuration entry |
 | `Task <uuid> is not saved: its stored form of <n> bytes exceeds the configuration limit of 523264 bytes, it will be missing after a restart` | the task with its records is too large for one configuration entry |
 | `All tasks finished` | the automatic stop |
+| `Reset to defaults` | `RESET` returned the features and settings to their defaults |
+| `A process is already running` | a start or `RESET` while `RESCHEDULE_PLAN` or `EXECUTE_PLAN` runs |
 | `Task <uuid>: ... the default of 60 min is used; set @duration in its header` | no usable estimate |
 | `Task <uuid>: script error: <message>; the task is not planned until an edit` | the body throws or starts no sequence |
 
@@ -797,7 +801,7 @@ The running execution is the `RUNNING` record of the running task, and the next 
 | Property | Items | Use |
 | --- | --- | --- |
 | `FILTER_RELATED_AGENT_LIST` | agent names | relate agents, one per role |
-| `AGENT_START_PROCESS` | `RESCHEDULE_PLAN`, `EXECUTE_PLAN` | plan, or plan and execute |
+| `AGENT_START_PROCESS` | `RESCHEDULE_PLAN`, `EXECUTE_PLAN`, `RESET` | plan, plan and execute, or reset the features and settings |
 | `AGENT_PAUSE_PROCESS` | `PAUSE_WAIT` | pause the plan execution |
 | `AGENT_ABORT_PROCESS` | `ABORT`, `STOP` | abort at once, or stop gracefully |
 | `AGENT_PROCESS_FEATURES` | see [Features](#features) | strategy, safety, automatic planning, night |

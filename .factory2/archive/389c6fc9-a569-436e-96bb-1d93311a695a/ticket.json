@@ -1,0 +1,730 @@
+{
+  "schema_version": 1,
+  "ticket_id": "389c6fc9-a569-436e-96bb-1d93311a695a",
+  "revision": 33,
+  "title": "Keep the combined AO calibration-and-guiding request busy through mount calibration completion",
+  "description": "For OUTPUT_BOTH, calibrate_and_guide_process calls calibrate(), which publishes AGENT_START_PROCESS OK and clears the calibration-and-guiding switch at the end of mount calibration. The caller then publishes BUSY and starts guide_ao(). A client waiting for the combined operation can observe completion before the first guiding exposure; an abort at the transition can be ignored. Keep the requested combined operation BUSY through this transition and honour aborts before entering guide_ao. Add a property-event regression covering the mount-to-AO-guiding handover. Source review finding.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-11-28T13:40:41.357730Z",
+  "status": "closed",
+  "branch": "ticket/389c6fc9-a569-436e-96bb-1d93311a695a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bcd89e4b-dc16-41ab-ba2b-56fd765d2263",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T18:54:46.348209Z",
+          "last_activity_at": "2026-12-01T19:16:37.630809Z",
+          "ended_at": "2026-12-01T19:16:37.630809Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1311282.6,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a979b22c-3b50-4c17-bf82-197e286d0ca4",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T20:35:40.647633Z",
+          "last_activity_at": "2026-12-01T20:36:17.953525Z",
+          "ended_at": "2026-12-01T20:36:17.953525Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 37305.892,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T18:54:46.348209Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/389c6fc9-a569-436e-96bb-1d93311a695a"
+        },
+        {
+          "at": "2026-12-01T19:16:37.630809Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-01T20:35:40.647633Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-01T20:36:17.953525Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1348588.492,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d5faa546-8d62-49c9-b7d7-b718790179b1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T19:16:37.630974Z",
+          "last_activity_at": "2026-12-01T19:29:34.046391Z",
+          "ended_at": "2026-12-01T19:29:34.046391Z",
+          "outcome": {
+            "summary": "Independent review of 6dd4cdc81 against master: no defects found. Driver (indigo_drivers/agent_guider/indigo_agent_guider.c): calibrate(device, last_phase) at 2076-2353 keeps success in a local; loop exits on START non-BUSY or success (2101). Exit paths checked: abort during calibration and calibration failure set phase FAILED and START ALERT (2299-2303), finished=true, abort consumed, both switch items cleared and START published - identical to master for either last_phase. Success with last_phase true sets START OK (2325-2327), finished=true, a pending abort is consumed and returns false, START OK published - unchanged from master. Success with last_phase false leaves START BUSY, publishes no START update and leaves a pending abort (including one arriving during the DONE phase after the loop-top check) to the caller's abort_before_next_phase(device, false) (3777-3796), which ends with START OK, phase DONE, all switch items off, ABORT OK. Callers 3833 (BOTH) and 3842 (GUIDER) now mirror the existing OUTPUT_AO branch 3825: switch moved CALIBRATION_AND_GUIDING->GUIDING with START BUSY throughout. calibrate_process uses last_phase true at 3808/3812. End-of-calibrate actions still correct when guiding follows: CCD upload/format switches restored and re-saved by guide()/guide_ao(); close_log then guide reopens its own log; allow_abort_by_mount_agent(false) then guide() sets it true (2762) - all pre-existing between-phase behaviour. ABORT is accepted only while START is BUSY (4732), so the BUSY handover makes the handover abort effective. DRIVER_VERSION 0x03000043 -> 0x03000044. Formatting: git diff --check clean, no blank lines in function bodies, calls on one line. Docs: AO_GUIDING.md:108 and mcp/agents/guider.md:133 match the delivered behaviour; no other doc or consumer (Sequencer.js uses CALIBRATION only; imager integration tests wait for GUIDING phase) relied on the intermediate OK. Tests: each case is forked, so the new static flags cannot leak. Verified by runnin",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 776415.417,
+          "tokens": null
+        },
+        {
+          "attempt_id": "316fbd22-93ed-4fa7-a53c-241f875470ad",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-01T20:35:40.647522Z",
+          "last_activity_at": "2026-12-01T20:35:40.647558Z",
+          "ended_at": "2026-12-01T20:35:40.647558Z",
+          "outcome": {
+            "summary": "Re-review of 0ec38a299. (c) OK: git diff 6dd4cdc81 touches only MIGRATION_STATUS.md; the four previously reviewed files are unchanged, so the earlier pass findings for them stand. (a) OK: git diff master -- MIGRATION_STATUS.md changes only the Sim count cell of the agent_guider row; the Comment column and all other rows are untouched. (b) DEFECT: MIGRATION_STATUS.md agent_guider row, 'Automated Tests (Sim / HW)' is 172 / 0 but the hardware-free integration-case count of the driver is 174. Evidence: the tests[] array in indigo_test/integration/test_agent_guider.c (5704-5877) registers 172 cases (170 on master), and indigo_test/integration/test_agent_guider_cleanup.c registers 2 more (main(), cases[] at 92-95). Both are in INTEGRATION_TESTS (make -s print-variable VAR=INTEGRATION_TESTS lists build/integration/test_agent_guider and build/integration/test_agent_guider_cleanup), and tools/run_driver_test.py (lines 219-231) selects test_<driver> and test_<driver>_* from INTEGRATION_TESTS, so the recorded agent_guider run executes both binaries. The existing value follows the same convention: commit 55b3deba8 set the cell to 166 when test_agent_guider.c had 164 cases and test_agent_guider_cleanup.c had 2 (164 + 2 = 166). Impact: the status table under-reports the suite by the two cleanup cases and is inconsistent with how the earlier value was computed. Correction: set the cell to '174 / 0' (172 + 2), leaving the Comment column and other rows unchanged.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.036,
+          "tokens": null
+        },
+        {
+          "attempt_id": "31e90346-288d-4267-bda3-980ebbfc617a",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-01T20:36:17.953538Z",
+          "last_activity_at": "2026-12-01T20:36:17.953574Z",
+          "ended_at": "2026-12-01T20:36:17.953574Z",
+          "outcome": {
+            "summary": "Re-review of 3b432f6de. git diff master -- MIGRATION_STATUS.md changes only the agent_guider Sim cell, 166 / 0 -> 174 / 0; Comment column and all other rows untouched. 174 = 172 cases in indigo_test/integration/test_agent_guider.c tests[] + 2 in test_agent_guider_cleanup.c, both in INTEGRATION_TESTS and selected by tools/run_driver_test.py, consistent with how 166 was derived at 55b3deba8 (164 + 2). git diff 6dd4cdc81 touches only MIGRATION_STATUS.md, so the earlier pass findings for indigo_agent_guider.c, test_agent_guider.c, AO_GUIDING.md and mcp/agents/guider.md stand. Earlier finding resolved; no defects.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.036,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T19:16:37.630974Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T19:29:34.046391Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review of 6dd4cdc81 against master: no defects found. Driver (indigo_drivers/agent_guider/indigo_agent_guider.c): calibrate(device, last_phase) at 2076-2353 keeps success in a local; loop exits on START non-BUSY or success (2101). Exit paths checked: abort during calibration and calibration failure set phase FAILED and START ALERT (2299-2303), finished=true, abort consumed, both switch items cleared and START published - identical to master for either last_phase. Success with last_phase true sets START OK (2325-2327), finished=true, a pending abort is consumed and returns false, START OK published - unchanged from master. Success with last_phase false leaves START BUSY, publishes no START update and leaves a pending abort (including one arriving during the DONE phase after the loop-top check) to the caller's abort_before_next_phase(device, false) (3777-3796), which ends with START OK, phase DONE, all switch items off, ABORT OK. Callers 3833 (BOTH) and 3842 (GUIDER) now mirror the existing OUTPUT_AO branch 3825: switch moved CALIBRATION_AND_GUIDING->GUIDING with START BUSY throughout. calibrate_process uses last_phase true at 3808/3812. End-of-calibrate actions still correct when guiding follows: CCD upload/format switches restored and re-saved by guide()/guide_ao(); close_log then guide reopens its own log; allow_abort_by_mount_agent(false) then guide() sets it true (2762) - all pre-existing between-phase behaviour. ABORT is accepted only while START is BUSY (4732), so the BUSY handover makes the handover abort effective. DRIVER_VERSION 0x03000043 -> 0x03000044. Formatting: git diff --check clean, no blank lines in function bodies, calls on one line. Docs: AO_GUIDING.md:108 and mcp/agents/guider.md:133 match the delivered behaviour; no other doc or consumer (Sequencer.js uses CALIBRATION only; imager integration tests wait for GUIDING phase) relied on the intermediate OK. Tests: each case is forked, so the new static flags cannot leak. Verified by runnin"
+        },
+        {
+          "at": "2026-12-01T20:35:40.647522Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T20:35:40.647558Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of 0ec38a299. (c) OK: git diff 6dd4cdc81 touches only MIGRATION_STATUS.md; the four previously reviewed files are unchanged, so the earlier pass findings for them stand. (a) OK: git diff master -- MIGRATION_STATUS.md changes only the Sim count cell of the agent_guider row; the Comment column and all other rows are untouched. (b) DEFECT: MIGRATION_STATUS.md agent_guider row, 'Automated Tests (Sim / HW)' is 172 / 0 but the hardware-free integration-case count of the driver is 174. Evidence: the tests[] array in indigo_test/integration/test_agent_guider.c (5704-5877) registers 172 cases (170 on master), and indigo_test/integration/test_agent_guider_cleanup.c registers 2 more (main(), cases[] at 92-95). Both are in INTEGRATION_TESTS (make -s print-variable VAR=INTEGRATION_TESTS lists build/integration/test_agent_guider and build/integration/test_agent_guider_cleanup), and tools/run_driver_test.py (lines 219-231) selects test_<driver> and test_<driver>_* from INTEGRATION_TESTS, so the recorded agent_guider run executes both binaries. The existing value follows the same convention: commit 55b3deba8 set the cell to 166 when test_agent_guider.c had 164 cases and test_agent_guider_cleanup.c had 2 (164 + 2 = 166). Impact: the status table under-reports the suite by the two cleanup cases and is inconsistent with how the earlier value was computed. Correction: set the cell to '174 / 0' (172 + 2), leaving the Comment column and other rows unchanged."
+        },
+        {
+          "at": "2026-12-01T20:36:17.953538Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-01T20:36:17.953574Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of 3b432f6de. git diff master -- MIGRATION_STATUS.md changes only the agent_guider Sim cell, 166 / 0 -> 174 / 0; Comment column and all other rows untouched. 174 = 172 cases in indigo_test/integration/test_agent_guider.c tests[] + 2 in test_agent_guider_cleanup.c, both in INTEGRATION_TESTS and selected by tools/run_driver_test.py, consistent with how 166 was derived at 55b3deba8 (164 + 2). git diff 6dd4cdc81 touches only MIGRATION_STATUS.md, so the earlier pass findings for indigo_agent_guider.c, test_agent_guider.c, AO_GUIDING.md and mcp/agents/guider.md stand. Earlier finding resolved; no defects."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 3b432f6de. git diff master -- MIGRATION_STATUS.md changes only the agent_guider Sim cell, 166 / 0 -> 174 / 0; Comment column and all other rows untouched. 174 = 172 cases in indigo_test/integration/test_agent_guider.c tests[] + 2 in test_agent_guider_cleanup.c, both in INTEGRATION_TESTS and selected by tools/run_driver_test.py, consistent with how 166 was derived at 55b3deba8 (164 + 2). git diff 6dd4cdc81 touches only MIGRATION_STATUS.md, so the earlier pass findings for indigo_agent_guider.c, test_agent_guider.c, AO_GUIDING.md and mcp/agents/guider.md stand. Earlier finding resolved; no defects.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 776415.489,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "62d4e6f1-4fd4-4781-a17a-f10e895b4363",
+      "event": "ticket/created",
+      "at": "2026-11-28T13:40:41.358500Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "05b1cc8a-bb09-4020-91d0-d9db38de6fb1",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T18:54:40.564502Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "6342f9c9-4cb1-43a9-9ea1-83f3ab280446",
+      "event": "ticket/note",
+      "at": "2026-12-01T18:54:40.658552Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner-approved scope and approach: fix by adding a parameter to calibrate(), i.e. calibrate(indigo_device *device, bool last_phase), mirroring calibrate_ao(device, last_phase). With last_phase == false a successful mount calibration leaves AGENT_START_PROCESS BUSY and publishes no completion; failure or abort during calibration ends the process as today. The caller then calls abort_before_next_phase(device, false), switches the START_CALIBRATION_AND_GUIDING item to START_GUIDING and enters guiding, exactly as the OUTPUT_AO branch of calibrate_and_guide_process already does. The classic guider-only branch (calibrate() followed by guide()) has the same OK-then-BUSY pattern and is in scope too; cover it in the regression as well. calibrate() currently derives its result from the property state being OK; keep success in a local variable instead. Increment the agent driver version.",
+      "tokens": null
+    },
+    {
+      "event_id": "7155fb48-de89-47c3-845b-14304f30e9f3",
+      "event": "task/progress",
+      "at": "2026-12-01T18:54:46.348470Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Implementation started on branch ticket/389c6fc9-a569-436e-96bb-1d93311a695a"
+    },
+    {
+      "event_id": "254b9bf4-fcae-4d3c-9850-f7b92484dbbf",
+      "event": "ticket/started",
+      "at": "2026-12-01T18:54:46.350128Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/389c6fc9-a569-436e-96bb-1d93311a695a",
+      "base": "master"
+    },
+    {
+      "event_id": "f6212022-c737-421a-8d63-911399af34cb",
+      "event": "task/progress",
+      "at": "2026-12-01T18:55:16.972197Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Implementer launched",
+      "attempt_id": "bcd89e4b-dc16-41ab-ba2b-56fd765d2263",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8dd92455-52fc-426e-b28b-86ceb8059476",
+      "event": "task/progress",
+      "at": "2026-12-01T18:58:03.760705Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Building libindigo and ccd_simulator in the worktree for the guider agent tests"
+    },
+    {
+      "event_id": "18c7aec9-fbb4-4418-9aab-9c94910f4ed9",
+      "event": "task/progress",
+      "at": "2026-12-01T18:58:56.440909Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Running new handover cases on the unfixed agent: test_agent_guider (filtered)"
+    },
+    {
+      "event_id": "1a297970-25f5-44ea-b032-b5e3756c27d6",
+      "event": "task/progress",
+      "at": "2026-12-01T19:01:09.805123Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "One-off pre-fix experiment: abort at the intermediate OK update (not committed)"
+    },
+    {
+      "event_id": "2816e9a2-fd03-48a2-a05c-8b3909a91fc2",
+      "event": "task/progress",
+      "at": "2026-12-01T19:05:15.891547Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Running test_agent_guider 'and guiding' cases on the fixed agent"
+    },
+    {
+      "event_id": "2ee4d5a0-d05a-4e15-8c3d-cdf16a09558c",
+      "event": "task/progress",
+      "at": "2026-12-01T19:07:28.856162Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Running test_agent_guider calibration cases (filter 'alibration', 32 cases) on the fixed agent"
+    },
+    {
+      "event_id": "27c367e4-346a-4f2d-be89-33503fbee964",
+      "event": "task/progress",
+      "at": "2026-12-01T19:10:50.256667Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b8fe6d9d-59a1-49cd-ace3-b4f7a3efecbd",
+      "event": "task/progress",
+      "at": "2026-12-01T19:10:50.283789Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "25ccbce6-dbc8-4465-b297-9a6b15b85bd4",
+      "event": "check/passed",
+      "at": "2026-12-01T19:10:50.285416Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6dd4cdc81ed0461116ce9c94d79a0adef419be26",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c34c9461-1894-4e46-b3fd-41856543b211",
+      "event": "task/progress",
+      "at": "2026-12-01T19:13:49.205529Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_"
+    },
+    {
+      "event_id": "51e2ed26-db75-43de-b00a-46bf5645bab6",
+      "event": "task/progress",
+      "at": "2026-12-01T19:15:49.010288Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "985cac7f-6cae-4252-9cfa-cc0e280c38b9",
+      "event": "check/passed",
+      "at": "2026-12-01T19:15:49.015485Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "6dd4cdc81ed0461116ce9c94d79a0adef419be26",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "18ae5e44-a285-4bc8-b2b0-80180161086c",
+      "event": "ticket/note",
+      "at": "2026-12-01T19:16:05.353124Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction and fix evidence (macOS arm64, worktree build). Tests: indigo_test/integration/test_agent_guider.c. Strengthened 'calibration and guiding' (classic guider output) and 'AO both calibration and guiding' (output BOTH) to assert that AGENT_START_PROCESS never leaves BUSY from the start into guiding (first_idle_start_state == 0), GUIDING on and CALIBRATION_AND_GUIDING off; the AO both case previously tolerated the intermediate OK. Added 'calibration and guiding abort at handover' and 'AO both calibration and guiding abort at handover': the client sends ABORT synchronously from the agent's own thread when the agent sends 'Calibration complete' (deterministic, no timing); asserted: exactly one non-BUSY START state (final OK), GUIDING and CALIBRATION_AND_GUIDING off, no camera exposure after the abort, phase DONE, no guiding-phase stats, AGENT_ABORT_PROCESS OK and cleared. BEFORE the fix (unfixed agent object, ./build/integration/test_agent_guider 'and guiding'): 5/7 passed; FAIL 'calibration and guiding' (test_agent_guider.c:1722 first_idle_start_state(states) == 0) and FAIL 'AO both calibration and guiding' (:3064 same assertion); both abort-at-handover cases PASSED before the fix, because unfixed calibrate() itself consumes an abort that arrives before its own final abort check. The real unfixed abort window (START OK between calibrate() and the caller's BUSY) only exists through the intermediate OK update the fix removes, so it was shown with a one-off, uncommitted experiment binary linked against the unfixed agent object that sends the abort at that non-BUSY START update: in both outputs the agent ignored the abort (ABORT is accepted only while START is BUSY) and 'Guiding started' followed; both experiment cases failed. AFTER the fix: 'and guiding' 7/7 passed (also recorded via flow check --command, exit 0, 7/7), the abort cases now end through abort_before_next_phase ('Guiding aborted', no 'Guiding started'); regression of last_phase == true paths: ./buil",
+      "tokens": null
+    },
+    {
+      "event_id": "821fa9fb-4556-482d-92fa-df3079d91d1e",
+      "event": "task/progress",
+      "at": "2026-12-01T19:16:37.631040Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "bb106c8b-4547-4caf-8e74-b518dbe2a0ee",
+      "event": "review/started",
+      "at": "2026-12-01T19:16:37.632262Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "13858942-df78-42a9-8b6c-c8e75e07dbcb",
+      "event": "task/progress",
+      "at": "2026-12-01T19:16:56.746914Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "text": "Reviewer launched",
+      "attempt_id": "d5faa546-8d62-49c9-b7d7-b718790179b1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fae62900-5481-492f-8153-d56654086e26",
+      "event": "task/progress",
+      "at": "2026-12-01T19:18:22.405834Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "text": "Running test_agent_guider cases 'and guiding' and 'alibration' in the worktree"
+    },
+    {
+      "event_id": "65032262-77ae-4d6c-bd73-347bb04381d5",
+      "event": "task/progress",
+      "at": "2026-12-01T19:29:34.046483Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "eecc5f63-7544-4b2b-8e36-a43909698b57",
+      "event": "review/passed",
+      "at": "2026-12-01T19:29:34.047878Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "6dd4cdc81ed0461116ce9c94d79a0adef419be26"
+    },
+    {
+      "event_id": "e2592a94-e017-4688-bc1a-52a270b1d04b",
+      "event": "ticket/note",
+      "at": "2026-12-01T20:34:33.817440Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions on open points before closure: (1) MIGRATION_STATUS.md agent_guider Automated Tests count corrected from 166 / 0 to 172 / 0 in this ticket (172 entries in the tests[] array of indigo_test/integration/test_agent_guider.c; master had 170, so the recorded count was already stale by four). (2) The 'Guiding aborted' message on an abort at the handover, (3) the two non-BUSY updates seen in the discarded experiment on the unfixed code and (4) the pre-existing /tmp/indigo_guider_test_* directories are dropped.",
+      "tokens": null
+    },
+    {
+      "event_id": "1d6d51a3-28c7-4848-aff4-de2aabbe9f4d",
+      "event": "task/progress",
+      "at": "2026-12-01T20:34:34.135135Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "aee77ade-ba04-4039-9ea7-184ae8b4ff5e",
+      "event": "task/progress",
+      "at": "2026-12-01T20:34:34.159489Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f4557ae8-720d-401e-8e49-e921795efc9b",
+      "event": "check/passed",
+      "at": "2026-12-01T20:34:34.161635Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "0ec38a2994498b1b3a431f8aa2367ead8343cca2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "be4f1ec6-e1e0-4763-b033-2b48ced8f246",
+      "event": "task/progress",
+      "at": "2026-12-01T20:35:40.647629Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f331393a-93a2-44b3-9221-f3a17e79ab78",
+      "event": "task/progress",
+      "at": "2026-12-01T20:35:40.647652Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "f247438d-71f2-4197-a159-1491e0c3a2f4",
+      "event": "review/changes_requested",
+      "at": "2026-12-01T20:35:40.649787Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "0ec38a2994498b1b3a431f8aa2367ead8343cca2"
+    },
+    {
+      "event_id": "7e31c9b3-8211-44ea-a337-942ae5d79967",
+      "event": "ticket/note",
+      "at": "2026-12-01T20:36:05.718363Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Correction to the previous note after review round 2: the agent_guider Automated Tests count is 174 / 0, not 172 / 0. It covers both binaries tools/run_driver_test.py selects for the driver: test_agent_guider.c (172 cases) and test_agent_guider_cleanup.c (2 cases); the earlier 166 was counted the same way (164 + 2).",
+      "tokens": null
+    },
+    {
+      "event_id": "76348256-8402-423c-8c2d-78714b56b8fc",
+      "event": "task/progress",
+      "at": "2026-12-01T20:36:06.039234Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3ae7eb1c-fc3a-48a5-b6b1-fae4022a1d00",
+      "event": "task/progress",
+      "at": "2026-12-01T20:36:06.083945Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "8ed335cb-6fa2-41e5-b01a-f738e2d9eac5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d41b5f5c-bc9f-4cbc-9e70-428bd89e71ea",
+      "event": "check/passed",
+      "at": "2026-12-01T20:36:06.086550Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "3b432f6deaa3fe415bdff37602f492b1c3f2e89c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b1df2994-b3a6-46f3-b4c5-dfdfc7ee87cc",
+      "event": "task/progress",
+      "at": "2026-12-01T20:36:17.953654Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c31a8712-4f3e-4939-b514-7a6b14c7d294",
+      "event": "review/passed",
+      "at": "2026-12-01T20:36:17.955245Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4594f7da-f018-480b-820e-8b3bf319b70b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3b432f6deaa3fe415bdff37602f492b1c3f2e89c"
+    },
+    {
+      "event_id": "c52701ed-bc7a-4490-8049-195aadf78d4d",
+      "event": "ticket/closed",
+      "at": "2026-12-01T20:36:27.083031Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-01T20:36:27.082998Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cd8f5c1f437c55cb375c11553cb1570f177ff3c8"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "6dd4cdc81ed0461116ce9c94d79a0adef419be26",
+        "tree": "c70f1d9926e592e2227903fa280e4358b56b8a20",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T19:10:50.283136Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/389c6fc9-a569-436e-96bb-1d93311a695a/c70f1d9926e5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_guider && cd indigo_test && DYLD_LIBRARY_PATH=../build/lib LD_LIBRARY_PATH=../build/lib ./build/integration/test_agent_guider 'and guiding'",
+        "commit": "6dd4cdc81ed0461116ce9c94d79a0adef419be26",
+        "tree": "c70f1d9926e592e2227903fa280e4358b56b8a20",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T19:15:49.007502Z",
+        "duration_s": 119.8,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/389c6fc9-a569-436e-96bb-1d93311a695a/c70f1d9926e5-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0ec38a2994498b1b3a431f8aa2367ead8343cca2",
+        "tree": "b827ac519c1c75c27edc61b602347f81781c7123",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T20:34:34.158607Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/389c6fc9-a569-436e-96bb-1d93311a695a/b827ac519c1c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3b432f6deaa3fe415bdff37602f492b1c3f2e89c",
+        "tree": "aaea52f2f78b56ae2b5c3d9ada7f3c88395b1b92",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-01T20:36:06.082807Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/389c6fc9-a569-436e-96bb-1d93311a695a/aaea52f2f78b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of 6dd4cdc81 against master: no defects found. Driver (indigo_drivers/agent_guider/indigo_agent_guider.c): calibrate(device, last_phase) at 2076-2353 keeps success in a local; loop exits on START non-BUSY or success (2101). Exit paths checked: abort during calibration and calibration failure set phase FAILED and START ALERT (2299-2303), finished=true, abort consumed, both switch items cleared and START published - identical to master for either last_phase. Success with last_phase true sets START OK (2325-2327), finished=true, a pending abort is consumed and returns false, START OK published - unchanged from master. Success with last_phase false leaves START BUSY, publishes no START update and leaves a pending abort (including one arriving during the DONE phase after the loop-top check) to the caller's abort_before_next_phase(device, false) (3777-3796), which ends with START OK, phase DONE, all switch items off, ABORT OK. Callers 3833 (BOTH) and 3842 (GUIDER) now mirror the existing OUTPUT_AO branch 3825: switch moved CALIBRATION_AND_GUIDING->GUIDING with START BUSY throughout. calibrate_process uses last_phase true at 3808/3812. End-of-calibrate actions still correct when guiding follows: CCD upload/format switches restored and re-saved by guide()/guide_ao(); close_log then guide reopens its own log; allow_abort_by_mount_agent(false) then guide() sets it true (2762) - all pre-existing between-phase behaviour. ABORT is accepted only while START is BUSY (4732), so the BUSY handover makes the handover abort effective. DRIVER_VERSION 0x03000043 -> 0x03000044. Formatting: git diff --check clean, no blank lines in function bodies, calls on one line. Docs: AO_GUIDING.md:108 and mcp/agents/guider.md:133 match the delivered behaviour; no other doc or consumer (Sequencer.js uses CALIBRATION only; imager integration tests wait for GUIDING phase) relied on the intermediate OK. Tests: each case is forked, so the new static flags cannot leak. Verified by running in the worktree: test_agent_guider 'and guiding' 7/7 passed (abort cases log 'Calibration complete' then 'Guiding aborted', no 'Guiding started'); 'alibration' 31/31 passed. The same new test source linked against master's agent object (scratch build, removed): 5/7, FAIL 'calibration and guiding' at test_agent_guider.c:1722 and 'AO both calibration and guiding' at :3064 (first_idle_start_state == 0), confirming the strengthened assertions detect the old intermediate OK; ao_both assertion was strengthened, not weakened. Coverage limit (not a defect): both 'abort at handover' cases also pass on master because old calibrate() consumed an abort arriving before its own end; they lock in the new path (removing the caller's abort_before_next_phase would make them fail via stats_count/camera_requests) rather than reproduce the old window. Full binary and run_driver_test.py not run.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "6dd4cdc81ed0461116ce9c94d79a0adef419be26",
+        "tree": "c70f1d9926e592e2227903fa280e4358b56b8a20",
+        "at": "2026-12-01T19:29:34.046224Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Re-review of 0ec38a299. (c) OK: git diff 6dd4cdc81 touches only MIGRATION_STATUS.md; the four previously reviewed files are unchanged, so the earlier pass findings for them stand. (a) OK: git diff master -- MIGRATION_STATUS.md changes only the Sim count cell of the agent_guider row; the Comment column and all other rows are untouched. (b) DEFECT: MIGRATION_STATUS.md agent_guider row, 'Automated Tests (Sim / HW)' is 172 / 0 but the hardware-free integration-case count of the driver is 174. Evidence: the tests[] array in indigo_test/integration/test_agent_guider.c (5704-5877) registers 172 cases (170 on master), and indigo_test/integration/test_agent_guider_cleanup.c registers 2 more (main(), cases[] at 92-95). Both are in INTEGRATION_TESTS (make -s print-variable VAR=INTEGRATION_TESTS lists build/integration/test_agent_guider and build/integration/test_agent_guider_cleanup), and tools/run_driver_test.py (lines 219-231) selects test_<driver> and test_<driver>_* from INTEGRATION_TESTS, so the recorded agent_guider run executes both binaries. The existing value follows the same convention: commit 55b3deba8 set the cell to 166 when test_agent_guider.c had 164 cases and test_agent_guider_cleanup.c had 2 (164 + 2 = 166). Impact: the status table under-reports the suite by the two cleanup cases and is inconsistent with how the earlier value was computed. Correction: set the cell to '174 / 0' (172 + 2), leaving the Comment column and other rows unchanged.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "0ec38a2994498b1b3a431f8aa2367ead8343cca2",
+        "tree": "b827ac519c1c75c27edc61b602347f81781c7123",
+        "at": "2026-12-01T20:35:40.647359Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 3b432f6de. git diff master -- MIGRATION_STATUS.md changes only the agent_guider Sim cell, 166 / 0 -> 174 / 0; Comment column and all other rows untouched. 174 = 172 cases in indigo_test/integration/test_agent_guider.c tests[] + 2 in test_agent_guider_cleanup.c, both in INTEGRATION_TESTS and selected by tools/run_driver_test.py, consistent with how 166 was derived at 55b3deba8 (164 + 2). git diff 6dd4cdc81 touches only MIGRATION_STATUS.md, so the earlier pass findings for indigo_agent_guider.c, test_agent_guider.c, AO_GUIDING.md and mcp/agents/guider.md stand. Earlier finding resolved; no defects.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "3b432f6deaa3fe415bdff37602f492b1c3f2e89c",
+        "tree": "aaea52f2f78b56ae2b5c3d9ada7f3c88395b1b92",
+        "at": "2026-12-01T20:36:17.953353Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-01T18:54:40.657402Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner-approved scope and approach: fix by adding a parameter to calibrate(), i.e. calibrate(indigo_device *device, bool last_phase), mirroring calibrate_ao(device, last_phase). With last_phase == false a successful mount calibration leaves AGENT_START_PROCESS BUSY and publishes no completion; failure or abort during calibration ends the process as today. The caller then calls abort_before_next_phase(device, false), switches the START_CALIBRATION_AND_GUIDING item to START_GUIDING and enters guiding, exactly as the OUTPUT_AO branch of calibrate_and_guide_process already does. The classic guider-only branch (calibrate() followed by guide()) has the same OK-then-BUSY pattern and is in scope too; cover it in the regression as well. calibrate() currently derives its result from the property state being OK; keep success in a local variable instead. Increment the agent driver version.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T19:16:05.351861Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction and fix evidence (macOS arm64, worktree build). Tests: indigo_test/integration/test_agent_guider.c. Strengthened 'calibration and guiding' (classic guider output) and 'AO both calibration and guiding' (output BOTH) to assert that AGENT_START_PROCESS never leaves BUSY from the start into guiding (first_idle_start_state == 0), GUIDING on and CALIBRATION_AND_GUIDING off; the AO both case previously tolerated the intermediate OK. Added 'calibration and guiding abort at handover' and 'AO both calibration and guiding abort at handover': the client sends ABORT synchronously from the agent's own thread when the agent sends 'Calibration complete' (deterministic, no timing); asserted: exactly one non-BUSY START state (final OK), GUIDING and CALIBRATION_AND_GUIDING off, no camera exposure after the abort, phase DONE, no guiding-phase stats, AGENT_ABORT_PROCESS OK and cleared. BEFORE the fix (unfixed agent object, ./build/integration/test_agent_guider 'and guiding'): 5/7 passed; FAIL 'calibration and guiding' (test_agent_guider.c:1722 first_idle_start_state(states) == 0) and FAIL 'AO both calibration and guiding' (:3064 same assertion); both abort-at-handover cases PASSED before the fix, because unfixed calibrate() itself consumes an abort that arrives before its own final abort check. The real unfixed abort window (START OK between calibrate() and the caller's BUSY) only exists through the intermediate OK update the fix removes, so it was shown with a one-off, uncommitted experiment binary linked against the unfixed agent object that sends the abort at that non-BUSY START update: in both outputs the agent ignored the abort (ABORT is accepted only while START is BUSY) and 'Guiding started' followed; both experiment cases failed. AFTER the fix: 'and guiding' 7/7 passed (also recorded via flow check --command, exit 0, 7/7), the abort cases now end through abort_before_next_phase ('Guiding aborted', no 'Guiding started'); regression of last_phase == true paths: ./build/integration/test_agent_guider 'alibration' 31/31 passed. Plain flow check selects only whitespace (passed). Full test_agent_guider binary (172 cases) and run_driver_test.py were not run (no recorded test run requested).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T20:34:33.815293Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions on open points before closure: (1) MIGRATION_STATUS.md agent_guider Automated Tests count corrected from 166 / 0 to 172 / 0 in this ticket (172 entries in the tests[] array of indigo_test/integration/test_agent_guider.c; master had 170, so the recorded count was already stale by four). (2) The 'Guiding aborted' message on an abort at the handover, (3) the two non-BUSY updates seen in the discarded experiment on the unfixed code and (4) the pre-existing /tmp/indigo_guider_test_* directories are dropped.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-01T20:36:05.716731Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Correction to the previous note after review round 2: the agent_guider Automated Tests count is 174 / 0, not 172 / 0. It covers both binaries tools/run_driver_test.py selects for the driver: test_agent_guider.c (172 cases) and test_agent_guider_cleanup.c (2 cases); the earlier 166 was counted the same way (164 + 2).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cd8f5c1f437c55cb375c11553cb1570f177ff3c8",
+      "tree": "aaea52f2f78b56ae2b5c3d9ada7f3c88395b1b92",
+      "base": "master",
+      "at": "2026-12-01T20:36:26.987549Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-11-28T13:40:41.357730Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-01T18:54:40.564324Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 2125003.981,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 46,
+    "sha256": "da0088e067d45574acb8b77183821377c4c2b7b8620a2cb75638881bf6d4c53e"
+  }
+}

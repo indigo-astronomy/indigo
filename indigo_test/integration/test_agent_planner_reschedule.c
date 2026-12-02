@@ -723,6 +723,8 @@ static void estimates_are_awaited(void) {
 	ASSERT_TRUE(relate(SCRIPTING));
 	ASSERT_TRUE(set_site(60, 17.11, 140));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Unestimated\n// @twilight none\n\n" BODY));
+	// A feature that planning does not use, off by default, shows whether a RESET took effect.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(FEATURES, AGENT_PLANNER_MISSING_SAFETY_IS_SAFE_FEATURE_ITEM_NAME, true));
 	double started = indigo_monotonic_time();
 	unsigned start_before = revision(START);
 	indigo_change_switch_property_1(&test_client, AGENT, START, AGENT_PLANNER_RESCHEDULE_PLAN_ITEM_NAME, true);
@@ -742,6 +744,15 @@ static void estimates_are_awaited(void) {
 	char message[INDIGO_VALUE_SIZE];
 	last_message(START, message, sizeof(message));
 	ASSERT_STREQ("A process is already running", message);
+	// RESET is refused the same way and changes no feature.
+	before = revision(START);
+	indigo_change_switch_property_1(&test_client, AGENT, START, AGENT_PLANNER_RESET_ITEM_NAME, true);
+	for (int i = 0; i < WAIT_STEPS && revision(START) == before; i++) {
+		indigo_usleep(20000);
+	}
+	last_message(START, message, sizeof(message));
+	ASSERT_STREQ("A process is already running", message);
+	ASSERT_TRUE(switch_value(FEATURES, AGENT_PLANNER_MISSING_SAFETY_IS_SAFE_FEATURE_ITEM_NAME));
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, change_switch(RELATED, MOUNT_AGENT, false));
 	ASSERT_TRUE(switch_value(RELATED, MOUNT_AGENT));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(ABORT, AGENT_PLANNER_STOP_ITEM_NAME, true));
@@ -758,6 +769,13 @@ static void estimates_are_awaited(void) {
 	time_t s, e, l;
 	ASSERT_TRUE(planned_record(text, NULL, &s, &e, &l) && e - s == 3600);
 	free(text);
+	// After the process RESET is accepted: the feature is off again and the plan is dirty.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(START, AGENT_PLANNER_RESET_ITEM_NAME, true));
+	last_message(START, message, sizeof(message));
+	ASSERT_STREQ("Reset to defaults", message);
+	ASSERT_FALSE(switch_value(START, AGENT_PLANNER_RESET_ITEM_NAME));
+	ASSERT_FALSE(switch_value(FEATURES, AGENT_PLANNER_MISSING_SAFETY_IS_SAFE_FEATURE_ITEM_NAME));
+	ASSERT_TRUE(wait_status(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, "DIRTY"));
 	// The failed estimate is not awaited again; a new task's estimate is, and ABORT ends that wait at once.
 	ASSERT_EQ_INT(INDIGO_OK_STATE, reschedule());
 	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Another\n// @twilight none\n\n" BODY));

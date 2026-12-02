@@ -258,7 +258,7 @@ A `PLANNED` record exists only while `S + C + R < N`, because surplus records ar
 | Property | Type, perm, rule | Items | Group |
 | --- | --- | --- | --- |
 | `FILTER_RELATED_AGENT_LIST` | switch, RW, any of many | agent names | standard |
-| `AGENT_START_PROCESS` | switch, RW, at most one | `RESCHEDULE_PLAN`, `EXECUTE_PLAN` | Agent |
+| `AGENT_START_PROCESS` | switch, RW, at most one | `RESCHEDULE_PLAN`, `EXECUTE_PLAN`, `RESET` | Agent |
 | `AGENT_PAUSE_PROCESS` | switch, RW, any of many | `PAUSE_WAIT` | Agent |
 | `AGENT_ABORT_PROCESS` | switch, RW, at most one | `ABORT`, `STOP` | Agent |
 | `AGENT_PROCESS_FEATURES` | switch, RW, any of many | `OPTIMIZE_ALTITUDE`, `MISSING_SAFETY_IS_SAFE`, `AUTO_RESCHEDULE`, `NIGHT_CIVIL`, `NIGHT_NAUTICAL`, `NIGHT_ASTRONOMICAL` | Agent |
@@ -272,6 +272,8 @@ The planner's own properties are named `AGENT_PLANNER_*`, following the agent co
 **Features.** `features_handler()` keeps exactly one night item on: after the copy, the first newly-on night item in the order civil, nautical, astronomical stays on; if none is on, the previous one is turned on again. The rule also normalizes the replay. A change of the strategy or the night dirties the plan; a change of `MISSING_SAFETY_IS_SAFE` re-evaluates safety.
 
 **Settings.** `settings_handler()` refuses `MIN_ALTITUDE` at or above `MAX_ALTITUDE` (`MIN_ALTITUDE must be below MAX_ALTITUDE`). Every accepted change dirties the plan, also for items that do not enter planning.
+
+**Reset.** `AGENT_START_PROCESS.RESET` (`AGENT_PLANNER_RESET_ITEM_NAME`, an alias of `AGENT_RESET_ITEM_NAME` as for the Imager, Guider, Mount and Platesolver agents) is handled by `start_handler()`: while a process runs it gets the answer of any start request, Busy with `A process is already running`, and changes nothing. Otherwise `reset_features_and_settings()` sets every item of `AGENT_PROCESS_FEATURES` and `AGENT_PLANNER_SETTINGS` to its default under the lock, publishes both properties Ok, dirties the plan, lets the known estimates follow the default overheads (`estimates_follow_overheads()`, shared with `settings_handler()`), saves the configuration (`save_config()`, so a suspended save stays suspended) and re-evaluates safety; `AGENT_START_PROCESS` then ends Ok with `Reset to defaults` and every item off. The tasks and their records are user data and are kept, as the Imager Agent keeps its sequences.
 
 **Abort, stop, pause.** `abort_handler()` reads the request items itself: both items on is an ABORT. During `EXECUTE_PLAN` it calls `execute_abort()` or `execute_stop()`; a request that changes nothing is answered with the current state and a message (`The abort is already in progress`, `The abort is in progress, STOP changes nothing`, `The stop is already in progress`, `Nothing to abort or stop`). Outside `EXECUTE_PLAN`, `ABORT` stops a running `RESCHEDULE_PLAN` and is answered Ok, also without a process; `STOP` without a process is refused with `No process is running`. `pause_handler()` refuses a pause without `EXECUTE_PLAN` (`No plan execution is running`) and answers redundant requests with `The plan execution is already paused` or `... is not paused`.
 
@@ -572,8 +574,8 @@ The process state is not persisted: after a restart the agent is `IDLE`, `EXECUT
 | `indigo_test/unit/test_agent_planner_plan.c` | candidates, COMPACT, ordering, reasons |
 | `indigo_test/unit/test_agent_planner_altitude.c` | ALTITUDE, flip rule, stability, budget |
 | `indigo_test/unit/test_agent_planner_exec.c` | wrapper scripts, estimates, outcomes, urgent selection, hooks, safety helpers |
-| `indigo_test/integration/test_agent_planner_config.c` | properties, ADD/edit/delete, persistence and replay, CONFIG and PROFILE |
-| `indigo_test/integration/test_agent_planner_reschedule.c` | `RESCHEDULE_PLAN` on the bus, `MERIDIAN_FLIP` changed or deleted |
+| `indigo_test/integration/test_agent_planner_config.c` | properties, ADD/edit/delete, persistence and replay, CONFIG and PROFILE, `RESET` |
+| `indigo_test/integration/test_agent_planner_reschedule.c` | `RESCHEDULE_PLAN` on the bus, `RESET` refused while it runs, `MERIDIAN_FLIP` changed or deleted |
 | `indigo_test/integration/test_agent_planner_scripting.c` | the real Scripting Agent: embedded library, ownership, dispatch, outcome, abort, pause, reconciliation, edits of a running task, library reloads by a client, the Scripting Agent restarted after its loss; a stand-in Scripting Agent: related-agent roles, instances and namespaces of a remote `Scripting Agent @ host`, the stop wait for a remote solver |
 | `indigo_test/integration/test_agent_planner_hooks.c` | urgent tasks, hooks and their failures, standby, STOP |
 | `indigo_test/integration/test_agent_planner_safety.c` | unsafe hold with a stand-in Auxiliary Agent publishing `AGENT_AUX_SAFETY`, an urgent execution interrupted by the hold, a failing `SAFE` hook |

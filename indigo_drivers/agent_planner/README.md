@@ -25,7 +25,7 @@ indigo_server indigo_agent_scripting indigo_agent_mount indigo_agent_imager indi
 - Relate the agents in `FILTER_RELATED_AGENT_LIST`, at most one per role. The Scripting Agent is required for `EXECUTE_PLAN` and duration estimates and must embed `Sequencer.js` (`indigo_sequencer_source`); the Mount Agent gives the site and is required for planning; the Auxiliary Agent is the optional safety source. The selection is not saved.
 - `AGENT_START_PROCESS.RESCHEDULE_PLAN` plans, `AGENT_START_PROCESS.EXECUTE_PLAN` plans when needed and runs the plan; `AGENT_ABORT_PROCESS.STOP` ends gracefully without any hook, `AGENT_ABORT_PROCESS.ABORT` ends at once.
 - The planner sets nothing on the Imager Agent; task and hook bodies label their data themselves, using the global `planner_task`.
-- Features, settings and all tasks with their records are saved in the agent's standard configuration file after every change. After a server restart `EXECUTE_PLAN` must be started again.
+- Features, settings and all tasks with their records are saved in the agent's standard configuration file after every change. After a server restart `EXECUTE_PLAN` must be started again. `AGENT_START_PROCESS.RESET` returns features and settings to their defaults and saves them; tasks and the related-agent selection are kept.
 
 ## Testing
 
