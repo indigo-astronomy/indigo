@@ -541,6 +541,7 @@ typedef struct config_request {
 // a property that produced no update at all within this window was dropped rather than accepted. The
 // window is generous because a driver may publish its first update from a queued handler instead.
 #define CONFIG_RESTORE_ACK_TIMEOUT 5.0
+#define CONFIG_RESTORE_POLL_INTERVAL 0.001
 
 typedef struct {
 	indigo_adapter_context adapter; // XML reader context must be first.
@@ -673,7 +674,7 @@ static void config_restore_handler(indigo_device *device) {
 			config_restore_skip(restore);
 		} else if (!restore->failed) {
 			pthread_mutex_unlock(&restore->mutex);
-			indigo_execute_background_handler_in(device, 0.01, config_restore_handler);
+			indigo_execute_background_handler_in(device, CONFIG_RESTORE_POLL_INTERVAL, config_restore_handler);
 			return;
 		}
 	}
