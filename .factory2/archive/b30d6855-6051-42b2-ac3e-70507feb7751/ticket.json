@@ -1,0 +1,1063 @@
+{
+  "schema_version": 1,
+  "ticket_id": "b30d6855-6051-42b2-ac3e-70507feb7751",
+  "revision": 57,
+  "title": "indigo_agent_scheduler: data model step 4, up to 1024 tasks",
+  "description": "Step 4 of SCHEDULER_DATA_MODEL.md (section 7). Requires step 3.\n- MAX_TASKS 1024.\n- Sky data (about 26 KB per task) built only for enabled tasks with @target that are not finished.\n- Measure: configuration load time with 1024 tasks on a Raspberry Pi; bytes of AGENT_SCHEDULER_TASKS per pass; enumeration size at client connect. Report the results in the ticket.\n- Task texts as files <config>.tasks/<id>.js only if the load measurement shows the configuration is too slow (open decision 4 of the document); ask the owner before doing it.\n- Mark SCHEDULER_DATA_MODEL.md as implemented when this is the last step.\nTests: integration with 1024 tasks (add, delete, restart, one night of execution); bench_scheduler_plan extended to 1024 tasks.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T23:54:37.359154Z",
+  "status": "closed",
+  "branch": "ticket/b30d6855-6051-42b2-ac3e-70507feb7751",
+  "related_ticket_id": "046e6559-b276-4483-96f7-96c4254faa2a",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1e7e35ce-4bc8-4df9-99a6-77818cc4e2ff",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T06:00:51.535226Z",
+          "last_activity_at": "2026-12-02T07:32:59.100559Z",
+          "ended_at": "2026-12-02T07:32:59.100559Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 5527565.333,
+          "tokens": null
+        },
+        {
+          "attempt_id": "266a26d4-9ca1-4c06-9a77-d6126bf5c4d6",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-02T07:38:14.503860Z",
+          "last_activity_at": "2026-12-02T08:11:29.485624Z",
+          "ended_at": "2026-12-02T08:11:29.485624Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1994981.764,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e9b747e5-0b74-4988-9132-3b0bbe72df1a",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-02T08:17:37.922400Z",
+          "last_activity_at": "2026-12-02T16:26:27.865670Z",
+          "ended_at": "2026-12-02T16:26:27.865670Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 29329943.27,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T06:00:51.535226Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/b30d6855-6051-42b2-ac3e-70507feb7751"
+        },
+        {
+          "at": "2026-12-02T07:32:59.100559Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-02T07:38:14.503860Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-02T08:11:29.485624Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-02T08:17:37.922400Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-02T16:26:27.865670Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 36852490.367,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5f6007d9-de90-48db-a268-278b9bd7347d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-02T07:32:59.100593Z",
+          "last_activity_at": "2026-12-02T07:38:14.503775Z",
+          "ended_at": "2026-12-02T07:38:14.503775Z",
+          "outcome": {
+            "summary": "F1 (blocking, correctness). indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.c:34 MAX_PLAN_TASKS is 256 and init_context() (plan.c:159) silently clamps the count to it. MAX_TASKS is now 1024 (indigo_agent_scheduler_select.h:43). scheduler_plan_input() (select.c:160-190) passes every non-hook task that is not finished, disabled ones included, in task ID order, so up to 1024 entries. Every task past the 256th entry is dropped from the plan:\n- VISIBILITY never plans it.\n- It is missing from AGENT_SCHEDULER_PLAN and the timeline.\n- update_plan() (publish.c:452-465) flags it unplanned, with the reason from points_next() or 'no time left tonight', although the plan never considered it.\n- The night-work decision (publish.c:384-418, hooks.c:151/258) ignores it.\nReproduced with a scratch probe against build/drivers/indigo_agent_scheduler.a: 300 tasks without sky constraints and only task 299 selectable give 0 planned runs; only task 0 selectable gives 1. Before this step MAX_TASKS 128 < 256 kept this unreachable. Section 7 of the design ('VISIBILITY unchanged') assumes the plan sees all tasks.\nFix options:\n- Raise MAX_PLAN_TASKS to MAX_TASKS. The plan_state arrays and the vis_context per-task arrays are heap or fixed and grow proportionally; check the cost.\n- Or pass only the running task and the selectable tasks with runs left to the plan, and define and document what happens with more than MAX_PLAN_TASKS enabled tasks.\nAdd a test with an enabled task beyond the 256th plan entry: a unit test of plan_input plus plan, or an integration case.\nF2 (tests hide F1). indigo_test/integration/test_agent_scheduler.c full_table_task(): every enabled task has an ID from 1 to 32, so it falls inside the first 256 plan entries. The new case cannot detect F1. Put at least one runnable task at a high ID, for example near 1000.\nF3 (benchmark reports wrong numbers). indigo_test/benchmark/bench_scheduler_plan.c full_table_night()/print_full_table(): the 1024 tasks go to indigo_schedul",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 315403.182,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8ea8a80b-ed5f-4ce5-b9ca-1353dd3385a8",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-02T08:11:29.485642Z",
+          "last_activity_at": "2026-12-02T08:17:37.922305Z",
+          "ended_at": "2026-12-02T08:17:37.922305Z",
+          "outcome": {
+            "summary": "Round 2. F1-F3 fixes verified: SCHEDULER_PLAN_MAX_TASKS 1024 (plan.h:41) feeds MAX_PLAN_TASKS (plan.c:34) and MAX_TASKS (select.h:44); no other cap below 1024 reachable by task count (grep of agent sources: MAX_PLAN_RUNS 256, SCHEDULER_VISIBILITY_MAX_RUNS 64, night/observe/records caps are unrelated to the task count). Unit test_agent_scheduler_plan passes incl. full_task_table; integration plan_takes_every_task_and_tells_its_run_limit passes in 170 s wall (32 s CPU, the rest the 0.5 s estimate tick), 300 s DONE wait and 900 s case timeout are adequate. Stack: handler queues are created with at least 2 MiB (indigo_timer.c:1007-1013, pthread on all platforms), and update_plan is only reached from queue handlers, so it is safe. Constraints rechecked: git diff --check clean, no README, no platform code, no rg, no .tasks files, added blank lines only between functions. FINDING F4 (blocking, the PLAN_FULL_REASON detection is not exact): indigo_agent_scheduler_publish.c:460 labels a task 'the plan holds at most 256 runs' whenever runs >= MAX_PLAN_RUNS and indigo_scheduler_points_next(from, ..., end) finds a start. points_next (sky.c:450) checks only the task's own constraints from 'from' (now/available_from) and ignores the planned runs, so a task whose only eligible time (a @window, a target that sets) lies early in the night and is fully taken by higher-scoring runs, in a plan that later reaches 256 runs, is told the plan is full while it really had no time left. Second case: simulate() can end at the night end with 255 stored and store_final_hooks() (plan.c:333) adds the NIGHT_END hook as the 256th entry, so runs == 256 without any truncation and every task with time-free constraints gets the plan-full reason. Fix: when runs >= MAX_PLAN_RUNS, take the cut time as the latest end of the stored task runs (the time the simulation stopped) and give PLAN_FULL_REASON only if points_next from max(from, cut) to end finds a start; and exclude the case where the last stored entry",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 368436.663,
+          "tokens": null
+        },
+        {
+          "attempt_id": "7db3ffed-b88f-4b23-91ff-36bb04a9664f",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T16:26:27.865711Z",
+          "last_activity_at": "2026-12-02T16:32:00.858329Z",
+          "ended_at": "2026-12-02T16:32:00.858329Z",
+          "outcome": {
+            "summary": "Round 3 (F4). PASS.\nVerified:\n- indigo_agent_scheduler_plan.c:350-362 indigo_scheduler_plan_cut(): store_final_hooks (plan.c:333-347) starts a final hook at max(hook.time, state->t), and it is reached only after simulate ended at t >= end or broke with every remaining hook at time >= end. So the final hooks start at or after end and are correctly excluded. Hooks stored by init_state/simulate/vis_store before end are counted. The cut is the maximum over all task runs, so it does not depend on order (vis_store interleaves hooks). The running task run from init_state is counted and included. cut==0 is a safe sentinel. A run ending after end gives from>=end, and points_next then returns 0.\n- publish.c:452-467: the second points_next starts at max(available_from/now, cut), uses the same duration and limit end, and keeps the old reasons otherwise. A running task (TASK_RUNNING) is skipped as before. VISIBILITY plans of <=64 runs are never cut.\n- F1-F3 not touched in this round (SCHEDULER_PLAN_MAX_TASKS, tests, bench labels unchanged).\n- Docs (SCHEDULER.md, the guide, internal.h comment, plan.h) describe the new rule. No README change. No platform code. Formatting OK (single-line calls, braces, { 0 }, no blank lines in functions). Decision 4 not implemented.\nTests run by the reviewer: unit test_agent_scheduler_plan (incl. plan_cut, full_task_table) and test_agent_scheduler_select all pass. Integration case plan_takes_every_task_and_tells_its_run_limit PASS.\nNon-blocking observation, for the owner and not required: plan.c:357 takes the cut only from task runs. When the 256th counted entry is a hook before end, for example the NIGHT_END hook at the scheduler night end before sunrise, the cut lies before that hook. A task whose only feasible starts fall inside that hook's interval then gets 'the plan holds at most 256 runs' instead of 'no time left tonight'. Taking the maximum end of all counted entries (hooks before end included) would be exact. The case is narrow (a run that",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 332992.618,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T07:32:59.100593Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T07:38:14.503775Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "F1 (blocking, correctness). indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.c:34 MAX_PLAN_TASKS is 256 and init_context() (plan.c:159) silently clamps the count to it. MAX_TASKS is now 1024 (indigo_agent_scheduler_select.h:43). scheduler_plan_input() (select.c:160-190) passes every non-hook task that is not finished, disabled ones included, in task ID order, so up to 1024 entries. Every task past the 256th entry is dropped from the plan:\n- VISIBILITY never plans it.\n- It is missing from AGENT_SCHEDULER_PLAN and the timeline.\n- update_plan() (publish.c:452-465) flags it unplanned, with the reason from points_next() or 'no time left tonight', although the plan never considered it.\n- The night-work decision (publish.c:384-418, hooks.c:151/258) ignores it.\nReproduced with a scratch probe against build/drivers/indigo_agent_scheduler.a: 300 tasks without sky constraints and only task 299 selectable give 0 planned runs; only task 0 selectable gives 1. Before this step MAX_TASKS 128 < 256 kept this unreachable. Section 7 of the design ('VISIBILITY unchanged') assumes the plan sees all tasks.\nFix options:\n- Raise MAX_PLAN_TASKS to MAX_TASKS. The plan_state arrays and the vis_context per-task arrays are heap or fixed and grow proportionally; check the cost.\n- Or pass only the running task and the selectable tasks with runs left to the plan, and define and document what happens with more than MAX_PLAN_TASKS enabled tasks.\nAdd a test with an enabled task beyond the 256th plan entry: a unit test of plan_input plus plan, or an integration case.\nF2 (tests hide F1). indigo_test/integration/test_agent_scheduler.c full_table_task(): every enabled task has an ID from 1 to 32, so it falls inside the first 256 plan entries. The new case cannot detect F1. Put at least one runnable task at a high ID, for example near 1000.\nF3 (benchmark reports wrong numbers). indigo_test/benchmark/bench_scheduler_plan.c full_table_night()/print_full_table(): the 1024 tasks go to indigo_schedul"
+        },
+        {
+          "at": "2026-12-02T08:11:29.485642Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T08:17:37.922305Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2. F1-F3 fixes verified: SCHEDULER_PLAN_MAX_TASKS 1024 (plan.h:41) feeds MAX_PLAN_TASKS (plan.c:34) and MAX_TASKS (select.h:44); no other cap below 1024 reachable by task count (grep of agent sources: MAX_PLAN_RUNS 256, SCHEDULER_VISIBILITY_MAX_RUNS 64, night/observe/records caps are unrelated to the task count). Unit test_agent_scheduler_plan passes incl. full_task_table; integration plan_takes_every_task_and_tells_its_run_limit passes in 170 s wall (32 s CPU, the rest the 0.5 s estimate tick), 300 s DONE wait and 900 s case timeout are adequate. Stack: handler queues are created with at least 2 MiB (indigo_timer.c:1007-1013, pthread on all platforms), and update_plan is only reached from queue handlers, so it is safe. Constraints rechecked: git diff --check clean, no README, no platform code, no rg, no .tasks files, added blank lines only between functions. FINDING F4 (blocking, the PLAN_FULL_REASON detection is not exact): indigo_agent_scheduler_publish.c:460 labels a task 'the plan holds at most 256 runs' whenever runs >= MAX_PLAN_RUNS and indigo_scheduler_points_next(from, ..., end) finds a start. points_next (sky.c:450) checks only the task's own constraints from 'from' (now/available_from) and ignores the planned runs, so a task whose only eligible time (a @window, a target that sets) lies early in the night and is fully taken by higher-scoring runs, in a plan that later reaches 256 runs, is told the plan is full while it really had no time left. Second case: simulate() can end at the night end with 255 stored and store_final_hooks() (plan.c:333) adds the NIGHT_END hook as the 256th entry, so runs == 256 without any truncation and every task with time-free constraints gets the plan-full reason. Fix: when runs >= MAX_PLAN_RUNS, take the cut time as the latest end of the stored task runs (the time the simulation stopped) and give PLAN_FULL_REASON only if points_next from max(from, cut) to end finds a start; and exclude the case where the last stored entry"
+        },
+        {
+          "at": "2026-12-02T16:26:27.865711Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T16:32:00.858329Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 3 (F4). PASS.\nVerified:\n- indigo_agent_scheduler_plan.c:350-362 indigo_scheduler_plan_cut(): store_final_hooks (plan.c:333-347) starts a final hook at max(hook.time, state->t), and it is reached only after simulate ended at t >= end or broke with every remaining hook at time >= end. So the final hooks start at or after end and are correctly excluded. Hooks stored by init_state/simulate/vis_store before end are counted. The cut is the maximum over all task runs, so it does not depend on order (vis_store interleaves hooks). The running task run from init_state is counted and included. cut==0 is a safe sentinel. A run ending after end gives from>=end, and points_next then returns 0.\n- publish.c:452-467: the second points_next starts at max(available_from/now, cut), uses the same duration and limit end, and keeps the old reasons otherwise. A running task (TASK_RUNNING) is skipped as before. VISIBILITY plans of <=64 runs are never cut.\n- F1-F3 not touched in this round (SCHEDULER_PLAN_MAX_TASKS, tests, bench labels unchanged).\n- Docs (SCHEDULER.md, the guide, internal.h comment, plan.h) describe the new rule. No README change. No platform code. Formatting OK (single-line calls, braces, { 0 }, no blank lines in functions). Decision 4 not implemented.\nTests run by the reviewer: unit test_agent_scheduler_plan (incl. plan_cut, full_task_table) and test_agent_scheduler_select all pass. Integration case plan_takes_every_task_and_tells_its_run_limit PASS.\nNon-blocking observation, for the owner and not required: plan.c:357 takes the cut only from task runs. When the 256th counted entry is a hook before end, for example the NIGHT_END hook at the scheduler night end before sunrise, the cut lies before that hook. A task whose only feasible starts fall inside that hook's interval then gets 'the plan holds at most 256 runs' instead of 'no time left tonight'. Taking the maximum end of all counted entries (hooks before end included) would be exact. The case is narrow (a run that"
+        }
+      ],
+      "result": {
+        "summary": "Round 3 (F4). PASS.\nVerified:\n- indigo_agent_scheduler_plan.c:350-362 indigo_scheduler_plan_cut(): store_final_hooks (plan.c:333-347) starts a final hook at max(hook.time, state->t), and it is reached only after simulate ended at t >= end or broke with every remaining hook at time >= end. So the final hooks start at or after end and are correctly excluded. Hooks stored by init_state/simulate/vis_store before end are counted. The cut is the maximum over all task runs, so it does not depend on order (vis_store interleaves hooks). The running task run from init_state is counted and included. cut==0 is a safe sentinel. A run ending after end gives from>=end, and points_next then returns 0.\n- publish.c:452-467: the second points_next starts at max(available_from/now, cut), uses the same duration and limit end, and keeps the old reasons otherwise. A running task (TASK_RUNNING) is skipped as before. VISIBILITY plans of <=64 runs are never cut.\n- F1-F3 not touched in this round (SCHEDULER_PLAN_MAX_TASKS, tests, bench labels unchanged).\n- Docs (SCHEDULER.md, the guide, internal.h comment, plan.h) describe the new rule. No README change. No platform code. Formatting OK (single-line calls, braces, { 0 }, no blank lines in functions). Decision 4 not implemented.\nTests run by the reviewer: unit test_agent_scheduler_plan (incl. plan_cut, full_task_table) and test_agent_scheduler_select all pass. Integration case plan_takes_every_task_and_tells_its_run_limit PASS.\nNon-blocking observation, for the owner and not required: plan.c:357 takes the cut only from task runs. When the 256th counted entry is a hook before end, for example the NIGHT_END hook at the scheduler night end before sunrise, the cut lies before that hook. A task whose only feasible starts fall inside that hook's interval then gets 'the plan holds at most 256 runs' instead of 'no time left tonight'. Taking the maximum end of all counted entries (hooks before end included) would be exact. The case is narrow (a run that",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1016832.463,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "8efdb64c-006e-4c00-867f-57e440ac717a",
+      "event": "ticket/created",
+      "at": "2026-12-01T23:54:37.359714Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "c11eea31-cf5a-4fc3-9bea-2931fd3d2268",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T23:59:03.241538Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "fec9ac27-70ff-4da4-9e29-dc9023e58793",
+      "event": "task/progress",
+      "at": "2026-12-02T06:00:51.535904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Implementation started on branch ticket/b30d6855-6051-42b2-ac3e-70507feb7751"
+    },
+    {
+      "event_id": "111f10ab-d148-4441-8581-ecf16b56f169",
+      "event": "ticket/started",
+      "at": "2026-12-02T06:00:51.536906Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/b30d6855-6051-42b2-ac3e-70507feb7751",
+      "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a"
+    },
+    {
+      "event_id": "97798e65-5e83-416b-b507-ea58c262e5b0",
+      "event": "task/progress",
+      "at": "2026-12-02T06:03:05.615676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Implementer launched",
+      "attempt_id": "1e7e35ce-4bc8-4df9-99a6-77818cc4e2ff",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d214bea4-ff12-4ce1-9bd1-854deae8cec0",
+      "event": "task/progress",
+      "at": "2026-12-02T06:07:36.357656Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Implementing on-demand sky data and MAX_TASKS 1024"
+    },
+    {
+      "event_id": "adf3f3dd-3a81-4184-92d7-8aa8e456e404",
+      "event": "task/progress",
+      "at": "2026-12-02T06:07:36.471124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Implementing on-demand sky data and MAX_TASKS 1024"
+    },
+    {
+      "event_id": "e4f9cc8c-0010-485a-803d-73e9c081f003",
+      "event": "task/progress",
+      "at": "2026-12-02T06:11:56.162243Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Running the new 1024-task integration cases"
+    },
+    {
+      "event_id": "cbe95d00-74ba-4f7d-90c9-c1471b5a5a8b",
+      "event": "ticket/note",
+      "at": "2026-12-02T06:24:50.084971Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Design (step 4, sky data on demand): scheduler_task holds 'scheduler_task_sky *sky' (target grid + table of failing points, 25440 bytes) instead of the inline grids. Rule (sky_data_needed in indigo_agent_scheduler_commands.c): a task with @target OR @twilight (the twilight-only tasks also need the table of failing points, otherwise their sky checks would say 'site coordinates unknown' and plans would change) has the data while it is enabled and not finished (DONE/FAILED/EXPIRED) or serves a hook (a finished task named as a hook can still run as a hook and its run quality is recorded), and while it is the task of the current run (a task disabled during its run keeps the achieved quality of its history row). build_target() allocates/frees by this rule; update_sky_data() runs in step_sky of every pass, before any reader, and allocates/frees on a change of the rule (ENABLE/DISABLE/RESET/finish/hook naming) without touching plan flags. The data depends only on the sky grid, the altitude limits and the header, so a rebuilt one equals the kept one and plans do not change. Readers use task_target()/task_points(), which return a static all-zero invalid grid/table when absent (never NULL). Every reader checked: selection (selectable+enabled only), plan input (non-selectable tasks get runs_left 0 and are never read), unplanned reasons (selectable only), plan_records (planned runs only), begin_run_record/add_history (current run), refresh_sky invalidation (present data only). The seeded selection regression (500 golden cases) still passes unchanged; its random slots are fixed to the 128 slots they were recorded with.",
+      "tokens": null
+    },
+    {
+      "event_id": "44a6bffb-45df-40c8-bb59-0702a4996e14",
+      "event": "ticket/note",
+      "at": "2026-12-02T06:25:00.280782Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Limits checked for 1024 tasks (step 4). No new piece was needed. (1) INDIGO_PROTOCOL_ITEM_LIMIT 4096 (indigo_bus.h) caps the items of a client REQUEST (new*Vector) parsed by the XML/JSON adapters; definitions and updates sent to clients have no item limit, the client parsers resize, and JSON output grows its buffer (append_json). AGENT_SCHEDULER_TASKS with 1025 items is therefore fine; clients never send it (read-only). INDIGO_PROTOCOL_REQUEST_LIMIT 16 MiB per client request: an ADD_TASK of 16 KiB is far below it. (2) No cap on properties per device: the bus keeps no per-device property table (indigo_bus.c has MAX_DEVICES/MAX_CLIENTS 256, MAX_BLOBS 32 only); INDIGO_FILTER_MAX_CACHED_PROPERTIES 256 applies only to filter agents. The handler queue limit DEFAULT_QUEUE_MAX_PENDING_TASKS 100 (indigo_timer.c) only logs a debug message, it does not block or drop, so the 1024 queued ADD_TASK replays of the configuration load are fine. (3) indigo_prop_tool MAX_ITEMS 128 limits the items NAMED in one get/set request on the command line; listing a property prints all its items, so 'get' of AGENT_SCHEDULER_TASKS works, but a filtered get of more than 128 named items does not (tool limit, not changed). (4) Static arrays of MAX_TASKS: private data is now 2.37 MB (scheduler_task 2144 B x 1024 plus plan_tasks 80 B x 1024 etc.), less than before with 128 tasks (3.5 MB, the sky data was inline). Stack arrays in publish.c (taken/planned/unplanned/reasons, about 14 KB) and select's candidates[1024] are fine. 1024 task properties (1456 + 2200 B each, about 3.7 MB) and the TASKS property (1025 items x 2200 B, about 2.3 MB) are allocated at attach; total fixed memory about 8 MB. (5) O(n^2): name_taken/create_task insertion per add are O(n), so loading 1024 tasks is O(n^2) in cheap steps; each ADD replay also runs a full pass (plan + task list rebuild + TASKS redefine), which is the main cost of the load, see the measurement note.",
+      "tokens": null
+    },
+    {
+      "event_id": "6f8cd37b-6602-4500-84a1-8a86bc731692",
+      "event": "task/progress",
+      "at": "2026-12-02T06:32:58.391587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Measuring 1024 tasks through indigo_server over XML"
+    },
+    {
+      "event_id": "3a056157-232b-49fa-8379-ebb44eb53caf",
+      "event": "ticket/note",
+      "at": "2026-12-02T06:33:08.686899Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point for the owner (found in step 4, NOT fixed, other driver): every update of AGENT_SCHEDULER_TASKS with 1024 rows costs about 0.28 s on this host (Intel Core i5-9400 @ 2.90GHz), measured inside publish_pending(): 487 updates took 135 s during the first night after a restart. The cost is in the Scripting Agent: indigo_drivers/agent_scripting/boot.js indigo_on_update_property() copies the updated items with a nested loop over the update's items and the saved items, O(items^2) = about 1.05 million interpreted duktape iterations for 1025 items, and the agent pushes all 1025 strings (push_items) on every update. In-process clients are called synchronously under the bus client_mutex, so each TASKS update blocks the scheduler's handler and every other update on the bus for that time; on a Raspberry Pi probably several times longer. Definitions are cheap (about 1.4 ms with 1000 items; indigo_on_define_property is O(n)). The worst case is the estimate storm after a restart or a bulk upload: every task is estimated, every estimate changes one row, so about 1024 TASKS updates: 643 s before the first 8 runs started in the first version of the integration case (enabled tasks spread over all IDs), 13 s once the enabled tasks have the lowest IDs. Proposed fix (needs approval, agent_scripting is out of this ticket's scope): in boot.js replace the inner loop by a direct lookup, 'if (item_name in saved_property.items) saved_property.items[item_name] = item_value;' and regenerate boot.js.dat; optionally push only the items with do_update in agent_update_property(). Alternative inside the scheduler (not done, changes when views are published): coalesce TASKS updates while estimates are pending.",
+      "tokens": null
+    },
+    {
+      "event_id": "38f0da31-ab57-4791-9e27-85115ebbf524",
+      "event": "ticket/note",
+      "at": "2026-12-02T07:11:19.677949Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Measurements, step 4 (host: Intel(R) Core(TM) i5-9400 CPU @ 2.90GHz, 6 cores, Linux 6.8, Release build -O3; a Raspberry Pi measurement is still pending for the owner). (A) Real indigo_server over XML (indigo_agent_scripting + indigo_agent_scheduler, one XML client, 1024 tasks of about 1.48 KB each, @target, one in eight enabled): upload of 1024 tasks one after the other 126.8 s, the client received 80.2 MB during the uploads (each add defines AGENT_SCHEDULER_TASKS again with all rows, O(n^2) bytes: about 143 bytes per row); configuration file 1 846 030 bytes; configuration load = server start until the connected client has the last task property: 12.7 s, 79.2 MB sent to that client during the load and the estimates after it; enumeration at connect with 1024 tasks: 1 981 860 bytes (1 806 272 of them the 1024 task properties), quiet after 0.2 s; without tasks 17 097 bytes. AGENT_SCHEDULER_TASKS per pass: 0 bytes when no row changed (an idle minute: 0 updates); an update carries only the changed rows, 226 bytes for a DISABLE and 217 for an ENABLE of one task; a full definition (add/delete) is 146 224 bytes with 1025 items. (B) In-process integration case (no XML client): 1024 uploads 11.9 s (most tasks disabled) and 32 s for 1024 enabled tasks (task_count_limit, each upload estimated); configuration load of 1023 tasks 12.2 s; agent handler time inside that load (temporary instrumentation, removed): per replayed ADD about 0.7 ms plan, 1.0 ms views, 2.2 ms publication (1.4 ms of it the TASKS redefinition), 0.2 ms the command itself, about 5 s of the 12 s in total; the rest is the configuration reader and the in-process clients. (C) Bench: plan of a night with 1024 tasks: COMPACT mean 0.1 ms max 0.2 ms; VISIBILITY mean 24.0 ms max 46.0 ms with all 1024 tasks able to run, 5.4/21.1 ms with 64 active (see bench_step4.txt). (D) The first night after a restart waits for the estimates of all tasks: 643 s on this host before 8 runs completed when enabled tasks were spread over a",
+      "tokens": null
+    },
+    {
+      "event_id": "36cfbe06-6991-4f4a-bea2-328bb37eb1ae",
+      "event": "ticket/note",
+      "at": "2026-12-02T07:11:25.419102Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Question for the owner, open decision 4 (task texts as files <config>.tasks/<id>.js), NOT implemented: the configuration of 1024 tasks (1.85 MB) loads in 12.2-12.7 s on the i5-9400; on a Raspberry Pi 4 this may be several times longer (not measured, no Pi here). The time is not spent reading or parsing the file: each replayed ADD_TASK runs a full scheduler pass (plan, task list, a new definition of AGENT_SCHEDULER_TASKS with all rows), so the load is O(n^2) in the number of tasks, independent of where the texts are stored. Moving the texts to separate files would therefore not shorten the load noticeably. Options if the Pi load proves too slow: (a) defer the pass/plan/task list definition until the configuration replay ends (one pass after the last replayed change), which keeps the files and the format; (b) decision 4 as designed. Please decide after the Pi measurement whether (a), (b) or neither is wanted.",
+      "tokens": null
+    },
+    {
+      "event_id": "5d4c61a9-ded4-4025-90a1-a75018a79f38",
+      "event": "task/progress",
+      "at": "2026-12-02T07:12:19.236597Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fa164dcf-b82d-4a3b-b182-fe32a1ff45c8",
+      "event": "task/progress",
+      "at": "2026-12-02T07:12:19.360737Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e3192793-5c71-42b0-abac-44277d7fc0f5",
+      "event": "task/progress",
+      "at": "2026-12-02T07:12:19.366668Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5c8ac0db-ad00-4009-9550-977cbcf440a3",
+      "event": "task/progress",
+      "at": "2026-12-02T07:18:34.480612Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "9311dd03-a7ef-4392-a96f-579d0e7da41a",
+      "event": "check/passed",
+      "at": "2026-12-02T07:18:34.486464Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "89938f90d073a9fb94d51addd826ae42d6c0a334",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "be8e39c1-a4a0-442e-8de9-62521a3e498c",
+      "event": "task/progress",
+      "at": "2026-12-02T07:18:40.640020Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Running tools/run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "29bea098-bd2e-404d-a789-129133835401",
+      "event": "task/progress",
+      "at": "2026-12-02T07:32:28.966637Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Implementation done: flow check passed, run_driver_test agent_scheduler 260/260 OK, bench identical"
+    },
+    {
+      "event_id": "815837c2-2487-478f-9814-bb27135990fc",
+      "event": "task/progress",
+      "at": "2026-12-02T07:32:59.100657Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "db3da9e8-4ff5-4efe-8b11-574c1bdcfb1f",
+      "event": "review/started",
+      "at": "2026-12-02T07:32:59.101255Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2e53879a-4ec4-4f74-b0a9-291cb2086cb1",
+      "event": "task/progress",
+      "at": "2026-12-02T07:33:16.061188Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Reviewer launched",
+      "attempt_id": "5f6007d9-de90-48db-a268-278b9bd7347d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "775dae1a-c97f-4ebd-9e73-942cd3c26ee4",
+      "event": "task/progress",
+      "at": "2026-12-02T07:35:51.253744Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Checking plan capacity MAX_PLAN_TASKS 256 vs 1024 tasks with a scratch probe"
+    },
+    {
+      "event_id": "95c417ec-5710-40e9-826e-7593b2c8e169",
+      "event": "task/progress",
+      "at": "2026-12-02T07:37:04.469923Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Running test_agent_scheduler cases task_count_limit and full_task_table (filter)"
+    },
+    {
+      "event_id": "4a2f59eb-d31d-4541-8f2a-35a2a8e0619d",
+      "event": "task/progress",
+      "at": "2026-12-02T07:38:14.503851Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "e43bac35-87b3-4d2d-8f94-4ad66ba33b43",
+      "event": "task/progress",
+      "at": "2026-12-02T07:38:14.503889Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "942cfe9d-4f95-4bbb-ae6a-338a1915d754",
+      "event": "review/changes_requested",
+      "at": "2026-12-02T07:38:14.504549Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "89938f90d073a9fb94d51addd826ae42d6c0a334"
+    },
+    {
+      "event_id": "f1fcbc74-f353-424b-84d8-c8758ec886f2",
+      "event": "task/progress",
+      "at": "2026-12-02T07:38:43.330402Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Fixing review F1-F3: plan task cap 256"
+    },
+    {
+      "event_id": "efb382e0-a7cb-48b3-b7c8-952ba2253669",
+      "event": "ticket/note",
+      "at": "2026-12-02T07:46:51.608435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review F1-F3 fixed. F1: the plan module clamped the plan to MAX_PLAN_TASKS 256 (plan.c init_context), so every task after the 256th in ID order was never planned. Now indigo_agent_scheduler_plan.h defines SCHEDULER_PLAN_MAX_TASKS 1024, plan.c uses it for MAX_PLAN_TASKS, and select.h defines MAX_TASKS as SCHEDULER_PLAN_MAX_TASKS, so the agent can never pass more tasks than the plan takes. The remaining clamp of the plan API (a call with more than 1024 tasks plans the first 1024) is documented in plan.h and tested (unit test_agent_scheduler_plan full_task_table: 1024 tasks, only the last able to run, planned by COMPACT and VISIBILITY; with 1025 the 1025th is not taken). Cost: plan_state is heap-allocated, 20 B per task = 20 KB per plan (at most a few at once); vis_context per-task arrays about 37 B per task = 37 KB heap; stack arrays per-task in plan.c (ineligible_from/until 16 KB, extra/missing 4 KB each, last_end+seen 9 KB) give a peak of about 30 KB on the handler stack, well within thread stacks (512 KB macOS minimum). Time: no O(n^2) loop over tasks in plan.c; per decision the simulation scans all tasks with constant-time table lookups. Bench (bench_step4b.txt, host i5-9400): 1024 tasks able to run: COMPACT mean 0.3 ms max 0.9 ms, VISIBILITY mean 34.6 ms max 54.7 ms; 64 able to run spread over the table: COMPACT 0.0/0.1 ms, VISIBILITY 15.4/36.6 ms; tasks up to index 848 and 992 ran. Plans of up to 256 tasks unchanged: the bench sizes are identical to master apart from the plan-time lines. Other caps searched (plan.c, select.c, hooks.c, publish.c, records.c, internal.h): MAX_PLAN_RUNS 256 is a cap on runs, which 1024 tasks can reach; plans are unchanged (raising it would change plans with more than 256 runs), but a task left out by it is no longer told 'no time left tonight': it is unplanned with the new reason 'the plan holds at most 256 runs' (publish.c, PLAN_FULL_REASON), documented in SCHEDULER.md and the guide, tested by the new integration case plan_takes_ev",
+      "tokens": null
+    },
+    {
+      "event_id": "2889c70b-a5e1-40cd-98ec-ebdabd116916",
+      "event": "task/progress",
+      "at": "2026-12-02T07:46:56.472663Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Running flow check after review fixes"
+    },
+    {
+      "event_id": "20b81f4a-278e-47c6-af7f-cfc96484d8c2",
+      "event": "task/progress",
+      "at": "2026-12-02T07:46:56.768741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6f7f083d-8174-4722-bae5-f5fbe4c7770a",
+      "event": "task/progress",
+      "at": "2026-12-02T07:46:56.839584Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ef775338-63c1-4a20-aaf5-8cb5e1eb8ccb",
+      "event": "task/progress",
+      "at": "2026-12-02T07:46:56.845383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "abe93b63-690a-4e5b-a0a0-2899adf8a399",
+      "event": "task/progress",
+      "at": "2026-12-02T07:52:45.001165Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fe9b5967-6a11-4e96-a331-5d60d6da44ea",
+      "event": "check/passed",
+      "at": "2026-12-02T07:52:45.007776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b58af321ec891b7c65b16ee8192f19bc3761e0bb",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6aab0054-1bf8-4baa-8ccb-a8aaf01492a0",
+      "event": "task/progress",
+      "at": "2026-12-02T07:55:42.230612Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Running tools/run_driver_test.py agent_scheduler --no-record after review fixes"
+    },
+    {
+      "event_id": "fa2d5551-4ed2-45b0-8280-63d55aca4b98",
+      "event": "task/progress",
+      "at": "2026-12-02T08:11:07.846441Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Review fixes done: flow check passed, driver tests 261/261, bench_step4b identical"
+    },
+    {
+      "event_id": "50adb479-b980-466f-b6f3-c0692ffc7497",
+      "event": "task/progress",
+      "at": "2026-12-02T08:11:29.485712Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f9101a6f-7383-4d35-9b3c-d12e786bb2b3",
+      "event": "review/started",
+      "at": "2026-12-02T08:11:29.486405Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "8f596002-80a5-4fbc-b780-34b5e0bad964",
+      "event": "task/progress",
+      "at": "2026-12-02T08:11:46.285898Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "8ea8a80b-ed5f-4ce5-b9ca-1353dd3385a8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ae6340b1-4979-4187-ad1b-962e10d600f0",
+      "event": "task/progress",
+      "at": "2026-12-02T08:13:33.109826Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Running unit plan test and the plan_takes_every_task integration case"
+    },
+    {
+      "event_id": "e9ff268b-9d25-42f0-84a7-dc2cb0d1dc72",
+      "event": "task/progress",
+      "at": "2026-12-02T08:17:37.922391Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "4a36d4ef-a19e-4482-9c03-c2a8019528d3",
+      "event": "task/progress",
+      "at": "2026-12-02T08:17:37.922429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "a6066380-fc2f-47d9-b2bd-5cb5dd484c91",
+      "event": "review/changes_requested",
+      "at": "2026-12-02T08:17:37.923227Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b58af321ec891b7c65b16ee8192f19bc3761e0bb"
+    },
+    {
+      "event_id": "21a18ad1-5455-4718-8297-ba9f8ca136a8",
+      "event": "question/asked",
+      "at": "2026-12-02T08:17:57.287963Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 2 asked for changes (F4): PLAN_FULL_REASON at publish.c:460 is also given to tasks that simply had no time left (early window taken by other runs, or the 256th entry is only the NIGHT_END hook). Proposed fix: compute the cut time from the latest end of the stored task runs, give the reason only if the task can start between max(from, cut) and the night end, ignore a final hook at the plan end; add a test. Also correct the stack note (about 61 KB at peak, within the 2 MiB queue stack). Options: (a) send F4 back to the implementer for a third round, then review and commit; (b) drop the new reason (keep 'no time left tonight' for all) and commit; (c) stop."
+    },
+    {
+      "event_id": "6dcde90c-1ea7-4fa0-9aab-6bcf3059edfd",
+      "event": "question/answered",
+      "at": "2026-12-02T15:58:18.632032Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner chose (a): send F4 back to the implementer for a third round (exact PLAN_FULL_REASON detection, final hook not counted as a cut, test for the misleading case, stack note corrected to about 61 KB), then review, commit, merge everything and run the final full test."
+    },
+    {
+      "event_id": "adc968c1-add4-4441-90f5-8661e92f5ded",
+      "event": "task/progress",
+      "at": "2026-12-02T15:59:49.115052Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Fixing review F4: plan-full reason"
+    },
+    {
+      "event_id": "d32844f2-4539-4993-b833-9d9f31969b62",
+      "event": "ticket/note",
+      "at": "2026-12-02T16:04:27.131693Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review F4 fixed: the plan-full reason was given to every unplanned task that could run by its own constraints once the plan had 256 entries. New indigo_scheduler_plan_cut() (plan.c/plan.h): a plan is cut when it holds max_runs entries not counting final hooks that start at or after the plan end (store_final_hooks adds them after the simulation ended at the end); the cut is the latest end of its task runs, 0 when not cut. update_plan (publish.c) gives 'the plan holds at most 256 runs' only when the plan was cut and indigo_scheduler_points_next() finds a start from max(available from, cut) to the end; otherwise the old reasons ('no time left tonight' or the constraint). Unit test test_agent_scheduler_plan plan_cut: a real 256-run plan with the night end hook cut at the end of its last run; a low-priority task able to run all night is cut off (start after the cut), a task whose window lies in the first 20 minutes of the night, taken by the earlier runs, has no start after the cut (no time left tonight); 255 task runs plus the end hook at the end are not a cut; a hook before the end counts; fewer runs never cut. The integration case plan_takes_every_task_and_tells_its_run_limit still passes. Plans unchanged (bench_step4c.txt identical to master apart from the plan-time lines). CORRECTION of the earlier stack note: my figure of about 30 KB was an estimate; the reviewer measured with gcc -O3 -fstack-usage a peak of about 61 KB (update_plan 10720 B, plan_visibility 2816 B, indigo_scheduler_plan_visibility 30976 B, indigo_scheduler_plan_with_hooks 16624 B), still far within the 2 MiB stack of the handler queue threads (indigo_timer.c sets at least 2 MiB). No document states the stack figure.",
+      "tokens": null
+    },
+    {
+      "event_id": "752d42f9-cd22-4819-8c27-b1633448fdba",
+      "event": "task/progress",
+      "at": "2026-12-02T16:04:27.472070Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "68202571-076b-4ac8-b4e7-fa8f55ecd847",
+      "event": "task/progress",
+      "at": "2026-12-02T16:04:27.594194Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "86036f8d-13e1-4018-b57e-fbc99390ca05",
+      "event": "task/progress",
+      "at": "2026-12-02T16:04:27.604024Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a6f551ea-18fd-417f-ac0d-5b2f77208f4a",
+      "event": "task/progress",
+      "at": "2026-12-02T16:10:18.751362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fb49f6dc-ddc6-4b38-9447-8ad7d990bc71",
+      "event": "check/passed",
+      "at": "2026-12-02T16:10:18.758436Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e95ba3929828ce4333c33aae36bc192da9844052",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "97e52aa7-7966-40ab-a538-149019a1f689",
+      "event": "task/progress",
+      "at": "2026-12-02T16:10:23.808794Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "Running tools/run_driver_test.py agent_scheduler --no-record after F4"
+    },
+    {
+      "event_id": "dedc1409-141d-44f5-87d8-ee9efd3a734f",
+      "event": "task/progress",
+      "at": "2026-12-02T16:26:12.279311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "aa3d01d3-074f-44be-a69c-35acdd28a3a8",
+      "text": "F4 done: flow check passed, driver tests 261/261, bench_step4c identical"
+    },
+    {
+      "event_id": "d892774c-7fc7-4efd-8613-4201eeec02a1",
+      "event": "task/progress",
+      "at": "2026-12-02T16:26:27.865809Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1c334e95-4818-402a-a3c4-d1453366ead8",
+      "event": "review/started",
+      "at": "2026-12-02T16:26:27.866775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "0b3fa8f7-17e1-446c-8281-b79c3b2d2105",
+      "event": "task/progress",
+      "at": "2026-12-02T16:26:42.699796Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Reviewer (round 3) launched",
+      "attempt_id": "7db3ffed-b88f-4b23-91ff-36bb04a9664f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bf4cd062-6840-41e1-84c4-d39f1021ea1f",
+      "event": "task/progress",
+      "at": "2026-12-02T16:27:49.949886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Reviewer: building and running unit tests test_agent_scheduler_plan/select and the scheduler integration test"
+    },
+    {
+      "event_id": "2b3fb259-8fcf-4f82-9b54-30f1d7483f85",
+      "event": "task/progress",
+      "at": "2026-12-02T16:32:00.858412Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "67856809-3d5d-4979-a249-0d2842fd6e0f",
+      "event": "review/passed",
+      "at": "2026-12-02T16:32:00.859267Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "546a5b50-a151-4522-a223-2e1fc6d5d74c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e95ba3929828ce4333c33aae36bc192da9844052"
+    },
+    {
+      "event_id": "703ac16c-4223-42a4-9135-ad1028034bc8",
+      "event": "ticket/note",
+      "at": "2026-12-02T16:34:05.981798Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Round 3 review passed. Narrow non-blocking finding for the owner: plan.c:357 builds the cut from task runs only; if the 256th counted entry is a hook before the plan end (e.g. NIGHT_END before sunrise), a task that could only start inside that hook's minutes gets the plan-full reason instead of 'no time left tonight'. Exact alternative: largest end of all counted entries.",
+      "tokens": null
+    },
+    {
+      "event_id": "e3682c3f-e435-4672-8d30-f2b977c6ff51",
+      "event": "ticket/closed",
+      "at": "2026-12-02T16:34:06.393187Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-02T16:34:06.393157Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "0515c3b962b3dcd186e15858d5f702ddf7454425"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "89938f90d073a9fb94d51addd826ae42d6c0a334",
+        "tree": "24adfecd3ae909c4b3483cba37ddb5473e6d1f96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T07:12:19.359741Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/b30d6855-6051-42b2-ac3e-70507feb7751/24adfecd3ae9-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "89938f90d073a9fb94d51addd826ae42d6c0a334",
+        "tree": "24adfecd3ae909c4b3483cba37ddb5473e6d1f96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T07:18:34.479814Z",
+        "duration_s": 375.1,
+        "log": "/tmp/factory-flow/b30d6855-6051-42b2-ac3e-70507feb7751/24adfecd3ae9-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b58af321ec891b7c65b16ee8192f19bc3761e0bb",
+        "tree": "b13aeca471b820d444c894a80bdae48446c54f03",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T07:46:56.838560Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/b30d6855-6051-42b2-ac3e-70507feb7751/b13aeca471b8-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b58af321ec891b7c65b16ee8192f19bc3761e0bb",
+        "tree": "b13aeca471b820d444c894a80bdae48446c54f03",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T07:52:45.000116Z",
+        "duration_s": 348.2,
+        "log": "/tmp/factory-flow/b30d6855-6051-42b2-ac3e-70507feb7751/b13aeca471b8-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e95ba3929828ce4333c33aae36bc192da9844052",
+        "tree": "b9688891dc35e6a8cb1a8d1af33a326c0979f558",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T16:04:27.592252Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/b30d6855-6051-42b2-ac3e-70507feb7751/b9688891dc35-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e95ba3929828ce4333c33aae36bc192da9844052",
+        "tree": "b9688891dc35e6a8cb1a8d1af33a326c0979f558",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T16:10:18.750152Z",
+        "duration_s": 351.1,
+        "log": "/tmp/factory-flow/b30d6855-6051-42b2-ac3e-70507feb7751/b9688891dc35-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "F1 (blocking, correctness). indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.c:34 MAX_PLAN_TASKS is 256 and init_context() (plan.c:159) silently clamps the count to it. MAX_TASKS is now 1024 (indigo_agent_scheduler_select.h:43). scheduler_plan_input() (select.c:160-190) passes every non-hook task that is not finished, disabled ones included, in task ID order, so up to 1024 entries. Every task past the 256th entry is dropped from the plan:\n- VISIBILITY never plans it.\n- It is missing from AGENT_SCHEDULER_PLAN and the timeline.\n- update_plan() (publish.c:452-465) flags it unplanned, with the reason from points_next() or 'no time left tonight', although the plan never considered it.\n- The night-work decision (publish.c:384-418, hooks.c:151/258) ignores it.\nReproduced with a scratch probe against build/drivers/indigo_agent_scheduler.a: 300 tasks without sky constraints and only task 299 selectable give 0 planned runs; only task 0 selectable gives 1. Before this step MAX_TASKS 128 < 256 kept this unreachable. Section 7 of the design ('VISIBILITY unchanged') assumes the plan sees all tasks.\nFix options:\n- Raise MAX_PLAN_TASKS to MAX_TASKS. The plan_state arrays and the vis_context per-task arrays are heap or fixed and grow proportionally; check the cost.\n- Or pass only the running task and the selectable tasks with runs left to the plan, and define and document what happens with more than MAX_PLAN_TASKS enabled tasks.\nAdd a test with an enabled task beyond the 256th plan entry: a unit test of plan_input plus plan, or an integration case.\nF2 (tests hide F1). indigo_test/integration/test_agent_scheduler.c full_table_task(): every enabled task has an ID from 1 to 32, so it falls inside the first 256 plan entries. The new case cannot detect F1. Put at least one runnable task at a high ID, for example near 1000.\nF3 (benchmark reports wrong numbers). indigo_test/benchmark/bench_scheduler_plan.c full_table_night()/print_full_table(): the 1024 tasks go to indigo_scheduler_plan_with_hooks()/plan_visibility(), which plan only the first 256.\n- 'all 1024 able to run' actually plans 256 tasks.\n- '64 active' (i % 16 == 0) actually plans 16.\nThe reported plan times (VISIBILITY 24.0/46.0 ms, 5.4/21.1 ms) and the SCHEDULER.md benchmark sentence (doc/SCHEDULER.md, the bench_scheduler_plan bullet) therefore do not describe 1024 tasks. Re-measure after F1.\nVerified without findings:\n- Sky data lifetime: frees happen only in build_sky_data(), update_sky_data(), remove_task() and detach. All callers run on the device handler queue: command_handler is followed by scheduler_pass, and tick_handler runs the pass. In finish_stop()/finish_hook() add_history() runs before remove_task(). A run-end free waits for the next pass's step_sky. No bus or enumeration thread reads task->sky.\n- Every reader goes through task_target()/task_points() or reads only present data (refresh_sky). The static no_sky is const and never written.\n- A task enabled, reset or named as a hook gets its data in step_sky. That step runs before select, plan and process_night, and step_flip reads no sky data.\n- Hooks require is_enabled (hooks.c:32).\n- No leak: detach frees the data. create_task's memset only meets slots that remove_task already freed.\n- Allocation failure follows indigo_safe_malloc (assert, then exit), as elsewhere.\n- update_sky_data is O(n) per pass. is_hook()/build_model are cheap.\n- The 128-slot RANDOM_SLOTS fix keeps the same RNG draws and therefore the same golden sets. It is a valid fix. The regression builds sky data for every task, so it does not exercise the on-demand rule; the new task_without_sky_data case covers that.\n- I ran full_task_table_add_delete_restart_and_night: PASS in 36 s (adds 11.8 s, load 12.6 s, night 10.5 s), far below the 900 s timeout.\n- Formatting, docs, version 0x03000038, no README change, decision 4 not implemented: OK.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "89938f90d073a9fb94d51addd826ae42d6c0a334",
+        "tree": "24adfecd3ae909c4b3483cba37ddb5473e6d1f96",
+        "at": "2026-12-02T07:38:14.503749Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Round 2. F1-F3 fixes verified: SCHEDULER_PLAN_MAX_TASKS 1024 (plan.h:41) feeds MAX_PLAN_TASKS (plan.c:34) and MAX_TASKS (select.h:44); no other cap below 1024 reachable by task count (grep of agent sources: MAX_PLAN_RUNS 256, SCHEDULER_VISIBILITY_MAX_RUNS 64, night/observe/records caps are unrelated to the task count). Unit test_agent_scheduler_plan passes incl. full_task_table; integration plan_takes_every_task_and_tells_its_run_limit passes in 170 s wall (32 s CPU, the rest the 0.5 s estimate tick), 300 s DONE wait and 900 s case timeout are adequate. Stack: handler queues are created with at least 2 MiB (indigo_timer.c:1007-1013, pthread on all platforms), and update_plan is only reached from queue handlers, so it is safe. Constraints rechecked: git diff --check clean, no README, no platform code, no rg, no .tasks files, added blank lines only between functions. FINDING F4 (blocking, the PLAN_FULL_REASON detection is not exact): indigo_agent_scheduler_publish.c:460 labels a task 'the plan holds at most 256 runs' whenever runs >= MAX_PLAN_RUNS and indigo_scheduler_points_next(from, ..., end) finds a start. points_next (sky.c:450) checks only the task's own constraints from 'from' (now/available_from) and ignores the planned runs, so a task whose only eligible time (a @window, a target that sets) lies early in the night and is fully taken by higher-scoring runs, in a plan that later reaches 256 runs, is told the plan is full while it really had no time left. Second case: simulate() can end at the night end with 255 stored and store_final_hooks() (plan.c:333) adds the NIGHT_END hook as the 256th entry, so runs == 256 without any truncation and every task with time-free constraints gets the plan-full reason. Fix: when runs >= MAX_PLAN_RUNS, take the cut time as the latest end of the stored task runs (the time the simulation stopped) and give PLAN_FULL_REASON only if points_next from max(from, cut) to end finds a start; and exclude the case where the last stored entry is a final hook at/after the plan's end (or count only truncation by simulate). Otherwise keep the 'no time left tonight' / constraint reason. Add a test for a task whose window is fully occupied by earlier runs in a full plan getting 'no time left tonight'. NOTE (non-blocking, ticket note 2026-12-02T07:46:51 is inaccurate): gcc -O3 -fstack-usage gives update_plan 10720 + plan_visibility 2816 + indigo_scheduler_plan_visibility 30976 + indigo_scheduler_plan_with_hooks 16624, i.e. about 61 KB peak, not about 30 KB; still far within the 2 MiB queue stack.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b58af321ec891b7c65b16ee8192f19bc3761e0bb",
+        "tree": "b13aeca471b820d444c894a80bdae48446c54f03",
+        "at": "2026-12-02T08:17:37.922273Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3 (F4). PASS.\nVerified:\n- indigo_agent_scheduler_plan.c:350-362 indigo_scheduler_plan_cut(): store_final_hooks (plan.c:333-347) starts a final hook at max(hook.time, state->t), and it is reached only after simulate ended at t >= end or broke with every remaining hook at time >= end. So the final hooks start at or after end and are correctly excluded. Hooks stored by init_state/simulate/vis_store before end are counted. The cut is the maximum over all task runs, so it does not depend on order (vis_store interleaves hooks). The running task run from init_state is counted and included. cut==0 is a safe sentinel. A run ending after end gives from>=end, and points_next then returns 0.\n- publish.c:452-467: the second points_next starts at max(available_from/now, cut), uses the same duration and limit end, and keeps the old reasons otherwise. A running task (TASK_RUNNING) is skipped as before. VISIBILITY plans of <=64 runs are never cut.\n- F1-F3 not touched in this round (SCHEDULER_PLAN_MAX_TASKS, tests, bench labels unchanged).\n- Docs (SCHEDULER.md, the guide, internal.h comment, plan.h) describe the new rule. No README change. No platform code. Formatting OK (single-line calls, braces, { 0 }, no blank lines in functions). Decision 4 not implemented.\nTests run by the reviewer: unit test_agent_scheduler_plan (incl. plan_cut, full_task_table) and test_agent_scheduler_select all pass. Integration case plan_takes_every_task_and_tells_its_run_limit PASS.\nNon-blocking observation, for the owner and not required: plan.c:357 takes the cut only from task runs. When the 256th counted entry is a hook before end, for example the NIGHT_END hook at the scheduler night end before sunrise, the cut lies before that hook. A task whose only feasible starts fall inside that hook's interval then gets 'the plan holds at most 256 runs' instead of 'no time left tonight'. Taking the maximum end of all counted entries (hooks before end included) would be exact. The case is narrow (a run that fits only within a few-minute hook interval), and the docs and the unit test (test_agent_scheduler_plan.c, 'a hook before the end counts') consistently describe the current rule.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e95ba3929828ce4333c33aae36bc192da9844052",
+        "tree": "b9688891dc35e6a8cb1a8d1af33a326c0979f558",
+        "at": "2026-12-02T16:32:00.858298Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-02T06:24:50.084449Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Design (step 4, sky data on demand): scheduler_task holds 'scheduler_task_sky *sky' (target grid + table of failing points, 25440 bytes) instead of the inline grids. Rule (sky_data_needed in indigo_agent_scheduler_commands.c): a task with @target OR @twilight (the twilight-only tasks also need the table of failing points, otherwise their sky checks would say 'site coordinates unknown' and plans would change) has the data while it is enabled and not finished (DONE/FAILED/EXPIRED) or serves a hook (a finished task named as a hook can still run as a hook and its run quality is recorded), and while it is the task of the current run (a task disabled during its run keeps the achieved quality of its history row). build_target() allocates/frees by this rule; update_sky_data() runs in step_sky of every pass, before any reader, and allocates/frees on a change of the rule (ENABLE/DISABLE/RESET/finish/hook naming) without touching plan flags. The data depends only on the sky grid, the altitude limits and the header, so a rebuilt one equals the kept one and plans do not change. Readers use task_target()/task_points(), which return a static all-zero invalid grid/table when absent (never NULL). Every reader checked: selection (selectable+enabled only), plan input (non-selectable tasks get runs_left 0 and are never read), unplanned reasons (selectable only), plan_records (planned runs only), begin_run_record/add_history (current run), refresh_sky invalidation (present data only). The seeded selection regression (500 golden cases) still passes unchanged; its random slots are fixed to the 128 slots they were recorded with.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T06:25:00.280269Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Limits checked for 1024 tasks (step 4). No new piece was needed. (1) INDIGO_PROTOCOL_ITEM_LIMIT 4096 (indigo_bus.h) caps the items of a client REQUEST (new*Vector) parsed by the XML/JSON adapters; definitions and updates sent to clients have no item limit, the client parsers resize, and JSON output grows its buffer (append_json). AGENT_SCHEDULER_TASKS with 1025 items is therefore fine; clients never send it (read-only). INDIGO_PROTOCOL_REQUEST_LIMIT 16 MiB per client request: an ADD_TASK of 16 KiB is far below it. (2) No cap on properties per device: the bus keeps no per-device property table (indigo_bus.c has MAX_DEVICES/MAX_CLIENTS 256, MAX_BLOBS 32 only); INDIGO_FILTER_MAX_CACHED_PROPERTIES 256 applies only to filter agents. The handler queue limit DEFAULT_QUEUE_MAX_PENDING_TASKS 100 (indigo_timer.c) only logs a debug message, it does not block or drop, so the 1024 queued ADD_TASK replays of the configuration load are fine. (3) indigo_prop_tool MAX_ITEMS 128 limits the items NAMED in one get/set request on the command line; listing a property prints all its items, so 'get' of AGENT_SCHEDULER_TASKS works, but a filtered get of more than 128 named items does not (tool limit, not changed). (4) Static arrays of MAX_TASKS: private data is now 2.37 MB (scheduler_task 2144 B x 1024 plus plan_tasks 80 B x 1024 etc.), less than before with 128 tasks (3.5 MB, the sky data was inline). Stack arrays in publish.c (taken/planned/unplanned/reasons, about 14 KB) and select's candidates[1024] are fine. 1024 task properties (1456 + 2200 B each, about 3.7 MB) and the TASKS property (1025 items x 2200 B, about 2.3 MB) are allocated at attach; total fixed memory about 8 MB. (5) O(n^2): name_taken/create_task insertion per add are O(n), so loading 1024 tasks is O(n^2) in cheap steps; each ADD replay also runs a full pass (plan + task list rebuild + TASKS redefine), which is the main cost of the load, see the measurement note.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T06:33:08.686358Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point for the owner (found in step 4, NOT fixed, other driver): every update of AGENT_SCHEDULER_TASKS with 1024 rows costs about 0.28 s on this host (Intel Core i5-9400 @ 2.90GHz), measured inside publish_pending(): 487 updates took 135 s during the first night after a restart. The cost is in the Scripting Agent: indigo_drivers/agent_scripting/boot.js indigo_on_update_property() copies the updated items with a nested loop over the update's items and the saved items, O(items^2) = about 1.05 million interpreted duktape iterations for 1025 items, and the agent pushes all 1025 strings (push_items) on every update. In-process clients are called synchronously under the bus client_mutex, so each TASKS update blocks the scheduler's handler and every other update on the bus for that time; on a Raspberry Pi probably several times longer. Definitions are cheap (about 1.4 ms with 1000 items; indigo_on_define_property is O(n)). The worst case is the estimate storm after a restart or a bulk upload: every task is estimated, every estimate changes one row, so about 1024 TASKS updates: 643 s before the first 8 runs started in the first version of the integration case (enabled tasks spread over all IDs), 13 s once the enabled tasks have the lowest IDs. Proposed fix (needs approval, agent_scripting is out of this ticket's scope): in boot.js replace the inner loop by a direct lookup, 'if (item_name in saved_property.items) saved_property.items[item_name] = item_value;' and regenerate boot.js.dat; optionally push only the items with do_update in agent_update_property(). Alternative inside the scheduler (not done, changes when views are published): coalesce TASKS updates while estimates are pending.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T07:11:19.677048Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Measurements, step 4 (host: Intel(R) Core(TM) i5-9400 CPU @ 2.90GHz, 6 cores, Linux 6.8, Release build -O3; a Raspberry Pi measurement is still pending for the owner). (A) Real indigo_server over XML (indigo_agent_scripting + indigo_agent_scheduler, one XML client, 1024 tasks of about 1.48 KB each, @target, one in eight enabled): upload of 1024 tasks one after the other 126.8 s, the client received 80.2 MB during the uploads (each add defines AGENT_SCHEDULER_TASKS again with all rows, O(n^2) bytes: about 143 bytes per row); configuration file 1 846 030 bytes; configuration load = server start until the connected client has the last task property: 12.7 s, 79.2 MB sent to that client during the load and the estimates after it; enumeration at connect with 1024 tasks: 1 981 860 bytes (1 806 272 of them the 1024 task properties), quiet after 0.2 s; without tasks 17 097 bytes. AGENT_SCHEDULER_TASKS per pass: 0 bytes when no row changed (an idle minute: 0 updates); an update carries only the changed rows, 226 bytes for a DISABLE and 217 for an ENABLE of one task; a full definition (add/delete) is 146 224 bytes with 1025 items. (B) In-process integration case (no XML client): 1024 uploads 11.9 s (most tasks disabled) and 32 s for 1024 enabled tasks (task_count_limit, each upload estimated); configuration load of 1023 tasks 12.2 s; agent handler time inside that load (temporary instrumentation, removed): per replayed ADD about 0.7 ms plan, 1.0 ms views, 2.2 ms publication (1.4 ms of it the TASKS redefinition), 0.2 ms the command itself, about 5 s of the 12 s in total; the rest is the configuration reader and the in-process clients. (C) Bench: plan of a night with 1024 tasks: COMPACT mean 0.1 ms max 0.2 ms; VISIBILITY mean 24.0 ms max 46.0 ms with all 1024 tasks able to run, 5.4/21.1 ms with 64 active (see bench_step4.txt). (D) The first night after a restart waits for the estimates of all tasks: 643 s on this host before 8 runs completed when enabled tasks were spread over all IDs, because of the TASKS update cost in the Scripting Agent (separate note).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T07:11:25.418549Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Question for the owner, open decision 4 (task texts as files <config>.tasks/<id>.js), NOT implemented: the configuration of 1024 tasks (1.85 MB) loads in 12.2-12.7 s on the i5-9400; on a Raspberry Pi 4 this may be several times longer (not measured, no Pi here). The time is not spent reading or parsing the file: each replayed ADD_TASK runs a full scheduler pass (plan, task list, a new definition of AGENT_SCHEDULER_TASKS with all rows), so the load is O(n^2) in the number of tasks, independent of where the texts are stored. Moving the texts to separate files would therefore not shorten the load noticeably. Options if the Pi load proves too slow: (a) defer the pass/plan/task list definition until the configuration replay ends (one pass after the last replayed change), which keeps the files and the format; (b) decision 4 as designed. Please decide after the Pi measurement whether (a), (b) or neither is wanted.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T07:46:51.607741Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review F1-F3 fixed. F1: the plan module clamped the plan to MAX_PLAN_TASKS 256 (plan.c init_context), so every task after the 256th in ID order was never planned. Now indigo_agent_scheduler_plan.h defines SCHEDULER_PLAN_MAX_TASKS 1024, plan.c uses it for MAX_PLAN_TASKS, and select.h defines MAX_TASKS as SCHEDULER_PLAN_MAX_TASKS, so the agent can never pass more tasks than the plan takes. The remaining clamp of the plan API (a call with more than 1024 tasks plans the first 1024) is documented in plan.h and tested (unit test_agent_scheduler_plan full_task_table: 1024 tasks, only the last able to run, planned by COMPACT and VISIBILITY; with 1025 the 1025th is not taken). Cost: plan_state is heap-allocated, 20 B per task = 20 KB per plan (at most a few at once); vis_context per-task arrays about 37 B per task = 37 KB heap; stack arrays per-task in plan.c (ineligible_from/until 16 KB, extra/missing 4 KB each, last_end+seen 9 KB) give a peak of about 30 KB on the handler stack, well within thread stacks (512 KB macOS minimum). Time: no O(n^2) loop over tasks in plan.c; per decision the simulation scans all tasks with constant-time table lookups. Bench (bench_step4b.txt, host i5-9400): 1024 tasks able to run: COMPACT mean 0.3 ms max 0.9 ms, VISIBILITY mean 34.6 ms max 54.7 ms; 64 able to run spread over the table: COMPACT 0.0/0.1 ms, VISIBILITY 15.4/36.6 ms; tasks up to index 848 and 992 ran. Plans of up to 256 tasks unchanged: the bench sizes are identical to master apart from the plan-time lines. Other caps searched (plan.c, select.c, hooks.c, publish.c, records.c, internal.h): MAX_PLAN_RUNS 256 is a cap on runs, which 1024 tasks can reach; plans are unchanged (raising it would change plans with more than 256 runs), but a task left out by it is no longer told 'no time left tonight': it is unplanned with the new reason 'the plan holds at most 256 runs' (publish.c, PLAN_FULL_REASON), documented in SCHEDULER.md and the guide, tested by the new integration case plan_takes_every_task_and_tells_its_run_limit. SCHEDULER_VISIBILITY_MAX_RUNS 64 is the documented VISIBILITY fallback to COMPACT; the history query cap of 10000 lines is per query; no other cap. F2: the full-table case now has runnable task #1020 and asserts it is planned (then disables it, its estimate would come after 1014 others); the new case plan_takes_every_task_and_tells_its_run_limit makes task #300 (after 299 others) planned first and run. That case takes about 170 s, almost all waiting for the 299 estimates: an estimate result is taken at the next tick (TICK_INTERVAL 0.5 s), so the estimates of 1024 tasks need at least about 8.5 minutes on any machine, in addition to the Scripting Agent cost of the earlier note. F3: the bench labels now print the real counts (tasks able to run, tasks run and the highest index).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T16:04:27.130943Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review F4 fixed: the plan-full reason was given to every unplanned task that could run by its own constraints once the plan had 256 entries. New indigo_scheduler_plan_cut() (plan.c/plan.h): a plan is cut when it holds max_runs entries not counting final hooks that start at or after the plan end (store_final_hooks adds them after the simulation ended at the end); the cut is the latest end of its task runs, 0 when not cut. update_plan (publish.c) gives 'the plan holds at most 256 runs' only when the plan was cut and indigo_scheduler_points_next() finds a start from max(available from, cut) to the end; otherwise the old reasons ('no time left tonight' or the constraint). Unit test test_agent_scheduler_plan plan_cut: a real 256-run plan with the night end hook cut at the end of its last run; a low-priority task able to run all night is cut off (start after the cut), a task whose window lies in the first 20 minutes of the night, taken by the earlier runs, has no start after the cut (no time left tonight); 255 task runs plus the end hook at the end are not a cut; a hook before the end counts; fewer runs never cut. The integration case plan_takes_every_task_and_tells_its_run_limit still passes. Plans unchanged (bench_step4c.txt identical to master apart from the plan-time lines). CORRECTION of the earlier stack note: my figure of about 30 KB was an estimate; the reviewer measured with gcc -O3 -fstack-usage a peak of about 61 KB (update_plan 10720 B, plan_visibility 2816 B, indigo_scheduler_plan_visibility 30976 B, indigo_scheduler_plan_with_hooks 16624 B), still far within the 2 MiB stack of the handler queue threads (indigo_timer.c sets at least 2 MiB). No document states the stack figure.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T16:34:05.980970Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Round 3 review passed. Narrow non-blocking finding for the owner: plan.c:357 builds the cut from task runs only; if the 256th counted entry is a hook before the plan end (e.g. NIGHT_END before sunrise), a task that could only start inside that hook's minutes gets the plan-full reason instead of 'no time left tonight'. Exact alternative: largest end of all counted entries.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Review round 2 asked for changes (F4): PLAN_FULL_REASON at publish.c:460 is also given to tasks that simply had no time left (early window taken by other runs, or the 256th entry is only the NIGHT_END hook). Proposed fix: compute the cut time from the latest end of the stored task runs, give the reason only if the task can start between max(from, cut) and the night end, ignore a final hook at the plan end; add a test. Also correct the stack note (about 61 KB at peak, within the 2 MiB queue stack). Options: (a) send F4 back to the implementer for a third round, then review and commit; (b) drop the new reason (keep 'no time left tonight' for all) and commit; (c) stop.",
+        "at": "2026-12-02T08:17:57.287222Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner chose (a): send F4 back to the implementer for a third round (exact PLAN_FULL_REASON detection, final hook not counted as a cut, test for the misleading case, stack note corrected to about 61 KB), then review, commit, merge everything and run the final full test.",
+        "answered_at": "2026-12-02T15:58:18.631203Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "0515c3b962b3dcd186e15858d5f702ddf7454425",
+      "tree": "b9688891dc35e6a8cb1a8d1af33a326c0979f558",
+      "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a",
+      "at": "2026-12-02T16:34:06.209614Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T23:54:37.359154Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-01T23:59:03.241504Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 37869322.83,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 77,
+    "sha256": "e9946512bf3adf7e89be94641da185817e9e6b4d757d1a6d01f53ea5024b51a2"
+  }
+}
