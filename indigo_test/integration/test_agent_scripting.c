@@ -895,6 +895,38 @@ static void boot_cache_and_callbacks(void) {
 	indigo_release_property(extra);
 }
 
+static void many_item_update(void) {
+	indigo_property *many = indigo_init_number_property(NULL, PEER, "PEER_MANY", "Peer", "Many", INDIGO_OK_STATE, INDIGO_RO_PERM, 1025);
+	indigo_init_number_item(many->items, "constructor", "Constructor", 0, 2000, 1, 0);
+	for (int i = 1; i < many->count; i++) {
+		char name[INDIGO_NAME_SIZE];
+		snprintf(name, sizeof(name), "I%d", i);
+		indigo_init_number_item(many->items + i, name, name, 0, 2000, 1, i);
+	}
+	indigo_define_property(&peer, many, NULL);
+	ASSERT_TRUE(drain());
+	ASSERT_TRUE(check_js("Object.keys(indigo_devices['" PEER "'].PEER_MANY.items).length === 1025 && indigo_devices['" PEER "'].PEER_MANY.items.I1024 === 1024"));
+	for (int i = 0; i < many->count; i++) {
+		many->items[i].number.value = 1000 + i;
+	}
+	indigo_update_property(&peer, many, "many-all");
+	ASSERT_TRUE(drain());
+	ASSERT_TRUE(check_js("(function(items){for(var i=1;i<1025;i++){if(items['I'+i]!==1000+i)return false}return items.constructor===1000})(indigo_devices['" PEER "'].PEER_MANY.items)"));
+	indigo_property *subset = indigo_init_number_property(NULL, PEER, "PEER_MANY", "Peer", "Many", INDIGO_BUSY_STATE, INDIGO_RO_PERM, 5);
+	indigo_init_number_item(subset->items, "constructor", "Constructor", -2000, 2000, 1, -1);
+	indigo_init_number_item(subset->items + 1, "I512", "I512", -2000, 2000, 1, -2);
+	indigo_init_number_item(subset->items + 2, "I1024", "I1024", -2000, 2000, 1, -3);
+	indigo_init_number_item(subset->items + 3, "toString", "toString", -2000, 2000, 1, -4);
+	indigo_init_number_item(subset->items + 4, "UNKNOWN", "Unknown", -2000, 2000, 1, -5);
+	indigo_update_property(&peer, subset, "many-subset");
+	ASSERT_TRUE(drain());
+	ASSERT_TRUE(check_js("(function(p){var items=p.items;return items.constructor===-1&&items.I512===-2&&items.I1024===-3&&items.I1===1001&&items.I511===1511&&items.I1023===2023&&!Object.prototype.hasOwnProperty.call(items,'toString')&&typeof items.toString==='function'&&!('UNKNOWN' in items)&&Object.keys(items).length===1025&&p.state==='Busy'})(indigo_devices['" PEER "'].PEER_MANY)"));
+	indigo_delete_property(&peer, many, NULL);
+	ASSERT_TRUE(drain());
+	indigo_release_property(subset);
+	indigo_release_property(many);
+}
+
 static void peer_property_change_helper(void) {
 	ASSERT_TRUE(js("indigo_devices['" PEER "'].PEER_NUMBER.change({VALUE:7.5});"));
 	ASSERT_TRUE(wait_counter(&peer_changes, 1));
@@ -1122,6 +1154,7 @@ static const indigo_test_case tests[] = {
 	{ "binding defaults and large property", defaults_and_large_property },
 	{ "cached property capacity and reuse", cached_property_capacity },
 	{ "boot.js cache and callbacks", boot_cache_and_callbacks },
+	{ "boot.js update of many items", many_item_update },
 	{ "boot.js property change helper", peer_property_change_helper },
 	{ "BLOB populate and save bindings", blob_bindings },
 	{ "conversion and astronomy bindings", conversion_bindings },

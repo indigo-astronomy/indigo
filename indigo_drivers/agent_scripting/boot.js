@@ -112,11 +112,8 @@ function indigo_on_update_property(device_name, property_name, items, state, mes
 		} else {
 			saved_property.state = state;
 			for (var item_name in items) {
-				var item_value = items[item_name];
-				for (var saved_item_name in saved_property.items) {
-					if (item_name == saved_item_name) {
-						saved_property.items[saved_item_name] = item_value;
-					}
+				if (Object.prototype.hasOwnProperty.call(saved_property.items, item_name)) {
+					saved_property.items[item_name] = items[item_name];
 				}
 			}
 		}
