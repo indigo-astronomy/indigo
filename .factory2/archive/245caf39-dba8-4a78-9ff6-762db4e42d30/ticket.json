@@ -1,0 +1,908 @@
+{
+  "schema_version": 1,
+  "ticket_id": "245caf39-dba8-4a78-9ff6-762db4e42d30",
+  "revision": 52,
+  "title": "indigo_agent_scheduler: data model step 1, task, run and event IDs",
+  "description": "Step 1 of SCHEDULER_DATA_MODEL.md (sections 2, 5.2, 5.7, 6.1).\n- scheduler_task gains id and next_run; slots stay the internal storage index; an ID-to-slot lookup serves commands, hooks and DELETE_TASK.\n- AGENT_SCHEDULER_TASK_<id> named by the task ID (item TASK, label = name, text unchanged byte for byte).\n- Commands (TASK_NAME, DELETE_TASK, HOOKS) accept #42 or a name; names starting with # are refused at upload and edit.\n- MOVE_UP and MOVE_DOWN removed with the order[] array; score and plan ties go to the lower ID.\n- Run IDs #<task>.<n>: the number counts every start (failed, preempted, aborted, unsafe, hook runs); SCHRUN carries the run ID.\n- AGENT_SCHEDULER_RESTORE_STATE (NEXT_TASK_ID, NEXT_EVENT_ID, URGENT_DONE, URGENT_FAILED, SAFETY) restore-only, saved like RESTORE_HISTORY today; the #urgent and #safety lines leave RESTORE_HISTORY; CLEAR_HISTORY still resets the urgent counters.\n- Load rule at the end of the configuration restore: next task ID >= saved counter and highest stored task ID + 1 (the log file is added in step 2).\nTests: IDs never reused after delete, DELETE_ALL and restart; run numbering; ties by lower ID; task text byte-identical after add, edit, restart; # names refused; RESTORE_STATE save and load. Proof of unchanged behaviour: identical plans from bench_scheduler_plan and the plan unit tests before and after.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T23:54:36.984624Z",
+  "status": "closed",
+  "branch": "ticket/245caf39-dba8-4a78-9ff6-762db4e42d30",
+  "related_ticket_id": "046e6559-b276-4483-96f7-96c4254faa2a",
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b9048b08-1950-4c9e-83ad-0c83e26f308a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-01T23:59:26.676462Z",
+          "last_activity_at": "2026-12-02T01:28:32.350864Z",
+          "ended_at": "2026-12-02T01:28:32.350864Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 5345674.402,
+          "tokens": null
+        },
+        {
+          "attempt_id": "731ba68d-8f41-466e-90d9-05f1a8cb114c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-02T01:31:48.445859Z",
+          "last_activity_at": "2026-12-02T02:00:28.795511Z",
+          "ended_at": "2026-12-02T02:00:28.795511Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1720349.652,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T23:59:26.676462Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/245caf39-dba8-4a78-9ff6-762db4e42d30"
+        },
+        {
+          "at": "2026-12-02T01:28:32.350864Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-02T01:31:48.445859Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-02T02:00:28.795511Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 7066024.054,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "01e825f6-e613-48bc-9093-af1f187af434",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-02T01:28:32.350898Z",
+          "last_activity_at": "2026-12-02T01:31:48.445768Z",
+          "ended_at": "2026-12-02T01:31:48.445768Z",
+          "outcome": {
+            "summary": "Reviewed diff master(49b811275)..760ea7159. Constraints verified: task text never altered (create/edit copy the client value, IDs/next_run only in STATUS and the property name); IDs from a counter that is monotonic in create_task and restore_state, saved in RESTORE_STATE, load rule holds independent of replay order, colliding saved ID gets a new one; run IDs taken at every start incl. hooks/urgent/preempt/unsafe (exec.c:608), SCHRUN '#<id>.<n>' as FITS string; MOVE_UP/MOVE_DOWN and order[] removed, slots[] kept in ID order so selection/plan ties go to the lower ID and plan input order equals the old insertion order; '#'-names refused in the header parser (upload, urgent, edit); PROPERTIES.md, SCHEDULER.md, guide, sandbox updated; DRIVER_VERSION 0x34->0x35; no README/Xcode/archive changes; formatting OK; tests cover reuse after delete/DELETE_ALL/restart, counter load rule, run numbering, byte-identical text, # names, RESTORE_STATE. Findings: (1) REQUIRED, indigo_agent_scheduler_commands.c:87-89: the task property is renamed to AGENT_SCHEDULER_TASK_<id> after scheduler_task_create() has set used=true and outside property_mutex, while agent_enumerate_properties (indigo_agent_scheduler.c:450) and own_property (indigo_agent_scheduler.c:467) read used/stored/property->name from the bus thread. An enumeration in that window copies the reused slot's property with its former name (a deleted task's ID, or a torn/empty name) and the old text item (remove_task does not clear it) and defines it to the client; unlike before, when the per-slot name was constant and the following DEFINE overwrote the stale copy, this ghost property is never deleted. Set the name (and id) before marking the slot used, under property_mutex (e.g. snprintf before scheduler_task_create, or in define_task_property under the lock with used set last). (2) minor, indigo_agent_scheduler_commands.c:80 with :576: next_task_id saturates at INT_MAX instead of refusing, so a configuration with NEXT_TASK_ID=214748",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 196094.87,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f29c10a7-6ea5-403b-ba38-ac1c81c09d7e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T02:00:28.795529Z",
+          "last_activity_at": "2026-12-02T02:16:28.499972Z",
+          "ended_at": "2026-12-02T02:16:28.499972Z",
+          "outcome": {
+            "summary": "Round 2: pass. Both round 1 fixes are correct. (1) Stale task property: create_task (indigo_agent_scheduler_commands.c:89-99) sets the name, label, text and ID under property_mutex before scheduler_task_create sets used. It skips slots that still have a pending publication, so a removed task's delete goes out under its old name before the slot gets a new name. remove_task (:124-128) clears used and the text under the mutex. agent_enumerate_properties (indigo_agent_scheduler.c:449-466) and own_property (:477-486) check and copy under the lock. No deadlock: property_mutex is a leaf lock. No path holds it across indigo_define/update/delete_property or any bus call (publish_pending and define_task_property publish after unlock), and no other agent lock is taken under it. So there is no inversion with bus locks held by the enumerate/change callbacks. (2) ID limit: SCHEDULER_MAX_TASK_ID = INT_MAX-1 (indigo_agent_scheduler_task.h:45). create_task returns -2 once the counter exceeds it, and next_task_id = id+1 never overflows. scheduler_reference_id rejects values above the limit. restore_state clamps NEXT_TASK_ID to INT_MAX. Covered by task_ids_used_up_refuse_new_tasks. Rest of step 1 rechecked. Text is never altered: create, replace_text and define_task_property copy the client value. IDs are monotonic and saved after urgent creation, delete and DELETE_ALL. next_run is incremented at every start (exec.c:608) and saved at the run's end; a run lost in a crash may reuse its number, as the design allows in 2.2. MOVE_UP and MOVE_DOWN are removed; no references remain in code, tools or docs. Ties use strict > over slots in ID order (select.c:113), so the lower ID wins. Plan input is in ID order. Docs are done: PROPERTIES.md and the data-model status line are updated. DRIVER_VERSION is now 0x03000035. No README changes. git diff --check is clean. Formatting is consistent. Non-blocking observation: a restored task whose saved ID is invalid or duplicated, which only happens in a h",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 959704.443,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T01:28:32.350898Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T01:31:48.445768Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed diff master(49b811275)..760ea7159. Constraints verified: task text never altered (create/edit copy the client value, IDs/next_run only in STATUS and the property name); IDs from a counter that is monotonic in create_task and restore_state, saved in RESTORE_STATE, load rule holds independent of replay order, colliding saved ID gets a new one; run IDs taken at every start incl. hooks/urgent/preempt/unsafe (exec.c:608), SCHRUN '#<id>.<n>' as FITS string; MOVE_UP/MOVE_DOWN and order[] removed, slots[] kept in ID order so selection/plan ties go to the lower ID and plan input order equals the old insertion order; '#'-names refused in the header parser (upload, urgent, edit); PROPERTIES.md, SCHEDULER.md, guide, sandbox updated; DRIVER_VERSION 0x34->0x35; no README/Xcode/archive changes; formatting OK; tests cover reuse after delete/DELETE_ALL/restart, counter load rule, run numbering, byte-identical text, # names, RESTORE_STATE. Findings: (1) REQUIRED, indigo_agent_scheduler_commands.c:87-89: the task property is renamed to AGENT_SCHEDULER_TASK_<id> after scheduler_task_create() has set used=true and outside property_mutex, while agent_enumerate_properties (indigo_agent_scheduler.c:450) and own_property (indigo_agent_scheduler.c:467) read used/stored/property->name from the bus thread. An enumeration in that window copies the reused slot's property with its former name (a deleted task's ID, or a torn/empty name) and the old text item (remove_task does not clear it) and defines it to the client; unlike before, when the per-slot name was constant and the following DEFINE overwrote the stale copy, this ghost property is never deleted. Set the name (and id) before marking the slot used, under property_mutex (e.g. snprintf before scheduler_task_create, or in define_task_property under the lock with used set last). (2) minor, indigo_agent_scheduler_commands.c:80 with :576: next_task_id saturates at INT_MAX instead of refusing, so a configuration with NEXT_TASK_ID=214748"
+        },
+        {
+          "at": "2026-12-02T02:00:28.795529Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T02:16:28.499972Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2: pass. Both round 1 fixes are correct. (1) Stale task property: create_task (indigo_agent_scheduler_commands.c:89-99) sets the name, label, text and ID under property_mutex before scheduler_task_create sets used. It skips slots that still have a pending publication, so a removed task's delete goes out under its old name before the slot gets a new name. remove_task (:124-128) clears used and the text under the mutex. agent_enumerate_properties (indigo_agent_scheduler.c:449-466) and own_property (:477-486) check and copy under the lock. No deadlock: property_mutex is a leaf lock. No path holds it across indigo_define/update/delete_property or any bus call (publish_pending and define_task_property publish after unlock), and no other agent lock is taken under it. So there is no inversion with bus locks held by the enumerate/change callbacks. (2) ID limit: SCHEDULER_MAX_TASK_ID = INT_MAX-1 (indigo_agent_scheduler_task.h:45). create_task returns -2 once the counter exceeds it, and next_task_id = id+1 never overflows. scheduler_reference_id rejects values above the limit. restore_state clamps NEXT_TASK_ID to INT_MAX. Covered by task_ids_used_up_refuse_new_tasks. Rest of step 1 rechecked. Text is never altered: create, replace_text and define_task_property copy the client value. IDs are monotonic and saved after urgent creation, delete and DELETE_ALL. next_run is incremented at every start (exec.c:608) and saved at the run's end; a run lost in a crash may reuse its number, as the design allows in 2.2. MOVE_UP and MOVE_DOWN are removed; no references remain in code, tools or docs. Ties use strict > over slots in ID order (select.c:113), so the lower ID wins. Plan input is in ID order. Docs are done: PROPERTIES.md and the data-model status line are updated. DRIVER_VERSION is now 0x03000035. No README changes. git diff --check is clean. Formatting is consistent. Non-blocking observation: a restored task whose saved ID is invalid or duplicated, which only happens in a h"
+        }
+      ],
+      "result": {
+        "summary": "Round 2: pass. Both round 1 fixes are correct. (1) Stale task property: create_task (indigo_agent_scheduler_commands.c:89-99) sets the name, label, text and ID under property_mutex before scheduler_task_create sets used. It skips slots that still have a pending publication, so a removed task's delete goes out under its old name before the slot gets a new name. remove_task (:124-128) clears used and the text under the mutex. agent_enumerate_properties (indigo_agent_scheduler.c:449-466) and own_property (:477-486) check and copy under the lock. No deadlock: property_mutex is a leaf lock. No path holds it across indigo_define/update/delete_property or any bus call (publish_pending and define_task_property publish after unlock), and no other agent lock is taken under it. So there is no inversion with bus locks held by the enumerate/change callbacks. (2) ID limit: SCHEDULER_MAX_TASK_ID = INT_MAX-1 (indigo_agent_scheduler_task.h:45). create_task returns -2 once the counter exceeds it, and next_task_id = id+1 never overflows. scheduler_reference_id rejects values above the limit. restore_state clamps NEXT_TASK_ID to INT_MAX. Covered by task_ids_used_up_refuse_new_tasks. Rest of step 1 rechecked. Text is never altered: create, replace_text and define_task_property copy the client value. IDs are monotonic and saved after urgent creation, delete and DELETE_ALL. next_run is incremented at every start (exec.c:608) and saved at the run's end; a run lost in a crash may reuse its number, as the design allows in 2.2. MOVE_UP and MOVE_DOWN are removed; no references remain in code, tools or docs. Ties use strict > over slots in ID order (select.c:113), so the lower ID wins. Plan input is in ID order. Docs are done: PROPERTIES.md and the data-model status line are updated. DRIVER_VERSION is now 0x03000035. No README changes. git diff --check is clean. Formatting is consistent. Non-blocking observation: a restored task whose saved ID is invalid or duplicated, which only happens in a h",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1155799.313,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c4115b4b-c39a-49b4-8dcc-70fab9d7f436",
+      "event": "ticket/created",
+      "at": "2026-12-01T23:54:36.985189Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4367da74-2422-4c10-93b7-e7577eac6be1",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T23:59:02.819303Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "3c9a2ae8-d2a3-47fa-b05b-04668e2d0651",
+      "event": "task/progress",
+      "at": "2026-12-01T23:59:26.676587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Implementation started on branch ticket/245caf39-dba8-4a78-9ff6-762db4e42d30"
+    },
+    {
+      "event_id": "e65d745f-488a-48ef-acf7-535857fe8b52",
+      "event": "ticket/started",
+      "at": "2026-12-01T23:59:26.677454Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/245caf39-dba8-4a78-9ff6-762db4e42d30",
+      "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a"
+    },
+    {
+      "event_id": "07e7d355-3b59-4ad6-855e-78a65c629737",
+      "event": "task/progress",
+      "at": "2026-12-01T23:59:45.897140Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Coordinator: baseline run of the scheduler tests before step 1"
+    },
+    {
+      "event_id": "bd1ce79f-946a-4634-b815-407949819108",
+      "event": "ticket/note",
+      "at": "2026-12-02T00:17:04.894142Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Baseline before step 1 (master 49b811275, worktree of 245caf39, Linux x64, make all): python3 tools/run_driver_test.py agent_scheduler --no-record: agent_scheduler 249/249 OK (test_agent_scheduler 227/227, simulators 12/12, two servers 10/10). bench_scheduler_plan output saved for plan comparison: COMPACT 5626 runs 69.7%, VISIBILITY 5869 runs 79.6% (18 plan changes), VISIBILITY F=10 5870 runs 78.9%.",
+      "tokens": null
+    },
+    {
+      "event_id": "df24517d-9ab6-434e-94de-21a536378de4",
+      "event": "task/progress",
+      "at": "2026-12-02T00:17:07.944215Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Implementer launched for step 1",
+      "attempt_id": "b9048b08-1950-4c9e-83ad-0c83e26f308a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0e3029c0-7f8a-4cec-912e-11c4358ec449",
+      "event": "task/progress",
+      "at": "2026-12-02T00:19:25.825755Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Implementing task IDs and run numbers in the task record"
+    },
+    {
+      "event_id": "3f40d600-e115-46df-b7a7-4905bb356efe",
+      "event": "task/progress",
+      "at": "2026-12-02T00:24:26.962085Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Running scheduler unit tests"
+    },
+    {
+      "event_id": "1b05347c-da9e-4cbd-b1b2-81b31c01e0e5",
+      "event": "task/progress",
+      "at": "2026-12-02T00:32:13.621766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Running new scheduler integration cases"
+    },
+    {
+      "event_id": "6bb30c22-76af-4fac-8b6f-37e3af18a9a7",
+      "event": "ticket/note",
+      "at": "2026-12-02T00:34:37.547890Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer question/limitation: the INDIGO XML parser (indigo_libs/indigo_xml.c, TEXT_STATE) trims leading and trailing whitespace of every text value, so a task text that starts or ends with whitespace (e.g. a final newline) loses it at a configuration restore (and when uploaded by an XML client). The agent itself never changes the text: add and edit keep it byte for byte, and inner whitespace (CR, tabs, trailing spaces of lines, blank lines) survives a restart. Choice: no framework change in this step (out of scope); task_text_is_kept_byte_for_byte covers add/edit byte for byte and restart with texts that begin and end with non-whitespace. A fix would need a change to the XML reader or an encoded saved form; owner decision.",
+      "tokens": null
+    },
+    {
+      "event_id": "fb604c0c-73aa-4d2e-86f2-c7bb594e9f4e",
+      "event": "ticket/note",
+      "at": "2026-12-02T00:34:37.662525Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer design choices: (1) the order[] array and MOVE_UP/MOVE_DOWN are removed; PRIVATE_DATA keeps slots[] = the used slots sorted by task ID, which is both the ID order of the selection/plan/task list (ties to the lower ID) and the ID-to-slot lookup (binary search, task_slot()). (2) Load rule implemented as monotonic maxima applied as each saved change is replayed: a restored task with id=N raises the next task ID to N+1, RESTORE_STATE raises it to the saved counter; the result equals max(saved counter, highest stored ID + 1) independent of replay order, so no end-of-restore hook is needed. A restored task whose saved ID is already in use gets a new ID. (3) ADD_TASK from a client now answers with the message \"Task #<id> '<name>' added\" (design 5.2). (4) The history restore no longer clears the urgent counters, they come only from RESTORE_STATE. (5) SAFETY is empty when the conditions were never unsafe (as the old #safety line was omitted).",
+      "tokens": null
+    },
+    {
+      "event_id": "e1a5767b-35d5-499e-9c09-2407802481fd",
+      "event": "task/progress",
+      "at": "2026-12-02T00:35:03.372132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Updating documentation: SCHEDULER.md, guide, PROPERTIES.md"
+    },
+    {
+      "event_id": "7b0909c7-2843-425a-9e65-e6e728ebd91d",
+      "event": "task/progress",
+      "at": "2026-12-02T00:37:52.545816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Running the plan benchmark for comparison with the baseline"
+    },
+    {
+      "event_id": "9038b398-463e-4c50-8e6c-c1714c276179",
+      "event": "task/progress",
+      "at": "2026-12-02T00:41:41.569390Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "27311771-7c39-4763-9733-a2e49827b68e",
+      "event": "task/progress",
+      "at": "2026-12-02T00:41:41.608337Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8ff6320a-43e3-4150-8266-e6f98308c46d",
+      "event": "task/progress",
+      "at": "2026-12-02T00:41:41.613446Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5b01afaf-c087-4620-a2e3-61c2f81549a1",
+      "event": "task/progress",
+      "at": "2026-12-02T00:47:47.423211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ef74b844-fe45-46fd-854f-0c7d5d707cea",
+      "event": "check/passed",
+      "at": "2026-12-02T00:47:47.428021Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "30f782f0b14c3cca7e10414bfa645f7dff1a3da4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "51127bf0-a549-4ae7-9326-ef3403506bf0",
+      "event": "task/progress",
+      "at": "2026-12-02T00:47:56.804855Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Running full agent_scheduler driver test (no record)"
+    },
+    {
+      "event_id": "f018419e-870d-4666-9efd-1a82284873af",
+      "event": "task/progress",
+      "at": "2026-12-02T01:02:13.767757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Rerunning full agent_scheduler driver test after the upload wait fix"
+    },
+    {
+      "event_id": "12ba7d88-9c93-43bb-a243-af62303e3f74",
+      "event": "task/progress",
+      "at": "2026-12-02T01:16:23.928311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e8ef9a27-6a4e-4271-b2eb-781e2f46ca06",
+      "event": "task/progress",
+      "at": "2026-12-02T01:16:23.967214Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "96e3cfde-6a4c-415f-ae97-f25312c00b55",
+      "event": "task/progress",
+      "at": "2026-12-02T01:16:23.972353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b733ec53-6f3b-47ad-be21-9b6e8ef7ce46",
+      "event": "task/progress",
+      "at": "2026-12-02T01:22:07.670396Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0431a05a-2256-4efd-a8f4-abd687771052",
+      "event": "check/passed",
+      "at": "2026-12-02T01:22:07.676047Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "760ea715934113972c3198fec27d62faf5e89ff9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7259c3e3-ae03-4eb1-ae66-1f8b00b0df23",
+      "event": "task/progress",
+      "at": "2026-12-02T01:22:14.186228Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Implementation done: flow check passed, agent_scheduler 254/254, benchmark identical to baseline"
+    },
+    {
+      "event_id": "cc0f3f58-d116-485b-9c0b-92b8fee018fd",
+      "event": "ticket/note",
+      "at": "2026-12-02T01:22:14.309597Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer test note: with ADD_TASK now answering 'Task #<id> <name> added', the test helper upload() no longer spent 0.5 s waiting for a message, which exposed a race in store_edit_and_delete (task list read before the pass published it). upload() now waits until the task list has the item TASK_<id>. Results on the final tree: flow check passed (whitespace, unit); python3 tools/run_driver_test.py agent_scheduler --no-record: 254/254 OK (test_agent_scheduler 232/232, simulators 12/12, two servers 10/10); bench_scheduler_plan identical to the master baseline except the plan time line.",
+      "tokens": null
+    },
+    {
+      "event_id": "a6d5394c-94ca-4a37-a9b9-37af3d517541",
+      "event": "task/progress",
+      "at": "2026-12-02T01:22:42.456435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "45aaff38-7098-4cdb-9b25-aed270b68d93",
+      "event": "task/progress",
+      "at": "2026-12-02T01:22:42.495146Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "7c042c52-e7ed-4e0a-95d5-42af334fb13f",
+      "event": "task/progress",
+      "at": "2026-12-02T01:22:42.500302Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b8135639-67cf-4746-875a-375168192717",
+      "event": "task/progress",
+      "at": "2026-12-02T01:28:27.681482Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7c9d9580-aef0-4cd5-b832-e59d0b5fdfaa",
+      "event": "check/passed",
+      "at": "2026-12-02T01:28:27.687319Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "760ea715934113972c3198fec27d62faf5e89ff9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "c5d8a4f6-45ef-47a2-90fd-6a377dbd769a",
+      "event": "task/progress",
+      "at": "2026-12-02T01:28:32.350963Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1d6ba862-3ef0-4fad-8402-b9bb716f4470",
+      "event": "review/started",
+      "at": "2026-12-02T01:28:32.351579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2acbc2bf-af87-44ce-9c34-e4fa7eb31b80",
+      "event": "task/progress",
+      "at": "2026-12-02T01:28:47.066058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "text": "Reviewer launched",
+      "attempt_id": "01e825f6-e613-48bc-9093-af1f187af434",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "93d687f2-2564-4410-85a9-a2ff0de0caae",
+      "event": "task/progress",
+      "at": "2026-12-02T01:31:48.445849Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "0a6720a5-54ee-4c93-b547-1ba9b77fad62",
+      "event": "task/progress",
+      "at": "2026-12-02T01:31:48.445888Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "6a1133b1-cd4f-434b-b4ef-ffe96ac39124",
+      "event": "review/changes_requested",
+      "at": "2026-12-02T01:31:48.446584Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "760ea715934113972c3198fec27d62faf5e89ff9"
+    },
+    {
+      "event_id": "6cfa0571-def9-4681-9abc-1dc54803a740",
+      "event": "task/progress",
+      "at": "2026-12-02T01:32:29.765000Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Fixing review: task property setup under property_mutex, task ID exhaustion"
+    },
+    {
+      "event_id": "3e564a2c-3207-42bc-a5b0-111160305b28",
+      "event": "ticket/note",
+      "at": "2026-12-02T01:34:30.890886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review observation (no change): AGENT_SCHEDULER_RESTORE_HISTORY no longer reads the old #urgent and #safety lines; a configuration saved by an earlier build loses its urgent counters and saved safety state at the first load. The agent has not been released, so no migration is needed.",
+      "tokens": null
+    },
+    {
+      "event_id": "ff67f3e6-83b5-4f97-b220-5e09ab59d50d",
+      "event": "ticket/note",
+      "at": "2026-12-02T01:34:31.019666Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review fixes: (1) create_task() now sets the property name, label and text, the ID and the used flag under property_mutex; remove_task() clears the slot and the text under it; agent_enumerate_properties() and own_property() read used/stored/name under the mutex. No deterministic test: the race needs a bus-thread enumeration to land between two statements of the handler, which the test harness cannot schedule without a test hook in the agent; covered by review and the existing enumeration/delete tests. (2) Task IDs are limited to 1..2147483646 (SCHEDULER_MAX_TASK_ID = INT_MAX - 1); the counter value INT_MAX means used up: ADD_TASK and URGENT_TASK are refused with 'the task IDs are used up'; a saved status ID out of range is ignored (new ID), a saved NEXT_TASK_ID is clamped to INT_MAX. Tests: unit (reference/status ID range), integration task_ids_used_up_refuse_new_tasks.",
+      "tokens": null
+    },
+    {
+      "event_id": "131d0e31-7110-4cbd-a062-e767b7e9e458",
+      "event": "task/progress",
+      "at": "2026-12-02T01:34:31.144733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Running flow check, driver test and benchmark after review fixes"
+    },
+    {
+      "event_id": "02debfeb-8194-4d5c-8fcf-ec777c4ad983",
+      "event": "task/progress",
+      "at": "2026-12-02T01:34:36.691516Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7303d0bf-663a-4782-9ddc-5762baa153bd",
+      "event": "task/progress",
+      "at": "2026-12-02T01:34:36.729977Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "21dba73a-b285-46b5-bc13-ec79df044e00",
+      "event": "task/progress",
+      "at": "2026-12-02T01:34:36.735595Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "13a2d4bf-a387-4ee7-9111-b9f8352e0380",
+      "event": "task/progress",
+      "at": "2026-12-02T01:40:27.950572Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ec4be085-bcee-4346-a948-e95e9ffa9214",
+      "event": "check/passed",
+      "at": "2026-12-02T01:40:27.957497Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ecbf7f64bdccba1e5db27a511d4d152ad2e02a64",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "af1c0dc6-138c-4e19-8375-50d759605b0e",
+      "event": "task/progress",
+      "at": "2026-12-02T02:00:03.406729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bfb29ce9-6c2a-4db6-bc44-0edc5e276a8c",
+      "text": "Review fixes done: flow check passed, agent_scheduler 255/255, benchmark identical"
+    },
+    {
+      "event_id": "6672dd12-0524-488d-8fb9-3ae034361736",
+      "event": "task/progress",
+      "at": "2026-12-02T02:00:28.795599Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a1c74669-7e69-49d9-a110-82751833aa6a",
+      "event": "review/started",
+      "at": "2026-12-02T02:00:28.796393Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c2595530-337d-4a46-9bb2-623d83a98484",
+      "event": "task/progress",
+      "at": "2026-12-02T02:00:46.874058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "f29c10a7-6ea5-403b-ba38-ac1c81c09d7e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4af411f6-3c48-40a4-ae9b-9aec4e24e41e",
+      "event": "task/progress",
+      "at": "2026-12-02T02:02:22.916385Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "text": "Running agent_scheduler driver tests (--no-record) in the worktree"
+    },
+    {
+      "event_id": "977f069e-c86c-453b-88aa-0e44245b554c",
+      "event": "task/progress",
+      "at": "2026-12-02T02:16:28.500056Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4857e411-cd7f-4818-96bc-7b9565945050",
+      "event": "review/passed",
+      "at": "2026-12-02T02:16:28.500813Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3f614c9d-cd85-4b28-b815-d528bce797ed",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ecbf7f64bdccba1e5db27a511d4d152ad2e02a64"
+    },
+    {
+      "event_id": "0abe0ccf-d575-47f3-b954-b28ea59382e4",
+      "event": "ticket/note",
+      "at": "2026-12-02T02:16:50.890136Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open points for the owner, carried to the morning report (the owner granted commit-and-proceed for all steps): (1) the INDIGO XML reader trims leading/trailing whitespace of text values, so a task text ending with a newline loses it on configuration restore or XML upload; framework or saved-format change needed, decision pending. (2) Round 2 observation: a restored task whose saved ID is invalid or already in use gets a new ID before RESTORE_STATE raises the counter, so that ID could repeat a deleted task's ID; only with a hand-edited or corrupted configuration. (3) No deterministic test for the enumeration race (needs a test hook).",
+      "tokens": null
+    },
+    {
+      "event_id": "ddd73ded-ab39-4ffe-b119-0246212461e0",
+      "event": "ticket/closed",
+      "at": "2026-12-02T02:16:52.018740Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-02T02:16:52.018717Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9a1a454db253b0f6f605becb09da23998e7911eb"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "30f782f0b14c3cca7e10414bfa645f7dff1a3da4",
+        "tree": "75ee4c517314cfe2b854c5364ae51648d6ccc7ce",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T00:41:41.607528Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/245caf39-dba8-4a78-9ff6-762db4e42d30/75ee4c517314-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "30f782f0b14c3cca7e10414bfa645f7dff1a3da4",
+        "tree": "75ee4c517314cfe2b854c5364ae51648d6ccc7ce",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T00:47:47.422368Z",
+        "duration_s": 365.8,
+        "log": "/tmp/factory-flow/245caf39-dba8-4a78-9ff6-762db4e42d30/75ee4c517314-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "760ea715934113972c3198fec27d62faf5e89ff9",
+        "tree": "579b96556c8ce9fe7f8d337d70adaa2b155a49d2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T01:22:42.494267Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/245caf39-dba8-4a78-9ff6-762db4e42d30/579b96556c8c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "760ea715934113972c3198fec27d62faf5e89ff9",
+        "tree": "579b96556c8ce9fe7f8d337d70adaa2b155a49d2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T01:28:27.680437Z",
+        "duration_s": 345.2,
+        "log": "/tmp/factory-flow/245caf39-dba8-4a78-9ff6-762db4e42d30/579b96556c8c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ecbf7f64bdccba1e5db27a511d4d152ad2e02a64",
+        "tree": "e033da6a4a7541e40c8fac0de9f47a9553eb1741",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T01:34:36.728919Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/245caf39-dba8-4a78-9ff6-762db4e42d30/e033da6a4a75-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ecbf7f64bdccba1e5db27a511d4d152ad2e02a64",
+        "tree": "e033da6a4a7541e40c8fac0de9f47a9553eb1741",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T01:40:27.949412Z",
+        "duration_s": 351.2,
+        "log": "/tmp/factory-flow/245caf39-dba8-4a78-9ff6-762db4e42d30/e033da6a4a75-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Reviewed diff master(49b811275)..760ea7159. Constraints verified: task text never altered (create/edit copy the client value, IDs/next_run only in STATUS and the property name); IDs from a counter that is monotonic in create_task and restore_state, saved in RESTORE_STATE, load rule holds independent of replay order, colliding saved ID gets a new one; run IDs taken at every start incl. hooks/urgent/preempt/unsafe (exec.c:608), SCHRUN '#<id>.<n>' as FITS string; MOVE_UP/MOVE_DOWN and order[] removed, slots[] kept in ID order so selection/plan ties go to the lower ID and plan input order equals the old insertion order; '#'-names refused in the header parser (upload, urgent, edit); PROPERTIES.md, SCHEDULER.md, guide, sandbox updated; DRIVER_VERSION 0x34->0x35; no README/Xcode/archive changes; formatting OK; tests cover reuse after delete/DELETE_ALL/restart, counter load rule, run numbering, byte-identical text, # names, RESTORE_STATE. Findings: (1) REQUIRED, indigo_agent_scheduler_commands.c:87-89: the task property is renamed to AGENT_SCHEDULER_TASK_<id> after scheduler_task_create() has set used=true and outside property_mutex, while agent_enumerate_properties (indigo_agent_scheduler.c:450) and own_property (indigo_agent_scheduler.c:467) read used/stored/property->name from the bus thread. An enumeration in that window copies the reused slot's property with its former name (a deleted task's ID, or a torn/empty name) and the old text item (remove_task does not clear it) and defines it to the client; unlike before, when the per-slot name was constant and the following DEFINE overwrote the stale copy, this ghost property is never deleted. Set the name (and id) before marking the slot used, under property_mutex (e.g. snprintf before scheduler_task_create, or in define_task_property under the lock with used set last). (2) minor, indigo_agent_scheduler_commands.c:80 with :576: next_task_id saturates at INT_MAX instead of refusing, so a configuration with NEXT_TASK_ID=2147483647 (or a STATUS id=2147483647) makes every following task get the same ID INT_MAX (duplicate property names, broken binary search in task_slot). Refuse creation when the counter is exhausted, or clamp the restored counter so it cannot repeat. (3) observation, no change required in this ticket unless the owner wants a migration: indigo_agent_scheduler_history.c:214 now ignores the '#urgent' and '#safety' lines of an existing RESTORE_HISTORY, so the first start after upgrading loses the urgent counters and a saved unsafe state / last_unsafe once. Not re-run: the implementer's recorded checks (whitespace, unit at 760ea71593) and driver test 254/254; I ran no builds.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "760ea715934113972c3198fec27d62faf5e89ff9",
+        "tree": "579b96556c8ce9fe7f8d337d70adaa2b155a49d2",
+        "at": "2026-12-02T01:31:48.445738Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2: pass. Both round 1 fixes are correct. (1) Stale task property: create_task (indigo_agent_scheduler_commands.c:89-99) sets the name, label, text and ID under property_mutex before scheduler_task_create sets used. It skips slots that still have a pending publication, so a removed task's delete goes out under its old name before the slot gets a new name. remove_task (:124-128) clears used and the text under the mutex. agent_enumerate_properties (indigo_agent_scheduler.c:449-466) and own_property (:477-486) check and copy under the lock. No deadlock: property_mutex is a leaf lock. No path holds it across indigo_define/update/delete_property or any bus call (publish_pending and define_task_property publish after unlock), and no other agent lock is taken under it. So there is no inversion with bus locks held by the enumerate/change callbacks. (2) ID limit: SCHEDULER_MAX_TASK_ID = INT_MAX-1 (indigo_agent_scheduler_task.h:45). create_task returns -2 once the counter exceeds it, and next_task_id = id+1 never overflows. scheduler_reference_id rejects values above the limit. restore_state clamps NEXT_TASK_ID to INT_MAX. Covered by task_ids_used_up_refuse_new_tasks. Rest of step 1 rechecked. Text is never altered: create, replace_text and define_task_property copy the client value. IDs are monotonic and saved after urgent creation, delete and DELETE_ALL. next_run is incremented at every start (exec.c:608) and saved at the run's end; a run lost in a crash may reuse its number, as the design allows in 2.2. MOVE_UP and MOVE_DOWN are removed; no references remain in code, tools or docs. Ties use strict > over slots in ID order (select.c:113), so the lower ID wins. Plan input is in ID order. Docs are done: PROPERTIES.md and the data-model status line are updated. DRIVER_VERSION is now 0x03000035. No README changes. git diff --check is clean. Formatting is consistent. Non-blocking observation: a restored task whose saved ID is invalid or duplicated, which only happens in a hand-edited config, gets an ID from the counter before RESTORE_STATE raises it. Such an ID could repeat one used by a since-deleted task. Valid configurations are not affected. Tests: python3 tools/run_driver_test.py agent_scheduler --no-record on ecbf7f64b (clean worktree) gave 255/255 OK. Recorded unit and whitespace checks passed on the same tree.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ecbf7f64bdccba1e5db27a511d4d152ad2e02a64",
+        "tree": "e033da6a4a7541e40c8fac0de9f47a9553eb1741",
+        "at": "2026-12-02T02:16:28.499946Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-02T00:17:04.893568Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Baseline before step 1 (master 49b811275, worktree of 245caf39, Linux x64, make all): python3 tools/run_driver_test.py agent_scheduler --no-record: agent_scheduler 249/249 OK (test_agent_scheduler 227/227, simulators 12/12, two servers 10/10). bench_scheduler_plan output saved for plan comparison: COMPACT 5626 runs 69.7%, VISIBILITY 5869 runs 79.6% (18 plan changes), VISIBILITY F=10 5870 runs 78.9%.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T00:34:37.547373Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer question/limitation: the INDIGO XML parser (indigo_libs/indigo_xml.c, TEXT_STATE) trims leading and trailing whitespace of every text value, so a task text that starts or ends with whitespace (e.g. a final newline) loses it at a configuration restore (and when uploaded by an XML client). The agent itself never changes the text: add and edit keep it byte for byte, and inner whitespace (CR, tabs, trailing spaces of lines, blank lines) survives a restart. Choice: no framework change in this step (out of scope); task_text_is_kept_byte_for_byte covers add/edit byte for byte and restart with texts that begin and end with non-whitespace. A fix would need a change to the XML reader or an encoded saved form; owner decision.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T00:34:37.661954Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer design choices: (1) the order[] array and MOVE_UP/MOVE_DOWN are removed; PRIVATE_DATA keeps slots[] = the used slots sorted by task ID, which is both the ID order of the selection/plan/task list (ties to the lower ID) and the ID-to-slot lookup (binary search, task_slot()). (2) Load rule implemented as monotonic maxima applied as each saved change is replayed: a restored task with id=N raises the next task ID to N+1, RESTORE_STATE raises it to the saved counter; the result equals max(saved counter, highest stored ID + 1) independent of replay order, so no end-of-restore hook is needed. A restored task whose saved ID is already in use gets a new ID. (3) ADD_TASK from a client now answers with the message \"Task #<id> '<name>' added\" (design 5.2). (4) The history restore no longer clears the urgent counters, they come only from RESTORE_STATE. (5) SAFETY is empty when the conditions were never unsafe (as the old #safety line was omitted).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T01:22:14.309009Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer test note: with ADD_TASK now answering 'Task #<id> <name> added', the test helper upload() no longer spent 0.5 s waiting for a message, which exposed a race in store_edit_and_delete (task list read before the pass published it). upload() now waits until the task list has the item TASK_<id>. Results on the final tree: flow check passed (whitespace, unit); python3 tools/run_driver_test.py agent_scheduler --no-record: 254/254 OK (test_agent_scheduler 232/232, simulators 12/12, two servers 10/10); bench_scheduler_plan identical to the master baseline except the plan time line.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T01:34:30.890240Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review observation (no change): AGENT_SCHEDULER_RESTORE_HISTORY no longer reads the old #urgent and #safety lines; a configuration saved by an earlier build loses its urgent counters and saved safety state at the first load. The agent has not been released, so no migration is needed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T01:34:31.018989Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review fixes: (1) create_task() now sets the property name, label and text, the ID and the used flag under property_mutex; remove_task() clears the slot and the text under it; agent_enumerate_properties() and own_property() read used/stored/name under the mutex. No deterministic test: the race needs a bus-thread enumeration to land between two statements of the handler, which the test harness cannot schedule without a test hook in the agent; covered by review and the existing enumeration/delete tests. (2) Task IDs are limited to 1..2147483646 (SCHEDULER_MAX_TASK_ID = INT_MAX - 1); the counter value INT_MAX means used up: ADD_TASK and URGENT_TASK are refused with 'the task IDs are used up'; a saved status ID out of range is ignored (new ID), a saved NEXT_TASK_ID is clamped to INT_MAX. Tests: unit (reference/status ID range), integration task_ids_used_up_refuse_new_tasks.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T02:16:50.889389Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open points for the owner, carried to the morning report (the owner granted commit-and-proceed for all steps): (1) the INDIGO XML reader trims leading/trailing whitespace of text values, so a task text ending with a newline loses it on configuration restore or XML upload; framework or saved-format change needed, decision pending. (2) Round 2 observation: a restored task whose saved ID is invalid or already in use gets a new ID before RESTORE_STATE raises the counter, so that ID could repeat a deleted task's ID; only with a hand-edited or corrupted configuration. (3) No deterministic test for the enumeration race (needs a test hook).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9a1a454db253b0f6f605becb09da23998e7911eb",
+      "tree": "e033da6a4a7541e40c8fac0de9f47a9553eb1741",
+      "base": "ticket/046e6559-b276-4483-96f7-96c4254faa2a",
+      "at": "2026-12-02T02:16:51.087227Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-01T23:54:36.984624Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-01T23:59:02.819275Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 8221823.367,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 65,
+    "sha256": "67cdd9ec58689010f0d454c2349d15d0c04381b304fa4190c2d4814bb7ec38d8"
+  }
+}
