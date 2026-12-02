@@ -1,0 +1,935 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9a35de82-3b9a-4e09-9cfc-ad1faea4b882",
+  "revision": 50,
+  "title": "indigo_agent_scheduler: one pass after the configuration restore and immediate estimate results",
+  "description": "Follow-up of the data model rework (step 4, ticket b30d6855). Measured on an i5-9400: loading 1024 tasks takes 12.7 s; the time is not spent reading the configuration (1.8 MB) but in one full scheduler pass after every restored task, so it grows with the square of the task count. Also each estimate result is taken at the next 0.5 s tick, so estimating 1024 tasks after a restart takes at least about 8.5 minutes. Change: (1) during the configuration replay defer the scheduler pass and run one pass when the restore ends; (2) take an estimate result as soon as it arrives (queue the pass on the handler) instead of waiting for the tick. Plans must stay identical (bench_scheduler_plan). Tests: load time and night start with 1024 tasks before and after; integration cases for restore and estimates. Decision 4 of SCHEDULER_DATA_MODEL.md (task texts as files) stays open until the load time is measured on a Raspberry Pi after this change. Requested by the owner on 2026-12-02.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-02T16:34:13.668985Z",
+  "status": "closed",
+  "branch": "ticket/9a35de82-3b9a-4e09-9cfc-ad1faea4b882",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c24272a0-20c4-40d4-83d0-9dfd3433af06",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T18:00:36.889674Z",
+          "last_activity_at": "2026-12-02T19:27:50.204250Z",
+          "ended_at": "2026-12-02T19:27:50.204250Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 5233314.576,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c323e32d-96cf-4eb3-b955-f9ff4c4f50d2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-02T20:20:17.363065Z",
+          "last_activity_at": "2026-12-02T20:53:48.999048Z",
+          "ended_at": "2026-12-02T20:53:48.999048Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2011635.983,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T18:00:36.889674Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/9a35de82-3b9a-4e09-9cfc-ad1faea4b882"
+        },
+        {
+          "at": "2026-12-02T19:27:50.204250Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-02T20:20:17.363065Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-02T20:53:48.999048Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 7244950.559,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "17bbc336-b5ac-4da9-9ea1-f38be4ebddfd",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T19:27:50.204286Z",
+          "last_activity_at": "2026-12-02T19:31:56.030631Z",
+          "ended_at": "2026-12-02T19:31:56.030631Z",
+          "outcome": {
+            "summary": "No blocking defects. Checked: restore detection (CONFIG is Busy only in start_config_restore, indigo_libs/indigo_driver.c:721; SAVE/REMOVE set OK/ALERT directly, :1646/:1662, so they cannot hold passes); the phase stays RESTORE_STARTING until indigo_device_change_property() returns (indigo_agent_scheduler.c:537-555), so a restore that ends inside that call (no saved file, refused while another restore is Busy) is still found by watch_restore() 20 ms later and the pass is not missed; restore/pass_queued/restore_watched are only touched under command_mutex; queue_pass()/watch_restore() only queue handlers, no pass runs from a bus callback and command_mutex is never held across a bus call; pass_handler clears pass_queued before the pass and nothing but stop_commands() (shutting_down) cancels handlers, so the flag cannot stick; estimate_received stays true until the next send (exec.c:986), so repeats queue nothing, and process_estimation queues one pass per taken result while estimate_needed is cleared before each send, so no endless pass loop; RESTORE_LIMIT 180 s exceeds the core 120 s deadline + 5 s ack. ABORT still acts in the command handler (commands.c:714 begin_stop -> send_abort). Tests run in forked children (remote_estimate_results=20 does not leak). Ran the 4 new cases and the restore/config/estimat subsets: 20/20 passed; 40 estimates took 0.03 s against the 5 s bound (master needs >12 s), so the bound is not a realistic flake. Core unchanged, version bumped, docs updated, formatting fine. Observations for the owner (not defects, design as requested): (1) indigo_agent_scheduler_exec.c:1393-1411: a client CONFIG.LOAD while a task runs holds every pass, including step_safety (unsafe hold), the run end and hooks, for the whole restore (about 10 ms per saved property, about 12 s with 1024 tasks, bounded by the core's 120 s); documented in SCHEDULER.md Persistence. (2) exec.c:1397 reads CONFIG_PROPERTY->state written by the core restore thread under its own mutex; ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 245826.345,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d6d6d384-c2bd-4842-ad0f-410569475e23",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-02T20:16:53.098875Z",
+          "last_activity_at": "2026-12-02T20:20:17.362934Z",
+          "ended_at": "2026-12-02T20:20:17.362934Z",
+          "outcome": {
+            "summary": "Round 2 review (claude-opus-5-5). Rebuilt and ran restore_* and estimate* cases with INDIGO_TEST_JOBS=1: 7/7 pass. Plans, no platform code, no core change, no README change and formatting are fine. Changes requested for two concrete points.\n\n1. [defect] An unsafe abort during a restore leaves the UNSAFE hook waiting for the end of the restore. This contradicts SCHEDULER.md:671 (\"the safety evaluation and the unsafe hold, and the hooks never wait for the restore\") and the owner's intent. Path: a task runs, CONFIG.LOAD arrives and the weather turns unsafe. step_safety -> enter_hold() -> begin_stop(STOP_UNSAFE) (hooks.c enter_hold; exec.c begin_stop). process_stopping() -> finish_stop() sets RUN_IDLE, and step_phase sets stopped_now, so step_idle is skipped in that pass (exec.c:1336-1360). Every later pass reaches exec.c:1403 with RUN_IDLE and a restore marked, and returns. process_hold(), which starts the UNSAFE hook that parks the mount and closes the roof, and a night end hook, therefore run only after CONFIG stops being Busy. Today that is about 5-10 s for 500-1024 tasks. The bound is RESTORE_LIMIT, 180 s, if replies time out. The same STOPPING -> IDLE gap delays an urgent task after STOP_PREEMPT and the next decision after an ABORT. A run that ends normally is not affected, because finish_task leaves stopped_now false and step_idle decides in the same pass. Suggested fix: once a pass has run during the restore with a run going on, do not hold passes for the rest of that restore (for example a flag set in pass_unless_restoring and cleared when the restore ends). At minimum, do not hold while hold != HOLD_NONE or right after a stop. Also correct the SCHEDULER.md sentence.\n\n2. [missing test] The owner asked for a test where \"CONFIG.LOAD while a task runs: unsafe hold and run end are handled without waiting for the restore\". restore_while_a_task_runs_keeps_the_passes (test_agent_scheduler.c:8424) covers only the normal run end (DONE plus a history row). Nothing covers",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 204264.059,
+          "tokens": null
+        },
+        {
+          "attempt_id": "2adbd5bb-0eba-4573-8d33-669d4f92ac94",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T20:53:48.999068Z",
+          "last_activity_at": "2026-12-02T21:01:07.996440Z",
+          "ended_at": "2026-12-02T21:01:07.996440Z",
+          "outcome": {
+            "summary": "Round 3 review (claude-opus-5-5): pass. Rule restore_holds_passes() (indigo_agent_scheduler_exec.c:1393-1395: !started && phase == RUN_IDLE) checked in every state. Startup: CONTROL is not saved, so the attach restore runs stopped and idle and keeps the single pass; the first watch/tick/request after CONFIG leaves Busy clears the restore and runs one pass, the next ones are ordinary ticks. Started (idle, HOLD_START, running, hook, STOPPING): every pass runs, so step_safety/enter_hold/process_hold, run ends and the decision after STOP_PREEMPT/ABORT are not delayed; this resolves review2 point 1. STOP/ABORT during a started restore: started stays true until stop_scheduler() (idle_stop_requested, shutdown hook included), so the hold applies only once fully stopped and idle. ABORT while stopped calls stop_scheduler() directly in control(). START during a stopped restore sets started in command_handler before pass_unless_restoring, so its pass runs at once. Urgent task during a stopped restore is stored and answered (no run while stopped); during a started restore it is decided at once. No saved file / refused load: start_config_restore() runs synchronously inside indigo_device_change_property() (indigo_driver.c:1638, 721), so RESTORE_REPLAYING is set only after CONFIG is Busy or already final; a load that fails or is refused ends at the first check. No pass from a bus callback: agent_change_property only marks and queues watch_restore; observe_property calls queue_pass after unlocking observed.mutex; command_mutex is held only around indigo_execute_handler(_in), as for the tick. started and phase are read only on the handler. Core-speed independence: built a scratch test binary from the worktree with 0.001 in config_restore_handler (indigo_driver.c:676, scratch object linked statically; worktree untouched): all 11 restore cases pass; instrumented still_replaying() showed about 2030 ADD_TASK revisions (about 1010 replays) and 1.34-1.43 s of replay remaining after each ev",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 438997.372,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T19:27:50.204286Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T19:31:56.030631Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "No blocking defects. Checked: restore detection (CONFIG is Busy only in start_config_restore, indigo_libs/indigo_driver.c:721; SAVE/REMOVE set OK/ALERT directly, :1646/:1662, so they cannot hold passes); the phase stays RESTORE_STARTING until indigo_device_change_property() returns (indigo_agent_scheduler.c:537-555), so a restore that ends inside that call (no saved file, refused while another restore is Busy) is still found by watch_restore() 20 ms later and the pass is not missed; restore/pass_queued/restore_watched are only touched under command_mutex; queue_pass()/watch_restore() only queue handlers, no pass runs from a bus callback and command_mutex is never held across a bus call; pass_handler clears pass_queued before the pass and nothing but stop_commands() (shutting_down) cancels handlers, so the flag cannot stick; estimate_received stays true until the next send (exec.c:986), so repeats queue nothing, and process_estimation queues one pass per taken result while estimate_needed is cleared before each send, so no endless pass loop; RESTORE_LIMIT 180 s exceeds the core 120 s deadline + 5 s ack. ABORT still acts in the command handler (commands.c:714 begin_stop -> send_abort). Tests run in forked children (remote_estimate_results=20 does not leak). Ran the 4 new cases and the restore/config/estimat subsets: 20/20 passed; 40 estimates took 0.03 s against the 5 s bound (master needs >12 s), so the bound is not a realistic flake. Core unchanged, version bumped, docs updated, formatting fine. Observations for the owner (not defects, design as requested): (1) indigo_agent_scheduler_exec.c:1393-1411: a client CONFIG.LOAD while a task runs holds every pass, including step_safety (unsafe hold), the run end and hooks, for the whole restore (about 10 ms per saved property, about 12 s with 1024 tasks, bounded by the core's 120 s); documented in SCHEDULER.md Persistence. (2) exec.c:1397 reads CONFIG_PROPERTY->state written by the core restore thread under its own mutex; "
+        },
+        {
+          "at": "2026-12-02T20:16:53.098875Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T20:20:17.362934Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2 review (claude-opus-5-5). Rebuilt and ran restore_* and estimate* cases with INDIGO_TEST_JOBS=1: 7/7 pass. Plans, no platform code, no core change, no README change and formatting are fine. Changes requested for two concrete points.\n\n1. [defect] An unsafe abort during a restore leaves the UNSAFE hook waiting for the end of the restore. This contradicts SCHEDULER.md:671 (\"the safety evaluation and the unsafe hold, and the hooks never wait for the restore\") and the owner's intent. Path: a task runs, CONFIG.LOAD arrives and the weather turns unsafe. step_safety -> enter_hold() -> begin_stop(STOP_UNSAFE) (hooks.c enter_hold; exec.c begin_stop). process_stopping() -> finish_stop() sets RUN_IDLE, and step_phase sets stopped_now, so step_idle is skipped in that pass (exec.c:1336-1360). Every later pass reaches exec.c:1403 with RUN_IDLE and a restore marked, and returns. process_hold(), which starts the UNSAFE hook that parks the mount and closes the roof, and a night end hook, therefore run only after CONFIG stops being Busy. Today that is about 5-10 s for 500-1024 tasks. The bound is RESTORE_LIMIT, 180 s, if replies time out. The same STOPPING -> IDLE gap delays an urgent task after STOP_PREEMPT and the next decision after an ABORT. A run that ends normally is not affected, because finish_task leaves stopped_now false and step_idle decides in the same pass. Suggested fix: once a pass has run during the restore with a run going on, do not hold passes for the rest of that restore (for example a flag set in pass_unless_restoring and cleared when the restore ends). At minimum, do not hold while hold != HOLD_NONE or right after a stop. Also correct the SCHEDULER.md sentence.\n\n2. [missing test] The owner asked for a test where \"CONFIG.LOAD while a task runs: unsafe hold and run end are handled without waiting for the restore\". restore_while_a_task_runs_keeps_the_passes (test_agent_scheduler.c:8424) covers only the normal run end (DONE plus a history row). Nothing covers"
+        },
+        {
+          "at": "2026-12-02T20:53:48.999068Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-02T21:01:07.996440Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 3 review (claude-opus-5-5): pass. Rule restore_holds_passes() (indigo_agent_scheduler_exec.c:1393-1395: !started && phase == RUN_IDLE) checked in every state. Startup: CONTROL is not saved, so the attach restore runs stopped and idle and keeps the single pass; the first watch/tick/request after CONFIG leaves Busy clears the restore and runs one pass, the next ones are ordinary ticks. Started (idle, HOLD_START, running, hook, STOPPING): every pass runs, so step_safety/enter_hold/process_hold, run ends and the decision after STOP_PREEMPT/ABORT are not delayed; this resolves review2 point 1. STOP/ABORT during a started restore: started stays true until stop_scheduler() (idle_stop_requested, shutdown hook included), so the hold applies only once fully stopped and idle. ABORT while stopped calls stop_scheduler() directly in control(). START during a stopped restore sets started in command_handler before pass_unless_restoring, so its pass runs at once. Urgent task during a stopped restore is stored and answered (no run while stopped); during a started restore it is decided at once. No saved file / refused load: start_config_restore() runs synchronously inside indigo_device_change_property() (indigo_driver.c:1638, 721), so RESTORE_REPLAYING is set only after CONFIG is Busy or already final; a load that fails or is refused ends at the first check. No pass from a bus callback: agent_change_property only marks and queues watch_restore; observe_property calls queue_pass after unlocking observed.mutex; command_mutex is held only around indigo_execute_handler(_in), as for the tick. started and phase are read only on the handler. Core-speed independence: built a scratch test binary from the worktree with 0.001 in config_restore_handler (indigo_driver.c:676, scratch object linked statically; worktree untouched): all 11 restore cases pass; instrumented still_replaying() showed about 2030 ADD_TASK revisions (about 1010 replays) and 1.34-1.43 s of replay remaining after each ev"
+        }
+      ],
+      "result": {
+        "summary": "Round 3 review (claude-opus-5-5): pass. Rule restore_holds_passes() (indigo_agent_scheduler_exec.c:1393-1395: !started && phase == RUN_IDLE) checked in every state. Startup: CONTROL is not saved, so the attach restore runs stopped and idle and keeps the single pass; the first watch/tick/request after CONFIG leaves Busy clears the restore and runs one pass, the next ones are ordinary ticks. Started (idle, HOLD_START, running, hook, STOPPING): every pass runs, so step_safety/enter_hold/process_hold, run ends and the decision after STOP_PREEMPT/ABORT are not delayed; this resolves review2 point 1. STOP/ABORT during a started restore: started stays true until stop_scheduler() (idle_stop_requested, shutdown hook included), so the hold applies only once fully stopped and idle. ABORT while stopped calls stop_scheduler() directly in control(). START during a stopped restore sets started in command_handler before pass_unless_restoring, so its pass runs at once. Urgent task during a stopped restore is stored and answered (no run while stopped); during a started restore it is decided at once. No saved file / refused load: start_config_restore() runs synchronously inside indigo_device_change_property() (indigo_driver.c:1638, 721), so RESTORE_REPLAYING is set only after CONFIG is Busy or already final; a load that fails or is refused ends at the first check. No pass from a bus callback: agent_change_property only marks and queues watch_restore; observe_property calls queue_pass after unlocking observed.mutex; command_mutex is held only around indigo_execute_handler(_in), as for the tick. started and phase are read only on the handler. Core-speed independence: built a scratch test binary from the worktree with 0.001 in config_restore_handler (indigo_driver.c:676, scratch object linked statically; worktree untouched): all 11 restore cases pass; instrumented still_replaying() showed about 2030 ADD_TASK revisions (about 1010 replays) and 1.34-1.43 s of replay remaining after each ev",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 889087.776,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "443af26a-f5ed-4e94-a2b6-757d5d7b4660",
+      "event": "ticket/created",
+      "at": "2026-12-02T16:34:13.669634Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "5001fe14-98d0-427d-9725-7caf0902ae40",
+      "event": "ticket/confirmed",
+      "at": "2026-12-02T16:34:16.757943Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "408a38c1-72e1-4763-9616-08f2e0a7efb1",
+      "event": "task/progress",
+      "at": "2026-12-02T18:00:36.889802Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Implementation started on branch ticket/9a35de82-3b9a-4e09-9cfc-ad1faea4b882"
+    },
+    {
+      "event_id": "7688efee-ece6-4779-9f7b-8ba65a02766f",
+      "event": "ticket/started",
+      "at": "2026-12-02T18:00:36.890567Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/9a35de82-3b9a-4e09-9cfc-ad1faea4b882",
+      "base": "master"
+    },
+    {
+      "event_id": "168d5c68-3e80-4eaa-87d9-95c80472dfd2",
+      "event": "task/progress",
+      "at": "2026-12-02T18:03:18.261111Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Implementer launched",
+      "attempt_id": "c24272a0-20c4-40d4-83d0-9dfd3433af06",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e3c6595e-3ea7-4ef2-8597-640471b920aa",
+      "event": "task/progress",
+      "at": "2026-12-02T18:05:33.798197Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Reproducing load and estimate times on the unchanged tree"
+    },
+    {
+      "event_id": "0d4f41de-8d01-4e6c-a42a-a07c1556a60a",
+      "event": "ticket/note",
+      "at": "2026-12-02T18:15:20.944751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Core change needed for the load time (NOT made, owner approval required). Finding: the configuration load of 1023 tasks is bounded by the core restore in indigo_libs/indigo_driver.c, not by the scheduler passes. config_restore_handler() dispatches one saved property, and when its answer has not arrived yet (it never has, the agent answers on its handler queue) it polls again with indigo_execute_background_handler_in(device, 0.01, config_restore_handler): at least 10 ms per replayed property, about 10.3 s for 1023 tasks whatever the driver does. Measured in-process with full_task_table_add_delete_restart_and_night (i5-9400): unchanged core + master agent 11.4 s; unchanged core + this ticket's agent (one pass after the restore) 12.1 s (no gain); core poll 1 ms + master agent 2.8 s; core poll 1 ms + this ticket's agent 2.1 s. The 1 ms core variant was built only as a scratch object linked into a scratch test binary, the repository core is unchanged. Proposed core diff (option A, minimal): in config_restore_handler() replace 'indigo_execute_background_handler_in(device, 0.01, config_restore_handler);' with 'indigo_execute_background_handler_in(device, 0.001, config_restore_handler);' - affects every driver's configuration restore: up to 1000 polls/s while a restore waits for an answer (at most CONFIG_RESTORE_ACK_TIMEOUT 5 s per property), restores of all drivers get faster. Option B (larger): the restore client's update callback wakes the handler when the dispatched request is answered, with the timer kept only for the 5 s ack timeout; needs a guard against two handler chains. Please decide: A, B or neither (then the load stays about 11-12 s on the i5-9400, the agent part of this ticket still removes the per-task passes).",
+      "tokens": null
+    },
+    {
+      "event_id": "1c79fa6b-9e07-4b3b-8f0f-377767144c4a",
+      "event": "task/progress",
+      "at": "2026-12-02T18:22:00.025083Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Running driver tests: run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "29a985d9-0591-49f6-8970-a143805cff17",
+      "event": "ticket/note",
+      "at": "2026-12-02T18:22:14.004975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Measurements before and after (i5-9400, in-process, INDIGO_TEST_JOBS=1). Load = restart until AGENT_SCHEDULER_TASKS lists every task; estimates = restart until every row shows DURATION estimated, real Scripting Agent (boot.js fix 664f7e32d in). Temporary case measure_restore_and_estimates (1024 disabled tasks without @duration, removed after measuring). Master: load 11.42 s, 1024 estimates done 514.9 s after the restart (about 0.49 s per estimate, one tick each). This ticket: load 12.14 s (unchanged, see the core note: 10 ms poll per replayed property in indigo_driver.c), 1024 estimates done 15.81 s after the restart (about 3.7 s after the load, 3.6 ms per estimate). With the proposed core option A (1 ms poll, scratch build only): load 2.63 s, estimates done 6.33 s after the restart. full_task_table_add_delete_restart_and_night: load of 1023 tasks master 11.4 s, this ticket 12.1 s, core option A + master agent 2.8 s, core option A + this ticket 2.1 s. TASKS definitions during a restore of 100 tasks: master 101, this ticket 1 (plus the one at attach). Scheduler passes during the restore: master one per replayed change, this ticket none, one after the end.",
+      "tokens": null
+    },
+    {
+      "event_id": "dd4d14f1-5bc6-4626-9a6b-476f3864dd7a",
+      "event": "task/progress",
+      "at": "2026-12-02T18:22:24.975263Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9cebd32b-f0b0-489c-8afd-5280eaee0e60",
+      "event": "task/progress",
+      "at": "2026-12-02T18:22:24.996712Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "dc362705-5f3f-4f44-8c99-e98cb9fb6ac9",
+      "event": "check/passed",
+      "at": "2026-12-02T18:22:25.001493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d0f8ed57b1ece53ec59d1a52e914e92d4657b40d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "46eeb8d7-67ca-40bf-b16a-4bba25dfde86",
+      "event": "task/progress",
+      "at": "2026-12-02T18:33:07.782841Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Rerunning run_driver_test.py agent_scheduler --no-record after the restore watch"
+    },
+    {
+      "event_id": "0962bbaf-7fd8-4c5a-aa9e-9f22d3b70b50",
+      "event": "task/progress",
+      "at": "2026-12-02T18:48:06.580536Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "73d50f2a-953b-4abb-bfa4-9d51f5cb2cde",
+      "event": "task/progress",
+      "at": "2026-12-02T18:48:06.619824Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1e6da85b-36ac-4bd8-882d-90f7eb5968a8",
+      "event": "check/passed",
+      "at": "2026-12-02T18:48:06.625851Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "08e6023e34808541973d75f3c6ac4892dec982aa",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c1cad27a-d0bf-4b27-acdc-ce03528b77a4",
+      "event": "ticket/note",
+      "at": "2026-12-02T18:48:17.030768Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementation result. Design: CONFIG.LOAD marks the restore (RESTORE_STARTING before indigo_device_change_property(), RESTORE_REPLAYING after it returns, under command_mutex); command_handler, tick_handler and the queued pass call pass_unless_restoring(), which runs no pass while the restore holds and ends it when CONFIG is no longer Busy or after RESTORE_LIMIT 180 s (error logged). CONFIG is hidden, so its end is published to nobody; watch_restore() queues a check every 20 ms on the handler queue while the restore runs (a first version relying on the 0.5 s tick failed 4 existing cases that read the task list 300 ms after start). Estimates: the client callback queues a pass (queue_pass, coalesced by pass_queued) when the result for the pending token arrives (transition only, repeats queue nothing), and the pass that took the result queues one more pass to send the next estimate. Verification: flow check passed; run_driver_test.py agent_scheduler --no-record 265/265 OK (243 Scheduler Agent incl. 4 new cases, 12 simulators, 10 two servers); bench_scheduler_plan identical to bench_rework_master.txt except plan-time lines; full_task_table load of 1023 tasks 11.9 s with the final code (core-bound). New cases fail against the master agent (verified with a scratch build): restore_runs_one_pass_for_all_tasks (TASKS definitions 202-101 vs 2), commands_during_the_restore_are_answered, estimates_are_taken_without_waiting_for_the_tick (master 6.25 s for 20 tasks), estimate_result_burst_runs_one_pass. Open points: (1) core decision, see the earlier note; (2) pre-existing: an ADD_TASK or URGENT_TASK from a client during the restore takes the next task ID, which a later restored task may have saved; that task then gets a new ID (documented behaviour of a taken ID, not changed here); (3) a client CONFIG.LOAD while a task runs holds the passes for the restore time (documented).",
+      "tokens": null
+    },
+    {
+      "event_id": "476e604d-ce80-461e-9591-4817c7402fc7",
+      "event": "task/progress",
+      "at": "2026-12-02T19:27:50.204352Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "a2fde4c7-e744-43f6-9487-e46ba33228a2",
+      "event": "review/started",
+      "at": "2026-12-02T19:27:50.204925Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "75dcd510-072a-414e-87bb-bae0895131cd",
+      "event": "task/progress",
+      "at": "2026-12-02T19:28:25.402309Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Reviewer launched",
+      "attempt_id": "17bbc336-b5ac-4da9-9ea1-f38be4ebddfd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7f81d0c9-3506-40a1-b7d5-f4dbffd11664",
+      "event": "task/progress",
+      "at": "2026-12-02T19:30:32.501185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Building and running the four new scheduler cases with the filter"
+    },
+    {
+      "event_id": "c6f74287-c078-4837-a0af-2fba25e65149",
+      "event": "task/progress",
+      "at": "2026-12-02T19:31:56.030707Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "d346c95a-e039-4611-9568-9c8d8bd15ac9",
+      "event": "review/passed",
+      "at": "2026-12-02T19:31:56.031348Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "08e6023e34808541973d75f3c6ac4892dec982aa"
+    },
+    {
+      "event_id": "bee56043-bb86-483d-b57d-ca75787a3b1a",
+      "event": "ticket/note",
+      "at": "2026-12-02T19:58:59.719471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision after the review: hold passes back during a configuration restore only while no task or hook is running. With a task or hook running, keep running passes during the restore as before, so safety, run ends and hooks are never delayed. Add a test (CONFIG.LOAD while a task runs: unsafe hold and run end are handled without waiting for the restore).",
+      "tokens": null
+    },
+    {
+      "event_id": "0586a114-0697-45a0-826f-958275cf00b6",
+      "event": "task/progress",
+      "at": "2026-12-02T19:59:10.826397Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner change: hold passes during a restore only while no task or hook runs"
+    },
+    {
+      "event_id": "29b89948-1a0b-450e-a4de-989f091eb0ce",
+      "event": "task/progress",
+      "at": "2026-12-02T20:01:55.027519Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ddcbeda9-f657-4b99-a1e2-71cb987a42fd",
+      "event": "task/progress",
+      "at": "2026-12-02T20:01:55.067699Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b1bd4738-774f-4aba-8b6a-f9bce80fa9ad",
+      "event": "check/passed",
+      "at": "2026-12-02T20:01:55.076810Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "73704570fbd89a8a7844f791b9a64e8877f391b4",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "434a7601-36c9-48db-92de-34c0f38f6c25",
+      "event": "task/progress",
+      "at": "2026-12-02T20:02:00.435470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running run_driver_test.py agent_scheduler --no-record after the owner change"
+    },
+    {
+      "event_id": "186e6cc0-fcc4-4598-9000-5fb5df049310",
+      "event": "ticket/note",
+      "at": "2026-12-02T20:16:35.719733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner change implemented: pass_unless_restoring() holds the passes back during a restore only while the run phase is RUN_IDLE (phase is handler-only state, read there); while a task or hook runs, requests and ticks run passes during the restore as before, so run ends, step_safety/unsafe hold and hooks are not delayed. restore_watch_handler() runs its 20 ms check pass only while idle, so a running restore adds no extra passes; the end of a restore during a run is found by the next tick or request. A run starts only inside a pass, so none can start while passes are held; once a run that was going on ends during the restore, passes are held until the restore ends, then one pass (idle case unchanged: exactly one pass after the restore). New case restore_while_a_task_runs_keeps_the_passes: 500 saved tasks (restore >= 5 s by the core 10 ms floor), CONFIG.LOAD sent while a 1 s task runs; the task reaches DONE and the history entry is written while ADD_TASK replays still arrive; verified to fail with the previous hold-always condition (scratch rebuild, source restored). SCHEDULER.md Persistence, Threads and locks, decision point and test list updated. Verification: flow check passed; run_driver_test.py agent_scheduler --no-record 266/266 OK (244 Scheduler Agent, 12 simulators, 10 two servers); bench_scheduler_plan -> baseline/bench_load2.txt differs from bench_rework_master.txt only in 4 plan-time lines. Task IDs in commands_during_the_restore_are_answered not asserted (optional point skipped: the ID a client urgent task takes during a restore depends on how far the replay has got, so an exact assertion would be timing-dependent).",
+      "tokens": null
+    },
+    {
+      "event_id": "8c6c136f-0685-44b0-a760-467598c25054",
+      "event": "task/progress",
+      "at": "2026-12-02T20:16:53.098956Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1a3fe529-dfb1-4892-b398-db70c99f7a1f",
+      "event": "review/started",
+      "at": "2026-12-02T20:16:53.099597Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "d82d3a65-fbd6-4c29-ba6c-3c8f7f9cbb3f",
+      "event": "task/progress",
+      "at": "2026-12-02T20:17:10.771880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "d6d6d384-c2bd-4842-ad0f-410569475e23",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "93cd289f-8c9c-40d3-b6a6-af56cbfdcae1",
+      "event": "task/progress",
+      "at": "2026-12-02T20:18:34.930966Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Reviewer: building and running the restore cases of test_agent_scheduler"
+    },
+    {
+      "event_id": "ff9886bd-eddc-4afb-aae1-6535774c79a8",
+      "event": "task/progress",
+      "at": "2026-12-02T20:20:17.363042Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f238874d-5752-4880-87bf-9f3c4f8cccc9",
+      "event": "task/progress",
+      "at": "2026-12-02T20:20:17.363097Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "591ca739-da23-499a-9d5f-25fa06bcee8c",
+      "event": "review/changes_requested",
+      "at": "2026-12-02T20:20:17.363852Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "73704570fbd89a8a7844f791b9a64e8877f391b4"
+    },
+    {
+      "event_id": "3dca4c11-b098-4a6b-b972-93a6e6afcecb",
+      "event": "task/progress",
+      "at": "2026-12-02T20:20:55.164411Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Round 2: restore hold only while the scheduler is stopped and idle"
+    },
+    {
+      "event_id": "1d98d074-95fd-48ef-8005-2684b52a7a83",
+      "event": "task/progress",
+      "at": "2026-12-02T20:24:54.617259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2c010829-84c5-47f2-a3fd-4eeb63958889",
+      "event": "task/progress",
+      "at": "2026-12-02T20:24:54.657003Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3d9b1192-cf9d-4c1d-a5a6-fada73f7fbbb",
+      "event": "check/passed",
+      "at": "2026-12-02T20:24:54.663494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0bd91e23c1cd6cad2cf20984e42f2d78f4ddb311",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "d5690576-16dd-48da-a054-5ff9b99806fe",
+      "event": "task/progress",
+      "at": "2026-12-02T20:24:54.803439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Running run_driver_test.py agent_scheduler --no-record, round 2"
+    },
+    {
+      "event_id": "8ca5613f-4071-46a2-b33e-5345c938c1e0",
+      "event": "task/progress",
+      "at": "2026-12-02T20:39:25.634612Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Rerunning run_driver_test.py after fixing the history race in delete_all_waits_for_the_shutdown_hook"
+    },
+    {
+      "event_id": "7d220487-a654-4ee1-b584-2958609d2645",
+      "event": "task/progress",
+      "at": "2026-12-02T20:53:30.595255Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ac179b86-a1a0-4a7b-b5d1-0b9e28a0505d",
+      "event": "task/progress",
+      "at": "2026-12-02T20:53:30.634973Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "46b788e5-0ea8-47b4-a689-cdac45576bfd",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9e0ddc27-e331-4a4e-aec6-731b2e3af3f3",
+      "event": "check/passed",
+      "at": "2026-12-02T20:53:30.641560Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ff4d4cb5297b4837426e0068dd3ae9073dc48349",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8dcbb8e6-f2ac-498d-8f55-883d48a356b7",
+      "event": "ticket/note",
+      "at": "2026-12-02T20:53:30.798833Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Round 2 fix (review2): the restore holds the passes back only while the scheduler is stopped (PRIVATE_DATA->started false) and no run goes on (restore_holds_passes() in exec.c, used by pass_unless_restoring() and the 20 ms restore watch). Startup: the scheduler always starts stopped (CONTROL is not saved, SCHEDULER.md After a restart), the attach restore runs with started false, so the startup load keeps the single pass: restore_runs_one_pass_for_all_tasks (TASKS defined only at attach and after the restore) passes, full_task_table load 10.4-11.2 s (core-bound as before). The preferred rule was used; the reviewer's alternative was not needed. Whenever the scheduler is started every pass runs during a restore, so the unsafe hold and UNSAFE hook after an unsafe abort, the decision after STOP_PREEMPT/ABORT, and an idle started scheduler's unsafe hold are not delayed. A START during a stopped restore runs its pass at once. Tests (independent of the core restore speed, 1024 tasks, the event caused only after the first replayed ADD_TASK, asserting that a further replay arrives after the event): restore_while_a_task_runs_keeps_the_passes rewritten (stand-in Scripting Agent, run ended by the test after the first replay, DONE + history before the last replay); new restore_while_a_task_runs_keeps_the_unsafe_hold (abort as unsafe and Starting hook 'Secure' before the last replay); new restore_while_idle_and_started_keeps_the_unsafe_hold. Both unsafe cases fail with the round-1 rule (scratch rebuild, source restored). commands_during_the_restore_are_answered now uses 1023 tasks; restore_runs_one_pass_for_all_tasks does not depend on the restore speed. Timeout 600 s for these cases. Test fix: delete_all_waits_for_the_shutdown_hook failed once (history_count read right after the STATE update, the history view is published at the end of the same pass; 16 parallel reruns passed); it now waits for the 2 history entries before reading them. SCHEDULER.md decision point, Persistence an",
+      "tokens": null
+    },
+    {
+      "event_id": "184dbf16-9f36-4c29-89c8-f8d38e727c59",
+      "event": "task/progress",
+      "at": "2026-12-02T20:53:48.999144Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "db9d43c3-a667-4a96-afa2-d7955742b126",
+      "event": "review/started",
+      "at": "2026-12-02T20:53:48.999931Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b3c35ce2-6f76-45f8-a305-22af34afccf2",
+      "event": "task/progress",
+      "at": "2026-12-02T20:54:07.408236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Reviewer (round 3) launched",
+      "attempt_id": "2adbd5bb-0eba-4573-8d33-669d4f92ac94",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "39fa10b6-0db8-4760-a9eb-c3acf66a7c3e",
+      "event": "task/progress",
+      "at": "2026-12-02T20:55:08.389051Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Building scratch test binary with 1 ms core restore poll"
+    },
+    {
+      "event_id": "cb5e2616-a498-4240-a208-85812770c04b",
+      "event": "task/progress",
+      "at": "2026-12-02T20:56:37.807877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Running restore cases with 1 ms core poll (scratch binary)"
+    },
+    {
+      "event_id": "9e47858c-ab5d-4bbf-858b-37df7f15e98a",
+      "event": "task/progress",
+      "at": "2026-12-02T20:59:58.831702Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Running restore, estimate and delete_all cases with the unchanged core (scratch binary)"
+    },
+    {
+      "event_id": "fd6678aa-9eb0-4a3b-8e4c-51a316baf116",
+      "event": "task/progress",
+      "at": "2026-12-02T21:01:07.996527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "72520415-9353-4cd5-bd55-0f3ee9b6d0ee",
+      "event": "review/passed",
+      "at": "2026-12-02T21:01:07.997370Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2413c4f8-228e-4c99-882d-1c263efb28b2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ff4d4cb5297b4837426e0068dd3ae9073dc48349"
+    },
+    {
+      "event_id": "6445f009-bc81-4d5a-9a0c-9c781dec5d74",
+      "event": "ticket/note",
+      "at": "2026-12-02T21:01:29.258865Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Round 3 review passed. Open points carried to the owner: an add or urgent task during a restore can take an ID a later restored task saved (unchanged behaviour); a stopped scheduler evaluates an unsafe report only after the restore (no hold applies while stopped); SCHEDULER.md 'looks again every 10 ms' to be updated by ticket 89d385c1; Raspberry Pi measurement for decision 4 pending.",
+      "tokens": null
+    },
+    {
+      "event_id": "a21fe9af-a9f1-4bc1-b18d-f2c64a3830ee",
+      "event": "ticket/closed",
+      "at": "2026-12-02T21:01:29.742150Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-02T21:01:29.742117Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "0c8189fc31f6b41afc2b5683e163d4e87834249c"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d0f8ed57b1ece53ec59d1a52e914e92d4657b40d",
+        "tree": "4642a87e1ea7bd4d3ae6f6b28d99dc76a07117b8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T18:22:24.996001Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9a35de82-3b9a-4e09-9cfc-ad1faea4b882/4642a87e1ea7-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "08e6023e34808541973d75f3c6ac4892dec982aa",
+        "tree": "10c292c4d74c5a4b938b4704b9db7e93128d6828",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T18:48:06.618797Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9a35de82-3b9a-4e09-9cfc-ad1faea4b882/10c292c4d74c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "73704570fbd89a8a7844f791b9a64e8877f391b4",
+        "tree": "8196fa59ac5bca9fdc6a6cfd097a20a6df9c629c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T20:01:55.066035Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9a35de82-3b9a-4e09-9cfc-ad1faea4b882/8196fa59ac5b-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0bd91e23c1cd6cad2cf20984e42f2d78f4ddb311",
+        "tree": "4d4ea8da9a57aeb4a40f45adeab86f535525ecf6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T20:24:54.655751Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9a35de82-3b9a-4e09-9cfc-ad1faea4b882/4d4ea8da9a57-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ff4d4cb5297b4837426e0068dd3ae9073dc48349",
+        "tree": "0bcad3ce1f134c21cbd1b5da513823220fe9a5d3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-02T20:53:30.633770Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9a35de82-3b9a-4e09-9cfc-ad1faea4b882/0bcad3ce1f13-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "No blocking defects. Checked: restore detection (CONFIG is Busy only in start_config_restore, indigo_libs/indigo_driver.c:721; SAVE/REMOVE set OK/ALERT directly, :1646/:1662, so they cannot hold passes); the phase stays RESTORE_STARTING until indigo_device_change_property() returns (indigo_agent_scheduler.c:537-555), so a restore that ends inside that call (no saved file, refused while another restore is Busy) is still found by watch_restore() 20 ms later and the pass is not missed; restore/pass_queued/restore_watched are only touched under command_mutex; queue_pass()/watch_restore() only queue handlers, no pass runs from a bus callback and command_mutex is never held across a bus call; pass_handler clears pass_queued before the pass and nothing but stop_commands() (shutting_down) cancels handlers, so the flag cannot stick; estimate_received stays true until the next send (exec.c:986), so repeats queue nothing, and process_estimation queues one pass per taken result while estimate_needed is cleared before each send, so no endless pass loop; RESTORE_LIMIT 180 s exceeds the core 120 s deadline + 5 s ack. ABORT still acts in the command handler (commands.c:714 begin_stop -> send_abort). Tests run in forked children (remote_estimate_results=20 does not leak). Ran the 4 new cases and the restore/config/estimat subsets: 20/20 passed; 40 estimates took 0.03 s against the 5 s bound (master needs >12 s), so the bound is not a realistic flake. Core unchanged, version bumped, docs updated, formatting fine. Observations for the owner (not defects, design as requested): (1) indigo_agent_scheduler_exec.c:1393-1411: a client CONFIG.LOAD while a task runs holds every pass, including step_safety (unsafe hold), the run end and hooks, for the whole restore (about 10 ms per saved property, about 12 s with 1024 tasks, bounded by the core's 120 s); documented in SCHEDULER.md Persistence. (2) exec.c:1397 reads CONFIG_PROPERTY->state written by the core restore thread under its own mutex; benign unsynchronized read, same pattern as save_config (persist.c:31). (3) Pre-existing, noted by the implementer: ADD_TASK/URGENT_TASK during a restore takes an ID a later restored task saved; commands_during_the_restore_are_answered exercises this case (Rush takes #2) without asserting IDs.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "08e6023e34808541973d75f3c6ac4892dec982aa",
+        "tree": "10c292c4d74c5a4b938b4704b9db7e93128d6828",
+        "at": "2026-12-02T19:31:56.030605Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Round 2 review (claude-opus-5-5). Rebuilt and ran restore_* and estimate* cases with INDIGO_TEST_JOBS=1: 7/7 pass. Plans, no platform code, no core change, no README change and formatting are fine. Changes requested for two concrete points.\n\n1. [defect] An unsafe abort during a restore leaves the UNSAFE hook waiting for the end of the restore. This contradicts SCHEDULER.md:671 (\"the safety evaluation and the unsafe hold, and the hooks never wait for the restore\") and the owner's intent. Path: a task runs, CONFIG.LOAD arrives and the weather turns unsafe. step_safety -> enter_hold() -> begin_stop(STOP_UNSAFE) (hooks.c enter_hold; exec.c begin_stop). process_stopping() -> finish_stop() sets RUN_IDLE, and step_phase sets stopped_now, so step_idle is skipped in that pass (exec.c:1336-1360). Every later pass reaches exec.c:1403 with RUN_IDLE and a restore marked, and returns. process_hold(), which starts the UNSAFE hook that parks the mount and closes the roof, and a night end hook, therefore run only after CONFIG stops being Busy. Today that is about 5-10 s for 500-1024 tasks. The bound is RESTORE_LIMIT, 180 s, if replies time out. The same STOPPING -> IDLE gap delays an urgent task after STOP_PREEMPT and the next decision after an ABORT. A run that ends normally is not affected, because finish_task leaves stopped_now false and step_idle decides in the same pass. Suggested fix: once a pass has run during the restore with a run going on, do not hold passes for the rest of that restore (for example a flag set in pass_unless_restoring and cleared when the restore ends). At minimum, do not hold while hold != HOLD_NONE or right after a stop. Also correct the SCHEDULER.md sentence.\n\n2. [missing test] The owner asked for a test where \"CONFIG.LOAD while a task runs: unsafe hold and run end are handled without waiting for the restore\". restore_while_a_task_runs_keeps_the_passes (test_agent_scheduler.c:8424) covers only the normal run end (DONE plus a history row). Nothing covers the unsafe hold during a restore, and that test would have exposed point 1. Add a case: an unsafe change during the restore while a task runs, then the run aborted as UNSAFE and the unsafe hook started before the replay ends.\n\n3. [robustness, should fix with 2] The new case depends on the core's 10 ms restore poll. It asserts that ADD_TASK replays still arrive after a 1 s task reaches DONE (test_agent_scheduler.c:8448). With the proposed 1 ms poll, or a wake-up on reply, 500 tasks replay in about 0.5-1 s, so the assertion would fail deterministically, not just flakily. Make the end of the run depend on the restore, not on time. For example, use the stand-in Scripting Agent (remote_task_mode) or the safety source to end or abort the run only after the test has seen the first replayed ADD_TASK update. Then assert that DONE/UNSAFE and the hook start come before the last replay (use the maximum of 1024 tasks for margin).\n\nChecked and fine:\n- The end of a restore that happened during a run is cleared at the start of the next pass_unless_restoring(), which then runs a single ordinary pass. The watcher keeps polling every 20 ms only until then (at most one tick).\n- The idle restore still gets exactly one pass after its end.\n- With passes held while idle, no run can start.\n- An idle unsafe change during a restore (scheduler started, nothing running) also waits for the restore end. That follows from the owner's decision and is bounded by the restore length; it is recorded here for the owner, not as a defect.\n- The estimate queueing (observe_property transition, queue_pass coalescing, process_estimation follow-up pass) is correct, and its tests pass.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "73704570fbd89a8a7844f791b9a64e8877f391b4",
+        "tree": "8196fa59ac5bca9fdc6a6cfd097a20a6df9c629c",
+        "at": "2026-12-02T20:20:17.362903Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3 review (claude-opus-5-5): pass. Rule restore_holds_passes() (indigo_agent_scheduler_exec.c:1393-1395: !started && phase == RUN_IDLE) checked in every state. Startup: CONTROL is not saved, so the attach restore runs stopped and idle and keeps the single pass; the first watch/tick/request after CONFIG leaves Busy clears the restore and runs one pass, the next ones are ordinary ticks. Started (idle, HOLD_START, running, hook, STOPPING): every pass runs, so step_safety/enter_hold/process_hold, run ends and the decision after STOP_PREEMPT/ABORT are not delayed; this resolves review2 point 1. STOP/ABORT during a started restore: started stays true until stop_scheduler() (idle_stop_requested, shutdown hook included), so the hold applies only once fully stopped and idle. ABORT while stopped calls stop_scheduler() directly in control(). START during a stopped restore sets started in command_handler before pass_unless_restoring, so its pass runs at once. Urgent task during a stopped restore is stored and answered (no run while stopped); during a started restore it is decided at once. No saved file / refused load: start_config_restore() runs synchronously inside indigo_device_change_property() (indigo_driver.c:1638, 721), so RESTORE_REPLAYING is set only after CONFIG is Busy or already final; a load that fails or is refused ends at the first check. No pass from a bus callback: agent_change_property only marks and queues watch_restore; observe_property calls queue_pass after unlocking observed.mutex; command_mutex is held only around indigo_execute_handler(_in), as for the tick. started and phase are read only on the handler. Core-speed independence: built a scratch test binary from the worktree with 0.001 in config_restore_handler (indigo_driver.c:676, scratch object linked statically; worktree untouched): all 11 restore cases pass; instrumented still_replaying() showed about 2030 ADD_TASK revisions (about 1010 replays) and 1.34-1.43 s of replay remaining after each event in the three restore_while_* cases, against tens of ms for the event, so the assertion keeps a wide margin at 1 ms. Unchanged core: restore (11/11), estimate (7/7) and delete_all_waits_for_the_shutdown_hook (4/4 reruns) pass. The delete_all fix (test_agent_scheduler.c:3363) waits for the two entries (Long + Park) before reading the count that is later compared; it does not weaken the test. Constraints: no indigo_libs change, no README/PROPERTIES/Xcode change, no platform code, version 0x03000038 -> 0x03000039, formatting fine; plans were not rerun by me (implementer reports bench identical except plan times). SCHEDULER.md Persistence/decision point/threads/test list match the code. Non-blocking note: SCHEDULER.md (Persistence, 'looks again every 10 ms') will need updating when ticket 89d385c1 changes the core poll.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ff4d4cb5297b4837426e0068dd3ae9073dc48349",
+        "tree": "0bcad3ce1f134c21cbd1b5da513823220fe9a5d3",
+        "at": "2026-12-02T21:01:07.996411Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-02T18:15:20.943987Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Core change needed for the load time (NOT made, owner approval required). Finding: the configuration load of 1023 tasks is bounded by the core restore in indigo_libs/indigo_driver.c, not by the scheduler passes. config_restore_handler() dispatches one saved property, and when its answer has not arrived yet (it never has, the agent answers on its handler queue) it polls again with indigo_execute_background_handler_in(device, 0.01, config_restore_handler): at least 10 ms per replayed property, about 10.3 s for 1023 tasks whatever the driver does. Measured in-process with full_task_table_add_delete_restart_and_night (i5-9400): unchanged core + master agent 11.4 s; unchanged core + this ticket's agent (one pass after the restore) 12.1 s (no gain); core poll 1 ms + master agent 2.8 s; core poll 1 ms + this ticket's agent 2.1 s. The 1 ms core variant was built only as a scratch object linked into a scratch test binary, the repository core is unchanged. Proposed core diff (option A, minimal): in config_restore_handler() replace 'indigo_execute_background_handler_in(device, 0.01, config_restore_handler);' with 'indigo_execute_background_handler_in(device, 0.001, config_restore_handler);' - affects every driver's configuration restore: up to 1000 polls/s while a restore waits for an answer (at most CONFIG_RESTORE_ACK_TIMEOUT 5 s per property), restores of all drivers get faster. Option B (larger): the restore client's update callback wakes the handler when the dispatched request is answered, with the timer kept only for the 5 s ack timeout; needs a guard against two handler chains. Please decide: A, B or neither (then the load stays about 11-12 s on the i5-9400, the agent part of this ticket still removes the per-task passes).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T18:22:14.004456Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Measurements before and after (i5-9400, in-process, INDIGO_TEST_JOBS=1). Load = restart until AGENT_SCHEDULER_TASKS lists every task; estimates = restart until every row shows DURATION estimated, real Scripting Agent (boot.js fix 664f7e32d in). Temporary case measure_restore_and_estimates (1024 disabled tasks without @duration, removed after measuring). Master: load 11.42 s, 1024 estimates done 514.9 s after the restart (about 0.49 s per estimate, one tick each). This ticket: load 12.14 s (unchanged, see the core note: 10 ms poll per replayed property in indigo_driver.c), 1024 estimates done 15.81 s after the restart (about 3.7 s after the load, 3.6 ms per estimate). With the proposed core option A (1 ms poll, scratch build only): load 2.63 s, estimates done 6.33 s after the restart. full_task_table_add_delete_restart_and_night: load of 1023 tasks master 11.4 s, this ticket 12.1 s, core option A + master agent 2.8 s, core option A + this ticket 2.1 s. TASKS definitions during a restore of 100 tasks: master 101, this ticket 1 (plus the one at attach). Scheduler passes during the restore: master one per replayed change, this ticket none, one after the end.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T18:48:17.030228Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementation result. Design: CONFIG.LOAD marks the restore (RESTORE_STARTING before indigo_device_change_property(), RESTORE_REPLAYING after it returns, under command_mutex); command_handler, tick_handler and the queued pass call pass_unless_restoring(), which runs no pass while the restore holds and ends it when CONFIG is no longer Busy or after RESTORE_LIMIT 180 s (error logged). CONFIG is hidden, so its end is published to nobody; watch_restore() queues a check every 20 ms on the handler queue while the restore runs (a first version relying on the 0.5 s tick failed 4 existing cases that read the task list 300 ms after start). Estimates: the client callback queues a pass (queue_pass, coalesced by pass_queued) when the result for the pending token arrives (transition only, repeats queue nothing), and the pass that took the result queues one more pass to send the next estimate. Verification: flow check passed; run_driver_test.py agent_scheduler --no-record 265/265 OK (243 Scheduler Agent incl. 4 new cases, 12 simulators, 10 two servers); bench_scheduler_plan identical to bench_rework_master.txt except plan-time lines; full_task_table load of 1023 tasks 11.9 s with the final code (core-bound). New cases fail against the master agent (verified with a scratch build): restore_runs_one_pass_for_all_tasks (TASKS definitions 202-101 vs 2), commands_during_the_restore_are_answered, estimates_are_taken_without_waiting_for_the_tick (master 6.25 s for 20 tasks), estimate_result_burst_runs_one_pass. Open points: (1) core decision, see the earlier note; (2) pre-existing: an ADD_TASK or URGENT_TASK from a client during the restore takes the next task ID, which a later restored task may have saved; that task then gets a new ID (documented behaviour of a taken ID, not changed here); (3) a client CONFIG.LOAD while a task runs holds the passes for the restore time (documented).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T19:58:59.718558Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision after the review: hold passes back during a configuration restore only while no task or hook is running. With a task or hook running, keep running passes during the restore as before, so safety, run ends and hooks are never delayed. Add a test (CONFIG.LOAD while a task runs: unsafe hold and run end are handled without waiting for the restore).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T20:16:35.719107Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner change implemented: pass_unless_restoring() holds the passes back during a restore only while the run phase is RUN_IDLE (phase is handler-only state, read there); while a task or hook runs, requests and ticks run passes during the restore as before, so run ends, step_safety/unsafe hold and hooks are not delayed. restore_watch_handler() runs its 20 ms check pass only while idle, so a running restore adds no extra passes; the end of a restore during a run is found by the next tick or request. A run starts only inside a pass, so none can start while passes are held; once a run that was going on ends during the restore, passes are held until the restore ends, then one pass (idle case unchanged: exactly one pass after the restore). New case restore_while_a_task_runs_keeps_the_passes: 500 saved tasks (restore >= 5 s by the core 10 ms floor), CONFIG.LOAD sent while a 1 s task runs; the task reaches DONE and the history entry is written while ADD_TASK replays still arrive; verified to fail with the previous hold-always condition (scratch rebuild, source restored). SCHEDULER.md Persistence, Threads and locks, decision point and test list updated. Verification: flow check passed; run_driver_test.py agent_scheduler --no-record 266/266 OK (244 Scheduler Agent, 12 simulators, 10 two servers); bench_scheduler_plan -> baseline/bench_load2.txt differs from bench_rework_master.txt only in 4 plan-time lines. Task IDs in commands_during_the_restore_are_answered not asserted (optional point skipped: the ID a client urgent task takes during a restore depends on how far the replay has got, so an exact assertion would be timing-dependent).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T20:53:30.798123Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Round 2 fix (review2): the restore holds the passes back only while the scheduler is stopped (PRIVATE_DATA->started false) and no run goes on (restore_holds_passes() in exec.c, used by pass_unless_restoring() and the 20 ms restore watch). Startup: the scheduler always starts stopped (CONTROL is not saved, SCHEDULER.md After a restart), the attach restore runs with started false, so the startup load keeps the single pass: restore_runs_one_pass_for_all_tasks (TASKS defined only at attach and after the restore) passes, full_task_table load 10.4-11.2 s (core-bound as before). The preferred rule was used; the reviewer's alternative was not needed. Whenever the scheduler is started every pass runs during a restore, so the unsafe hold and UNSAFE hook after an unsafe abort, the decision after STOP_PREEMPT/ABORT, and an idle started scheduler's unsafe hold are not delayed. A START during a stopped restore runs its pass at once. Tests (independent of the core restore speed, 1024 tasks, the event caused only after the first replayed ADD_TASK, asserting that a further replay arrives after the event): restore_while_a_task_runs_keeps_the_passes rewritten (stand-in Scripting Agent, run ended by the test after the first replay, DONE + history before the last replay); new restore_while_a_task_runs_keeps_the_unsafe_hold (abort as unsafe and Starting hook 'Secure' before the last replay); new restore_while_idle_and_started_keeps_the_unsafe_hold. Both unsafe cases fail with the round-1 rule (scratch rebuild, source restored). commands_during_the_restore_are_answered now uses 1023 tasks; restore_runs_one_pass_for_all_tasks does not depend on the restore speed. Timeout 600 s for these cases. Test fix: delete_all_waits_for_the_shutdown_hook failed once (history_count read right after the STATE update, the history view is published at the end of the same pass; 16 parallel reruns passed); it now waits for the 2 history entries before reading them. SCHEDULER.md decision point, Persistence and test list corrected. Verification: flow check passed; run_driver_test.py agent_scheduler --no-record 268/268 OK (246 + 12 + 10); bench_scheduler_plan -> baseline/bench_load3.txt differs from bench_rework_master.txt only in the 4 plan-time lines. Open: core poll decision; the pre-existing ID behaviour of client adds during a restore; with a stopped scheduler an unsafe report during a restore is evaluated at the end of the restore (no hold applies while stopped).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-02T21:01:29.258102Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Round 3 review passed. Open points carried to the owner: an add or urgent task during a restore can take an ID a later restored task saved (unchanged behaviour); a stopped scheduler evaluates an unsafe report only after the restore (no hold applies while stopped); SCHEDULER.md 'looks again every 10 ms' to be updated by ticket 89d385c1; Raspberry Pi measurement for decision 4 pending.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "0c8189fc31f6b41afc2b5683e163d4e87834249c",
+      "tree": "0bcad3ce1f134c21cbd1b5da513823220fe9a5d3",
+      "base": "master",
+      "at": "2026-12-02T21:01:29.482191Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-02T16:34:13.668985Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-02T16:34:16.757912Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 8134038.335,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 67,
+    "sha256": "3a62dbd4336bb0367f087c530f6470b35adb2c4cd1841e25d2e4fd8e80afa1fa"
+  }
+}
