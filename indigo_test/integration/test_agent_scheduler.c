@@ -8639,15 +8639,17 @@ static void restore_runs_one_pass_for_all_tasks(void) {
 	ASSERT_TRUE(check_view(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME) >= 0);
 }
 
-// fills the task table up to 1024 tasks with disabled ones and waits for the save of the configuration, two seconds after the last change
+// fills the task table up to 1024 tasks with disabled ones and waits for the save of the configuration, SAVE_DELAY after the last change; the tasks of the case have the IDs from 1 on, so the save of all of them ends with the next task ID one above their count
 static bool fill_saved_tasks(int count) {
 	char text[256];
 	for (int i = 1; i <= count; i++) {
 		snprintf(text, sizeof(text), "// @task Saved%04d\n// @enabled no\n// @duration 1\n" BODY_WAIT(1), i);
 		CHECK(upload(text));
 	}
-	indigo_usleep(3000000);
-	return true;
+	int tasks = check_task_list();
+	CHECK(tasks >= count);
+	snprintf(text, sizeof(text), "<oneText name='NEXT_TASK_ID'>%d</oneText>", tasks + 1);
+	return saved_configuration_contains(text, 30);
 }
 
 // sends CONFIG.LOAD and waits for the first replayed ADD_TASK; the replayed tasks exist already and are refused, each with an update
@@ -8714,6 +8716,8 @@ static void restore_while_a_task_runs_keeps_the_unsafe_hold(void) {
 // SCHEDULER.md "Persistence": the started scheduler waits idle for a window two hours ahead; unsafe conditions reported after the first replayed task start the unsafe hold and its UNSAFE hook before the last replayed task
 static void restore_while_idle_and_started_keeps_the_unsafe_hold(void) {
 	char text[256], future[32];
+	// the plan lasts until the sunrise that ends the night; at the default site the window of Later would open after it (UNPLANNED, not WAITING) from two hours before the sunrise until the nautical dawn, at noon the plan reaches the sunrise after the next sunset
+	set_site(0, longitude_at_hour(12));
 	time_t now = time(NULL);
 	utc(now - now % 60 + 7200, future);
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
