@@ -3065,9 +3065,9 @@
 		59A52D3C21A330FB000B6F27 /* sbigudrv.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = sbigudrv.h; sourceTree = "<group>"; };
 		59A52D3D21A330FB000B6F27 /* csbigcam.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = csbigcam.h; sourceTree = "<group>"; };
 		59A52D3F21A330FB000B6F27 /* sbigudrv.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = sbigudrv.h; sourceTree = "<group>"; };
-		59A52D4821A330FB000B6F27 /* libsbigudrv.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libsbigudrv.a; sourceTree = "<group>"; };
+		59A52D4821A330FB000B6F27 /* libsbig.so */ = {isa = PBXFileReference; lastKnownFileType = file; path = libsbig.so; sourceTree = "<group>"; };
 		59A52D4B21A330FB000B6F27 /* libsbigudrv.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libsbigudrv.a; sourceTree = "<group>"; };
-		59A52D4E21A330FB000B6F27 /* libsbigudrv.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libsbigudrv.a; sourceTree = "<group>"; };
+		59A52D4E21A330FB000B6F27 /* libsbig.so */ = {isa = PBXFileReference; lastKnownFileType = file; path = libsbig.so; sourceTree = "<group>"; };
 		59A52D5121A330FB000B6F27 /* README.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = README.txt; sourceTree = "<group>"; };
 		59A52D5221A330FB000B6F27 /* SBIGUDrv.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = SBIGUDrv.pdf; sourceTree = "<group>"; };
 		59A52D5721A3360B000B6F27 /* gxccd.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = gxccd.h; sourceTree = "<group>"; };
@@ -5173,7 +5173,7 @@
 		59FEFFD1301E7820007FB62D /* test_aux_svbpowerbox_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_aux_svbpowerbox_simulator.c; sourceTree = "<group>"; };
 		59FEFFD2301E7820007FB62D /* test_focuser_askar_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_focuser_askar_simulator.c; sourceTree = "<group>"; };
 		59FEFFD3301E7820007FB62D /* test_focuser_optecfl_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_focuser_optecfl_simulator.c; sourceTree = "<group>"; };
-		59FFB048288D3C5D00F172AC /* libsbigudrv.so */ = {isa = PBXFileReference; lastKnownFileType = file; path = libsbigudrv.so; sourceTree = "<group>"; };
+		59FFB048288D3C5D00F172AC /* libsbig.so */ = {isa = PBXFileReference; lastKnownFileType = file; path = libsbig.so; sourceTree = "<group>"; };
 		59FFB04A288D3CB900F172AC /* indigo_ccd_playerone.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_ccd_playerone.c; sourceTree = "<group>"; wrapsLines = 0; };
 		59FFB04C288D3CB900F172AC /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		59FFB050288D3CB900F172AC /* PlayerOneCamera.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PlayerOneCamera.h; sourceTree = "<group>"; };
@@ -10160,7 +10160,7 @@
 		59A52D4421A330FB000B6F27 /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
-				59FFB048288D3C5D00F172AC /* libsbigudrv.so */,
+				59FFB048288D3C5D00F172AC /* libsbig.so */,
 			);
 			path = arm64;
 			sourceTree = "<group>";
@@ -10168,7 +10168,7 @@
 		59A52D4721A330FB000B6F27 /* arm */ = {
 			isa = PBXGroup;
 			children = (
-				59A52D4821A330FB000B6F27 /* libsbigudrv.a */,
+				59A52D4821A330FB000B6F27 /* libsbig.so */,
 			);
 			path = arm;
 			sourceTree = "<group>";
@@ -10184,7 +10184,7 @@
 		59A52D4D21A330FB000B6F27 /* x64 */ = {
 			isa = PBXGroup;
 			children = (
-				59A52D4E21A330FB000B6F27 /* libsbigudrv.a */,
+				59A52D4E21A330FB000B6F27 /* libsbig.so */,
 			);
 			path = x64;
 			sourceTree = "<group>";
