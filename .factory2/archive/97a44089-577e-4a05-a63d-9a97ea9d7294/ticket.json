@@ -1,0 +1,834 @@
+{
+  "schema_version": 1,
+  "ticket_id": "97a44089-577e-4a05-a63d-9a97ea9d7294",
+  "revision": 35,
+  "title": "indigo_agent_scheduler: bring the user guide and the design documents in line with the code",
+  "description": "Owner request 2026-12-03: the user guide is not up to date and the design documents should be updated. After tickets 046e6559 (data model), 9a35de82 (restore and estimates), 89d385c1 (1 ms restore poll) and 88173946 (history length, no query, no NIGHTS, CLEAR_HISTORY truncates) are on master, audit and update: indigo_docs/INDIGO_SCHEDULER_GUIDE.md (the user guide; every property, item, column, example row, limit, command, hint and behaviour against the code), indigo_drivers/agent_scheduler/doc/SCHEDULER.md (the design/implementation reference), indigo_drivers/agent_scheduler/doc/SCHEDULER_DATA_MODEL.md (turn it from a plan into a description of the implemented model: IDs, record store, row format, views, persistence, limits, with the owner's later decisions folded in and no stale plan text such as HISTORY_QUERY, NIGHTS, history window by nights, the renamed CLEAR_HISTORY copy), indigo_drivers/agent_scheduler/doc/SCHEDULER_COMPARISON.md (only where it describes INDIGO behaviour), and indigo_docs/PROPERTIES.md scheduler section. Order of the views as decided by the owner: AGENT_SCHEDULER_HISTORY and AGENT_SCHEDULER_TIMELINE oldest first; the timeline continues below the newest finished run with the running run and the planned runs; the docs must say this clearly. Every example row must be produced or checked against the code (column count and format). No code changes, no README changes; generated PDFs are not regenerated unless the owner asks. Review: an independent reviewer checks the documents against the code.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-02T23:47:12.481722Z",
+  "status": "closed",
+  "branch": "ticket/97a44089-577e-4a05-a63d-9a97ea9d7294",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a7b15c3b-65d1-49e1-a0d6-e421ec3c6fa9",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-02T23:56:52.354309Z",
+          "last_activity_at": "2026-12-03T00:11:56.123306Z",
+          "ended_at": "2026-12-03T00:11:56.123306Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 903768.997,
+          "tokens": null
+        },
+        {
+          "attempt_id": "32093d1a-399b-4efb-b38f-b3af7392ec4b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-03T00:15:53.472064Z",
+          "last_activity_at": "2026-12-03T00:24:50.977602Z",
+          "ended_at": "2026-12-03T00:24:50.977602Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 537505.538,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a859d320-8c99-450b-bb21-2947bab264a5",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-03T00:28:00.988140Z",
+          "last_activity_at": "2026-12-03T00:38:13.864788Z",
+          "ended_at": "2026-12-03T00:38:13.864788Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 612876.648,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T23:56:52.354309Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/97a44089-577e-4a05-a63d-9a97ea9d7294"
+        },
+        {
+          "at": "2026-12-03T00:11:56.123306Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-03T00:15:53.472064Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-03T00:24:50.977602Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-03T00:28:00.988140Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-03T00:38:13.864788Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 2054151.183,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "89041c3f-1c6d-4eed-a42d-f2bedddab763",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-03T00:11:56.123337Z",
+          "last_activity_at": "2026-12-03T00:15:53.471965Z",
+          "ended_at": "2026-12-03T00:15:53.471965Z",
+          "outcome": {
+            "summary": "Checked the 5 changed documents against the code (records.c/h, persist.c, publish.c, select.c, commands.c, exec.c, task.c, indigo_driver.c config path, integration cases[]=248). Correct: row and header format (11 columns), flags joined by ',' with no space, ISO times, run and event IDs, limits (1024 tasks, IDs up to INT_MAX-1, 256 plan runs, 64 VISIBILITY runs, history 1-1024 default 256, HOURS -1..8760 default 16, 511-byte reason), save order (AGENTS, SETTINGS, HOOKS, then tasks, DATA..HISTORY_LENGTH, RESTORE_STATE) and save triggers, the hook priorities, only night hooks planned ahead, the ID load rule, CLEAR_HISTORY (truncates to the header line, warn_on_set hint, counters kept, Alert when the file cannot be written), the restore (passes held only while stopped with no run, 1 ms poll), the timeline order (qsort by start, ties finished/event/running/planned), the history in end order, HOURS=-1 capped by the history length, LAST '-' once the run has left the store, @preempted applying to the unsafe hold, measured duration only after a success, profile and port suffixes of the log name. The code comments that cite SCHEDULER_DATA_MODEL.md sections 3, 4, 5.1, 6.1 and 6.2 still match. No leftover plan text, and open point 4 is kept as section 9 with the text kept byte for byte. Only .md files changed, in English, and whitespace passed. FINDINGS: (1) [needs fix] indigo_docs/INDIGO_SCHEDULER_GUIDE.md:847-851: the history example contradicts the other examples of the same night 2026-11-20 on run IDs, which name the task. #3.1 is 'Evening' (hook) here, but #3 is M31 LRGB in the plan (:521-522) and in the task list (:1468). #12.1 is M31 LRGB here, but #12 is Orion Nebula at :1472. #9.4 is NGC 7000 Ha here, but #9 is SN 2026abc at :520/:1471. The urgent SN run is #14.1 here and #9.1 in the plan. The REPEAT of M31 is 0/2 here, 1/3 and 2/3 in the plan, and RUNS 1/2 in the task list (:1468). The ticket asks that every example row be checked, run IDs included, and this ticket ed",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 237348.628,
+          "tokens": null
+        },
+        {
+          "attempt_id": "939c51f7-7535-40ff-8e96-796da63f8d4d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-03T00:24:50.977627Z",
+          "last_activity_at": "2026-12-03T00:28:00.988053Z",
+          "ended_at": "2026-12-03T00:28:00.988053Z",
+          "outcome": {
+            "summary": "Round 2. Fixes 2-4 verified: SCHEDULER_DATA_MODEL.md 5.4 timeline (lines 191-199) is complete, sorted by start and consistent with the section 4 history and the 5.1 task list; it matches scheduler_records_timeline_text()/compare_starts() (records.c:450-526), including the tie order. SCHEDULER.md uses the exact stop reason 'All tasks finished, the scheduler stopped' (exec.c:1190). The only non-doc change is the comment at indigo_test/unit/test_agent_scheduler_select.c:798. All example rows in the changed docs have 11 columns, and the flags are joined by ','. Guide 2026-11-20 cast: IDs, run numbers, plan REPEAT (1/2, 0/1), history REPEAT (2/2, 1/1, 0/1, as in add_history, exec.c:366-368), times, history order (by end), hold E5 after #11.1 UNSAFE with reason 'unsafe conditions', SHUTDOWN=#4, CURRENT #12.2 and the REASON format (publish.c:492) are consistent. Defects remaining in the reworked task-list example: (1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1469: #3 M31 LRGB shows STATE REPEAT, but #3.1 succeeded the night before and the task has '@repeat 2 every 30' (guide:199). scheduler_task_tick() turns REPEAT into QUEUED once delay_until has passed (indigo_agent_scheduler_task.c:310-316), so tonight the state is QUEUED. In the same row, DURATION '1h52 estimated' is wrong: the successful #3.1 set task->measured (task.c:232), and measured takes precedence over the estimate (task.c:83-86), so the row should read '1h52 measured'. The fix is '#3 | M31 LRGB | QUEUED | - | normal 60 | 1/2 | 1 | 1h52 measured | 2026-11-20T20:44:00Z | #3.1 SUCCEEDED | -'. (2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1473: #12 Orion Nebula shows '0h31 measured', but its only run #12.1 ended UNSAFE (RUNS 0/1). Only a successful run sets measured (task.c:232; STOP_UNSAFE in task.c:296-310 does not), so 'measured' cannot appear here. Use '0h31 estimated'. Plan #12.2 01:10-01:41 still matches. Non-blocking: the night plan at guide:520 shows #9.1 PLANNED at 20:14, while the task list at guide:1472 shows ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 190010.426,
+          "tokens": null
+        },
+        {
+          "attempt_id": "979d1717-0583-40bb-938f-02dc445b84b9",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T00:38:13.864815Z",
+          "last_activity_at": "2026-12-03T00:39:03.795397Z",
+          "ended_at": "2026-12-03T00:39:03.795397Z",
+          "outcome": {
+            "summary": "Round 3, scope cf3ecc79c (INDIGO_SCHEDULER_GUIDE.md:1469, 1473, 1477). #3 QUEUED: scheduler_task_finish_run (task.c:225-240) sets REPEAT with delay_until = now + repeat_every*60 and scheduler_task_tick (task.c:307-315) turns REPEAT into QUEUED once the delay has passed; #3.1 succeeded the night before with @repeat 2 every 30 (guide:199), so QUEUED is right. '1h52 measured': the duration order in task.c:77-89 is set, measured, estimated, and measured is assigned only on success (task.c:232). #12 '0h31 estimated': the STOP_UNSAFE branch of scheduler_task_finish_stop does not touch measured and RUNS is 0/1, so 'estimated' is right. RETRIES 1 for #3 is consistent with 'retries left' (guide:1484) and @retry 1. Both rows have 11 columns. They agree with the plan (guide:521 #3.2 at 1/2 from 20:44; guide:523 #12.2 01:10-01:41 = 0h31) and the history (guide:850 #3.2 2/2). Sentence 3 is accurate: the plan lists #9.1 as PLANNED, and the task list shows #9 RUNNING. The anchor #the-night-plan resolves to '### The night plan' (guide:515). No findings.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 49930.582,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T00:11:56.123337Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T00:15:53.471965Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Checked the 5 changed documents against the code (records.c/h, persist.c, publish.c, select.c, commands.c, exec.c, task.c, indigo_driver.c config path, integration cases[]=248). Correct: row and header format (11 columns), flags joined by ',' with no space, ISO times, run and event IDs, limits (1024 tasks, IDs up to INT_MAX-1, 256 plan runs, 64 VISIBILITY runs, history 1-1024 default 256, HOURS -1..8760 default 16, 511-byte reason), save order (AGENTS, SETTINGS, HOOKS, then tasks, DATA..HISTORY_LENGTH, RESTORE_STATE) and save triggers, the hook priorities, only night hooks planned ahead, the ID load rule, CLEAR_HISTORY (truncates to the header line, warn_on_set hint, counters kept, Alert when the file cannot be written), the restore (passes held only while stopped with no run, 1 ms poll), the timeline order (qsort by start, ties finished/event/running/planned), the history in end order, HOURS=-1 capped by the history length, LAST '-' once the run has left the store, @preempted applying to the unsafe hold, measured duration only after a success, profile and port suffixes of the log name. The code comments that cite SCHEDULER_DATA_MODEL.md sections 3, 4, 5.1, 6.1 and 6.2 still match. No leftover plan text, and open point 4 is kept as section 9 with the text kept byte for byte. Only .md files changed, in English, and whitespace passed. FINDINGS: (1) [needs fix] indigo_docs/INDIGO_SCHEDULER_GUIDE.md:847-851: the history example contradicts the other examples of the same night 2026-11-20 on run IDs, which name the task. #3.1 is 'Evening' (hook) here, but #3 is M31 LRGB in the plan (:521-522) and in the task list (:1468). #12.1 is M31 LRGB here, but #12 is Orion Nebula at :1472. #9.4 is NGC 7000 Ha here, but #9 is SN 2026abc at :520/:1471. The urgent SN run is #14.1 here and #9.1 in the plan. The REPEAT of M31 is 0/2 here, 1/3 and 2/3 in the plan, and RUNS 1/2 in the task list (:1468). The ticket asks that every example row be checked, run IDs included, and this ticket ed"
+        },
+        {
+          "at": "2026-12-03T00:24:50.977627Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T00:28:00.988053Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2. Fixes 2-4 verified: SCHEDULER_DATA_MODEL.md 5.4 timeline (lines 191-199) is complete, sorted by start and consistent with the section 4 history and the 5.1 task list; it matches scheduler_records_timeline_text()/compare_starts() (records.c:450-526), including the tie order. SCHEDULER.md uses the exact stop reason 'All tasks finished, the scheduler stopped' (exec.c:1190). The only non-doc change is the comment at indigo_test/unit/test_agent_scheduler_select.c:798. All example rows in the changed docs have 11 columns, and the flags are joined by ','. Guide 2026-11-20 cast: IDs, run numbers, plan REPEAT (1/2, 0/1), history REPEAT (2/2, 1/1, 0/1, as in add_history, exec.c:366-368), times, history order (by end), hold E5 after #11.1 UNSAFE with reason 'unsafe conditions', SHUTDOWN=#4, CURRENT #12.2 and the REASON format (publish.c:492) are consistent. Defects remaining in the reworked task-list example: (1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1469: #3 M31 LRGB shows STATE REPEAT, but #3.1 succeeded the night before and the task has '@repeat 2 every 30' (guide:199). scheduler_task_tick() turns REPEAT into QUEUED once delay_until has passed (indigo_agent_scheduler_task.c:310-316), so tonight the state is QUEUED. In the same row, DURATION '1h52 estimated' is wrong: the successful #3.1 set task->measured (task.c:232), and measured takes precedence over the estimate (task.c:83-86), so the row should read '1h52 measured'. The fix is '#3 | M31 LRGB | QUEUED | - | normal 60 | 1/2 | 1 | 1h52 measured | 2026-11-20T20:44:00Z | #3.1 SUCCEEDED | -'. (2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1473: #12 Orion Nebula shows '0h31 measured', but its only run #12.1 ended UNSAFE (RUNS 0/1). Only a successful run sets measured (task.c:232; STOP_UNSAFE in task.c:296-310 does not), so 'measured' cannot appear here. Use '0h31 estimated'. Plan #12.2 01:10-01:41 still matches. Non-blocking: the night plan at guide:520 shows #9.1 PLANNED at 20:14, while the task list at guide:1472 shows "
+        },
+        {
+          "at": "2026-12-03T00:38:13.864815Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T00:39:03.795397Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 3, scope cf3ecc79c (INDIGO_SCHEDULER_GUIDE.md:1469, 1473, 1477). #3 QUEUED: scheduler_task_finish_run (task.c:225-240) sets REPEAT with delay_until = now + repeat_every*60 and scheduler_task_tick (task.c:307-315) turns REPEAT into QUEUED once the delay has passed; #3.1 succeeded the night before with @repeat 2 every 30 (guide:199), so QUEUED is right. '1h52 measured': the duration order in task.c:77-89 is set, measured, estimated, and measured is assigned only on success (task.c:232). #12 '0h31 estimated': the STOP_UNSAFE branch of scheduler_task_finish_stop does not touch measured and RUNS is 0/1, so 'estimated' is right. RETRIES 1 for #3 is consistent with 'retries left' (guide:1484) and @retry 1. Both rows have 11 columns. They agree with the plan (guide:521 #3.2 at 1/2 from 20:44; guide:523 #12.2 01:10-01:41 = 0h31) and the history (guide:850 #3.2 2/2). Sentence 3 is accurate: the plan lists #9.1 as PLANNED, and the task list shows #9 RUNNING. The anchor #the-night-plan resolves to '### The night plan' (guide:515). No findings."
+        }
+      ],
+      "result": {
+        "summary": "Round 3, scope cf3ecc79c (INDIGO_SCHEDULER_GUIDE.md:1469, 1473, 1477). #3 QUEUED: scheduler_task_finish_run (task.c:225-240) sets REPEAT with delay_until = now + repeat_every*60 and scheduler_task_tick (task.c:307-315) turns REPEAT into QUEUED once the delay has passed; #3.1 succeeded the night before with @repeat 2 every 30 (guide:199), so QUEUED is right. '1h52 measured': the duration order in task.c:77-89 is set, measured, estimated, and measured is assigned only on success (task.c:232). #12 '0h31 estimated': the STOP_UNSAFE branch of scheduler_task_finish_stop does not touch measured and RUNS is 0/1, so 'estimated' is right. RETRIES 1 for #3 is consistent with 'retries left' (guide:1484) and @retry 1. Both rows have 11 columns. They agree with the plan (guide:521 #3.2 at 1/2 from 20:44; guide:523 #12.2 01:10-01:41 = 0h31) and the history (guide:850 #3.2 2/2). Sentence 3 is accurate: the plan lists #9.1 as PLANNED, and the task list shows #9 RUNNING. The anchor #the-night-plan resolves to '### The night plan' (guide:515). No findings.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 477289.636,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "53fa6f0b-953a-4272-8631-e526868ae65e",
+      "event": "ticket/created",
+      "at": "2026-12-02T23:47:12.482598Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "6a48d00b-2851-444e-8fbe-2589b3418ee5",
+      "event": "ticket/confirmed",
+      "at": "2026-12-02T23:47:17.291809Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "49462631-d737-4693-b6fe-b760cf14df02",
+      "event": "task/progress",
+      "at": "2026-12-02T23:56:52.354432Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Implementation started on branch ticket/97a44089-577e-4a05-a63d-9a97ea9d7294"
+    },
+    {
+      "event_id": "52a27280-3328-4a82-b235-cccc7ce28db7",
+      "event": "ticket/started",
+      "at": "2026-12-02T23:56:52.355221Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/97a44089-577e-4a05-a63d-9a97ea9d7294",
+      "base": "master"
+    },
+    {
+      "event_id": "5c0b7f0a-223b-4a89-9e37-e9e9b4513e13",
+      "event": "task/progress",
+      "at": "2026-12-02T23:57:10.815804Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Implementer launched",
+      "attempt_id": "a7b15c3b-65d1-49e1-a0d6-e421ec3c6fa9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e94fff20-b67f-4def-b4e5-37eb44dca83a",
+      "event": "task/progress",
+      "at": "2026-12-02T23:58:58.358356Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Building the worktree to produce real view rows with the sandbox"
+    },
+    {
+      "event_id": "8da42c35-d654-4ba7-b21e-0d7100a04ddf",
+      "event": "task/progress",
+      "at": "2026-12-03T00:00:52.015528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Producing real view rows with tools/scheduler_sandbox.py"
+    },
+    {
+      "event_id": "91cb621b-8f09-4aae-b637-403508f496fd",
+      "event": "task/progress",
+      "at": "2026-12-03T00:07:42.399207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Editing INDIGO_SCHEDULER_GUIDE.md"
+    },
+    {
+      "event_id": "2a973b3d-6686-4f2a-94b4-b4c294bca4c2",
+      "event": "task/progress",
+      "at": "2026-12-03T00:09:10.637695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Rewriting SCHEDULER_DATA_MODEL.md as a description of the implemented model"
+    },
+    {
+      "event_id": "ff506137-b1ac-4bcf-9943-a516afbc17d7",
+      "event": "task/progress",
+      "at": "2026-12-03T00:11:08.469114Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dd7df14f-f1d0-474e-adca-29d574270881",
+      "event": "task/progress",
+      "at": "2026-12-03T00:11:08.490979Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6d05ba22-836f-439a-b90b-32f4cfaaefd1",
+      "event": "check/passed",
+      "at": "2026-12-03T00:11:08.496087Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b18394c19c9cc7f90aa494b346e411ef82ab6210",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "355e2a8e-3b50-4f9c-8753-cb89f15afff1",
+      "event": "ticket/note",
+      "at": "2026-12-03T00:11:31.753873Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer result (documentation only, no code or README change, PDFs not regenerated). Evidence: rows checked against SCHEDULER_RECORD_HEADER / SCHEDULER_TASKS_HEADER, scheduler_record_row(), scheduler_task_row() and scheduler_task_flags(); real rows produced with tools/scheduler_sandbox.py on the built worktree (stored, urgent, preempted, failed, hook, stopped event, plan, timeline, the .history file and the saved STATUS/RESTORE_STATE) and used in SCHEDULER_DATA_MODEL.md. flow check (whitespace) passed.\nStale per document:\n1. INDIGO_SCHEDULER_GUIDE.md: Features said tasks can be \"moved\" (MOVE_UP/MOVE_DOWN removed); history example gave an urgent run with @target the quality '-' (run_quality() gives a value); Score rules said ties go to \"the task higher in the task list\" (now: lower task ID); Night rules claimed a plan item \"no night at the night limit...\" that no longer exists (NIGHT shows dusk/dawn '-'); the saved-configuration list missed the agents, the task IDs, the ID and urgent counters; task list example rows were not in task ID order; NAME was said to be the name \"when the run ended\" (the record takes it at the start); the log file name ignored profile/port suffixes; the CLEAR_HISTORY sentence was a fragment; the views table, the timeline paragraphs and the property reference did not state the order clearly (now: HISTORY oldest first in end order; TIMELINE sorted by start, oldest first, continuing below the newest finished run with the running run, then the planned runs; active event at its start); HOURS=-1 not said to be bounded by HISTORY_LENGTH; LAST becoming '-' once the run left the history; flag separator ',' without space. Revision date.\n2. SCHEDULER.md: file order of the saved configuration was wrong (code saves AGENTS, SETTINGS, HOOKS before the tasks, then DATA..HISTORY_LENGTH, then RESTORE_STATE); save triggers missed AGENTS, DATA, DATA_DIR, STRATEGY; plan hook priorities missed 'hook unsafe'/'hook safe'; timeline order and the HISTORY_LENGTH b",
+      "tokens": null
+    },
+    {
+      "event_id": "c48f6d10-eaff-40c0-8fa4-817ecb37e7da",
+      "event": "task/progress",
+      "at": "2026-12-03T00:11:56.123401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Review started"
+    },
+    {
+      "event_id": "288c4da9-dd3c-4627-9ec5-c2fb106facd9",
+      "event": "review/started",
+      "at": "2026-12-03T00:11:56.123951Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "8fe07be5-ca5a-4e7a-b98a-ce77ef215192",
+      "event": "task/progress",
+      "at": "2026-12-03T00:12:13.077058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Reviewer launched",
+      "attempt_id": "89041c3f-1c6d-4eed-a42d-f2bedddab763",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "df211d8a-1c91-4b79-8862-117fb0fb4f0a",
+      "event": "task/progress",
+      "at": "2026-12-03T00:15:53.472054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "d7f5a0fd-7f65-4877-914d-5e4af3148cb0",
+      "event": "task/progress",
+      "at": "2026-12-03T00:15:53.472093Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "29975496-b3db-4692-b0e0-5a93041f6b44",
+      "event": "review/changes_requested",
+      "at": "2026-12-03T00:15:53.472734Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "b18394c19c9cc7f90aa494b346e411ef82ab6210"
+    },
+    {
+      "event_id": "82c687f2-f294-47b2-a9f9-2c7e861314bd",
+      "event": "task/progress",
+      "at": "2026-12-03T00:18:02.713129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6c0b474a-c65c-4480-8658-014c21baca18",
+      "event": "task/progress",
+      "at": "2026-12-03T00:18:02.735843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c27b7ee0-4c81-460d-887e-1e211c321dd5",
+      "event": "task/progress",
+      "at": "2026-12-03T00:18:02.741946Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ea27f7a9-92c3-4ec3-b57b-efd73dceac5e",
+      "event": "task/progress",
+      "at": "2026-12-03T00:24:28.259049Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "948799af-2a29-4614-ac98-1fe1e638f301",
+      "event": "check/passed",
+      "at": "2026-12-03T00:24:28.264825Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "afa8d1f83281a1aba7c2e299de635abb0776bee4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "03a413df-03be-4c06-98be-65769306151c",
+      "event": "ticket/note",
+      "at": "2026-12-03T00:24:36.385852Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 1 fixes. (1) INDIGO_SCHEDULER_GUIDE.md: all examples of the night 2026-11-20 now use one cast of task IDs with consistent counts: #2 Evening (night start hook, #2.5 running and in the history), #3 M31 LRGB (@repeat 2 as in the Tasks example; #3.1 succeeded the night before, task list REPEAT 1/2 NEXT 20:44, plan #3.2 REPEAT 1/2, history #3.2 SUCCEEDED 2/2), #4 Park (shutdown hook, LAST #4.2; also the disabled-hook row and SHUTDOWN=#4), #5 M81, #6 Morning (night end hook, plan #6.4), #7 M42 (unplanned), #9 SN 2026abc (plan #9.1, task list RUNNING, history #9.1), #11 NGC 7000 Ha (plan #11.1, history #11.1 UNSAFE before the hold E5), #12 Orion Nebula (task list LAST #12.1 UNSAFE, NEXT 01:10 = plan #12.2, CURRENT example #12.2). The upload, edit, delete, SCHRUN and REASON examples that used #42/'M42 starts at 22:40' now use #3, '#3.2' and 'M31 LRGB starts at 20:44 UTC'. The running hook row starts at 20:02 as in the history. Swept the guide for other ID conflicts; the quick-start #1 Test and the 19 Nov comparison examples are separate and consistent. (2) SCHEDULER_DATA_MODEL.md 5.4: the timeline example now shows the whole timeline from the sandbox run (all finished rows of the 16 h window). (3) SCHEDULER.md: stopped reason quoted exactly, 'All tasks finished, the scheduler stopped'. (4) The only change outside the docs: the comment at indigo_test/unit/test_agent_scheduler_select.c:798 no longer cites the removed 'step 3 of SCHEDULER_DATA_MODEL.md'; it now refers to the task list becoming the text table of section 5.1. Comment only, no code change; this made flow check also run the unit suite. flow check passed (whitespace, unit).",
+      "tokens": null
+    },
+    {
+      "event_id": "08f37c06-cf8b-45e8-a3ff-4cb5dbfe2cd5",
+      "event": "task/progress",
+      "at": "2026-12-03T00:24:50.977741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Review started"
+    },
+    {
+      "event_id": "5fc026fc-7ddf-4a35-843c-7b28668fe1ef",
+      "event": "review/started",
+      "at": "2026-12-03T00:24:50.978765Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "26603477-8acd-450b-91dc-d6f5b50df1d8",
+      "event": "task/progress",
+      "at": "2026-12-03T00:25:06.548636Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "939c51f7-7535-40ff-8e96-796da63f8d4d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8653d4f1-7283-408b-9c5c-7ddd22055a2a",
+      "event": "task/progress",
+      "at": "2026-12-03T00:28:00.988131Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "a896db19-6aa5-4e80-a91a-bdbcd7ec4aba",
+      "event": "task/progress",
+      "at": "2026-12-03T00:28:00.988168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "93c9b700-36d7-4a60-8288-17fa76a2c1bd",
+      "event": "review/changes_requested",
+      "at": "2026-12-03T00:28:00.988871Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "afa8d1f83281a1aba7c2e299de635abb0776bee4"
+    },
+    {
+      "event_id": "79133f19-8273-42b9-8a50-5dab06ed5437",
+      "event": "question/answered",
+      "at": "2026-12-03T00:32:01.472979Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: fix the two task-list rows (#3 QUEUED, 1h52 measured; #12 0h31 estimated), note that the examples are snapshots at different moments, quick review, merge."
+    },
+    {
+      "event_id": "00750de2-b844-4109-8bc7-350559b8aaf5",
+      "event": "task/progress",
+      "at": "2026-12-03T00:32:01.976088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6b11de31-f0cf-4c2b-91a2-64e675ee0986",
+      "event": "task/progress",
+      "at": "2026-12-03T00:32:02.001192Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0c8c1572-99e9-40af-84fb-cf6f6c159e09",
+      "event": "task/progress",
+      "at": "2026-12-03T00:32:02.007443Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "8deffb0a-8fbc-403d-a3a3-991af5a831e0",
+      "event": "task/progress",
+      "at": "2026-12-03T00:38:13.702503Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f315ece7-4afe-4162-b72e-0fe670f804f8",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "abfbfed5-a5b3-461d-8bee-afed360fb048",
+      "event": "check/passed",
+      "at": "2026-12-03T00:38:13.709088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cf3ecc79cafafa619d1b7236c494edfcec425d2b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "dac19b86-8df1-4b0d-891a-59d30e2d9e47",
+      "event": "task/progress",
+      "at": "2026-12-03T00:38:13.864899Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Review started"
+    },
+    {
+      "event_id": "594ccf28-8523-4aa4-998e-4122511e4a79",
+      "event": "review/started",
+      "at": "2026-12-03T00:38:13.865661Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "3ef1c406-2977-479c-a12e-453fc26331a4",
+      "event": "task/progress",
+      "at": "2026-12-03T00:38:29.395141Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Reviewer (round 3) launched",
+      "attempt_id": "979d1717-0583-40bb-938f-02dc445b84b9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7232422e-6b08-41b9-bd9d-65e3ed2ba963",
+      "event": "task/progress",
+      "at": "2026-12-03T00:39:03.795477Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2991e818-5638-4493-9d1a-7cda5feee71f",
+      "event": "review/passed",
+      "at": "2026-12-03T00:39:03.796244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "89cd3f51-a29e-4d5b-bcf7-1af9600b90df",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cf3ecc79cafafa619d1b7236c494edfcec425d2b"
+    },
+    {
+      "event_id": "804b788c-9a3f-4e67-a340-836c4571a0d0",
+      "event": "ticket/closed",
+      "at": "2026-12-03T00:39:16.862525Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-03T00:39:16.862490Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6d524c27ee845d332fdbff1a048a13936ef4b281"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b18394c19c9cc7f90aa494b346e411ef82ab6210",
+        "tree": "9ea8e119f0de96d775f027ffcdcf5f7dc9104edc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T00:11:08.490243Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/97a44089-577e-4a05-a63d-9a97ea9d7294/9ea8e119f0de-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "afa8d1f83281a1aba7c2e299de635abb0776bee4",
+        "tree": "d1b04b7a10c76499c30a4d62a2769a8acf6318a7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T00:18:02.734715Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/97a44089-577e-4a05-a63d-9a97ea9d7294/d1b04b7a10c7-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "afa8d1f83281a1aba7c2e299de635abb0776bee4",
+        "tree": "d1b04b7a10c76499c30a4d62a2769a8acf6318a7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T00:24:28.258047Z",
+        "duration_s": 385.5,
+        "log": "/tmp/factory-flow/97a44089-577e-4a05-a63d-9a97ea9d7294/d1b04b7a10c7-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cf3ecc79cafafa619d1b7236c494edfcec425d2b",
+        "tree": "7c401e9a9e73f7629eb26498478bbce04e96af5c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T00:32:01.999585Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/97a44089-577e-4a05-a63d-9a97ea9d7294/7c401e9a9e73-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "cf3ecc79cafafa619d1b7236c494edfcec425d2b",
+        "tree": "7c401e9a9e73f7629eb26498478bbce04e96af5c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T00:38:13.701001Z",
+        "duration_s": 371.7,
+        "log": "/tmp/factory-flow/97a44089-577e-4a05-a63d-9a97ea9d7294/7c401e9a9e73-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Checked the 5 changed documents against the code (records.c/h, persist.c, publish.c, select.c, commands.c, exec.c, task.c, indigo_driver.c config path, integration cases[]=248). Correct: row and header format (11 columns), flags joined by ',' with no space, ISO times, run and event IDs, limits (1024 tasks, IDs up to INT_MAX-1, 256 plan runs, 64 VISIBILITY runs, history 1-1024 default 256, HOURS -1..8760 default 16, 511-byte reason), save order (AGENTS, SETTINGS, HOOKS, then tasks, DATA..HISTORY_LENGTH, RESTORE_STATE) and save triggers, the hook priorities, only night hooks planned ahead, the ID load rule, CLEAR_HISTORY (truncates to the header line, warn_on_set hint, counters kept, Alert when the file cannot be written), the restore (passes held only while stopped with no run, 1 ms poll), the timeline order (qsort by start, ties finished/event/running/planned), the history in end order, HOURS=-1 capped by the history length, LAST '-' once the run has left the store, @preempted applying to the unsafe hold, measured duration only after a success, profile and port suffixes of the log name. The code comments that cite SCHEDULER_DATA_MODEL.md sections 3, 4, 5.1, 6.1 and 6.2 still match. No leftover plan text, and open point 4 is kept as section 9 with the text kept byte for byte. Only .md files changed, in English, and whitespace passed. FINDINGS: (1) [needs fix] indigo_docs/INDIGO_SCHEDULER_GUIDE.md:847-851: the history example contradicts the other examples of the same night 2026-11-20 on run IDs, which name the task. #3.1 is 'Evening' (hook) here, but #3 is M31 LRGB in the plan (:521-522) and in the task list (:1468). #12.1 is M31 LRGB here, but #12 is Orion Nebula at :1472. #9.4 is NGC 7000 Ha here, but #9 is SN 2026abc at :520/:1471. The urgent SN run is #14.1 here and #9.1 in the plan. The REPEAT of M31 is 0/2 here, 1/3 and 2/3 in the plan, and RUNS 1/2 in the task list (:1468). The ticket asks that every example row be checked, run IDs included, and this ticket edited row :849. Renumber the examples so one task has one ID and one repeat count throughout. (2) [minor] indigo_drivers/agent_scheduler/doc/SCHEDULER_DATA_MODEL.md:188-196: the timeline example says 'From the agent, right after the STOP' but shows only the last two finished rows. With the default window of 16 h, #3.1, #5.1, #3.2 and #1.1 of the section 4 example would also be listed. Either show all of them or say that it is an excerpt. (3) [minor, unchanged line] indigo_drivers/agent_scheduler/doc/SCHEDULER.md:996 quotes the stopped reason as 'All tasks finished'; the code (exec.c:1190) writes 'All tasks finished, the scheduler stopped', which is correct in SCHEDULER_DATA_MODEL.md:45. OBSERVATION for the owner, not a doc defect: indigo_test/unit/test_agent_scheduler_select.c:798 still cites 'step 3 of SCHEDULER_DATA_MODEL.md', and that step plan was removed as the ticket requires. Fixing it means a test comment change, which is out of this ticket's no-code scope.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b18394c19c9cc7f90aa494b346e411ef82ab6210",
+        "tree": "9ea8e119f0de96d775f027ffcdcf5f7dc9104edc",
+        "at": "2026-12-03T00:15:53.471937Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Round 2. Fixes 2-4 verified: SCHEDULER_DATA_MODEL.md 5.4 timeline (lines 191-199) is complete, sorted by start and consistent with the section 4 history and the 5.1 task list; it matches scheduler_records_timeline_text()/compare_starts() (records.c:450-526), including the tie order. SCHEDULER.md uses the exact stop reason 'All tasks finished, the scheduler stopped' (exec.c:1190). The only non-doc change is the comment at indigo_test/unit/test_agent_scheduler_select.c:798. All example rows in the changed docs have 11 columns, and the flags are joined by ','. Guide 2026-11-20 cast: IDs, run numbers, plan REPEAT (1/2, 0/1), history REPEAT (2/2, 1/1, 0/1, as in add_history, exec.c:366-368), times, history order (by end), hold E5 after #11.1 UNSAFE with reason 'unsafe conditions', SHUTDOWN=#4, CURRENT #12.2 and the REASON format (publish.c:492) are consistent. Defects remaining in the reworked task-list example: (1) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1469: #3 M31 LRGB shows STATE REPEAT, but #3.1 succeeded the night before and the task has '@repeat 2 every 30' (guide:199). scheduler_task_tick() turns REPEAT into QUEUED once delay_until has passed (indigo_agent_scheduler_task.c:310-316), so tonight the state is QUEUED. In the same row, DURATION '1h52 estimated' is wrong: the successful #3.1 set task->measured (task.c:232), and measured takes precedence over the estimate (task.c:83-86), so the row should read '1h52 measured'. The fix is '#3 | M31 LRGB | QUEUED | - | normal 60 | 1/2 | 1 | 1h52 measured | 2026-11-20T20:44:00Z | #3.1 SUCCEEDED | -'. (2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1473: #12 Orion Nebula shows '0h31 measured', but its only run #12.1 ended UNSAFE (RUNS 0/1). Only a successful run sets measured (task.c:232; STOP_UNSAFE in task.c:296-310 does not), so 'measured' cannot appear here. Use '0h31 estimated'. Plan #12.2 01:10-01:41 still matches. Non-blocking: the night plan at guide:520 shows #9.1 PLANNED at 20:14, while the task list at guide:1472 shows #9 RUNNING. These are two different moments; the text could say so, but this is not a code contradiction.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "afa8d1f83281a1aba7c2e299de635abb0776bee4",
+        "tree": "d1b04b7a10c76499c30a4d62a2769a8acf6318a7",
+        "at": "2026-12-03T00:28:00.988027Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3, scope cf3ecc79c (INDIGO_SCHEDULER_GUIDE.md:1469, 1473, 1477). #3 QUEUED: scheduler_task_finish_run (task.c:225-240) sets REPEAT with delay_until = now + repeat_every*60 and scheduler_task_tick (task.c:307-315) turns REPEAT into QUEUED once the delay has passed; #3.1 succeeded the night before with @repeat 2 every 30 (guide:199), so QUEUED is right. '1h52 measured': the duration order in task.c:77-89 is set, measured, estimated, and measured is assigned only on success (task.c:232). #12 '0h31 estimated': the STOP_UNSAFE branch of scheduler_task_finish_stop does not touch measured and RUNS is 0/1, so 'estimated' is right. RETRIES 1 for #3 is consistent with 'retries left' (guide:1484) and @retry 1. Both rows have 11 columns. They agree with the plan (guide:521 #3.2 at 1/2 from 20:44; guide:523 #12.2 01:10-01:41 = 0h31) and the history (guide:850 #3.2 2/2). Sentence 3 is accurate: the plan lists #9.1 as PLANNED, and the task list shows #9 RUNNING. The anchor #the-night-plan resolves to '### The night plan' (guide:515). No findings.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cf3ecc79cafafa619d1b7236c494edfcec425d2b",
+        "tree": "7c401e9a9e73f7629eb26498478bbce04e96af5c",
+        "at": "2026-12-03T00:39:03.795370Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-03T00:11:31.753334Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer result (documentation only, no code or README change, PDFs not regenerated). Evidence: rows checked against SCHEDULER_RECORD_HEADER / SCHEDULER_TASKS_HEADER, scheduler_record_row(), scheduler_task_row() and scheduler_task_flags(); real rows produced with tools/scheduler_sandbox.py on the built worktree (stored, urgent, preempted, failed, hook, stopped event, plan, timeline, the .history file and the saved STATUS/RESTORE_STATE) and used in SCHEDULER_DATA_MODEL.md. flow check (whitespace) passed.\nStale per document:\n1. INDIGO_SCHEDULER_GUIDE.md: Features said tasks can be \"moved\" (MOVE_UP/MOVE_DOWN removed); history example gave an urgent run with @target the quality '-' (run_quality() gives a value); Score rules said ties go to \"the task higher in the task list\" (now: lower task ID); Night rules claimed a plan item \"no night at the night limit...\" that no longer exists (NIGHT shows dusk/dawn '-'); the saved-configuration list missed the agents, the task IDs, the ID and urgent counters; task list example rows were not in task ID order; NAME was said to be the name \"when the run ended\" (the record takes it at the start); the log file name ignored profile/port suffixes; the CLEAR_HISTORY sentence was a fragment; the views table, the timeline paragraphs and the property reference did not state the order clearly (now: HISTORY oldest first in end order; TIMELINE sorted by start, oldest first, continuing below the newest finished run with the running run, then the planned runs; active event at its start); HOURS=-1 not said to be bounded by HISTORY_LENGTH; LAST becoming '-' once the run left the history; flag separator ',' without space. Revision date.\n2. SCHEDULER.md: file order of the saved configuration was wrong (code saves AGENTS, SETTINGS, HOOKS before the tasks, then DATA..HISTORY_LENGTH, then RESTORE_STATE); save triggers missed AGENTS, DATA, DATA_DIR, STRATEGY; plan hook priorities missed 'hook unsafe'/'hook safe'; timeline order and the HISTORY_LENGTH bound not stated; history rows now 'in the order in which they ended'; integration test count 239 -> 248 (cases[] has 248 entries); revision date.\n3. SCHEDULER_DATA_MODEL.md: rewritten from the plan into a description of the implemented model, keeping the section numbers that code comments cite (3, 4, 5.1, 6.1, 6.2): IDs (incl. the 2147483646 limit and the event kinds with their reasons), record store (four parts), row format with real rows, views with their order, 5.6 history length/window/clear, persistence (RESTORE_STATE, STATUS, load rule, log file, CLEAR_HISTORY), limits table, owner decisions folded in (section 8). Removed: HISTORY_QUERY/RESULT, NIGHTS, the nights window, the renamed copy on clear, the step plan, the decided open decisions, the stale example reason 'the unsafe hold aborted the run' (code: 'unsafe conditions'). Open decision 4 (task texts as files, pending a Raspberry Pi measurement) kept as section 9; the text is never changed by the agent.\n4. SCHEDULER_COMPARISON.md: the safety section said @preempted does not apply to the unsafe hold (it does: retry or fail); the open item 'Fixed Scripting Agent ... planned' was obsolete (AGENT_SCHEDULER_AGENTS exists); 'AGENT_SCHEDULER_HISTORY keeps the outcome of every run' (the log does, the property shows the newest 256); the hook list missed UNSAFE/SAFE; measured duration after the first successful run.\n5. PROPERTIES.md: TIMELINE now states the order (sorted by start, oldest first, running and planned below the newest finished run); HISTORY 'in the order in which the records ended'; HOURS=-1 bounded by HISTORY_LENGTH.\nObservations in the code (not fixed, for the owner): (a) TIMELINE takes its finished rows from the history store, so HOURS=-1 shows at most HISTORY_LENGTH rows, never the whole log; (b) LAST of the task list is '-' once a task's last run left the history (e.g. after a shorter HISTORY_LENGTH or many runs of other tasks), although the log has it; (c) during a repeat or retry delay REASON is 'no task is ready' and does not name the next planned run, unlike a wait for constraints (seen in the sandbox: Long in REPEAT with NEXT 00:06:32, REASON 'no task is ready'); (d) clear_history() clears the in-memory history even when the log path cannot be built (only the write failure is refused); minor.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T00:24:36.385208Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 1 fixes. (1) INDIGO_SCHEDULER_GUIDE.md: all examples of the night 2026-11-20 now use one cast of task IDs with consistent counts: #2 Evening (night start hook, #2.5 running and in the history), #3 M31 LRGB (@repeat 2 as in the Tasks example; #3.1 succeeded the night before, task list REPEAT 1/2 NEXT 20:44, plan #3.2 REPEAT 1/2, history #3.2 SUCCEEDED 2/2), #4 Park (shutdown hook, LAST #4.2; also the disabled-hook row and SHUTDOWN=#4), #5 M81, #6 Morning (night end hook, plan #6.4), #7 M42 (unplanned), #9 SN 2026abc (plan #9.1, task list RUNNING, history #9.1), #11 NGC 7000 Ha (plan #11.1, history #11.1 UNSAFE before the hold E5), #12 Orion Nebula (task list LAST #12.1 UNSAFE, NEXT 01:10 = plan #12.2, CURRENT example #12.2). The upload, edit, delete, SCHRUN and REASON examples that used #42/'M42 starts at 22:40' now use #3, '#3.2' and 'M31 LRGB starts at 20:44 UTC'. The running hook row starts at 20:02 as in the history. Swept the guide for other ID conflicts; the quick-start #1 Test and the 19 Nov comparison examples are separate and consistent. (2) SCHEDULER_DATA_MODEL.md 5.4: the timeline example now shows the whole timeline from the sandbox run (all finished rows of the 16 h window). (3) SCHEDULER.md: stopped reason quoted exactly, 'All tasks finished, the scheduler stopped'. (4) The only change outside the docs: the comment at indigo_test/unit/test_agent_scheduler_select.c:798 no longer cites the removed 'step 3 of SCHEDULER_DATA_MODEL.md'; it now refers to the task list becoming the text table of section 5.1. Comment only, no code change; this made flow check also run the unit suite. flow check passed (whitespace, unit).",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": null,
+        "at": "2026-12-03T00:32:01.472254Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner: fix the two task-list rows (#3 QUEUED, 1h52 measured; #12 0h31 estimated), note that the examples are snapshots at different moments, quick review, merge.",
+        "answered_at": "2026-12-03T00:32:01.472254Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "6d524c27ee845d332fdbff1a048a13936ef4b281",
+      "tree": "7c401e9a9e73f7629eb26498478bbce04e96af5c",
+      "base": "master",
+      "at": "2026-12-03T00:39:16.643385Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-02T23:47:12.481722Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-02T23:47:17.291695Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2531440.819,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 55,
+    "sha256": "f2eb9f087f6e7b471a1025bc788a4ab14c2b56730b7544df6a53331f1533d45b"
+  }
+}
