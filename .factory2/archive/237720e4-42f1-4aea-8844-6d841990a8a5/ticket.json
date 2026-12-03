@@ -1,0 +1,460 @@
+{
+  "schema_version": 1,
+  "ticket_id": "237720e4-42f1-4aea-8844-6d841990a8a5",
+  "revision": 22,
+  "title": "indigo_test: restore_while_idle_and_started_keeps_the_unsafe_hold fails under load",
+  "description": "The recorded run of 2026-12-03 06:31 on master fcb616dd9 (python3 tools/run_driver_test.py agent_scheduler) failed one case: integration/test_agent_scheduler.c:8594 wait_task_state(\"Later\", \"WAITING\", 15) in restore_while_idle_and_started_keeps_the_unsafe_hold (270 run, 269 passed). Run alone on the same build it passed 5 of 5. Suspected cause: fill_saved_tasks() uploads 1022 tasks and then only sleeps a fixed 3 s (test_agent_scheduler.c:8649); every upload redefines the whole AGENT_SCHEDULER_TASKS property, so under load the agent and the observer are still working through that backlog when START is sent and the 15 s wait expires. Fix: replace the fixed sleep with a deterministic wait (all task rows present and the last ADD_TASK answered), check the other restore cases that use fill_saved_tasks or restart_with_tasks for the same pattern, and confirm by running the restore cases repeatedly under CPU load (e.g. in parallel with another suite) and the full suite. Test-only change; no agent change unless the investigation shows an agent defect (then report it first). After the fix, the owner's recorded run (tools/run_driver_test.py agent_scheduler) is repeated on master and its record committed.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-03T06:04:29.575021Z",
+  "status": "closed",
+  "branch": "ticket/237720e4-42f1-4aea-8844-6d841990a8a5",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bb72bc30-9abc-4dd9-a3bc-e30fc369de8b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T06:07:43.355180Z",
+          "last_activity_at": "2026-12-03T06:38:38.657370Z",
+          "ended_at": "2026-12-03T06:38:38.657370Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1855302.19,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T06:07:43.355180Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/237720e4-42f1-4aea-8844-6d841990a8a5"
+        },
+        {
+          "at": "2026-12-03T06:38:38.657370Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 1855302.19,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "facb8b02-96e6-4501-92e3-e9acd3d5a182",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "9d052fde-890a-4f74-b7c6-c55c310ad857",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T06:38:38.657406Z",
+          "last_activity_at": "2026-12-03T06:42:00.585856Z",
+          "ended_at": "2026-12-03T06:42:00.585856Z",
+          "outcome": {
+            "summary": "No defects. Cause confirmed: indigo_agent_scheduler_publish.c:384-391 ends the plan at indigo_scheduler_night_end() (sky.c:528-545, the sunrise ending the current night) or the next nautical night's end, which is earlier while that night is still running; publish.c:486-487 then marks Later 'no time left tonight', matching rectest_run.log:799 'shown as UNPLANNED'. Reproduced in a scratch copy: the case with set_site(48.15, longitude_at_hour(5.8)) fails at wait_task_state(\"Later\", \"WAITING\", 15) with UNPLANNED. Noon site (test_agent_scheduler.c:8720): longitude_at_hour() reads time(NULL) at call (3525-3529); at latitude 0 the plan end is the sunrise after the next sunset, about 18 h ahead, whatever the date; same pattern as hooks_run_at_start_idle_and_stop (2432); the case still waits for Later WAITING with the scheduler started and idle before the restore and the unsafe hold. fill_saved_tasks (8643-8653): fresh private config per case (case_child 9063), upload() waits until each row is listed, so check_task_list() = all tasks with IDs 1..N and NEXT_TASK_ID = N+1 is the final save; schedule_save sets save_due = now + SAVE_DELAY (2 s), and scheduler_pass (exec.c:1382) saves at the 0.5 s tick also while stopped; the 30 s wait is bounded. The three restore_while_ cases pass on the worktree build (3/3). Other 2 h window cases: with the site moved into the dawn window, disabled_idle_hook_is_skipped_and_reported_once, missing_idle_hook_task_is_reported_once, shared_idle_and_shutdown_hook_runs_once, unsafe_hold_aborts_the_idle_hook, lock_is_held_from_start_to_stop, estimates_do_not_warn_under_the_owner and running_task_restored_without_using_a_retry all passed, so none depends on Later being planned. Test-only, formatting matches the rules.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 201928.45,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T06:38:38.657406Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T06:42:00.585856Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "No defects. Cause confirmed: indigo_agent_scheduler_publish.c:384-391 ends the plan at indigo_scheduler_night_end() (sky.c:528-545, the sunrise ending the current night) or the next nautical night's end, which is earlier while that night is still running; publish.c:486-487 then marks Later 'no time left tonight', matching rectest_run.log:799 'shown as UNPLANNED'. Reproduced in a scratch copy: the case with set_site(48.15, longitude_at_hour(5.8)) fails at wait_task_state(\"Later\", \"WAITING\", 15) with UNPLANNED. Noon site (test_agent_scheduler.c:8720): longitude_at_hour() reads time(NULL) at call (3525-3529); at latitude 0 the plan end is the sunrise after the next sunset, about 18 h ahead, whatever the date; same pattern as hooks_run_at_start_idle_and_stop (2432); the case still waits for Later WAITING with the scheduler started and idle before the restore and the unsafe hold. fill_saved_tasks (8643-8653): fresh private config per case (case_child 9063), upload() waits until each row is listed, so check_task_list() = all tasks with IDs 1..N and NEXT_TASK_ID = N+1 is the final save; schedule_save sets save_due = now + SAVE_DELAY (2 s), and scheduler_pass (exec.c:1382) saves at the 0.5 s tick also while stopped; the 30 s wait is bounded. The three restore_while_ cases pass on the worktree build (3/3). Other 2 h window cases: with the site moved into the dawn window, disabled_idle_hook_is_skipped_and_reported_once, missing_idle_hook_task_is_reported_once, shared_idle_and_shutdown_hook_runs_once, unsafe_hold_aborts_the_idle_hook, lock_is_held_from_start_to_stop, estimates_do_not_warn_under_the_owner and running_task_restored_without_using_a_retry all passed, so none depends on Later being planned. Test-only, formatting matches the rules."
+        }
+      ],
+      "result": {
+        "summary": "No defects. Cause confirmed: indigo_agent_scheduler_publish.c:384-391 ends the plan at indigo_scheduler_night_end() (sky.c:528-545, the sunrise ending the current night) or the next nautical night's end, which is earlier while that night is still running; publish.c:486-487 then marks Later 'no time left tonight', matching rectest_run.log:799 'shown as UNPLANNED'. Reproduced in a scratch copy: the case with set_site(48.15, longitude_at_hour(5.8)) fails at wait_task_state(\"Later\", \"WAITING\", 15) with UNPLANNED. Noon site (test_agent_scheduler.c:8720): longitude_at_hour() reads time(NULL) at call (3525-3529); at latitude 0 the plan end is the sunrise after the next sunset, about 18 h ahead, whatever the date; same pattern as hooks_run_at_start_idle_and_stop (2432); the case still waits for Later WAITING with the scheduler started and idle before the restore and the unsafe hold. fill_saved_tasks (8643-8653): fresh private config per case (case_child 9063), upload() waits until each row is listed, so check_task_list() = all tasks with IDs 1..N and NEXT_TASK_ID = N+1 is the final save; schedule_save sets save_due = now + SAVE_DELAY (2 s), and scheduler_pass (exec.c:1382) saves at the 0.5 s tick also while stopped; the 30 s wait is bounded. The three restore_while_ cases pass on the worktree build (3/3). Other 2 h window cases: with the site moved into the dawn window, disabled_idle_hook_is_skipped_and_reported_once, missing_idle_hook_task_is_reported_once, shared_idle_and_shutdown_hook_runs_once, unsafe_hold_aborts_the_idle_hook, lock_is_held_from_start_to_stop, estimates_do_not_warn_under_the_owner and running_task_restored_without_using_a_retry all passed, so none depends on Later being planned. Test-only, formatting matches the rules.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 201928.45,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "fff69a98-9a62-4856-a325-f552d86795ea",
+      "event": "ticket/created",
+      "at": "2026-12-03T06:04:29.575650Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9b8269e7-6c9b-4814-b75f-ccbd04c3bff2",
+      "event": "ticket/confirmed",
+      "at": "2026-12-03T06:07:31.244987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "4c7e35b8-ba41-4538-8d93-1a56a5408ead",
+      "event": "task/progress",
+      "at": "2026-12-03T06:07:43.355281Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Implementation started on branch ticket/237720e4-42f1-4aea-8844-6d841990a8a5"
+    },
+    {
+      "event_id": "89e7b2b0-1ddf-4453-8de0-61b008d48cc8",
+      "event": "ticket/started",
+      "at": "2026-12-03T06:07:43.355893Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/237720e4-42f1-4aea-8844-6d841990a8a5",
+      "base": "master"
+    },
+    {
+      "event_id": "37d88559-0c7b-4ece-956d-222cad5926df",
+      "event": "task/progress",
+      "at": "2026-12-03T06:11:00.988164Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Implementer launched",
+      "attempt_id": "bb72bc30-9abc-4dd9-a3bc-e30fc369de8b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a54a1ecb-4682-4bec-9d1d-a4a13ed630b4",
+      "event": "task/progress",
+      "at": "2026-12-03T06:11:21.422626Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Reproducing the restore case failure under CPU load"
+    },
+    {
+      "event_id": "fe34f0e6-3b72-44ba-8fcf-cece12657b42",
+      "event": "task/progress",
+      "at": "2026-12-03T06:21:49.585784Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Cause found: Later is UNPLANNED between sunrise-2h and nautical dawn at the default site"
+    },
+    {
+      "event_id": "ad0c14fa-7ac1-45e3-b185-e56c71bbf928",
+      "event": "task/progress",
+      "at": "2026-12-03T06:23:17.947702Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Running the three restore cases 12x each under CPU load"
+    },
+    {
+      "event_id": "a8fb6cd7-fb67-43a3-9273-e856bbfc2ef5",
+      "event": "task/progress",
+      "at": "2026-12-03T06:25:07.275896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6e81a2ac-6839-4039-83f7-b205e8a8cc02",
+      "event": "task/progress",
+      "at": "2026-12-03T06:25:07.322034Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3ee31e78-dd22-4834-a01c-35fc9b30f27d",
+      "event": "check/passed",
+      "at": "2026-12-03T06:25:07.330137Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b0a32234c6c2d03cfe151a67be706f9af3aa4ac8",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e06e1d05-eac6-4d3e-916c-0de6cb7c5b3c",
+      "event": "task/progress",
+      "at": "2026-12-03T06:25:11.571503Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Running tools/run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "24a2eded-53d9-459b-87d4-d30ed506f447",
+      "event": "ticket/note",
+      "at": "2026-12-03T06:25:22.532782Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and cause (implementer):\n- The failing run's log shows: \"Timeout waiting for task 'Later' in state WAITING, shown as 'UNPLANNED'\" (case 30.9 s). The task was not late; it was UNPLANNED.\n- Load is not the cause. Instrumented runs measured START -> Later WAITING at 0.00 s both alone and inside the full parallel suite (249/249). The 1022 uploads take about 13.6 s.\n- Cause: time-of-day dependency. update_plan() ends the plan at the sunrise that ends the current night, or extends it to the end of the scheduler's next night when that is later. The case uses the default test site (48.15 N, 17.11 E) and puts Later's window 2 h ahead. Between sunrise-2h and nautical dawn the window opens after the plan end, so Later becomes UNPLANNED (\"no time left tonight\"). A probe built from the agent's own sky/night functions gives 04:30-05:05 UTC on 2026-12-03 (06:30-07:05 EET); the owner's run at 06:31 EET fell inside it, and the later single runs fell outside it.\n- Deterministic reproduction: with the site moved to local solar time 05:48 (the solar time at Bratislava at 04:40 UTC), the unchanged case fails the same way: UNPLANNED, assertion at wait_task_state(\"Later\", \"WAITING\", 15), 30.1 s.\nFix (test-only, indigo_test/integration/test_agent_scheduler.c):\n- restore_while_idle_and_started_keeps_the_unsafe_hold sets the site to noon, set_site(0, longitude_at_hour(12)), as hooks_run_at_start_idle_and_stop already does, so the plan reaches the sunrise after the next sunset at any time of day.\n- fill_saved_tasks() replaces the fixed 3 s sleep with a wait (up to 30 s) until the saved configuration has NEXT_TASK_ID = task count + 1, i.e. the save of all uploaded tasks is complete before CONFIG.LOAD.\n- Checked: restart_with_tasks() already waits for the whole list. The other 2 h \"Later\" window cases do not assert WAITING/planned and passed inside the bad window in the owner's run. The remaining 3 s sleeps are message-count settle waits, not bulk-upload waits.\nResults under load (",
+      "tokens": null
+    },
+    {
+      "event_id": "9b3dc590-07db-4295-b8e7-3720726be4fe",
+      "event": "ticket/note",
+      "at": "2026-12-03T06:37:43.329264Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-03: fix both 237720e4 and 2bfa8698 and commit them; the owner is away and will not answer questions. Open points are recorded as notes; conservative choices are taken. After 237720e4 the recorded run on master is repeated and its record committed.",
+      "tokens": null
+    },
+    {
+      "event_id": "cd8ba7cb-452d-4abc-b7e0-de90f894239c",
+      "event": "ticket/note",
+      "at": "2026-12-03T06:38:17.965406Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Final tree: flow check (whitespace) passed; python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree: 271/271 OK (integration 249/249, two-server 10/10), exit 0.",
+      "tokens": null
+    },
+    {
+      "event_id": "840bc08b-b2de-4283-9b5f-224cd9c33dae",
+      "event": "task/progress",
+      "at": "2026-12-03T06:38:18.087563Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6f68bf8b-e755-46c2-bb7b-15abb5d1e188",
+      "text": "Implementation done: site fix + deterministic save wait; 271/271 OK"
+    },
+    {
+      "event_id": "69c0df4a-1683-471f-bad0-c394d9a912cc",
+      "event": "task/progress",
+      "at": "2026-12-03T06:38:38.657470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "facb8b02-96e6-4501-92e3-e9acd3d5a182",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d3d73455-771a-4a34-9c44-38f9c531244c",
+      "event": "review/started",
+      "at": "2026-12-03T06:38:38.658056Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "c8953a42-f13d-43e5-b3d2-017d328ff893",
+      "event": "task/progress",
+      "at": "2026-12-03T06:38:55.804916Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "facb8b02-96e6-4501-92e3-e9acd3d5a182",
+      "text": "Reviewer launched",
+      "attempt_id": "9d052fde-890a-4f74-b7c6-c55c310ad857",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "497f8f9e-497f-4231-b1b8-753f8f07e470",
+      "event": "task/progress",
+      "at": "2026-12-03T06:40:03.151430Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "facb8b02-96e6-4501-92e3-e9acd3d5a182",
+      "text": "Building scratch copy: original and six 2h-window cases with site in the dawn window"
+    },
+    {
+      "event_id": "74fe8de8-6479-44f1-9f63-b3df1f94fa30",
+      "event": "task/progress",
+      "at": "2026-12-03T06:41:32.245773Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "facb8b02-96e6-4501-92e3-e9acd3d5a182",
+      "text": "Running the three restore_while_ cases from the worktree build"
+    },
+    {
+      "event_id": "a5a3e16e-89b1-4c22-a147-fd76fbefa2ab",
+      "event": "task/progress",
+      "at": "2026-12-03T06:42:00.585944Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "facb8b02-96e6-4501-92e3-e9acd3d5a182",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c92c1f94-4990-413c-838c-eccc023488eb",
+      "event": "review/passed",
+      "at": "2026-12-03T06:42:00.586702Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "facb8b02-96e6-4501-92e3-e9acd3d5a182",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b0a32234c6c2d03cfe151a67be706f9af3aa4ac8"
+    },
+    {
+      "event_id": "33891e26-825d-4b47-a696-ecb6c8e2142d",
+      "event": "ticket/closed",
+      "at": "2026-12-03T06:42:16.895550Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-03T06:42:16.895503Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8b1a9a344af92bd9fd56e45f638077c68055ac2d"
+  },
+  "priority": "high",
+  "severity": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b0a32234c6c2d03cfe151a67be706f9af3aa4ac8",
+        "tree": "061a29777d00b0faa459bb3aecc7c56773a2db1e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T06:25:07.320257Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/237720e4-42f1-4aea-8844-6d841990a8a5/061a29777d00-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "No defects. Cause confirmed: indigo_agent_scheduler_publish.c:384-391 ends the plan at indigo_scheduler_night_end() (sky.c:528-545, the sunrise ending the current night) or the next nautical night's end, which is earlier while that night is still running; publish.c:486-487 then marks Later 'no time left tonight', matching rectest_run.log:799 'shown as UNPLANNED'. Reproduced in a scratch copy: the case with set_site(48.15, longitude_at_hour(5.8)) fails at wait_task_state(\"Later\", \"WAITING\", 15) with UNPLANNED. Noon site (test_agent_scheduler.c:8720): longitude_at_hour() reads time(NULL) at call (3525-3529); at latitude 0 the plan end is the sunrise after the next sunset, about 18 h ahead, whatever the date; same pattern as hooks_run_at_start_idle_and_stop (2432); the case still waits for Later WAITING with the scheduler started and idle before the restore and the unsafe hold. fill_saved_tasks (8643-8653): fresh private config per case (case_child 9063), upload() waits until each row is listed, so check_task_list() = all tasks with IDs 1..N and NEXT_TASK_ID = N+1 is the final save; schedule_save sets save_due = now + SAVE_DELAY (2 s), and scheduler_pass (exec.c:1382) saves at the 0.5 s tick also while stopped; the 30 s wait is bounded. The three restore_while_ cases pass on the worktree build (3/3). Other 2 h window cases: with the site moved into the dawn window, disabled_idle_hook_is_skipped_and_reported_once, missing_idle_hook_task_is_reported_once, shared_idle_and_shutdown_hook_runs_once, unsafe_hold_aborts_the_idle_hook, lock_is_held_from_start_to_stop, estimates_do_not_warn_under_the_owner and running_task_restored_without_using_a_retry all passed, so none depends on Later being planned. Test-only, formatting matches the rules.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b0a32234c6c2d03cfe151a67be706f9af3aa4ac8",
+        "tree": "061a29777d00b0faa459bb3aecc7c56773a2db1e",
+        "at": "2026-12-03T06:42:00.585824Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-03T06:25:22.532243Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and cause (implementer):\n- The failing run's log shows: \"Timeout waiting for task 'Later' in state WAITING, shown as 'UNPLANNED'\" (case 30.9 s). The task was not late; it was UNPLANNED.\n- Load is not the cause. Instrumented runs measured START -> Later WAITING at 0.00 s both alone and inside the full parallel suite (249/249). The 1022 uploads take about 13.6 s.\n- Cause: time-of-day dependency. update_plan() ends the plan at the sunrise that ends the current night, or extends it to the end of the scheduler's next night when that is later. The case uses the default test site (48.15 N, 17.11 E) and puts Later's window 2 h ahead. Between sunrise-2h and nautical dawn the window opens after the plan end, so Later becomes UNPLANNED (\"no time left tonight\"). A probe built from the agent's own sky/night functions gives 04:30-05:05 UTC on 2026-12-03 (06:30-07:05 EET); the owner's run at 06:31 EET fell inside it, and the later single runs fell outside it.\n- Deterministic reproduction: with the site moved to local solar time 05:48 (the solar time at Bratislava at 04:40 UTC), the unchanged case fails the same way: UNPLANNED, assertion at wait_task_state(\"Later\", \"WAITING\", 15), 30.1 s.\nFix (test-only, indigo_test/integration/test_agent_scheduler.c):\n- restore_while_idle_and_started_keeps_the_unsafe_hold sets the site to noon, set_site(0, longitude_at_hour(12)), as hooks_run_at_start_idle_and_stop already does, so the plan reaches the sunrise after the next sunset at any time of day.\n- fill_saved_tasks() replaces the fixed 3 s sleep with a wait (up to 30 s) until the saved configuration has NEXT_TASK_ID = task count + 1, i.e. the save of all uploaded tasks is complete before CONFIG.LOAD.\n- Checked: restart_with_tasks() already waits for the whole list. The other 2 h \"Later\" window cases do not assert WAITING/planned and passed inside the bad window in the owner's run. The remaining 3 s sleeps are message-count settle waits, not bulk-upload waits.\nResults under load (6 busy-loop CPU burners plus 12 case instances in parallel, 3 rounds, load average 23 on 6 CPUs):\n- restore_while_a_task_runs_keeps_the_passes 12/12, restore_while_a_task_runs_keeps_the_unsafe_hold 12/12, restore_while_idle_and_started_keeps_the_unsafe_hold 12/12.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T06:37:43.328687Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-03: fix both 237720e4 and 2bfa8698 and commit them; the owner is away and will not answer questions. Open points are recorded as notes; conservative choices are taken. After 237720e4 the recorded run on master is repeated and its record committed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T06:38:17.964849Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Final tree: flow check (whitespace) passed; python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree: 271/271 OK (integration 249/249, two-server 10/10), exit 0.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8b1a9a344af92bd9fd56e45f638077c68055ac2d",
+      "tree": "061a29777d00b0faa459bb3aecc7c56773a2db1e",
+      "base": "master",
+      "at": "2026-12-03T06:42:16.608372Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-03T06:04:29.575021Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-03T06:07:31.244940Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2057230.64,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 28,
+    "sha256": "a1d7788776e8dacc3e1b545a65c6f111b2f133e56db6f75617154acb81588b8a"
+  }
+}
