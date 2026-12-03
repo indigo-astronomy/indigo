@@ -1,0 +1,637 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c1702cf5-0220-4136-a02d-9543dcdc1a7e",
+  "revision": 31,
+  "title": "ccd_sbig: update all Linux SBIG libraries to INDI 4.9.9",
+  "description": "Bring every bundled Linux SBIG Universal Driver library in indigo_drivers/ccd_sbig/bin_externals/sbigudrv/lib/Linux to version 4.9.9 from indilib/indi-3rdparty (https://github.com/indilib/indi-3rdparty/tree/master/libsbig). Cover x86 (32-bit), x64 (x86_64), arm (armhf) and arm64 (aarch64). The x86, x64 and arm libraries currently identify as 4.84-LINUX. The arm64 library already identifies as 4.99-LINUX: compare it with the INDI artifact and retain it if identical.\n\nRecord the upstream revision and artifact used for each architecture. The current INDI tree lists x64, armhf and arm64. For 32-bit x86, look in INDI history or its release artifacts for a verified 4.9.9 i386 binary. If none is available, flag that architecture as unresolved for the owner and preserve existing support.\n\nMake the Linux build and packaging changes needed to link and load the supplied libraries. Verify library version and target architecture for each, and test the Linux driver using the real library wherever the target is available. The macOS library and macOS build and packaging are outside this ticket.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-03T11:41:19.858188Z",
+  "status": "closed",
+  "branch": "ticket/c1702cf5-0220-4136-a02d-9543dcdc1a7e",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a4e66bd5-2506-4cae-9a91-c78c8bff4d42",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T11:50:56.238564Z",
+          "last_activity_at": "2026-12-03T12:00:50.264147Z",
+          "ended_at": "2026-12-03T12:00:50.264147Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 594025.583,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T11:50:56.238564Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/c1702cf5-0220-4136-a02d-9543dcdc1a7e"
+        },
+        {
+          "at": "2026-12-03T12:00:50.264147Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 594025.583,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3d8640af-ed81-42ca-80fe-1132ed1dc761",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T12:00:50.264443Z",
+          "last_activity_at": "2026-12-03T12:02:52.448045Z",
+          "ended_at": "2026-12-03T12:02:52.448045Z",
+          "outcome": {
+            "summary": "Independent review passed: no concrete regression found in the candidate. Reviewed complete diff, common driver build/install/uninstall/clean integration, Linux architecture selection, SONAME link lifecycle, SDK CMake installation, existing INDIGO server and EthSim2/fake-SDK consumers, and provenance documentation. Independently checked three SHA-256 values, ELF class/machine, 4.99-LINUX strings, SBIGUnivDrvCommand presence, SONAME and NEEDED entries; confirmed x86 archive and macOS dylib byte-identical to master. All 16 make dry-runs for x86/x64/arm/arm64 all/install/uninstall/clean succeeded with expected selections and links; git diff --check passed. macOS build branch and Xcode project are unchanged. No runtime tests or native builds executed, as requested. CMake configuration/install was inspected only because cmake is unavailable. Existing recorded owner-disposition points remain: unavailable i386 4.9.9, ARM glibc >=2.28 compatibility, existing ARM64 4 KiB segment limitation, and stale Xcode navigation-only Linux references; this verdict does not resolve them or authorize closure.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 122183.602,
+          "tokens": null
+        },
+        {
+          "attempt_id": "04fcfa05-9975-4d0f-b7cc-ea6693b01cee",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T12:06:01.352787Z",
+          "last_activity_at": "2026-12-03T12:06:49.944713Z",
+          "ended_at": "2026-12-03T12:06:49.944713Z",
+          "outcome": {
+            "summary": "Independent supplemental review passed at 4ed0e75f65b26aac89075ed63396e568df01a4e9. The only difference from the previously reviewed candidate is the owner-approved correction of three Linux SBIG navigator references. plutil -lint and git diff --check pass. Independently parsed old and new project plists: exactly the ARM, x64 and ARM64 PBXFileReference objects differ; IDs, all other project objects, groups, targets, build phases and build memberships are unchanged. Resolved each parent group chain to its existing ELF libsbig.so and confirmed no PBXBuildFile references any changed object. This resolves the stale Xcode navigator observation without changing macOS build/link/embed behavior or library bytes. Prior Linux review remains applicable because its files are unchanged. No runtime tests, native builds or UI execution performed. Existing i386 availability, ARM glibc minimum and ARM64 page-size points remain for owner disposition; no new open points. Ticket not closed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 48591.926,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T12:00:50.264443Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T12:02:52.448045Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review passed: no concrete regression found in the candidate. Reviewed complete diff, common driver build/install/uninstall/clean integration, Linux architecture selection, SONAME link lifecycle, SDK CMake installation, existing INDIGO server and EthSim2/fake-SDK consumers, and provenance documentation. Independently checked three SHA-256 values, ELF class/machine, 4.99-LINUX strings, SBIGUnivDrvCommand presence, SONAME and NEEDED entries; confirmed x86 archive and macOS dylib byte-identical to master. All 16 make dry-runs for x86/x64/arm/arm64 all/install/uninstall/clean succeeded with expected selections and links; git diff --check passed. macOS build branch and Xcode project are unchanged. No runtime tests or native builds executed, as requested. CMake configuration/install was inspected only because cmake is unavailable. Existing recorded owner-disposition points remain: unavailable i386 4.9.9, ARM glibc >=2.28 compatibility, existing ARM64 4 KiB segment limitation, and stale Xcode navigation-only Linux references; this verdict does not resolve them or authorize closure."
+        },
+        {
+          "at": "2026-12-03T12:06:01.352787Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T12:06:49.944713Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent supplemental review passed at 4ed0e75f65b26aac89075ed63396e568df01a4e9. The only difference from the previously reviewed candidate is the owner-approved correction of three Linux SBIG navigator references. plutil -lint and git diff --check pass. Independently parsed old and new project plists: exactly the ARM, x64 and ARM64 PBXFileReference objects differ; IDs, all other project objects, groups, targets, build phases and build memberships are unchanged. Resolved each parent group chain to its existing ELF libsbig.so and confirmed no PBXBuildFile references any changed object. This resolves the stale Xcode navigator observation without changing macOS build/link/embed behavior or library bytes. Prior Linux review remains applicable because its files are unchanged. No runtime tests, native builds or UI execution performed. Existing i386 availability, ARM glibc minimum and ARM64 page-size points remain for owner disposition; no new open points. Ticket not closed."
+        }
+      ],
+      "result": {
+        "summary": "Independent supplemental review passed at 4ed0e75f65b26aac89075ed63396e568df01a4e9. The only difference from the previously reviewed candidate is the owner-approved correction of three Linux SBIG navigator references. plutil -lint and git diff --check pass. Independently parsed old and new project plists: exactly the ARM, x64 and ARM64 PBXFileReference objects differ; IDs, all other project objects, groups, targets, build phases and build memberships are unchanged. Resolved each parent group chain to its existing ELF libsbig.so and confirmed no PBXBuildFile references any changed object. This resolves the stale Xcode navigator observation without changing macOS build/link/embed behavior or library bytes. Prior Linux review remains applicable because its files are unchanged. No runtime tests, native builds or UI execution performed. Existing i386 availability, ARM glibc minimum and ARM64 page-size points remain for owner disposition; no new open points. Ticket not closed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 170775.528,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e714085c-b5b7-470b-a95b-388cef87c606",
+      "event": "ticket/created",
+      "at": "2026-12-03T11:41:19.859095Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "eb220583-f357-46e0-bb45-a4bb249b044a",
+      "event": "ticket/confirmed",
+      "at": "2026-12-03T11:50:28.728552Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a57564ef-03cc-4481-b217-755ba551488f",
+      "event": "task/progress",
+      "at": "2026-12-03T11:50:56.240297Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "text": "Implementation started on branch ticket/c1702cf5-0220-4136-a02d-9543dcdc1a7e"
+    },
+    {
+      "event_id": "4d727ff5-33b4-4f4e-8b28-b69e6cb4d5ce",
+      "event": "ticket/started",
+      "at": "2026-12-03T11:50:56.259138Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/c1702cf5-0220-4136-a02d-9543dcdc1a7e",
+      "base": "master"
+    },
+    {
+      "event_id": "66f73918-aec7-4364-983a-c9a762dff5cf",
+      "event": "task/progress",
+      "at": "2026-12-03T11:51:28.754547Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "text": "Inspecting Linux SDK binaries, build links and available verification targets",
+      "attempt_id": "a4e66bd5-2506-4cae-9a91-c78c8bff4d42",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6283bd9f-8147-4043-a6a4-db73485274b0",
+      "event": "ticket/note",
+      "at": "2026-12-03T11:53:38.116917Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Verification plan: inspect all upstream and bundled ELF/archive architectures, version strings, SONAMEs, exported SBIGUnivDrvCommand and hashes; preserve macOS bytes and inspect unchanged macOS build commands; replace available Linux 4.9.9 artifacts with matching runtime SONAME links; dry-run Linux build/install/uninstall for every architecture and exercise staged SDK packaging locally; run existing non-interactive fake-SDK suite through tools/run_driver_test.py and flow checks. No Linux runtime or EthSim2 endpoint is currently available, so real Linux loading/camera tests are unavailable and will be reported. No physical hardware test is planned.",
+      "tokens": null
+    },
+    {
+      "event_id": "1abd4c49-757d-4e32-8a56-3cabbc73e94d",
+      "event": "task/progress",
+      "at": "2026-12-03T11:54:11.636437Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "text": "Preparing SDK replacement and Linux SONAME build/install links"
+    },
+    {
+      "event_id": "aa1b3419-0749-4944-af25-b15ffcbcb960",
+      "event": "task/progress",
+      "at": "2026-12-03T11:54:32.284232Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "text": "Building native dependencies and running non-interactive fake-SDK baseline"
+    },
+    {
+      "event_id": "24ef2ed6-7152-4dd2-afbe-734cfc6222c7",
+      "event": "ticket/note",
+      "at": "2026-12-03T11:55:58.004098Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner confirmed that no Linux test target is available and requested proceeding without a runtime test. Use static checks of the ELF architectures, versions, library names and packaging. Disclose the runtime verification limit.",
+      "tokens": null
+    },
+    {
+      "event_id": "04c715fe-1ad3-4c43-a3b9-5d4151817382",
+      "event": "ticket/note",
+      "at": "2026-12-03T11:57:05.309300Z",
+      "actor": "human/Peter Polakovic",
+      "text": "The dependency-only native baseline started before the owner requested no tests and exited 2 before executing any tests: hdiutil could not mount the FTDI DMG (Device not configured), and bundled libusb failed linking with missing usbi_* symbols. No driver baseline ran and zero runtime cases executed. No retries or further runtime tests will run. Remaining verification is static artifact inspection, make dry-runs and Factory whitespace check only, per the updated instruction.",
+      "tokens": null
+    },
+    {
+      "event_id": "00576429-be70-42d6-a712-4f219e2f58c1",
+      "event": "task/progress",
+      "at": "2026-12-03T11:59:00.843695Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "text": "Checking artifact metadata and Linux build/install dry-runs without runtime tests"
+    },
+    {
+      "event_id": "13ccb600-b96f-403f-8ce8-5bf772d2d505",
+      "event": "ticket/note",
+      "at": "2026-12-03T11:59:37.368433Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Artifact evidence: all three shared libraries exactly match INDI revision 1c51c3828a2a5a340a5efa01a7b8bd25e05ad150. libsbig_x64.bin SHA256 a2dea8fddbdc395a093dab56008f4ab8e3bcb33646f1caad067c1e0bbbade26c; libsbig_armhf.bin 2640fce484a0107f935aa8595f48a51f1231e8c0883d5493e03f88b23c9d7179; libsbig_arm64.bin 798743095332139caf7abe1edb03317c23454a19e89b2e634febb5cfeb49cd32. All identify 4.99-LINUX, export SBIGUnivDrvCommand and have correct ELF machines (62/40/183). Existing ARM64 SHA256 f880a637a9367e9d6c04b5a52e6174565d78295421fafb528c3d952a9dc0ce3d differs from upstream and had SONAME libsbigudrv.so; the upstream replacement has SONAME libsbig.so.4. x86 archive and macOS dylib are byte-identical to baseline. Metadata requirements: x64 glibc >=2.14/libusb-1.0; ARM hard-float ARMv6 glibc >=2.28/libudev.so.1; ARM64 glibc >=2.17/libudev.so.1, with existing 4 KiB segment-alignment limitation. README records provenance and checksums.",
+      "tokens": null
+    },
+    {
+      "event_id": "c144524c-eb25-4a01-b19e-87cefc729b86",
+      "event": "ticket/note",
+      "at": "2026-12-03T11:59:52.173848Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Static verification passed: SHA256/ELF machine/version/export/SONAME/file mode for x64, ARM and ARM64; original x86 and macOS bytes; 16 make -n mappings (all/install/uninstall/clean for all four Linux architectures); byte-for-byte identical macOS make -n output for those four targets against the original driver-local include; git diff --check. CMake Linux install selection and DESTDIR-aware SONAME link inspected, not executed (cmake unavailable). No runtime tests executed. Open points for owner disposition: i386 4.9.9 unavailable (last INDI i386 libsbig32.bin at 29fea0e3dbd617566399d3d1858be17a0212af8b has SHA256 fcb491ee1646ff3dfe423f4f0eeb4adbd1a438551174e9a17f640fe1db22f8ce and reports 4.84; removed by e596269e1b574b91676a4b493bd94401c3fda92c; all 57 GitHub releases have zero binary assets); Linux runtime verification unavailable and waived by owner; Xcode navigation-only references still name three replaced Linux files, deliberately untouched to preserve requested macOS scope. No Xcode build/link/embed references changed. The new ARM library raises the required glibc version to 2.28; documented. Existing ARM64 page-size limitation remains documented.",
+      "tokens": null
+    },
+    {
+      "event_id": "8ae5d336-c0e6-40b5-9459-712da82dca27",
+      "event": "task/progress",
+      "at": "2026-12-03T12:00:09.366052Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7009cd6e-bb1f-4a91-bec7-4f0330615a2a",
+      "event": "task/progress",
+      "at": "2026-12-03T12:00:09.449728Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "00a3e5d9-b07d-48df-8bab-d0ec2d41c01a",
+      "event": "check/passed",
+      "at": "2026-12-03T12:00:09.452758Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "67caf4f3a198e395dfbbaaaf1e1df3749f86f6d2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "5766dde0-4ce6-40d4-bc4a-0e2371a734cf",
+      "event": "task/progress",
+      "at": "2026-12-03T12:00:28.052304Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "20e7bf37-162b-493a-865d-09d5063154fe",
+      "text": "Implementation ready for independent review; structural check passed, i386 remains 4.84"
+    },
+    {
+      "event_id": "44dc196d-87a8-4eff-9d05-af7f6f2cbbf7",
+      "event": "task/progress",
+      "at": "2026-12-03T12:00:50.264524Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "text": "Review started"
+    },
+    {
+      "event_id": "84dcfddf-2294-463d-9d37-02258ad8fd06",
+      "event": "review/started",
+      "at": "2026-12-03T12:00:50.266623Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "b5cfc6a9-3410-4cbc-8f80-ffe90ae860da",
+      "event": "task/progress",
+      "at": "2026-12-03T12:01:21.990440Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "text": "Reviewing Linux SDK mappings, packaging and unchanged macOS behavior",
+      "attempt_id": "3d8640af-ed81-42ca-80fe-1132ed1dc761",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0c1de432-82a5-4d33-83de-94f91f213b42",
+      "event": "task/progress",
+      "at": "2026-12-03T12:02:04.298691Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "text": "Checking ELF metadata, dry-run architecture mappings and SDK consumers"
+    },
+    {
+      "event_id": "7fe64729-a078-47b0-ae29-8aced875a124",
+      "event": "task/progress",
+      "at": "2026-12-03T12:02:52.448181Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f0478e00-5478-4613-aa66-c10aff7a609a",
+      "event": "review/passed",
+      "at": "2026-12-03T12:02:52.450787Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "67caf4f3a198e395dfbbaaaf1e1df3749f86f6d2"
+    },
+    {
+      "event_id": "11429b7a-7c73-427c-b530-fe79eb8d8362",
+      "event": "ticket/note",
+      "at": "2026-12-03T12:04:24.896119Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner expands the ticket to fix the three stale Linux SBIG library file references in the Xcode project navigator. Point them to the new Linux artifacts. Preserve macOS library bytes and all build/link/embed memberships. Continue without runtime tests.",
+      "tokens": null
+    },
+    {
+      "event_id": "89d5beb8-d787-4be6-822d-6475527d1ab7",
+      "event": "task/progress",
+      "at": "2026-12-03T12:04:52.336577Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Updating the three Linux SBIG Xcode navigator references approved by the owner"
+    },
+    {
+      "event_id": "0dce4466-1c1f-4782-823e-522f31a93f17",
+      "event": "ticket/note",
+      "at": "2026-12-03T12:05:39.694005Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner-approved Xcode follow-up complete: updated just the three Linux SBIG navigator reference paths and comments to libsbig.so, changing ARM/x64 archive.ar type to file. Retained all IDs. plutil -lint passed. Parsed original/final PBX plist objects: exactly these three PBXFileReference objects differ; all groups, build files, build phases, target settings, x86 static archive and macOS objects are unchanged. Resolved each parent PBXGroup path to the actual tracked ARM/x64/ARM64 ELF file and confirmed no PBXBuildFile membership. git diff --check passed. No runtime tests ran. The previous stale-Xcode observation is resolved.",
+      "tokens": null
+    },
+    {
+      "event_id": "4f2dcc11-bccd-4273-b433-90585d8437e0",
+      "event": "task/progress",
+      "at": "2026-12-03T12:05:45.947516Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "93078e15-7fc1-43cd-a723-d8bd5230540c",
+      "event": "task/progress",
+      "at": "2026-12-03T12:05:46.029310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "924cd7f7-e832-4c1d-88eb-cc4360ffdd81",
+      "event": "check/passed",
+      "at": "2026-12-03T12:05:46.032005Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "4ed0e75f65b26aac89075ed63396e568df01a4e9",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "cef552ba-c2d9-4f04-97b8-31ff1dd1236e",
+      "event": "task/progress",
+      "at": "2026-12-03T12:06:01.353297Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "text": "Review started"
+    },
+    {
+      "event_id": "abf54481-bc78-45ec-a896-cb17c31a37c3",
+      "event": "review/started",
+      "at": "2026-12-03T12:06:01.378297Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "e48f85a8-2bb6-4ef9-9480-e2f28c837ce7",
+      "event": "task/progress",
+      "at": "2026-12-03T12:06:24.099878Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "text": "Reviewing the three corrected Linux Xcode navigator references",
+      "attempt_id": "04fcfa05-9975-4d0f-b7cc-ea6693b01cee",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9acb103d-7d47-4b70-a34c-f535605773ef",
+      "event": "task/progress",
+      "at": "2026-12-03T12:06:49.944837Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "11af6a10-0536-4d06-9ef9-fe4705cf2801",
+      "event": "review/passed",
+      "at": "2026-12-03T12:06:49.947139Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "5c37b084-5bf3-454d-bd8a-57b62a2fd530",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4ed0e75f65b26aac89075ed63396e568df01a4e9"
+    },
+    {
+      "event_id": "9d3d1d92-9a53-48cc-a05b-35f2c38bb611",
+      "event": "ticket/closed",
+      "at": "2026-12-03T12:09:34.510857Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-03T12:09:34.510821Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "d533f34cda30803a019d1b157e57483375ed6224"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "67caf4f3a198e395dfbbaaaf1e1df3749f86f6d2",
+        "tree": "0811701e65631e0d2f7c4244f6bbec96dffbdf1b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T12:00:09.448295Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/c1702cf5-0220-4136-a02d-9543dcdc1a7e/0811701e6563-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4ed0e75f65b26aac89075ed63396e568df01a4e9",
+        "tree": "fbd60993b08c764903341a7f4795329c66a5fb7e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T12:05:46.028136Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/c1702cf5-0220-4136-a02d-9543dcdc1a7e/fbd60993b08c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review passed: no concrete regression found in the candidate. Reviewed complete diff, common driver build/install/uninstall/clean integration, Linux architecture selection, SONAME link lifecycle, SDK CMake installation, existing INDIGO server and EthSim2/fake-SDK consumers, and provenance documentation. Independently checked three SHA-256 values, ELF class/machine, 4.99-LINUX strings, SBIGUnivDrvCommand presence, SONAME and NEEDED entries; confirmed x86 archive and macOS dylib byte-identical to master. All 16 make dry-runs for x86/x64/arm/arm64 all/install/uninstall/clean succeeded with expected selections and links; git diff --check passed. macOS build branch and Xcode project are unchanged. No runtime tests or native builds executed, as requested. CMake configuration/install was inspected only because cmake is unavailable. Existing recorded owner-disposition points remain: unavailable i386 4.9.9, ARM glibc >=2.28 compatibility, existing ARM64 4 KiB segment limitation, and stale Xcode navigation-only Linux references; this verdict does not resolve them or authorize closure.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "67caf4f3a198e395dfbbaaaf1e1df3749f86f6d2",
+        "tree": "0811701e65631e0d2f7c4244f6bbec96dffbdf1b",
+        "at": "2026-12-03T12:02:52.447496Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent supplemental review passed at 4ed0e75f65b26aac89075ed63396e568df01a4e9. The only difference from the previously reviewed candidate is the owner-approved correction of three Linux SBIG navigator references. plutil -lint and git diff --check pass. Independently parsed old and new project plists: exactly the ARM, x64 and ARM64 PBXFileReference objects differ; IDs, all other project objects, groups, targets, build phases and build memberships are unchanged. Resolved each parent group chain to its existing ELF libsbig.so and confirmed no PBXBuildFile references any changed object. This resolves the stale Xcode navigator observation without changing macOS build/link/embed behavior or library bytes. Prior Linux review remains applicable because its files are unchanged. No runtime tests, native builds or UI execution performed. Existing i386 availability, ARM glibc minimum and ARM64 page-size points remain for owner disposition; no new open points. Ticket not closed.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "4ed0e75f65b26aac89075ed63396e568df01a4e9",
+        "tree": "fbd60993b08c764903341a7f4795329c66a5fb7e",
+        "at": "2026-12-03T12:06:49.944419Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-03T11:53:38.114250Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Verification plan: inspect all upstream and bundled ELF/archive architectures, version strings, SONAMEs, exported SBIGUnivDrvCommand and hashes; preserve macOS bytes and inspect unchanged macOS build commands; replace available Linux 4.9.9 artifacts with matching runtime SONAME links; dry-run Linux build/install/uninstall for every architecture and exercise staged SDK packaging locally; run existing non-interactive fake-SDK suite through tools/run_driver_test.py and flow checks. No Linux runtime or EthSim2 endpoint is currently available, so real Linux loading/camera tests are unavailable and will be reported. No physical hardware test is planned.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T11:55:58.001082Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner confirmed that no Linux test target is available and requested proceeding without a runtime test. Use static checks of the ELF architectures, versions, library names and packaging. Disclose the runtime verification limit.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T11:57:05.306107Z",
+        "actor": "human/Peter Polakovic",
+        "text": "The dependency-only native baseline started before the owner requested no tests and exited 2 before executing any tests: hdiutil could not mount the FTDI DMG (Device not configured), and bundled libusb failed linking with missing usbi_* symbols. No driver baseline ran and zero runtime cases executed. No retries or further runtime tests will run. Remaining verification is static artifact inspection, make dry-runs and Factory whitespace check only, per the updated instruction.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T11:59:37.365981Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Artifact evidence: all three shared libraries exactly match INDI revision 1c51c3828a2a5a340a5efa01a7b8bd25e05ad150. libsbig_x64.bin SHA256 a2dea8fddbdc395a093dab56008f4ab8e3bcb33646f1caad067c1e0bbbade26c; libsbig_armhf.bin 2640fce484a0107f935aa8595f48a51f1231e8c0883d5493e03f88b23c9d7179; libsbig_arm64.bin 798743095332139caf7abe1edb03317c23454a19e89b2e634febb5cfeb49cd32. All identify 4.99-LINUX, export SBIGUnivDrvCommand and have correct ELF machines (62/40/183). Existing ARM64 SHA256 f880a637a9367e9d6c04b5a52e6174565d78295421fafb528c3d952a9dc0ce3d differs from upstream and had SONAME libsbigudrv.so; the upstream replacement has SONAME libsbig.so.4. x86 archive and macOS dylib are byte-identical to baseline. Metadata requirements: x64 glibc >=2.14/libusb-1.0; ARM hard-float ARMv6 glibc >=2.28/libudev.so.1; ARM64 glibc >=2.17/libudev.so.1, with existing 4 KiB segment-alignment limitation. README records provenance and checksums.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T11:59:52.172351Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Static verification passed: SHA256/ELF machine/version/export/SONAME/file mode for x64, ARM and ARM64; original x86 and macOS bytes; 16 make -n mappings (all/install/uninstall/clean for all four Linux architectures); byte-for-byte identical macOS make -n output for those four targets against the original driver-local include; git diff --check. CMake Linux install selection and DESTDIR-aware SONAME link inspected, not executed (cmake unavailable). No runtime tests executed. Open points for owner disposition: i386 4.9.9 unavailable (last INDI i386 libsbig32.bin at 29fea0e3dbd617566399d3d1858be17a0212af8b has SHA256 fcb491ee1646ff3dfe423f4f0eeb4adbd1a438551174e9a17f640fe1db22f8ce and reports 4.84; removed by e596269e1b574b91676a4b493bd94401c3fda92c; all 57 GitHub releases have zero binary assets); Linux runtime verification unavailable and waived by owner; Xcode navigation-only references still name three replaced Linux files, deliberately untouched to preserve requested macOS scope. No Xcode build/link/embed references changed. The new ARM library raises the required glibc version to 2.28; documented. Existing ARM64 page-size limitation remains documented.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T12:04:24.893863Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner expands the ticket to fix the three stale Linux SBIG library file references in the Xcode project navigator. Point them to the new Linux artifacts. Preserve macOS library bytes and all build/link/embed memberships. Continue without runtime tests.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T12:05:39.689612Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner-approved Xcode follow-up complete: updated just the three Linux SBIG navigator reference paths and comments to libsbig.so, changing ARM/x64 archive.ar type to file. Retained all IDs. plutil -lint passed. Parsed original/final PBX plist objects: exactly these three PBXFileReference objects differ; all groups, build files, build phases, target settings, x86 static archive and macOS objects are unchanged. Resolved each parent PBXGroup path to the actual tracked ARM/x64/ARM64 ELF file and confirmed no PBXBuildFile membership. git diff --check passed. No runtime tests ran. The previous stale-Xcode observation is resolved.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "d533f34cda30803a019d1b157e57483375ed6224",
+      "tree": "fbd60993b08c764903341a7f4795329c66a5fb7e",
+      "base": "master",
+      "at": "2026-12-03T12:09:34.317306Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-03T11:41:19.858188Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-03T11:50:28.727731Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 764801.111,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 41,
+    "sha256": "fc09733ed434a981756ea59cac81d42d1c60a67e778dcbb3a6d4ede20e68d940"
+  }
+}
