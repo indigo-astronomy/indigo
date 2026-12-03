@@ -78,6 +78,8 @@ typedef struct {
 	// INDIGO sends the message of an update separately, right after the update
 	char message[INDIGO_VALUE_SIZE];
 	unsigned message_revision;
+	// the last update of a switch property with a switch on, and the last one in Busy with all switches off, the abort on its way
+	unsigned on_revision, busy_off_revision;
 } observation;
 
 // the agent's properties, up to 1024 of them task properties, and those of the stand-ins
@@ -135,6 +137,15 @@ static indigo_result observe(indigo_client *client, indigo_device *device, indig
 		entry->property = indigo_copy_property(NULL, property);
 		entry->revision++;
 		entry->message[0] = 0;
+		bool on = false;
+		for (int i = 0; property->type == INDIGO_SWITCH_VECTOR && i < property->count; i++) {
+			on = on || property->items[i].sw.value;
+		}
+		if (on) {
+			entry->on_revision = entry->revision;
+		} else if (property->type == INDIGO_SWITCH_VECTOR && property->state == INDIGO_BUSY_STATE) {
+			entry->busy_off_revision = entry->revision;
+		}
 	}
 	pthread_mutex_unlock(&cache_mutex);
 	return INDIGO_OK;
@@ -582,6 +593,24 @@ static bool wait_scheduler_state(indigo_property_state state, double timeout) {
 	return false;
 }
 
+// waits until a switch property of the agent has the given state with only the named item on, all off when on is NULL
+static bool wait_process_state(const char *name, const char *on, indigo_property_state state, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		indigo_property *property = snapshot(name);
+		bool ready = property && property->state == state;
+		for (int i = 0; ready && i < property->count; i++) {
+			ready = property->items[i].sw.value == (on != NULL && !strcmp(property->items[i].name, on));
+		}
+		indigo_release_property(property);
+		if (ready) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for %s state %d with %s on, messages:\n%s\n", name, state, on ? on : "nothing", messages);
+	return false;
+}
+
 static bool wait_property_state(const char *name, unsigned before, indigo_property_state state, char *message) {
 	for (int i = 0; i < 1000; i++) {
 		pthread_mutex_lock(&cache_mutex);
@@ -707,10 +736,55 @@ static bool command(const char *task, const char *item) {
 	return command_with_reply(task, item, INDIGO_OK_STATE, NULL);
 }
 
+// the requests are seen handled by what the agent always publishes for them, without another request, which would add a pass of the agent:
+// START by the message of AGENT_SCHEDULER_STATE; GRACEFUL_STOP of a running scheduler by GRACEFUL_STOP on, or by the stop, a stopped scheduler ignores it;
+// ABORT by the update after the one with ABORT on
 static bool control(const char *item) {
-	unsigned before = revision(AGENT_SCHEDULER_CONTROL_PROPERTY_NAME);
-	indigo_change_switch_property_1(&observer, AGENT, AGENT_SCHEDULER_CONTROL_PROPERTY_NAME, item, true);
-	return wait_property_state(AGENT_SCHEDULER_CONTROL_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+	if (!strcmp(item, AGENT_SCHEDULER_START_ITEM_NAME)) {
+		int before = count_messages("Scheduler started") + count_messages("the start waits for safe conditions");
+		indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, item, true);
+		for (int i = 0; i < 1000; i++) {
+			if (count_messages("Scheduler started") + count_messages("the start waits for safe conditions") > before) {
+				return true;
+			}
+			indigo_usleep(10000);
+		}
+	} else if (!strcmp(item, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME)) {
+		indigo_property *state = snapshot(AGENT_SCHEDULER_STATE_PROPERTY_NAME);
+		bool running = state && state->state == INDIGO_BUSY_STATE;
+		indigo_release_property(state);
+		indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, item, true);
+		for (int i = 0; running && i < 1000; i++) {
+			indigo_property *process = snapshot(AGENT_START_PROCESS_PROPERTY_NAME);
+			state = snapshot(AGENT_SCHEDULER_STATE_PROPERTY_NAME);
+			indigo_item *graceful = process ? indigo_get_item(process, item) : NULL;
+			bool handled = (graceful && graceful->sw.value) || (state && state->state != INDIGO_BUSY_STATE);
+			indigo_release_property(process);
+			indigo_release_property(state);
+			if (handled) {
+				return true;
+			}
+			indigo_usleep(10000);
+		}
+		if (!running) {
+			return true;
+		}
+	} else {
+		unsigned before = revision(AGENT_ABORT_PROCESS_PROPERTY_NAME);
+		indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, item, true);
+		for (int i = 0; i < 1000; i++) {
+			pthread_mutex_lock(&cache_mutex);
+			observation *entry = find(AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME);
+			bool handled = entry && entry->on_revision > before && entry->revision > entry->on_revision;
+			pthread_mutex_unlock(&cache_mutex);
+			if (handled) {
+				return true;
+			}
+			indigo_usleep(10000);
+		}
+	}
+	fprintf(stderr, "Timeout waiting for the handling of %s\n", item);
+	return false;
 }
 
 static bool fast_settings(void) {
@@ -1670,7 +1744,7 @@ static void run_order_by_priority(void) {
 	REQUIRE(upload("// @task Low\n// @priority low 90\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Normal\n// @priority normal 10\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task High\n// @priority high 0\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting task 'High'", 1, 15));
 	// a task uploaded while another one runs never interrupts it
 	REQUIRE(upload("// @task Later\n// @priority high 100\n" BODY_WAIT(1)));
@@ -1708,7 +1782,7 @@ static void window_wait_and_expiry(void) {
 	// a task whose window closes before its duration elapses never starts and expires
 	snprintf(text, sizeof(text), "// @task TooShort\n// @window .. %s\n// @duration 5\n" BODY_WAIT(1), short_end);
 	REQUIRE(upload(text));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_reason("Window", "WAITING", "window not open yet", 5));
 	// no run fits the window of TooShort, it is UNPLANNED until it expires
 	ASSERT_TRUE(wait_task_reason("TooShort", "UNPLANNED", "window ends before the task can finish", 5));
@@ -1738,7 +1812,7 @@ static void target_below_horizon_waits(void) {
 	// a target that never rises can never run and is UNREACHABLE (see plan_lists_the_night), this one is 30 degrees below the horizon and above the minimum altitude in about eleven hours; at noon the plan lasts until the sunrise after the next sunset, about 18 hours, so it has a run and waits
 	set_site(0, longitude_at_hour(12));
 	REQUIRE(upload_placed("South", 8, 0, "// @duration 1\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(waits_with_reason("South", "target below the horizon", "South"));
 }
 
@@ -1750,7 +1824,7 @@ static void repeat_retry_and_failures(void) {
 	REQUIRE(upload("// @task Syntax\n// @priority low 10\nvar = ;\n"));
 	REQUIRE(upload("// @task Thrown\n// @priority low 20\nthrow new Error(\"always\");\n"));
 	REQUIRE(upload("// @task NoStart\n// @priority low 0\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Twice' completed run 1 of 2", 1, 15));
 	ASSERT_TRUE(wait_message("Task 'Twice' completed", 2, 15));
 	ASSERT_TRUE(wait_task_state("Twice", "DONE", 5));
@@ -1770,13 +1844,13 @@ static void repeat_retry_and_failures(void) {
 
 static void quoted_name_reaches_the_body(void) {
 	REQUIRE(upload("// @task Q \"a\" \\ b\nif (scheduler_task.name != \"Q \\\"a\\\" \\\\ b\") { throw new Error(\"wrong name \" + scheduler_task.name); }\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Q \"a\" \\ b", "DONE", 15));
 }
 
 static void urgent_preempts_and_task_is_retried(void) {
 	REQUIRE(upload("// @task Long\n// @retry 1\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	set_guiding(true);
 	indigo_usleep(1500000);
@@ -1792,13 +1866,13 @@ static void urgent_preempts_and_task_is_retried(void) {
 	ASSERT_TRUE(wait_message("Starting task 'Long'", 2, 10));
 	ASSERT_TRUE(wait_task_gone("Flash", 5));
 	ASSERT_TRUE(task_matches("Long", "RETRIES=1"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RETRY", 10));
 }
 
 static void preempted_task_fails_when_asked(void) {
 	REQUIRE(upload("// @task Fragile\n// @preempted fail\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Fragile", "RUNNING", 15));
 	indigo_usleep(1000000);
 	REQUIRE(urgent("// @task Burst\n" BODY_WAIT(1)));
@@ -1811,7 +1885,7 @@ static void urgent_waits_for_eligibility(void) {
 	// at 20:00 local time on the equator the plan lasts until sunrise, so the window that opens within an hour has a run
 	set_site(0, longitude_at_hour(20));
 	REQUIRE(upload("// @task Steady\n" BODY_WAIT(4)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Steady", "RUNNING", 15));
 	char start[32];
 	time_t now = time(NULL);
@@ -1825,7 +1899,7 @@ static void urgent_waits_for_eligibility(void) {
 }
 
 static void second_urgent_waits_for_the_first(void) {
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(urgent("// @task First\n" BODY_WAIT(3)));
 	ASSERT_TRUE(wait_task_state("First", "RUNNING", 15));
 	REQUIRE(urgent("// @task Second\n" BODY_WAIT(1)));
@@ -1841,30 +1915,89 @@ static void urgent_submitted_while_stopped(void) {
 	ASSERT_TRUE(strstr(message, "not running") != NULL);
 	indigo_usleep(1500000);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Pending'"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Pending' completed", 1, 15));
 }
 
 static void stop_lets_the_task_finish(void) {
 	REQUIRE(upload("// @task Finish\n" BODY_WAIT(2)));
 	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Finish", "RUNNING", 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Finish", "DONE", 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	indigo_usleep(1500000);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
 }
 
+// START and GRACEFUL_STOP are the items of AGENT_START_PROCESS, which is Busy with the item of the process on while the scheduler runs, GRACEFUL_STOP during
+// a graceful stop, and Ok or Alert with both off when it has stopped; AGENT_ABORT_PROCESS is Busy until the aborted scheduler has stopped; AGENT_SCHEDULER_CONTROL is gone
+static void process_properties_follow_the_scheduler(void) {
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_CONTROL") == NULL);
+	indigo_property *start = snapshot(AGENT_START_PROCESS_PROPERTY_NAME);
+	REQUIRE(start != NULL);
+	ASSERT_EQ_INT(INDIGO_SWITCH_VECTOR, start->type);
+	ASSERT_EQ_INT(INDIGO_AT_MOST_ONE_RULE, start->rule);
+	ASSERT_EQ_INT(2, start->count);
+	ASSERT_STREQ(AGENT_SCHEDULER_START_ITEM_NAME, start->items[0].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, start->items[1].name);
+	indigo_release_property(start);
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
+	indigo_property *abort = snapshot(AGENT_ABORT_PROCESS_PROPERTY_NAME);
+	REQUIRE(abort != NULL);
+	ASSERT_EQ_INT(1, abort->count);
+	ASSERT_STREQ(AGENT_ABORT_PROCESS_ITEM_NAME, abort->items[0].name);
+	indigo_release_property(abort);
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
+	// a graceful stop lets the running task finish, AGENT_START_PROCESS stays Busy with GRACEFUL_STOP on until the scheduler has stopped
+	REQUIRE(upload("// @task Finish\n" BODY_WAIT(3)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_message("Scheduler started", 1, 5));
+	ASSERT_TRUE(wait_task_state("Finish", "RUNNING", 15));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message("The scheduler stops after the running task", 1, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_task_state("Finish", "DONE", 10));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_message("Scheduler stopped", 1, 5));
+	// an abort stops the running task and the scheduler, AGENT_ABORT_PROCESS is Busy until then and AGENT_START_PROCESS ends in Alert
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	pthread_mutex_lock(&cache_mutex);
+	unsigned abort_before = find(AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME)->revision;
+	pthread_mutex_unlock(&cache_mutex);
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RETRY", 10));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	pthread_mutex_lock(&cache_mutex);
+	unsigned abort_busy = find(AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME)->busy_off_revision;
+	pthread_mutex_unlock(&cache_mutex);
+	ASSERT_TRUE(abort_busy > abort_before);
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_message("Scheduler aborted", 1, 5));
+	// a graceful stop of a stopped scheduler changes nothing, an abort of it ends at once
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 1));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
+	ASSERT_EQ_INT(1, count_messages("The scheduler stops after the running task"));
+}
+
 static void abort_and_delete_running_task(void) {
 	REQUIRE(upload("// @task Aborted\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Aborted", "RUNNING", 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Aborted", "RETRY", 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting task 'Aborted'", 2, 15));
 	ASSERT_TRUE(wait_task_state("Aborted", "RUNNING", 5));
 	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Aborted", INDIGO_OK_STATE, NULL));
@@ -1874,7 +2007,7 @@ static void abort_and_delete_running_task(void) {
 
 static void edit_of_running_task_is_deferred(void) {
 	REQUIRE(upload("// @task Edited\n" BODY_WAIT(2)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Edited", "RUNNING", 15));
 	char message[INDIGO_VALUE_SIZE];
 	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Edited\n// @repeat 3\n" BODY_WAIT(1), INDIGO_BUSY_STATE, message));
@@ -1892,7 +2025,7 @@ static void edit_of_running_task_is_deferred(void) {
 static void stop_timeout_stops_the_scheduler(void) {
 	REQUIRE(upload("// @task Stuck\n" BODY_WAIT(30)));
 	REQUIRE(upload("// @task Blocked\n// @priority low\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Stuck", "RUNNING", 15));
 	atomic_store(&guider_stubborn, true);
 	set_guiding(true);
@@ -1909,7 +2042,7 @@ static void persistence_across_restart(void) {
 	REQUIRE(upload("// @task Sleeping\n// @priority low\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Third\n// @priority low 10\n" BODY_WAIT(1)));
 	REQUIRE(command("Sleeping", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Third", "DONE", 20));
 	ASSERT_TRUE(wait_task_state("Kept", "DONE", 20));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME, 2.5));
@@ -2100,7 +2233,7 @@ static void task_text_is_kept_byte_for_byte(void) {
 	task_text(1, text, sizeof(text));
 	ASSERT_STREQ(edited, text);
 	// a run leaves the text alone
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Spaced Name", "DONE", 15));
 	task_text(1, text, sizeof(text));
 	ASSERT_STREQ(edited, text);
@@ -2113,7 +2246,7 @@ static void run_ids_count_every_start(void) {
 	REQUIRE(upload("// @task Broken\n// @priority low\n// @retry 1\nif (!scheduler_task.estimate) { throw new Error(\"broken body\"); }\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Long\n// @priority high\n" BODY_WAIT(6)));
 	REQUIRE(set_hooks("Prepare", "", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	indigo_usleep(1500000);
 	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(1)));
@@ -2139,7 +2272,7 @@ static void run_ids_count_every_start(void) {
 	REQUIRE(set_hooks("", "", ""));
 	REQUIRE(command("#2", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME));
 	long end = imager_log_end();
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_imager_event("SET SCHRUN='#2.3'", end, 15) > end);
 }
 
@@ -2163,7 +2296,7 @@ static void saved_task_that_no_longer_validates_is_skipped(void) {
 
 static void running_task_restored_without_using_a_retry(void) {
 	REQUIRE(upload("// @task Interrupted\n// @retry 2\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Interrupted", "RUNNING", 15));
 	char start[32];
 	time_t now = time(NULL);
@@ -2183,7 +2316,7 @@ static void running_task_restored_without_using_a_retry(void) {
 static void failure_after_start_aborts_the_sequence(void) {
 	REQUIRE(upload("// @task Thrower\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(30);\nsequence.start();\nif (!scheduler_task.estimate) { throw new Error(\"after start\"); }\n"));
 	REQUIRE(upload("// @task Follower\n// @priority low\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Thrower' failed: Error: after start", 1, 15));
 	ASSERT_TRUE(wait_task_state("Thrower", "FAILED", 5));
 	// the sequence started by the failed body was aborted, so the next task can run
@@ -2192,7 +2325,7 @@ static void failure_after_start_aborts_the_sequence(void) {
 
 static void failed_sequence_step_reports_its_reason(void) {
 	REQUIRE(upload("// @task Broken step\nvar sequence = new Sequence(scheduler_task.name);\nsequence.set_gain(100);\nsequence.start();\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Broken step' failed: There is no CCD_GAIN on Imager Agent", 1, 15));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 15));
 	ASSERT_TRUE(history_matches("Broken step #1", 0, "STATE=FAILED;REPEAT=0/1;QUALITY=-;REASON=There is no CCD_GAIN on Imager Agent"));
@@ -2223,7 +2356,7 @@ static bool abort_by_hand(const char *task) {
 // a sequence aborted by hand fails with no reason, the progress message it sent before is none
 static void hand_aborted_sequence_has_no_reason(void) {
 	REQUIRE(upload("// @task Hand abort\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(abort_by_hand("Hand abort"));
 	ASSERT_TRUE(wait_message("Task 'Hand abort' failed\n", 1, 15));
 	ASSERT_EQ_INT(0, count_messages("Task 'Hand abort' failed:"));
@@ -2231,7 +2364,7 @@ static void hand_aborted_sequence_has_no_reason(void) {
 }
 
 static void hand_started_sequence_blocks_all_but_urgent(void) {
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// the scheduler loads Sequencer.js while it waits with an empty list
 	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 15) || wait_sequence_state(INDIGO_IDLE_STATE, 1));
 	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
@@ -2250,9 +2383,9 @@ static void hand_started_sequence_blocks_all_but_urgent(void) {
 
 static void stop_request_blocks_preemption(void) {
 	REQUIRE(upload("// @task Finishing\n" BODY_WAIT(3)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Finishing", "RUNNING", 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	REQUIRE(urgent("// @task Late\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_task_state("Finishing", "DONE", 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
@@ -2263,7 +2396,7 @@ static void stop_request_blocks_preemption(void) {
 // a client sending Sequencer.js before its own script must not disturb a scheduled task
 static void library_reload_keeps_scheduled_task(void) {
 	REQUIRE(upload("// @task Steadfast\n" BODY_WAIT(3)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Steadfast", "RUNNING", 15));
 	FILE *file = fopen(SEQUENCER_JS_PATH, "rb");
 	REQUIRE(file != NULL);
@@ -2284,7 +2417,7 @@ static void library_reload_keeps_scheduled_task(void) {
 
 static void pending_rename_reserves_the_name(void) {
 	REQUIRE(upload("// @task Original\n" BODY_WAIT(3)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Original", "RUNNING", 15));
 	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Renamed\n" BODY_WAIT(1), INDIGO_BUSY_STATE, NULL));
 	char message[INDIGO_VALUE_SIZE];
@@ -2311,7 +2444,7 @@ static void hooks_run_at_start_idle_and_stop(void) {
 	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
 	ASSERT_TRUE(wait_task("Close", "FLAGS=hook;PRIORITY=hook shutdown", 5));
 	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook idle", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	// nothing is eligible until the window of Later opens, so the idle hook runs once
@@ -2322,7 +2455,7 @@ static void hooks_run_at_start_idle_and_stop(void) {
 	ASSERT_TRUE(message_position("Task 'Work' completed") < message_position("Starting hook 'Park'"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Prepare'"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Close'"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Later'"));
@@ -2345,7 +2478,7 @@ static void disabled_startup_hook_is_skipped_until_enabled(void) {
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(command("Prepare", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	ASSERT_TRUE(wait_task("Prepare", "FLAGS=disabled,hook;PRIORITY=hook startup", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_TRUE(wait_message("The startup hook 'Prepare' is disabled, skipped", 1, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Prepare'"));
@@ -2353,7 +2486,7 @@ static void disabled_startup_hook_is_skipped_until_enabled(void) {
 	REQUIRE(command("Prepare", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
 	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 15));
 }
 
@@ -2369,7 +2502,7 @@ static void disabled_idle_hook_is_skipped_and_reported_once(void) {
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(command("Park", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	ASSERT_TRUE(wait_task("Park", "FLAGS=disabled,hook;PRIORITY=hook idle", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_TRUE(wait_message("The idle hook 'Park' is disabled, skipped", 1, 15));
 	indigo_usleep(3000000);
@@ -2394,7 +2527,7 @@ static void disabled_night_hook_is_not_planned(void) {
 	REQUIRE(command("Evening", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
 	ASSERT_TRUE(wait_task("Evening", "FLAGS=disabled,hook;PRIORITY=hook night start", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 15));
 	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", false, 5));
 	REQUIRE(command("Evening", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
@@ -2405,7 +2538,7 @@ static void failed_startup_hook_stops_the_scheduler(void) {
 	REQUIRE(upload("// @task Bad start\nif (!scheduler_task.estimate) { throw new Error(\"no power\"); }\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Bad start", "", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	ASSERT_TRUE(wait_message("Hook 'Bad start' failed: Error: no power", 1, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
@@ -2415,9 +2548,9 @@ static void abort_runs_the_shutdown_hook(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
 	REQUIRE(set_hooks("", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_TRUE(message_position("Task 'Long' aborted") < message_position("Starting hook 'Close'"));
@@ -2428,16 +2561,16 @@ static void start_during_shutdown_hook_continues(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(3)));
 	REQUIRE(upload("// @task First\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Prepare", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'First' completed", 1, 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
 	// an edit of the running hook waits until it ends
 	char message[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Close\n" BODY_WAIT(1), INDIGO_BUSY_STATE, message));
 	ASSERT_TRUE(strstr(message, "after the task ends") != NULL);
 	REQUIRE(upload("// @task Second\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 2, 15));
 	ASSERT_TRUE(wait_message("Task 'Second' completed", 1, 15));
@@ -2465,7 +2598,7 @@ static void night_hooks_run_at_dusk_and_dawn(void) {
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
 	ASSERT_TRUE(wait_task("Evening", "FLAGS=hook;PRIORITY=hook night start", 5));
 	ASSERT_TRUE(wait_task("Morning", "FLAGS=hook;PRIORITY=hook night end", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// the plan shows both night hooks of the coming night
 	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", true, 15));
 	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 5));
@@ -2498,7 +2631,7 @@ static void running_startup_hook_is_in_the_plan(void) {
 	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(5)));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Prepare", "", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 15));
 	// the running hook is the first and Busy item, not earlier than a minute from now
@@ -2528,7 +2661,7 @@ static void running_night_start_hook_replaces_its_planned_item(void) {
 	REQUIRE(upload(text));
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start;STATE=PLANNED", true, 15));
 	ASSERT_TRUE(wait_message("Starting hook 'Evening'", 1, 90));
 	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start;STATE=RUNNING", true, 5));
@@ -2553,7 +2686,7 @@ static void running_hook_keeps_the_planned_night_hook_of_a_shared_task(void) {
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(set_night_hooks("Prepare", "", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 20));
 	// the startup hook runs and tonight's night start hook of the same task is still planned
 	ASSERT_TRUE(wait_plan_first("NAME=Prepare;KIND=hook;PRIORITY=hook startup;STATE=RUNNING", 5));
@@ -2579,7 +2712,7 @@ static void running_night_end_hook_has_no_planned_duplicate(void) {
 	REQUIRE(upload(text));
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 30));
 	// the night ends in a few seconds at a new longitude
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 5, true));
@@ -2596,7 +2729,7 @@ static void running_startup_hook_of_a_shared_task_is_listed_once_at_night(void) 
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(set_night_hooks("Prepare", "", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 20));
 	// the night start hook of the same task does not run again, so the plan does not list it
 	ASSERT_TRUE(wait_plan_first("NAME=Prepare;KIND=hook;PRIORITY=hook startup;STATE=RUNNING", 5));
@@ -2619,7 +2752,7 @@ static void night_without_work_skips_the_hooks(void) {
 	REQUIRE(upload(text));
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("No task can run tonight, the night start hook is skipped", 1, 40));
 	ASSERT_TRUE(wait_plan_contains("PRIORITY=hook night start", false, 5));
 	ASSERT_TRUE(wait_plan_contains("PRIORITY=hook night end", false, 5));
@@ -2644,7 +2777,7 @@ static void night_without_work_and_without_hooks_ends_quietly(void) {
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	wait_until(dusk + 5);
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 3, true));
 	indigo_usleep(6000000);
@@ -2659,7 +2792,7 @@ static void hooks_named_during_a_night_without_work(void) {
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	indigo_usleep(3000000);
 	ASSERT_EQ_INT(0, count_messages("No task can run tonight"));
 	// the night was decided before the hook was named, the message still comes; the hook task may be uploaded later
@@ -2686,7 +2819,7 @@ static void resume_hook_after_idle(void) {
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(set_night_hooks("", "", "Prepare"));
 	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook resume", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	// no standby before the first task, so it started without the resume hook
@@ -2715,7 +2848,7 @@ static void idle_without_resume_behaves_as_before(void) {
 	snprintf(text, sizeof(text), "// @task Far\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "", "Park"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	// once per idle period, as without the new hooks
 	ASSERT_TRUE(wait_message("Task 'Later' completed", 1, 90));
@@ -2731,7 +2864,7 @@ static void failed_night_start_runs_the_shutdown_hook(void) {
 	REQUIRE(set_night_hooks("Bad evening", "", ""));
 	// the scheduler starts in the night
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Bad evening' failed: Error: no cooler", 1, 15));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
@@ -2751,7 +2884,7 @@ static void failed_resume_runs_the_shutdown_hook(void) {
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "Close", "Park"));
 	REQUIRE(set_night_hooks("", "", "Bad resume"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Hook 'Bad resume' failed: Error: stuck", 1, 90));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
@@ -2768,7 +2901,7 @@ static void shared_hook_task_runs_once(void) {
 	// listed by its first hook
 	ASSERT_TRUE(wait_task("Prepare", "FLAGS=hook;PRIORITY=hook startup", 5));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Prepare'"));
 	ASSERT_TRUE(message_position("Hook 'Prepare' completed") < message_position("Starting task 'Work'"));
@@ -2777,7 +2910,7 @@ static void shared_hook_task_runs_once(void) {
 	// with every task finished the scheduler stopped by itself
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
 	REQUIRE(upload("// @task More\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'More' completed", 1, 15));
 	ASSERT_EQ_INT(2, count_messages("Starting hook 'Prepare'"));
 	ASSERT_TRUE(message_position_last("Hook 'Prepare' completed") < message_position("Starting task 'More'"));
@@ -2794,7 +2927,7 @@ static void visibility_shared_startup_and_night_start_hook_does_not_delay_the_fi
 	REQUIRE(upload_placed("Setting", 1.3, 0, "// @duration 5\n"));
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(set_night_hooks("Prepare", "", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 20));
 	time_t completed = time(NULL);
 	time_t started = wait_start("Setting", 1, 150);
@@ -2815,7 +2948,7 @@ static void visibility_startup_and_night_start_hooks_run_in_order(void) {
 	REQUIRE(upload_placed("Setting", 1.3, 0, "// @duration 5\n"));
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(set_night_hooks("Evening", "", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Evening' completed", 1, 30));
 	time_t completed = time(NULL);
 	time_t started = wait_start("Setting", 1, 150);
@@ -2839,7 +2972,7 @@ static bool start_in_night(const char *night_end, const char *shutdown) {
 	CHECK(set_hooks("", shutdown, ""));
 	CHECK(set_night_hooks("", night_end, ""));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
-	CHECK(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	CHECK(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	CHECK(wait_message("Task 'Work' completed", 1, 15));
 	return true;
 }
@@ -2850,14 +2983,14 @@ static void night_end_and_shutdown_share_a_task(void) {
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 3, true));
 	ASSERT_TRUE(wait_message("Starting hook 'Morning'", 1, 30));
 	// STOP while the night end hook runs: the shutdown hook names the same task, which runs once
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
 	indigo_usleep(1000000);
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Morning'"));
 	// a later stop is not back to back and runs the shutdown hook again
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	indigo_usleep(2000000);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Morning'", 2, 15));
 }
 
@@ -2865,7 +2998,7 @@ static void stop_at_night_runs_only_the_shutdown_hook(void) {
 	REQUIRE(upload("// @task Morning\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(start_in_night("Morning", "Close"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Morning'"));
@@ -2900,7 +3033,7 @@ static void resume_before_an_urgent_task(void) {
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(set_night_hooks("", "", "Prepare"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 20));
@@ -2971,7 +3104,7 @@ static void missing_night_hook_task_is_reported(void) {
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_night_hooks("Nope", "", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("The night start hook 'Nope' names no task", 1, 15));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 }
@@ -2986,7 +3119,7 @@ static void missing_idle_hook_task_is_reported_once(void) {
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "", "Nope"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	// nothing is eligible until the window of Later opens, the idle period is reported once
 	ASSERT_TRUE(wait_message("The idle hook 'Nope' names no task", 1, 15));
@@ -3010,7 +3143,7 @@ static void no_night_is_reported(void) {
 	REQUIRE(set_night_limit(AGENT_SCHEDULER_NIGHT_ASTRONOMICAL_ITEM_NAME));
 	REQUIRE(set_night_hooks("Evening", "", ""));
 	set_site(northern_summer ? 85 : -85, 17.11);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("The Sun does not go below the night limit within a day, the night hooks do not run", 1, 15));
 	// the plan lists only the planned runs, neither the night hook nor a note on the missing night
 	ASSERT_TRUE(wait_plan_contains("NAME=Work", true, 10));
@@ -3060,7 +3193,7 @@ static void urgent_tasks_are_counted(void) {
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	REQUIRE(upload("// @task Stored urgent\n// @priority urgent\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Stored urgent", "DONE", 15));
 	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
@@ -3164,7 +3297,7 @@ static void reset_all_keeps_running_task_and_urgent_order(void) {
 	REQUIRE(upload("// @task Done once\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Broken\n// @priority low\nif (!scheduler_task.estimate) { throw new Error(\"broken\"); }\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Long\n// @priority low 10\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Second urgent' completed", 1, 15));
 	ASSERT_TRUE(message_position("Starting task 'First urgent'") < message_position("Starting task 'Second urgent'"));
 	ASSERT_TRUE(wait_task_state("Done once", "DONE", 15));
@@ -3180,7 +3313,7 @@ static void reset_all_keeps_running_task_and_urgent_order(void) {
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 5));
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME, 0, 5));
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME, 0, 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RETRY", 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	// the reset is saved
@@ -3192,7 +3325,7 @@ static void reset_all_keeps_running_task_and_urgent_order(void) {
 
 static void hook_priority_class_keeps_a_task_from_running(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, 0));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// uploaded to a running idle scheduler, the task is not started as an ordinary one
 	REQUIRE(upload("// @task Park\n// @priority hook\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook", 5));
@@ -3227,7 +3360,7 @@ static void hook_priority_class_task_is_not_planned_or_counted(void) {
 	ASSERT_TRUE(wait_plan_contains("NAME=Hook only", false, 2));
 	ASSERT_TRUE(wait_task("Hook only", "FLAGS=hook;PRIORITY=hook;RUNS=-;RETRIES=-;NEXT=-;REASON=-", 5));
 	// the automatic stop does not wait for it
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Hook only'"));
@@ -3250,14 +3383,14 @@ static void urgent_task_cannot_be_a_hook(void) {
 
 static void delete_all_keeps_hooks_and_needs_a_stopped_scheduler(void) {
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	char message[INDIGO_VALUE_SIZE];
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "only while the scheduler is stopped") != NULL);
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 5));
 	ASSERT_EQ_INT(1, task_count());
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RETRY", 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	// the hook tasks are kept, stored and urgent tasks are deleted
@@ -3310,7 +3443,7 @@ static void reset_all_runs_finished_work_again(void) {
 	REQUIRE(upload("// @task Syntax\n// @priority low 10\nvar = ;\n"));
 	REQUIRE(upload("// @task Off\n// @priority low 20\n" BODY_WAIT(1)));
 	REQUIRE(command("Off", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_task("Twice", "STATE=DONE;FLAGS=-;PRIORITY=normal 50;RUNS=2/2", 5));
@@ -3330,7 +3463,7 @@ static void reset_all_runs_finished_work_again(void) {
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME, 0, 5));
 	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME, 0, 5));
 	// a new start runs the finished work again
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 2, 30));
 	ASSERT_TRUE(wait_task("Twice", "STATE=DONE;FLAGS=-;PRIORITY=normal 50;RUNS=2/2", 5));
 	ASSERT_TRUE(wait_task("Broken", "STATE=FAILED;FLAGS=-;PRIORITY=low 50;RUNS=0/1;RETRIES=0", 5));
@@ -3349,10 +3482,10 @@ static void delete_all_waits_for_the_shutdown_hook(void) {
 	// a hook names its task regardless of case
 	REQUIRE(set_hooks("", "park", ""));
 	ASSERT_TRUE(wait_task("Park", "FLAGS=hook;PRIORITY=hook shutdown", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	// a stop waits for the task, then runs the shutdown hook; the scheduler is not stopped before both end
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "only while the scheduler is stopped") != NULL);
 	ASSERT_TRUE(wait_message("Starting hook 'Park'", 1, 15));
@@ -3444,7 +3577,7 @@ static void altitude_limit_decides_and_follows_the_sky(void) {
 	// at the equator a target on the celestial equator stands 15 degrees lower per hour of hour angle: 45 degrees, rising
 	REQUIRE(upload_placed("Steep", -3, 0, "// @priority high\n// @altitude > 70\n// @duration 5\n"));
 	REQUIRE(upload_placed("Moderate", -3, 0, "// @altitude > 30\n// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Moderate", "DONE", 15));
 	ASSERT_TRUE(waits_with_reason("Steep", "target below the altitude limit", "Steep"));
 	// three hours of sidereal time later, the target culminates and the waiting task runs by itself
@@ -3461,7 +3594,7 @@ static void global_altitude_limits_decide_and_recover(void) {
 	REQUIRE(upload_placed("Low", -5, 0, "// @priority high\n// @altitude > 10\n// @duration 5\n"));
 	// 82.5 degrees high, above the maximum
 	REQUIRE(upload_placed("Steep", -0.5, 0, "// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// Low reaches the minimum in about 20 minutes, before Steep falls below the maximum
 	ASSERT_TRUE(waits_with_reason("Low", "target below the altitude limit", "Low"));
 	ASSERT_TRUE(wait_task_reason("Steep", "WAITING", "target above the altitude limit", 5));
@@ -3572,7 +3705,7 @@ static void unreachable_tasks_are_marked_and_skipped(void) {
 	// the reason of Low did not change, it was not told again
 	ASSERT_EQ_INT(1, count_messages("Task 'Low' can never run"));
 	// the scheduler skips both and finishes
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_task_state("Plain", "DONE", 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Low'"));
@@ -3631,8 +3764,8 @@ static void hook_tasks_are_never_unreachable(void) {
 	ASSERT_EQ_INT(0, count_messages("can never run"));
 	ASSERT_TRUE(wait_plan_contains("STATE=UNREACHABLE", false, 5));
 	// the hook still runs
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	ASSERT_EQ_INT(0, count_messages("can never run"));
 	// no longer named as a hook, Park is an ordinary task that can never run
@@ -3649,7 +3782,7 @@ static void airmass_limit_decides_and_follows_the_sky(void) {
 	// 30 degrees high, airmass 2
 	REQUIRE(upload_placed("Thin air", -4, 0, "// @priority high\n// @airmass < 1.5\n// @duration 5\n"));
 	REQUIRE(upload_placed("Thick air", -4, 0, "// @airmass < 2.5\n// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Thick air", "DONE", 15));
 	ASSERT_TRUE(waits_with_reason("Thin air", "airmass too high", "Thin air"));
 	set_site(0, fmod(longitude + 60, 360));
@@ -3667,7 +3800,7 @@ static void hour_angle_ranges_including_wrapped(void) {
 	REQUIRE(upload_placed("West", 1, 0, "// @ha 0 .. 2\n// @duration 5\n"));
 	// a range from 0.5h through 12h to -0.5h, which includes 1h
 	REQUIRE(upload_placed("Off meridian", 1, 0, "// @ha 0.5 .. -0.5\n// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("West", "DONE", 15));
 	ASSERT_TRUE(wait_task_state("Off meridian", "DONE", 15));
 	ASSERT_TRUE(unplanned_with_reason("East", "hour angle out of range", "Low sides"));
@@ -3684,7 +3817,7 @@ static void twilight_limit_follows_the_sun(void) {
 	set_site(0, longitude_at_hour(12));
 	REQUIRE(upload("// @task Night only\n// @priority high\n// @twilight nautical\n// @duration 5\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Any time\n// @duration 5\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Any time", "DONE", 15));
 	ASSERT_TRUE(waits_with_reason("Night only", "sun above -12°", "Night only"));
 	// at midnight even the astronomical limit holds
@@ -3721,7 +3854,7 @@ static void moon_separation_and_brightness(void) {
 	// a limit the moon above the horizon can never meet, and one it always meets
 	REQUIRE(upload("// @task Never\n// @priority high\n// @target 0 0\n// @twilight none\n// @illumination < 0\n// @duration 5\n" BODY_WAIT(1)));
 	REQUIRE(upload_placed("Any phase", 0, moon_dec - 40, "// @illumination < 100\n// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Away", "DONE", 15));
 	ASSERT_TRUE(wait_task_state("Lorentzian", "DONE", 15));
 	ASSERT_TRUE(wait_task_state("Any phase", "DONE", 15));
@@ -3768,7 +3901,7 @@ static void nightly_windows(void) {
 	hhmm(now - 3600, b);
 	snprintf(text, sizeof(text), "// @task Gap\n// @priority high\n// @window %s .. %s\n// @duration 5\n" BODY_WAIT(1), a, b);
 	REQUIRE(upload(text));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Inside", "DONE", 15));
 	ASSERT_TRUE(wait_task_state("Around", "DONE", 15));
 	// Gap opens an hour before Outside, its run comes first
@@ -3789,7 +3922,7 @@ static void duration_must_fit_before_the_target_sets(void) {
 	// 7.5 degrees high and setting, below the horizon in about 30 minutes
 	REQUIRE(upload_placed("Long look", 5.5, 0, "// @priority high\n// @duration 60\n"));
 	REQUIRE(upload_placed("Short look", 5.5, 0, "// @duration 10\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Short look", "DONE", 15));
 	// the target stands above the horizon now and sets during the run
 	ASSERT_TRUE(waits_with_reason("Long look", "target below the horizon before the end of the run", "Long look"));
@@ -3801,7 +3934,7 @@ static void waiting_reason_is_cleared_when_queued(void) {
 	set_site(0, longitude);
 	// 45 degrees high and rising, below its own limit now
 	REQUIRE(upload_placed("Rising", -3, 0, "// @altitude > 70\n// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(waits_with_reason("Rising", "target below the altitude limit", "Rising"));
 	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
 	const char *values[] = { "var manual = new Sequence(\"Manual\");\nmanual.wait(10);\nmanual.start();\n" };
@@ -3820,7 +3953,7 @@ static void unknown_site_blocks_only_sky_constraints(void) {
 	REQUIRE(upload("// @task Placed\n// @priority high\n// @target 0 0\n// @twilight none\n// @duration 5\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Dark only\n// @priority high\n// @twilight civil\n// @duration 5\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Anywhere\n// @duration 5\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Anywhere", "DONE", 15));
 	// without a site no sky point passes, neither task has a run
 	ASSERT_TRUE(unplanned_with_reason("Placed", "site coordinates unknown", NULL));
@@ -3838,7 +3971,7 @@ static void unknown_site_blocks_only_sky_constraints(void) {
 static void disabled_in_the_header_stays_disabled(void) {
 	REQUIRE(upload("// @task Parked\n// @enabled no\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Active\n// @priority low\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Active", "DONE", 15));
 	ASSERT_TRUE(wait_task_state("Parked", "DISABLED", 5));
 	// ENABLE clears only the command flag
@@ -3850,7 +3983,7 @@ static void disabled_in_the_header_stays_disabled(void) {
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 10));
 	// an edit of the header enables it
 	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Parked\n// @enabled yes\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Parked", "DONE", 15));
 }
 
@@ -3868,7 +4001,7 @@ static void sky_bonuses_order_equal_priorities(void) {
 	// both 30 degrees high; Rising sets in 10 hours, Setting in 2 hours and has the larger setting bonus
 	REQUIRE(upload_placed("Rising", -4, 0, "// @priority normal 70\n// @duration 5\n"));
 	REQUIRE(upload_placed("Setting", 4, 0, "// @priority normal 50\n// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	// the setting bonus outweighs a level difference of 20
 	ASSERT_TRUE(started_before("Setting", "Rising"));
@@ -3876,7 +4009,7 @@ static void sky_bonuses_order_equal_priorities(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME, 0));
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, INDIGO_OK_STATE, NULL));
 	memset(messages, 0, sizeof(messages));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(started_before("Rising", "Setting"));
 	// equal levels without sky bonuses: the lower task ID, the older task, decides
@@ -3887,7 +4020,7 @@ static void sky_bonuses_order_equal_priorities(void) {
 	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, text, INDIGO_OK_STATE, NULL));
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, INDIGO_OK_STATE, NULL));
 	memset(messages, 0, sizeof(messages));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(started_before("Rising", "Setting"));
 	// the altitude bonus prefers the higher target: Rising is moved to 75 degrees
@@ -3897,7 +4030,7 @@ static void sky_bonuses_order_equal_priorities(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_ALTITUDE_WEIGHT_ITEM_NAME, 2));
 	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME, INDIGO_OK_STATE, NULL));
 	memset(messages, 0, sizeof(messages));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(started_before("Rising", "Setting"));
 }
@@ -3912,7 +4045,7 @@ static void ties_go_to_the_lower_task_id(void) {
 	REQUIRE(task != NULL);
 	ASSERT_STREQ("Newer", task->label);
 	indigo_release_property(task);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(started_before("Older", "Newer"));
 }
@@ -3990,14 +4123,14 @@ static void strategy_defaults_to_compact(void) {
 	indigo_release_property(settings);
 	// COMPACT starts a task two hours before its culmination at once
 	REQUIRE(upload_before_culmination("Target"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Target", "DONE", 15));
 }
 
 static void visibility_waits_for_the_plan(void) {
 	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
 	REQUIRE(upload_before_culmination("Target"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	int start;
 	ASSERT_TRUE(wait_planned("Target", &start));
 	// the run of 5 minutes is planned at the culmination about two hours ahead
@@ -4040,7 +4173,7 @@ static void visibility_starts_at_the_planned_time(void) {
 		utc(best + 120, end);
 		snprintf(header, sizeof(header), "// @duration 1\n// @window .. %s\n", end);
 		REQUIRE(upload_placed(name, -2, 0, header));
-		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 		snprintf(text, sizeof(text), "%s starts at ", name);
 		if (wait_reason(text, 15)) {
 			break;
@@ -4081,7 +4214,7 @@ static void visibility_due_run_starts_after_a_run(void) {
 	// a task without @target, planned for a minute before Target, that runs until a second after its planned start; the wait is computed when the body runs, so the time to upload and start the task does not delay its end
 	snprintf(text, sizeof(text), "// @task Before\n// @duration 1\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(%ld - Math.floor(Date.now() / 1000));\nsequence.start();\n", (long)(best + 1));
 	REQUIRE(upload(text));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(wait_start("Before", 1, 15) > 0);
 	// Target starts up to seven minutes ahead: the wait follows its planned start, not the time the case began
 	time_t started = wait_start("Target", 1, (double)(best - time(NULL)) + 60);
@@ -4098,7 +4231,7 @@ static void visibility_early_end_starts_the_next_run(void) {
 	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
 	REQUIRE(upload("// @task First\n// @duration 10\n" BODY_WAIT(2)));
 	REQUIRE(upload("// @task Second\n// @duration 10\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// both runs are made within seconds, the second does not wait for the 10 minutes the first was planned for
 	ASSERT_TRUE(wait_task_state("First", "DONE", 30));
 	ASSERT_TRUE(wait_task_state("Second", "DONE", 30));
@@ -4111,7 +4244,7 @@ static void visibility_slightly_early_end_starts_the_next_run(void) {
 	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
 	REQUIRE(upload("// @task First\n// @duration 1\n" BODY_WAIT(30)));
 	REQUIRE(upload("// @task Second\n// @duration 1\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(wait_message("Task 'First' completed", 1, 90));
 	time_t completed = time(NULL);
 	time_t started = wait_start("Second", 1, 60);
@@ -4130,7 +4263,7 @@ static void visibility_wait_runs_the_idle_hook(void) {
 	REQUIRE(upload_before_culmination("Target"));
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(set_night_hooks("", "", "Prepare"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	int start;
 	ASSERT_TRUE(wait_planned("Target", &start));
 	// the planned run is two hours away, more than the idle time: the wait is idle time
@@ -4159,7 +4292,7 @@ static void visibility_short_wait_keeps_the_idle_hook(void) {
 	utc(at, start);
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n// @duration 1\n" BODY_WAIT(1), start);
 	REQUIRE(upload(text));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	time_t started = wait_start("Later", 1, 100);
 	REQUIRE(started > 0);
 	ASSERT_TRUE(started >= at);
@@ -4172,7 +4305,7 @@ static void visibility_wait_lets_urgent_and_untargeted_tasks_run(void) {
 	REQUIRE(upload_before_culmination("Target"));
 	// a task without @target has no visibility to wait for, the plan puts it in the free time before the target and it starts at once, not at the next whole minute
 	REQUIRE(upload("// @task Flats\n// @priority low\n// @duration 5\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	time_t control_at = time(NULL);
 	time_t flats = wait_start("Flats", 1, 15);
 	ASSERT_TRUE(flats > 0 && flats <= control_at + 5);
@@ -4194,10 +4327,10 @@ static void visibility_wait_stops_with_the_shutdown_hook(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(upload_before_culmination("Target"));
 	REQUIRE(set_hooks("", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	int start;
 	ASSERT_TRUE(wait_planned("Target", &start));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Target'"));
@@ -4207,7 +4340,7 @@ static void visibility_wait_stops_with_the_shutdown_hook(void) {
 static void strategy_switch_back_starts_at_once(void) {
 	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
 	REQUIRE(upload_before_culmination("Target"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	int start;
 	ASSERT_TRUE(wait_planned("Target", &start));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Target'"));
@@ -4222,7 +4355,7 @@ static void visibility_replans_after_failure(void) {
 	REQUIRE(upload_placed("Failing", 0.3, 0, "// @duration 1\n// @retry 1 after 2\nif (!scheduler_task.estimate) { throw new Error(\"not yet\"); }\n"));
 	REQUIRE(upload_placed("East", -1, 0, "// @duration 5\n"));
 	REQUIRE(upload_placed("Farther", -2, 0, "// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_plan_contains("NAME=East", true, 15));
 	int east, farther, end;
 	ASSERT_TRUE(find_plan_item("NAME=East", &east, &end));
@@ -4270,7 +4403,7 @@ static void largest_task_text_is_stored_and_restored(void) {
 	ASSERT_STREQ("Big", task->label);
 	ASSERT_EQ_INT(SCHEDULER_TASK_TEXT_LIMIT, (int)strlen(indigo_get_text_item_value(task->items)));
 	indigo_release_property(task);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Big", "DONE", 15));
 }
 
@@ -4381,7 +4514,7 @@ static void full_task_table_add_delete_restart_and_night(void) {
 	REQUIRE(command("Last1020", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	// the shortened night: the eight tasks run once each, the tasks with a window wait for it
 	started = indigo_monotonic_time();
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	for (int i = 1; i <= 32; i += 4) {
 		snprintf(name, sizeof(name), "Run%04d", i);
 		ASSERT_TRUE(wait_task_state(name, "DONE", 300));
@@ -4392,7 +4525,7 @@ static void full_task_table_add_delete_restart_and_night(void) {
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Window"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Target"));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Disabled"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 }
 
 // SCHEDULER.md "Task limit": the plan takes every task, also those after the 256th in ID order, and its run limit of 256 runs is told: 299 tasks of a minute fill the plan, the 300th, of high priority, is planned first and runs, the tasks without a place have the flag unplanned with the reason that the plan is full
@@ -4408,16 +4541,16 @@ static void plan_takes_every_task_and_tells_its_run_limit(void) {
 	ASSERT_TRUE(wait_plan_contains("ID=#300.1;NAME=Late;STATE=PLANNED", true, 30));
 	ASSERT_TRUE(wait_task_reason("Fill299", "UNPLANNED", "the plan holds at most 256 runs", 30));
 	ASSERT_TRUE(wait_task_reason("Fill001", "QUEUED", "-", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Late", "DONE", 300));
 	ASSERT_TRUE(history_matches("Late", 0, "ID=#300.1;STATE=SUCCEEDED"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 }
 
 static void repeat_interval_and_retry_delay(void) {
 	REQUIRE(upload("// @task Paced\n// @repeat 2 every 1\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Patient\n// @priority low\n// @retry 1 after 1\nif (!scheduler_task.estimate) { throw new Error(\"not yet\"); }\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Paced' completed run 1 of 2", 1, 15));
 	time_t paced_end = time(NULL);
 	ASSERT_TRUE(wait_task_state("Paced", "REPEAT", 5));
@@ -4446,7 +4579,7 @@ static void start_waits_for_pending_estimates(void) {
 	// the estimate of the low task takes two seconds; the high task, uploaded right after it, waits for its own estimate
 	REQUIRE(upload("// @task Low first\n// @priority low\nif (scheduler_task.estimate) { var t0 = Date.now(); while (Date.now() - t0 < 2000) { } }\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task High second\n// @priority high\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(started_before("High second", "Low first"));
 }
@@ -4593,22 +4726,22 @@ static void views_agree_on_every_run(void) {
 	site_at_evening();
 	REQUIRE(upload("// @task Long\n// @repeat 2\n// @duration 5\n" BODY_WAIT(30)));
 	ASSERT_TRUE(wait_views_agree("Long", NULL, "#1.1", NULL, 10));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	ASSERT_TRUE(wait_current("#1.1 Long", 5));
 	ASSERT_TRUE(wait_views_agree("Long", "#1.1", "#1.2", NULL, 10));
 	ASSERT_TRUE(wait_task("#1", "NAME=Long;STATE=RUNNING;LAST=-", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	ASSERT_TRUE(wait_current("", 5));
 	// the aborted run is history, the next run of the task takes the next number
 	ASSERT_TRUE(wait_views_agree("Long", NULL, "#1.2", "#1.1", 10));
 	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=ABORTED;REPEAT=0/2"));
 	ASSERT_TRUE(wait_plan_contains("ID=#1.1", false, 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_current("#1.2 Long", 15));
 	ASSERT_TRUE(wait_views_agree("Long", "#1.2", "#1.3", "#1.1", 10));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 }
 
@@ -4628,7 +4761,7 @@ static void task_list_is_defined_again_only_on_add_and_delete(void) {
 	REQUIRE(command("Second", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	ASSERT_TRUE(wait_task("Second", "FLAGS=disabled", 5));
 	REQUIRE(command("Second", AGENT_SCHEDULER_TASK_COMMAND_ENABLE_ITEM_NAME));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_task("Second", "STATE=DONE;RUNS=2/2;LAST=#2.2 SUCCEEDED", 5));
 	ASSERT_TRUE(wait_history_count(3, 5));
@@ -4657,12 +4790,12 @@ static void history_records_runs(void) {
 	REQUIRE(upload("// @task Good\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Bad\n// @priority low\nif (!scheduler_task.estimate) { throw new Error(\"broken\"); }\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Victim\n// @priority low 10\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Victim", "RUNNING", 30));
 	REQUIRE(urgent("// @task Rush\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_message("Task 'Rush' completed", 1, 15));
 	ASSERT_TRUE(wait_task_state("Victim", "RUNNING", 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	// the run ID counts every start of the task, the priority column is that of the night plan, REPEAT the successful runs of the repeat
 	ASSERT_TRUE(history_matches("Good #1", 0, "ID=#1.1;NAME=Good;KIND=task;PRIORITY=normal 50;STATE=SUCCEEDED;REPEAT=1/1;QUALITY=-;REASON=-"));
@@ -4765,7 +4898,7 @@ static void history_from_the_log(void) {
 	}
 	// a new row starts on its own line after the partial one
 	REQUIRE(upload("// @task Newest\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Newest' completed", 1, 30));
 	ASSERT_TRUE(wait_history_count(9, 5));
 	static char content[65536];
@@ -4858,7 +4991,7 @@ static void history_length_limits_the_history(void) {
 	ASSERT_STREQ(before, content);
 	// a run at the length takes the place of the oldest entry; the log keeps every row
 	REQUIRE(upload("// @task Newest\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Newest' completed", 1, 30));
 	ASSERT_TRUE(wait_history_matches_last("ID=#60.1;NAME=Newest", 5));
 	ASSERT_EQ_INT(8, history_count());
@@ -4910,9 +5043,9 @@ static void clear_history_keeps_ids_unique(void) {
 	char message[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Next\n" BODY_WAIT(1), INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Task #60 'Next' added", message);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 2, 15));
 	ASSERT_TRUE(wait_history_matches_last("ID=E8;KIND=stopped;STATE=ENDED", 5));
 	history_log_text(content, sizeof(content));
@@ -4926,7 +5059,7 @@ static void timeline_lists_history_then_plan(void) {
 	REQUIRE(upload("// @task First\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Broken\n// @priority low\nif (!scheduler_task.estimate) { throw new Error(\"broken\"); }\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Long\n// @priority low 10\n// @repeat 2\n" BODY_WAIT(60)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 30));
 	const char *texts[] = { "NAME=First;REPEAT=1/1;PRIORITY=normal 50;STATE=SUCCEEDED;REASON=-", "NAME=Broken;REPEAT=0/1;PRIORITY=low 50;STATE=FAILED;REASON=Error: broken", "ID=#3.1;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=RUNNING", "ID=#3.2;NAME=Long;REPEAT=1/2;PRIORITY=low 10;STATE=PLANNED" };
 	ASSERT_TRUE(wait_timeline(texts, 4, 10));
@@ -4940,7 +5073,7 @@ static void timeline_lists_history_then_plan(void) {
 	const char *preempted_texts[] = { texts[0], texts[1], "ID=#3.1;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=PREEMPTED;REASON=by Rush", "NAME=Rush;REPEAT=1/1;PRIORITY=urgent;STATE=SUCCEEDED;REASON=-", "ID=#3.2;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=RUNNING", "ID=#3.3;NAME=Long;REPEAT=1/2;PRIORITY=low 10;STATE=PLANNED" };
 	ASSERT_TRUE(wait_timeline(preempted_texts, 6, 10));
 	// an aborted run
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	ASSERT_TRUE(wait_history_count(5, 5));
 	ASSERT_TRUE(history_row("Long #2", 0, (char[ROW_SIZE]){ 0 }));
@@ -4988,7 +5121,7 @@ static void history_window_limits_the_timeline(void) {
 	// one hour: only Recent, until it leaves the window while a task runs
 	REQUIRE(set_timeline_history_window(1));
 	REQUIRE(upload("// @task Runner\n" BODY_WAIT(120)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Runner", "RUNNING", 20));
 	REQUIRE(time(NULL) < recent_end + 3600);
 	ASSERT_TRUE(wait_timeline_composed(1, 5));
@@ -5015,7 +5148,7 @@ static void history_window_limits_the_timeline(void) {
 	ASSERT_TRUE(wait_task_state("Runner", "RUNNING", 5));
 	ASSERT_TRUE(wait_list_state(INDIGO_BUSY_STATE, 5));
 	ASSERT_TRUE(wait_timeline_composed(0, 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	// saved with the configuration
 	REQUIRE(set_timeline_history_window(5));
@@ -5083,7 +5216,7 @@ static void history_with_longest_fields_round_trips(void) {
 static void history_survives_delete_and_rename(void) {
 	REQUIRE(upload("// @task Keep\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Gone\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
 	REQUIRE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Renamed\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
@@ -5104,7 +5237,7 @@ static void history_survives_delete_and_rename(void) {
 // a clean shutdown writes the run in progress as ABORTED "agent stopped"; a run lost in a crash leaves no line, the start of a run is not written
 static void clean_shutdown_writes_the_running_run_aborted(void) {
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(60)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	static char content[65536];
 	history_log_text(content, sizeof(content));
@@ -5122,12 +5255,12 @@ static void clean_shutdown_writes_the_running_run_aborted(void) {
 static void ids_continue_from_the_log_without_configuration(void) {
 	char message[INDIGO_VALUE_SIZE];
 	REQUIRE(upload("// @task A\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
 	REQUIRE(upload("// @task B\n" BODY_WAIT(1)));
 	// START ends the stopped period of the automatic stop, E1
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 2, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
 	ASSERT_TRUE(history_matches("B #1", 0, "ID=#2.1;NAME=B"));
@@ -5192,7 +5325,7 @@ static void views_parse_back_by_their_header(void) {
 	char night[ROW_SIZE];
 	ASSERT_TRUE(plan_night(night) && strlen(night) > 10 && night[4] == '-' && strstr(night, " | dusk ") != NULL && strstr(night, " | plan end ") != NULL);
 	// the history: a long reason with a separator is cut in the last column only
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Good' completed", 2, 30));
 	ASSERT_TRUE(wait_history_count(3, 10));
 	ASSERT_EQ_INT(history_count(), check_view(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME));
@@ -5221,7 +5354,7 @@ static void duration_estimated_measured_and_set(void) {
 	ASSERT_TRUE(wait_task("Set", "DURATION=0h07 set", 15));
 	REQUIRE(command("Unknown", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
 	REQUIRE(command("Set", AGENT_SCHEDULER_TASK_COMMAND_DISABLE_ITEM_NAME));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// the measured 1 s run counts as the 1 minute minimum
 	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h01 measured", 15));
 	stop_scheduler();
@@ -5233,9 +5366,9 @@ static void duration_estimated_measured_and_set(void) {
 }
 
 static void library_without_estimate_uses_the_default(void) {
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 15) || wait_sequence_state(INDIGO_IDLE_STATE, 1));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
 	const char *values[] = { "delete Sequence.prototype.estimate;" };
 	indigo_change_text_property(&observer, SCRIPTING_AGENT_NAME, AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
@@ -5303,7 +5436,7 @@ static void plan_follows_the_run(void) {
 	site_at_evening();
 	REQUIRE(upload("// @task First\n// @priority high\n// @duration 5\n" BODY_WAIT(5)));
 	REQUIRE(upload("// @task Second\n// @duration 3\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("First", "RUNNING", 15));
 	ASSERT_TRUE(wait_plan_first("NAME=First;REPEAT=0/1;PRIORITY=high 50;STATE=RUNNING", 5));
 	static char rows[16][ROW_SIZE];
@@ -5321,7 +5454,7 @@ static void plan_follows_the_run(void) {
 	ASSERT_TRUE(wait_plan_first("NAME=Second;REPEAT=0/1;PRIORITY=normal 50;STATE=RUNNING", 5));
 	REQUIRE(plan_rows(&header, rows, 16) == 1);
 	ASSERT_TRUE(row_matches(&header, rows[0], "ID=#2.1;STATE=RUNNING"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	// the aborted task is marked RETRY and stays in the plan, no longer running, with the next run number
 	ASSERT_TRUE(wait_plan_first("ID=#2.2;NAME=Second;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED", 5));
@@ -5351,7 +5484,7 @@ static void plan_gives_the_reasons(void) {
 	ASSERT_TRUE(wait_task_reason("Later", "UNPLANNED", "no time left tonight", 5));
 	ASSERT_TRUE(wait_task_reason("Endless", "QUEUED", "-", 5));
 	// a running and a finished task are never UNPLANNED
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_reason("Endless", "RUNNING", "-", 15));
 	ASSERT_TRUE(wait_task_reason("Endless", "DONE", "-", 15));
 	ASSERT_TRUE(wait_task_reason("Later", "DONE", "-", 15));
@@ -5384,7 +5517,7 @@ static bool wait_plan_exactly(int count, const char **specs, double timeout) {
 static void urgent_insertion(bool fail) {
 	site_at_evening();
 	REQUIRE(upload(fail ? "// @task Long\n// @preempted fail\n// @retry 1\n// @duration 5\n" BODY_WAIT(30) : "// @task Long\n// @retry 1\n// @duration 5\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	ASSERT_TRUE(wait_sequence_state(INDIGO_BUSY_STATE, 15));
 	// a task uploaded during the run waits for it even with a higher priority
@@ -5421,7 +5554,7 @@ static void urgent_insertion(bool fail) {
 	}
 	ASSERT_TRUE(wait_task_gone("Flash", 5));
 	if (!fail) {
-		REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+		REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 		ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	}
 }
@@ -5460,7 +5593,7 @@ static void repeated_shutdown_during_a_running_task(void) {
 	const char *items[] = { AGENT_SCHEDULER_TASK_NAME_NAME_ITEM_NAME };
 	const char *values[] = { "Long" };
 	for (int round = 0; round < 3; round++) {
-		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 		ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 		for (int i = 0; i < 200; i++) {
 			indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_TASK_NAME_PROPERTY_NAME, 1, items, values);
@@ -5486,9 +5619,9 @@ static void shutdown_hook_runs_when_stop_is_pending(void) {
 	REQUIRE(upload("// @task Running\n// @duration 5\n" BODY_WAIT(5)));
 	REQUIRE(upload("// @task Other\n// @priority low\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Running", "RUNNING", 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 20));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Other'"));
 }
@@ -5505,9 +5638,9 @@ static void shared_idle_and_shutdown_hook_runs_once(void) {
 	REQUIRE(upload(text));
 	// one task serves as the idle and the shutdown hook, it runs once
 	REQUIRE(set_hooks("", "Park", "Park"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Park'", 1, 20));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	indigo_usleep(1500000);
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 20));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
@@ -5520,7 +5653,7 @@ static void shutdown_hook_does_not_run_without_regular_tasks(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	// the scheduler does not stop when only hooks exist
 	REQUIRE(set_hooks("Prepare", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 20));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 20));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
@@ -5532,7 +5665,7 @@ static void shared_startup_and_night_start_hook_runs_once(void) {
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(set_night_hooks("Prepare", "", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 20));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 20));
 	ASSERT_EQ_INT(1, count_messages("Starting hook 'Prepare'"));
@@ -5547,7 +5680,7 @@ static void shutdown_hook_runs_instead_of_the_night_end_hook(void) {
 	REQUIRE(set_hooks("", "Close", ""));
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(night_end, true));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting task 'Work'", 1, 20));
 	// the last task is followed by the shutdown hook, the night end hook does not run
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 30));
@@ -5557,7 +5690,7 @@ static void shutdown_hook_runs_instead_of_the_night_end_hook(void) {
 static void one_off_urgent_task_does_not_trigger_the_shutdown_hook(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(urgent("// @task Pushy\n// @duration 5\n" BODY_WAIT(5)));
 	ASSERT_TRUE(wait_message("Starting task 'Pushy'", 1, 20));
 	// the one-off task leaves the list and an empty list keeps the scheduler running
@@ -5571,7 +5704,7 @@ static void repeating_one_off_urgent_task_triggers_the_shutdown_hook(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "DONE", 20));
 	REQUIRE(urgent("// @task Pushy\n// @repeat 2\n// @duration 5\n" BODY_WAIT(5)));
 	ASSERT_TRUE(wait_message("Starting task 'Pushy'", 1, 20));
@@ -5582,7 +5715,7 @@ static void repeating_one_off_urgent_task_triggers_the_shutdown_hook(void) {
 static void data_is_labelled_before_the_first_step(void) {
 	REQUIRE(upload("// @task Alpha\nvar sequence = new Sequence(scheduler_task.name);\nsequence.set_object_name(\"Script\");\nsequence.wait(1);\nsequence.start();\n"));
 	time_t before = time(NULL);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Alpha", "DONE", 20));
 	time_t after = time(NULL);
 	// the object name and the keywords are set before the first step of the script, which sets its own object name
@@ -5613,7 +5746,7 @@ static void data_is_labelled_before_the_first_step(void) {
 static void script_keywords_and_directory_win(void) {
 	REQUIRE(set_data(true, true, true));
 	REQUIRE(upload("// @task Beta\nvar sequence = new Sequence(scheduler_task.name);\nsequence.set_directory(\"/mine/\");\nsequence.set_fits_header(\"SCHTASK\", \"'Mine'\");\nsequence.wait(1);\nsequence.start();\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Beta", "DONE", 20));
 	long folder = wait_imager_event("LOCAL OBJECT=Beta DIR=" IMAGER_DIR "Beta/", 0, 5);
 	long task = wait_imager_event("SET SCHTASK='Beta'", 0, 5);
@@ -5626,14 +5759,14 @@ static void script_keywords_and_directory_win(void) {
 static void data_settings_off_label_nothing(void) {
 	REQUIRE(set_data(false, false, false));
 	REQUIRE(upload("// @task Quiet\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Quiet", "DONE", 20));
 	indigo_usleep(500000);
 	ASSERT_EQ_INT(0, imager_events(""));
 	// a script's own change is not undone, the scheduler has set nothing
 	REQUIRE(set_data(true, false, false));
 	REQUIRE(upload("// @task Loud\n// @priority low\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Loud", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Loud", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, 0, 5) >= 0);
@@ -5647,7 +5780,7 @@ static void folder_per_task_uses_a_safe_name(void) {
 	REQUIRE(upload("// @task Plain\n// @priority normal\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task ..\n// @priority low\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Elsewhere\n// @priority low 10\n// @folder none\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 40));
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=M31/Ha: 1 DIR=" IMAGER_DIR "M31_Ha_ 1/", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Plain DIR=" IMAGER_DIR "Plain/", 0, 5) >= 0);
@@ -5662,7 +5795,7 @@ static void folder_key_names_the_folder_of_several_tasks(void) {
 	REQUIRE(upload("// @task Second\n// @priority normal\n// @folder Shared\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Third\n// @priority low\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Fourth\n// @priority low 10\n// @folder none\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 40));
 	// the setting is off, the key decides
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=First DIR=" IMAGER_DIR "Shared/", 0, 5) >= 0);
@@ -5678,7 +5811,7 @@ static void base_folder_replaces_the_imager_folder(void) {
 	REQUIRE(set_data(true, false, true));
 	REQUIRE(set_data_base("/archive/obs"));
 	REQUIRE(upload("// @task Inside\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Inside", "DONE", 20));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Inside DIR=/archive/obs/Inside/", 0, 5) >= 0);
@@ -5686,7 +5819,7 @@ static void base_folder_replaces_the_imager_folder(void) {
 	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, 0, 5) >= 0);
 	REQUIRE(set_data_base("/archive/"));
 	REQUIRE(upload("// @task Slash\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Slash", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Slash DIR=/archive/Slash/", 0, 5) >= 0);
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Slash DIR=/archive/obs/"));
@@ -5702,7 +5835,7 @@ static void task_folder_that_does_not_exist_yet_runs(void) {
 	REQUIRE(set_data(true, false, true));
 	REQUIRE(set_data_base(base));
 	REQUIRE(upload("// @task Rosette Nebula\nvar sequence = new Sequence(scheduler_task.name);\nsequence.set_object_name('Rosette');\nsequence.set_file_template('rosette_XXX');\nsequence.wait(1);\nsequence.start();\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	bool done = wait_task_state("Rosette Nebula", "DONE", 20);
 	char event[1100];
 	snprintf(event, sizeof(event), "LOCAL OBJECT=Rosette Nebula DIR=%s", folder);
@@ -5719,7 +5852,7 @@ static void task_folder_that_does_not_exist_yet_runs(void) {
 static void run_id_follows_the_repeat(void) {
 	REQUIRE(set_data(false, true, false));
 	REQUIRE(upload("// @task Again\n// @repeat 2 every 0\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Again", "DONE", 30));
 	long first = wait_imager_event("SET SCHRUN='#1.1'", 0, 5);
 	long second = wait_imager_event("SET SCHRUN='#1.2'", 0, 5);
@@ -5732,7 +5865,7 @@ static void run_id_follows_the_repeat(void) {
 
 static void data_is_restored_after_a_failure(void) {
 	REQUIRE(upload("// @task Broken\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(30);\nsequence.start();\nif (!scheduler_task.estimate) { throw new Error(\"after start\"); }\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Broken", "FAILED", 20));
 	long object = wait_imager_event("LOCAL OBJECT=Broken", 0, 5);
 	ASSERT_TRUE(object >= 0);
@@ -5743,12 +5876,12 @@ static void data_is_restored_after_a_failure(void) {
 
 static void data_is_restored_after_an_abort(void) {
 	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
 	long object = wait_imager_event("LOCAL OBJECT=Long", 0, 5);
 	ASSERT_TRUE(object >= 0);
 	ASSERT_EQ_INT(0, imager_events("LOCAL DIR="));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RETRY", 10));
 	long restored = wait_imager_event(IMAGER_RESTORED, object, 5);
 	ASSERT_TRUE(restored > object);
@@ -5757,7 +5890,7 @@ static void data_is_restored_after_an_abort(void) {
 
 static void data_is_restored_after_a_preemption(void) {
 	REQUIRE(upload("// @task Slow\n// @retry 1\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Slow", "RUNNING", 15));
 	set_guiding(true);
 	indigo_usleep(1500000);
@@ -5774,10 +5907,10 @@ static void data_is_restored_after_a_preemption(void) {
 
 static void data_is_restored_when_the_scheduler_stops(void) {
 	REQUIRE(upload("// @task Finishing\n" BODY_WAIT(3)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Finishing", "RUNNING", 15));
 	long object = wait_imager_event("LOCAL OBJECT=Finishing", 0, 5);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Finishing", "DONE", 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, object, 5) > object);
@@ -5786,7 +5919,7 @@ static void data_is_restored_when_the_scheduler_stops(void) {
 	indigo_update_property(&imager_standin, imager_local_mode_property, NULL);
 	indigo_usleep(300000);
 	REQUIRE(upload("// @task Next\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Next", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("LOCAL DIR=/other/ OBJECT=" IMAGER_OBJECT, object, 5) > object);
 }
@@ -5803,7 +5936,7 @@ static void imager_dir(char *dir) {
 static void next_start_uses_the_original_folder(const char *hook) {
 	REQUIRE(upload("// @task Next\n" BODY_WAIT(1)));
 	long before = imager_log_end();
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Next", "DONE", 30));
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Next DIR=" IMAGER_DIR "Next/", before, 5) >= 0);
 	char event[256];
@@ -5816,7 +5949,7 @@ static void failed_startup_hook_leaves_the_original_folder(void) {
 	REQUIRE(set_data(true, true, true));
 	REQUIRE(upload("// @task Bad start\n" FAILING_BODY));
 	REQUIRE(set_hooks("Bad start", "", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Bad start' failed", 1, 20));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	ASSERT_EQ_INT(0, imager_events(""));
@@ -5830,7 +5963,7 @@ static void failed_shutdown_hook_leaves_the_original_folder(void) {
 	REQUIRE(upload("// @task Bad close\n// @folder Bad close\n" FAILING_BODY));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Bad close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Bad close' failed", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
 	long hook = wait_imager_event("LOCAL DIR=" IMAGER_DIR "Bad close/", 0, 5);
@@ -5845,7 +5978,7 @@ static void failed_task_and_shutdown_hook_leave_the_original_folder(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Broken\n" FAILING_BODY));
 	REQUIRE(set_hooks("", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Broken", "FAILED", 30));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 20));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
@@ -5868,7 +6001,7 @@ static void shutdown_hook_that_deselects_the_camera(bool fails) {
 	}
 	REQUIRE(upload("// @task First\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Startup", "Shutdown", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message(fails ? "Hook 'Shutdown' failed" : "Hook 'Shutdown' completed", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(fails ? INDIGO_ALERT_STATE : INDIGO_OK_STATE, 5));
 	long task = wait_imager_event("LOCAL OBJECT=First DIR=" IMAGER_DIR "First/", 0, 5);
@@ -5884,7 +6017,7 @@ static void shutdown_hook_that_deselects_the_camera(bool fails) {
 		snprintf(event, sizeof(event), "// @task %s\n" BODY_WAIT(1), name);
 		REQUIRE(upload(event));
 		long before = imager_log_end();
-		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 		ASSERT_TRUE(wait_message(fails ? "Hook 'Shutdown' failed" : "Hook 'Shutdown' completed", night, 30));
 		long selected = wait_imager_event("CAMERA SELECTED", before, 5);
 		ASSERT_TRUE(selected >= before);
@@ -5915,7 +6048,7 @@ static void hooks_are_not_labelled(void) {
 	REQUIRE(upload("// @task Close\n// @folder none\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Prepare", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 30));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 5));
 	ASSERT_TRUE(message_position("Hook 'Prepare' completed") < message_position("Starting task 'Work'"));
@@ -5938,7 +6071,7 @@ static void hook_folder_key_sets_only_the_folder(void) {
 	REQUIRE(upload("// @task Calibrate\n// @folder Calibration\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("Calibrate", "", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "DONE", 30));
 	long hook = wait_imager_event("LOCAL DIR=" IMAGER_DIR "Calibration/", 0, 5);
 	long restored = wait_imager_event(IMAGER_RESTORED, hook, 5);
@@ -5956,7 +6089,7 @@ static void hook_folder_key_sets_only_the_folder(void) {
 
 static void data_quote_in_the_task_name_is_doubled(void) {
 	REQUIRE(upload("// @task Barnard's Star\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Barnard's Star", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("SET SCHTASK='Barnard''s Star'", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Barnard's Star", 0, 5) >= 0);
@@ -5964,7 +6097,7 @@ static void data_quote_in_the_task_name_is_doubled(void) {
 
 static void data_headers_identify_the_observation(void) {
 	REQUIRE(upload("// @task Group\n// @observer Jane Doe\n// @pi Prof. Smith\n// @project SURVEY-7\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Group", "DONE", 20));
 	long task = wait_imager_event("SET SCHTASK='Group'", 0, 5);
 	long observer = wait_imager_event("SET OBSERVER='Jane Doe'", task, 5);
@@ -5981,7 +6114,7 @@ static void data_headers_identify_the_observation(void) {
 
 static void data_headers_are_set_only_when_the_task_gives_them(void) {
 	REQUIRE(upload("// @task Partial\n// @pi Prof. Smith\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Partial", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("SET PI_NAME='Prof. Smith'", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event("REMOVE PI_NAME", 0, 5) >= 0);
@@ -5994,7 +6127,7 @@ static void data_headers_are_set_only_when_the_task_gives_them(void) {
 
 static void data_headers_are_absent_without_the_keys(void) {
 	REQUIRE(upload("// @task Plain\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Plain", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("REMOVE SCHNIGHT", 0, 5) >= 0);
 	ASSERT_EQ_INT(0, imager_events("SET OBSERVER"));
@@ -6008,7 +6141,7 @@ static void data_headers_are_absent_without_the_keys(void) {
 static void data_headers_are_absent_when_fits_is_off(void) {
 	REQUIRE(set_data(true, false, false));
 	REQUIRE(upload("// @task NoFits\n// @observer Jane Doe\n// @pi Prof. Smith\n// @project SURVEY-7\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("NoFits", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=NoFits", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, 0, 5) >= 0);
@@ -6018,7 +6151,7 @@ static void data_headers_are_absent_when_fits_is_off(void) {
 
 static void data_headers_double_a_quote(void) {
 	REQUIRE(upload("// @task Quoted\n// @observer Jane O'Hara\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Quoted", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("SET OBSERVER='Jane O''Hara'", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event("REMOVE OBSERVER", 0, 5) >= 0);
@@ -6029,7 +6162,7 @@ static void data_without_an_imager_agent_runs_unlabelled(void) {
 	imager_attached = false;
 	indigo_usleep(500000);
 	REQUIRE(upload("// @task Blind\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Blind", "DONE", 20));
 	ASSERT_EQ_INT(0, imager_events(""));
 	ASSERT_EQ_INT(0, count_messages("failed"));
@@ -6122,7 +6255,7 @@ static bool start_with_crossing_task(void) {
 	CHECK(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
 	set_site(0, longitude_at_hour(20));
 	CHECK(upload_placed("Crossing", -1.5, 0, "// @duration 60\n"));
-	CHECK(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	CHECK(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// Sequencer.js defines MERIDIAN_FLIP disabled when it is loaded
 	CHECK(wait_flip(0, 0, 15));
 	CHECK(wait_task_state("Crossing", "QUEUED", 10));
@@ -6199,7 +6332,7 @@ static void compact_marks_the_flip(void) {
 	utc(minute_ahead(1200), start);
 	snprintf(header, sizeof(header), "// @duration 60\n// @window %s ..\n", start);
 	REQUIRE(upload_placed("Crossing", -0.6, 0, header));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_flip(0, 0, 15));
 	ASSERT_TRUE(wait_plan_contains("NAME=Crossing;REPEAT=0/1;PRIORITY=normal 50;STATE=PLANNED;REASON=-", true, 10));
 	ASSERT_TRUE(set_flip(true, 0));
@@ -6218,7 +6351,7 @@ static void site_in_night(void) {
 
 // starts the scheduler with Work running; Work and the hooks are uploaded by the case
 static bool start_with_work_running(void) {
-	CHECK(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	CHECK(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	CHECK(wait_task_state("Work", "RUNNING", 15));
 	indigo_usleep(1000000);
 	return true;
@@ -6264,7 +6397,7 @@ static void unsafe_hold_aborts_a_running_task(void) {
 	char work_start[ROW_SIZE], hold_start[ROW_SIZE], hold_end[ROW_SIZE];
 	ASSERT_TRUE(line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "START", work_start) && line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[2], "START", hold_start) && line_value(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[2], "END", hold_end));
 	ASSERT_TRUE(strcmp(hold_start, work_start) >= 0 && strcmp(hold_end, hold_start) >= 0);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void unsafe_hold_fails_a_task_with_preempted_fail(void) {
@@ -6286,13 +6419,13 @@ static void unsafe_hold_fails_a_task_with_preempted_fail(void) {
 	indigo_usleep(2000000);
 	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
 	ASSERT_TRUE(wait_task_state("Work", "FAILED", 1));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void unsafe_hold_aborts_an_urgent_task(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(8)));
 	ASSERT_TRUE(wait_task_state("Flash", "RUNNING", 15));
 	indigo_usleep(1000000);
@@ -6312,7 +6445,7 @@ static void unsafe_hold_aborts_an_urgent_task(void) {
 static void unsafe_hold_fails_an_urgent_task_with_preempted_fail(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(urgent("// @task Flash\n// @preempted fail\n" BODY_WAIT(8)));
 	ASSERT_TRUE(wait_task_state("Flash", "RUNNING", 15));
 	indigo_usleep(1000000);
@@ -6334,7 +6467,7 @@ static void unsafe_hold_aborts_a_hand_started_sequence(void) {
 	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
 	REQUIRE(set_safety_hooks("Secure", ""));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 15) || wait_sequence_state(INDIGO_IDLE_STATE, 1));
 	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
 	const char *first[] = { "var manual = new Sequence(\"Manual\");\nmanual.wait(30);\nmanual.start();\n" };
@@ -6369,9 +6502,9 @@ static void unsafe_hold_lets_shutdown_finish(void) {
 	REQUIRE(set_hooks("", "Close", ""));
 	REQUIRE(set_safety_hooks("Secure", ""));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
@@ -6411,7 +6544,7 @@ static void unsafe_hold_aborts_the_startup_hook(void) {
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(set_safety_hooks("Secure", ""));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 15));
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
@@ -6439,7 +6572,7 @@ static void unsafe_hold_aborts_the_idle_hook(void) {
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Park'", 1, 15));
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
@@ -6459,7 +6592,7 @@ static void unsafe_hold_aborts_the_night_start_hook(void) {
 	REQUIRE(set_night_hooks("Evening", "", ""));
 	site_in_night();
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Evening'", 1, 15));
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
@@ -6484,7 +6617,7 @@ static void unsafe_hold_aborts_the_resume_hook(void) {
 	REQUIRE(set_hooks("", "", "Park"));
 	REQUIRE(set_night_hooks("", "", "Prepare"));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 15));
@@ -6524,7 +6657,7 @@ static void unsafe_hold_aborts_the_safe_hook(void) {
 	ASSERT_TRUE(wait_message("Hook 'Reopen' completed", 1, 20));
 	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void night_end_runs_during_the_hold(void) {
@@ -6575,7 +6708,7 @@ static void safe_delay_restarts_after_a_short_alert(void) {
 	ASSERT_TRUE(ended <= blip + 9);
 	ASSERT_EQ_INT(1, count_messages("Unsafe conditions, the scheduler holds"));
 	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void safe_hook_runs_at_night_with_work(void) {
@@ -6598,7 +6731,7 @@ static void safe_hook_runs_at_night_with_work(void) {
 	// the safe hook prepared the equipment, the resume hook is not needed
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Prepare'"));
 	ASSERT_EQ_INT(0, count_messages("continues in standby"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void safe_hook_is_skipped_by_day(void) {
@@ -6618,7 +6751,7 @@ static void safe_hook_is_skipped_by_day(void) {
 	REQUIRE(set_night_hooks("Evening", "", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(dusk, false));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	indigo_usleep(2000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
@@ -6643,7 +6776,7 @@ static void safe_hook_is_skipped_without_work(void) {
 	REQUIRE(set_night_hooks("", "", "Prepare"));
 	site_in_night();
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	indigo_usleep(2000000);
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
@@ -6708,7 +6841,7 @@ static void missing_unsafe_hook_is_reported(void) {
 	ASSERT_EQ_INT(0, count_messages("the scheduler stopped"));
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void missing_safety_counts_as_safe_by_default(void) {
@@ -6723,7 +6856,7 @@ static void missing_safety_counts_as_safe_by_default(void) {
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	// no Auxiliary Agent
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	// AGENT_AUX_SAFETY without information
 	REQUIRE(aux_attach(INDIGO_IDLE_STATE));
@@ -6744,7 +6877,7 @@ static void missing_safety_counts_as_unsafe_when_selected(void) {
 	REQUIRE(set_safety_hooks("Secure", ""));
 	REQUIRE(set_missing(true));
 	// no Auxiliary Agent: the start is postponed
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Unsafe conditions, the start waits for safe conditions", 1, 5));
 	ASSERT_TRUE(wait_reason("no safety information, treated as unsafe", 10));
 	// AGENT_AUX_SAFETY without information
@@ -6763,7 +6896,7 @@ static void missing_safety_counts_as_unsafe_when_selected(void) {
 	ASSERT_TRUE(wait_message("Task 'Work' aborted by unsafe conditions", 1, 10));
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
 	ASSERT_TRUE(wait_reason("no safety information, treated as unsafe", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // no safety information since the agent attached, e.g. the Auxiliary Agent loaded after the scheduler or still Idle after a restart, holds the start until the first Ok or Alert, but the wait is no unsafe report; a safety deleted after an Ok is one again
@@ -6771,7 +6904,7 @@ static void missing_safety_is_awaited_without_safe_delay(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 1));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	REQUIRE(set_missing(true));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Unsafe conditions, the start waits for safe conditions", 1, 5));
 	ASSERT_TRUE(wait_reason("no safety information, treated as unsafe", 10));
 	indigo_usleep(2000000);
@@ -6794,7 +6927,7 @@ static void missing_safety_is_awaited_without_safe_delay(void) {
 	indigo_usleep(3000000);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Second'"));
 	ASSERT_EQ_INT(0, count_messages("Safe conditions, the unsafe hold ends"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void start_waits_for_safe_conditions(void) {
@@ -6805,7 +6938,7 @@ static void start_waits_for_safe_conditions(void) {
 	REQUIRE(set_hooks("Prepare", "", ""));
 	REQUIRE(set_safety_hooks("Secure", ""));
 	REQUIRE(aux_attach(INDIGO_ALERT_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Unsafe conditions, the start waits for safe conditions", 1, 5));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
 	ASSERT_TRUE(wait_reason("unsafe conditions", 5));
@@ -6834,7 +6967,7 @@ static void stop_during_the_hold_runs_the_shutdown_hook(void) {
 	REQUIRE(start_with_work_running());
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(message_position("Hook 'Secure' completed") < message_position("Starting hook 'Close'"));
@@ -6852,7 +6985,7 @@ static void abort_during_the_unsafe_hook(void) {
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Starting hook 'Secure'", 1, 15));
 	indigo_usleep(1000000);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Secure' aborted", 1, 10));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
@@ -6868,7 +7001,7 @@ static void unsafe_hold_survives_a_restart(void) {
 	REQUIRE(set_safety_hooks("Secure", "Reopen"));
 	REQUIRE(set_missing(true));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 20));
 	indigo_usleep(1000000);
 	set_safety(INDIGO_ALERT_STATE);
@@ -6895,25 +7028,25 @@ static void unsafe_hold_survives_a_restart(void) {
 	// the scheduler starts stopped; START waits for SAFE_DELAY from the restart
 	indigo_usleep(1000000);
 	ASSERT_EQ_INT(0, count_messages("Starting"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Unsafe conditions, the start waits for safe conditions", 1, 5));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 15));
 	ASSERT_TRUE(time(NULL) >= restarted + 5);
 	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Secure'"));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Reopen'"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 10));
 	// a saved safe state older than the delay does not postpone the start
 	indigo_usleep(2500000);
 	stop_scheduler();
 	memset(messages, 0, sizeof(messages));
 	REQUIRE(start_scheduler());
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Scheduler started", 1, 5));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 10));
 	ASSERT_EQ_INT(0, count_messages("the start waits"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void safety_hooks_are_labelled(void) {
@@ -6923,7 +7056,7 @@ static void safety_hooks_are_labelled(void) {
 	REQUIRE(set_safety_hooks("Secure", "Reopen"));
 	ASSERT_TRUE(wait_task("Secure", "FLAGS=hook;PRIORITY=hook unsafe", 5));
 	ASSERT_TRUE(wait_task("Reopen", "FLAGS=hook;PRIORITY=hook safe", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	// neither hook is an ordinary task: the list is finished without them
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
@@ -7366,7 +7499,7 @@ static void agents_survive_a_restart(void) {
 	ASSERT_TRUE(wait_selector(AGENT_SCHEDULER_MOUNT_AGENT_LIST_PROPERTY_NAME, "Mount Agent", NULL, 5));
 	ASSERT_TRUE(wait_selector(AGENT_SCHEDULER_SOLVER_AGENT_LIST_PROPERTY_NAME, AGENT_SCHEDULER_SOLVER_AGENT_LIST_AUTOMATIC_ITEM_NAME, NULL, 5));
 	REQUIRE(upload_placed("Placed", 0, 48, "// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(unplanned_with_reason("Placed", "site coordinates unknown", NULL));
 	// once it is attached it is listed, selected and gives the site
 	indigo_property *mount_properties[] = { mount_info, site_property };
@@ -7411,7 +7544,7 @@ static void agents_typed_change_is_validated(void) {
 }
 
 static void agents_change_refused_while_running(void) {
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	char message[INDIGO_VALUE_SIZE];
 	const char *imager[] = { AGENT_SCHEDULER_AGENTS_IMAGER_ITEM_NAME };
 	const char *name[] = { "Imager Agent @ obs2" };
@@ -7425,7 +7558,7 @@ static void agents_change_refused_while_running(void) {
 	ASSERT_TRUE(wait_selector(AGENT_SCHEDULER_SOLVER_AGENT_LIST_PROPERTY_NAME, "AUTOMATIC|ASTAP Agent", "AUTOMATIC", 5));
 	ASSERT_TRUE(agent_is(AGENT_SCHEDULER_AGENTS_IMAGER_ITEM_NAME, "Imager Agent"));
 	ASSERT_TRUE(agent_is(AGENT_SCHEDULER_AGENTS_SOLVER_ITEM_NAME, ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
 	ASSERT_TRUE(set_agents(1, imager, name, INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(select_listed(AGENT_SCHEDULER_SOLVER_AGENT_LIST_PROPERTY_NAME, "ASTAP Agent", INDIGO_OK_STATE, NULL));
@@ -7495,7 +7628,7 @@ static void non_default_agents_are_used(void) {
 	// the site of the configured mount makes the target eligible, the configured imager is labelled
 	REQUIRE(upload_placed("Placed", 0, 48, "// @priority high\n"));
 	REQUIRE(upload("// @task Work\n// @priority low\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Placed", "DONE", 20));
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Placed", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event("SET SCHTASK='Placed'", 0, 5) >= 0);
@@ -7512,13 +7645,13 @@ static void non_default_agents_are_used(void) {
 	ASSERT_TRUE(owner_value_is("IMAGER", "Imager Agent @ obs2"));
 	ASSERT_TRUE(owner_value_is("MOUNT", "Mount Agent @ obs2"));
 	ASSERT_TRUE(owner_value_is("GUIDER", "Guider Agent @ obs2"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // the solver keeps the preemption of Work waiting until it is no longer Busy
 static void solver_busy_delays_the_next_task(indigo_device *solver, const char *name) {
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 5));
 	ASSERT_TRUE(owner_value_is("SOLVER", name));
@@ -7533,7 +7666,7 @@ static void solver_busy_delays_the_next_task(indigo_device *solver, const char *
 	set_solver_busy(solver, false);
 	ASSERT_TRUE(wait_message("Task 'Work' preempted by an urgent task, it will be retried", 1, 5));
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 static void astap_solver_busy_delays_the_next_task(void) {
@@ -7559,7 +7692,7 @@ static void lock_is_held_from_start_to_stop(void) {
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
 	REQUIRE(set_hooks("", "", "Park"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 15));
 	indigo_property *owner = snapshot_of(SCRIPTING_AGENT_NAME, OWNER_PROPERTY);
 	REQUIRE(owner != NULL);
@@ -7574,23 +7707,23 @@ static void lock_is_held_from_start_to_stop(void) {
 	ASSERT_TRUE(wait_message("Hook 'Park' completed", 1, 15));
 	indigo_usleep(1500000);
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 1));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
 	ASSERT_TRUE(wait_owner("", 5));
 	ASSERT_TRUE(wait_scripting_message("The sequencer is released by Scheduler Agent", 1, 5));
 	// a start postponed by unsafe conditions takes the sequencer too
 	REQUIRE(aux_attach(INDIGO_ALERT_STATE));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Unsafe conditions, the start waits for safe conditions", 1, 5));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 10));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_owner("", 10));
 	ASSERT_EQ_INT(2, count_scripting_messages("The sequencer is controlled by Scheduler Agent"));
 }
 
 static void task_agents_are_ignored_with_a_warning(void) {
 	REQUIRE(upload("// @task Agents\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\nsequence.start(\"Other Imager\", \"Mount Agent\");\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Agents", "DONE", 20));
 	ASSERT_TRUE(wait_scripting_message("Sequence 'Agents': imager agent 'Other Imager' ignored, 'Imager Agent' is used (agents of Scheduler Agent)", 1, 5));
 	ASSERT_EQ_INT(1, count_scripting_messages("ignored"));
@@ -7600,7 +7733,7 @@ static void estimates_do_not_warn_under_the_owner(void) {
 	char future[32], text[512];
 	time_t now = time(NULL);
 	utc(now - now % 60 + 7200, future);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 15));
 	snprintf(text, sizeof(text), "// @task Estimated\n// @window %s ..\nvar sequence = new Sequence(scheduler_task.name);\nsequence.select_imager_agent(\"Other Imager\");\nsequence.wait(60);\nsequence.start(\"Other Imager\");\n", future);
 	REQUIRE(upload(text));
@@ -7692,24 +7825,24 @@ static void estimate_result_burst_runs_one_pass(void) {
 
 static void lock_released_on_abort(void) {
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 10));
 	ASSERT_TRUE(wait_owner("", 5));
 }
 
 static void lock_released_when_all_tasks_finished(void) {
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 15));
 	ASSERT_TRUE(wait_message("All tasks finished, the scheduler stopped", 1, 20));
 	ASSERT_TRUE(wait_owner("", 5));
 }
 
 static void lock_released_on_scheduler_shutdown(void) {
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 15));
 	stop_scheduler();
 	ASSERT_TRUE(wait_owner("", 5));
@@ -7730,14 +7863,14 @@ static void stale_lock_released_after_restart(void) {
 }
 
 static void lock_retaken_after_scripting_agent_restart(void) {
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 15));
 	indigo_agent_scripting(INDIGO_DRIVER_SHUTDOWN, NULL);
 	REQUIRE(indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
 	// the library is loaded again within LIBRARY_RETRY_INTERVAL, then the sequencer is taken within one tick
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 45));
 	ASSERT_TRUE(wait_scripting_message("The sequencer is controlled by Scheduler Agent", 2, 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_owner("", 10));
 }
 
@@ -7753,21 +7886,21 @@ static void take_script_strips_the_scripting_agent_suffix(void) {
 	const char *values[] = { REMOTE_SCRIPTING, "Imager Agent @ obs2", "Mount Agent @ o\"bs" };
 	REQUIRE(set_agents(3, items, values, INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_selector(AGENT_SCHEDULER_SCRIPTING_AGENT_LIST_PROPERTY_NAME, "Scripting Agent|" REMOTE_SCRIPTING, REMOTE_SCRIPTING, 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	// names on the host of the Scripting Agent lose the suffix, the others keep it
 	ASSERT_TRUE(wait_remote_script("indigo_sequencer_take({ name: \"Scheduler Agent\", imager: \"Imager Agent\", mount: \"Mount Agent @ o\\\"bs\", guider: \"Guider Agent\", solver: \"\" });", 5));
 	// the scripts define their results under the local name of the Scripting Agent
 	REQUIRE(upload("// @task Remote\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_remote_script("indigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\"", 5));
 	ASSERT_TRUE(wait_remote_script("indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\"", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_remote_script("indigo_sequencer_release(\"Scheduler Agent\");", 10));
 	// the local Scripting Agent is left alone
 	ASSERT_EQ_INT(0, count_scripting_messages("The sequencer is controlled by"));
 }
 
 static void manual_release_lasts_until_the_next_start(void) {
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 15));
 	indigo_change_switch_property_1(&observer, SCRIPTING_AGENT_NAME, "SEQUENCER_RELEASE", "RELEASE", true);
 	ASSERT_TRUE(wait_scripting_message("The sequencer was released from Scheduler Agent by hand", 1, 5));
@@ -7781,18 +7914,18 @@ static void manual_release_lasts_until_the_next_start(void) {
 	ASSERT_TRUE(wait_owner("", 1));
 	ASSERT_EQ_INT(1, count_messages("The sequencer was released on the Scripting Agent"));
 	// the stop releases nothing, the next START takes the sequencer again
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
 	indigo_usleep(1000000);
 	ASSERT_EQ_INT(0, count_scripting_messages("The sequencer is released by"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 10));
 	ASSERT_EQ_INT(1, count_messages("The sequencer was released on the Scripting Agent"));
 }
 
 static void library_reload_keeps_the_lock(void) {
 	REQUIRE(upload("// @task Steadfast\n" BODY_WAIT(3)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Steadfast", "RUNNING", 15));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 5));
 	REQUIRE(send_sequencer_library());
@@ -7816,7 +7949,7 @@ static void remote_solver_busy_is_tracked(void) {
 	}
 	indigo_update_property(&remote_scripting, remote_owner_property, NULL);
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
 	set_solver_busy(solver, true);
 	indigo_usleep(500000);
@@ -7833,19 +7966,19 @@ static void remote_solver_busy_is_tracked(void) {
 
 // a release that changed nothing, after a take without effect, does not hide a later release by hand
 static void manual_release_detected_after_a_release_without_effect(void) {
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_owner("", 5));
 	run_scripting("indigo_sequencer_take = function(owner) {};");
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	indigo_usleep(1500000);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
 	indigo_usleep(1000000);
 	REQUIRE(send_sequencer_library());
 	indigo_usleep(1000000);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_owner(SCHEDULER_AGENT_NAME, 10));
 	indigo_change_switch_property_1(&observer, SCRIPTING_AGENT_NAME, "SEQUENCER_RELEASE", "RELEASE", true);
 	ASSERT_TRUE(wait_message("The sequencer was released on the Scripting Agent, the scheduler leaves the agents to the tasks until the next START", 1, 5));
@@ -7876,13 +8009,13 @@ static void set_remote_owner(bool scheduler) {
 static void release_after_an_unseen_take_is_no_manual_release(void) {
 	REQUIRE(attach_scripting_standin());
 	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_remote_script("indigo_sequencer_take(", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
 	ASSERT_TRUE(wait_remote_script("indigo_sequencer_release(", 5));
 	int takes = count_remote_scripts("indigo_sequencer_take(");
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	for (int i = 0; i < 500 && count_remote_scripts("indigo_sequencer_take(") == takes; i++) {
 		indigo_usleep(10000);
 	}
@@ -7918,7 +8051,7 @@ static void missing_embedded_library_is_told_once_per_appearance(void) {
 	remote_without_library = true;
 	REQUIRE(attach_scripting_standin());
 	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_remote_loads(1, 5));
 	ASSERT_TRUE(wait_message(LIBRARY_MISSING_MESSAGE, 1, 5));
 	ASSERT_TRUE(wait_reason("loading Sequencer.js", 5));
@@ -7962,7 +8095,7 @@ static void additional_agent_instances_are_accepted(void) {
 	ASSERT_TRUE(set_agent(AGENT_SCHEDULER_AGENTS_IMAGER_ITEM_NAME, "Imager Agent #2"));
 	ASSERT_TRUE(wait_selector(AGENT_SCHEDULER_IMAGER_AGENT_LIST_PROPERTY_NAME, "Imager Agent #2", "Imager Agent #2", 5));
 	REQUIRE(upload("// @task Instance\n" BODY_WAIT(3)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Instance", "RUNNING", 15));
 	ASSERT_TRUE(owner_value_is("IMAGER", "Imager Agent #2"));
 	ASSERT_TRUE(wait_task_state("Instance", "DONE", 20));
@@ -8028,7 +8161,7 @@ static bool start_preemption_stop(const char *name, const char *header) {
 	snprintf(text, sizeof(text), "// @task %s\n%s" BODY_WAIT(30), name, header);
 	CHECK(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
 	CHECK(upload(text));
-	CHECK(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	CHECK(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	CHECK(wait_task_state(name, "RUNNING", 15));
 	hold_guider(true);
 	indigo_usleep(1500000);
@@ -8040,7 +8173,7 @@ static bool start_preemption_stop(const char *name, const char *header) {
 // ABORT while a preemption stop waits: the stop becomes an abort, the task is aborted, not preempted, and the urgent task does not start
 static void abort_during_a_preemption_stop_aborts_the_task(void) {
 	REQUIRE(start_preemption_stop("Long", "// @retry 1\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	indigo_usleep(1000000);
 	ASSERT_EQ_INT(0, count_messages("Task 'Long' aborted"));
 	hold_guider(false);
@@ -8070,7 +8203,7 @@ static void unsafe_report_during_a_preemption_stop_counts_as_unsafe(void) {
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
 	ASSERT_EQ_INT(1, count_messages("Starting task 'Long'"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // DELETE of a task whose stop already waits, after an abort and after a preemption: the task is aborted and deleted when the stop completes
@@ -8078,11 +8211,11 @@ static void delete_of_a_task_that_is_already_stopping(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
 	REQUIRE(upload("// @task First\n" BODY_WAIT(30)));
 	REQUIRE(upload("// @task Second\n// @priority low\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("First", "RUNNING", 15));
 	hold_guider(true);
 	indigo_usleep(1000000);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
 	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "First", INDIGO_OK_STATE, NULL));
 	indigo_usleep(1000000);
@@ -8092,7 +8225,7 @@ static void delete_of_a_task_that_is_already_stopping(void) {
 	ASSERT_TRUE(wait_task_gone("First", 5));
 	ASSERT_TRUE(history_matches("First #1", 0, "STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=deleted"));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Second", "RUNNING", 15));
 	hold_guider(true);
 	indigo_usleep(1000000);
@@ -8107,7 +8240,7 @@ static void delete_of_a_task_that_is_already_stopping(void) {
 	ASSERT_TRUE(wait_task_gone("Second", 5));
 	ASSERT_TRUE(history_matches("Second #1", 0, "STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=deleted"));
 	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // the scheduler uses the remote stand-in, which answers task scripts as mode says
@@ -8139,7 +8272,7 @@ static bool wait_remote_aborts(int count, double timeout) {
 static void started_sequence_without_a_result_fails_the_task(void) {
 	REQUIRE(use_remote_scripting(REMOTE_TASK_BUSY_ONLY));
 	REQUIRE(upload("// @task Mute\n// @duration 1\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Mute", "RUNNING", 15));
 	ASSERT_TRUE(wait_reason("stopping the running sequence", 10));
 	ASSERT_TRUE(wait_remote_aborts(1, 5));
@@ -8156,7 +8289,7 @@ static void started_sequence_without_a_result_fails_the_task(void) {
 static void sequencer_disappearing_fails_the_running_task(void) {
 	REQUIRE(use_remote_scripting(REMOTE_TASK_RESULT));
 	REQUIRE(upload("// @task Work\n// @duration 1\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
 	indigo_usleep(1000000);
 	ASSERT_EQ_INT(0, count_messages("Task 'Work' failed"));
@@ -8165,7 +8298,7 @@ static void sequencer_disappearing_fails_the_running_task(void) {
 	ASSERT_TRUE(history_matches("Work #1", 0, "STATE=FAILED;REPEAT=0/1;QUALITY=-;REASON=the Scripting Agent or Sequencer.js disappeared"));
 	ASSERT_TRUE(wait_reason("loading Sequencer.js", 10));
 	ASSERT_TRUE(wait_remote_script("(0, eval)(indigo_sequencer_source);", 5));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // ABORT before the body reported: its sequence may still start, so the stop waits for it and for its end
@@ -8174,9 +8307,9 @@ static void stop_before_the_body_reported_waits_for_its_sequence(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, 60));
 	REQUIRE(use_remote_scripting(REMOTE_TASK_SILENT));
 	REQUIRE(upload("// @task Late\n// @duration 1\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Late", "RUNNING", 15));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_reason("stopping the running sequence", 5));
 	ASSERT_TRUE(wait_remote_aborts(1, 5));
 	// SEQUENCE_STATE is not Busy, yet the stop waits
@@ -8211,7 +8344,7 @@ static void startup_hook_waits_for_another_sequence(void) {
 	REQUIRE(set_hooks("Prep", "", ""));
 	REQUIRE(send_sequencer_library());
 	REQUIRE(start_sequence_by_hand());
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_reason("another sequence is running", 10));
 	indigo_usleep(1500000);
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Prep'"));
@@ -8226,18 +8359,18 @@ static void startup_hook_waits_for_another_sequence(void) {
 static void shutdown_hook_that_cannot_run_is_reported(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Close", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(start_sequence_by_hand());
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("The shutdown hook 'Close' could not run, another sequence is running", 1, 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
 	abort_sequence_by_hand();
 	ASSERT_TRUE(wait_sequence_state(INDIGO_ALERT_STATE, 10) || wait_sequence_state(INDIGO_OK_STATE, 1));
 	REQUIRE(set_hooks("", "Nope", ""));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	indigo_usleep(1500000);
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("The shutdown hook 'Nope' names no task", 1, 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting hook"));
@@ -8276,7 +8409,7 @@ static void reset_rejected_while_running_and_queues_an_urgent_task_again(void) {
 	REQUIRE(upload("// @task First\n// @priority urgent\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Second\n// @priority urgent\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Long\n// @priority low\n" BODY_WAIT(30)));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 30));
 	ASSERT_TRUE(wait_task_state("First", "DONE", 5));
 	ASSERT_TRUE(wait_task_state("Second", "DONE", 5));
@@ -8291,7 +8424,7 @@ static void reset_rejected_while_running_and_queues_an_urgent_task_again(void) {
 	ASSERT_TRUE(wait_message("Task 'First' completed", 2, 20));
 	ASSERT_TRUE(wait_message("Task 'Second' completed", 2, 20));
 	ASSERT_TRUE(message_position_last("Starting task 'Second'") < message_position_last("Starting task 'First'"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // -------------------------------------------------------------------------------- VISIBILITY limits
@@ -8306,7 +8439,7 @@ static void visibility_too_many_runs_uses_the_compact_plan(void) {
 	utc(minute_ahead(3600), start);
 	snprintf(text, sizeof(text), "// @task Many\n// @duration 1\n// @repeat 70\n// @window %s ..\n" BODY_WAIT(1), start);
 	REQUIRE(upload(text));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message(VISIBILITY_TOO_LARGE_MESSAGE, 1, 15));
 	ASSERT_TRUE(wait_plan_contains("NAME=Many;REPEAT=0/70", true, 10));
 	ASSERT_EQ_INT(70, count_plan_items("NAME=Many"));
@@ -8327,7 +8460,7 @@ static void visibility_run_moved_into_the_night_brings_its_hooks(void) {
 	REQUIRE(set_night_hooks("Evening", "Morning", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 3600, false));
 	REQUIRE(upload_placed("Target", -4, 0, "// @duration 5\n"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_plan_contains("NAME=Evening;KIND=hook;PRIORITY=hook night start", true, 15));
 	ASSERT_TRUE(wait_plan_contains("NAME=Morning;KIND=hook;PRIORITY=hook night end", true, 5));
 	int start;
@@ -8358,14 +8491,14 @@ static void endless_night_is_reported(void) {
 	REQUIRE(set_night_hooks("Evening", "", ""));
 	if (latitude != 0) {
 		set_site(latitude, 17.11);
-		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 		ASSERT_TRUE(wait_message("The Sun does not rise above the night limit, the night does not end", 1, 15));
 		ASSERT_EQ_INT(0, count_messages("The Sun does not go below the night limit"));
 		ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	} else {
 		printf("No place has an endless night at the civil limit today, the notice of a day without night is checked\n");
 		set_site(89.9, 17.11);
-		REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+		REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 		ASSERT_TRUE(wait_message("The Sun does not go below the night limit within a day, the night hooks do not run", 1, 15));
 	}
 	indigo_usleep(1500000);
@@ -8404,7 +8537,7 @@ static void missing_safe_hook_task_is_reported(void) {
 	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends, the scheduler continues in standby", 1, 5));
 	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
 	ASSERT_EQ_INT(1, count_messages("The safe hook 'Nope' names no task"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // another Scripting Agent forgets the meridian flip of the old one; the flip is learnt again from the agent that publishes it
@@ -8412,7 +8545,7 @@ static void scripting_agent_change_forgets_the_meridian_flip(void) {
 	REQUIRE(start_with_crossing_task());
 	ASSERT_TRUE(set_flip(true, 0));
 	ASSERT_TRUE(wait_plan_contains("REASON=meridian flip", true, 10));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
 	REQUIRE(attach_scripting_standin());
 	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
@@ -8549,14 +8682,14 @@ static void restore_while_a_task_runs_keeps_the_passes(void) {
 	REQUIRE(upload("// @task Short\n// @priority high\n// @duration 1\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Later\n// @enabled no\n// @duration 1\n" BODY_WAIT(1)));
 	REQUIRE(fill_saved_tasks(1022));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Short", "RUNNING", 15));
 	REQUIRE(load_until_the_first_replay());
 	set_remote_sequence(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_task_state("Short", "DONE", 10));
 	ASSERT_TRUE(history_matches("Short", 0, "STATE=SUCCEEDED"));
 	ASSERT_TRUE(still_replaying(10));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // SCHEDULER.md "Persistence": unsafe conditions reported after the first replayed task abort the running task and start the UNSAFE hook before the last replayed task
@@ -8567,7 +8700,7 @@ static void restore_while_a_task_runs_keeps_the_unsafe_hold(void) {
 	REQUIRE(set_safety_hooks("Secure", ""));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
 	REQUIRE(fill_saved_tasks(1022));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
 	REQUIRE(load_until_the_first_replay());
 	set_safety(INDIGO_ALERT_STATE);
@@ -8575,7 +8708,7 @@ static void restore_while_a_task_runs_keeps_the_unsafe_hold(void) {
 	ASSERT_TRUE(wait_message("Starting hook 'Secure'", 1, 10));
 	ASSERT_TRUE(still_replaying(10));
 	ASSERT_TRUE(message_position("Task 'Work' aborted") < message_position("Starting hook 'Secure'"));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // SCHEDULER.md "Persistence": the started scheduler waits idle for a window two hours ahead; unsafe conditions reported after the first replayed task start the unsafe hold and its UNSAFE hook before the last replayed task
@@ -8590,14 +8723,14 @@ static void restore_while_idle_and_started_keeps_the_unsafe_hold(void) {
 	REQUIRE(set_safety_hooks("Secure", ""));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
 	REQUIRE(fill_saved_tasks(1022));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_START_ITEM_NAME));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Later", "WAITING", 15));
 	REQUIRE(load_until_the_first_replay());
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 10));
 	ASSERT_TRUE(wait_message("Starting hook 'Secure'", 1, 10));
 	ASSERT_TRUE(still_replaying(10));
-	REQUIRE(control(AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // SCHEDULER.md "Persistence": requests of a client during the restore of 1023 tasks are answered at once, and their effect is in the views of the pass after the restore
@@ -8658,6 +8791,7 @@ static const indigo_test_case cases[] = {
 	{ "second_urgent_waits_for_the_first", second_urgent_waits_for_the_first },
 	{ "urgent_submitted_while_stopped", urgent_submitted_while_stopped },
 	{ "stop_lets_the_task_finish", stop_lets_the_task_finish },
+	{ "process_properties_follow_the_scheduler", process_properties_follow_the_scheduler },
 	{ "abort_and_delete_running_task", abort_and_delete_running_task },
 	{ "edit_of_running_task_is_deferred", edit_of_running_task_is_deferred },
 	{ "stop_timeout_stops_the_scheduler", stop_timeout_stops_the_scheduler },

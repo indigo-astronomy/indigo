@@ -652,13 +652,11 @@ static void restore_state(indigo_device *device, indigo_property *request) {
 	}
 }
 
-static void control(indigo_device *device, indigo_property *request) {
+// AGENT_START_PROCESS: START starts the scheduler, GRACEFUL_STOP stops it after the running task; the property shows the scheduler, see publish_start_process()
+static void start_process(indigo_device *device, indigo_property *request) {
 	scheduler_process_state from = process_state(device);
-	indigo_property_copy_values(CONTROL_PROPERTY, request, false);
-	bool start = CONTROL_START_ITEM->sw.value, stop = CONTROL_STOP_ITEM->sw.value, abort = CONTROL_ABORT_ITEM->sw.value;
-	CONTROL_START_ITEM->sw.value = CONTROL_STOP_ITEM->sw.value = CONTROL_ABORT_ITEM->sw.value = false;
-	CONTROL_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, CONTROL_PROPERTY, NULL);
+	indigo_property_copy_values(START_PROCESS_PROPERTY, request, false);
+	bool start = START_PROCESS_START_ITEM->sw.value, stop = START_PROCESS_GRACEFUL_STOP_ITEM->sw.value;
 	if (start) {
 		bool postponed = false;
 		if (!PRIVATE_DATA->started) {
@@ -699,6 +697,11 @@ static void control(indigo_device *device, indigo_property *request) {
 		PRIVATE_DATA->manual_release_baseline = PRIVATE_DATA->observed.manual_releases;
 		pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
 		set_scheduler_state(device, INDIGO_BUSY_STATE, postponed ? "Unsafe conditions, the start waits for safe conditions" : "Scheduler started");
+		// a START before the end of an abort keeps the scheduler running, so the abort ends here
+		if (ABORT_PROCESS_PROPERTY->state == INDIGO_BUSY_STATE) {
+			ABORT_PROCESS_PROPERTY->state = INDIGO_OK_STATE;
+			indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+		}
 	} else if (stop) {
 		if (PRIVATE_DATA->started) {
 			request_stop(device, INDIGO_OK_STATE, "Scheduler stopped");
@@ -706,21 +709,40 @@ static void control(indigo_device *device, indigo_property *request) {
 				indigo_send_message(device, NULL, "The scheduler stops after the running task");
 			}
 		}
-	} else if (abort) {
-		if (PRIVATE_DATA->phase != RUN_STOPPING || PRIVATE_DATA->stop != STOP_FAILURE) {
-			INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "");
-		}
-		if (PRIVATE_DATA->phase == RUN_STARTING || PRIVATE_DATA->phase == RUN_RUNNING) {
-			begin_stop(device, STOP_ABORT);
-		} else if (PRIVATE_DATA->phase == RUN_STOPPING && PRIVATE_DATA->stop == STOP_PREEMPT) {
-			set_stop_reason(device, STOP_ABORT);
-		}
-		if (PRIVATE_DATA->started) {
-			request_stop(device, INDIGO_ALERT_STATE, "Scheduler aborted");
-		} else {
-			stop_scheduler(device, INDIGO_ALERT_STATE, "Scheduler aborted");
-		}
 	}
+	publish_start_process(device);
+	check_process_transition(device, from);
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+}
+
+// AGENT_ABORT_PROCESS: aborts the running task and stops the scheduler; the property is Busy until the scheduler has stopped
+static void abort_process(indigo_device *device, indigo_property *request) {
+	scheduler_process_state from = process_state(device);
+	indigo_property_copy_values(ABORT_PROCESS_PROPERTY, request, false);
+	if (!ABORT_PROCESS_ABORT_ITEM->sw.value) {
+		indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+		return;
+	}
+	ABORT_PROCESS_PROPERTY->state = INDIGO_BUSY_STATE;
+	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+	ABORT_PROCESS_ABORT_ITEM->sw.value = false;
+	if (PRIVATE_DATA->phase != RUN_STOPPING || PRIVATE_DATA->stop != STOP_FAILURE) {
+		INDIGO_COPY_VALUE(PRIVATE_DATA->stop_message, "");
+	}
+	if (PRIVATE_DATA->phase == RUN_STARTING || PRIVATE_DATA->phase == RUN_RUNNING) {
+		begin_stop(device, STOP_ABORT);
+	} else if (PRIVATE_DATA->phase == RUN_STOPPING && PRIVATE_DATA->stop == STOP_PREEMPT) {
+		set_stop_reason(device, STOP_ABORT);
+	}
+	if (PRIVATE_DATA->started) {
+		request_stop(device, INDIGO_ALERT_STATE, "Scheduler aborted");
+	} else {
+		stop_scheduler(device, INDIGO_ALERT_STATE, "Scheduler aborted");
+	}
+	ABORT_PROCESS_PROPERTY->state = PRIVATE_DATA->started ? INDIGO_BUSY_STATE : INDIGO_OK_STATE;
+	indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
+	// an abort replaces a graceful stop on its way
+	publish_start_process(device);
 	check_process_transition(device, from);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
@@ -756,7 +778,8 @@ void command_handler(indigo_device *device, void *data) {
 	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
 	indigo_property *request = command->property;
 	// INDIGO publishes only updates that change something, so the request is acknowledged as Busy first
-	if (command->target->defined) {
+	// the process properties publish the request themselves, with its switch on
+	if (command->target->defined && command->target != START_PROCESS_PROPERTY && command->target != ABORT_PROCESS_PROPERTY) {
 		command->target->state = INDIGO_BUSY_STATE;
 		indigo_update_property(device, command->target, NULL);
 	}
@@ -772,8 +795,10 @@ void command_handler(indigo_device *device, void *data) {
 		indigo_update_property(device, TASK_NAME_PROPERTY, NULL);
 	} else if (indigo_property_match_changeable(TASK_COMMAND_PROPERTY, request)) {
 		task_command(device, request);
-	} else if (indigo_property_match_changeable(CONTROL_PROPERTY, request)) {
-		control(device, request);
+	} else if (indigo_property_match_changeable(START_PROCESS_PROPERTY, request)) {
+		start_process(device, request);
+	} else if (indigo_property_match_changeable(ABORT_PROCESS_PROPERTY, request)) {
+		abort_process(device, request);
 	} else if (indigo_property_match_changeable(HOOKS_PROPERTY, request)) {
 		indigo_property_copy_values(HOOKS_PROPERTY, request, false);
 		HOOKS_PROPERTY->state = INDIGO_OK_STATE;

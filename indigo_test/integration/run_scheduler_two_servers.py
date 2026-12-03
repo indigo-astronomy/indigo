@@ -293,7 +293,8 @@ class Topology:
 	# ---------------------------------------------------------------------------- helpers
 
 	def control(self, item):
-		self.client.change_switch(AGENT, "AGENT_SCHEDULER_CONTROL", {item: True})
+		# START and GRACEFUL_STOP are items of AGENT_START_PROCESS, ABORT is AGENT_ABORT_PROCESS.ABORT
+		self.client.change_switch(AGENT, "AGENT_ABORT_PROCESS" if item == "ABORT" else "AGENT_START_PROCESS", {item: True})
 
 	def upload(self, text):
 		key = (AGENT, "AGENT_SCHEDULER_ADD_TASK")
@@ -439,7 +440,7 @@ class Topology:
 		# the scheduler owns the sequencer with the agents as the Scripting Agent knows them
 		local_imager = "Imager Agent" if self.name == "scripting-remote" else self.imager
 		client.wait(lambda: client.value(self.scripting, "SEQUENCER_OWNER", "OWNER") == AGENT and client.value(self.scripting, "SEQUENCER_OWNER", "IMAGER") == local_imager, 20, "sequencer taken (" + str(client.property(self.scripting, "SEQUENCER_OWNER")) + ")")
-		self.control("STOP")
+		self.control("GRACEFUL_STOP")
 		self.wait_stopped()
 
 	def queue(self):

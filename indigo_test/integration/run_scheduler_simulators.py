@@ -256,7 +256,8 @@ class Run:
 			self.control("START")
 
 	def control(self, item):
-		self.client.change_switch(AGENT, "AGENT_SCHEDULER_CONTROL", {item: True})
+		# START and GRACEFUL_STOP are items of AGENT_START_PROCESS, ABORT is AGENT_ABORT_PROCESS.ABORT
+		self.client.change_switch(AGENT, "AGENT_ABORT_PROCESS" if item == "ABORT" else "AGENT_START_PROCESS", {item: True})
 
 	def wait_task(self, name, state, timeout):
 		self.client.wait(lambda: self.client.task_shown(name) == state, timeout, "task " + name + " in " + state + " (row '" + self.client.task_text(name) + "')")
@@ -541,7 +542,7 @@ def main():
 				client.change_text(AGENT, "AGENT_SCHEDULER_HOOKS", {"STARTUP": "", "SHUTDOWN": "Park", "IDLE": ""})
 				client.wait(lambda: client.task_row("Park").get("PRIORITY") == "hook shutdown", 10, "hook configured")
 				client.wait(lambda: client.state(AGENT, "AGENT_SCHEDULER_STATE") == "Busy", 10, "scheduler running")
-				run.control("STOP")
+				run.control("GRACEFUL_STOP")
 				client.wait(lambda: client.message_count("Hook 'Park' completed") == 1, 120, "shutdown hook")
 				client.wait(lambda: client.state(AGENT, "AGENT_SCHEDULER_STATE") == "Ok", 30, "scheduler stopped")
 				assert client.value("Mount Simulator", "MOUNT_PARK", "PARKED") is True, "mount not parked"
@@ -591,7 +592,7 @@ def main():
 				client.change_switch(AUXILIARY, "FILTER_AUX_1_LIST", {"NONE": True})
 				client.wait(lambda: client.value(AUXILIARY, "FILTER_AUX_1_LIST", "NONE") is True, 10, "no weather station")
 				client.wait(lambda: all(not i.get("value") for i in client.property(AGENT, "AGENT_SCHEDULER_HOOKS")["items"]), 10, "hooks cleared")
-				run.control("STOP")
+				run.control("GRACEFUL_STOP")
 				client.wait(lambda: client.state(AGENT, "AGENT_SCHEDULER_STATE") in ("Ok", "Idle", "Alert") and not (client.value(AGENT, "AGENT_SCHEDULER_CURRENT", "TASK") or ""), 120, "scheduler stopped")
 				time.sleep(1)
 				client.change_switch(AGENT, "AGENT_SCHEDULER_TASK_COMMAND", {"DELETE_ALL": True})

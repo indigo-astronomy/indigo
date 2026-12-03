@@ -152,7 +152,7 @@ This walk-through needs only the Scheduler and Scripting Agents. The test task w
 3. Start the scheduler:
 
    ```
-   indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CONTROL.START=ON"
+   indigo_prop_tool set "Scheduler Agent.AGENT_START_PROCESS.START=ON"
    ```
 
 4. Follow it. Repeat this command to see the progress:
@@ -673,7 +673,7 @@ A session then runs like this:
 | A task can run again | `Evening` prepares again, then the task runs. Only the unpark has an effect |
 | Nautical dawn | After the running task has finished, `Morning` parks, closes the dome and turns the cooler off |
 | During the day | Nothing. The next evening starts again with `Evening`, if a task can run that night |
-| `STOP` at any time | `Morning` runs as the `SHUTDOWN` hook |
+| `GRACEFUL_STOP` at any time | `Morning` runs as the `SHUTDOWN` hook |
 
 `enable_cooler()` waits for the temperature, and the start offset gives it that time. `dome_open()` and `dome_close()` need a dome selected in the Mount Agent. Leave them out if you have no dome. Keep hook tasks short and safe to repeat, because `RESUME` may run several times a night.
 
@@ -695,7 +695,7 @@ The hold ends when the conditions have been safe for `SAFE_DELAY` minutes withou
 - During a scheduler night with work, the `SAFE` hook runs, for example to open the roof and unpark. Then the tasks continue.
 - During the day, or with nothing to do, the `SAFE` hook is skipped. The scheduler goes into standby, so `NIGHT_START` or `RESUME` prepares the equipment when it is needed.
 
-`START` while the conditions are unsafe does not start right away. The state message is `Unsafe conditions, the start waits for safe conditions`, and `STARTUP` runs once the conditions have been safe for `SAFE_DELAY`. `STOP` and `ABORT` work during the hold as usual, and run `SHUTDOWN`.
+`START` while the conditions are unsafe does not start right away. The state message is `Unsafe conditions, the start waits for safe conditions`, and `STARTUP` runs once the conditions have been safe for `SAFE_DELAY`. `GRACEFUL_STOP` and `ABORT` work during the hold as usual, and run `SHUTDOWN`.
 
 `AGENT_SCHEDULER_SAFETY_MISSING` decides what happens when there is no safety information: no Auxiliary Agent, no `AGENT_AUX_SAFETY`, or an Idle light. `SAFE` (the default) ignores it, so a setup without a safety signal works as before. `UNSAFE` holds the scheduler until a safe signal arrives. Until the first Ok or Alert since the agent was loaded, for example after a server restart while the Auxiliary Agent is still Idle, or when it is loaded later, `UNSAFE` holds `START` without counting the wait as an unsafe report: the wait adds no `SAFE_DELAY` of its own. An unsafe state saved before a restart, or an unsafe report less than `SAFE_DELAY` before it, still delays the start as usual. Without a selected weather source the Auxiliary Agent stays Idle, so `UNSAFE` holds the scheduler until a source is selected and reports safe conditions.
 
@@ -860,17 +860,19 @@ Details: [The history](#the-history).
 
 ### Starting, stopping and restarting
 
-`AGENT_SCHEDULER_CONTROL` has three switches:
+The scheduler is run by the standard agent properties: `AGENT_START_PROCESS` has the switches `START` and `GRACEFUL_STOP`, and `AGENT_ABORT_PROCESS` has `ABORT`:
 
 - **`START`** runs the `STARTUP` hook, then starts scheduling. During a scheduler night with work, `NIGHT_START` runs right after `STARTUP`. While the conditions are unsafe, the start waits for safe conditions, see [Unsafe conditions](#unsafe-conditions).
-- **`STOP`** lets the running task finish. Then it runs the `SHUTDOWN` hook and stops.
+- **`GRACEFUL_STOP`** lets the running task finish. Then it runs the `SHUTDOWN` hook and stops.
 - **`ABORT`** aborts the running task at once. Then it runs the `SHUTDOWN` hook and stops. A stored task becomes `RETRY`, without using a retry. A one-off urgent task is discarded.
 
 ```
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CONTROL.START=ON"
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CONTROL.STOP=ON"
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_CONTROL.ABORT=ON"
+indigo_prop_tool set "Scheduler Agent.AGENT_START_PROCESS.START=ON"
+indigo_prop_tool set "Scheduler Agent.AGENT_START_PROCESS.GRACEFUL_STOP=ON"
+indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT=ON"
 ```
+
+Like the other agents, `AGENT_START_PROCESS` is Busy while the scheduler runs, with `START` on, and with `GRACEFUL_STOP` on instead while a graceful stop waits for the running task and the `SHUTDOWN` hook. When the scheduler has stopped, both switches are off and the property is Ok, or Alert like `AGENT_SCHEDULER_STATE` after an abort or a failure. `GRACEFUL_STOP` while the scheduler is stopped changes nothing. `AGENT_ABORT_PROCESS` is Busy, with `ABORT` off, from an `ABORT` until the scheduler has stopped, then Ok; an `ABORT` while the scheduler is stopped is Ok at once.
 
 **The automatic stop.** The scheduler stops by itself, after its `SHUTDOWN` hook, when every task other than a hook task is `DONE`, `FAILED` or `EXPIRED`, is disabled, has a script error or is unreachable. With no tasks at all, or only hook tasks, it keeps running, ready for urgent tasks. A task that you add or reset before the shutdown hook starts cancels this automatic stop.
 
@@ -1150,7 +1152,7 @@ See also: [Meridian flips](#meridian-flips).
 | Item | When its task runs | If it fails |
 |---|---|---|
 | `STARTUP` | On `START`, before the first task | The scheduler stops with Alert. `SHUTDOWN` does not run |
-| `SHUTDOWN` | When the scheduler stops: on `STOP`, on `ABORT` and on the automatic stop | The scheduler stops with Alert |
+| `SHUTDOWN` | When the scheduler stops: on `GRACEFUL_STOP`, on `ABORT` and on the automatic stop | The scheduler stops with Alert |
 | `NIGHT_START` | When a scheduler night with work starts | `SHUTDOWN` runs, and the scheduler stops with Alert |
 | `NIGHT_END` | When that scheduler night ends | Only reported |
 | `IDLE` | Once, after `IDLE_HOOK_DELAY` minutes without a task start. For example while waiting for clouds, for a target to rise, or for a run planned later by `VISIBILITY` | Only reported |
@@ -1197,7 +1199,7 @@ See also: [Hooks and the night](#hooks-and-the-night).
 - `NIGHT_START_OFFSET` and `NIGHT_END_OFFSET` move the start and the end of the scheduler night by up to 240 minutes. Negative is earlier.
 - A scheduler night has work when the night plan has a run in it.
 - `START` during the scheduler night runs `STARTUP`, then `NIGHT_START` right away.
-- `STOP`, `ABORT` and the automatic stop run only `SHUTDOWN`, even at night.
+- `GRACEFUL_STOP`, `ABORT` and the automatic stop run only `SHUTDOWN`, even at night.
 - `NIGHT_END` runs only if `NIGHT_START` ran in the same scheduler night.
 - A boundary that passes during a run is handled when the run ends.
 
@@ -1223,7 +1225,7 @@ See also: [Hooks and the night](#hooks-and-the-night).
 - At the end of the hold, during a scheduler night with work, `SAFE` runs. Otherwise the scheduler continues in standby, and `NIGHT_START` or `RESUME` prepares the equipment when it is needed. Without a known site the whole time counts as night.
 - `START` while unsafe, or less than `SAFE_DELAY` after the last unsafe report, waits for safe conditions. `UNSAFE` does not run for it, and `STARTUP` runs at the end of the wait.
 - The time of the last unsafe report is kept while the scheduler is stopped and across a server restart. A server that stopped during unsafe conditions counts as unsafe until it starts again.
-- `STOP`, `ABORT` and the automatic stop work as usual during the hold.
+- `GRACEFUL_STOP`, `ABORT` and the automatic stop work as usual during the hold.
 
 See also: [Unsafe conditions](#unsafe-conditions).
 
@@ -1233,7 +1235,7 @@ See also: [Unsafe conditions](#unsafe-conditions).
 
 - another urgent task;
 - a hook run;
-- a task the scheduler is letting finish after `STOP`;
+- a task the scheduler is letting finish after `GRACEFUL_STOP`;
 - anything while its own duration estimate is pending. The estimate takes a few seconds after the submission.
 
 An urgent task never ignores its own constraints. An urgent target below its `@altitude` waits until it rises. The running task is not touched meanwhile.
@@ -1409,7 +1411,7 @@ The scheduler saves its configuration and restores it when the server starts. Th
 |---|---|
 | Idle | Not started since the server started |
 | Busy | Running, also during the unsafe hold and while `START` waits for safe conditions |
-| Ok | Stopped, after `STOP` or after all tasks finished |
+| Ok | Stopped, after `GRACEFUL_STOP` or after all tasks finished |
 | Alert | Stopped after `ABORT`, even when `ABORT` is pressed while stopped. Also after a failed `STARTUP`, `NIGHT_START`, `RESUME`, `UNSAFE`, `SAFE` or `SHUTDOWN` hook, or after a stop timeout |
 
 Its items count the tasks:
@@ -1591,7 +1593,7 @@ The scheduler reports events as INDIGO messages of the device "Scheduler Agent".
 | `Task 'M31' can never run: ...` | The target can never stand within the altitude limits. Sent when the task is added or edited, and when a change of the limits or the site makes it unreachable or changes the reason |
 | `The duration of task 'M31 LRGB' cannot be estimated, ...` | Set `@duration` |
 | `Starting hook 'Park'`, `Hook 'Park' completed` | A hook runs |
-| `The scheduler stops after the running task` | `STOP` while a task runs |
+| `The scheduler stops after the running task` | `GRACEFUL_STOP` while a task runs |
 | `All tasks finished, the scheduler stopped`, `Scheduler stopped`, `Scheduler aborted` | The scheduler stopped |
 | `The startup hook failed, the scheduler stopped` | The `STARTUP` hook failed |
 | `The night start hook failed, the scheduler stopped`, `The resume hook failed, the scheduler stopped` | The `NIGHT_START` or `RESUME` hook failed. `SHUTDOWN` ran |
@@ -1679,7 +1681,7 @@ See also: [Starting, stopping and restarting](#starting-stopping-and-restarting)
 | The night end hook runs long after dawn | A task was still running. Night hooks never interrupt a task. Give the tasks a twilight limit (a task with `@target` has `@twilight astronomical` by default), or end them with `break_if_solar_altitude_above()` |
 | The equipment stays parked after a pause | Set a `RESUME` hook, or make every task prepare what it needs |
 | The idle hook does not run again | After `IDLE` or `NIGHT_END`, the scheduler is in standby. `IDLE` runs again after a task or the night start hook has run |
-| An urgent task does not interrupt the running task | Its own constraints do not hold yet, its duration estimate is pending, the running task is a hook, or a `STOP` is pending. See `REASON` |
+| An urgent task does not interrupt the running task | Its own constraints do not hold yet, its duration estimate is pending, the running task is a hook, or a `GRACEFUL_STOP` is pending. See `REASON` |
 | A run continues past the end of its window or after its target set | The duration is a forecast, not a limit. Add a checkpoint such as `break_at()`. See [Constraints](#constraints) |
 | A failed run in the history has no reason | The sequence was aborted by hand outside the scheduler, for example in an INDIGO client or through `AGENT_ABORT_PROCESS` of the Scripting Agent |
 | A finished task should run again | `RESET` it, or `RESET_ALL` for all tasks |
@@ -1697,7 +1699,8 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task, by name or `#<id>` |
 | `AGENT_SCHEDULER_TASK_NAME` | text | `NAME` | The task that `AGENT_SCHEDULER_TASK_COMMAND` applies to, by name or `#<id>` |
 | `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET`, `ENABLE`, `DISABLE`, `RESET_ALL`, `DELETE_ALL` | Task commands. The last two apply to all tasks and ask for a confirmation |
-| `AGENT_SCHEDULER_CONTROL` | switch | `START`, `STOP`, `ABORT` | Run the scheduler |
+| `AGENT_START_PROCESS` | switch | `START`, `GRACEFUL_STOP` | Start the scheduler, or stop it after the running task. Busy while the scheduler runs |
+| `AGENT_ABORT_PROCESS` | switch | `ABORT` | Abort the running task and stop the scheduler. Busy until the scheduler has stopped |
 | `AGENT_SCHEDULER_STATE` | number | `DONE`, `FAILED`, `URGENT_DONE`, `URGENT_FAILED`, `TOTAL` | Scheduler state and task counters |
 | `AGENT_SCHEDULER_CURRENT` | text | `CURRENT`, `REASON` | What runs now, by run ID and name, and why nothing runs |
 | `AGENT_SCHEDULER_TASKS` | text, read-only | `HEADER`, one per task | The task list, see [Views](#views) |

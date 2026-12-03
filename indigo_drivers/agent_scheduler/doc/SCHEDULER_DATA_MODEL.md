@@ -42,7 +42,7 @@ Two ideas are taken from the Planner Agent:
 - `E<n>`, for example `E17`, from a counter saved with the configuration, never given again while the configuration or the current history log is kept; at load the counter follows the same rule as the task ID (section 6.1).
 - Events are periods without task work that explain gaps in the timeline. There are two kinds:
   - `hold`: the unsafe hold, from its start to its end; its reason is `unsafe conditions`, or `no safety information` when missing safety information counts as unsafe;
-  - `stopped`: from the stop of a started scheduler (`STOP`, `ABORT`, the automatic stop, a failed hook or a stop timeout) to the next `START`; its reason is the message of the stop, such as `Scheduler stopped`, `Scheduler aborted` or `All tasks finished, the scheduler stopped`.
+  - `stopped`: from the stop of a started scheduler (`GRACEFUL_STOP`, `ABORT`, the automatic stop, a failed hook or a stop timeout) to the next `START`; its reason is the message of the stop, such as `Scheduler stopped`, `Scheduler aborted` or `All tasks finished, the scheduler stopped`.
 - At most one event of each kind is active at a time. A stop ends an active hold.
 
 ## 3. Record store, the single source of truth
@@ -87,7 +87,7 @@ NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | R
 - Rows are separated by a line feed, with none after the last.
 - New columns are only ever added before `REASON`, and a client finds the columns by name in the header.
 
-Example rows of the history, from the agent: a run preempted by a one-off urgent task, the urgent run, the rerun, a second task, a failed run, the shutdown hook and the `stopped` event of the `STOP` that ran it. The runs started shortly after midnight UTC at a site near longitude 0, so their night is the date of the evening before:
+Example rows of the history, from the agent: a run preempted by a one-off urgent task, the urgent run, the rerun, a second task, a failed run, the shutdown hook and the `stopped` event of the `GRACEFUL_STOP` that ran it. The runs started shortly after midnight UTC at a site near longitude 0, so their night is the date of the evening before:
 
 ```text
 2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | by Flash
@@ -117,7 +117,7 @@ One item per row, because single rows change often while the set of tasks rarely
 | `HEADER` | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| REASON` |
 | `<task ID>`, one per task in task ID order, label `#<task ID>` | the row of the task |
 
-The rows of the tasks of the example in section 4 after the `STOP`, from the agent:
+The rows of the tasks of the example in section 4 after the `GRACEFUL_STOP`, from the agent:
 
 ```text
 #1 | Test | DONE | - | normal 50 | 1/1 | 0 | 0h01 set | - | #1.1 SUCCEEDED | -
@@ -185,7 +185,7 @@ From the agent, while `Long` waited for its repeat delay:
 
 **Order.** The rows are sorted by their start, **oldest first**, the same direction as the history. The timeline therefore reads like the history and continues below the newest finished run with the running run and then the planned runs. An active event, whose end equals its start, stands where it started. Rows with the same start keep the order finished, active event, running, planned.
 
-From the agent, the whole timeline right after the `STOP` of the example in section 4, with the default window of 16 hours: the finished runs, the `stopped` event still active, and the plan that `START` would follow:
+From the agent, the whole timeline right after the `GRACEFUL_STOP` of the example in section 4, with the default window of 16 hours: the finished runs, the `stopped` event still active, and the plan that `START` would follow:
 
 ```text
 2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | by Flash
