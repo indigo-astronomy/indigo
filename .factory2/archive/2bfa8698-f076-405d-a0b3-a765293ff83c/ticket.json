@@ -1,0 +1,503 @@
+{
+  "schema_version": 1,
+  "ticket_id": "2bfa8698-f076-405d-a0b3-a765293ff83c",
+  "revision": 24,
+  "title": "indigo_agent_scheduler: GRACEFUL_STOP must not turn a pending Alert stop into Ok",
+  "description": "Found by the review of ebf73d12 (2026-12-03), behaviour older than that ticket. A GRACEFUL_STOP sent while an abort or a failed-hook stop is pending calls request_stop(Ok) (indigo_agent_scheduler_commands.c around line 707, indigo_agent_scheduler_exec.c:136-141), which overwrites stop_state and stop_text, so the scheduler ends Ok with 'Scheduler stopped' instead of Alert with the abort or failure reason. Fix: a graceful stop must not lower a pending Alert stop (keep the stronger state and its text); AGENT_START_PROCESS must then show the abort convention (START on, Busy, ending Alert). Also fix the leftover comments that still call the item STOP (indigo_agent_scheduler_phase.c:84, test_agent_scheduler.c around 2985, 8008, 8358) and add the AGENT_START_PROCESS checks the review missed: START during a graceful stop, ABORT during a graceful stop, the automatic stop. Tests: GRACEFUL_STOP during a pending abort and during a failed-hook stop end Alert with the original reason. Bump DRIVER_VERSION.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-03T06:04:29.455231Z",
+  "status": "closed",
+  "branch": "ticket/2bfa8698-f076-405d-a0b3-a765293ff83c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c52a4071-081d-4d5e-b7fb-3a666a618cd1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T06:42:36.901348Z",
+          "last_activity_at": "2026-12-03T07:18:37.479711Z",
+          "ended_at": "2026-12-03T07:18:37.479711Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2160578.363,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T06:42:36.901348Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/2bfa8698-f076-405d-a0b3-a765293ff83c"
+        },
+        {
+          "at": "2026-12-03T07:18:37.479711Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 2160578.363,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "4c6cac0e-ca47-41bf-b75d-046ef31c5c15",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "916a8c8d-99ca-4e08-ab15-9110d554d47f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T07:18:37.479749Z",
+          "last_activity_at": "2026-12-03T07:23:23.956625Z",
+          "ended_at": "2026-12-03T07:23:23.956625Z",
+          "outcome": {
+            "summary": "Pass. request_stop() callers checked (exec.c:137-149): GRACEFUL_STOP (commands.c:707) is the only Ok request that can meet a pending Alert stop; idle_all_finished (exec.c:1195) cannot, because idle_stop_requested runs before it (exec.c:1268) and returns true while any stop is pending; ABORT (commands.c:738) and the failed-hook requests (exec.c:439,444) are Alert and still replace; the stop timeout (exec.c:933) and the startup-hook failure (exec.c:417) call stop_scheduler directly with Alert; START (commands.c:691) clears stop_requested, so the stale Alert stop_state cannot block a later GRACEFUL_STOP (guard needs stop_requested), the scheduler continues with 'Scheduler started' and AGENT_ABORT_PROCESS ends Ok, consistent with the docs. publish_start_process (publish.c:151) keeps START on for an Alert or automatic stop; AGENT_START_PROCESS ends Alert via set_scheduler_state and AGENT_ABORT_PROCESS ends Ok there. Tests: the fixed 0.5 s wait (test_agent_scheduler.c:2574, 2941) cannot give a false pass of the case, since the later checks (scheduler Alert, no 'Scheduler stopped', no 'The scheduler stops after the running task') fail without the fix; it cannot cause a flaky failure, as the client never sees GRACEFUL_STOP on with the fix. Note: start_process always republishes AGENT_START_PROCESS (commands.c:713), so the property does get an update with the same values; waiting for that update would be a sharper observable than the sleep, not required. Race fix: wait_timeline_row (test:943) polls correctly; remaining one-shot history_row/line_value uses (test:4894, 5312, 5413, 6476, 8600) follow history waits, and active events are not history rows, so they are safe. Docs (SCHEDULER.md:712,715,1219; guide:875) match the code. Formatting, no platform code, no README changes. Runs: the five focused cases plus history_records_runs passed once unloaded and 3x each under full 6-core CPU load (15/15). Out-of-scope observation for the owner: a night start/resume/safe/unsafe hook ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 286476.876,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T07:18:37.479749Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T07:23:23.956625Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. request_stop() callers checked (exec.c:137-149): GRACEFUL_STOP (commands.c:707) is the only Ok request that can meet a pending Alert stop; idle_all_finished (exec.c:1195) cannot, because idle_stop_requested runs before it (exec.c:1268) and returns true while any stop is pending; ABORT (commands.c:738) and the failed-hook requests (exec.c:439,444) are Alert and still replace; the stop timeout (exec.c:933) and the startup-hook failure (exec.c:417) call stop_scheduler directly with Alert; START (commands.c:691) clears stop_requested, so the stale Alert stop_state cannot block a later GRACEFUL_STOP (guard needs stop_requested), the scheduler continues with 'Scheduler started' and AGENT_ABORT_PROCESS ends Ok, consistent with the docs. publish_start_process (publish.c:151) keeps START on for an Alert or automatic stop; AGENT_START_PROCESS ends Alert via set_scheduler_state and AGENT_ABORT_PROCESS ends Ok there. Tests: the fixed 0.5 s wait (test_agent_scheduler.c:2574, 2941) cannot give a false pass of the case, since the later checks (scheduler Alert, no 'Scheduler stopped', no 'The scheduler stops after the running task') fail without the fix; it cannot cause a flaky failure, as the client never sees GRACEFUL_STOP on with the fix. Note: start_process always republishes AGENT_START_PROCESS (commands.c:713), so the property does get an update with the same values; waiting for that update would be a sharper observable than the sleep, not required. Race fix: wait_timeline_row (test:943) polls correctly; remaining one-shot history_row/line_value uses (test:4894, 5312, 5413, 6476, 8600) follow history waits, and active events are not history rows, so they are safe. Docs (SCHEDULER.md:712,715,1219; guide:875) match the code. Formatting, no platform code, no README changes. Runs: the five focused cases plus history_records_runs passed once unloaded and 3x each under full 6-core CPU load (15/15). Out-of-scope observation for the owner: a night start/resume/safe/unsafe hook "
+        }
+      ],
+      "result": {
+        "summary": "Pass. request_stop() callers checked (exec.c:137-149): GRACEFUL_STOP (commands.c:707) is the only Ok request that can meet a pending Alert stop; idle_all_finished (exec.c:1195) cannot, because idle_stop_requested runs before it (exec.c:1268) and returns true while any stop is pending; ABORT (commands.c:738) and the failed-hook requests (exec.c:439,444) are Alert and still replace; the stop timeout (exec.c:933) and the startup-hook failure (exec.c:417) call stop_scheduler directly with Alert; START (commands.c:691) clears stop_requested, so the stale Alert stop_state cannot block a later GRACEFUL_STOP (guard needs stop_requested), the scheduler continues with 'Scheduler started' and AGENT_ABORT_PROCESS ends Ok, consistent with the docs. publish_start_process (publish.c:151) keeps START on for an Alert or automatic stop; AGENT_START_PROCESS ends Alert via set_scheduler_state and AGENT_ABORT_PROCESS ends Ok there. Tests: the fixed 0.5 s wait (test_agent_scheduler.c:2574, 2941) cannot give a false pass of the case, since the later checks (scheduler Alert, no 'Scheduler stopped', no 'The scheduler stops after the running task') fail without the fix; it cannot cause a flaky failure, as the client never sees GRACEFUL_STOP on with the fix. Note: start_process always republishes AGENT_START_PROCESS (commands.c:713), so the property does get an update with the same values; waiting for that update would be a sharper observable than the sleep, not required. Race fix: wait_timeline_row (test:943) polls correctly; remaining one-shot history_row/line_value uses (test:4894, 5312, 5413, 6476, 8600) follow history waits, and active events are not history rows, so they are safe. Docs (SCHEDULER.md:712,715,1219; guide:875) match the code. Formatting, no platform code, no README changes. Runs: the five focused cases plus history_records_runs passed once unloaded and 3x each under full 6-core CPU load (15/15). Out-of-scope observation for the owner: a night start/resume/safe/unsafe hook ",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 286476.876,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d64d3107-fb0c-44c0-a2f2-4b6bab78f222",
+      "event": "ticket/created",
+      "at": "2026-12-03T06:04:29.456258Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "0c08705c-d7cc-424b-878e-103c6e664c7c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-03T06:07:31.429700Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "51043bb1-a64c-49d3-af90-4babe8baec2b",
+      "event": "ticket/note",
+      "at": "2026-12-03T06:37:43.480904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-03: fix both 237720e4 and 2bfa8698 and commit them; the owner is away and will not answer questions. Open points are recorded as notes; conservative choices are taken. After 237720e4 the recorded run on master is repeated and its record committed.",
+      "tokens": null
+    },
+    {
+      "event_id": "9937edc3-f665-4f61-9671-d8f99de1a4c4",
+      "event": "task/progress",
+      "at": "2026-12-03T06:42:36.901469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Implementation started on branch ticket/2bfa8698-f076-405d-a0b3-a765293ff83c"
+    },
+    {
+      "event_id": "b0c37c7c-4440-4054-aa9b-6586e3433a42",
+      "event": "ticket/started",
+      "at": "2026-12-03T06:42:36.902239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/2bfa8698-f076-405d-a0b3-a765293ff83c",
+      "base": "master"
+    },
+    {
+      "event_id": "25302aa1-faa0-40e4-bbc5-d9e8f6f0e8d1",
+      "event": "task/progress",
+      "at": "2026-12-03T06:42:52.782487Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Implementer launched",
+      "attempt_id": "c52a4071-081d-4d5e-b7fb-3a666a618cd1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "24e0c8bf-a272-4c7b-b0ea-cbd29b53f1b0",
+      "event": "task/progress",
+      "at": "2026-12-03T06:46:19.028688Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Writing the reproduction tests for GRACEFUL_STOP during an Alert stop"
+    },
+    {
+      "event_id": "9e350e00-c6d7-419a-8f5b-dbc14f90b01d",
+      "event": "task/progress",
+      "at": "2026-12-03T06:47:59.404495Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Running the new cases before the fix to reproduce the defect"
+    },
+    {
+      "event_id": "cf8568f5-d1ef-41c6-8ada-a3968d220380",
+      "event": "ticket/note",
+      "at": "2026-12-03T06:50:07.061229Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: before the fix the new cases graceful_stop_keeps_a_pending_abort and graceful_stop_keeps_a_failed_hook_stop failed (AGENT_START_PROCESS showed GRACEFUL_STOP on, message 'The scheduler stops after the running task', scheduler ended Ok). After the fix (request_stop keeps a pending Alert stop against an Ok request and returns false; start_process then sends no message) both pass, with abort_replaces_a_graceful_stop, start_during_shutdown_hook_continues and the related stop cases. Design choice: an ABORT during a failed-hook stop still replaces its text with 'Scheduler aborted' (Alert over Alert, unchanged behaviour); only a lower state never overwrites a pending Alert.",
+      "tokens": null
+    },
+    {
+      "event_id": "bda9401b-fb4f-4557-8a7f-8c5b343d54fe",
+      "event": "task/progress",
+      "at": "2026-12-03T06:50:07.357967Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7fa45766-d689-438f-84f4-9b07a7f74a55",
+      "event": "task/progress",
+      "at": "2026-12-03T06:50:07.378981Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "35f1aecb-ec14-4dda-86b9-c2b908ee39e4",
+      "event": "check/passed",
+      "at": "2026-12-03T06:50:07.383510Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c94449d7bf8e1ad445727c79da8b6bde37e3a539",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b92b1b8e-6c7f-4234-9771-f085551ae121",
+      "event": "ticket/note",
+      "at": "2026-12-03T06:59:31.061942Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Added by the coordinator (owner away, authorized fixing and committing): the recorded run of 2026-12-03 08:44 on master 27fe04c42 failed one case, timeline_lists_history_then_plan at test_agent_scheduler.c:5083: timeline_row(5, \"KIND=stopped;STATE=ACTIVE;REASON=Scheduler aborted\") is a one-shot check; after the ABORT the agent publishes STATE and HISTORY before TIMELINE in the same pass, and the test waits only for the history count and wait_timeline_composed(5), so the timeline still showed the planned rows #3.3/#3.4 and no stopped event. Passes 10/10 alone. Fix in this ticket: make the post-abort timeline checks wait (poll for the row), check the other one-shot timeline_row/history_row checks after a state change for the same race. Test-only.",
+      "tokens": null
+    },
+    {
+      "event_id": "ee47aa11-2540-40ff-945b-a30bf9b2038a",
+      "event": "ticket/note",
+      "at": "2026-12-03T07:02:29.193992Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Coordinator item (timeline_lists_history_then_plan failure at the 08:44 recorded run): test-only race. After ABORT the agent publishes STATE and HISTORY before TIMELINE in the same pass; the one-shot timeline_row checks could read the timeline of the previous pass, which wait_timeline_composed(5) also accepts because the plan of that pass is still published. Fix: timeline_row replaced by a polling wait_timeline_row(index, spec, timeout); in that case the stopped-event row is awaited first, then the composition and the ABORTED row; the one-shot history_row('Long #2') became history_matches(..., 'STATE=ABORTED'). Sweep: the other timeline_row uses (history_records_runs, history_window_limits_the_timeline) now wait too; remaining one-shot history_row calls are negative checks after waits/restarts or follow a history_matches of the same row, and view_row is only used inside wait_views_agree, so they stay. timeline_lists_history_then_plan passed 6/6 and history_records_runs, history_window_limits_the_timeline pass with the change. No evidence that the agent keeps the plan rows after an abort for longer than one pass.",
+      "tokens": null
+    },
+    {
+      "event_id": "88d24f97-1139-4472-a21b-cee255195df8",
+      "event": "task/progress",
+      "at": "2026-12-03T07:05:13.808708Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Running the full suite: run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "0cb0ad01-a5b5-4c2f-a794-242a5dcec93f",
+      "event": "task/progress",
+      "at": "2026-12-03T07:18:14.255776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b5eed43e-af88-4b21-ac28-298e0eab79cb",
+      "event": "task/progress",
+      "at": "2026-12-03T07:18:14.297641Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "acc2097f-3fea-48e7-9aa0-a7ea870471e2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "340ebfae-089a-4fe8-85d3-2c66ea77112c",
+      "event": "check/passed",
+      "at": "2026-12-03T07:18:14.312141Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "628a2361a3571f73beb8cff775892060efc5588a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "9d0efc53-0f0f-4252-ac00-83c8580fe445",
+      "event": "task/progress",
+      "at": "2026-12-03T07:18:37.479815Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4c6cac0e-ca47-41bf-b75d-046ef31c5c15",
+      "text": "Review started"
+    },
+    {
+      "event_id": "099abe49-0f51-4eb8-b78f-20b045729c6b",
+      "event": "review/started",
+      "at": "2026-12-03T07:18:37.480409Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "feb57b92-a3be-4ad7-b702-801699cc3661",
+      "event": "task/progress",
+      "at": "2026-12-03T07:18:53.955277Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4c6cac0e-ca47-41bf-b75d-046ef31c5c15",
+      "text": "Reviewer launched",
+      "attempt_id": "916a8c8d-99ca-4e08-ab15-9110d554d47f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d0f45c15-98ad-4430-a2fc-1acfdc3a07ff",
+      "event": "task/progress",
+      "at": "2026-12-03T07:20:15.271046Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4c6cac0e-ca47-41bf-b75d-046ef31c5c15",
+      "text": "Building worktree and running focused scheduler cases"
+    },
+    {
+      "event_id": "ee4eea01-6dea-4c88-89c0-12cbbf1aaa23",
+      "event": "task/progress",
+      "at": "2026-12-03T07:23:23.956701Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4c6cac0e-ca47-41bf-b75d-046ef31c5c15",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "95800022-f3e8-464d-91dd-d86c445e7a02",
+      "event": "review/passed",
+      "at": "2026-12-03T07:23:23.957382Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "4c6cac0e-ca47-41bf-b75d-046ef31c5c15",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "628a2361a3571f73beb8cff775892060efc5588a"
+    },
+    {
+      "event_id": "29c0f86f-715e-4f2a-966c-a517b3f2935c",
+      "event": "ticket/note",
+      "at": "2026-12-03T07:23:41.632561Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review passed. Out-of-scope finding for the owner (behaviour unchanged by this ticket): a night-start, resume, safe or unsafe hook that fails while a graceful stop is pending does not raise the stop to Alert (guard !stop_requested at exec.c:437, 443); the scheduler ends Ok with 'Scheduler stopped'. Optional test improvement: wait for the republished AGENT_START_PROCESS instead of the fixed 0.5 s sleep (test_agent_scheduler.c:2574, 2941).",
+      "tokens": null
+    },
+    {
+      "event_id": "3116607f-9fa5-48a1-bc91-5f5e7cfb675b",
+      "event": "ticket/closed",
+      "at": "2026-12-03T07:23:42.023102Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-03T07:23:42.023076Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cfab4176cea4de97f3270557b646685311552ef5"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c94449d7bf8e1ad445727c79da8b6bde37e3a539",
+        "tree": "7a9c7f9cb9fb96f09bc5b9002e11637be6d3b44d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T06:50:07.378274Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/2bfa8698-f076-405d-a0b3-a765293ff83c/7a9c7f9cb9fb-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "628a2361a3571f73beb8cff775892060efc5588a",
+        "tree": "3442f2d61f31105235610dd273a62e898102f00c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T07:18:14.294094Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/2bfa8698-f076-405d-a0b3-a765293ff83c/3442f2d61f31-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. request_stop() callers checked (exec.c:137-149): GRACEFUL_STOP (commands.c:707) is the only Ok request that can meet a pending Alert stop; idle_all_finished (exec.c:1195) cannot, because idle_stop_requested runs before it (exec.c:1268) and returns true while any stop is pending; ABORT (commands.c:738) and the failed-hook requests (exec.c:439,444) are Alert and still replace; the stop timeout (exec.c:933) and the startup-hook failure (exec.c:417) call stop_scheduler directly with Alert; START (commands.c:691) clears stop_requested, so the stale Alert stop_state cannot block a later GRACEFUL_STOP (guard needs stop_requested), the scheduler continues with 'Scheduler started' and AGENT_ABORT_PROCESS ends Ok, consistent with the docs. publish_start_process (publish.c:151) keeps START on for an Alert or automatic stop; AGENT_START_PROCESS ends Alert via set_scheduler_state and AGENT_ABORT_PROCESS ends Ok there. Tests: the fixed 0.5 s wait (test_agent_scheduler.c:2574, 2941) cannot give a false pass of the case, since the later checks (scheduler Alert, no 'Scheduler stopped', no 'The scheduler stops after the running task') fail without the fix; it cannot cause a flaky failure, as the client never sees GRACEFUL_STOP on with the fix. Note: start_process always republishes AGENT_START_PROCESS (commands.c:713), so the property does get an update with the same values; waiting for that update would be a sharper observable than the sleep, not required. Race fix: wait_timeline_row (test:943) polls correctly; remaining one-shot history_row/line_value uses (test:4894, 5312, 5413, 6476, 8600) follow history waits, and active events are not history rows, so they are safe. Docs (SCHEDULER.md:712,715,1219; guide:875) match the code. Formatting, no platform code, no README changes. Runs: the five focused cases plus history_records_runs passed once unloaded and 3x each under full 6-core CPU load (15/15). Out-of-scope observation for the owner: a night start/resume/safe/unsafe hook failing while a graceful stop is pending does not raise the stop to Alert (exec.c:437,443 guard !stop_requested), so the scheduler ends Ok with 'Scheduler stopped'; behaviour unchanged by this ticket.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "628a2361a3571f73beb8cff775892060efc5588a",
+        "tree": "3442f2d61f31105235610dd273a62e898102f00c",
+        "at": "2026-12-03T07:23:23.956600Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-03T06:37:43.480350Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-03: fix both 237720e4 and 2bfa8698 and commit them; the owner is away and will not answer questions. Open points are recorded as notes; conservative choices are taken. After 237720e4 the recorded run on master is repeated and its record committed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T06:50:07.060696Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: before the fix the new cases graceful_stop_keeps_a_pending_abort and graceful_stop_keeps_a_failed_hook_stop failed (AGENT_START_PROCESS showed GRACEFUL_STOP on, message 'The scheduler stops after the running task', scheduler ended Ok). After the fix (request_stop keeps a pending Alert stop against an Ok request and returns false; start_process then sends no message) both pass, with abort_replaces_a_graceful_stop, start_during_shutdown_hook_continues and the related stop cases. Design choice: an ABORT during a failed-hook stop still replaces its text with 'Scheduler aborted' (Alert over Alert, unchanged behaviour); only a lower state never overwrites a pending Alert.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T06:59:31.061390Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Added by the coordinator (owner away, authorized fixing and committing): the recorded run of 2026-12-03 08:44 on master 27fe04c42 failed one case, timeline_lists_history_then_plan at test_agent_scheduler.c:5083: timeline_row(5, \"KIND=stopped;STATE=ACTIVE;REASON=Scheduler aborted\") is a one-shot check; after the ABORT the agent publishes STATE and HISTORY before TIMELINE in the same pass, and the test waits only for the history count and wait_timeline_composed(5), so the timeline still showed the planned rows #3.3/#3.4 and no stopped event. Passes 10/10 alone. Fix in this ticket: make the post-abort timeline checks wait (poll for the row), check the other one-shot timeline_row/history_row checks after a state change for the same race. Test-only.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T07:02:29.193448Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Coordinator item (timeline_lists_history_then_plan failure at the 08:44 recorded run): test-only race. After ABORT the agent publishes STATE and HISTORY before TIMELINE in the same pass; the one-shot timeline_row checks could read the timeline of the previous pass, which wait_timeline_composed(5) also accepts because the plan of that pass is still published. Fix: timeline_row replaced by a polling wait_timeline_row(index, spec, timeout); in that case the stopped-event row is awaited first, then the composition and the ABORTED row; the one-shot history_row('Long #2') became history_matches(..., 'STATE=ABORTED'). Sweep: the other timeline_row uses (history_records_runs, history_window_limits_the_timeline) now wait too; remaining one-shot history_row calls are negative checks after waits/restarts or follow a history_matches of the same row, and view_row is only used inside wait_views_agree, so they stay. timeline_lists_history_then_plan passed 6/6 and history_records_runs, history_window_limits_the_timeline pass with the change. No evidence that the agent keeps the plan rows after an abort for longer than one pass.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T07:23:41.631938Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review passed. Out-of-scope finding for the owner (behaviour unchanged by this ticket): a night-start, resume, safe or unsafe hook that fails while a graceful stop is pending does not raise the stop to Alert (guard !stop_requested at exec.c:437, 443); the scheduler ends Ok with 'Scheduler stopped'. Optional test improvement: wait for the republished AGENT_START_PROCESS instead of the fixed 0.5 s sleep (test_agent_scheduler.c:2574, 2941).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cfab4176cea4de97f3270557b646685311552ef5",
+      "tree": "3442f2d61f31105235610dd273a62e898102f00c",
+      "base": "master",
+      "at": "2026-12-03T07:23:41.834057Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-03T06:04:29.455231Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-03T06:07:31.429625Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2447055.239,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 30,
+    "sha256": "7d82e1062891739c4e49ef5fc05b088a5a5aa25af0a33efcf5ad2fa76bab58d0"
+  }
+}
