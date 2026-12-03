@@ -1,0 +1,374 @@
+{
+  "schema_version": 1,
+  "ticket_id": "84daeb29-3857-4106-b20b-45c234831bd3",
+  "revision": 13,
+  "title": "Ship the validated universal macOS libsbig.dylib in INDIGO",
+  "description": "Copy the exact libsbig.dylib used by IndigoApps6 for the successful App Store Connect upload into indigo_drivers/ccd_sbig/bin_externals/sbigudrv/lib/macOS/libsbig.dylib. Expected SHA256 df78a840d877223ca3c7f87343f9a0264c30b215dcb3f4084308e50b341a1502. Preserve repository file mode and verify matching SHA256, x86_64 and dummy arm64 slices, and unchanged Intel payload.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-03T11:29:44.600109Z",
+  "status": "closed",
+  "branch": "ticket/84daeb29-3857-4106-b20b-45c234831bd3",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "56bc77c0-0686-420e-b661-9c5a5f225219",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3a31f307-63f6-4672-a416-9e7585ef98b5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T11:38:00.963317Z",
+          "last_activity_at": "2026-12-03T11:40:37.644027Z",
+          "ended_at": "2026-12-03T11:40:37.644027Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 156680.71,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T11:38:00.963317Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/84daeb29-3857-4106-b20b-45c234831bd3"
+        },
+        {
+          "at": "2026-12-03T11:40:37.644027Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 156680.71,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "bd214662-da7f-4d6a-87ed-43b689877528",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "554f3e37-1b7a-4035-80e3-b699d37e397a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "openai",
+            "model": "gpt-6-astra",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T11:40:37.644163Z",
+          "last_activity_at": "2026-12-03T11:41:42.367721Z",
+          "ended_at": "2026-12-03T11:41:42.367721Z",
+          "outcome": {
+            "summary": "Independent review passed. The sole diff is the requested libsbig.dylib, with unchanged Git mode 100644 and filesystem mode 0644. Candidate bytes exactly match IndigoApps6 source and SHA256 df78a840d877223ca3c7f87343f9a0264c30b215dcb3f4084308e50b341a1502. Parsed fat headers confirm x86_64 and arm64; x86_64 slice is byte-identical to the master baseline (slice SHA256 3c88533a4a42e48b00443696f7dba4a99aa3d34b4f08761e8418bc29b8da16ff). nm and otool confirm the arm64 stub has no symbols and zero-size __text. git diff --check passes. Initial comparison mistakenly compared the Intel slice with the entire previous fat container; corrected slice-to-slice verification passed. Recorded targeted Factory check also passed. No hardware, runtime loading, simulator, or full application build testing performed. No defects or open points.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 64723.558,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T11:40:37.644163Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T11:41:42.367721Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Independent review passed. The sole diff is the requested libsbig.dylib, with unchanged Git mode 100644 and filesystem mode 0644. Candidate bytes exactly match IndigoApps6 source and SHA256 df78a840d877223ca3c7f87343f9a0264c30b215dcb3f4084308e50b341a1502. Parsed fat headers confirm x86_64 and arm64; x86_64 slice is byte-identical to the master baseline (slice SHA256 3c88533a4a42e48b00443696f7dba4a99aa3d34b4f08761e8418bc29b8da16ff). nm and otool confirm the arm64 stub has no symbols and zero-size __text. git diff --check passes. Initial comparison mistakenly compared the Intel slice with the entire previous fat container; corrected slice-to-slice verification passed. Recorded targeted Factory check also passed. No hardware, runtime loading, simulator, or full application build testing performed. No defects or open points."
+        }
+      ],
+      "result": {
+        "summary": "Independent review passed. The sole diff is the requested libsbig.dylib, with unchanged Git mode 100644 and filesystem mode 0644. Candidate bytes exactly match IndigoApps6 source and SHA256 df78a840d877223ca3c7f87343f9a0264c30b215dcb3f4084308e50b341a1502. Parsed fat headers confirm x86_64 and arm64; x86_64 slice is byte-identical to the master baseline (slice SHA256 3c88533a4a42e48b00443696f7dba4a99aa3d34b4f08761e8418bc29b8da16ff). nm and otool confirm the arm64 stub has no symbols and zero-size __text. git diff --check passes. Initial comparison mistakenly compared the Intel slice with the entire previous fat container; corrected slice-to-slice verification passed. Recorded targeted Factory check also passed. No hardware, runtime loading, simulator, or full application build testing performed. No defects or open points.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 64723.558,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "006b245e-04ac-493e-8987-19416121d8f8",
+      "event": "ticket/created",
+      "at": "2026-12-03T11:29:44.601154Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "1fb270f3-6016-4861-9d75-222971caca3d",
+      "event": "ticket/confirmed",
+      "at": "2026-12-03T11:37:42.554953Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a36f37b5-1b23-44a0-8219-809a4ad80f54",
+      "event": "task/progress",
+      "at": "2026-12-03T11:38:00.965190Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "56bc77c0-0686-420e-b661-9c5a5f225219",
+      "text": "Implementation started on branch ticket/84daeb29-3857-4106-b20b-45c234831bd3"
+    },
+    {
+      "event_id": "25356fbc-28c5-4630-b7ef-de334945cb8a",
+      "event": "ticket/started",
+      "at": "2026-12-03T11:38:00.976764Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/84daeb29-3857-4106-b20b-45c234831bd3",
+      "base": "master"
+    },
+    {
+      "event_id": "c5bb0b52-8088-481f-b0fe-9aa130674a2e",
+      "event": "task/progress",
+      "at": "2026-12-03T11:38:42.472872Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "56bc77c0-0686-420e-b661-9c5a5f225219",
+      "text": "Checking source hash, architecture slices and original mode before exact binary transfer",
+      "attempt_id": "3a31f307-63f6-4672-a416-9e7585ef98b5",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "950a27d8-5493-4ddb-be26-089e35ce4319",
+      "event": "task/progress",
+      "at": "2026-12-03T11:40:11.580759Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "56bc77c0-0686-420e-b661-9c5a5f225219",
+      "text": "Check command-1 started: python3 -c 'import hashlib,pathlib,stat,struct,subprocess path='\"'\"'indigo_drivers/ccd_sbig/bin_externals/sbigudrv/lib/macOS/libsbig.dylib'\"'\"' source"
+    },
+    {
+      "event_id": "ad093581-c143-423e-9131-fdad8ae4e043",
+      "event": "task/progress",
+      "at": "2026-12-03T11:40:11.767765Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "56bc77c0-0686-420e-b661-9c5a5f225219",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c9cbb87d-4ab1-4f6b-9458-4da6842ba92c",
+      "event": "check/passed",
+      "at": "2026-12-03T11:40:11.770308Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "c0990d154065f0fa929ec79c81bf51e358749d9b",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "202ceb06-1dfd-4ccb-88f3-de5b8ff76b46",
+      "event": "ticket/note",
+      "at": "2026-12-03T11:40:22.700343Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Copied the exact validated IndigoApps6 library into the tracked SBIG SDK binary. Targeted Factory verification passed: complete source/output SHA256 df78a840d877223ca3c7f87343f9a0264c30b215dcb3f4084308e50b341a1502, x86_64 plus empty arm64 slice, no arm64 symbols or text code, byte-identical Intel payload against pre-change e28c475550bebf18d94833108d983124f991052e, and preserved 100644/0644 mode. No hardware, simulator, runtime loading, or full application build tests were run for this exact binary transfer. No implementation open points.",
+      "tokens": null
+    },
+    {
+      "event_id": "4a6eede1-1745-4ae5-a53e-0dd304ae61ae",
+      "event": "task/progress",
+      "at": "2026-12-03T11:40:37.644248Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bd214662-da7f-4d6a-87ed-43b689877528",
+      "text": "Review started"
+    },
+    {
+      "event_id": "dc93f5a7-35c3-44de-b6f1-3345715be8f3",
+      "event": "review/started",
+      "at": "2026-12-03T11:40:37.645848Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "27e5f953-bf6b-4421-a58e-c393d23759fa",
+      "event": "task/progress",
+      "at": "2026-12-03T11:41:03.028597Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bd214662-da7f-4d6a-87ed-43b689877528",
+      "text": "Reviewing the binary diff, source hash, Intel payload and repository file mode.",
+      "attempt_id": "554f3e37-1b7a-4035-80e3-b699d37e397a",
+      "worker": {
+        "provider": "openai",
+        "model": "gpt-6-astra",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f1341457-8886-464a-9364-a7b7181af933",
+      "event": "task/progress",
+      "at": "2026-12-03T11:41:42.367844Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bd214662-da7f-4d6a-87ed-43b689877528",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2c161684-154b-40b7-87a0-e9627fc6051a",
+      "event": "review/passed",
+      "at": "2026-12-03T11:41:42.369730Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bd214662-da7f-4d6a-87ed-43b689877528",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c0990d154065f0fa929ec79c81bf51e358749d9b"
+    },
+    {
+      "event_id": "bce2fb2b-5935-41af-8f03-9ae1c694de15",
+      "event": "ticket/closed",
+      "at": "2026-12-03T11:50:38.359276Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-03T11:50:38.359238Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "1ed072ae2256fe0e43eda220fc71150f4f4f32b9"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "python3 -c 'import hashlib,pathlib,stat,struct,subprocess\npath='\"'\"'indigo_drivers/ccd_sbig/bin_externals/sbigudrv/lib/macOS/libsbig.dylib'\"'\"'\nsource=pathlib.Path('\"'\"'/Users/polakop/Development/IndigoApps6/INDIGO/lib/libsbig.dylib'\"'\"').read_bytes()\noutput=pathlib.Path(path).read_bytes()\nexpected='\"'\"'df78a840d877223ca3c7f87343f9a0264c30b215dcb3f4084308e50b341a1502'\"'\"'\nassert source==output\nassert hashlib.sha256(source).hexdigest()==expected\nassert hashlib.sha256(output).hexdigest()==expected\nassert stat.S_IMODE(pathlib.Path(path).stat().st_mode)==0o644\nassert subprocess.check_output(['\"'\"'git'\"'\"','\"'\"'ls-files'\"'\"','\"'\"'-s'\"'\"',path],text=True).startswith('\"'\"'100644 '\"'\"')\ndef slices(data):\n assert data[:4]==b'\"'\"'\\xca\\xfe\\xba\\xbe'\"'\"'\n result={}\n for i in range(struct.unpack_from('\"'\"'>I'\"'\"',data,4)[0]):\n  cpu,sub,off,size,align=struct.unpack_from('\"'\"'>IIIII'\"'\"',data,8+20*i)\n  assert off+size<=len(data)\n  result[cpu]=data[off:off+size]\n return result\nnew=slices(output)\nassert set(new)=={0x1000007,0x100000c}\nold=slices(subprocess.check_output(['\"'\"'git'\"'\"','\"'\"'show'\"'\"','\"'\"'e28c475550bebf18d94833108d983124f991052e:'\"'\"'+path]))\nassert set(old)=={0x1000007}\nassert new[0x1000007]==old[0x1000007]\narm=new[0x100000c]\nassert arm[:4]==b'\"'\"'\\xcf\\xfa\\xed\\xfe'\"'\"'\nassert struct.unpack_from('\"'\"'<I'\"'\"',arm,12)[0]==6\ncursor=32\nfor _ in range(struct.unpack_from('\"'\"'<I'\"'\"',arm,16)[0]):\n cmd,size=struct.unpack_from('\"'\"'<II'\"'\"',arm,cursor)\n assert size>=8 and cursor+size<=len(arm)\n if cmd==0x19:\n  for i in range(struct.unpack_from('\"'\"'<I'\"'\"',arm,cursor+64)[0]):\n   section=cursor+72+80*i\n   name=arm[section:section+16].rstrip(b'\"'\"'\\0'\"'\"')\n   if name==b'\"'\"'__text'\"'\"': assert struct.unpack_from('\"'\"'<Q'\"'\"',arm,section+40)[0]==0\n if cmd==2: assert struct.unpack_from('\"'\"'<I'\"'\"',arm,cursor+12)[0]==0\n cursor+=size\nnm=subprocess.run(['\"'\"'nm'\"'\"','\"'\"'-arch'\"'\"','\"'\"'arm64'\"'\"','\"'\"'-gU'\"'\"',path],capture_output=True,text=True,check=True)\nassert not nm.stdout.strip(),nm.stdout\nsubprocess.run(['\"'\"'git'\"'\"','\"'\"'diff'\"'\"','\"'\"'--check'\"'\"'],check=True)\nprint('\"'\"'PASS: complete source and destination SHA256 '\"'\"'+expected)\nprint('\"'\"'PASS: x86_64 and dummy arm64 slices; arm64 has no symbols or text code'\"'\"')\nprint('\"'\"'PASS: Intel payload byte-identical to original '\"'\"'+hashlib.sha256(new[0x1000007]).hexdigest())\nprint('\"'\"'PASS: original tracked 100644 and filesystem 0644 modes preserved; git diff --check'\"'\"')\n'",
+        "commit": "c0990d154065f0fa929ec79c81bf51e358749d9b",
+        "tree": "6d7c458caef900b7ea5dc512f05214ae219494ca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T11:40:11.766651Z",
+        "duration_s": 0.2,
+        "log": "/var/folders/q3/8nxbk5cs62zcypssftb96jpm0000gq/T/factory-flow/84daeb29-3857-4106-b20b-45c234831bd3/6d7c458caef9-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review passed. The sole diff is the requested libsbig.dylib, with unchanged Git mode 100644 and filesystem mode 0644. Candidate bytes exactly match IndigoApps6 source and SHA256 df78a840d877223ca3c7f87343f9a0264c30b215dcb3f4084308e50b341a1502. Parsed fat headers confirm x86_64 and arm64; x86_64 slice is byte-identical to the master baseline (slice SHA256 3c88533a4a42e48b00443696f7dba4a99aa3d34b4f08761e8418bc29b8da16ff). nm and otool confirm the arm64 stub has no symbols and zero-size __text. git diff --check passes. Initial comparison mistakenly compared the Intel slice with the entire previous fat container; corrected slice-to-slice verification passed. Recorded targeted Factory check also passed. No hardware, runtime loading, simulator, or full application build testing performed. No defects or open points.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "c0990d154065f0fa929ec79c81bf51e358749d9b",
+        "tree": "6d7c458caef900b7ea5dc512f05214ae219494ca",
+        "at": "2026-12-03T11:41:42.367376Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-03T11:40:22.698883Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Copied the exact validated IndigoApps6 library into the tracked SBIG SDK binary. Targeted Factory verification passed: complete source/output SHA256 df78a840d877223ca3c7f87343f9a0264c30b215dcb3f4084308e50b341a1502, x86_64 plus empty arm64 slice, no arm64 symbols or text code, byte-identical Intel payload against pre-change e28c475550bebf18d94833108d983124f991052e, and preserved 100644/0644 mode. No hardware, simulator, runtime loading, or full application build tests were run for this exact binary transfer. No implementation open points.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "1ed072ae2256fe0e43eda220fc71150f4f4f32b9",
+      "tree": "6d7c458caef900b7ea5dc512f05214ae219494ca",
+      "base": "master",
+      "at": "2026-12-03T11:50:38.150231Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-03T11:29:44.600109Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-03T11:37:42.554545Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 221404.268,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 19,
+    "sha256": "373f1f7ccc25a08b525b755065fc4d31012453e2f9cdc2446ff6cf26580c89ed"
+  }
+}

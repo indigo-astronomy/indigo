@@ -116,7 +116,7 @@ Planning runs by `AGENT_START_PROCESS.RESCHEDULE_PLAN`, and with the `AUTO_RESCH
 
 - **COMPACT** (default) places executions as early as they fit, priority level by priority level; among equal priorities the task whose feasible time ends soonest goes first, then the better altitude, then the task with fewer feasible start minutes, then the older one.
 - **ALTITUDE** (feature `OPTIMIZE_ALTITUDE`) starts from the COMPACT plan and moves executions to raise the sum of altitude quality × hours, less a loss for every expected meridian flip (`FLIP_PENALTY`, plus the pause before the meridian under a negative flip offset). The flip settings are the Scripting Agent's `MERIDIAN_FLIP`, so the meridian flip is best enabled once, in a `STARTUP` hook. ALTITUDE never plans fewer executions than COMPACT, and a lower priority may then run before a higher one. When only time passed since the last plan, the planned times that are still feasible are kept.
-- **Durations.** The duration used is `@duration`, otherwise the length of the last successful run of the same body, otherwise an estimate, otherwise 60 min. The estimate runs the body on the Scripting Agent with `Sequence.prototype.start()` replaced by `estimate()`: exposure + frames × `FRAME_OVERHEAD` + operations × `OPERATION_OVERHEAD` + waits. A change of `FRAME_OVERHEAD` or `OPERATION_OVERHEAD` applies to the known estimates immediately, without estimating the bodies again. A body with steps of unknown length, an estimate without answer within 10 s or a Scripting Agent without the embedded library give the default, with a message asking for `@duration`. A body that throws, or that never calls `start()`, is a script error: the task is not planned until it is edited. Hooks get no estimate; their time is their `@duration`.
+- **Durations.** The duration used is `@duration`, otherwise the length of the last successful run of the same body, otherwise an estimate, otherwise 60 min. The estimate runs the body on the Scripting Agent with `Sequence.prototype.start()` replaced by `estimate()`: exposure + frames × `FRAME_OVERHEAD` + Σ count × duration of each slow step type of `AGENT_PLANNER_OPERATION_DURATIONS` + operations × `OPERATION_OVERHEAD` + waits. A change of `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` or an operation duration applies to the known estimates immediately, without estimating the bodies again. A body with steps of unknown length, an estimate without answer within 10 s or a Scripting Agent without the embedded library give the default, with a message asking for `@duration`. A body that throws, or that never calls `start()`, is a script error: the task is not planned until it is edited. Hooks get no estimate; their time is their `@duration`.
 
 ### Executing the plan
 
@@ -170,13 +170,32 @@ With an Auxiliary Agent related, `AGENT_AUX_SAFETY.SAFE` is the safety source (m
 | `NIGHT_START_OFFSET`, `NIGHT_END_OFFSET` | min | 0 | −240..240 | shift of the night ends, negative is earlier |
 | `FLIP_PENALTY` | min | 10 | 0..120 | cost of one expected meridian flip, used by ALTITUDE |
 | `FRAME_OVERHEAD` | s | 10 | 0..600 | added per frame to an estimate |
-| `OPERATION_OVERHEAD` | s | 120 | 0..3600 | added per slew, focus, guiding start, park and similar step to an estimate |
+| `OPERATION_OVERHEAD` | s | 5 | 0..3600 | added per unpark, dome unpark or guiding start to an estimate |
 | `SAFE_DELAY` | min | 10 | 0..1440 | safe time before an unsafe hold ends |
 | `IDLE_DELAY` | min | 30 | 0..1440 | time without a start before `IDLE` runs |
 | `SLIP_TOLERANCE` | min | 5 | 0..120 | a start later than this after its planned start makes the plan dirty |
 | `CHECK_INTERVAL` | s | 30 | 1..3600 | periodic check while waiting |
 | `START_TIMEOUT` | s | 30 | 5..600 | time for the Scripting Agent to confirm a start or the sequencer ownership |
 | `STOP_TIMEOUT` | s | 60 | 1..3600 | time for an aborted sequence and the agents to stop |
+
+`AGENT_PLANNER_OPERATION_DURATIONS` (saved with the configuration) holds the approximate average duration of each slow step for an estimate, 0..3600 s, user-set and not learnt from runs:
+
+| Item | Default (s) | Step of `Sequencer.js` |
+| --- | --- | --- |
+| `FOCUS` | 180 | `focus()`, `focus_ignore_failure()` |
+| `PRECISE_GOTO` | 150 | `precise_goto()` |
+| `SLEW` | 120 | `slew()` |
+| `SYNC_CENTER` | 30 | `sync_center()` |
+| `PARK` | 120 | `park()` of the mount |
+| `HOME` | 120 | `home()` of the mount |
+| `DOME_SLEW` | 180 | `dome_slew()` |
+| `DOME_PARK` | 180 | `dome_park()` |
+| `DOME_OPEN` | 60 | `dome_open()` |
+| `DOME_CLOSE` | 60 | `dome_close()` |
+| `CALIBRATE_GUIDING` | 180 | `calibrate_guiding()` |
+| `COOLER` | 300 | `enable_cooler()` |
+| `FILTER_CHANGE` | 5 | `select_filter()` |
+| `ROTATOR_GOTO` | 60 | `set_rotator_angle()` |
 
 `AGENT_PLANNER_STATUS` shows the phase (`PHASE`), why nothing runs (`REASON`), the state of the plan (`PLAN`), the time of the last planning run (`PLANNED_AT`), the planner night (`NIGHT`) and the time of the last unsafe report (`LAST_UNSAFE`). The features, the settings and every task with its records are saved in the planner's standard configuration file after every change and restored when the agent starts; the selected profile chooses the file.
 

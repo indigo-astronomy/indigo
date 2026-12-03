@@ -59,6 +59,7 @@
 #define ADD						AGENT_PLANNER_ADD_TASK_PROPERTY_NAME
 #define FEATURES			AGENT_PROCESS_FEATURES_PROPERTY_NAME
 #define SETTINGS			AGENT_PLANNER_SETTINGS_PROPERTY_NAME
+#define DURATIONS			AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY_NAME
 #define BODY					"var sequence = new Sequence(planner_task.name);\nsequence.start();"
 #define CACHE_SIZE		32
 #define PLANNER_MAX_TASKS_FOR_TEST	128
@@ -550,7 +551,7 @@ static const char *early_task =
 	"// @execution " UUID_EARLY_RECORD " 2030-01-01T20:00:00Z PLANNED 2030-01-01T20:00:00Z 2030-01-01T21:00:00Z 2030-01-01T20:30:00Z flip\n"
 	"// @record " UUID_DONE_RECORD " disposition=none started=2026-01-03T02:00:00Z latest=- returned=- returns=0 ran=3600\n"
 	"// @record " UUID_EARLY_RECORD " disposition=none started=- latest=2030-01-01T20:30:00Z returned=- returns=0 ran=-\n"
-	"// @estimate 00000000 4200 exposure=4200 frames=0 operations=0 waits=0\n\n" BODY;
+	"// @estimate 00000000 4200 exposure=4200 frames=0 operations=0 waits=0 slow=-\n\n" BODY;
 
 static const char *late_task =
 	"// @task " UUID_LATE_TASK "\n// @name Late\n// @created 2026-01-04T00:00:00Z\n"
@@ -562,7 +563,15 @@ static const struct {
 	const char *name;
 	double value;
 } default_settings[] = {
-	{ AGENT_PLANNER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, 20 }, { AGENT_PLANNER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, 90 }, { AGENT_PLANNER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, 0 }, { AGENT_PLANNER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, 0 }, { AGENT_PLANNER_SETTINGS_FLIP_PENALTY_ITEM_NAME, 10 }, { AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, 10 }, { AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, 120 }, { AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 10 }, { AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 30 }, { AGENT_PLANNER_SETTINGS_SLIP_TOLERANCE_ITEM_NAME, 5 }, { AGENT_PLANNER_SETTINGS_CHECK_INTERVAL_ITEM_NAME, 30 }, { AGENT_PLANNER_SETTINGS_START_TIMEOUT_ITEM_NAME, 30 }, { AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60 }
+	{ AGENT_PLANNER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, 20 }, { AGENT_PLANNER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, 90 }, { AGENT_PLANNER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, 0 }, { AGENT_PLANNER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, 0 }, { AGENT_PLANNER_SETTINGS_FLIP_PENALTY_ITEM_NAME, 10 }, { AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, 10 }, { AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, 5 }, { AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, 10 }, { AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, 30 }, { AGENT_PLANNER_SETTINGS_SLIP_TOLERANCE_ITEM_NAME, 5 }, { AGENT_PLANNER_SETTINGS_CHECK_INTERVAL_ITEM_NAME, 30 }, { AGENT_PLANNER_SETTINGS_START_TIMEOUT_ITEM_NAME, 30 }, { AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60 }
+};
+
+// AGENT_PLANNER_OPERATION_DURATIONS, in the order of its items
+static const struct {
+	const char *name;
+	double value;
+} default_durations[] = {
+	{ AGENT_PLANNER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, 180 }, { AGENT_PLANNER_OPERATION_DURATIONS_PRECISE_GOTO_ITEM_NAME, 150 }, { AGENT_PLANNER_OPERATION_DURATIONS_SLEW_ITEM_NAME, 120 }, { AGENT_PLANNER_OPERATION_DURATIONS_SYNC_CENTER_ITEM_NAME, 30 }, { AGENT_PLANNER_OPERATION_DURATIONS_PARK_ITEM_NAME, 120 }, { AGENT_PLANNER_OPERATION_DURATIONS_HOME_ITEM_NAME, 120 }, { AGENT_PLANNER_OPERATION_DURATIONS_DOME_SLEW_ITEM_NAME, 180 }, { AGENT_PLANNER_OPERATION_DURATIONS_DOME_PARK_ITEM_NAME, 180 }, { AGENT_PLANNER_OPERATION_DURATIONS_DOME_OPEN_ITEM_NAME, 60 }, { AGENT_PLANNER_OPERATION_DURATIONS_DOME_CLOSE_ITEM_NAME, 60 }, { AGENT_PLANNER_OPERATION_DURATIONS_CALIBRATE_GUIDING_ITEM_NAME, 180 }, { AGENT_PLANNER_OPERATION_DURATIONS_COOLER_ITEM_NAME, 300 }, { AGENT_PLANNER_OPERATION_DURATIONS_FILTER_CHANGE_ITEM_NAME, 5 }, { AGENT_PLANNER_OPERATION_DURATIONS_ROTATOR_GOTO_ITEM_NAME, 60 }
 };
 
 // -------------------------------------------------------------------------------- Cases
@@ -570,7 +579,7 @@ static const struct {
 static void properties_and_defaults(void) {
 	remove_config_files();
 	ASSERT_TRUE(start_planner());
-	const char *names[] = { AGENT_START_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_PROPERTY_NAME, FEATURES, ADD, TASKS, STATUS, SETTINGS, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME };
+	const char *names[] = { AGENT_START_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_PROPERTY_NAME, FEATURES, ADD, TASKS, STATUS, SETTINGS, DURATIONS, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME };
 	for (int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++) {
 		indigo_property *property = snapshot(names[i]);
 		if (property == NULL) {
@@ -603,6 +612,15 @@ static void properties_and_defaults(void) {
 	for (int i = 0; i < (int)(sizeof(default_settings) / sizeof(default_settings[0])); i++) {
 		ASSERT_NEAR(default_settings[i].value, number_value(SETTINGS, default_settings[i].name), 0);
 	}
+	// one writable item per slow step type, in a fixed order, with its default
+	indigo_property *durations = snapshot(DURATIONS);
+	ASSERT_EQ_INT(INDIGO_RW_PERM, durations->perm);
+	ASSERT_EQ_INT((int)(sizeof(default_durations) / sizeof(default_durations[0])), durations->count);
+	for (int i = 0; i < durations->count && i < (int)(sizeof(default_durations) / sizeof(default_durations[0])); i++) {
+		ASSERT_STREQ(default_durations[i].name, durations->items[i].name);
+		ASSERT_NEAR(default_durations[i].value, durations->items[i].number.value, 0);
+	}
+	indigo_release_property(durations);
 	ASSERT_EQ_INT(0, task_count());
 	indigo_property *status = snapshot(STATUS);
 	ASSERT_EQ_INT(INDIGO_RO_PERM, status->perm);
@@ -851,15 +869,16 @@ static void persistence_round_trip(void) {
 	ASSERT_TRUE(config != NULL);
 	char *features = strstr(config, "name='" FEATURES "'");
 	char *settings = strstr(config, "name='" SETTINGS "'");
+	char *durations = strstr(config, "name='" DURATIONS "'");
 	char *first_task = strstr(config, "name='" ADD "'");
-	ASSERT_TRUE(features != NULL && settings != NULL && first_task != NULL);
-	ASSERT_TRUE(features < settings && settings < first_task);
+	ASSERT_TRUE(features != NULL && settings != NULL && durations != NULL && first_task != NULL);
+	ASSERT_TRUE(features < settings && settings < durations && durations < first_task);
 	ASSERT_TRUE(strstr(config, "name='" TASKS "'") == NULL);
 	char *early = strstr(config, "// @task " UUID_EARLY_TASK);
 	char *second = strstr(config, uuid);
 	ASSERT_TRUE(early != NULL && second != NULL && early < second);
 	ASSERT_TRUE(strstr(config, "// @record " UUID_DONE_RECORD " disposition=none") != NULL);
-	ASSERT_TRUE(strstr(config, "// @estimate 00000000 4200 exposure=4200 frames=0 operations=0 waits=0\n") != NULL);
+	ASSERT_TRUE(strstr(config, "// @estimate 00000000 4200 exposure=4200 frames=0 operations=0 waits=0 slow=-\n") != NULL);
 	free(config);
 	// Everything comes back after a shutdown and an init.
 	ASSERT_TRUE(start_planner());
@@ -910,28 +929,34 @@ static void restored_estimate_follows_the_overheads(void) {
 	ASSERT_TRUE(planner_task_parse("// @name Estimated\n\n" BODY, PLANNER_PARSE_CLIENT, parsed, error, sizeof(error)));
 	uint32_t hash = parsed->body_hash;
 	planner_task_free(parsed);
-	snprintf(text, sizeof(text), "// @task " UUID_ESTIMATED_TASK "\n// @name Estimated\n// @created 2026-01-05T00:00:00Z\n// @estimate %08x 1000 exposure=600 frames=20 operations=2 waits=30\n\n" BODY, hash);
+	snprintf(text, sizeof(text), "// @task " UUID_ESTIMATED_TASK "\n// @name Estimated\n// @created 2026-01-05T00:00:00Z\n// @estimate %08x 1000 exposure=600 frames=20 operations=2 waits=30 slow=FOCUS:1\n\n" BODY, hash);
 	const char *stored[] = { text };
 	const char *settings = "<newNumberVector device='" AGENT "' name='" SETTINGS "'>\n<oneNumber name='" AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME "'>30</oneNumber>\n<oneNumber name='" AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME "'>60</oneNumber>\n</newNumberVector>\n";
 	ASSERT_TRUE(write_config(0, settings, stored, 1));
 	ASSERT_TRUE(start_planner());
 	ASSERT_NEAR(30, number_value(SETTINGS, AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME), 0);
-	// 600 + 20 × 30 + 2 × 60 + 30 = 1350 s.
-	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:22:30 estimated\n"));
-	// A change of an overhead applies at once and is saved with the counts: 600 + 20 × 10 + 2 × 60 + 30 = 950 s.
+	// 600 + 20 × 30 + 1 × 180 (FOCUS) + 2 × 60 + 30 = 1530 s.
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:25:30 estimated\n"));
+	// A change of an overhead applies at once: 600 + 20 × 10 + 180 + 2 × 60 + 30 = 1130 s.
 	unsigned before = revision(SETTINGS);
 	indigo_change_number_property_1(&test_client, AGENT, SETTINGS, AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, 10);
 	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_settled(SETTINGS, before));
-	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:15:50 estimated\n"));
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:18:50 estimated\n"));
+	// So does a change of an operation duration, and both are saved with the counts: 600 + 200 + 300 + 120 + 30 = 1250 s.
+	before = revision(DURATIONS);
+	indigo_change_number_property_1(&test_client, AGENT, DURATIONS, AGENT_PLANNER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, 300);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_settled(DURATIONS, before));
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:20:50 estimated\n"));
 	stop_planner();
 	char *config = read_config(0);
 	ASSERT_TRUE(config != NULL);
 	char expected[128];
-	snprintf(expected, sizeof(expected), "// @estimate %08x 950 exposure=600 frames=20 operations=2 waits=30\n", hash);
+	snprintf(expected, sizeof(expected), "// @estimate %08x 1250 exposure=600 frames=20 operations=2 waits=30 slow=FOCUS:1\n", hash);
 	ASSERT_TRUE(strstr(config, expected) != NULL);
 	free(config);
 	ASSERT_TRUE(start_planner());
-	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:15:50 estimated\n"));
+	ASSERT_NEAR(300, number_value(DURATIONS, AGENT_PLANNER_OPERATION_DURATIONS_FOCUS_ITEM_NAME), 0);
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:20:50 estimated\n"));
 	stop_planner();
 }
 
@@ -1190,12 +1215,12 @@ static void reset_restores_defaults_and_keeps_tasks(void) {
 	ASSERT_TRUE(planner_task_parse("// @name Estimated\n\n" BODY, PLANNER_PARSE_CLIENT, parsed, error, sizeof(error)));
 	uint32_t hash = parsed->body_hash;
 	planner_task_free(parsed);
-	snprintf(estimated, sizeof(estimated), "// @task " UUID_ESTIMATED_TASK "\n// @name Estimated\n// @created 2026-01-05T00:00:00Z\n// @estimate %08x 1000 exposure=600 frames=20 operations=2 waits=30\n\n" BODY, hash);
+	snprintf(estimated, sizeof(estimated), "// @task " UUID_ESTIMATED_TASK "\n// @name Estimated\n// @created 2026-01-05T00:00:00Z\n// @estimate %08x 1000 exposure=600 frames=20 operations=2 waits=30 slow=SLEW:1\n\n" BODY, hash);
 	const char *stored[] = { early_task, estimated };
 	ASSERT_TRUE(write_config(0, NULL, stored, 2));
 	ASSERT_TRUE(start_planner());
-	// 600 + 20 × 10 + 2 × 120 + 30 = 1070 s with the default overheads.
-	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:17:50 estimated\n"));
+	// 600 + 20 × 10 + 1 × 120 (SLEW) + 2 × 5 + 30 = 960 s with the default overheads and durations.
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:16:00 estimated\n"));
 	char uuid[64];
 	ASSERT_TRUE(add_named("Kept", uuid));
 	char *early_before = task_text(UUID_EARLY_TASK);
@@ -1218,8 +1243,13 @@ static void reset_restores_defaults_and_keeps_tasks(void) {
 	indigo_change_number_property(&test_client, AGENT, SETTINGS, count, names, changed_settings);
 	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_settled(SETTINGS, before));
 	ASSERT_NEAR(11, number_value(SETTINGS, AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME), 0);
-	// 600 + 20 × 11 + 2 × 121 + 30 = 1092 s.
-	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:18:12 estimated\n"));
+	// 600 + 20 × 11 + 120 + 2 × 6 + 30 = 982 s.
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:16:22 estimated\n"));
+	// 600 + 220 + 1 × 150 + 12 + 30 = 1012 s.
+	before = revision(DURATIONS);
+	indigo_change_number_property_1(&test_client, AGENT, DURATIONS, AGENT_PLANNER_OPERATION_DURATIONS_SLEW_ITEM_NAME, 150);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, wait_settled(DURATIONS, before));
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:16:52 estimated\n"));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, change_switch(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_PLANNER_RESET_ITEM_NAME, true));
 	ASSERT_FALSE(switch_value(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_PLANNER_RESET_ITEM_NAME));
 	ASSERT_FALSE(switch_value(FEATURES, AGENT_PLANNER_OPTIMIZE_ALTITUDE_FEATURE_ITEM_NAME));
@@ -1229,6 +1259,7 @@ static void reset_restores_defaults_and_keeps_tasks(void) {
 	for (int i = 0; i < count; i++) {
 		ASSERT_NEAR(default_settings[i].value, number_value(SETTINGS, default_settings[i].name), 0);
 	}
+	ASSERT_NEAR(120, number_value(DURATIONS, AGENT_PLANNER_OPERATION_DURATIONS_SLEW_ITEM_NAME), 0);
 	char value[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(status_value(AGENT_PLANNER_STATUS_PLAN_ITEM_NAME, value, sizeof(value)));
 	ASSERT_STREQ("DIRTY", value);
@@ -1239,7 +1270,7 @@ static void reset_restores_defaults_and_keeps_tasks(void) {
 	ASSERT_TRUE(early_after != NULL && kept_after != NULL);
 	ASSERT_STREQ(early_before, early_after);
 	ASSERT_STREQ(kept_before, kept_after);
-	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:17:50 estimated\n"));
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:16:00 estimated\n"));
 	free(early_after);
 	free(kept_after);
 	stop_planner();
@@ -1253,7 +1284,7 @@ static void reset_restores_defaults_and_keeps_tasks(void) {
 		ASSERT_NEAR(default_settings[i].value, number_value(SETTINGS, default_settings[i].name), 0);
 	}
 	ASSERT_EQ_INT(3, task_count());
-	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:17:50 estimated\n"));
+	ASSERT_TRUE(wait_task_contains(UUID_ESTIMATED_TASK, "// @effective_duration 00:16:00 estimated\n"));
 	early_after = task_text(UUID_EARLY_TASK);
 	kept_after = task_text(uuid);
 	ASSERT_TRUE(early_after != NULL && kept_after != NULL);

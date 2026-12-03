@@ -23,7 +23,7 @@
  \file indigo_agent_planner.c
  */
 
-#define DRIVER_VERSION 0x03000011
+#define DRIVER_VERSION 0x03000012
 #define DRIVER_NAME	"indigo_agent_planner"
 
 #include <stdlib.h>
@@ -93,6 +93,8 @@ typedef enum {
 } setting_item;
 
 #define SETTING(index)												(AGENT_PLANNER_SETTINGS_PROPERTY->items[index].number.value)
+
+#define AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY	(DEVICE_PRIVATE_DATA->operation_durations_property)
 
 typedef enum {
 	STATUS_PHASE = 0,
@@ -185,6 +187,7 @@ typedef struct {
 	indigo_property *tasks_property;
 	indigo_property *status_property;
 	indigo_property *settings_property;
+	indigo_property *operation_durations_property;
 	planner_store store;
 	// Replayed entries that were refused, kept verbatim and saved again at the end of the file (11.1).
 	char **refused;
@@ -658,6 +661,13 @@ static void estimate_timeout(indigo_device *device);
 static void update_safety_agent(indigo_device *device);
 static void executor_event(indigo_device *device);
 
+// The current AGENT_PLANNER_OPERATION_DURATIONS, in the order of planner_slow_step (6.6).
+static void operation_durations(indigo_device *device, double durations[PLANNER_SLOW_COUNT]) {
+	for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+		durations[i] = AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY->items[i].number.value;
+	}
+}
+
 // -------------------------------------------------------------------------------- Persistence (11.1)
 
 static void save_config(indigo_device *device, bool forced) {
@@ -671,6 +681,7 @@ static void save_config(indigo_device *device, bool forced) {
 	DEVICE_PRIVATE_DATA->save_pending = false;
 	indigo_save_property(device, NULL, AGENT_PROCESS_FEATURES_PROPERTY);
 	indigo_save_property(device, NULL, AGENT_PLANNER_SETTINGS_PROPERTY);
+	indigo_save_property(device, NULL, AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY);
 	// Each task is a replayed ADD carrying its store form; AGENT_PLANNER_TASKS itself is never saved.
 	indigo_property *add = indigo_init_text_property(NULL, device->name, AGENT_PLANNER_ADD_TASK_PROPERTY_NAME, TASKS_GROUP, "Add task", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
 	indigo_init_text_item(add->items, AGENT_PLANNER_ADD_TASK_ITEM_NAME, "Task", "%s", "");
@@ -891,8 +902,10 @@ static void add_task_handler(indigo_device *device, planner_request *request) {
 	if (!request->replay || task->created == 0) {
 		task->created = planner_time();
 	}
-	// A stored known estimate takes its duration from its counts and the current overheads (6.6).
-	planner_estimate_overheads(task, SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD));
+	// A stored known estimate takes its duration from its counts, the current overheads and operation durations (6.6).
+	double durations[PLANNER_SLOW_COUNT];
+	operation_durations(device, durations);
+	planner_estimate_overheads(task, SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD), durations);
 	planner_store_insert(store, task);
 	DEVICE_PRIVATE_DATA->plan_dirty = true;
 	// A replayed task is published by the load finalizer, once for the whole restore.
@@ -1044,12 +1057,14 @@ static void features_handler(indigo_device *device, planner_request *request) {
 	executor_event(device);
 }
 
-// 6.6: the known estimates follow the overheads at once; their counts are kept. Returns whether an estimate changed.
+// 6.6: the known estimates follow the overheads and the operation durations at once; their counts are kept. Returns whether an estimate changed.
 static bool estimates_follow_overheads(indigo_device *device) {
 	bool estimates_changed = false;
+	double durations[PLANNER_SLOW_COUNT];
+	operation_durations(device, durations);
 	planner_store *store = &DEVICE_PRIVATE_DATA->store;
 	for (int i = 0; i < store->count; i++) {
-		estimates_changed |= planner_estimate_overheads(store->task[i], SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD));
+		estimates_changed |= planner_estimate_overheads(store->task[i], SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD), durations);
 	}
 	return estimates_changed;
 }
@@ -1079,6 +1094,23 @@ static void settings_handler(indigo_device *device, planner_request *request) {
 	}
 }
 
+// 6.6: a change of AGENT_PLANNER_OPERATION_DURATIONS applies to the known estimates at once, as a change of the overheads does.
+static void operation_durations_handler(indigo_device *device, planner_request *request) {
+	SET_BUSY(AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY);
+	PROPERTY_LOCK;
+	indigo_property_copy_values(AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY, request->property, false);
+	PROPERTY_UNLOCK;
+	publish_property(device, AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY, INDIGO_OK_STATE, false, NULL);
+	DEVICE_PRIVATE_DATA->plan_dirty = true;
+	if (estimates_follow_overheads(device) && !request->replay) {
+		publish(device, false);
+	}
+	publish_status(device);
+	if (!request->replay) {
+		save_config(device, false);
+	}
+}
+
 // AGENT_START_PROCESS.RESET: the features and settings return to their defaults and are saved; the tasks are user data
 // and are kept, as are their records. The plan is dirty, the estimates follow the overheads and safety is evaluated again,
 // as after the same changes made one by one.
@@ -1092,9 +1124,14 @@ static void reset_features_and_settings(indigo_device *device) {
 		indigo_item *item = AGENT_PLANNER_SETTINGS_PROPERTY->items + i;
 		item->number.value = item->number.target = item->number.default_value;
 	}
+	for (int i = 0; i < AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY->count; i++) {
+		indigo_item *item = AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY->items + i;
+		item->number.value = item->number.target = item->number.default_value;
+	}
 	PROPERTY_UNLOCK;
 	publish_property(device, AGENT_PROCESS_FEATURES_PROPERTY, INDIGO_OK_STATE, false, NULL);
 	publish_property(device, AGENT_PLANNER_SETTINGS_PROPERTY, INDIGO_OK_STATE, false, NULL);
+	publish_property(device, AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY, INDIGO_OK_STATE, false, NULL);
 	DEVICE_PRIVATE_DATA->plan_dirty = true;
 	if (estimates_follow_overheads(device)) {
 		publish(device, false);
@@ -1568,7 +1605,9 @@ static void estimate_answer(indigo_device *device, const planner_dispatch *dispa
 	double before = task != NULL ? planner_task_duration(task, NULL) : 0;
 	if (task != NULL) {
 		char event[INDIGO_VALUE_SIZE];
-		switch (planner_estimate_apply(task, dispatch, SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD))) {
+		double durations[PLANNER_SLOW_COUNT];
+		operation_durations(device, durations);
+		switch (planner_estimate_apply(task, dispatch, SETTING(SETTING_FRAME_OVERHEAD), SETTING(SETTING_OPERATION_OVERHEAD), durations)) {
 			case PLANNER_ESTIMATED:
 				break;
 			case PLANNER_ESTIMATED_UNKNOWN:
@@ -3150,7 +3189,8 @@ typedef enum {
 	REMOTE_DEVICE
 } remote_kind;
 
-#define REMOTE_ITEMS													12
+// the items of AGENT_PLANNER_DISPATCH, the largest observed property: 11 and one per slow step type
+#define REMOTE_ITEMS													(11 + PLANNER_SLOW_COUNT)
 
 // A copy of what a client callback saw of another agent, handled on the queue in arrival order.
 typedef struct {
@@ -3686,13 +3726,24 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(settings + 3, AGENT_PLANNER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, "Night end offset (min)", -240, 240, 1, 0);
 		indigo_init_number_item(settings + 4, AGENT_PLANNER_SETTINGS_FLIP_PENALTY_ITEM_NAME, "Meridian flip penalty (min)", 0, 120, 1, 10);
 		indigo_init_number_item(settings + 5, AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, "Overhead per frame (s)", 0, 600, 1, 10);
-		indigo_init_number_item(settings + 6, AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, "Overhead per operation (s)", 0, 3600, 1, 120);
+		indigo_init_number_item(settings + 6, AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, "Overhead per operation (s)", 0, 3600, 1, 5);
 		indigo_init_number_item(settings + 7, AGENT_PLANNER_SETTINGS_SAFE_DELAY_ITEM_NAME, "Safe delay (min)", 0, 1440, 1, 10);
 		indigo_init_number_item(settings + 8, AGENT_PLANNER_SETTINGS_IDLE_DELAY_ITEM_NAME, "Idle delay (min)", 0, 1440, 1, 30);
 		indigo_init_number_item(settings + 9, AGENT_PLANNER_SETTINGS_SLIP_TOLERANCE_ITEM_NAME, "Slip tolerance (min)", 0, 120, 1, 5);
 		indigo_init_number_item(settings + 10, AGENT_PLANNER_SETTINGS_CHECK_INTERVAL_ITEM_NAME, "Check interval (s)", 1, 3600, 1, 30);
 		indigo_init_number_item(settings + 11, AGENT_PLANNER_SETTINGS_START_TIMEOUT_ITEM_NAME, "Start timeout (s)", 5, 600, 1, 30);
 		indigo_init_number_item(settings + 12, AGENT_PLANNER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, "Stop timeout (s)", 1, 3600, 1, 60);
+		// -------------------------------------------------------------------------------- AGENT_PLANNER_OPERATION_DURATIONS
+		// one item per slow step type of estimate(), in the order of planner_slow_step (6.6)
+		AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY_NAME, SETTINGS_GROUP, "Operation durations", INDIGO_OK_STATE, INDIGO_RW_PERM, PLANNER_SLOW_COUNT);
+		if (AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		static const char *duration_labels[PLANNER_SLOW_COUNT] = { "Focus (s)", "Precise goto (s)", "Slew (s)", "Sync and center (s)", "Mount park (s)", "Mount home (s)", "Dome slew (s)", "Dome park (s)", "Dome open (s)", "Dome close (s)", "Guiding calibration (s)", "Cooler (s)", "Filter change (s)", "Rotator goto (s)" };
+		static const double duration_defaults[PLANNER_SLOW_COUNT] = { 180, 150, 120, 30, 120, 120, 180, 180, 60, 60, 180, 300, 5, 60 };
+		for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+			indigo_init_number_item(AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY->items + i, planner_slow_names[i], duration_labels[i], 0, 3600, 1, duration_defaults[i]);
+		}
 		DEVICE_PRIVATE_DATA->plan_dirty = true;
 		DEVICE_PRIVATE_DATA->phase = "IDLE";
 		// Q8: the time of the last unsafe report is not persisted; the attach counts as one while safety is monitored.
@@ -3721,6 +3772,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_TASKS_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_STATUS_PROPERTY);
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_SETTINGS_PROPERTY);
+	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY);
 	PROPERTY_UNLOCK;
 	return indigo_filter_enumerate_properties(device, client, property);
 }
@@ -3738,6 +3790,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(AGENT_PLANNER_TASKS_PROPERTY);
 	indigo_release_property(AGENT_PLANNER_STATUS_PROPERTY);
 	indigo_release_property(AGENT_PLANNER_SETTINGS_PROPERTY);
+	indigo_release_property(AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY);
 	planner_store_clear(&DEVICE_PRIVATE_DATA->store);
 	clear_refused(device);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->property_mutex);
@@ -3781,6 +3834,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 	bool tasks_request = indigo_property_match_changeable(AGENT_PLANNER_TASKS_PROPERTY, property);
 	bool features_request = indigo_property_match_changeable(AGENT_PROCESS_FEATURES_PROPERTY, property);
 	bool settings_request = indigo_property_match_changeable(AGENT_PLANNER_SETTINGS_PROPERTY, property);
+	bool durations_request = indigo_property_match_changeable(AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY, property);
 	bool start_request = indigo_property_match_changeable(AGENT_START_PROCESS_PROPERTY, property);
 	bool abort_request = indigo_property_match_changeable(AGENT_ABORT_PROCESS_PROPERTY, property);
 	bool pause_request = indigo_property_match_changeable(AGENT_PAUSE_PROCESS_PROPERTY, property);
@@ -3833,6 +3887,10 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 	} else if (settings_request) {
 		// -------------------------------------------------------------------------------- AGENT_PLANNER_SETTINGS
 		queue_request(device, property, planner_is_replay(client, CONFIG_PROPERTY->state == INDIGO_BUSY_STATE), settings_handler);
+		return INDIGO_OK;
+	} else if (durations_request) {
+		// -------------------------------------------------------------------------------- AGENT_PLANNER_OPERATION_DURATIONS
+		queue_request(device, property, planner_is_replay(client, CONFIG_PROPERTY->state == INDIGO_BUSY_STATE), operation_durations_handler);
 		return INDIGO_OK;
 	} else if (start_request) {
 		// -------------------------------------------------------------------------------- AGENT_START_PROCESS

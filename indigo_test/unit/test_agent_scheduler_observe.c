@@ -81,11 +81,13 @@ static void result(int token, const char *value, const char *message) {
 	observe(property);
 }
 
-static void estimate(int token, double exposure) {
-	static const char *names[] = { "TOKEN", "SUPPORTED", "EXPOSURE", "FRAMES", "OPERATIONS", "WAITS", "UNKNOWN" };
-	double values[] = { token, 1, exposure, 10, 2, 30, 0 };
-	indigo_property *property = indigo_init_number_property(NULL, scripting, SCHEDULER_ESTIMATE_PROPERTY, "", "", INDIGO_OK_STATE, INDIGO_RO_PERM, 7);
-	for (int i = 0; i < 7; i++) {
+// with slow the property has the per-type counts of the slow steps, 3 focus runs and 4 filter changes, without them it is the property of an older scheduler
+static void estimate(int token, double exposure, bool slow) {
+	static const char *names[] = { "TOKEN", "SUPPORTED", "EXPOSURE", "FRAMES", "OPERATIONS", "WAITS", "UNKNOWN", "FOCUS", "PRECISE_GOTO", "SLEW", "SYNC_CENTER", "PARK", "HOME", "DOME_SLEW", "DOME_PARK", "DOME_OPEN", "DOME_CLOSE", "CALIBRATE_GUIDING", "COOLER", "FILTER_CHANGE", "ROTATOR_GOTO" };
+	double values[] = { token, 1, exposure, 10, 2, 30, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
+	int count = slow ? 21 : 7;
+	indigo_property *property = indigo_init_number_property(NULL, scripting, SCHEDULER_ESTIMATE_PROPERTY, "", "", INDIGO_OK_STATE, INDIGO_RO_PERM, count);
+	for (int i = 0; i < count; i++) {
 		indigo_init_number_item(property->items + i, names[i], "", 0, 1e12, 1, values[i]);
 	}
 	observe(property);
@@ -198,10 +200,10 @@ static void test_stale_results_are_ignored(void) {
 	ASSERT_TRUE(observed.run_ok);
 	ASSERT_STREQ("done", observed.run_message);
 	// the counts of an earlier estimate are not taken
-	estimate(5, 600);
+	estimate(5, 600, true);
 	ASSERT_FALSE(observed.estimate_counts);
 	ASSERT_NEAR(0, observed.estimate_values[ESTIMATE_EXPOSURE], 0);
-	estimate(6, 600);
+	estimate(6, 600, true);
 	ASSERT_TRUE(observed.estimate_counts);
 	ASSERT_NEAR(1, observed.estimate_values[ESTIMATE_SUPPORTED], 0);
 	ASSERT_NEAR(600, observed.estimate_values[ESTIMATE_EXPOSURE], 0);
@@ -209,6 +211,18 @@ static void test_stale_results_are_ignored(void) {
 	ASSERT_NEAR(2, observed.estimate_values[ESTIMATE_OPERATIONS], 0);
 	ASSERT_NEAR(30, observed.estimate_values[ESTIMATE_WAITS], 0);
 	ASSERT_NEAR(0, observed.estimate_values[ESTIMATE_UNKNOWN], 0);
+	// the counts of the slow steps are read by their names
+	ASSERT_NEAR(3, observed.estimate_values[ESTIMATE_FOCUS], 0);
+	ASSERT_NEAR(4, observed.estimate_values[ESTIMATE_FILTER_CHANGE], 0);
+	ASSERT_NEAR(0, observed.estimate_values[ESTIMATE_SLEW], 0);
+	// a property without the slow step items gives them 0, the other counts are kept
+	estimate(6, 300, false);
+	ASSERT_TRUE(observed.estimate_counts);
+	ASSERT_NEAR(300, observed.estimate_values[ESTIMATE_EXPOSURE], 0);
+	ASSERT_NEAR(2, observed.estimate_values[ESTIMATE_OPERATIONS], 0);
+	for (int i = ESTIMATE_SLOW_FIRST; i < ESTIMATE_VALUE_COUNT; i++) {
+		ASSERT_NEAR(0, observed.estimate_values[i], 0);
+	}
 	// a result without TOKEN or RESULT is no result
 	indigo_property *property = indigo_init_text_property(NULL, SCRIPTING, SCHEDULER_RESULT_PROPERTY, "", "", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
 	indigo_init_text_item(property->items + 0, "TOKEN", "", "%d", 7);

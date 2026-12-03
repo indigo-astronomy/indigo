@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x0300003C
+#define DRIVER_VERSION 0x0300003D
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -225,13 +225,24 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM, AGENT_SCHEDULER_SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM_NAME, "Best visibility: meridian flip penalty (min)", 0, 120, 1, 10);
 		indigo_init_number_item(SETTINGS_IDLE_HOOK_DELAY_ITEM, AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, "Idle hook delay (min)", 0, 1440, 1, 30);
 		indigo_init_number_item(SETTINGS_FRAME_OVERHEAD_ITEM, AGENT_SCHEDULER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, "Estimate overhead per frame (s)", 0, 600, 1, 10);
-		indigo_init_number_item(SETTINGS_OPERATION_OVERHEAD_ITEM, AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, "Estimate overhead per operation (s)", 0, 3600, 1, 120);
+		indigo_init_number_item(SETTINGS_OPERATION_OVERHEAD_ITEM, AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, "Estimate overhead per operation (s)", 0, 3600, 1, 5);
 		indigo_init_number_item(SETTINGS_NIGHT_START_OFFSET_ITEM, AGENT_SCHEDULER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, "Night start offset (min)", -SCHEDULER_NIGHT_OFFSET_LIMIT, SCHEDULER_NIGHT_OFFSET_LIMIT, 1, 0);
 		indigo_init_number_item(SETTINGS_NIGHT_END_OFFSET_ITEM, AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, "Night end offset (min)", -SCHEDULER_NIGHT_OFFSET_LIMIT, SCHEDULER_NIGHT_OFFSET_LIMIT, 1, 0);
 		indigo_init_number_item(SETTINGS_SAFE_DELAY_ITEM, AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, "Safe delay (min)", 0, 1440, 0.1, 10);
 		indigo_init_number_item(SETTINGS_MIN_ALTITUDE_ITEM, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, "Minimum altitude (°)", 0, 90, 1, 20);
 		indigo_init_number_item(SETTINGS_MAX_ALTITUDE_ITEM, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, "Maximum altitude (°)", 0, 90, 1, 90);
 		set_altitude_limits(device);
+		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_OPERATION_DURATIONS
+		// the items follow the slow step counts of SCHEDULER_ESTIMATE from ESTIMATE_SLOW_FIRST
+		OPERATION_DURATIONS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME, SCHEDULER_GROUP, "Estimate durations of slow operations", INDIGO_OK_STATE, INDIGO_RW_PERM, ESTIMATE_SLOW_COUNT);
+		if (OPERATION_DURATIONS_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		static const char *duration_labels[ESTIMATE_SLOW_COUNT] = { "Focus (s)", "Precise goto (s)", "Slew (s)", "Sync and center (s)", "Mount park (s)", "Mount home (s)", "Dome slew (s)", "Dome park (s)", "Dome open (s)", "Dome close (s)", "Guiding calibration (s)", "Cooler (s)", "Filter change (s)", "Rotator goto (s)" };
+		static const double duration_defaults[ESTIMATE_SLOW_COUNT] = { 180, 150, 120, 30, 120, 120, 180, 180, 60, 60, 180, 300, 5, 60 };
+		for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
+			indigo_init_number_item(OPERATION_DURATIONS_PROPERTY->items + i, estimate_value_names[ESTIMATE_SLOW_FIRST + i], duration_labels[i], 0, 3600, 1, duration_defaults[i]);
+		}
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_DATA
 		DATA_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_DATA_PROPERTY_NAME, SCHEDULER_GROUP, "Observation data", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 3);
 		if (DATA_PROPERTY == NULL) {
@@ -390,6 +401,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_define_property(device, STATE_PROPERTY, NULL);
 		indigo_define_property(device, CURRENT_PROPERTY, NULL);
 		indigo_define_property(device, SETTINGS_PROPERTY, NULL);
+		indigo_define_property(device, OPERATION_DURATIONS_PROPERTY, NULL);
 		indigo_define_property(device, DATA_PROPERTY, NULL);
 		indigo_define_property(device, DATA_DIR_PROPERTY, NULL);
 		indigo_define_property(device, HOOKS_PROPERTY, NULL);
@@ -442,6 +454,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 	define_copy(device, client, STATE_PROPERTY, property);
 	define_copy(device, client, CURRENT_PROPERTY, property);
 	define_copy(device, client, SETTINGS_PROPERTY, property);
+	define_copy(device, client, OPERATION_DURATIONS_PROPERTY, property);
 	define_copy(device, client, DATA_PROPERTY, property);
 	define_copy(device, client, DATA_DIR_PROPERTY, property);
 	define_copy(device, client, HOOKS_PROPERTY, property);
@@ -482,7 +495,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 
 // returns the property of the agent the request changes, NULL for other properties
 static indigo_property *own_property(indigo_device *device, indigo_property *property) {
-	indigo_property *properties[] = { ADD_TASK_PROPERTY, DELETE_TASK_PROPERTY, URGENT_TASK_PROPERTY, TASK_NAME_PROPERTY, TASK_COMMAND_PROPERTY, START_PROCESS_PROPERTY, ABORT_PROCESS_PROPERTY, SETTINGS_PROPERTY, DATA_PROPERTY, DATA_DIR_PROPERTY, HOOKS_PROPERTY, NIGHT_PROPERTY, STRATEGY_PROPERTY, SAFETY_MISSING_PROPERTY, TIMELINE_HISTORY_WINDOW_PROPERTY, HISTORY_LENGTH_PROPERTY, CLEAR_HISTORY_PROPERTY, RESTORE_STATE_PROPERTY, AGENTS_PROPERTY, AGENT_LIST_PROPERTY(ROLE_SCRIPTING), AGENT_LIST_PROPERTY(ROLE_IMAGER), AGENT_LIST_PROPERTY(ROLE_MOUNT), AGENT_LIST_PROPERTY(ROLE_GUIDER), AGENT_LIST_PROPERTY(ROLE_AUX), AGENT_LIST_PROPERTY(ROLE_SOLVER) };
+	indigo_property *properties[] = { ADD_TASK_PROPERTY, DELETE_TASK_PROPERTY, URGENT_TASK_PROPERTY, TASK_NAME_PROPERTY, TASK_COMMAND_PROPERTY, START_PROCESS_PROPERTY, ABORT_PROCESS_PROPERTY, SETTINGS_PROPERTY, OPERATION_DURATIONS_PROPERTY, DATA_PROPERTY, DATA_DIR_PROPERTY, HOOKS_PROPERTY, NIGHT_PROPERTY, STRATEGY_PROPERTY, SAFETY_MISSING_PROPERTY, TIMELINE_HISTORY_WINDOW_PROPERTY, HISTORY_LENGTH_PROPERTY, CLEAR_HISTORY_PROPERTY, RESTORE_STATE_PROPERTY, AGENTS_PROPERTY, AGENT_LIST_PROPERTY(ROLE_SCRIPTING), AGENT_LIST_PROPERTY(ROLE_IMAGER), AGENT_LIST_PROPERTY(ROLE_MOUNT), AGENT_LIST_PROPERTY(ROLE_GUIDER), AGENT_LIST_PROPERTY(ROLE_AUX), AGENT_LIST_PROPERTY(ROLE_SOLVER) };
 	for (int i = 0; i < (int)(sizeof(properties) / sizeof(properties[0])); i++) {
 		if (indigo_property_match_changeable(properties[i], property)) {
 			return properties[i];
@@ -575,6 +588,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(STATE_PROPERTY);
 	indigo_release_property(CURRENT_PROPERTY);
 	indigo_release_property(SETTINGS_PROPERTY);
+	indigo_release_property(OPERATION_DURATIONS_PROPERTY);
 	indigo_release_property(DATA_PROPERTY);
 	indigo_release_property(DATA_DIR_PROPERTY);
 	indigo_release_property(HOOKS_PROPERTY);

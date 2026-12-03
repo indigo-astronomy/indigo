@@ -50,7 +50,7 @@ typedef struct {
 	int run;
 } scheduler_script_task;
 
-/** The items of SCHEDULER_ESTIMATE after TOKEN, in the order of estimate_result()'s values.
+/** The items of SCHEDULER_ESTIMATE after TOKEN, in the order of estimate_result()'s values; the counts of the slow steps follow from ESTIMATE_SLOW_FIRST in the order of the items of AGENT_SCHEDULER_OPERATION_DURATIONS.
  */
 typedef enum {
 	ESTIMATE_SUPPORTED = 0,
@@ -59,8 +59,25 @@ typedef enum {
 	ESTIMATE_OPERATIONS,
 	ESTIMATE_WAITS,
 	ESTIMATE_UNKNOWN,
+	ESTIMATE_FOCUS,
+	ESTIMATE_PRECISE_GOTO,
+	ESTIMATE_SLEW,
+	ESTIMATE_SYNC_CENTER,
+	ESTIMATE_PARK,
+	ESTIMATE_HOME,
+	ESTIMATE_DOME_SLEW,
+	ESTIMATE_DOME_PARK,
+	ESTIMATE_DOME_OPEN,
+	ESTIMATE_DOME_CLOSE,
+	ESTIMATE_CALIBRATE_GUIDING,
+	ESTIMATE_COOLER,
+	ESTIMATE_FILTER_CHANGE,
+	ESTIMATE_ROTATOR_GOTO,
 	ESTIMATE_VALUE_COUNT
 } estimate_value;
+
+#define ESTIMATE_SLOW_FIRST	ESTIMATE_FOCUS
+#define ESTIMATE_SLOW_COUNT	(ESTIMATE_VALUE_COUNT - ESTIMATE_SLOW_FIRST)
 
 /** What an estimate answer means for the task.
  */
@@ -74,6 +91,10 @@ typedef enum {
 #if defined(__GNUC__)
 #pragma GCC visibility push(hidden)
 #endif
+
+/** The names of the items of SCHEDULER_ESTIMATE after TOKEN, indexed by estimate_value; the slow step counts are named like the items of AGENT_SCHEDULER_OPERATION_DURATIONS and like the keys of estimate().slow.
+ */
+extern const char *estimate_value_names[ESTIMATE_VALUE_COUNT];
 
 /** JSON string literal of text with the quotes, ES5 safe (U+2028 and U+2029 escaped); the result is allocated.
  */
@@ -103,9 +124,9 @@ extern char *release_script(const char *scripting_agent, const char *name, int t
  */
 extern char *load_script(const char *scripting_agent, int token);
 
-/** The outcome of an estimate: a script error when the result says so, a duration in seconds, clamped to 0 .. MAX_DURATION, when the counts are supported, known and finite, and no estimate otherwise, also when no result came.
+/** The outcome of an estimate: a script error when the result says so, a duration in seconds, clamped to 0 .. MAX_DURATION, when the counts are supported, known and finite, and no estimate otherwise, also when no result came. The duration is exposure + frames * frame_overhead + the sum of each slow step count times its duration of durations (in the order from ESTIMATE_SLOW_FIRST) + operations * operation_overhead + waits.
  */
-extern estimate_outcome estimate_result(bool received, bool ok, bool counted, const double values[ESTIMATE_VALUE_COUNT], double frame_overhead, double operation_overhead, int *duration);
+extern estimate_outcome estimate_result(bool received, bool ok, bool counted, const double values[ESTIMATE_VALUE_COUNT], double frame_overhead, double operation_overhead, const double durations[ESTIMATE_SLOW_COUNT], int *duration);
 
 #if defined(__GNUC__)
 #pragma GCC visibility pop

@@ -28,6 +28,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <indigo/indigo_names.h>
+
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_task.h"
 
@@ -35,6 +37,11 @@
 #define OWNER_SCRIPT_SIZE				8192
 
 // -------------------------------------------------------------------------------- Names
+
+const char *estimate_value_names[ESTIMATE_VALUE_COUNT] = { "SUPPORTED", "EXPOSURE", "FRAMES", "OPERATIONS", "WAITS", "UNKNOWN", AGENT_SCHEDULER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_PRECISE_GOTO_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_SLEW_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_SYNC_CENTER_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_PARK_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_HOME_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_SLEW_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_PARK_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_OPEN_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_CLOSE_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_CALIBRATE_GUIDING_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_COOLER_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_FILTER_CHANGE_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_ROTATOR_GOTO_ITEM_NAME };
+
+// the labels of the slow step counts of SCHEDULER_ESTIMATE, in the order of estimate_value from ESTIMATE_SLOW_FIRST
+static const char *estimate_slow_labels[ESTIMATE_SLOW_COUNT] = { "Focus", "Precise goto", "Slew", "Sync and center", "Park", "Home", "Dome slew", "Dome park", "Dome open", "Dome close", "Guiding calibration", "Cooler", "Filter change", "Rotator goto" };
 
 // JSON string literal, the result is allocated
 char *json_string(const char *text) {
@@ -100,10 +107,18 @@ char *wrapper_script(const char *scripting_agent, const scheduler_script_task *t
 	}
 	char report[2048];
 	snprintf(report, sizeof(report), "var scheduler_report = function(result, message) { indigo_define_text_property(%s, \"%s\", \"%s\", \"Scheduler result\", { TOKEN: \"%d\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n", scripting, SCHEDULER_RESULT_PROPERTY, SCHEDULER_GROUP, token);
-	char counts[3072] = "";
+	char counts[8192] = "";
 	char restore[128] = "";
 	if (estimate) {
-		snprintf(counts, sizeof(counts), "var scheduler_start = Sequence.prototype.start;\nSequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; indigo_define_number_property(%s, \"%s\", \"%s\", \"Scheduler estimate\", { TOKEN: %d, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0 }, { TOKEN: { label: \"Token\", format: \"%%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%%g\", min: 0, max: 1, step: 1 }}, \"Ok\", \"RO\"); };\n", scripting, SCHEDULER_ESTIMATE_PROPERTY, SCHEDULER_GROUP, token);
+		// a Sequencer.js without estimate().slow counts its slow steps in operations, its slow counts are 0
+		char slow_values[1024] = "", slow_items[2048] = "";
+		for (int i = ESTIMATE_SLOW_FIRST; i < ESTIMATE_VALUE_COUNT; i++) {
+			size_t length = strlen(slow_values);
+			snprintf(slow_values + length, sizeof(slow_values) - length, ", %s: s.%s || 0", estimate_value_names[i], estimate_value_names[i]);
+			length = strlen(slow_items);
+			snprintf(slow_items + length, sizeof(slow_items) - length, ", %s: { label: \"%s\", format: \"%%g\", min: 0, max: 1e9, step: 1 }", estimate_value_names[i], estimate_slow_labels[i - ESTIMATE_SLOW_FIRST]);
+		}
+		snprintf(counts, sizeof(counts), "var scheduler_start = Sequence.prototype.start;\nSequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; var s = e && e.slow ? e.slow : {}; indigo_define_number_property(%s, \"%s\", \"%s\", \"Scheduler estimate\", { TOKEN: %d, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0%s }, { TOKEN: { label: \"Token\", format: \"%%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%%g\", min: 0, max: 1, step: 1 }%s}, \"Ok\", \"RO\"); };\n", scripting, SCHEDULER_ESTIMATE_PROPERTY, SCHEDULER_GROUP, token, slow_values, slow_items);
 		strcpy(restore, "Sequence.prototype.start = scheduler_start;\n");
 	}
 	const char *format =
@@ -184,13 +199,16 @@ char *load_script(const char *scripting_agent, int token) {
 
 // -------------------------------------------------------------------------------- Estimates
 
-estimate_outcome estimate_result(bool received, bool ok, bool counted, const double values[ESTIMATE_VALUE_COUNT], double frame_overhead, double operation_overhead, int *duration) {
+estimate_outcome estimate_result(bool received, bool ok, bool counted, const double values[ESTIMATE_VALUE_COUNT], double frame_overhead, double operation_overhead, const double durations[ESTIMATE_SLOW_COUNT], int *duration) {
 	if (received && !ok) {
 		// the body cannot run
 		return ESTIMATE_SCRIPT_ERROR;
 	}
-	if (received && counted && values[ESTIMATE_SUPPORTED] > 0 && values[ESTIMATE_UNKNOWN] == 0 && isfinite(values[ESTIMATE_EXPOSURE] + values[ESTIMATE_FRAMES] * frame_overhead + values[ESTIMATE_OPERATIONS] * operation_overhead + values[ESTIMATE_WAITS])) {
-		double estimate = values[ESTIMATE_EXPOSURE] + values[ESTIMATE_FRAMES] * frame_overhead + values[ESTIMATE_OPERATIONS] * operation_overhead + values[ESTIMATE_WAITS];
+	double estimate = values[ESTIMATE_EXPOSURE] + values[ESTIMATE_FRAMES] * frame_overhead + values[ESTIMATE_OPERATIONS] * operation_overhead + values[ESTIMATE_WAITS];
+	for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
+		estimate += values[ESTIMATE_SLOW_FIRST + i] * durations[i];
+	}
+	if (received && counted && values[ESTIMATE_SUPPORTED] > 0 && values[ESTIMATE_UNKNOWN] == 0 && isfinite(estimate)) {
 		*duration = (int)(estimate < 0 ? 0 : estimate > MAX_DURATION ? MAX_DURATION : estimate);
 		return ESTIMATE_DURATION;
 	}

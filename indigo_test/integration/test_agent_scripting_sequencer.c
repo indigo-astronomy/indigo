@@ -667,11 +667,17 @@ static void capture_accounting(void) {
 
 static void estimate_counts(void) {
 	ASSERT_TRUE(run_js("var s=new Sequence('estimate'); s.unpark(); s.slew(1,2); s.repeat(2,function(){s.capture_batch(3,2); s.wait(5);}); s.start_guiding(); s.capture_stream('stream',4,1); s.dome_open(); testEstimate=s.estimate();"));
-	ASSERT_TRUE(check_js("testEstimate.exposure===16 && testEstimate.frames===10 && testEstimate.operations===4 && testEstimate.waits===10 && testEstimate.unknown===false"));
+	ASSERT_TRUE(check_js("testEstimate.exposure===16 && testEstimate.frames===10 && testEstimate.operations===2 && testEstimate.waits===10 && testEstimate.unknown===false && testEstimate.slow.SLEW===1 && testEstimate.slow.DOME_OPEN===1"));
+	// the slow steps are counted per type and not in operations, the other equipment steps add 1 to operations; a step in repeat() counts once per iteration
+	ASSERT_TRUE(run_js("var s=new Sequence('slow'); s.focus(1); s.focus_ignore_failure(1); s.precise_goto(1,2,3); s.slew(1,2); s.sync_center(1); s.park(); s.home(); s.dome_slew(90); s.dome_park(); s.dome_open(); s.dome_close(); s.calibrate_guiding(); s.enable_cooler(-10); s.repeat(3,function(){s.select_filter('L'); s.set_rotator_angle(45);}); s.unpark(); s.dome_unpark(); s.start_guiding(); s.start_guiding_exposure(1); s.disable_cooler(); s.stop_guiding(); testEstimate=s.estimate();"));
+	ASSERT_TRUE(check_js("testEstimate.slow.FOCUS===2 && testEstimate.slow.PRECISE_GOTO===1 && testEstimate.slow.SLEW===1 && testEstimate.slow.SYNC_CENTER===1 && testEstimate.slow.PARK===1 && testEstimate.slow.HOME===1 && testEstimate.slow.DOME_SLEW===1 && testEstimate.slow.DOME_PARK===1 && testEstimate.slow.DOME_OPEN===1 && testEstimate.slow.DOME_CLOSE===1 && testEstimate.slow.CALIBRATE_GUIDING===1 && testEstimate.slow.COOLER===1 && testEstimate.slow.FILTER_CHANGE===3 && testEstimate.slow.ROTATOR_GOTO===3 && Object.keys(testEstimate.slow).length===14 && testEstimate.operations===4 && testEstimate.frames===0 && testEstimate.exposure===0"));
+	// estimate() returns a copy of the counts, building on does not change an earlier result
+	ASSERT_TRUE(run_js("s.focus(1); testEstimate2=s.estimate();"));
+	ASSERT_TRUE(check_js("testEstimate.slow.FOCUS===2 && testEstimate2.slow.FOCUS===3"));
 	ASSERT_TRUE(run_js("var s=new Sequence('estimate unknown'); s.capture_batch(1,1); s.wait_until_solar_altitude_below(-18); testEstimate=s.estimate();"));
 	ASSERT_TRUE(check_js("testEstimate.frames===1 && testEstimate.unknown===true"));
 	ASSERT_TRUE(run_js("testEstimate=new Sequence('empty estimate').estimate();"));
-	ASSERT_TRUE(check_js("testEstimate.exposure===0 && testEstimate.frames===0 && testEstimate.operations===0 && testEstimate.waits===0 && testEstimate.unknown===false"));
+	ASSERT_TRUE(check_js("testEstimate.exposure===0 && testEstimate.frames===0 && testEstimate.operations===0 && testEstimate.waits===0 && testEstimate.unknown===false && Object.keys(testEstimate.slow).every(function(k){return testEstimate.slow[k]===0;})"));
 }
 
 static void empty_sequence_execution(void) {

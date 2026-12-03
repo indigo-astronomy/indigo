@@ -531,6 +531,13 @@ static bool set_setting(const char *item, double value) {
 	return true;
 }
 
+static bool set_duration(const char *item, double value) {
+	unsigned before = revision(AGENT, AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY_NAME);
+	indigo_change_number_property_1(&test_client, AGENT, AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY_NAME, item, value);
+	REQUIRE(wait_settled(AGENT, AGENT_PLANNER_OPERATION_DURATIONS_PROPERTY_NAME, before, 5) == INDIGO_OK_STATE);
+	return true;
+}
+
 static bool set_feature(const char *item, bool value) {
 	REQUIRE(change_switch(AGENT, FEATURES, item, value) == INDIGO_OK_STATE);
 	REQUIRE(switch_value(AGENT, FEATURES, item) == value);
@@ -1206,14 +1213,20 @@ static void estimates_through_the_scripting_agent(void) {
 	ASSERT_TRUE(js_equals("typeof Sequence", "undefined"));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, 7));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, 50));
-	// Known counts: exposure 3 × 10 s, 3 frames, 1 operation, waits 30 s: 30 + 3 × 7 + 1 × 50 + 30 = 131 s.
-	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Counted\n// @twilight none\n\nif (planner_task.estimate) { indigo_define_text_property('Scripting Agent', 'TEST_PLANNER_ESTIMATE', 'Test', 'Test', { JSON: JSON.stringify(planner_task) }, { JSON: { label: 'JSON' } }, 'Ok', 'RO'); }\nvar s = new Sequence(planner_task.name);\ns.wait(30);\ns.precise_goto(5, 1, 2);\ns.capture_batch(3, 10);\ns.start();"));
-	ASSERT_TRUE(estimated("Counted", "00:02:11"));
-	// An overhead change applies to the known estimates at once: 30 + 3 × 17 + 1 × 50 + 30 = 161 s, then 30 + 51 + 35 + 30 = 146 s.
+	// Known counts: exposure 3 × 10 s, 3 frames, a precise goto of 150 s, 1 operation (unpark), waits 30 s: 30 + 3 × 7 + 150 + 1 × 50 + 30 = 281 s.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Counted\n// @twilight none\n\nif (planner_task.estimate) { indigo_define_text_property('Scripting Agent', 'TEST_PLANNER_ESTIMATE', 'Test', 'Test', { JSON: JSON.stringify(planner_task) }, { JSON: { label: 'JSON' } }, 'Ok', 'RO'); }\nvar s = new Sequence(planner_task.name);\ns.wait(30);\ns.unpark();\ns.precise_goto(5, 1, 2);\ns.capture_batch(3, 10);\ns.start();"));
+	ASSERT_TRUE(estimated("Counted", "00:04:41"));
+	// An overhead change applies to the known estimates at once: 30 + 3 × 17 + 150 + 1 × 50 + 30 = 311 s, then 30 + 51 + 150 + 35 + 30 = 296 s.
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, 17));
-	ASSERT_TRUE(estimated("Counted", "00:02:41"));
+	ASSERT_TRUE(estimated("Counted", "00:05:11"));
 	ASSERT_TRUE(set_setting(AGENT_PLANNER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, 35));
-	ASSERT_TRUE(estimated("Counted", "00:02:26"));
+	ASSERT_TRUE(estimated("Counted", "00:04:56"));
+	// So does a change of an operation duration: 30 + 51 + 100 + 35 + 30 = 246 s.
+	ASSERT_TRUE(set_duration(AGENT_PLANNER_OPERATION_DURATIONS_PRECISE_GOTO_ITEM_NAME, 100));
+	ASSERT_TRUE(estimated("Counted", "00:04:06"));
+	// A library whose estimate() has no per-type counts counts its slow steps in operations: 30 + 51 + 2 × 35 + 30 = 181 s.
+	ASSERT_EQ_INT(INDIGO_OK_STATE, add_task("// @name Old counts\n// @twilight none\n\nvar e0 = Sequence.prototype.estimate;\nSequence.prototype.estimate = function() { var e = e0.call(this); return { exposure: e.exposure, frames: e.frames, operations: e.operations + e.slow.PRECISE_GOTO, waits: e.waits, unknown: e.unknown }; };\nvar s = new Sequence(planner_task.name);\ns.wait(30);\ns.unpark();\ns.precise_goto(5, 1, 2);\ns.capture_batch(3, 10);\ns.start();"));
+	ASSERT_TRUE(estimated("Old counts", "00:03:01"));
 	ASSERT_TRUE(js_equals("typeof Sequence.prototype.estimate", "function"));
 	char json[INDIGO_VALUE_SIZE], uuid[64];
 	free(task_named("Counted", uuid));

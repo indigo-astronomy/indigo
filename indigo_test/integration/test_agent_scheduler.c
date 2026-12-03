@@ -5443,6 +5443,63 @@ static void duration_estimated_measured_and_set(void) {
 	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h12 estimated", 15));
 }
 
+static bool set_operation_duration(const char *item, double value) {
+	unsigned before = revision(AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME);
+	const char *items[] = { item };
+	double values[] = { value };
+	indigo_change_number_property(&observer, AGENT, AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME, 1, items, values);
+	return wait_property_state(AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+}
+
+// AGENT_SCHEDULER_OPERATION_DURATIONS: one item per slow step type with its default, OPERATION_OVERHEAD 5 s for the other steps; a change applies to the next estimate and is saved
+static void operation_durations_in_the_estimate(void) {
+	static const char *names[] = { AGENT_SCHEDULER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_PRECISE_GOTO_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_SLEW_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_SYNC_CENTER_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_PARK_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_HOME_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_SLEW_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_PARK_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_OPEN_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_CLOSE_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_CALIBRATE_GUIDING_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_COOLER_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_FILTER_CHANGE_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_ROTATOR_GOTO_ITEM_NAME };
+	static const double defaults[] = { 180, 150, 120, 30, 120, 120, 180, 180, 60, 60, 180, 300, 5, 60 };
+	indigo_property *durations = snapshot(AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME);
+	REQUIRE(durations != NULL);
+	ASSERT_EQ_INT(14, durations->count);
+	ASSERT_EQ_INT(INDIGO_RW_PERM, durations->perm);
+	for (int i = 0; i < 14 && i < durations->count; i++) {
+		ASSERT_STREQ(names[i], durations->items[i].name);
+		ASSERT_NEAR(defaults[i], durations->items[i].number.value, 1e-9);
+	}
+	indigo_release_property(durations);
+	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
+	REQUIRE(settings != NULL);
+	ASSERT_NEAR(5, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME)->number.value, 1e-9);
+	indigo_release_property(settings);
+	// 60 s exposure, 10 s frame overhead, a focus run of 180 s, a filter change of 5 s and an unpark of 5 s: 260 s, 5 minutes
+	REQUIRE(upload("// @task Slow\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.focus(1); sequence.select_filter(\"L\"); sequence.unpark(); sequence.capture_batch(1, 60); } else { sequence.wait(1); }\nsequence.start();\n"));
+	ASSERT_TRUE(wait_task("Slow", "DURATION=0h05 estimated", 15));
+	// a focus run of 600 s gives 680 s, 12 minutes, for the next estimate; the known estimate stays
+	REQUIRE(set_operation_duration(AGENT_SCHEDULER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, 600));
+	REQUIRE(upload("// @task Slower\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.focus(1); sequence.select_filter(\"L\"); sequence.unpark(); sequence.capture_batch(1, 60); } else { sequence.wait(1); }\nsequence.start();\n"));
+	ASSERT_TRUE(wait_task("Slower", "DURATION=0h12 estimated", 15));
+	ASSERT_TRUE(wait_task("Slow", "DURATION=0h05 estimated", 1));
+	// the durations are saved with the configuration
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	durations = snapshot(AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME);
+	REQUIRE(durations != NULL);
+	ASSERT_NEAR(600, indigo_get_item(durations, AGENT_SCHEDULER_OPERATION_DURATIONS_FOCUS_ITEM_NAME)->number.value, 1e-9);
+	ASSERT_NEAR(5, indigo_get_item(durations, AGENT_SCHEDULER_OPERATION_DURATIONS_FILTER_CHANGE_ITEM_NAME)->number.value, 1e-9);
+	indigo_release_property(durations);
+}
+
+// a Sequencer.js whose estimate() has no per-type counts, like a library older than the slow step counts, counts its slew and focus in operations: each gets OPERATION_OVERHEAD
+static void library_without_slow_counts_uses_the_operation_overhead(void) {
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 15) || wait_sequence_state(INDIGO_IDLE_STATE, 1));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	const char *items[] = { AGENT_SCRIPTING_RUN_SCRIPT_ITEM_NAME };
+	const char *values[] = { "var test_estimate = Sequence.prototype.estimate; Sequence.prototype.estimate = function() { var e = test_estimate.call(this); return { exposure: e.exposure, frames: e.frames, operations: e.operations + e.slow.SLEW + e.slow.FOCUS, waits: e.waits, unknown: e.unknown }; };" };
+	indigo_change_text_property(&observer, SCRIPTING_AGENT_NAME, AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
+	indigo_usleep(500000);
+	// 2 frames of 30 s with 10 s overhead each, a slew and a focus run of 5 s each, a 15 s wait: 105 s, 2 minutes
+	REQUIRE(upload("// @task Old counts\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.slew(1, 2); sequence.focus(1); sequence.capture_batch(2, 30); sequence.wait(15); } else { sequence.wait(1); }\nsequence.start();\n"));
+	ASSERT_TRUE(wait_task("Old counts", "DURATION=0h02 estimated", 15));
+}
+
 static void library_without_estimate_uses_the_default(void) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 15) || wait_sequence_state(INDIGO_IDLE_STATE, 1));
@@ -8919,6 +8976,8 @@ static const indigo_test_case cases[] = {
 	{ "views_parse_back_by_their_header", views_parse_back_by_their_header },
 	{ "duration_estimated_measured_and_set", duration_estimated_measured_and_set },
 	{ "library_without_estimate_uses_the_default", library_without_estimate_uses_the_default },
+	{ "operation_durations_in_the_estimate", operation_durations_in_the_estimate },
+	{ "library_without_slow_counts_uses_the_operation_overhead", library_without_slow_counts_uses_the_operation_overhead },
 	{ "plan_lists_the_night", plan_lists_the_night },
 	{ "plan_follows_the_run", plan_follows_the_run },
 	{ "plan_gives_the_reasons", plan_gives_the_reasons },

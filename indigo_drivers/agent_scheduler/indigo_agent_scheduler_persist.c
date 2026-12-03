@@ -38,9 +38,10 @@ void save_config(indigo_device *device) {
 		return;
 	}
 	pthread_mutex_unlock(&DEVICE_CONTEXT->config_mutex);
-	// the agents are restored first; the settings and the hooks are restored before the tasks, which are then judged by the saved altitude limits and hook names
+	// the agents are restored first; the settings, the operation durations and the hooks are restored before the tasks, which are then judged by the saved altitude limits and hook names
 	indigo_save_property(device, NULL, AGENTS_PROPERTY);
 	indigo_save_property(device, NULL, SETTINGS_PROPERTY);
+	indigo_save_property(device, NULL, OPERATION_DURATIONS_PROPERTY);
 	indigo_save_property(device, NULL, HOOKS_PROPERTY);
 	for (int i = 0; i < PRIVATE_DATA->slot_count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->slots[i];

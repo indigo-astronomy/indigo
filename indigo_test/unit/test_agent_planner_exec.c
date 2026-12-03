@@ -58,6 +58,9 @@ static planner_task *parse(const char *text) {
 	return task;
 }
 
+// the default AGENT_PLANNER_OPERATION_DURATIONS, in the order of planner_slow_step
+static const double durations[PLANNER_SLOW_COUNT] = { 180, 150, 120, 30, 120, 120, 180, 180, 60, 60, 180, 300, 5, 60 };
+
 static planner_dispatch counts(const char *exposure, const char *frames, const char *operations, const char *waits, const char *unknown) {
 	planner_dispatch dispatch;
 	memset(&dispatch, 0, sizeof(dispatch));
@@ -101,6 +104,11 @@ static void run_wrapper_defines_planner_task(void) {
 	ASSERT_TRUE(strstr(script, "result = \"" PLANNER_RESULT_ANOTHER_SEQUENCE "\";") != NULL);
 	ASSERT_TRUE(strstr(script, "var items = { OWNER: \"Planner Agent\", TOKEN: token,") != NULL);
 	ASSERT_TRUE(strstr(script, "indigo_define_text_property(\"Scripting Agent\", \"AGENT_PLANNER_DISPATCH\"") != NULL);
+	// the counts of the slow steps, 0 for a library without estimate().slow
+	ASSERT_TRUE(strstr(script, "var slow = counts != null && counts.slow != null ? counts.slow : {};") != NULL);
+	ASSERT_TRUE(strstr(script, "items.FOCUS = counts != null ? String(slow.FOCUS || 0) : \"\";") != NULL);
+	ASSERT_TRUE(strstr(script, "items.ROTATOR_GOTO = counts != null ? String(slow.ROTATOR_GOTO || 0) : \"\";") != NULL);
+	ASSERT_TRUE(strstr(script, ", ROTATOR_GOTO: { label: \"ROTATOR_GOTO\" } }, \"Ok\", \"RO\");") != NULL);
 	ASSERT_TRUE(strstr(script, "indigo_update_text_property(\"Scripting Agent\", \"AGENT_PLANNER_DISPATCH\", items, \"Ok\");") != NULL);
 	free(script);
 	(void)execution;
@@ -163,76 +171,152 @@ static void dispatch_items_are_merged(void) {
 
 // -------------------------------------------------------------------------------- Estimation
 
+static void estimate_slow_step_durations(void) {
+	planner_task *task = parse("// @name Slow\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	// the slow items of the dispatch are merged by their names, the other operations are counted in OPERATIONS
+	planner_dispatch dispatch = counts("600", "20", "2", "30", "false");
+	planner_dispatch_set(&dispatch, "FOCUS", "3");
+	planner_dispatch_set(&dispatch, "SLEW", "1");
+	planner_dispatch_set(&dispatch, "FILTER_CHANGE", "4");
+	ASSERT_STREQ("3", dispatch.slow[PLANNER_SLOW_FOCUS]);
+	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(task, &dispatch, 10, 5, durations));
+	// exposure + frames × FRAME_OVERHEAD + Σ count × duration + operations × OPERATION_OVERHEAD + waits
+	ASSERT_NEAR(600 + 20 * 10 + 3 * 180 + 1 * 120 + 4 * 5 + 2 * 5 + 30, task->estimate, 1e-9);
+	// every type has its own duration, and a change of a duration gives the new duration without another estimate
+	double changed[PLANNER_SLOW_COUNT];
+	memcpy(changed, durations, sizeof(changed));
+	changed[PLANNER_SLOW_FOCUS] = 600;
+	ASSERT_TRUE(planner_estimate_overheads(task, 10, 5, changed));
+	ASSERT_NEAR(600 + 20 * 10 + 3 * 600 + 1 * 120 + 4 * 5 + 2 * 5 + 30, task->estimate, 1e-9);
+	ASSERT_FALSE(planner_estimate_overheads(task, 10, 5, changed));
+	for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+		planner_task *single = parse("// @name Single\n" BODY);
+		planner_dispatch one = counts("0", "0", "0", "0", "false");
+		planner_dispatch_set(&one, planner_slow_names[i], "1");
+		ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(single, &one, 10, 5, durations));
+		ASSERT_NEAR(durations[i], single->estimate, 1e-9);
+		planner_task_free(single);
+	}
+	// the slow counts survive the store form
+	planner_new_uuid(task->uuid);
+	task->created = 1764324764;
+	char *stored = planner_task_serialize(task, true);
+	ASSERT_TRUE(strstr(stored, " exposure=600 frames=20 operations=2 waits=30 slow=FOCUS:3,SLEW:1,FILTER_CHANGE:4\n") != NULL);
+	char error[INDIGO_VALUE_SIZE];
+	planner_task *restored = planner_task_new();
+	ASSERT_TRUE(planner_task_parse(stored, PLANNER_PARSE_STORE, restored, error, sizeof(error)));
+	ASSERT_EQ_INT(PLANNER_ESTIMATE_KNOWN, restored->estimate_state);
+	ASSERT_NEAR(3, restored->estimate_slow[PLANNER_SLOW_FOCUS], 1e-9);
+	ASSERT_NEAR(4, restored->estimate_slow[PLANNER_SLOW_FILTER_CHANGE], 1e-9);
+	ASSERT_NEAR(0, restored->estimate_slow[PLANNER_SLOW_PARK], 1e-9);
+	ASSERT_TRUE(planner_estimate_overheads(restored, 10, 5, durations));
+	ASSERT_NEAR(600 + 20 * 10 + 3 * 180 + 1 * 120 + 4 * 5 + 2 * 5 + 30, restored->estimate, 1e-9);
+	planner_task_free(restored);
+	// a line with the counts but without slow=, written by an earlier version, is estimated again
+	char *slow = strstr(stored, " slow=");
+	memmove(slow, strchr(slow, '\n'), strlen(strchr(slow, '\n')) + 1);
+	restored = planner_task_new();
+	ASSERT_TRUE(planner_task_parse(stored, PLANNER_PARSE_STORE, restored, error, sizeof(error)));
+	ASSERT_TRUE(planner_estimate_needed(restored));
+	planner_task_free(restored);
+	free(stored);
+	// an unknown type or a bad count is an error of the store form
+	static const char *invalid[] = { "slow=WARP:1", "slow=FOCUS:-1", "slow=FOCUS", "slow=FOCUS:x" };
+	for (int i = 0; i < 4; i++) {
+		char text[512];
+		snprintf(text, sizeof(text), "// @task 2f8c2a4e-5b1d-4c7a-9f3e-2a6b8c1d4e5f\n// @created 2026-01-05T00:00:00Z\n// @estimate 00000000 100 exposure=100 frames=0 operations=0 waits=0 %s\n" BODY, invalid[i]);
+		restored = planner_task_new();
+		ASSERT_FALSE(planner_task_parse(text, PLANNER_PARSE_STORE, restored, error, sizeof(error)));
+		ASSERT_TRUE(strstr(error, "@estimate: invalid count") != NULL);
+		planner_task_free(restored);
+	}
+	planner_task_free(task);
+}
+
+static void estimate_without_slow_counts_uses_the_operation_overhead(void) {
+	// a Sequencer.js whose estimate() has no slow object leaves the slow items empty and counts its slow steps in OPERATIONS
+	planner_task *task = parse("// @name Old library\n" BODY);
+	ASSERT_TRUE(task != NULL);
+	planner_dispatch dispatch = counts("600", "20", "7", "30", "false");
+	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(task, &dispatch, 10, 5, durations));
+	ASSERT_NEAR(600 + 20 * 10 + 7 * 5 + 30, task->estimate, 1e-9);
+	for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+		ASSERT_NEAR(0, task->estimate_slow[i], 0);
+	}
+	planner_task_free(task);
+}
+
 static void estimate_formula_and_failures(void) {
 	planner_task *task = parse("// @name Estimated\n" BODY);
 	ASSERT_TRUE(task != NULL);
 	ASSERT_TRUE(planner_estimate_needed(task));
 	// exposure + frames × FRAME_OVERHEAD + operations × OPERATION_OVERHEAD + waits
 	planner_dispatch dispatch = counts("600", "20", "2", "30", "false");
-	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(task, &dispatch, 10, 120));
+	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(task, &dispatch, 10, 120, durations));
 	ASSERT_NEAR(600 + 20 * 10 + 2 * 120 + 30, task->estimate, 1e-9);
 	planner_duration_source source;
 	ASSERT_NEAR(1070, planner_task_duration(task, &source), 1e-9);
 	ASSERT_EQ_INT(PLANNER_DURATION_ESTIMATED, source);
 	ASSERT_FALSE(planner_estimate_needed(task));
 	// The counts are kept: a change of an overhead gives the new duration without another estimate.
-	ASSERT_TRUE(planner_estimate_overheads(task, 30, 120));
+	ASSERT_TRUE(planner_estimate_overheads(task, 30, 120, durations));
 	ASSERT_NEAR(600 + 20 * 30 + 2 * 120 + 30, planner_task_duration(task, NULL), 1e-9);
-	ASSERT_TRUE(planner_estimate_overheads(task, 30, 0));
+	ASSERT_TRUE(planner_estimate_overheads(task, 30, 0, durations));
 	ASSERT_NEAR(600 + 20 * 30 + 30, planner_task_duration(task, NULL), 1e-9);
-	ASSERT_FALSE(planner_estimate_overheads(task, 30, 0));
+	ASSERT_FALSE(planner_estimate_overheads(task, 30, 0, durations));
 	ASSERT_FALSE(planner_estimate_needed(task));
 	// The counts survive the store form; the stored duration follows the overheads after the restore.
 	planner_new_uuid(task->uuid);
 	task->created = 1764324764;
 	char *stored = planner_task_serialize(task, true);
-	ASSERT_TRUE(strstr(stored, " 1230 exposure=600 frames=20 operations=2 waits=30\n") != NULL);
+	ASSERT_TRUE(strstr(stored, " 1230 exposure=600 frames=20 operations=2 waits=30 slow=-\n") != NULL);
 	char error[INDIGO_VALUE_SIZE];
 	planner_task *restored = planner_task_new();
 	ASSERT_TRUE(planner_task_parse(stored, PLANNER_PARSE_STORE, restored, error, sizeof(error)));
 	ASSERT_EQ_INT(PLANNER_ESTIMATE_KNOWN, restored->estimate_state);
 	ASSERT_NEAR(1230, restored->estimate, 1e-9);
-	ASSERT_TRUE(planner_estimate_overheads(restored, 10, 120));
+	ASSERT_TRUE(planner_estimate_overheads(restored, 10, 120, durations));
 	ASSERT_NEAR(1070, planner_task_duration(restored, NULL), 1e-9);
 	planner_task_free(restored);
 	// A stored estimate without counts, written by an earlier version, is requested again.
 	*strstr(stored, " exposure=") = '\n';
-	memmove(strstr(stored, " 1230\n") + 6, strstr(stored, "waits=30\n") + 9, strlen(strstr(stored, "waits=30\n") + 9) + 1);
+	memmove(strstr(stored, " 1230\n") + 6, strstr(stored, "slow=-\n") + 7, strlen(strstr(stored, "slow=-\n") + 7) + 1);
 	ASSERT_TRUE(strstr(stored, " 1230\n\n") != NULL);
 	restored = planner_task_new();
 	ASSERT_TRUE(planner_task_parse(stored, PLANNER_PARSE_STORE, restored, error, sizeof(error)));
 	ASSERT_TRUE(planner_estimate_needed(restored));
 	planner_task_free(restored);
 	free(stored);
-	ASSERT_TRUE(planner_estimate_overheads(task, 10, 120));
+	ASSERT_TRUE(planner_estimate_overheads(task, 10, 120, durations));
 	// At least one second, so a known estimate reads back from the store form.
 	dispatch = counts("0", "0", "0", "0", "false");
-	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(task, &dispatch, 10, 120));
+	ASSERT_EQ_INT(PLANNER_ESTIMATED, planner_estimate_apply(task, &dispatch, 10, 120, durations));
 	ASSERT_NEAR(1, task->estimate, 1e-9);
 	// Steps of unknown length: the default duration.
 	dispatch = counts("0", "0", "0", "0", "true");
-	ASSERT_EQ_INT(PLANNER_ESTIMATED_UNKNOWN, planner_estimate_apply(task, &dispatch, 10, 120));
+	ASSERT_EQ_INT(PLANNER_ESTIMATED_UNKNOWN, planner_estimate_apply(task, &dispatch, 10, 120, durations));
 	ASSERT_NEAR(PLANNER_DEFAULT_DURATION, planner_task_duration(task, &source), 1e-9);
 	ASSERT_EQ_INT(PLANNER_DURATION_DEFAULT, source);
 	// A script error: the message without the prefix, and the task is no candidate.
 	planner_dispatch_set(&dispatch, "RESULT", PLANNER_RESULT_SCRIPT_ERROR "ReferenceError: x is not defined");
-	ASSERT_EQ_INT(PLANNER_ESTIMATED_SCRIPT_ERROR, planner_estimate_apply(task, &dispatch, 10, 120));
+	ASSERT_EQ_INT(PLANNER_ESTIMATED_SCRIPT_ERROR, planner_estimate_apply(task, &dispatch, 10, 120, durations));
 	ASSERT_STREQ("ReferenceError: x is not defined", task->estimate_message);
 	char reason[INDIGO_VALUE_SIZE];
 	planner_task_reason(task, reason, sizeof(reason));
 	ASSERT_STREQ("script error: ReferenceError: x is not defined", reason);
 	ASSERT_FALSE(planner_plan_is_candidate(task));
 	planner_dispatch_set(&dispatch, "RESULT", PLANNER_RESULT_NO_SEQUENCE);
-	ASSERT_EQ_INT(PLANNER_ESTIMATED_SCRIPT_ERROR, planner_estimate_apply(task, &dispatch, 10, 120));
+	ASSERT_EQ_INT(PLANNER_ESTIMATED_SCRIPT_ERROR, planner_estimate_apply(task, &dispatch, 10, 120, durations));
 	ASSERT_STREQ(PLANNER_RESULT_NO_SEQUENCE, task->estimate_message);
 	// Failures of the environment: the default, not needed again until a Scripting Agent appears.
 	planner_dispatch_set(&dispatch, "RESULT", PLANNER_RESULT_NO_LIBRARY);
-	ASSERT_EQ_INT(PLANNER_ESTIMATED_ENVIRONMENT, planner_estimate_apply(task, &dispatch, 10, 120));
+	ASSERT_EQ_INT(PLANNER_ESTIMATED_ENVIRONMENT, planner_estimate_apply(task, &dispatch, 10, 120, durations));
 	ASSERT_EQ_INT(PLANNER_ESTIMATE_FAILED, task->estimate_state);
 	ASSERT_FALSE(planner_estimate_needed(task));
 	planner_dispatch_set(&dispatch, "RESULT", "");
 	planner_dispatch_set(&dispatch, "SUPPORTED", "false");
-	ASSERT_EQ_INT(PLANNER_ESTIMATED_ENVIRONMENT, planner_estimate_apply(task, &dispatch, 10, 120));
+	ASSERT_EQ_INT(PLANNER_ESTIMATED_ENVIRONMENT, planner_estimate_apply(task, &dispatch, 10, 120, durations));
 	planner_estimate_fail(task, "no answer within 10 s");
 	ASSERT_STREQ("no answer within 10 s", task->estimate_message);
 	ASSERT_FALSE(planner_estimate_needed(task));
@@ -408,7 +492,7 @@ static void urgent_eligibility(void) {
 	ASSERT_FALSE(planner_urgent_estimate_known(task));
 	ASSERT_FALSE(planner_urgent_eligible(task, &site, &settings, t0));
 	planner_dispatch dispatch = counts("0", "0", "0", "5", "false");
-	planner_estimate_apply(task, &dispatch, 10, 120);
+	planner_estimate_apply(task, &dispatch, 10, 120, durations);
 	ASSERT_TRUE(planner_urgent_estimate_known(task));
 	ASSERT_TRUE(planner_urgent_eligible(task, &site, &settings, t0));
 	// Disabled, and a task of another kind, are never eligible.
@@ -420,16 +504,16 @@ static void urgent_eligibility(void) {
 	task->kind = PLANNER_URGENT;
 	// A default duration after an estimate of unknown length is known; a script error is not.
 	dispatch = counts("0", "0", "0", "0", "true");
-	planner_estimate_apply(task, &dispatch, 10, 120);
+	planner_estimate_apply(task, &dispatch, 10, 120, durations);
 	ASSERT_TRUE(planner_urgent_estimate_known(task));
 	planner_dispatch error_answer = counts("", "", "", "", "");
 	planner_dispatch_set(&error_answer, "RESULT", "Script error: bad");
-	planner_estimate_apply(task, &error_answer, 10, 120);
+	planner_estimate_apply(task, &error_answer, 10, 120, durations);
 	ASSERT_FALSE(planner_urgent_estimate_known(task));
 	task->duration_set = 60;
 	ASSERT_FALSE(planner_urgent_estimate_known(task));
 	dispatch = counts("0", "0", "0", "5", "false");
-	planner_estimate_apply(task, &dispatch, 10, 120);
+	planner_estimate_apply(task, &dispatch, 10, 120, durations);
 	ASSERT_TRUE(planner_urgent_eligible(task, &site, &settings, t0));
 	// A record: the dispatch takes a new one, then the spacing of @executions holds the next execution back.
 	int index = planner_urgent_record(task);
@@ -822,6 +906,8 @@ int main(void) {
 		{ "prepare_and_release_scripts", prepare_and_release_scripts },
 		{ "dispatch_items_are_merged", dispatch_items_are_merged },
 		{ "estimate_formula_and_failures", estimate_formula_and_failures },
+		{ "estimate_slow_step_durations", estimate_slow_step_durations },
+		{ "estimate_without_slow_counts_uses_the_operation_overhead", estimate_without_slow_counts_uses_the_operation_overhead },
 		{ "dispatch_and_outcomes", dispatch_and_outcomes },
 		{ "missed_windows_and_refused_dispatches", missed_windows_and_refused_dispatches },
 		{ "earliest_record_and_automatic_stop", earliest_record_and_automatic_stop },

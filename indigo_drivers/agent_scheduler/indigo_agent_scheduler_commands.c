@@ -872,6 +872,14 @@ void command_handler(indigo_device *device, void *data) {
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	} else if (indigo_property_match_changeable(SETTINGS_PROPERTY, request)) {
 		change_settings(device, request, command->config_reader);
+	} else if (indigo_property_match_changeable(OPERATION_DURATIONS_PROPERTY, request)) {
+		// like the overheads, the durations apply to the estimates made after the change
+		indigo_property_copy_values(OPERATION_DURATIONS_PROPERTY, request, false);
+		OPERATION_DURATIONS_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, OPERATION_DURATIONS_PROPERTY, NULL);
+		if (!command->config_reader) {
+			schedule_save(device);
+		}
 	} else if (indigo_property_match_changeable(DATA_PROPERTY, request)) {
 		indigo_property_copy_values(DATA_PROPERTY, request, false);
 		DATA_PROPERTY->state = INDIGO_OK_STATE;

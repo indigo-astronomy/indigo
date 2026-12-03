@@ -1,0 +1,795 @@
+{
+  "schema_version": 1,
+  "ticket_id": "664b9b48-d503-4048-98c5-9af4be59a9e9",
+  "revision": 46,
+  "title": "indigo_agent_scheduler: estimate slow sequence operations with per-operation average durations",
+  "description": "Today Sequence.prototype.estimate() in indigo_drivers/agent_scripting/library/Sequencer.js counts every equipment step as operations += 1 and the scheduler multiplies the count by one OPERATION_OVERHEAD (default 120 s). Replace this for the slow steps with per-operation average durations exposed by the scheduler.\n\nAgreed design:\n1. Sequencer.js keeps only counting. estimate() additionally returns per-type counts of the slow operations; the remaining equipment steps still add 1 to operations. Sequencer.js does not read scheduler properties.\n2. The Scheduler Agent exposes a new RW, persistent number property AGENT_SCHEDULER_OPERATION_DURATIONS with one item per slow operation type, holding an approximate average duration in seconds. Values are user-set defaults (no learning from runs).\n3. Slow operation types and builders:\n   - FOCUS: focus(), focus_ignore_failure()\n   - PRECISE_GOTO: precise_goto()\n   - SYNC_CENTER: sync_center()\n   - SLEW: slew()\n   - CALIBRATE_GUIDING: calibrate_guiding()\n   - PARK, HOME: park(), home() (mount)\n   - DOME_OPEN, DOME_CLOSE, DOME_SLEW, DOME_PARK: dome_open(), dome_close(), dome_slew(), dome_park()\n   - FILTER_CHANGE: select_filter() (not counted at all today)\n   - COOLER: enable_cooler() (not counted at all today)\n   Default values to be proposed in the implementation (initial suggestion: FOCUS 300, PRECISE_GOTO 180, SYNC_CENTER 90, SLEW 60, CALIBRATE_GUIDING 180, PARK/HOME 60, dome items 60, FILTER_CHANGE 10, COOLER 300 s).\n4. Remaining operations stay +1: unpark(), start_guiding(), start_guiding_exposure(), dome_unpark().\n5. Default of AGENT_SCHEDULER_SETTINGS OPERATION_OVERHEAD changes from 120 s to 5 s.\n6. Formula: duration = exposure + frames * FRAME_OVERHEAD + sum(count_i * duration_i) + operations * OPERATION_OVERHEAD + waits.\n7. SCHEDULER_ESTIMATE in the Scripting Agent carries the new per-type counts. A loaded Sequencer.js without the per-type counts falls back to counting all its operations with OPERATION_OVERHEAD.\n8. Update the scheduler design doc (indigo_drivers/agent_scheduler/doc/SCHEDULER.md), indigo_docs/INDIGO_SCHEDULER_GUIDE.md, Sequencer.md, indigo_docs/PROPERTIES.md, the scheduler tests and the estimate() coverage, the Sequencer.js.dat embedding, and bump the Scheduler Agent (and Scripting Agent if its embedded Sequencer changes) driver versions.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-03T07:36:57.787212Z",
+  "status": "closed",
+  "branch": "ticket/664b9b48-d503-4048-98c5-9af4be59a9e9",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "30c78684-0159-4eb7-8038-a3f6443e9206",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T07:47:59.259050Z",
+          "last_activity_at": "2026-12-03T08:57:26.058318Z",
+          "ended_at": "2026-12-03T08:57:26.058318Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4166799.268,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T07:47:59.259050Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/664b9b48-d503-4048-98c5-9af4be59a9e9"
+        },
+        {
+          "at": "2026-12-03T08:57:26.058318Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4166799.268,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a444b8ee-a014-4169-8845-89df264f8806",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T08:57:26.058351Z",
+          "last_activity_at": "2026-12-03T09:06:27.161739Z",
+          "ended_at": "2026-12-03T09:06:27.161739Z",
+          "outcome": {
+            "summary": "Reviewed git diff master...HEAD (31 files) at 5ed035643. No defects found. Verified: every one of the 14 slow builders increments only its slow.<TYPE> counter (focus/focus_ignore_failure -> FOCUS; select_filter, enable_cooler, set_rotator_angle newly counted); unpark, dome_unpark, start_guiding, start_guiding_exposure still operations++; no builder calls another builder, repeat() re-runs the block so counts are per iteration; estimate() returns a copy of slow. Sequencer.js.dat decodes byte-identical to Sequencer.js. Defaults in scheduler and planner attach (180,150,120,30,120,120,180,180,60,60,180,300,5,60; OPERATION_OVERHEAD 5) match the owner note and all docs tables. Fallback: scheduler wrapper uses s = e.slow || {} with 's.X || 0'; planner dispatch gives String(slow.X || 0); both covered by unit and integration tests. Persistence: durations saved after SETTINGS and before HOOKS/tasks (scheduler) and before ADD replays (planner); planner RESET restores defaults and recomputes; scheduler has no settings RESET. Buffers: scheduler counts[8192], slow_values ~630/1024, slow_items ~1330/2048; final script malloc sized by strlen; planner REMOTE_ITEMS 25 matches 11+14 dispatch items (heap-allocated event); @estimate slow buffer max ~586/672 bytes. Old @estimate lines without slow= become NONE and are re-estimated; malformed slow= rejected. Versions bumped: scripting 0x1A, scheduler 0x3B, planner 0x12. PROPERTIES.md rows for both new properties, SCHEDULER_ESTIMATE and AGENT_PLANNER_DISPATCH items updated. Formatting clean (git diff --check, no blank lines in functions, one-line calls). Tests run by reviewer: test_agent_scheduler cases operation_durations_in_the_estimate, library_without_slow_counts_uses_the_operation_overhead, duration_estimated_measured_and_set, library_without_estimate_uses_the_default: PASS; test_agent_scripting_sequencer full: all passed; test_agent_planner_config properties_and_defaults, persistence_round_trip, restored_estimate_follows_the_overheads",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 541103.388,
+          "tokens": null
+        },
+        {
+          "attempt_id": "115c4572-f672-47c1-93ab-ec026505ce70",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-03T12:47:09.052111Z",
+          "last_activity_at": "2026-12-03T12:47:09.052128Z",
+          "ended_at": "2026-12-03T12:47:09.052128Z",
+          "outcome": {
+            "summary": "Re-review of the delta 5ed035643..8c4e422a4: one commit, one line in indigo_drivers/agent_scripting/library/Sequencer.md (estimate() paragraph). It now names both the Scheduler Agent and the Planner Agent and their AGENT_SCHEDULER_OPERATION_DURATIONS / AGENT_PLANNER_OPERATION_DURATIONS properties, which resolves nit 1 and matches the code. No other file changed and the worktree is clean. Nits 2 and 3 were accepted by the owner. The earlier pass findings still apply.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.017,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T08:57:26.058351Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T09:06:27.161739Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed git diff master...HEAD (31 files) at 5ed035643. No defects found. Verified: every one of the 14 slow builders increments only its slow.<TYPE> counter (focus/focus_ignore_failure -> FOCUS; select_filter, enable_cooler, set_rotator_angle newly counted); unpark, dome_unpark, start_guiding, start_guiding_exposure still operations++; no builder calls another builder, repeat() re-runs the block so counts are per iteration; estimate() returns a copy of slow. Sequencer.js.dat decodes byte-identical to Sequencer.js. Defaults in scheduler and planner attach (180,150,120,30,120,120,180,180,60,60,180,300,5,60; OPERATION_OVERHEAD 5) match the owner note and all docs tables. Fallback: scheduler wrapper uses s = e.slow || {} with 's.X || 0'; planner dispatch gives String(slow.X || 0); both covered by unit and integration tests. Persistence: durations saved after SETTINGS and before HOOKS/tasks (scheduler) and before ADD replays (planner); planner RESET restores defaults and recomputes; scheduler has no settings RESET. Buffers: scheduler counts[8192], slow_values ~630/1024, slow_items ~1330/2048; final script malloc sized by strlen; planner REMOTE_ITEMS 25 matches 11+14 dispatch items (heap-allocated event); @estimate slow buffer max ~586/672 bytes. Old @estimate lines without slow= become NONE and are re-estimated; malformed slow= rejected. Versions bumped: scripting 0x1A, scheduler 0x3B, planner 0x12. PROPERTIES.md rows for both new properties, SCHEDULER_ESTIMATE and AGENT_PLANNER_DISPATCH items updated. Formatting clean (git diff --check, no blank lines in functions, one-line calls). Tests run by reviewer: test_agent_scheduler cases operation_durations_in_the_estimate, library_without_slow_counts_uses_the_operation_overhead, duration_estimated_measured_and_set, library_without_estimate_uses_the_default: PASS; test_agent_scripting_sequencer full: all passed; test_agent_planner_config properties_and_defaults, persistence_round_trip, restored_estimate_follows_the_overheads"
+        },
+        {
+          "at": "2026-12-03T12:47:09.052111Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T12:47:09.052128Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of the delta 5ed035643..8c4e422a4: one commit, one line in indigo_drivers/agent_scripting/library/Sequencer.md (estimate() paragraph). It now names both the Scheduler Agent and the Planner Agent and their AGENT_SCHEDULER_OPERATION_DURATIONS / AGENT_PLANNER_OPERATION_DURATIONS properties, which resolves nit 1 and matches the code. No other file changed and the worktree is clean. Nits 2 and 3 were accepted by the owner. The earlier pass findings still apply."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of the delta 5ed035643..8c4e422a4: one commit, one line in indigo_drivers/agent_scripting/library/Sequencer.md (estimate() paragraph). It now names both the Scheduler Agent and the Planner Agent and their AGENT_SCHEDULER_OPERATION_DURATIONS / AGENT_PLANNER_OPERATION_DURATIONS properties, which resolves nit 1 and matches the code. No other file changed and the worktree is clean. Nits 2 and 3 were accepted by the owner. The earlier pass findings still apply.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 541103.405,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a80af0c6-7ada-4dfa-bc1a-6d4626c203d9",
+      "event": "ticket/created",
+      "at": "2026-12-03T07:36:57.787805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9b448a1b-07ef-484b-ad78-19f9de5502a9",
+      "event": "ticket/note",
+      "at": "2026-12-03T07:45:57.735035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner-set default durations (supersede the initial suggestion in the description): FOCUS 180 s, PRECISE_GOTO 150 s, SLEW 120 s, SYNC_CENTER 30 s, PARK 120 s, HOME 120 s (mount), DOME_SLEW 180 s, DOME_PARK 180 s, DOME_OPEN 60 s, DOME_CLOSE 60 s, CALIBRATE_GUIDING 180 s, COOLER 300 s, FILTER_CHANGE 5 s. New slow item ROTATOR_GOTO 60 s for set_rotator_angle(), which is not counted at all today. No dome_home() builder is added. dome_unpark(), unpark(), start_guiding(), start_guiding_exposure() stay +1 x OPERATION_OVERHEAD (default 5 s).",
+      "tokens": null
+    },
+    {
+      "event_id": "52c7f585-663d-4fdf-81e6-2f4cc99c90d4",
+      "event": "ticket/confirmed",
+      "at": "2026-12-03T07:47:50.126587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7c23082b-da77-45bb-ac30-6b368ec8874b",
+      "event": "task/progress",
+      "at": "2026-12-03T07:47:59.259387Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Implementation started on branch ticket/664b9b48-d503-4048-98c5-9af4be59a9e9"
+    },
+    {
+      "event_id": "a53f3af5-7518-4d4f-86d4-32aed2f130c6",
+      "event": "ticket/started",
+      "at": "2026-12-03T07:47:59.260943Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/664b9b48-d503-4048-98c5-9af4be59a9e9",
+      "base": "master"
+    },
+    {
+      "event_id": "d55e4eb7-4b2d-4447-a3a6-813a2cf96bdd",
+      "event": "task/progress",
+      "at": "2026-12-03T07:48:06.519312Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Implementer launched",
+      "attempt_id": "30c78684-0159-4eb7-8038-a3f6443e9206",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6def7a7d-c400-4512-b462-42eed1fdb4d7",
+      "event": "task/progress",
+      "at": "2026-12-03T07:48:35.008872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Implementer launched; reading sources",
+      "attempt_id": "30c78684-0159-4eb7-8038-a3f6443e9206",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2d727a80-5a3c-4094-8ae3-4d5d668cf8e0",
+      "event": "task/progress",
+      "at": "2026-12-03T07:52:01.704978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Building scheduler agent with the new durations property"
+    },
+    {
+      "event_id": "9a93d36d-d90d-43c6-853d-babbd8ab05bc",
+      "event": "task/progress",
+      "at": "2026-12-03T07:54:04.353534Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Running scheduler script and observe unit tests"
+    },
+    {
+      "event_id": "ca4a670a-85de-42bd-afe6-c94b49ed3361",
+      "event": "task/progress",
+      "at": "2026-12-03T07:54:36.016419Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Running sequencer integration test estimate_counts"
+    },
+    {
+      "event_id": "722e5db9-d537-4d73-b150-eea005e08596",
+      "event": "task/progress",
+      "at": "2026-12-03T08:02:44.059698Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Running scheduler integration estimate cases"
+    },
+    {
+      "event_id": "27eb1458-ea7a-46f4-a7d2-80c89c257022",
+      "event": "task/progress",
+      "at": "2026-12-03T08:02:59.414007Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Running full scheduler and sequencer integration suites"
+    },
+    {
+      "event_id": "39a65e2e-a614-4ad3-93b0-9b6d0404fe30",
+      "event": "task/progress",
+      "at": "2026-12-03T08:19:33.235460Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "beaaeeee-c0a1-466d-8f49-848b63610458",
+      "event": "task/progress",
+      "at": "2026-12-03T08:19:33.258590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "82408b2c-e319-46a4-ab04-a2817f2ed341",
+      "event": "task/progress",
+      "at": "2026-12-03T08:19:33.262641Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ebe33912-d199-452e-afb2-0ffe2484edc1",
+      "event": "task/progress",
+      "at": "2026-12-03T08:20:10.258075Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "3a7323ae-bf98-432c-acfb-dfbabc0e5221",
+      "event": "check/failed",
+      "at": "2026-12-03T08:20:10.270088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3fbb96b943394d9876900adc0b8eb324ce5b0626",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "8aa3736d-2b21-4879-a2fb-b536ae180125",
+      "event": "task/progress",
+      "at": "2026-12-03T08:20:25.834083Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Checking select seeded_regression on unmodified master (baseline)"
+    },
+    {
+      "event_id": "1aac57eb-ceac-4d09-a5b1-dcbb70bb687e",
+      "event": "task/progress",
+      "at": "2026-12-03T08:21:01.571424Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Baseline: select seeded_regression fails on unmodified master on aarch64 (391 hash diffs)"
+    },
+    {
+      "event_id": "4e1142d4-a737-43d9-9708-c82138d3ffc8",
+      "event": "task/progress",
+      "at": "2026-12-03T08:21:17.646311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Running remaining unit suites after the baseline select failure"
+    },
+    {
+      "event_id": "8e077a15-7b75-48f8-a568-de74696fb21f",
+      "event": "task/progress",
+      "at": "2026-12-03T08:23:27.732816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Implementation done; flow check unit blocked only by baseline select seeded_regression on aarch64"
+    },
+    {
+      "event_id": "5f67558c-e940-41ae-9d2e-e6ff7c39c442",
+      "event": "question/asked",
+      "at": "2026-12-03T08:23:57.710663Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "1) The unit flow check fails in test_agent_scheduler_select/seeded_regression (391 hash differences, slot and reason equal); it fails the same way on unmodified master fcb616dd9 on this aarch64 host. Fix it in a separate ticket, or accept it here? 2) The Planner Agent (indigo_agent_planner_exec.c) reads estimate().operations with its own OPERATION_OVERHEAD 120 s; with the new Sequencer.js the slow steps move to estimate().slow, so planner durations come out shorter. Extend this ticket to the planner, or handle it in a separate ticket?"
+    },
+    {
+      "event_id": "c5f32435-4768-4bcd-a233-86b913718473",
+      "event": "question/answered",
+      "at": "2026-12-03T08:31:43.973634Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "1) Fix seeded_regression in a separate ticket. 2) Extend this ticket to the Planner Agent: it reads estimate().slow and gets the same per-operation duration property with the same defaults (and OPERATION_OVERHEAD default 5 s), docs updated."
+    },
+    {
+      "event_id": "e34ae9f5-5b52-490b-8898-d77e6ce8c969",
+      "event": "ticket/note",
+      "at": "2026-12-03T08:31:44.050840Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: extend this ticket to the Planner Agent (indigo_drivers/agent_planner). The planner reads the per-type counts of estimate().slow through its dispatch property, exposes an operation-durations property with the same items and defaults as AGENT_SCHEDULER_OPERATION_DURATIONS (planner-prefixed name), uses duration = exposure + frames*FRAME_OVERHEAD + sum(count_i*duration_i) + operations*OPERATION_OVERHEAD + waits, lowers its OPERATION_OVERHEAD default to 5 s, keeps the fallback for a Sequencer.js without slow counts, recomputes like the existing overheads do, bumps its version and updates INDIGO_AGENTS.md, INDIGO_PLANNER_GUIDE.md, PROPERTIES.md and its tests. The seeded_regression failure in test_agent_scheduler_select is handled in a separate ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "e2066979-42b6-4943-9f3f-c0695f02e346",
+      "event": "task/progress",
+      "at": "2026-12-03T08:31:59.256009Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Extending the change to the Planner Agent"
+    },
+    {
+      "event_id": "ed0c240b-4c16-49ad-8813-517554f36580",
+      "event": "task/progress",
+      "at": "2026-12-03T08:35:37.261609Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Running planner unit tests"
+    },
+    {
+      "event_id": "3a562173-5ae4-480b-bc20-0cb9c9ec9c9c",
+      "event": "task/progress",
+      "at": "2026-12-03T08:38:48.098386Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Running planner config and scripting integration tests"
+    },
+    {
+      "event_id": "4a600a9a-e257-4256-8f11-3c2370d6a26e",
+      "event": "task/progress",
+      "at": "2026-12-03T08:44:37.622628Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Rerunning planner integration suites after raising REMOTE_ITEMS"
+    },
+    {
+      "event_id": "c98cb351-4329-42ea-8d64-6dd38b4c7df4",
+      "event": "task/progress",
+      "at": "2026-12-03T08:54:26.738551Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Merging master (seeded_regression fix) into the ticket branch"
+    },
+    {
+      "event_id": "2ad79b6d-3fb8-46dc-baef-03a434c492d8",
+      "event": "task/progress",
+      "at": "2026-12-03T08:54:29.936884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "938d3a87-b052-4359-95a7-b67f25540625",
+      "event": "task/progress",
+      "at": "2026-12-03T08:54:29.975500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "7e1d823a-5893-483d-bbf0-321a88458983",
+      "event": "task/progress",
+      "at": "2026-12-03T08:54:29.980161Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "de542fea-1617-4b77-ab52-8cfc9c7c1750",
+      "event": "task/progress",
+      "at": "2026-12-03T08:56:57.019199Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "49f6efb5-c91a-4fdb-910a-c74c61b51fc5",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "82968c51-3228-4521-a3f7-c50a1841b6c5",
+      "event": "check/passed",
+      "at": "2026-12-03T08:56:57.026834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5ed035643dce2fa380369daae95d92e2819146bf",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6009a59d-89a0-43bc-a8e9-caed1acfc6d6",
+      "event": "task/progress",
+      "at": "2026-12-03T08:57:26.058396Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6b073393-ff84-490e-87e3-58b47186a56e",
+      "event": "review/started",
+      "at": "2026-12-03T08:57:26.058684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b7ade472-b1c1-4d0c-a2ac-50848202e884",
+      "event": "task/progress",
+      "at": "2026-12-03T08:57:26.163710Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "text": "Reviewer launched",
+      "attempt_id": "a444b8ee-a014-4169-8845-89df264f8806",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "389a7b04-4cf4-40cf-b182-ed3b75dd828d",
+      "event": "task/progress",
+      "at": "2026-12-03T08:57:43.332110Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "text": "Reviewing diff master...HEAD",
+      "attempt_id": "a444b8ee-a014-4169-8845-89df264f8806",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "0ee0ec55-d42a-4857-9928-86c56309b937",
+      "event": "task/progress",
+      "at": "2026-12-03T08:59:40.172760Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "text": "Running scheduler/planner/sequencer integration tests (filtered cases)"
+    },
+    {
+      "event_id": "8afcf2cc-9f04-4626-b949-2be6d98ed974",
+      "event": "task/progress",
+      "at": "2026-12-03T09:06:27.161784Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5ff10f17-ce47-441c-bcc6-cb05a931c16a",
+      "event": "review/passed",
+      "at": "2026-12-03T09:06:27.162082Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "5ed035643dce2fa380369daae95d92e2819146bf"
+    },
+    {
+      "event_id": "55fc1ba9-4061-45db-8709-4ed89c3961cc",
+      "event": "task/progress",
+      "at": "2026-12-03T12:44:38.576646Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e863ab74-2b24-4131-99a5-a500a89e7641",
+      "event": "task/progress",
+      "at": "2026-12-03T12:44:38.615501Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6a751bb6-1aac-48aa-94bc-16161be119f8",
+      "event": "task/progress",
+      "at": "2026-12-03T12:44:38.620395Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "20ac2295-f5a6-4a5a-8a83-c1dc033eea34",
+      "event": "task/progress",
+      "at": "2026-12-03T12:46:54.037179Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f5bc0819-f618-4614-b5bf-268900c67965",
+      "event": "check/passed",
+      "at": "2026-12-03T12:46:54.043831Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8c4e422a4f2432c07f46f573f5632b27f5fe6603",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "48b3e816-c318-44d4-92e9-51b33982be68",
+      "event": "task/progress",
+      "at": "2026-12-03T12:47:09.052173Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "736e8d24-1dc6-4d2a-b679-6a2922f0a086",
+      "event": "review/passed",
+      "at": "2026-12-03T12:47:09.052513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dbea0135-4042-4c0c-a970-621c1a28b583",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "8c4e422a4f2432c07f46f573f5632b27f5fe6603"
+    },
+    {
+      "event_id": "a6b4d902-1ad6-49f1-9e71-482594fcb86b",
+      "event": "ticket/closed",
+      "at": "2026-12-03T12:47:46.900264Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-03T12:47:46.900240Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "12daaf941972bbf4e560db600d782c96e7d28659"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3fbb96b943394d9876900adc0b8eb324ce5b0626",
+        "tree": "c4061d2242859bb89142c847d6e52f45ee87e6fd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T08:19:33.258311Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/664b9b48-d503-4048-98c5-9af4be59a9e9/c4061d224285-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3fbb96b943394d9876900adc0b8eb324ce5b0626",
+        "tree": "c4061d2242859bb89142c847d6e52f45ee87e6fd",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-03T08:20:10.257444Z",
+        "duration_s": 37.0,
+        "log": "/tmp/factory-flow/664b9b48-d503-4048-98c5-9af4be59a9e9/c4061d224285-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5ed035643dce2fa380369daae95d92e2819146bf",
+        "tree": "a1ea136ee854354687a96bbf9ada14680b15876e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T08:54:29.975064Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/664b9b48-d503-4048-98c5-9af4be59a9e9/a1ea136ee854-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "5ed035643dce2fa380369daae95d92e2819146bf",
+        "tree": "a1ea136ee854354687a96bbf9ada14680b15876e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T08:56:57.017042Z",
+        "duration_s": 147.0,
+        "log": "/tmp/factory-flow/664b9b48-d503-4048-98c5-9af4be59a9e9/a1ea136ee854-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8c4e422a4f2432c07f46f573f5632b27f5fe6603",
+        "tree": "70f6be333d1ee2e5a7182be595e2c5bc9e05d9f0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T12:44:38.614968Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/664b9b48-d503-4048-98c5-9af4be59a9e9/70f6be333d1e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8c4e422a4f2432c07f46f573f5632b27f5fe6603",
+        "tree": "70f6be333d1ee2e5a7182be595e2c5bc9e05d9f0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T12:46:54.036605Z",
+        "duration_s": 135.4,
+        "log": "/tmp/factory-flow/664b9b48-d503-4048-98c5-9af4be59a9e9/70f6be333d1e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed git diff master...HEAD (31 files) at 5ed035643. No defects found. Verified: every one of the 14 slow builders increments only its slow.<TYPE> counter (focus/focus_ignore_failure -> FOCUS; select_filter, enable_cooler, set_rotator_angle newly counted); unpark, dome_unpark, start_guiding, start_guiding_exposure still operations++; no builder calls another builder, repeat() re-runs the block so counts are per iteration; estimate() returns a copy of slow. Sequencer.js.dat decodes byte-identical to Sequencer.js. Defaults in scheduler and planner attach (180,150,120,30,120,120,180,180,60,60,180,300,5,60; OPERATION_OVERHEAD 5) match the owner note and all docs tables. Fallback: scheduler wrapper uses s = e.slow || {} with 's.X || 0'; planner dispatch gives String(slow.X || 0); both covered by unit and integration tests. Persistence: durations saved after SETTINGS and before HOOKS/tasks (scheduler) and before ADD replays (planner); planner RESET restores defaults and recomputes; scheduler has no settings RESET. Buffers: scheduler counts[8192], slow_values ~630/1024, slow_items ~1330/2048; final script malloc sized by strlen; planner REMOTE_ITEMS 25 matches 11+14 dispatch items (heap-allocated event); @estimate slow buffer max ~586/672 bytes. Old @estimate lines without slow= become NONE and are re-estimated; malformed slow= rejected. Versions bumped: scripting 0x1A, scheduler 0x3B, planner 0x12. PROPERTIES.md rows for both new properties, SCHEDULER_ESTIMATE and AGENT_PLANNER_DISPATCH items updated. Formatting clean (git diff --check, no blank lines in functions, one-line calls). Tests run by reviewer: test_agent_scheduler cases operation_durations_in_the_estimate, library_without_slow_counts_uses_the_operation_overhead, duration_estimated_measured_and_set, library_without_estimate_uses_the_default: PASS; test_agent_scripting_sequencer full: all passed; test_agent_planner_config properties_and_defaults, persistence_round_trip, restored_estimate_follows_the_overheads, reset_restores_defaults_and_keeps_tasks: PASS; test_agent_planner_scripting estimates_through_the_scripting_agent: PASS. Nits (non-blocking): (1) Sequencer.md estimate() paragraph says only the Scheduler Agent multiplies the slow counts; the Planner Agent does too. (2) Planner dispatch script defines AGENT_PLANNER_DISPATCH once per Scripting Agent session (indigo_planner_dispatch_defined) and indigo_update_text_property ignores unknown items, so if only the planner driver is reloaded/upgraded while an old 11-item dispatch property stays defined in a running Scripting Agent, the slow counts are dropped and slow steps estimated as 0 s until the Scripting Agent restarts; rare hot-reload edge case. (3) Existing configurations keep a saved OPERATION_OVERHEAD of 120 s; the new 5 s default applies only to fresh configs or RESET (expected, maybe worth a release note).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "5ed035643dce2fa380369daae95d92e2819146bf",
+        "tree": "a1ea136ee854354687a96bbf9ada14680b15876e",
+        "at": "2026-12-03T09:06:27.161693Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of the delta 5ed035643..8c4e422a4: one commit, one line in indigo_drivers/agent_scripting/library/Sequencer.md (estimate() paragraph). It now names both the Scheduler Agent and the Planner Agent and their AGENT_SCHEDULER_OPERATION_DURATIONS / AGENT_PLANNER_OPERATION_DURATIONS properties, which resolves nit 1 and matches the code. No other file changed and the worktree is clean. Nits 2 and 3 were accepted by the owner. The earlier pass findings still apply.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "8c4e422a4f2432c07f46f573f5632b27f5fe6603",
+        "tree": "70f6be333d1ee2e5a7182be595e2c5bc9e05d9f0",
+        "at": "2026-12-03T12:47:09.052088Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-03T07:45:57.734810Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner-set default durations (supersede the initial suggestion in the description): FOCUS 180 s, PRECISE_GOTO 150 s, SLEW 120 s, SYNC_CENTER 30 s, PARK 120 s, HOME 120 s (mount), DOME_SLEW 180 s, DOME_PARK 180 s, DOME_OPEN 60 s, DOME_CLOSE 60 s, CALIBRATE_GUIDING 180 s, COOLER 300 s, FILTER_CHANGE 5 s. New slow item ROTATOR_GOTO 60 s for set_rotator_angle(), which is not counted at all today. No dome_home() builder is added. dome_unpark(), unpark(), start_guiding(), start_guiding_exposure() stay +1 x OPERATION_OVERHEAD (default 5 s).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T08:31:44.050531Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: extend this ticket to the Planner Agent (indigo_drivers/agent_planner). The planner reads the per-type counts of estimate().slow through its dispatch property, exposes an operation-durations property with the same items and defaults as AGENT_SCHEDULER_OPERATION_DURATIONS (planner-prefixed name), uses duration = exposure + frames*FRAME_OVERHEAD + sum(count_i*duration_i) + operations*OPERATION_OVERHEAD + waits, lowers its OPERATION_OVERHEAD default to 5 s, keeps the fallback for a Sequencer.js without slow counts, recomputes like the existing overheads do, bumps its version and updates INDIGO_AGENTS.md, INDIGO_PLANNER_GUIDE.md, PROPERTIES.md and its tests. The seeded_regression failure in test_agent_scheduler_select is handled in a separate ticket.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "1) The unit flow check fails in test_agent_scheduler_select/seeded_regression (391 hash differences, slot and reason equal); it fails the same way on unmodified master fcb616dd9 on this aarch64 host. Fix it in a separate ticket, or accept it here? 2) The Planner Agent (indigo_agent_planner_exec.c) reads estimate().operations with its own OPERATION_OVERHEAD 120 s; with the new Sequencer.js the slow steps move to estimate().slow, so planner durations come out shorter. Extend this ticket to the planner, or handle it in a separate ticket?",
+        "at": "2026-12-03T08:23:57.710412Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "1) Fix seeded_regression in a separate ticket. 2) Extend this ticket to the Planner Agent: it reads estimate().slow and gets the same per-operation duration property with the same defaults (and OPERATION_OVERHEAD default 5 s), docs updated.",
+        "answered_at": "2026-12-03T08:31:43.973256Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "12daaf941972bbf4e560db600d782c96e7d28659",
+      "tree": "70f6be333d1ee2e5a7182be595e2c5bc9e05d9f0",
+      "base": "master",
+      "at": "2026-12-03T12:47:46.839934Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-03T07:36:57.787212Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-03T07:47:50.126537Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4707902.673,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 54,
+    "sha256": "b8b4508bfa9cf71a8f8a3d258e788945a531d35aeef2f4f9da6cc4844e4c7c00"
+  }
+}

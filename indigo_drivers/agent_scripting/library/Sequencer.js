@@ -18,6 +18,8 @@ function Sequence(name) {
 	// counted by the builders for estimate()
 	this.frames = 0;
 	this.operations = 0;
+	// slow steps counted per type, the caller multiplies each count by its own average duration
+	this.slow = { FOCUS: 0, PRECISE_GOTO: 0, SLEW: 0, SYNC_CENTER: 0, PARK: 0, HOME: 0, DOME_SLEW: 0, DOME_PARK: 0, DOME_OPEN: 0, DOME_CLOSE: 0, CALIBRATE_GUIDING: 0, COOLER: 0, FILTER_CHANGE: 0, ROTATOR_GOTO: 0 };
 	this.waits = 0;
 	this.unknown_duration = false;
 	this.sequence = [];
@@ -305,6 +307,7 @@ Sequence.prototype.select_iso = function(iso) {
 };
 
 Sequence.prototype.enable_cooler = function(temperature) {
+	this.slow.COOLER++;
 	this.sequence.push({ execute: 'select_cooler("ON")', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'set_temperature(' + temperature + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
@@ -350,6 +353,7 @@ Sequence.prototype.remove_fits_header = function(keyword) {
 };
 
 Sequence.prototype.select_filter = function(filter) {
+	this.slow.FILTER_CHANGE++;
 	this.sequence.push({ execute: 'select_filter(' + sequencer_string(filter) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
@@ -431,7 +435,7 @@ Sequence.prototype.set_automatic_focuser_mode = function() {
 }
 
 Sequence.prototype.focus = function(exposure) {
-	this.operations++;
+	this.slow.FOCUS++;
 	this.sequence.push({ execute: 'save_batch()', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'set_batch(1, ' + exposure + ', 0)', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'focus(false)', step: this.step, progress: this.progress++, exposure: this.exposure });
@@ -439,7 +443,7 @@ Sequence.prototype.focus = function(exposure) {
 };
 
 Sequence.prototype.focus_ignore_failure = function(exposure) {
-	this.operations++;
+	this.slow.FOCUS++;
 	this.sequence.push({ execute: 'save_batch()', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'set_batch(1, ' + exposure + ', 0)', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'focus(true)', step: this.step, progress: this.progress++, exposure: this.exposure });
@@ -456,13 +460,13 @@ Sequence.prototype.set_focuser_position = function(position) {
 };
 
 Sequence.prototype.slew = function(ra, dec) {
-	this.operations++;
+	this.slow.SLEW++;
 	this.sequence.push({ execute: 'set_coordinates(' + ra + ',' + dec + ')', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'start_mount_process("SLEW")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
 Sequence.prototype.park = function() {
-	this.operations++;
+	this.slow.PARK++;
 	this.sequence.push({ execute: 'start_mount_process("PARK")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
@@ -472,7 +476,7 @@ Sequence.prototype.unpark = function() {
 };
 
 Sequence.prototype.home = function() {
-	this.operations++;
+	this.slow.HOME++;
 	this.sequence.push({ execute: 'start_mount_process("HOME")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
@@ -485,13 +489,13 @@ Sequence.prototype.disable_tracking = function() {
 };
 
 Sequence.prototype.dome_slew = function(az) {
-	this.operations++;
+	this.slow.DOME_SLEW++;
 	this.sequence.push({ execute: 'set_dome_goto()', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'dome_slew(' + az + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
 Sequence.prototype.dome_park = function() {
-	this.operations++;
+	this.slow.DOME_PARK++;
 	this.sequence.push({ execute: 'start_mount_process("DOME_PARK")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
@@ -501,12 +505,12 @@ Sequence.prototype.dome_unpark = function() {
 };
 
 Sequence.prototype.dome_open = function() {
-	this.operations++;
+	this.slow.DOME_OPEN++;
 	this.sequence.push({ execute: 'start_mount_process("DOME_OPEN")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
 Sequence.prototype.dome_close = function() {
-	this.operations++;
+	this.slow.DOME_CLOSE++;
 	this.sequence.push({ execute: 'start_mount_process("DOME_CLOSE")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
@@ -571,7 +575,7 @@ Sequence.prototype.wait_for_gps = function() {
 };
 
 Sequence.prototype.calibrate_guiding = function(exposure, step) {
-	this.operations++;
+	this.slow.CALIBRATE_GUIDING++;
 	if (exposure != undefined) {
 		this.sequence.push({ execute: 'set_guider_exposure(' + exposure + ')', step: this.step, progress: this.progress++, exposure: this.exposure });
 	}
@@ -605,7 +609,7 @@ Sequence.prototype.clear_guider_selection = function() {
 };
 
 Sequence.prototype.sync_center = function(exposure) {
-	this.operations++;
+	this.slow.SYNC_CENTER++;
 	this.sequence.push({ execute: 'set_solver_exposure(' + exposure + ')', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'start_astrometry_process("CENTER")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
@@ -615,20 +619,25 @@ Sequence.prototype.set_solver_filter = function(filter) {
 };
 
 Sequence.prototype.precise_goto = function(exposure, ra, dec) {
-	this.operations++;
+	this.slow.PRECISE_GOTO++;
 	this.sequence.push({ execute: 'set_solver_exposure(' + exposure + ')', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'set_solver_target(' + ra + ', ' + dec + ')', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'start_astrometry_process("PRECISE_GOTO")', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
 Sequence.prototype.set_rotator_angle = function(value) {
+	this.slow.ROTATOR_GOTO++;
 	this.sequence.push({ execute: 'set_rotator_goto()', step: this.step, progress: this.progress++, exposure: this.exposure });
 	this.sequence.push({ execute: 'set_rotator_angle(' + value + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
-// counts for a duration estimate of the built sequence, the caller adds its own overheads
+// counts for a duration estimate of the built sequence, the caller adds its own overheads; slow holds the counts of the slow steps by type, operations the other equipment steps
 Sequence.prototype.estimate = function() {
-	return { exposure: this.exposure, frames: this.frames, operations: this.operations, waits: this.waits, unknown: this.unknown_duration };
+	var slow = {};
+	for (var type in this.slow) {
+		slow[type] = this.slow[type];
+	}
+	return { exposure: this.exposure, frames: this.frames, operations: this.operations, slow: slow, waits: this.waits, unknown: this.unknown_duration };
 };
 
 // with an owner the agents of the owner are used, the requested ones are ignored with one warning; a running sequence keeps its agents

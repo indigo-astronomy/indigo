@@ -37,6 +37,9 @@
 #include <indigo/indigo_bus.h>
 
 #include "indigo_agent_planner_internal.h"
+#include "indigo_agent_planner.h"
+
+const char *planner_slow_names[PLANNER_SLOW_COUNT] = { AGENT_PLANNER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_PRECISE_GOTO_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_SLEW_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_SYNC_CENTER_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_PARK_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_HOME_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_DOME_SLEW_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_DOME_PARK_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_DOME_OPEN_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_DOME_CLOSE_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_CALIBRATE_GUIDING_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_COOLER_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_FILTER_CHANGE_ITEM_NAME, AGENT_PLANNER_OPERATION_DURATIONS_ROTATOR_GOTO_ITEM_NAME };
 
 // -------------------------------------------------------------------------------- Clock
 
@@ -129,8 +132,16 @@ static void append_dispatch(script_text *text, const char *owner) {
 	text_append(text, "\tvar items = { OWNER: ");
 	text_append_json(text, owner);
 	text_append(text, ", TOKEN: token, KIND: kind, RESULT: result, WARNING: warning, EXPOSURE: counts != null ? String(counts.exposure) : \"\", FRAMES: counts != null ? String(counts.frames) : \"\", OPERATIONS: counts != null ? String(counts.operations) : \"\", WAITS: counts != null ? String(counts.waits) : \"\", UNKNOWN: counts != null ? (counts.unknown ? \"true\" : \"false\") : \"\", SUPPORTED: supported };\n");
+	// the counts of the slow steps; a library whose estimate() has no slow object counts them in OPERATIONS and gives 0 here
+	text_append(text, "\tvar slow = counts != null && counts.slow != null ? counts.slow : {};\n");
+	script_text labels = { 0 };
+	for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+		text_append(text, "\titems.%s = counts != null ? String(slow.%s || 0) : \"\";\n", planner_slow_names[i], planner_slow_names[i]);
+		text_append(&labels, ", %s: { label: \"%s\" }", planner_slow_names[i], planner_slow_names[i]);
+	}
 	text_append(text, "\tif (typeof indigo_planner_dispatch_defined === \"undefined\") {\n");
-	text_append(text, "\t\tindigo_define_text_property(\"%s\", \"%s\", \"Planner\", \"Planner dispatch\", items, { OWNER: { label: \"Owner\" }, TOKEN: { label: \"Token\" }, KIND: { label: \"Kind\" }, RESULT: { label: \"Result\" }, WARNING: { label: \"Warning\" }, EXPOSURE: { label: \"Exposure (s)\" }, FRAMES: { label: \"Frames\" }, OPERATIONS: { label: \"Operations\" }, WAITS: { label: \"Waits (s)\" }, UNKNOWN: { label: \"Unknown length\" }, SUPPORTED: { label: \"Estimate supported\" } }, \"Ok\", \"RO\");\n", PLANNER_SCRIPTING_DEVICE_NAME, PLANNER_DISPATCH_PROPERTY_NAME);
+	text_append(text, "\t\tindigo_define_text_property(\"%s\", \"%s\", \"Planner\", \"Planner dispatch\", items, { OWNER: { label: \"Owner\" }, TOKEN: { label: \"Token\" }, KIND: { label: \"Kind\" }, RESULT: { label: \"Result\" }, WARNING: { label: \"Warning\" }, EXPOSURE: { label: \"Exposure (s)\" }, FRAMES: { label: \"Frames\" }, OPERATIONS: { label: \"Operations\" }, WAITS: { label: \"Waits (s)\" }, UNKNOWN: { label: \"Unknown length\" }, SUPPORTED: { label: \"Estimate supported\" }%s }, \"Ok\", \"RO\");\n", PLANNER_SCRIPTING_DEVICE_NAME, PLANNER_DISPATCH_PROPERTY_NAME, labels.data);
+	free(labels.data);
 	text_append(text, "\t\tindigo_planner_dispatch_defined = true;\n");
 	text_append(text, "\t} else {\n");
 	text_append(text, "\t\tindigo_update_text_property(\"%s\", \"%s\", items, \"Ok\");\n", PLANNER_SCRIPTING_DEVICE_NAME, PLANNER_DISPATCH_PROPERTY_NAME);
@@ -270,6 +281,12 @@ void planner_dispatch_set(planner_dispatch *dispatch, const char *item, const ch
 			return;
 		}
 	}
+	for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+		if (!strcmp(planner_slow_names[i], item)) {
+			planner_copy_value(dispatch->slow[i], sizeof(dispatch->slow[i]), value);
+			return;
+		}
+	}
 }
 
 // -------------------------------------------------------------------------------- Estimation (6.6)
@@ -296,14 +313,18 @@ static double count_value(const char *text) {
 	return end != text && isfinite(value) && value > 0 ? value : 0;
 }
 
-// The duration of a known estimate from its counts and the current overheads: exposure + frames × FRAME_OVERHEAD +
-// operations × OPERATION_OVERHEAD + waits, at least one second. It is computed again whenever an overhead changes, so
-// only the counts are kept. Returns whether the duration changed.
-bool planner_estimate_overheads(planner_task *task, double frame_overhead, double operation_overhead) {
+// The duration of a known estimate from its counts, the current overheads and operation durations: exposure + frames ×
+// FRAME_OVERHEAD + Σ count × duration of each slow step type + operations × OPERATION_OVERHEAD + waits, at least one
+// second. It is computed again whenever an overhead or an operation duration changes, so only the counts are kept.
+// Returns whether the duration changed.
+bool planner_estimate_overheads(planner_task *task, double frame_overhead, double operation_overhead, const double durations[PLANNER_SLOW_COUNT]) {
 	if (task->estimate_state != PLANNER_ESTIMATE_KNOWN) {
 		return false;
 	}
 	double duration = task->estimate_exposure + task->estimate_frames * frame_overhead + task->estimate_operations * operation_overhead + task->estimate_waits;
+	for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+		duration += task->estimate_slow[i] * durations[i];
+	}
 	duration = duration < 1 ? 1 : round(duration);
 	bool changed = duration != task->estimate;
 	task->estimate = duration;
@@ -311,7 +332,7 @@ bool planner_estimate_overheads(planner_task *task, double frame_overhead, doubl
 }
 
 // The answer of an estimate of the current body: its counts, and the duration they give with the current overheads.
-planner_estimate_result planner_estimate_apply(planner_task *task, const planner_dispatch *dispatch, double frame_overhead, double operation_overhead) {
+planner_estimate_result planner_estimate_apply(planner_task *task, const planner_dispatch *dispatch, double frame_overhead, double operation_overhead, const double durations[PLANNER_SLOW_COUNT]) {
 	task->estimate_body = task->body_hash;
 	task->estimate = 0;
 	if (!strcmp(dispatch->result, PLANNER_RESULT_NO_LIBRARY)) {
@@ -343,9 +364,13 @@ planner_estimate_result planner_estimate_apply(planner_task *task, const planner
 	task->estimate_frames = count_value(dispatch->frames);
 	task->estimate_operations = count_value(dispatch->operations);
 	task->estimate_waits = count_value(dispatch->waits);
+	// a library without per-type counts leaves the slow items empty: its slow steps are in OPERATIONS
+	for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+		task->estimate_slow[i] = count_value(dispatch->slow[i]);
+	}
 	task->estimate_state = PLANNER_ESTIMATE_KNOWN;
 	task->estimate_message[0] = 0;
-	planner_estimate_overheads(task, frame_overhead, operation_overhead);
+	planner_estimate_overheads(task, frame_overhead, operation_overhead, durations);
 	return PLANNER_ESTIMATED;
 }
 

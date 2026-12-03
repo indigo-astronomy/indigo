@@ -236,11 +236,10 @@ void scheduler_observe_property(scheduler_observed *observed, indigo_property *p
 				}
 			}
 		} else if (!strcmp(property->name, SCHEDULER_ESTIMATE_PROPERTY)) {
-			static const char *names[ESTIMATE_VALUE_COUNT] = { "SUPPORTED", "EXPOSURE", "FRAMES", "OPERATIONS", "WAITS", "UNKNOWN" };
 			indigo_item *token = indigo_get_item(property, "TOKEN");
 			if (token && (int)token->number.value == observed->estimate_token) {
 				for (int i = 0; i < ESTIMATE_VALUE_COUNT; i++) {
-					indigo_item *item = indigo_get_item(property, names[i]);
+					indigo_item *item = indigo_get_item(property, estimate_value_names[i]);
 					observed->estimate_values[i] = item ? item->number.value : 0;
 				}
 				observed->estimate_counts = true;
