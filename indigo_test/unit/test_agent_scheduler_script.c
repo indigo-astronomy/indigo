@@ -56,7 +56,7 @@ static const char *estimate_local =
 	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"1\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
 	"try {\n"
 	"var scheduler_start = Sequence.prototype.start;\n"
-	"Sequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; indigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\", \"Scheduler\", \"Scheduler estimate\", { TOKEN: 1, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0 }, { TOKEN: { label: \"Token\", format: \"%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%g\", min: 0, max: 1, step: 1 }}, \"Ok\", \"RO\"); };\n"
+	"Sequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; var s = e && e.slow ? e.slow : {}; indigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\", \"Scheduler\", \"Scheduler estimate\", { TOKEN: 1, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0, FOCUS: s.FOCUS || 0, PRECISE_GOTO: s.PRECISE_GOTO || 0, SLEW: s.SLEW || 0, SYNC_CENTER: s.SYNC_CENTER || 0, PARK: s.PARK || 0, HOME: s.HOME || 0, DOME_SLEW: s.DOME_SLEW || 0, DOME_PARK: s.DOME_PARK || 0, DOME_OPEN: s.DOME_OPEN || 0, DOME_CLOSE: s.DOME_CLOSE || 0, CALIBRATE_GUIDING: s.CALIBRATE_GUIDING || 0, COOLER: s.COOLER || 0, FILTER_CHANGE: s.FILTER_CHANGE || 0, ROTATOR_GOTO: s.ROTATOR_GOTO || 0 }, { TOKEN: { label: \"Token\", format: \"%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%g\", min: 0, max: 1, step: 1 }, FOCUS: { label: \"Focus\", format: \"%g\", min: 0, max: 1e9, step: 1 }, PRECISE_GOTO: { label: \"Precise goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }, SLEW: { label: \"Slew\", format: \"%g\", min: 0, max: 1e9, step: 1 }, SYNC_CENTER: { label: \"Sync and center\", format: \"%g\", min: 0, max: 1e9, step: 1 }, PARK: { label: \"Park\", format: \"%g\", min: 0, max: 1e9, step: 1 }, HOME: { label: \"Home\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_SLEW: { label: \"Dome slew\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_PARK: { label: \"Dome park\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_OPEN: { label: \"Dome open\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_CLOSE: { label: \"Dome close\", format: \"%g\", min: 0, max: 1e9, step: 1 }, CALIBRATE_GUIDING: { label: \"Guiding calibration\", format: \"%g\", min: 0, max: 1e9, step: 1 }, COOLER: { label: \"Cooler\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FILTER_CHANGE: { label: \"Filter change\", format: \"%g\", min: 0, max: 1e9, step: 1 }, ROTATOR_GOTO: { label: \"Rotator goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }}, \"Ok\", \"RO\"); };\n"
 	"try {\n"
 	"(function(scheduler_task) { eval(\"await wait(1);\\n\"); })(scheduler_task);\n"
 	"} finally {\n"
@@ -96,7 +96,7 @@ static const char *estimate_remote =
 	"var scheduler_report = function(result, message) { indigo_define_text_property(\"Scripting Agent\", \"SCHEDULER_RESULT\", \"Scheduler\", \"Scheduler result\", { TOKEN: \"43\", RESULT: result, MESSAGE: message }, { TOKEN: { label: \"Token\" }, RESULT: { label: \"Result\" }, MESSAGE: { label: \"Message\" }}, result == \"ok\" ? \"Ok\" : \"Alert\", \"RO\"); };\n"
 	"try {\n"
 	"var scheduler_start = Sequence.prototype.start;\n"
-	"Sequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; indigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\", \"Scheduler\", \"Scheduler estimate\", { TOKEN: 43, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0 }, { TOKEN: { label: \"Token\", format: \"%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%g\", min: 0, max: 1, step: 1 }}, \"Ok\", \"RO\"); };\n"
+	"Sequence.prototype.start = function() { var e = typeof this.estimate == \"function\" ? this.estimate() : null; var s = e && e.slow ? e.slow : {}; indigo_define_number_property(\"Scripting Agent\", \"SCHEDULER_ESTIMATE\", \"Scheduler\", \"Scheduler estimate\", { TOKEN: 43, SUPPORTED: e ? 1 : 0, EXPOSURE: e ? e.exposure : 0, FRAMES: e ? e.frames : 0, OPERATIONS: e ? e.operations : 0, WAITS: e ? e.waits : 0, UNKNOWN: e && e.unknown ? 1 : 0, FOCUS: s.FOCUS || 0, PRECISE_GOTO: s.PRECISE_GOTO || 0, SLEW: s.SLEW || 0, SYNC_CENTER: s.SYNC_CENTER || 0, PARK: s.PARK || 0, HOME: s.HOME || 0, DOME_SLEW: s.DOME_SLEW || 0, DOME_PARK: s.DOME_PARK || 0, DOME_OPEN: s.DOME_OPEN || 0, DOME_CLOSE: s.DOME_CLOSE || 0, CALIBRATE_GUIDING: s.CALIBRATE_GUIDING || 0, COOLER: s.COOLER || 0, FILTER_CHANGE: s.FILTER_CHANGE || 0, ROTATOR_GOTO: s.ROTATOR_GOTO || 0 }, { TOKEN: { label: \"Token\", format: \"%g\", min: 0, max: 1e12, step: 1 }, SUPPORTED: { label: \"Supported\", format: \"%g\", min: 0, max: 1, step: 1 }, EXPOSURE: { label: \"Exposure (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FRAMES: { label: \"Frames\", format: \"%g\", min: 0, max: 1e9, step: 1 }, OPERATIONS: { label: \"Operations\", format: \"%g\", min: 0, max: 1e9, step: 1 }, WAITS: { label: \"Waits (s)\", format: \"%g\", min: 0, max: 1e9, step: 1 }, UNKNOWN: { label: \"Unknown\", format: \"%g\", min: 0, max: 1, step: 1 }, FOCUS: { label: \"Focus\", format: \"%g\", min: 0, max: 1e9, step: 1 }, PRECISE_GOTO: { label: \"Precise goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }, SLEW: { label: \"Slew\", format: \"%g\", min: 0, max: 1e9, step: 1 }, SYNC_CENTER: { label: \"Sync and center\", format: \"%g\", min: 0, max: 1e9, step: 1 }, PARK: { label: \"Park\", format: \"%g\", min: 0, max: 1e9, step: 1 }, HOME: { label: \"Home\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_SLEW: { label: \"Dome slew\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_PARK: { label: \"Dome park\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_OPEN: { label: \"Dome open\", format: \"%g\", min: 0, max: 1e9, step: 1 }, DOME_CLOSE: { label: \"Dome close\", format: \"%g\", min: 0, max: 1e9, step: 1 }, CALIBRATE_GUIDING: { label: \"Guiding calibration\", format: \"%g\", min: 0, max: 1e9, step: 1 }, COOLER: { label: \"Cooler\", format: \"%g\", min: 0, max: 1e9, step: 1 }, FILTER_CHANGE: { label: \"Filter change\", format: \"%g\", min: 0, max: 1e9, step: 1 }, ROTATOR_GOTO: { label: \"Rotator goto\", format: \"%g\", min: 0, max: 1e9, step: 1 }}, \"Ok\", \"RO\"); };\n"
 	"try {\n"
 	"(function(scheduler_task) { eval(\"var s = \\\"a\\\\\\\\b\\\";\\n\\u2029\\tawait wait(1);\\n\"); })(scheduler_task);\n"
 	"} finally {\n"
@@ -235,60 +235,98 @@ static void test_load_on_a_remote_scripting_agent(void) {
 
 // -------------------------------------------------------------------------------- Estimates
 
+// the durations of the slow steps in the order of AGENT_SCHEDULER_OPERATION_DURATIONS, a distinct one for each type
+static const double durations[ESTIMATE_SLOW_COUNT] = { 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114 };
+
 static void test_estimate_unsupported(void) {
 	double values[ESTIMATE_VALUE_COUNT] = { 0, 600, 10, 2, 30, 0 };
 	int duration = -1;
-	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, durations, &duration));
 	ASSERT_EQ_INT(-1, duration);
 }
 
 static void test_estimate_unknown(void) {
 	double values[ESTIMATE_VALUE_COUNT] = { 1, 600, 10, 2, 30, 1 };
 	int duration = -1;
-	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, durations, &duration));
 	ASSERT_EQ_INT(-1, duration);
 }
 
 static void test_estimate_adds_the_overheads(void) {
 	double values[ESTIMATE_VALUE_COUNT] = { 1, 600, 10, 2, 30, 0 };
 	int duration = -1;
-	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, durations, &duration));
 	ASSERT_EQ_INT(600 + 10 * 5 + 2 * 20 + 30, duration);
 	values[ESTIMATE_EXPOSURE] = 0.9;
 	values[ESTIMATE_FRAMES] = 0;
 	values[ESTIMATE_OPERATIONS] = 0;
 	values[ESTIMATE_WAITS] = 0;
-	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, durations, &duration));
 	ASSERT_EQ_INT(0, duration);
+}
+
+static void test_estimate_adds_the_slow_operation_durations(void) {
+	double values[ESTIMATE_VALUE_COUNT] = { 1, 600, 10, 2, 30, 0 };
+	int duration = -1;
+	// the default durations, each count is multiplied by the duration of its type
+	const double defaults[ESTIMATE_SLOW_COUNT] = { 180, 150, 120, 30, 120, 120, 180, 180, 60, 60, 180, 300, 5, 60 };
+	for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
+		values[ESTIMATE_SLOW_FIRST + i] = 1;
+	}
+	values[ESTIMATE_FOCUS] = 3;
+	values[ESTIMATE_FILTER_CHANGE] = 4;
+	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, defaults, &duration));
+	ASSERT_EQ_INT(600 + 10 * 5 + 2 * 20 + 30 + 3 * 180 + 150 + 120 + 30 + 120 + 120 + 180 + 180 + 60 + 60 + 180 + 300 + 4 * 5 + 60, duration);
+	// every slow type has its own item: a single count of each type gives its own duration
+	for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
+		double single[ESTIMATE_VALUE_COUNT] = { 1, 0, 0, 0, 0, 0 };
+		single[ESTIMATE_SLOW_FIRST + i] = 1;
+		ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, single, 5, 20, durations, &duration));
+		ASSERT_EQ_INT((int)durations[i], duration);
+	}
+}
+
+static void test_estimate_without_slow_counts_uses_the_operation_overhead(void) {
+	// a Sequencer.js without per-type counts counts its slow steps in OPERATIONS, its slow items are 0: every operation gets OPERATION_OVERHEAD
+	double values[ESTIMATE_VALUE_COUNT] = { 1, 600, 10, 7, 30, 0 };
+	int duration = -1;
+	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, durations, &duration));
+	ASSERT_EQ_INT(600 + 10 * 5 + 7 * 20 + 30, duration);
 }
 
 static void test_estimate_is_clamped_to_a_day(void) {
 	double values[ESTIMATE_VALUE_COUNT] = { 1, 90000, 0, 0, 0, 0 };
 	int duration = -1;
-	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, durations, &duration));
 	ASSERT_EQ_INT(86400, duration);
 	values[ESTIMATE_EXPOSURE] = -100;
-	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, durations, &duration));
 	ASSERT_EQ_INT(0, duration);
 }
 
 static void test_estimate_that_is_not_finite(void) {
 	double values[ESTIMATE_VALUE_COUNT] = { 1, INFINITY, 0, 0, 0, 0 };
 	int duration = -1;
-	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, durations, &duration));
 	values[ESTIMATE_EXPOSURE] = 600;
 	values[ESTIMATE_FRAMES] = NAN;
-	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, durations, &duration));
 	values[ESTIMATE_FRAMES] = 1;
-	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, INFINITY, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, INFINITY, 20, durations, &duration));
+	values[ESTIMATE_SLEW] = NAN;
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, durations, &duration));
+	values[ESTIMATE_SLEW] = 1;
+	double infinite[ESTIMATE_SLOW_COUNT] = { 0 };
+	infinite[ESTIMATE_SLEW - ESTIMATE_SLOW_FIRST] = INFINITY;
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, true, values, 5, 20, infinite, &duration));
 	ASSERT_EQ_INT(-1, duration);
 }
 
 static void test_estimate_script_error(void) {
 	double values[ESTIMATE_VALUE_COUNT] = { 1, 600, 0, 0, 0, 0 };
 	int duration = -1;
-	ASSERT_EQ_INT(ESTIMATE_SCRIPT_ERROR, estimate_result(true, false, true, values, 5, 20, &duration));
-	ASSERT_EQ_INT(ESTIMATE_SCRIPT_ERROR, estimate_result(true, false, false, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_SCRIPT_ERROR, estimate_result(true, false, true, values, 5, 20, durations, &duration));
+	ASSERT_EQ_INT(ESTIMATE_SCRIPT_ERROR, estimate_result(true, false, false, values, 5, 20, durations, &duration));
 	ASSERT_EQ_INT(-1, duration);
 }
 
@@ -296,9 +334,9 @@ static void test_estimate_without_result_or_counts(void) {
 	double values[ESTIMATE_VALUE_COUNT] = { 1, 600, 0, 0, 0, 0 };
 	int duration = -1;
 	// no result before the timeout, counts without a result and a result without counts give no estimate
-	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(false, false, false, values, 5, 20, &duration));
-	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(false, true, true, values, 5, 20, &duration));
-	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, false, values, 5, 20, &duration));
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(false, false, false, values, 5, 20, durations, &duration));
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(false, true, true, values, 5, 20, durations, &duration));
+	ASSERT_EQ_INT(ESTIMATE_NONE, estimate_result(true, true, false, values, 5, 20, durations, &duration));
 	ASSERT_EQ_INT(-1, duration);
 }
 
@@ -320,6 +358,8 @@ int main(void) {
 		{ "estimate_unsupported", test_estimate_unsupported },
 		{ "estimate_unknown", test_estimate_unknown },
 		{ "estimate_adds_the_overheads", test_estimate_adds_the_overheads },
+		{ "estimate_adds_the_slow_operation_durations", test_estimate_adds_the_slow_operation_durations },
+		{ "estimate_without_slow_counts_uses_the_operation_overhead", test_estimate_without_slow_counts_uses_the_operation_overhead },
 		{ "estimate_is_clamped_to_a_day", test_estimate_is_clamped_to_a_day },
 		{ "estimate_that_is_not_finite", test_estimate_that_is_not_finite },
 		{ "estimate_script_error", test_estimate_script_error },

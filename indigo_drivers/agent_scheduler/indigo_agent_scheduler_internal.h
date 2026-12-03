@@ -123,6 +123,7 @@
 #define SETTINGS_SAFE_DELAY_ITEM	(SETTINGS_PROPERTY->items + 11)
 #define SETTINGS_MIN_ALTITUDE_ITEM	(SETTINGS_PROPERTY->items + 12)
 #define SETTINGS_MAX_ALTITUDE_ITEM	(SETTINGS_PROPERTY->items + 13)
+#define OPERATION_DURATIONS_PROPERTY	(PRIVATE_DATA->operation_durations_property)
 #define DATA_PROPERTY							(PRIVATE_DATA->data_property)
 #define DATA_OBJECT_ITEM					(DATA_PROPERTY->items + 0)
 #define DATA_FITS_ITEM						(DATA_PROPERTY->items + 1)
@@ -252,6 +253,7 @@ typedef struct {
 	indigo_property *state_property;
 	indigo_property *current_property;
 	indigo_property *settings_property;
+	indigo_property *operation_durations_property;
 	indigo_property *data_property;
 	indigo_property *data_dir_property;
 	indigo_property *hooks_property;

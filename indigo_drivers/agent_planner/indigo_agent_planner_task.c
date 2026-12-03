@@ -911,6 +911,39 @@ static bool parse_record_line(char *value, planner_task *task, bool *seen, int l
 	return true;
 }
 
+// The slow= field of @estimate: "-" without slow steps, otherwise TYPE:count pairs joined by commas (6.6).
+static bool parse_slow_counts(char *text, double counts[PLANNER_SLOW_COUNT]) {
+	for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+		counts[i] = 0;
+	}
+	if (!strcmp(text, "-")) {
+		return true;
+	}
+	char *pair = text;
+	while (pair != NULL) {
+		char *next = strchr(pair, ',');
+		if (next != NULL) {
+			*next++ = 0;
+		}
+		char *colon = strchr(pair, ':');
+		if (colon == NULL) {
+			return false;
+		}
+		*colon = 0;
+		int type = -1;
+		for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+			if (!strcmp(pair, planner_slow_names[i])) {
+				type = i;
+			}
+		}
+		if (type < 0 || !parse_decimal(colon + 1, counts + type) || counts[type] < 0) {
+			return false;
+		}
+		pair = next;
+	}
+	return true;
+}
+
 static bool parse_estimate_line(char *value, planner_task *task, int line, char *error, size_t error_size) {
 	char *p = value;
 	char *tokens[2];
@@ -968,6 +1001,27 @@ static bool parse_estimate_line(char *value, planner_task *task, int line, char 
 				set_error(error, error_size, line, "@estimate", "invalid count '%s'", field);
 				return false;
 			}
+		}
+		while (is_blank(*p)) {
+			p++;
+		}
+		// The counts of the slow steps. A line without them, written by an earlier version whose operations included the
+		// slow steps, gives no known estimate: the body is estimated again.
+		if (*p == 0) {
+			task->estimate_state = PLANNER_ESTIMATE_NONE;
+			task->estimate = 0;
+			return true;
+		}
+		char *field = p;
+		while (*p && !is_blank(*p)) {
+			p++;
+		}
+		if (*p) {
+			*p++ = 0;
+		}
+		if (strncmp(field, "slow=", 5) || !parse_slow_counts(field + 5, task->estimate_slow)) {
+			set_error(error, error_size, line, "@estimate", "invalid count '%s'", field);
+			return false;
 		}
 		while (is_blank(*p)) {
 			p++;
@@ -2138,7 +2192,17 @@ char *planner_task_serialize(const planner_task *task, bool store) {
 				format_number(task->estimate_frames, f, sizeof(f));
 				format_number(task->estimate_operations, o, sizeof(o));
 				format_number(task->estimate_waits, w, sizeof(w));
-				buffer_append(&buffer, "// @estimate %08x %s exposure=%s frames=%s operations=%s waits=%s\n", task->estimate_body, a, e, f, o, w);
+				// slow=- without slow steps, otherwise TYPE:count pairs of the types counted
+				char slow[PLANNER_SLOW_COUNT * 48] = "-";
+				size_t length = 0;
+				for (int i = 0; i < PLANNER_SLOW_COUNT; i++) {
+					if (task->estimate_slow[i] > 0) {
+						char count[32];
+						format_number(task->estimate_slow[i], count, sizeof(count));
+						length += snprintf(slow + length, sizeof(slow) - length, "%s%s:%s", length ? "," : "", planner_slow_names[i], count);
+					}
+				}
+				buffer_append(&buffer, "// @estimate %08x %s exposure=%s frames=%s operations=%s waits=%s slow=%s\n", task->estimate_body, a, e, f, o, w, slow);
 			} else {
 				strcpy(a, task->estimate_state == PLANNER_ESTIMATE_UNKNOWN ? "unknown" : "error");
 				if (*task->estimate_message) {

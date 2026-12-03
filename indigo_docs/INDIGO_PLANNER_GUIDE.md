@@ -322,10 +322,10 @@ Planning needs to know how long an execution runs. The duration in use is shown 
 **The estimate.** When a task is added or its body changes, the planner runs the body on the Scripting Agent with `start()` replaced. The `Sequencer.js` library counts what the sequence would do, and the planner adds its overheads:
 
 ```text
-duration = exposure time + frames × FRAME_OVERHEAD + operations × OPERATION_OVERHEAD + waits
+duration = exposure time + frames × FRAME_OVERHEAD + Σ (count × duration of each slow step type) + operations × OPERATION_OVERHEAD + waits
 ```
 
-`FRAME_OVERHEAD` (10 s) and `OPERATION_OVERHEAD` (120 s per slew, focus, guiding start and similar step) are settings. A change of either applies at once to every estimated duration; the planner keeps the counts, so the body is not estimated again. A body with steps of unknown length, an estimate that gets no answer within 10 s, or a Scripting Agent without the embedded library give the default, with a message that asks for `@duration`.
+Slow steps (focusing, precise goto, slew, sync and center, mount park and home, dome slew, park, open and close, guiding calibration, enabling the cooler, a filter change and a rotator move) are counted per type and take the approximate average durations of `AGENT_PLANNER_OPERATION_DURATIONS`, see [Settings](#settings). The other equipment steps, unpark, dome unpark and guiding start, are operations and add `OPERATION_OVERHEAD` (5 s) each; `FRAME_OVERHEAD` (10 s) is added per frame. A step inside `repeat()` counts once per iteration. A change of an overhead or an operation duration applies at once to every estimated duration; the planner keeps the counts, so the body is not estimated again. A `Sequencer.js` whose `estimate()` has no per-type counts counts its slow steps as operations. A body with steps of unknown length, an estimate that gets no answer within 10 s, or a Scripting Agent without the embedded library give the default, with a message that asks for `@duration`.
 
 > **Important:** The body runs for the estimate too. It must only build its sequence before `start()`: no property changes, no timers, no messages. The planner can't check this.
 
@@ -714,7 +714,7 @@ A change of the strategy or the night makes the plan dirty. It never stops a run
 | `NIGHT_END_OFFSET` | min | 0 | −240..240 | shift of the night end, negative is earlier |
 | `FLIP_PENALTY` | min | 10 | 0..120 | cost of one expected meridian flip under ALTITUDE |
 | `FRAME_OVERHEAD` | s | 10 | 0..600 | added per frame to an estimate |
-| `OPERATION_OVERHEAD` | s | 120 | 0..3600 | added per equipment operation to an estimate |
+| `OPERATION_OVERHEAD` | s | 5 | 0..3600 | added per unpark, dome unpark or guiding start to an estimate; the slow steps have their own durations, see below |
 | `SAFE_DELAY` | min | 10 | 0..1440 | safe time before the unsafe hold ends |
 | `IDLE_DELAY` | min | 30 | 0..1440 | time without a start before `IDLE` runs |
 | `SLIP_TOLERANCE` | min | 5 | 0..120 | a later start, or a run end farther off its planned end, makes the plan dirty; a run end within it moves the following executions |
@@ -722,7 +722,26 @@ A change of the strategy or the night makes the plan dirty. It never stops a run
 | `START_TIMEOUT` | s | 30 | 5..600 | time for the Scripting Agent to confirm a start or the ownership |
 | `STOP_TIMEOUT` | s | 60 | 1..3600 | time for an aborted sequence and the agents to stop |
 
-`AGENT_START_PROCESS.RESET` returns all features and settings to the defaults above, saves them and makes the plan dirty; the tasks and their records are kept. It is refused with `A process is already running` while `RESCHEDULE_PLAN` or `EXECUTE_PLAN` runs.
+`AGENT_PLANNER_OPERATION_DURATIONS`, saved with the configuration, holds the approximate average duration in seconds of each slow step for the estimate, 0..3600. The planner does not learn them from the runs; set them to what your equipment takes. A change applies at once to every estimated duration.
+
+| Item | Default (s) | Step of `Sequencer.js` |
+| --- | --- | --- |
+| `FOCUS` | 180 | `focus()`, `focus_ignore_failure()` |
+| `PRECISE_GOTO` | 150 | `precise_goto()` |
+| `SLEW` | 120 | `slew()` |
+| `SYNC_CENTER` | 30 | `sync_center()` |
+| `PARK` | 120 | `park()` of the mount |
+| `HOME` | 120 | `home()` of the mount |
+| `DOME_SLEW` | 180 | `dome_slew()` |
+| `DOME_PARK` | 180 | `dome_park()` |
+| `DOME_OPEN` | 60 | `dome_open()` |
+| `DOME_CLOSE` | 60 | `dome_close()` |
+| `CALIBRATE_GUIDING` | 180 | `calibrate_guiding()` |
+| `COOLER` | 300 | `enable_cooler()` |
+| `FILTER_CHANGE` | 5 | `select_filter()` |
+| `ROTATOR_GOTO` | 60 | `set_rotator_angle()` |
+
+`AGENT_START_PROCESS.RESET` returns all features, settings and operation durations to the defaults above, saves them and makes the plan dirty; the tasks and their records are kept. It is refused with `A process is already running` while `RESCHEDULE_PLAN` or `EXECUTE_PLAN` runs.
 
 ### Planner state
 
@@ -809,5 +828,6 @@ The running execution is the `RUNNING` record of the running task, and the next 
 | `AGENT_PLANNER_TASKS` | one item per task UUID | the tasks; write to edit or delete |
 | `AGENT_PLANNER_STATUS` | see [Planner state](#planner-state) | state of the planner |
 | `AGENT_PLANNER_SETTINGS` | see [Settings](#settings) | numbers |
+| `AGENT_PLANNER_OPERATION_DURATIONS` | see [Settings](#settings) | average durations of the slow steps |
 
 The complete description is in [PROPERTIES.md](PROPERTIES.md#planner-agent).

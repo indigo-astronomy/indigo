@@ -97,6 +97,28 @@ typedef enum {
 	PLANNER_ESTIMATE_FAILED						// the environment failed (timeout, no embedded library), not persisted
 } planner_estimate_state;
 
+// The slow steps that estimate() counts per type in its slow object, in the order of the items of AGENT_PLANNER_OPERATION_DURATIONS (6.6).
+typedef enum {
+	PLANNER_SLOW_FOCUS = 0,
+	PLANNER_SLOW_PRECISE_GOTO,
+	PLANNER_SLOW_SLEW,
+	PLANNER_SLOW_SYNC_CENTER,
+	PLANNER_SLOW_PARK,
+	PLANNER_SLOW_HOME,
+	PLANNER_SLOW_DOME_SLEW,
+	PLANNER_SLOW_DOME_PARK,
+	PLANNER_SLOW_DOME_OPEN,
+	PLANNER_SLOW_DOME_CLOSE,
+	PLANNER_SLOW_CALIBRATE_GUIDING,
+	PLANNER_SLOW_COOLER,
+	PLANNER_SLOW_FILTER_CHANGE,
+	PLANNER_SLOW_ROTATOR_GOTO,
+	PLANNER_SLOW_COUNT
+} planner_slow_step;
+
+// The names of the slow step types: the keys of estimate().slow, the items of AGENT_PLANNER_DISPATCH and of AGENT_PLANNER_OPERATION_DURATIONS.
+extern const char *planner_slow_names[PLANNER_SLOW_COUNT];
+
 typedef enum {
 	PLANNER_TWILIGHT_NONE = 0,
 	PLANNER_TWILIGHT_CIVIL,
@@ -191,6 +213,7 @@ typedef struct {
 	uint32_t estimate_body;
 	double estimate;			// seconds, from the counts and the current overheads
 	double estimate_exposure, estimate_frames, estimate_operations, estimate_waits;	// the counts of a known estimate
+	double estimate_slow[PLANNER_SLOW_COUNT];	// the counts of the slow steps of a known estimate, by planner_slow_step
 	char estimate_message[INDIGO_VALUE_SIZE];
 	char reason[INDIGO_VALUE_SIZE];	// derived by the last planning run or check (6.8), "-" without one
 	char *body;
@@ -497,6 +520,7 @@ typedef struct {
 	char waits[INDIGO_NAME_SIZE];
 	char unknown[INDIGO_NAME_SIZE];
 	char supported[INDIGO_NAME_SIZE];
+	char slow[PLANNER_SLOW_COUNT][INDIGO_NAME_SIZE];
 } planner_dispatch;
 
 extern char *planner_script_json(const char *text);
@@ -516,8 +540,8 @@ typedef enum {
 
 extern bool planner_estimate_needed(const planner_task *task);
 extern void planner_estimate_token(const planner_task *task, char *token, size_t size);
-extern planner_estimate_result planner_estimate_apply(planner_task *task, const planner_dispatch *dispatch, double frame_overhead, double operation_overhead);
-extern bool planner_estimate_overheads(planner_task *task, double frame_overhead, double operation_overhead);
+extern planner_estimate_result planner_estimate_apply(planner_task *task, const planner_dispatch *dispatch, double frame_overhead, double operation_overhead, const double durations[PLANNER_SLOW_COUNT]);
+extern bool planner_estimate_overheads(planner_task *task, double frame_overhead, double operation_overhead, const double durations[PLANNER_SLOW_COUNT]);
 extern void planner_estimate_fail(planner_task *task, const char *reason);
 extern int planner_estimate_retry_environment(planner_store *store);
 
