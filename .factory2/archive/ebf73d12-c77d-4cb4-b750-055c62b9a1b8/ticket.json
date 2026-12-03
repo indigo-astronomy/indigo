@@ -1,0 +1,727 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ebf73d12-c77d-4cb4-b750-055c62b9a1b8",
+  "revision": 35,
+  "title": "indigo_agent_scheduler: replace AGENT_SCHEDULER_CONTROL with the standard agent process properties",
+  "description": "Owner request 2026-12-03: replace the scheduler's own AGENT_SCHEDULER_CONTROL (items START, STOP, ABORT) with the standard agent properties used by the other agents: AGENT_START_PROCESS (with a scheduler-specific item, as AGENT_IMAGER_START_EXPOSURE_ITEM_NAME etc.), AGENT_ABORT_PROCESS.ABORT, and AGENT_PAUSE_PROCESS where it fits. The mapping of STOP (graceful stop: finish or stop the current run, run the SHUTDOWN hook, then stop) is decided by the owner before implementation (see flow notes). Follow the state conventions of the other agents for these properties (AGENT_START_PROCESS Busy while the scheduler runs, Ok/Alert at the end; AGENT_ABORT_PROCESS). Remove AGENT_SCHEDULER_CONTROL and its names from indigo_names.h; update all users: indigo_agent_scheduler.c, the integration tests (test_agent_scheduler.c, run_scheduler_simulators.py, run_scheduler_two_servers.py), tools/scheduler_sandbox.py, PROPERTIES.md, INDIGO_SCHEDULER_GUIDE.md, SCHEDULER.md, SCHEDULER_DATA_MODEL.md where it names the control. Check other repository users of AGENT_SCHEDULER_CONTROL (git grep) and any client code in the repository. Behaviour of start, stop and abort must stay the same; only the property interface changes. Bump DRIVER_VERSION. Tests: start, stop, abort and (if mapped) pause through the new properties, property states, the old property absent; the full agent_scheduler suite.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-03T01:09:27.820096Z",
+  "status": "closed",
+  "branch": "ticket/ebf73d12-c77d-4cb4-b750-055c62b9a1b8",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4387501d-b477-4e41-aae6-4894e6b348fb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T02:00:22.864286Z",
+          "last_activity_at": "2026-12-03T02:29:28.224365Z",
+          "ended_at": "2026-12-03T02:29:28.224365Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1745360.079,
+          "tokens": null
+        },
+        {
+          "attempt_id": "23dda9b9-dfef-4894-9bef-8cd573ca5417",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-03T02:34:35.863950Z",
+          "last_activity_at": "2026-12-03T03:14:13.591493Z",
+          "ended_at": "2026-12-03T03:14:13.591493Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2377727.543,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T02:00:22.864286Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/ebf73d12-c77d-4cb4-b750-055c62b9a1b8"
+        },
+        {
+          "at": "2026-12-03T02:29:28.224365Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-03T02:34:35.863950Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-03T03:14:13.591493Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 4123087.622,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "764d6954-a241-418d-82d6-5eb7101f73b7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-03T02:29:28.224398Z",
+          "last_activity_at": "2026-12-03T02:34:35.863862Z",
+          "ended_at": "2026-12-03T02:34:35.863862Z",
+          "outcome": {
+            "summary": "One convention break; everything else is correct.\n\n1. AGENT_START_PROCESS turns its switch off while the process runs (indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c:660-662; documented in indigo_docs/PROPERTIES.md:778, INDIGO_SCHEDULER_GUIDE.md 'The switches go off again as soon as the request is handled', SCHEDULER.md Scheduler control). Every other agent keeps the started item ON for as long as AGENT_START_PROCESS is Busy and turns it off only when the process ends: Imager indigo_agent_imager.c:3150-3161 (on, Busy) and 1215-1218 (off at end); Mount indigo_agent_mount.c:528 and 971-972; Planner indigo_agent_planner.c:3400-3403 and 3484-3487. Generic clients rely on this. Sequencer.js:1143-1144 reads property.items.GUIDING to see what the guider runs, and AIN highlights the running process button. The ticket asks to follow the conventions of the other agents. As it stands the scheduler shows Busy with no item on. Fix: keep START on while started; while a graceful stop is pending, show GRACEFUL_STOP on (START off), still Busy; turn both off in set_scheduler_state when the scheduler stops. Then adapt process_request() in indigo_test/integration/test_agent_scheduler.c:739-752, the new case and the three documents. Alternatively the owner accepts the deviation explicitly. AGENT_ABORT_PROCESS is fine as is: other agents also publish it Busy with ABORT off.\n\nVerified OK:\n- Rule AT_MOST_ONE and RW match the other agents. The group is 'Scheduler', not 'Agent', which is consistent within the scheduler.\n- AGENT_ABORT_PROCESS: Busy until stopped, Ok at once when already stopped. This matches Imager indigo_agent_imager.c:3237-3249.\n- Self-matching cannot happen. observe_property and agent_delete_property drop the scheduler's own device (indigo_agent_scheduler.c:616, 650). agent_busy_bit only matches the configured imager, mount, guider and solver names (observe.c:96-117), and those must follow their role naming. Planner agent_role() matches by name prefix. se",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 307639.464,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d6b961e1-a811-4649-8350-792155301b0a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T03:14:13.591515Z",
+          "last_activity_at": "2026-12-03T03:19:58.916386Z",
+          "ended_at": "2026-12-03T03:19:58.916386Z",
+          "outcome": {
+            "summary": "Round 2: the round 1 finding is fixed. AGENT_START_PROCESS keeps the item of the process on while Busy (indigo_agent_scheduler_publish.c:149-160). It is called from set_scheduler_state (publish.c:140), start_process (commands.c:713) and abort_process (commands.c:745). Transitions checked against the code: START during a pending graceful stop clears stop_requested, then shows START on, Busy. ABORT during a graceful stop sets stop_state Alert, then shows START on, Busy, and ends Alert. The automatic stop sets automatic_stop after request_stop and calls no publish, so START stays on (exec.c:1190-1191). A failed hook (exec.c:434/439) keeps START on, Busy; the stop timeout (exec.c:928) and a failed startup hook (exec.c:412) end Alert through stop_scheduler. The unsafe hold and a postponed start keep started true, so START is on and Busy, consistent with 'the start waits'. Detach releases the properties without publishing, as before. AGENT_ABORT_PROCESS is Busy with ABORT off, then Ok, matching agent_mount (indigo_agent_mount.c:2459-2467). The framework drops unchanged updates (indigo_bus.c:1229-1258), so the documented 'no update' holds. control() (test_agent_scheduler.c:742-787): START returns on the STATE message, which is published before publish_start_process. Later checks of the process property use wait_process_state, so no assertion depends on that order. The message log is 256 KiB per case process (test_agent_scheduler.c:88), and a full log would make the wait time out with an error rather than pass silently. No leftovers of AGENT_SCHEDULER_CONTROL (git grep). The docs (PROPERTIES.md:709-711 scheduler rows, guide, SCHEDULER.md, SCHEDULER_DATA_MODEL.md) match the code. Formatting is clean and no README was changed. Focused runs at 05:17-05:19 EET all passed: process_properties_follow_the_scheduler, abort_and_delete_running_task, and the filters 'stop' 19/19, 'abort' 17/17, 'unsafe' 20/20, 'manual_release' 3/3. Minor, non-blocking: (1) indigo_agent_scheduler_phase.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 345324.871,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T02:29:28.224398Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T02:34:35.863862Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "One convention break; everything else is correct.\n\n1. AGENT_START_PROCESS turns its switch off while the process runs (indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c:660-662; documented in indigo_docs/PROPERTIES.md:778, INDIGO_SCHEDULER_GUIDE.md 'The switches go off again as soon as the request is handled', SCHEDULER.md Scheduler control). Every other agent keeps the started item ON for as long as AGENT_START_PROCESS is Busy and turns it off only when the process ends: Imager indigo_agent_imager.c:3150-3161 (on, Busy) and 1215-1218 (off at end); Mount indigo_agent_mount.c:528 and 971-972; Planner indigo_agent_planner.c:3400-3403 and 3484-3487. Generic clients rely on this. Sequencer.js:1143-1144 reads property.items.GUIDING to see what the guider runs, and AIN highlights the running process button. The ticket asks to follow the conventions of the other agents. As it stands the scheduler shows Busy with no item on. Fix: keep START on while started; while a graceful stop is pending, show GRACEFUL_STOP on (START off), still Busy; turn both off in set_scheduler_state when the scheduler stops. Then adapt process_request() in indigo_test/integration/test_agent_scheduler.c:739-752, the new case and the three documents. Alternatively the owner accepts the deviation explicitly. AGENT_ABORT_PROCESS is fine as is: other agents also publish it Busy with ABORT off.\n\nVerified OK:\n- Rule AT_MOST_ONE and RW match the other agents. The group is 'Scheduler', not 'Agent', which is consistent within the scheduler.\n- AGENT_ABORT_PROCESS: Busy until stopped, Ok at once when already stopped. This matches Imager indigo_agent_imager.c:3237-3249.\n- Self-matching cannot happen. observe_property and agent_delete_property drop the scheduler's own device (indigo_agent_scheduler.c:616, 650). agent_busy_bit only matches the configured imager, mount, guider and solver names (observe.c:96-117), and those must follow their role naming. Planner agent_role() matches by name prefix. se"
+        },
+        {
+          "at": "2026-12-03T03:14:13.591515Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T03:19:58.916386Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 2: the round 1 finding is fixed. AGENT_START_PROCESS keeps the item of the process on while Busy (indigo_agent_scheduler_publish.c:149-160). It is called from set_scheduler_state (publish.c:140), start_process (commands.c:713) and abort_process (commands.c:745). Transitions checked against the code: START during a pending graceful stop clears stop_requested, then shows START on, Busy. ABORT during a graceful stop sets stop_state Alert, then shows START on, Busy, and ends Alert. The automatic stop sets automatic_stop after request_stop and calls no publish, so START stays on (exec.c:1190-1191). A failed hook (exec.c:434/439) keeps START on, Busy; the stop timeout (exec.c:928) and a failed startup hook (exec.c:412) end Alert through stop_scheduler. The unsafe hold and a postponed start keep started true, so START is on and Busy, consistent with 'the start waits'. Detach releases the properties without publishing, as before. AGENT_ABORT_PROCESS is Busy with ABORT off, then Ok, matching agent_mount (indigo_agent_mount.c:2459-2467). The framework drops unchanged updates (indigo_bus.c:1229-1258), so the documented 'no update' holds. control() (test_agent_scheduler.c:742-787): START returns on the STATE message, which is published before publish_start_process. Later checks of the process property use wait_process_state, so no assertion depends on that order. The message log is 256 KiB per case process (test_agent_scheduler.c:88), and a full log would make the wait time out with an error rather than pass silently. No leftovers of AGENT_SCHEDULER_CONTROL (git grep). The docs (PROPERTIES.md:709-711 scheduler rows, guide, SCHEDULER.md, SCHEDULER_DATA_MODEL.md) match the code. Formatting is clean and no README was changed. Focused runs at 05:17-05:19 EET all passed: process_properties_follow_the_scheduler, abort_and_delete_running_task, and the filters 'stop' 19/19, 'abort' 17/17, 'unsafe' 20/20, 'manual_release' 3/3. Minor, non-blocking: (1) indigo_agent_scheduler_phase."
+        }
+      ],
+      "result": {
+        "summary": "Round 2: the round 1 finding is fixed. AGENT_START_PROCESS keeps the item of the process on while Busy (indigo_agent_scheduler_publish.c:149-160). It is called from set_scheduler_state (publish.c:140), start_process (commands.c:713) and abort_process (commands.c:745). Transitions checked against the code: START during a pending graceful stop clears stop_requested, then shows START on, Busy. ABORT during a graceful stop sets stop_state Alert, then shows START on, Busy, and ends Alert. The automatic stop sets automatic_stop after request_stop and calls no publish, so START stays on (exec.c:1190-1191). A failed hook (exec.c:434/439) keeps START on, Busy; the stop timeout (exec.c:928) and a failed startup hook (exec.c:412) end Alert through stop_scheduler. The unsafe hold and a postponed start keep started true, so START is on and Busy, consistent with 'the start waits'. Detach releases the properties without publishing, as before. AGENT_ABORT_PROCESS is Busy with ABORT off, then Ok, matching agent_mount (indigo_agent_mount.c:2459-2467). The framework drops unchanged updates (indigo_bus.c:1229-1258), so the documented 'no update' holds. control() (test_agent_scheduler.c:742-787): START returns on the STATE message, which is published before publish_start_process. Later checks of the process property use wait_process_state, so no assertion depends on that order. The message log is 256 KiB per case process (test_agent_scheduler.c:88), and a full log would make the wait time out with an error rather than pass silently. No leftovers of AGENT_SCHEDULER_CONTROL (git grep). The docs (PROPERTIES.md:709-711 scheduler rows, guide, SCHEDULER.md, SCHEDULER_DATA_MODEL.md) match the code. Formatting is clean and no README was changed. Focused runs at 05:17-05:19 EET all passed: process_properties_follow_the_scheduler, abort_and_delete_running_task, and the filters 'stop' 19/19, 'abort' 17/17, 'unsafe' 20/20, 'manual_release' 3/3. Minor, non-blocking: (1) indigo_agent_scheduler_phase.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "unknown",
+      "metrics": {
+        "duration_ms": 652964.335,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "069b3ad2-91c3-4c84-84d6-7eda6ed8b283",
+      "event": "ticket/created",
+      "at": "2026-12-03T01:09:27.820885Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "b3ec8149-6bb9-4c41-9715-e9a4a7955252",
+      "event": "ticket/note",
+      "at": "2026-12-03T01:14:10.147761Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-03: START becomes an item of AGENT_START_PROCESS; the graceful stop becomes a second item of AGENT_START_PROCESS named GRACEFUL_STOP (not STOP); ABORT becomes AGENT_ABORT_PROCESS.ABORT. Start the ticket at 04:00.",
+      "tokens": null
+    },
+    {
+      "event_id": "5c8d026a-4062-448e-836b-e666878c141c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-03T01:14:10.289072Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "da1eb7e8-8a08-4314-b6d7-26e3c33d751b",
+      "event": "task/progress",
+      "at": "2026-12-03T02:00:22.864420Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Implementation started on branch ticket/ebf73d12-c77d-4cb4-b750-055c62b9a1b8"
+    },
+    {
+      "event_id": "0f745833-bb45-4558-93ba-e97af59c6e9d",
+      "event": "ticket/started",
+      "at": "2026-12-03T02:00:22.865489Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/ebf73d12-c77d-4cb4-b750-055c62b9a1b8",
+      "base": "master"
+    },
+    {
+      "event_id": "2d373294-1f1f-48e4-83cb-197d3a3c5024",
+      "event": "task/progress",
+      "at": "2026-12-03T02:02:28.245115Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Implementer launched",
+      "attempt_id": "4387501d-b477-4e41-aae6-4894e6b348fb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "864bf21c-d786-4310-96fc-b1faea0c7679",
+      "event": "task/progress",
+      "at": "2026-12-03T02:05:28.780099Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Replacing AGENT_SCHEDULER_CONTROL in the agent sources"
+    },
+    {
+      "event_id": "8346ba05-3681-49d3-abd8-ea1f98458845",
+      "event": "task/progress",
+      "at": "2026-12-03T02:08:40.766640Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Building and running targeted scheduler cases"
+    },
+    {
+      "event_id": "9cd3367f-703e-4596-bc73-c8fd910bc5ae",
+      "event": "task/progress",
+      "at": "2026-12-03T02:09:19.069757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Running full suite: run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "2637df06-bf54-471f-a12b-5f94b81bb8c0",
+      "event": "ticket/note",
+      "at": "2026-12-03T02:10:30.157436Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer design: AGENT_SCHEDULER_CONTROL removed. AGENT_START_PROCESS (group Scheduler, AT_MOST_ONE) has START (AGENT_SCHEDULER_START_ITEM_NAME \"START\") and GRACEFUL_STOP (AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME); AGENT_ABORT_PROCESS.ABORT (group Scheduler). Each request is published first with its switch on and Busy, then with the switches off (the generic Busy acknowledgement of the command handler is skipped for these two). AGENT_START_PROCESS state: Busy while started (a graceful stop in progress included), otherwise Ok, or Alert when AGENT_SCHEDULER_STATE is Alert; it is updated in set_scheduler_state, so it follows every stop. AGENT_ABORT_PROCESS: Busy from ABORT of a started scheduler until it has stopped, then Ok; Ok at once when the scheduler is stopped; a START before the aborted scheduler stopped sets it Ok. Messages unchanged (they stay on AGENT_SCHEDULER_STATE and the 'stops after the running task' message). No AGENT_PAUSE_PROCESS. DRIVER_VERSION 0x0300003A -> 0x0300003B. Docs use the item name GRACEFUL_STOP wherever they said STOP. New test process_properties_follow_the_scheduler; the test helper control() now waits for the update following the switch-on update (on_revision in the observer cache).",
+      "tokens": null
+    },
+    {
+      "event_id": "3e6fc4f8-f9a2-418c-9cba-22405472c380",
+      "event": "task/progress",
+      "at": "2026-12-03T02:22:38.664416Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5ca8cfb2-215c-4be8-9990-293362dd40a0",
+      "event": "task/progress",
+      "at": "2026-12-03T02:22:38.702610Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a111e0fb-37af-4d16-8775-e4d37219ef36",
+      "event": "task/progress",
+      "at": "2026-12-03T02:22:38.707795Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "2a7cd99c-b650-4930-8817-5a4c7c19b403",
+      "event": "task/progress",
+      "at": "2026-12-03T02:28:59.231625Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ddb44f0c-515f-4145-8e17-d32d06b41d92",
+      "event": "check/passed",
+      "at": "2026-12-03T02:28:59.236699Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c6928b919e68aa30f45394ac74b6614dc3a97e04",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e5aeba61-1006-42e0-8b1b-9ef2c278623d",
+      "event": "ticket/note",
+      "at": "2026-12-03T02:29:25.006368Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer verification: python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree, 04:09-04:22 EET: agent_scheduler 271/271 OK (integration 249/249 including the new process_properties_follow_the_scheduler, simulators 12/12, two servers 10/10). flow check (whitespace, unit) passed on tree 0403a3cfb545.",
+      "tokens": null
+    },
+    {
+      "event_id": "b2785f15-ea38-4b31-aaca-19e1fc59b460",
+      "event": "task/progress",
+      "at": "2026-12-03T02:29:28.224461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4e9399ce-0755-41d0-9cfa-38e4f942de2e",
+      "event": "review/started",
+      "at": "2026-12-03T02:29:28.225027Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "1b571652-e65e-486b-b542-3c6c6c26f308",
+      "event": "task/progress",
+      "at": "2026-12-03T02:29:47.225270Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "text": "Reviewer launched",
+      "attempt_id": "764d6954-a241-418d-82d6-5eb7101f73b7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "687321bf-b965-4130-90ed-9766098045b1",
+      "event": "task/progress",
+      "at": "2026-12-03T02:33:22.910782Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "text": "Rebuilding and running focused scheduler cases (process properties, abort, stop)"
+    },
+    {
+      "event_id": "54b41e12-931f-4061-b1b3-f0e56e36cf4c",
+      "event": "task/progress",
+      "at": "2026-12-03T02:34:35.863940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "dca4a56b-99ed-446a-9010-c045f7efa72f",
+      "event": "task/progress",
+      "at": "2026-12-03T02:34:35.863978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "c6c3e025-44f8-46cc-9c1e-265264a327ed",
+      "event": "review/changes_requested",
+      "at": "2026-12-03T02:34:35.864621Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "c6928b919e68aa30f45394ac74b6614dc3a97e04"
+    },
+    {
+      "event_id": "e6b25f4a-c432-45fe-b9b0-66019cddf5c7",
+      "event": "task/progress",
+      "at": "2026-12-03T02:35:55.090477Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Review fix: keep the started item on while AGENT_START_PROCESS is Busy"
+    },
+    {
+      "event_id": "980dd27a-1051-43ee-b8e0-eb1aac52bcf7",
+      "event": "task/progress",
+      "at": "2026-12-03T02:37:21.965300Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Running full suite after review fix: run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "d97fa436-92a3-469f-ae43-3c61dd3a48c3",
+      "event": "task/progress",
+      "at": "2026-12-03T02:54:45.000763Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Full suite again: test helper no longer adds a pass (manual_release case failed with the barrier)"
+    },
+    {
+      "event_id": "cf994259-fcb4-4172-83fc-04a7e57a00aa",
+      "event": "task/progress",
+      "at": "2026-12-03T03:07:46.517286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f9ea1935-9c57-4f22-b5d4-1fb345638e90",
+      "event": "task/progress",
+      "at": "2026-12-03T03:07:46.555568Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1cc266d1-4259-4eb6-bbb9-6d918c8241d6",
+      "event": "task/progress",
+      "at": "2026-12-03T03:07:46.560863Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c1841165-063b-452b-96d5-52fa8ad74855",
+      "event": "task/progress",
+      "at": "2026-12-03T03:13:39.076325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5a086ad9-2212-4c38-952a-f83dd1151ebf",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "88af1ede-1c6a-4c23-a754-613e11aa561d",
+      "event": "check/passed",
+      "at": "2026-12-03T03:13:39.081678Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "19bb0be0d7a3217d517fdb7ff097e9a3542ecd46",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a9fc7871-79ba-4794-9947-ef290ee2c50b",
+      "event": "ticket/note",
+      "at": "2026-12-03T03:14:05.461551Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 1 fixes: AGENT_START_PROCESS now keeps the item of the process on while Busy (publish_start_process(), called from set_scheduler_state, the START/GRACEFUL_STOP handler and the abort handler): START on while running; GRACEFUL_STOP on and START off while a graceful stop is pending (started, stop requested with Ok, not the automatic stop); both off with Ok/Alert once stopped. No transient Busy; a request that changes nothing gets no update (as the Imager). AGENT_ABORT_PROCESS unchanged. Test helper control(): START waits for the 'Scheduler started'/'start waits' message, GRACEFUL_STOP for GRACEFUL_STOP on or the stop (no wait when stopped), ABORT for the update after the switch-on one. A first attempt used a TASK_NAME barrier request; it made manual_release_lasts_until_the_next_start fail deterministically, because every command adds a pass and the extra pass completed the automatic stop before the owner was seen, so it was dropped. The new test checks the items while running and during the graceful stop, and that AGENT_ABORT_PROCESS was Busy with ABORT off between ABORT and the stop. Docs updated (PROPERTIES.md, guide, SCHEDULER.md). Verification: run_driver_test.py agent_scheduler --no-record 04:54-05:07 EET 271/271 OK; flow check whitespace+unit passed on tree edc081046ff6.",
+      "tokens": null
+    },
+    {
+      "event_id": "dc76541d-f070-4dbc-aaf7-6146884db3e7",
+      "event": "task/progress",
+      "at": "2026-12-03T03:14:13.591593Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d42ff864-ba1b-443f-98a2-72147e75bef6",
+      "event": "review/started",
+      "at": "2026-12-03T03:14:13.592282Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "d4287e69-bb23-46e1-8d46-efbfaeea550c",
+      "event": "task/progress",
+      "at": "2026-12-03T03:14:29.880776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "text": "Reviewer (round 2) launched",
+      "attempt_id": "d6b961e1-a811-4649-8350-792155301b0a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a31d23d0-fc28-4aa7-9a73-8a9097ccd65b",
+      "event": "task/progress",
+      "at": "2026-12-03T03:17:11.928276Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "text": "Running focused scheduler cases: process properties, graceful stop, abort"
+    },
+    {
+      "event_id": "28a51f5c-7e91-43ad-9ce5-253647e9f197",
+      "event": "task/progress",
+      "at": "2026-12-03T03:19:58.916502Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "29df6627-9290-4205-b167-3e051fe230c8",
+      "event": "review/passed",
+      "at": "2026-12-03T03:19:58.917647Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8fa19971-a369-4d72-8577-b28a0d499f30",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "19bb0be0d7a3217d517fdb7ff097e9a3542ecd46"
+    },
+    {
+      "event_id": "7e875399-b3b8-41d3-a1fb-5cad7eb733db",
+      "event": "ticket/note",
+      "at": "2026-12-03T06:02:37.792818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Round 2 review passed. Owner approved commit and merge (2026-12-03). Minor non-blocking notes: comments still calling the item STOP (phase.c:84, test_agent_scheduler.c:2985/8008/8358); no AGENT_START_PROCESS checks for START or ABORT during a graceful stop and the automatic stop. Older behaviour (GRACEFUL_STOP during a pending Alert stop ends Ok) goes to a new ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "1b2eb86c-f0e5-41dc-b1c6-eea8e48e4585",
+      "event": "ticket/closed",
+      "at": "2026-12-03T06:02:38.229785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-03T06:02:38.229755Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7e043c2f624f06556481e4d565c7632eb993d0d2"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c6928b919e68aa30f45394ac74b6614dc3a97e04",
+        "tree": "0403a3cfb545b3ef656a5dad367d1a19b9eb1f9e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T02:22:38.701758Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ebf73d12-c77d-4cb4-b750-055c62b9a1b8/0403a3cfb545-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c6928b919e68aa30f45394ac74b6614dc3a97e04",
+        "tree": "0403a3cfb545b3ef656a5dad367d1a19b9eb1f9e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T02:28:59.230874Z",
+        "duration_s": 380.5,
+        "log": "/tmp/factory-flow/ebf73d12-c77d-4cb4-b750-055c62b9a1b8/0403a3cfb545-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "19bb0be0d7a3217d517fdb7ff097e9a3542ecd46",
+        "tree": "edc081046ff68d35ead1fe5be5b7d01cf176fc5d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T03:07:46.554633Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ebf73d12-c77d-4cb4-b750-055c62b9a1b8/edc081046ff6-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "19bb0be0d7a3217d517fdb7ff097e9a3542ecd46",
+        "tree": "edc081046ff68d35ead1fe5be5b7d01cf176fc5d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T03:13:39.075333Z",
+        "duration_s": 352.5,
+        "log": "/tmp/factory-flow/ebf73d12-c77d-4cb4-b750-055c62b9a1b8/edc081046ff6-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "One convention break; everything else is correct.\n\n1. AGENT_START_PROCESS turns its switch off while the process runs (indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c:660-662; documented in indigo_docs/PROPERTIES.md:778, INDIGO_SCHEDULER_GUIDE.md 'The switches go off again as soon as the request is handled', SCHEDULER.md Scheduler control). Every other agent keeps the started item ON for as long as AGENT_START_PROCESS is Busy and turns it off only when the process ends: Imager indigo_agent_imager.c:3150-3161 (on, Busy) and 1215-1218 (off at end); Mount indigo_agent_mount.c:528 and 971-972; Planner indigo_agent_planner.c:3400-3403 and 3484-3487. Generic clients rely on this. Sequencer.js:1143-1144 reads property.items.GUIDING to see what the guider runs, and AIN highlights the running process button. The ticket asks to follow the conventions of the other agents. As it stands the scheduler shows Busy with no item on. Fix: keep START on while started; while a graceful stop is pending, show GRACEFUL_STOP on (START off), still Busy; turn both off in set_scheduler_state when the scheduler stops. Then adapt process_request() in indigo_test/integration/test_agent_scheduler.c:739-752, the new case and the three documents. Alternatively the owner accepts the deviation explicitly. AGENT_ABORT_PROCESS is fine as is: other agents also publish it Busy with ABORT off.\n\nVerified OK:\n- Rule AT_MOST_ONE and RW match the other agents. The group is 'Scheduler', not 'Agent', which is consistent within the scheduler.\n- AGENT_ABORT_PROCESS: Busy until stopped, Ok at once when already stopped. This matches Imager indigo_agent_imager.c:3237-3249.\n- Self-matching cannot happen. observe_property and agent_delete_property drop the scheduler's own device (indigo_agent_scheduler.c:616, 650). agent_busy_bit only matches the configured imager, mount, guider and solver names (observe.c:96-117), and those must follow their role naming. Planner agent_role() matches by name prefix. send_abort (exec.c:600-602) targets SCRIPTING and GUIDER, and those can never be empty (only SOLVER may be). Sequencer.js abort loop (1136-1153) targets only its own agents.\n- Every stop path goes through stop_scheduler -> set_scheduler_state (exec.c:308-329; callers exec.c:412, 417, 928, 1132, commands.c:744). The final states are therefore set in one place: automatic stop, failed hooks, stop timeout, abort and DELETE_ALL (which does not stop). The unsafe hold keeps started=true, so the property stays Busy. Detach releases both properties. A START during stopping sets AGENT_ABORT_PROCESS Ok (commands.c:703-707).\n- Hooks, unsafe hold and urgent logic are unchanged; only the property interface moved. Messages are unchanged. DRIVER_VERSION is 0x0300003B.\n- Test helper process_request: on_revision > before needs a switch-on update, and only request handling produces one. No race found. For START it can return at the set_scheduler_state update, before the end of the handler, which is no earlier than the old helper. Rebuilt and ran process_properties_follow_the_scheduler 6x, plus stop_lets_the_task_finish, abort_and_delete_running_task and stop_timeout_stops_the_scheduler: all passed. The full suite was not run.\n- Docs are otherwise accurate. git grep finds no AGENT_SCHEDULER_CONTROL, CONTROL.STOP or scheduler 'STOP' item outside .factory2, except the intentional absence assertion at test_agent_scheduler.c:1906. No README changes. No platform code. Formatting is OK.\n\nMinor, not blocking:\n- The new case does not assert that AGENT_ABORT_PROCESS is Busy between ABORT and the stop (test_agent_scheduler.c:1940-1942 checks only the final Ok).\n- A START_PROCESS request with both switches off briefly publishes Busy (commands.c:660-661). The Imager answers Ok directly.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "c6928b919e68aa30f45394ac74b6614dc3a97e04",
+        "tree": "0403a3cfb545b3ef656a5dad367d1a19b9eb1f9e",
+        "at": "2026-12-03T02:34:35.863835Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 2: the round 1 finding is fixed. AGENT_START_PROCESS keeps the item of the process on while Busy (indigo_agent_scheduler_publish.c:149-160). It is called from set_scheduler_state (publish.c:140), start_process (commands.c:713) and abort_process (commands.c:745). Transitions checked against the code: START during a pending graceful stop clears stop_requested, then shows START on, Busy. ABORT during a graceful stop sets stop_state Alert, then shows START on, Busy, and ends Alert. The automatic stop sets automatic_stop after request_stop and calls no publish, so START stays on (exec.c:1190-1191). A failed hook (exec.c:434/439) keeps START on, Busy; the stop timeout (exec.c:928) and a failed startup hook (exec.c:412) end Alert through stop_scheduler. The unsafe hold and a postponed start keep started true, so START is on and Busy, consistent with 'the start waits'. Detach releases the properties without publishing, as before. AGENT_ABORT_PROCESS is Busy with ABORT off, then Ok, matching agent_mount (indigo_agent_mount.c:2459-2467). The framework drops unchanged updates (indigo_bus.c:1229-1258), so the documented 'no update' holds. control() (test_agent_scheduler.c:742-787): START returns on the STATE message, which is published before publish_start_process. Later checks of the process property use wait_process_state, so no assertion depends on that order. The message log is 256 KiB per case process (test_agent_scheduler.c:88), and a full log would make the wait time out with an error rather than pass silently. No leftovers of AGENT_SCHEDULER_CONTROL (git grep). The docs (PROPERTIES.md:709-711 scheduler rows, guide, SCHEDULER.md, SCHEDULER_DATA_MODEL.md) match the code. Formatting is clean and no README was changed. Focused runs at 05:17-05:19 EET all passed: process_properties_follow_the_scheduler, abort_and_delete_running_task, and the filters 'stop' 19/19, 'abort' 17/17, 'unsafe' 20/20, 'manual_release' 3/3. Minor, non-blocking: (1) indigo_agent_scheduler_phase.c:84 and test comments test_agent_scheduler.c:2985, 8008, 8358 still name the item STOP. (2) test_agent_scheduler.c:1985-1987 cannot detect a transient Busy: control() returns without waiting when the scheduler is stopped (test_agent_scheduler.c:757, 770-772), and the property already holds the expected value. START or ABORT during a graceful stop and the automatic stop are not tested for AGENT_START_PROCESS. Pre-existing, out of scope, for the owner: GRACEFUL_STOP during an abort or after a failed hook calls request_stop(Ok) (commands.c:707, exec.c:136-141), overwriting stop_state and stop_text, so the scheduler ends Ok 'Scheduler stopped' instead of Alert.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "19bb0be0d7a3217d517fdb7ff097e9a3542ecd46",
+        "tree": "edc081046ff68d35ead1fe5be5b7d01cf176fc5d",
+        "at": "2026-12-03T03:19:58.916349Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-03T01:14:10.147268Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-03: START becomes an item of AGENT_START_PROCESS; the graceful stop becomes a second item of AGENT_START_PROCESS named GRACEFUL_STOP (not STOP); ABORT becomes AGENT_ABORT_PROCESS.ABORT. Start the ticket at 04:00.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T02:10:30.156903Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer design: AGENT_SCHEDULER_CONTROL removed. AGENT_START_PROCESS (group Scheduler, AT_MOST_ONE) has START (AGENT_SCHEDULER_START_ITEM_NAME \"START\") and GRACEFUL_STOP (AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME); AGENT_ABORT_PROCESS.ABORT (group Scheduler). Each request is published first with its switch on and Busy, then with the switches off (the generic Busy acknowledgement of the command handler is skipped for these two). AGENT_START_PROCESS state: Busy while started (a graceful stop in progress included), otherwise Ok, or Alert when AGENT_SCHEDULER_STATE is Alert; it is updated in set_scheduler_state, so it follows every stop. AGENT_ABORT_PROCESS: Busy from ABORT of a started scheduler until it has stopped, then Ok; Ok at once when the scheduler is stopped; a START before the aborted scheduler stopped sets it Ok. Messages unchanged (they stay on AGENT_SCHEDULER_STATE and the 'stops after the running task' message). No AGENT_PAUSE_PROCESS. DRIVER_VERSION 0x0300003A -> 0x0300003B. Docs use the item name GRACEFUL_STOP wherever they said STOP. New test process_properties_follow_the_scheduler; the test helper control() now waits for the update following the switch-on update (on_revision in the observer cache).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T02:29:25.005802Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer verification: python3 tools/run_driver_test.py agent_scheduler --no-record in the worktree, 04:09-04:22 EET: agent_scheduler 271/271 OK (integration 249/249 including the new process_properties_follow_the_scheduler, simulators 12/12, two servers 10/10). flow check (whitespace, unit) passed on tree 0403a3cfb545.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T03:14:05.460873Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 1 fixes: AGENT_START_PROCESS now keeps the item of the process on while Busy (publish_start_process(), called from set_scheduler_state, the START/GRACEFUL_STOP handler and the abort handler): START on while running; GRACEFUL_STOP on and START off while a graceful stop is pending (started, stop requested with Ok, not the automatic stop); both off with Ok/Alert once stopped. No transient Busy; a request that changes nothing gets no update (as the Imager). AGENT_ABORT_PROCESS unchanged. Test helper control(): START waits for the 'Scheduler started'/'start waits' message, GRACEFUL_STOP for GRACEFUL_STOP on or the stop (no wait when stopped), ABORT for the update after the switch-on one. A first attempt used a TASK_NAME barrier request; it made manual_release_lasts_until_the_next_start fail deterministically, because every command adds a pass and the extra pass completed the automatic stop before the owner was seen, so it was dropped. The new test checks the items while running and during the graceful stop, and that AGENT_ABORT_PROCESS was Busy with ABORT off between ABORT and the stop. Docs updated (PROPERTIES.md, guide, SCHEDULER.md). Verification: run_driver_test.py agent_scheduler --no-record 04:54-05:07 EET 271/271 OK; flow check whitespace+unit passed on tree edc081046ff6.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T06:02:37.792102Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Round 2 review passed. Owner approved commit and merge (2026-12-03). Minor non-blocking notes: comments still calling the item STOP (phase.c:84, test_agent_scheduler.c:2985/8008/8358); no AGENT_START_PROCESS checks for START or ABORT during a graceful stop and the automatic stop. Older behaviour (GRACEFUL_STOP during a pending Alert stop ends Ok) goes to a new ticket.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "7e043c2f624f06556481e4d565c7632eb993d0d2",
+      "tree": "edc081046ff68d35ead1fe5be5b7d01cf176fc5d",
+      "base": "master",
+      "at": "2026-12-03T06:02:38.025752Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-03T01:09:27.820096Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-03T01:14:10.288987Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4776051.957,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 48,
+    "sha256": "3970b319ad2611946b3d7f4dc44e3ece53873797b8b37e29a2365149cbc8e4d5"
+  }
+}
