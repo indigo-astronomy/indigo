@@ -81,7 +81,7 @@ const scheduler_process_transition scheduler_process_transitions[] = {
 	{ PROCESS_BIT(PROCESS_RUNNING), PROCESS_HOLD_RUN },
 	// safe for SAFE_DELAY at a decision
 	{ PROCESS_BIT(PROCESS_HOLD_START) | PROCESS_BIT(PROCESS_HOLD_RUN), PROCESS_RUNNING },
-	// STOP, ABORT, a failed night start, resume, safe or unsafe hook
+	// GRACEFUL_STOP, ABORT, a failed night start, resume, safe or unsafe hook
 	{ PROCESS_BIT(PROCESS_RUNNING) | PROCESS_BIT(PROCESS_HOLD_START) | PROCESS_BIT(PROCESS_HOLD_RUN) | PROCESS_BIT(PROCESS_AUTOMATIC_STOP), PROCESS_STOP_REQUESTED },
 	// all tasks finished
 	{ PROCESS_BIT(PROCESS_RUNNING), PROCESS_AUTOMATIC_STOP },

@@ -703,8 +703,8 @@ static void start_process(indigo_device *device, indigo_property *request) {
 			indigo_update_property(device, ABORT_PROCESS_PROPERTY, NULL);
 		}
 	} else if (stop) {
-		if (PRIVATE_DATA->started) {
-			request_stop(device, INDIGO_OK_STATE, "Scheduler stopped");
+		// a graceful stop does not replace a pending abort or the stop after a failed hook
+		if (PRIVATE_DATA->started && request_stop(device, INDIGO_OK_STATE, "Scheduler stopped")) {
 			if (PRIVATE_DATA->phase != RUN_IDLE) {
 				indigo_send_message(device, NULL, "The scheduler stops after the running task");
 			}

@@ -939,17 +939,21 @@ static bool line_value(const char *property_name, const char *line, const char *
 	return view_lines(property_name, &header, NULL, 0) >= 0 && row_value(&header, line, column, value);
 }
 
-// whether the index-th row of the timeline has every value of the specification
-static bool timeline_row(int index, const char *spec) {
+// waits until the index-th row of the timeline has every value of the specification; the timeline is published after the history and the state in the same pass
+static bool wait_timeline_row(int index, const char *spec, double timeout) {
 	static char rows[256][ROW_SIZE];
 	view_header header;
-	int count = view_lines(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, &header, rows, 256);
-	if (index >= count || index >= 256 || !row_matches(&header, rows[index], spec)) {
-		fprintf(stderr, "row %d of the timeline has not %s:\n", index, spec);
-		print_rows(rows, count < 256 ? count : 256);
-		return false;
+	int count = -1;
+	for (double t = 0; t < timeout; t += 0.02) {
+		count = view_lines(AGENT_SCHEDULER_TIMELINE_PROPERTY_NAME, &header, rows, 256);
+		if (index < count && index < 256 && row_matches(&header, rows[index], spec)) {
+			return true;
+		}
+		indigo_usleep(20000);
 	}
-	return true;
+	fprintf(stderr, "Timeout waiting for row %d of the timeline with %s:\n", index, spec);
+	print_rows(rows, count < 256 ? count : 256);
+	return false;
 }
 
 static int history_count(void) {
@@ -2556,6 +2560,49 @@ static void abort_runs_the_shutdown_hook(void) {
 	ASSERT_TRUE(message_position("Task 'Long' aborted") < message_position("Starting hook 'Close'"));
 }
 
+// GRACEFUL_STOP while an abort is pending changes nothing: AGENT_START_PROCESS stays Busy with START on and the scheduler ends in Alert with the reason of the abort
+static void graceful_stop_keeps_a_pending_abort(void) {
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(5)));
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, true);
+	indigo_usleep(500000);
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_message("Scheduler aborted", 1, 5));
+	ASSERT_EQ_INT(0, count_messages("Scheduler stopped"));
+	ASSERT_EQ_INT(0, count_messages("The scheduler stops after the running task"));
+}
+
+// an abort replaces a graceful stop on its way: AGENT_START_PROCESS turns from GRACEFUL_STOP to START, stays Busy and ends in Alert
+static void abort_replaces_a_graceful_stop(void) {
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Long\n" BODY_WAIT(30)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 5));
+	ASSERT_TRUE(wait_task_state("Long", "RETRY", 10));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_ABORT_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_message("Scheduler aborted", 1, 5));
+	ASSERT_EQ_INT(0, count_messages("Scheduler stopped"));
+}
+
 static void start_during_shutdown_hook_continues(void) {
 	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(3)));
@@ -2565,18 +2612,24 @@ static void start_during_shutdown_hook_continues(void) {
 	ASSERT_TRUE(wait_message("Task 'First' completed", 1, 15));
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	// an edit of the running hook waits until it ends
 	char message[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Close\n" BODY_WAIT(1), INDIGO_BUSY_STATE, message));
 	ASSERT_TRUE(strstr(message, "after the task ends") != NULL);
 	REQUIRE(upload("// @task Second\n" BODY_WAIT(1)));
+	// START during the graceful stop turns AGENT_START_PROCESS back to START
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
 	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 2, 15));
 	ASSERT_TRUE(wait_message("Task 'Second' completed", 1, 15));
-	// the automatic stop after the last task runs the shutdown hook again
+	// the automatic stop after the last task runs the shutdown hook again; it is no graceful stop, AGENT_START_PROCESS stays Busy with START on and ends Ok
+	ASSERT_TRUE(wait_message("Starting hook 'Close'", 2, 15));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 2, 15));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
 }
 
 static void night_hooks_run_at_dusk_and_dawn(void) {
@@ -2872,6 +2925,31 @@ static void failed_night_start_runs_the_shutdown_hook(void) {
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
 }
 
+// GRACEFUL_STOP while the stop after a failed hook is pending changes nothing: AGENT_START_PROCESS stays Busy with START on and the scheduler ends in Alert with the failure
+static void graceful_stop_keeps_a_failed_hook_stop(void) {
+	REQUIRE(upload("// @task Bad evening\nif (!scheduler_task.estimate) { throw new Error(\"no cooler\"); }\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(5)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(set_night_hooks("Bad evening", "", ""));
+	// the scheduler starts in the night
+	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Bad evening' failed: Error: no cooler", 1, 15));
+	ASSERT_TRUE(wait_message("Starting hook 'Close'", 1, 15));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME, true);
+	indigo_usleep(500000);
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(wait_message("The night start hook failed, the scheduler stopped", 1, 5));
+	ASSERT_EQ_INT(0, count_messages("Scheduler stopped"));
+	ASSERT_EQ_INT(0, count_messages("The scheduler stops after the running task"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
+}
+
 static void failed_resume_runs_the_shutdown_hook(void) {
 	time_t later = minute_ahead(20);
 	char start[32], text[256];
@@ -2982,7 +3060,7 @@ static void night_end_and_shutdown_share_a_task(void) {
 	REQUIRE(start_in_night("Morning", "Morning"));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 3, true));
 	ASSERT_TRUE(wait_message("Starting hook 'Morning'", 1, 30));
-	// STOP while the night end hook runs: the shutdown hook names the same task, which runs once
+	// GRACEFUL_STOP while the night end hook runs: the shutdown hook names the same task, which runs once
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 15));
 	indigo_usleep(1000000);
@@ -4831,10 +4909,10 @@ static void history_records_runs(void) {
 	ASSERT_STREQ(expected_night, night);
 	// the timeline starts with the rows of the history, the same rows
 	ASSERT_TRUE(wait_timeline_composed(5, 10));
-	ASSERT_TRUE(timeline_row(2, "NAME=Victim;REPEAT=0/1;PRIORITY=low 10;STATE=PREEMPTED;REASON=by Rush"));
+	ASSERT_TRUE(wait_timeline_row(2, "NAME=Victim;REPEAT=0/1;PRIORITY=low 10;STATE=PREEMPTED;REASON=by Rush", 5));
 	static const char *timeline_states[] = { "STATE=SUCCEEDED", "STATE=FAILED", "STATE=PREEMPTED", "STATE=SUCCEEDED", "STATE=ABORTED" };
 	for (int i = 0; i < 5; i++) {
-		ASSERT_TRUE(timeline_row(i, timeline_states[i]));
+		ASSERT_TRUE(wait_timeline_row(i, timeline_states[i], 5));
 	}
 	// every row is in the log
 	static char content[65536];
@@ -5076,11 +5154,11 @@ static void timeline_lists_history_then_plan(void) {
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 15));
 	ASSERT_TRUE(wait_history_count(5, 5));
-	ASSERT_TRUE(history_row("Long #2", 0, (char[ROW_SIZE]){ 0 }));
+	ASSERT_TRUE(history_matches("Long #2", 0, "STATE=ABORTED"));
+	// the stopped period the ABORT began is active, nothing runs; the timeline of that pass follows the history and the state
+	ASSERT_TRUE(wait_timeline_row(5, "KIND=stopped;STATE=ACTIVE;REASON=Scheduler aborted", 10));
 	ASSERT_TRUE(wait_timeline_composed(5, 10));
-	ASSERT_TRUE(timeline_row(4, "ID=#3.2;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=ABORTED"));
-	// the stopped period the ABORT began is active, nothing runs
-	ASSERT_TRUE(timeline_row(5, "KIND=stopped;STATE=ACTIVE;REASON=Scheduler aborted"));
+	ASSERT_TRUE(wait_timeline_row(4, "ID=#3.2;NAME=Long;REPEAT=0/2;PRIORITY=low 10;STATE=ABORTED", 5));
 	ASSERT_TRUE(wait_plan_contains("STATE=RUNNING", false, 5));
 }
 
@@ -5125,7 +5203,7 @@ static void history_window_limits_the_timeline(void) {
 	ASSERT_TRUE(wait_task_state("Runner", "RUNNING", 20));
 	REQUIRE(time(NULL) < recent_end + 3600);
 	ASSERT_TRUE(wait_timeline_composed(1, 5));
-	ASSERT_TRUE(timeline_row(0, recent_text));
+	ASSERT_TRUE(wait_timeline_row(0, recent_text, 5));
 	static char timeline_rows[16][ROW_SIZE];
 	view_header header;
 	bool present = true;
@@ -8005,7 +8083,7 @@ static void set_remote_owner(bool scheduler) {
 	indigo_update_property(&remote_scripting, remote_owner_property, NULL);
 }
 
-// START, STOP and START again before the effect of the first take is seen: the release of the STOP lands after that take and is the scheduler's own
+// START, GRACEFUL_STOP and START again before the effect of the first take is seen: the release of the GRACEFUL_STOP lands after that take and is the scheduler's own
 static void release_after_an_unseen_take_is_no_manual_release(void) {
 	REQUIRE(attach_scripting_standin());
 	REQUIRE(set_agent(AGENT_SCHEDULER_AGENTS_SCRIPTING_ITEM_NAME, REMOTE_SCRIPTING));
@@ -8355,7 +8433,7 @@ static void startup_hook_waits_for_another_sequence(void) {
 	ASSERT_TRUE(message_position("Hook 'Prep' completed") < message_position("Starting task 'Work'"));
 }
 
-// STOP while a sequence started by hand runs: the shutdown hook cannot run and that is told; a shutdown hook naming no task is told too
+// GRACEFUL_STOP while a sequence started by hand runs: the shutdown hook cannot run and that is told; a shutdown hook naming no task is told too
 static void shutdown_hook_that_cannot_run_is_reported(void) {
 	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
 	REQUIRE(set_hooks("", "Close", ""));
@@ -8823,6 +8901,8 @@ static const indigo_test_case cases[] = {
 	{ "urgent_task_cannot_be_a_hook", urgent_task_cannot_be_a_hook },
 	{ "failed_startup_hook_stops_the_scheduler", failed_startup_hook_stops_the_scheduler },
 	{ "abort_runs_the_shutdown_hook", abort_runs_the_shutdown_hook },
+	{ "graceful_stop_keeps_a_pending_abort", graceful_stop_keeps_a_pending_abort },
+	{ "abort_replaces_a_graceful_stop", abort_replaces_a_graceful_stop },
 	{ "start_during_shutdown_hook_continues", start_during_shutdown_hook_continues },
 	{ "views_agree_on_every_run", views_agree_on_every_run },
 	{ "task_list_is_defined_again_only_on_add_and_delete", task_list_is_defined_again_only_on_add_and_delete },
@@ -8858,6 +8938,7 @@ static const indigo_test_case cases[] = {
 	{ "resume_hook_after_idle", resume_hook_after_idle },
 	{ "idle_without_resume_behaves_as_before", idle_without_resume_behaves_as_before },
 	{ "failed_night_start_runs_the_shutdown_hook", failed_night_start_runs_the_shutdown_hook },
+	{ "graceful_stop_keeps_a_failed_hook_stop", graceful_stop_keeps_a_failed_hook_stop },
 	{ "failed_resume_runs_the_shutdown_hook", failed_resume_runs_the_shutdown_hook },
 	{ "shared_hook_task_runs_once", shared_hook_task_runs_once },
 	{ "visibility_shared_startup_and_night_start_hook_does_not_delay_the_first_run", visibility_shared_startup_and_night_start_hook_does_not_delay_the_first_run },

@@ -133,7 +133,11 @@ static void apply_pending_edit(indigo_device *device, scheduler_task *task, int 
 	}
 }
 
-void request_stop(indigo_device *device, indigo_property_state state, const char *text) {
+// a stop with Ok never lowers a pending stop with Alert, an abort or a failed hook, which keeps its state and text; returns false then
+bool request_stop(indigo_device *device, indigo_property_state state, const char *text) {
+	if (PRIVATE_DATA->stop_requested && PRIVATE_DATA->stop_state == INDIGO_ALERT_STATE && state != INDIGO_ALERT_STATE) {
+		return false;
+	}
 	scheduler_process_state from = process_state(device);
 	PRIVATE_DATA->stop_requested = true;
 	PRIVATE_DATA->automatic_stop = false;
@@ -141,6 +145,7 @@ void request_stop(indigo_device *device, indigo_property_state state, const char
 	INDIGO_COPY_VALUE(PRIVATE_DATA->stop_text, text);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 	check_process_transition(device, from);
+	return true;
 }
 
 // -------------------------------------------------------------------------------- Observation data

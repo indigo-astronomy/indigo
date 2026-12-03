@@ -462,7 +462,7 @@ extern scheduler_process_state process_state(indigo_device *device);
 extern void check_process_transition(indigo_device *device, scheduler_process_state from);
 extern void release_owner(indigo_device *device);
 extern void set_reason(indigo_device *device, const char *reason);
-extern void request_stop(indigo_device *device, indigo_property_state state, const char *text);
+extern bool request_stop(indigo_device *device, indigo_property_state state, const char *text);
 extern void capture_original(indigo_device *device);
 extern void stop_scheduler(indigo_device *device, indigo_property_state state, const char *message);
 extern void begin_stop(indigo_device *device, stop_reason reason);
