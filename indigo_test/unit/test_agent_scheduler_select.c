@@ -795,7 +795,7 @@ static void regression_case(regression_result *result) {
 }
 
 // slot, reason, urgent slot, all finished, hash; the first four columns are recorded from the first extracted version of indigo_agent_scheduler_select.c,
-// before any later edit, and are unchanged; the hash column was recorded again in step 3 of SCHEDULER_DATA_MODEL.md, when it changed from the light labels
+// before any later edit, and are unchanged; the hash column was recorded again when the task list became the text table of SCHEDULER_DATA_MODEL.md section 5.1 and changed from the light labels
 // and lights of AGENT_SCHEDULER_TASK_STATE to the rows and the state of AGENT_SCHEDULER_TASKS; compiled with -DRECORD_GOLDEN the case prints these lines
 static const regression_result golden[REGRESSION_CASES] = {
 	{ 56, 0, -1, 0, 0x30e3621fu },

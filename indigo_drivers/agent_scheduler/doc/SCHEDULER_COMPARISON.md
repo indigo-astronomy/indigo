@@ -92,7 +92,7 @@ All constraints must hold for the whole duration of the run, not only at its sta
 - `@moon` and `@illumination`;
 - `@twilight`.
 
-The duration is estimated by running the body once in estimation mode, and it is replaced by the measured duration after the first run.
+The duration is estimated by running the body once in estimation mode, and it is replaced by the measured duration after the first successful run.
 
 ACP checks the start and the end of a run. Most of the others check the start, or rely on triggers that stop a run part-way through. APT starts a plan when its trigger fires; "execute till time/altitude" repeats a shorter plan and cancels a longer one at the start of the next exposure after the limit, so a plan is cut rather than kept from starting.
 
@@ -124,13 +124,13 @@ None of the other schedulers plans the whole night with a guarantee that no run 
 
 ### 5. The plan is visible and explained
 
-`AGENT_SCHEDULER_PLAN` applies exactly the rules of the live scheduler. It shows every planned run of the night with its time. A task without a run in it has the flag `unplanned` in the task list, with the reason, for example `#7 | M42 | QUEUED | unplanned | normal 50 | 0/1 | 1 | 1h00 set | - | - | sun above -18°`. A WAITING task has its reason there too, for example `target below the altitude limit`, or `target below the horizon before the end of the run` for a target that would set during the run. `REASON` always says why nothing runs; while the tasks wait for their constraints it names the next planned run in both strategies, for example `Soul starts at 21:15 UTC, as planned`, or says `no task can run tonight`. `AGENT_SCHEDULER_HISTORY` keeps the outcome of every run, and `AGENT_SCHEDULER_TIMELINE` shows the recent runs and the plan in one table, with the same columns.
+`AGENT_SCHEDULER_PLAN` applies exactly the rules of the live scheduler. It shows every planned run of the night with its time. A task without a run in it has the flag `unplanned` in the task list, with the reason, for example `#7 | M42 | QUEUED | unplanned | normal 50 | 0/1 | 1 | 1h00 set | - | - | sun above -18°`. A WAITING task has its reason there too, for example `target below the altitude limit`, or `target below the horizon before the end of the run` for a target that would set during the run. `REASON` always says why nothing runs; while the tasks wait for their constraints it names the next planned run in both strategies, for example `Soul starts at 21:15 UTC, as planned`, or says `no task can run tonight`. A history log file keeps the outcome of every run, `AGENT_SCHEDULER_HISTORY` shows the newest runs (256 by default), and `AGENT_SCHEDULER_TIMELINE` shows the recent runs, the running run and the plan in one table, oldest first, with the same columns.
 
 Voyager and N.I.N.A. Target Scheduler offer previews. In Ekos and SGP the plan is mostly seen as it happens. APT shows the list of triggers the user set up, not a computed plan of the night.
 
 ### 6. Hooks cover the whole night
 
-The hooks are `STARTUP`, `SHUTDOWN`, `IDLE`, `NIGHT_START`, `NIGHT_END` and `RESUME`. They are ordinary tasks, so they can use everything a sequence can do, for example:
+The hooks are `STARTUP`, `SHUTDOWN`, `IDLE`, `NIGHT_START`, `NIGHT_END` and `RESUME`, and `UNSAFE` and `SAFE` for the safety hold (below). They are ordinary tasks, so they can use everything a sequence can do, for example:
 
 - cool the camera;
 - open the dome;
@@ -164,7 +164,7 @@ The scheduler, the equipment and the client can be on different machines, and th
 ### 9. Safety handling with hysteresis (level with the best)
 
 The scheduler follows the `SAFE` light of `AGENT_AUX_SAFETY`. When the conditions become unsafe, it enters the unsafe hold at once:
-- the running task is aborted and queued again; the interruption uses no retry, and `@preempted` does not apply;
+- the running task is aborted; with `@preempted retry`, the default, it is queued again without using a retry, with `@preempted fail` it fails;
 - every running hook is aborted except `SHUTDOWN`, `NIGHT_END` and `UNSAFE`, and so is a sequence started by hand;
 - the `UNSAFE` hook runs once, for example to park and close;
 - during the hold no task, no urgent task and no hook starts, except `NIGHT_END` at dawn.
@@ -210,7 +210,6 @@ Ekos, N.I.N.A. Target Scheduler and ACP support a custom horizon for trees and b
 ### 6. Open items
 
 - **No time limit:** `@duration` is a planning value, not a time limit. The `@timeout` key is planned but not implemented.
-- **Fixed Scripting Agent:** the Scripting Agent that runs the tasks is the local one. Selecting it through the related-agents list is planned.
 - **Settings carry over:** agent settings left by one task carry over into the next, for example meridian flip, HA limits and filter offsets.
 
 ## Professional schedulers

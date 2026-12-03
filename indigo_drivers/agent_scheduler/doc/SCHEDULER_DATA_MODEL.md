@@ -1,92 +1,109 @@
 # Scheduler Agent: task and run identities, views as text tables
 
-Status: implemented. It describes the change of the Scheduler Agent in four steps; the current behaviour is described in [SCHEDULER.md](SCHEDULER.md). Implemented: step 1, the task, run and event IDs of section 2, `AGENT_SCHEDULER_TASK_<id>` (5.2), the removal of `MOVE_UP` and `MOVE_DOWN`, the commands and hooks by `#<id>` (5.7), and `AGENT_SCHEDULER_RESTORE_STATE` with the `STATUS` fields; step 2, the record store of section 3 with the finished records, the running run and the `hold` and `stopped` events, the row format of section 4, `AGENT_SCHEDULER_HISTORY` with `HEADER` and the window of `NIGHTS` (5.5), `AGENT_SCHEDULER_HISTORY_QUERY` and `AGENT_SCHEDULER_HISTORY_RESULT` (5.6), the load rule of 6.1 with the log file, and the log file of 6.2; `AGENT_SCHEDULER_RESTORE_HISTORY` is removed; step 3, the planned records, `publish_views()`, `AGENT_SCHEDULER_TASKS` (5.1), which replaces `AGENT_SCHEDULER_TASK_STATE`, the text properties `AGENT_SCHEDULER_PLAN` and `AGENT_SCHEDULER_TIMELINE` (5.3, 5.4), which replace the light lists, and `CURRENT` with the run ID (5.7); step 4, the task limit of 1024 of section 7, with the sky data only for the tasks that need it ([SCHEDULER.md, Task limit](SCHEDULER.md#task-limit)). Open decision 4 stays open: the task texts stay in the configuration until the load time has been measured on a Raspberry Pi. Decided in step 3: the timeline lists the active event (`ACTIVE`, `END` equal to `START` until it ends) beside the running run; `AGENT_SCHEDULER_TASKS` is Busy while a task or a hook runs; a record belongs to the history window when its end falls in it. Dropped by the owner on 2026-12-03: `AGENT_SCHEDULER_HISTORY_QUERY` and `AGENT_SCHEDULER_HISTORY_RESULT` (5.6) and the `NIGHTS` item of `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` with the history window of nights (5.5); instead `AGENT_SCHEDULER_HISTORY` shows the newest `AGENT_SCHEDULER_HISTORY_LENGTH` entries, default 256, while the log file keeps every row, and `CLEAR_HISTORY` empties the log without a renamed copy, see [SCHEDULER.md, Run history](SCHEDULER.md#run-history) and [History log](SCHEDULER.md#history-log). The text below keeps the original design.
+Status: implemented. This document describes the data model of the Scheduler Agent as it is: the task, run and event IDs, the record store, the row format, the views and their order, the persistence and the limits. The behaviour of the scheduler around it is described in [SCHEDULER.md](SCHEDULER.md), its use in the [user guide](../../../indigo_docs/INDIGO_SCHEDULER_GUIDE.md), and the properties in [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#scheduler-agent). The section numbers are referenced from comments in the code. One point is still open, see [section 9](#9-open-point).
 
 ## 1. Goals
 
 - The agent publishes ready views: the task list with the attributes of every task, the plan, the timeline and the history. A client never searches or merges lists to build a view.
 - Every view is readable by a person in a generic client and with `indigo_prop_tool get -f`.
-- History is a log of runs. It survives the deletion or renaming of a task.
+- The history is a log of runs. It survives the deletion or renaming of a task.
 - Tasks and runs have stable identities that people can read, that link the views to each other and to the frames on disk.
-- Apart from one text property per task, which changes only when the task is edited, the number of properties does not depend on the number of tasks, so that the task limit can be raised from 128 to 1024.
-- The behaviour of scheduling, selection, COMPACT and VISIBILITY does not change.
+- Apart from one text property per task, which changes only when the task is edited, the number of properties does not depend on the number of tasks, so the agent holds up to 1024 tasks.
+- The data model does not change the behaviour of scheduling, selection, `COMPACT` and `VISIBILITY`.
 
 Two ideas are taken from the Planner Agent:
 
-1. **One source of truth.** The agent keeps all runs, finished, running and planned, in one internal record store. The run views come from the record store and the task list from the task table; all are built by the same function at the end of each pass, so they cannot contradict each other.
+1. **One source of truth.** The agent keeps all runs, finished, running and planned, and the events in one internal record store. The run views come from the record store and the task list from the task table; all are built by the same function at the end of each pass, so they cannot contradict each other.
 2. **Strict ISO 8601 UTC times** (`2026-12-01T18:02:15Z`) in every view and in the log. They remain readable, and every language parses them without ambiguity.
 
 ## 2. Identities
 
 ### 2.1 Task ID
 
-- A positive integer assigned by the agent when a task is added (`ADD_TASK`, `URGENT_TASK`). It is written `#42` in the views and `42` as an item name.
-- It is never reused, also after a delete, `DELETE_ALL` or `CLEAR_HISTORY`, while the configuration is kept. The next free ID is a counter saved with the configuration; at load it never falls below an ID already in use (section 6.1).
+- A positive integer that the agent gives a task when it is added (`ADD_TASK`, `URGENT_TASK`). It is written `#42` in the views and in commands and `42` in property and item names.
+- It is never given again while the configuration is kept, also not after a delete, `DELETE_ALL` or `CLEAR_HISTORY`. The next free ID is a counter saved with the configuration; at load it never falls below an ID still in use or still in the history log, see the load rule in section 6.1.
+- IDs run from 1 to 2147483646. Once the last one is given, the IDs are used up and `ADD_TASK` and `URGENT_TASK` are refused with `Task rejected: the task IDs are used up` (`Urgent task rejected: ...`).
 - It never changes. A rename keeps the ID, so the history stays linked.
-- The name stays the display name taken from `@task`, 1–40 bytes. Names stay unique among stored and urgent tasks, compared without regard to case, as now; `|` and control characters remain refused in names, as now. A name starting with `#` is refused, so `#<n>` in a command always means a task ID.
-- Commands accept `#42` or the name wherever they accept a task today, so existing clients keep working with names.
-- **The task text is never changed by the agent.** It is stored and returned byte for byte as the client uploaded it. The ID is not written into the text; it is the number in the name of the task's property, `AGENT_SCHEDULER_TASK_42` (section 5.2), and it appears in the task list and in the saved status. A task copied to another agent or profile therefore carries no ID and simply gets a new one there.
-- **The ID is also the tie order.** Where the score, or the value of a VISIBILITY plan, ties, the task with the lower ID wins, that is the older task. `MOVE_UP` and `MOVE_DOWN` are removed: a preference between tasks is expressed by the priority level (0–100 within a class).
+- The name stays the display name taken from `@task`, 1–40 bytes, unique among stored and urgent tasks, compared without regard to case. `|` and control characters are refused in names. A name starting with `#` is refused, so `#<n>` in a command always means a task ID.
+- `AGENT_SCHEDULER_TASK_NAME`, `AGENT_SCHEDULER_DELETE_TASK` and the items of `AGENT_SCHEDULER_HOOKS` accept `#42` or the name.
+- **The agent never changes a task text.** It stores the text and returns it byte for byte as the client uploaded or edited it. The ID is not written into the text; it is the number in the name of the task's property, `AGENT_SCHEDULER_TASK_42` (section 5.2), and it appears in the task list and in the saved status. A task copied to another agent or profile therefore carries no ID and simply gets a new one there.
+- **The ID is also the tie order.** Where the score, or the value of a `VISIBILITY` plan, ties, the task with the lower ID wins, that is the older task. A preference between tasks is expressed by the priority level (0–100 within a class); there are no commands that move a task.
 
 ### 2.2 Run ID
 
-- `#<task ID>.<run number>`, for example `#42.3`. The run number counts every start of the task, also failed, preempted, aborted and unsafe runs (runs aborted by the unsafe hold) and hook runs. It starts at 1, is saved with the task and is never reused.
-- A run gets its number when it starts. A planned run shows the number it will get if it is the next run of its task to start (`#42.4`); when the plan changes, the number goes to whichever run of that task starts next. The history therefore has no gaps.
+- `#<task ID>.<run number>`, for example `#42.3`. The run number counts every start of the task: successful, failed, preempted, aborted and unsafe runs (runs aborted by the unsafe hold), and hook runs. It starts at 1, is taken when the run starts, is saved with the task (`next_run` in `STATUS`, section 6.1) and is never given again.
+- A planned run shows the number it gets if it is the next run of its task to start (`#42.4`); when the plan changes, the number goes to whichever run of that task starts next. The history therefore has no gaps.
 - The progress towards `@repeat` is a separate column (`REPEAT 2/3`), because a retried run has a new run ID but counts towards the same repeat.
-- `SCHRUN` in the FITS headers becomes the run ID (`#42.3`), and `SCHTASK` stays the name. Every frame leads to exactly one history line.
-- A run lost in a crash is the exception: it has no history line, its frames lead to none, and its run number may be given again, because the start of a run is not saved (section 6.2).
+- `SCHRUN` in the FITS headers is the run ID (`#42.3`), and `SCHTASK` is the name. Every frame leads to exactly one history row.
+- A run lost in a crash is the exception: it has no history row, its frames lead to none, and its run number may be given again, because the start of a run is not saved (section 6.2).
 
 ### 2.3 Event ID
 
-- `E<n>`, for example `E17`, from a counter saved with the configuration, never reused while the configuration is kept; at load the counter follows the same rule as the task ID (section 6.1).
-- Events are periods without task work that explain gaps in the timeline: `hold` (the unsafe hold, from its start to its end) and `stopped` (from `STOP`, `ABORT` or the automatic stop to the next `START`).
+- `E<n>`, for example `E17`, from a counter saved with the configuration, never given again while the configuration or the current history log is kept; at load the counter follows the same rule as the task ID (section 6.1).
+- Events are periods without task work that explain gaps in the timeline. There are two kinds:
+  - `hold`: the unsafe hold, from its start to its end; its reason is `unsafe conditions`, or `no safety information` when missing safety information counts as unsafe;
+  - `stopped`: from the stop of a started scheduler (`STOP`, `ABORT`, the automatic stop, a failed hook or a stop timeout) to the next `START`; its reason is the message of the stop, such as `Scheduler stopped`, `Scheduler aborted` or `All tasks finished, the scheduler stopped`.
+- At most one event of each kind is active at a time. A stop ends an active hold.
 
 ## 3. Record store, the single source of truth
 
-The agent keeps one array of records:
+The agent keeps one record store. A record is a run or an event:
 
 | Field | Meaning |
 |---|---|
-| `id` | run ID or event ID |
-| `task` | task ID, 0 for an event |
-| `name` | task name when the record was created; it is not updated by a rename |
+| `task`, `number` | the run ID `#<task>.<number>`, or the event ID `E<number>` with `task` 0 |
+| `name` | the task name when the record was made, at the start of the run; it is not changed by a rename; empty for an event |
 | `kind` | `task`, `urgent`, `hook`, `hold`, `stopped` |
-| `priority` | the priority column, as now: `normal 50`, `urgent`, `hook night end` |
-| `night` | date of the evening on which the record's night started |
-| `start`, `end` | UTC seconds; `end` is the expected end while `PLANNED` or `RUNNING` |
+| `priority` | the priority column: `normal 50`, `urgent`, `hook night end`; empty for an event |
+| `night` | the date of the evening on which the record's night started |
+| `start`, `end` | UTC seconds; `end` is the expected end while `PLANNED` or `RUNNING`, and equal to `start` while an event is `ACTIVE` |
 | `state` | `PLANNED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `PREEMPTED`, `ABORTED`, `UNSAFE`; for events `ACTIVE`, `ENDED` |
-| `repeat` | `<done>/<repeat>` when the record was made, `-` for hooks and events |
-| `quality` | the run quality of the strategies: expected for a planned run, achieved for a finished one; `-` without `@target` |
-| `reason` | as the reason column today |
+| `done`, `repeat` | `<done>/<repeat>`: the successful runs of the task's repeat count, before a planned or running run and after a finished one; none (`-`) for hooks and events |
+| `quality` | the run quality of the strategies in percent: expected for a planned or running run, achieved for a finished one (the expected one when the sky grid no longer covers its start); none (`-`) without `@target` |
+| `reason` | the free text: the failure reason, `by <urgent task>`, `deleted`, `unsafe conditions`, `did not stop in time`, `agent stopped`, `meridian flip` for a planned run, the reason of an event; at most 511 bytes, tabs and line breaks become spaces |
 
-- **Finished records** are kept for the history window, loaded from the log file at startup, and appended to the log file when they end.
-- **The running record** is created at the start of a run or event.
-- **Planned records** are replaced as a whole by every new plan.
+The store has four parts:
 
-`publish_views()` runs once at the end of a pass. It builds the three run views (plan, timeline, history) from the store and the task list from the tasks, and publishes those that changed, in a fixed order. No other code writes view text.
+- **Finished records**, the newest `AGENT_SCHEDULER_HISTORY_LENGTH` of them in the order in which they ended. They are read from the log file at every configuration load, and every record that ends is appended to the log file and to them; at the length the oldest one leaves the store, not the log.
+- **The running record**, created when a task or hook run starts and finished when it ends.
+- **The active events**, at most one `hold` and one `stopped`, created when the event begins and finished when it ends.
+- **Planned records**, replaced as a whole by every new plan. They are the runs of the plan that are not running.
+
+`publish_views()` runs once at the end of every pass. It builds the three run views (plan, timeline, history) from the store and the task list from the task table, and publishes those that changed, in a fixed order. No other code writes view text. The run views are built again only when the store changed, the timeline window changed or a record can have left it.
 
 ## 4. Row format
 
-The plan, the timeline and the history share one row format, so their lines line up and one parser reads all three:
+The plan, the timeline and the history share one row format, so their rows line up and one parser reads all three. The `HEADER` item of each is:
 
 ```text
 NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON
 ```
 
-- Columns are separated by ` | `. Empty columns are `-`.
-- `REASON` is always the last column. A parser splits a line into as many columns as the header has, and the last column takes the rest, so a reason may contain `|`.
-- Times are `YYYY-MM-DDTHH:MM:SSZ`. `NIGHT` is `YYYY-MM-DD`.
-- Lines are separated by a line feed, with none after the last.
-- The `HEADER` item gives the column names. New columns are only ever added before `REASON`, and a client finds columns by name in the header.
+- Columns are joined by ` | `: space, pipe, space. A row has the 11 columns of the header in this order. An empty column is `-`.
+- `REASON` is always the last column. A parser splits a row into as many columns as the header has, and the last column takes the rest, so a reason may contain ` | `.
+- `START` and `END` are `YYYY-MM-DDTHH:MM:SSZ`. `NIGHT` is `YYYY-MM-DD`: the UTC date of the local mean solar time at the longitude of the site moved back by 12 hours, so a night from noon to noon has one date; longitude 0 while the site is not known.
+- `ID` is `#<task>.<run>` for a run and `E<n>` for an event.
+- `REPEAT` is `<done>/<repeat>`, `QUALITY` a whole percentage such as `92%`.
+- Rows are separated by a line feed, with none after the last.
+- New columns are only ever added before `REASON`, and a client finds the columns by name in the header.
 
-Example rows:
+Example rows of the history, from the agent: a run preempted by a one-off urgent task, the urgent run, the rerun, a second task, a failed run, the shutdown hook and the `stopped` event of the `STOP` that ran it. The runs started shortly after midnight UTC at a site near longitude 0, so their night is the date of the evening before:
 
 ```text
-2026-12-01 | 2026-12-01T18:02:00Z | 2026-12-01T18:49:12Z | #12.1 | M31 | task | normal 50 | SUCCEEDED | 1/3 | 91% | -
-2026-12-01 | 2026-12-01T19:05:00Z | 2026-12-01T19:40:31Z | #42.1 | Orion Nebula | task | high 50 | UNSAFE | 0/2 | 87% | the unsafe hold aborted the run
-2026-12-01 | 2026-12-01T19:40:31Z | 2026-12-01T20:15:02Z | E17 | - | hold | - | ENDED | - | - | clouds
-2026-12-01 | 2026-12-01T20:15:02Z | 2026-12-01T21:46:00Z | #42.2 | Orion Nebula | task | high 50 | RUNNING | 0/2 | 89% | -
-2026-12-01 | 2026-12-01T21:55:00Z | 2026-12-01T22:40:00Z | #12.2 | M31 | task | normal 50 | PLANNED | 1/3 | 92% | meridian flip
+2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | by Flash
+2026-12-02 | 2026-12-03T00:04:58Z | 2026-12-03T00:05:01Z | #5.1 | Flash | urgent | urgent | SUCCEEDED | 1/1 | - | -
+2026-12-02 | 2026-12-03T00:05:01Z | 2026-12-03T00:05:32Z | #3.2 | Long | task | high 60 | SUCCEEDED | 1/2 | - | -
+2026-12-02 | 2026-12-03T00:05:32Z | 2026-12-03T00:05:42Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
+2026-12-02 | 2026-12-03T00:05:42Z | 2026-12-03T00:05:43Z | #4.1 | Broken | task | normal 50 | FAILED | 0/1 | - | Error: failed on purpose
+2026-12-02 | 2026-12-03T00:06:31Z | 2026-12-03T00:06:32Z | #2.1 | Park | hook | hook shutdown | SUCCEEDED | - | - | -
+2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:06:35Z | E1 | - | stopped | - | ENDED | - | - | Scheduler stopped
+```
+
+These tasks have no `@target`, so their quality is `-`. A task with `@target` has it, and an unsafe hold is an event too:
+
+```text
+2026-12-01 | 2026-12-01T19:05:00Z | 2026-12-01T19:40:31Z | #42.1 | Orion Nebula | task | high 50 | UNSAFE | 0/2 | 87% | unsafe conditions
+2026-12-01 | 2026-12-01T19:40:31Z | 2026-12-01T20:15:02Z | E17 | - | hold | - | ENDED | - | - | unsafe conditions
 ```
 
 ## 5. Properties
@@ -98,157 +115,191 @@ One item per row, because single rows change often while the set of tasks rarely
 | Item | Value |
 |---|---|
 | `HEADER` | `ID \| NAME \| STATE \| FLAGS \| PRIORITY \| RUNS \| RETRIES \| DURATION \| NEXT \| LAST \| REASON` |
-| `<task ID>`, one per task in ID order, label = task ID | one row |
+| `<task ID>`, one per task in task ID order, label `#<task ID>` | the row of the task |
+
+The rows of the tasks of the example in section 4 after the `STOP`, from the agent:
 
 ```text
-#7 | Refocus | QUEUED | hook | hook idle | - | - | 0h05 set | - | #7.4 SUCCEEDED | -
-#12 | M31 | WAITING | - | normal 50 | 1/3 | 2 | 0h45 measured | 2026-12-01T21:55:00Z | #12.1 SUCCEEDED | target below the altitude limit
-#42 | Orion Nebula | RUNNING | - | high 50 | 0/2 | 0 | 0h31 measured | - | #42.1 UNSAFE | -
-#51 | NGC 7000 | QUEUED | disabled,unplanned | low 10 | 0/1 | 1 | 1h00 set | - | - | no time left tonight
+#1 | Test | DONE | - | normal 50 | 1/1 | 0 | 0h01 set | - | #1.1 SUCCEEDED | -
+#2 | Park | QUEUED | hook | hook shutdown | - | - | 0h01 estimated | - | #2.1 SUCCEEDED | -
+#3 | Long | QUEUED | - | high 60 | 1/2 | 0 | 0h01 measured | 2026-12-03T00:06:34Z | #3.2 SUCCEEDED | -
+#4 | Broken | RETRY | - | normal 50 | 0/1 | 0 | 0h01 estimated | 2026-12-03T00:07:34Z | #4.1 FAILED | -
 ```
 
-- `STATE` is the state of the state machine only: `QUEUED`, `WAITING`, `RETRY`, `REPEAT`, `RUNNING`, `DONE`, `FAILED`, `EXPIRED`.
-- `FLAGS` lists, separated by commas, the conditions that are not states and that today replace the state in the label: `disabled`, `script error`, `unreachable`, `hook`, `unplanned`; `-` for none. The state machine is unchanged, and a client sees both the state and why the task does not run.
-- `RUNS` is `<done>/<repeat>`. `RETRIES` is the number of retries left. `DURATION` is as now.
-- `NEXT` is the planned start of the task's next run, from the plan.
-- `LAST` is the ID and result of its latest finished run.
-- `REASON` is as the reason column today.
-- Property state:
-  - Alert while any task is `FAILED`, `EXPIRED`, `script error` or `unreachable`;
-  - Busy while a task runs;
-  - Ok otherwise.
-- The property is defined again only when a task is added or deleted. Every other change is an update in place.
+and rows with flags and reasons:
+
+```text
+#7 | M42 | QUEUED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit
+#12 | M31 | WAITING | - | normal 50 | 1/3 | 2 | 0h45 measured | 2026-12-01T21:55:00Z | #12.1 SUCCEEDED | target below the altitude limit
+#15 | NGC 253 | QUEUED | unreachable | normal 50 | 0/1 | 0 | 1h00 set | - | - | culminates at 16.7°, below the minimum altitude 20°
+#51 | Dome close | QUEUED | disabled,hook | hook idle | - | - | 0h05 set | - | - | -
+```
+
+- `STATE` is the state of the state machine only: `QUEUED`, `WAITING`, `RUNNING`, `RETRY`, `REPEAT`, `DONE`, `FAILED`, `EXPIRED`.
+- `FLAGS` lists, separated by commas without a space, the conditions that are not states: `disabled`, `script error`, `unreachable`, `hook`, `unplanned`, in this order; `-` for none. A hook task never has `unreachable` or `unplanned`.
+- `PRIORITY` is `<class> <level>`, `urgent`, the first hook the task serves (`hook startup` … `hook safe`), or `hook` for a task with `@priority hook` that no hook names.
+- `RUNS` is `<done>/<repeat>`, `RETRIES` the retries left, both `-` for a hook. `DURATION` is `<h>h<mm>` and its source: `set`, `measured`, `estimated` or `default`.
+- `NEXT` is the planned start of the task's next run, from the planned records.
+- `LAST` is the ID and the state of its latest finished record in the store, so `-` once the last run has left the history.
+- `REASON` is filled only for an unreachable, unplanned or `WAITING` task; `-` for every other task, a disabled task, a task with a script error and a hook included.
+- Property state: Alert while any task is `FAILED` or `EXPIRED`, has a script error or is unreachable (a hook task never is); Busy while a task or a hook runs; Ok otherwise.
+- The property is defined again only when a task is added or deleted. Every other change, a rename included, is an update in place.
 
 ### 5.2 Task text: `AGENT_SCHEDULER_TASK_<id>` (text, read-write)
 
-The task properties stay as they are today: one property per stored task, item `TASK`, group "Tasks", label equal to the task name. The only change is that `<id>` is the task ID instead of a slot number, so `AGENT_SCHEDULER_TASK_42` is task `#42`.
+One property per stored task, item `TASK`, group "Tasks", label equal to the task name, named by the task ID: `AGENT_SCHEDULER_TASK_42` is task `#42`.
 
-- **Read:** a client reads the property. `TASK` holds the text exactly as uploaded.
+- **Read:** a client reads the property. `TASK` holds the text exactly as uploaded or edited.
 - **Edit:** a client writes `TASK`. The new text replaces the old one unchanged, and the ID stays. A rename through `@task` changes the label, so the property is defined again under the same name.
 - **Add:** after `ADD_TASK` the agent defines the new property and reports `Task #43 'M31' added`. If two clients add tasks at once, each finds its own by name, because names are unique.
 - **Delete:** deleting a task deletes its property. An ID never returns for another task, so a client may cache tasks by property name.
+- **One-off urgent tasks** get a task ID and a row in the task list, but no property, and they are never saved.
 - **Cost:** the number of properties grows with the number of tasks, but a task property changes only when the task is edited. All the data that changes during the night is in `AGENT_SCHEDULER_TASKS`. The cost is the enumeration at connect: with 1024 tasks of 1–2 KB about 1–2 MB, at most 16 MiB with every text at the 16 KiB limit.
 
 ### 5.3 Plan: `AGENT_SCHEDULER_PLAN` (text, read-only)
 
-The plan is replaced as a whole by every new plan, so its rows are one item, `ENTRIES`.
-
 | Item | Value |
 |---|---|
 | `HEADER` | the row format of section 4 |
-| `NIGHT` | `2026-12-01 \| dusk 2026-12-01T16:41:18Z \| dawn 2026-12-02T03:46:05Z \| plan end 2026-12-02T05:23:46Z` |
-| `ENTRIES` | the running record, if any, then the planned records in start order |
+| `NIGHT` | `<night date> \| dusk <time> \| dawn <time> \| plan end <time>`: the scheduler's night of the plan at the night limit, `-` for a time not known (no night at the night limit), empty before the first plan; for example `2026-12-02 \| dusk 2026-12-02T18:46:17Z \| dawn 2026-12-03T05:02:44Z \| plan end 2026-12-03T05:55:00Z` |
+| `ENTRIES` | the running record, if any (`RUNNING`), then the planned records in start order (`PLANNED`) |
 
-It is updated in place and never defined again. A kept VISIBILITY plan is not sent again.
+From the agent, while `Long` waited for its repeat delay:
+
+```text
+2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:07:32Z | #3.3 | Long | task | high 60 | PLANNED | 1/2 | - | -
+2026-12-02 | 2026-12-03T00:07:32Z | 2026-12-03T00:08:32Z | #4.2 | Broken | task | normal 50 | PLANNED | 0/1 | - | -
+```
+
+- `REPEAT` of a planned run is the successful runs before it; `REASON` is `-` or `meridian flip`.
+- Only the night hooks are planned ahead; a running hook of any kind is the running record.
+- A task without a run in the plan is not listed; it has the flag `unplanned` with its reason in the task list, or keeps its other flags.
+- The property is updated in place and never defined again. A kept `VISIBILITY` plan is not sent again.
 
 ### 5.4 Timeline: `AGENT_SCHEDULER_TIMELINE` (text, read-only)
 
 | Item | Value |
 |---|---|
-| `HEADER` | the row format |
-| `ENTRIES` | the finished records within `TIMELINE_HISTORY_WINDOW.HOURS`, the running record, the planned records, in start order |
+| `HEADER` | the row format of section 4 |
+| `ENTRIES` | the finished records that ended within `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW.HOURS`, the active events, the running record and the planned records |
 
-- Rows never overlap. The gaps between them are idle time and are not rows.
-- It is updated in place and never defined again.
+**Order.** The rows are sorted by their start, **oldest first**, the same direction as the history. The timeline therefore reads like the history and continues below the newest finished run with the running run and then the planned runs. An active event, whose end equals its start, stands where it started. Rows with the same start keep the order finished, active event, running, planned.
+
+From the agent, the whole timeline right after the `STOP` of the example in section 4, with the default window of 16 hours: the finished runs, the `stopped` event still active, and the plan that `START` would follow:
+
+```text
+2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | by Flash
+2026-12-02 | 2026-12-03T00:04:58Z | 2026-12-03T00:05:01Z | #5.1 | Flash | urgent | urgent | SUCCEEDED | 1/1 | - | -
+2026-12-02 | 2026-12-03T00:05:01Z | 2026-12-03T00:05:32Z | #3.2 | Long | task | high 60 | SUCCEEDED | 1/2 | - | -
+2026-12-02 | 2026-12-03T00:05:32Z | 2026-12-03T00:05:42Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
+2026-12-02 | 2026-12-03T00:05:42Z | 2026-12-03T00:05:43Z | #4.1 | Broken | task | normal 50 | FAILED | 0/1 | - | Error: failed on purpose
+2026-12-02 | 2026-12-03T00:06:31Z | 2026-12-03T00:06:32Z | #2.1 | Park | hook | hook shutdown | SUCCEEDED | - | - | -
+2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:06:32Z | E1 | - | stopped | - | ACTIVE | - | - | Scheduler stopped
+2026-12-02 | 2026-12-03T00:06:34Z | 2026-12-03T00:07:34Z | #3.3 | Long | task | high 60 | PLANNED | 1/2 | - | -
+2026-12-02 | 2026-12-03T00:07:34Z | 2026-12-03T00:08:34Z | #4.2 | Broken | task | normal 50 | PLANNED | 0/1 | - | -
+```
+
+- `HOURS` is −1 to 8760, default 16: a positive value shows the records that ended within that many hours before now, `0` none, `-1` all finished records of the store. The finished records are those of the history, so the timeline never shows more of them than `AGENT_SCHEDULER_HISTORY_LENGTH`.
+- A record belongs to the window while its end falls in it, and leaves the timeline as soon as it falls out, also while a task runs.
+- Rows never overlap; the gaps between them are idle time and are not rows.
+- The property is updated in place and never defined again.
 
 ### 5.5 History: `AGENT_SCHEDULER_HISTORY` (text, read-only)
 
 | Item | Value |
 |---|---|
-| `HEADER` | the row format |
-| `ENTRIES` | the finished records of the last `HISTORY_WINDOW.NIGHTS` nights, oldest first |
+| `HEADER` | the row format of section 4 |
+| `ENTRIES` | the finished records of the store: the newest `AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH` runs and events, in the order in which they ended, **oldest first, newest last** |
 
-- It is updated in place when a record ends.
-- A client that follows the log appends the lines that come after the last line it has. When the line it remembers is gone (after `CLEAR_HISTORY`), it reloads `ENTRIES`.
+- It is updated in place when a record ends; at the length the oldest row leaves it.
+- A client that follows the history appends the rows that come after the last row it has. When the row it remembers is gone (after `CLEAR_HISTORY` or a shorter length), it reloads `ENTRIES`.
+- The examples are in section 4.
 
-### 5.6 History query: `AGENT_SCHEDULER_HISTORY_QUERY` (text, read-write)
+### 5.6 History length, timeline window and clearing
 
-Items `FROM` (date or time), `TO` (date or time), `TASK` (`#42`, a name, or empty for all).
+| Property | Items | Meaning |
+|---|---|---|
+| `AGENT_SCHEDULER_HISTORY_LENGTH` (number) | `LENGTH`, 1 to 1024, default 256 | The most finished records the history shows, saved with the configuration. It changes only what the history and the timeline show: a shorter length drops the oldest records of the store at once, a longer one reads the newest rows of the log again. The log is never changed by it, so a change deletes nothing and carries no confirmation hint. The limits keep `ENTRIES` within what clients read as one value: the JSON protocol reads at most 256 KiB, and a row has about 130 to 250 bytes |
+| `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` (number) | `HOURS`, −1 to 8760, default 16 | The window of the timeline, section 5.4, saved with the configuration |
+| `AGENT_SCHEDULER_CLEAR_HISTORY` (switch) | `CLEAR` | Empties the log file and the finished records, section 6.2, and resets the urgent counters of `AGENT_SCHEDULER_STATE`. `CLEAR` carries the hint `warn_on_set:"Clear the history? All history entries are deleted permanently";` |
 
-The answer is `AGENT_SCHEDULER_HISTORY_RESULT` (text, read-only): `HEADER` and `ENTRIES`, read from the log file. It holds at most 10 000 lines; when more match, it ends with the oldest lines missing and the property is Alert with a message.
+### 5.7 Other properties
 
-### 5.7 Changes to other properties
-
-| Property | Change |
+| Property | Data model |
 |---|---|
-| `AGENT_SCHEDULER_TASK_<n>` | unchanged, except that `<n>` is the task ID |
-| `AGENT_SCHEDULER_TASK_STATE` | removed, replaced by `AGENT_SCHEDULER_TASKS` |
-| `AGENT_SCHEDULER_TASK_NAME`, `AGENT_SCHEDULER_DELETE_TASK` | accept `#42` or a name |
-| `AGENT_SCHEDULER_TASK_COMMAND` | `MOVE_UP` and `MOVE_DOWN` removed; ties are broken by the task ID |
-| `AGENT_SCHEDULER_PLAN`, `AGENT_SCHEDULER_TIMELINE` | light lists become text properties with the same names |
-| `AGENT_SCHEDULER_HISTORY` | gets `HEADER`; `ENTRIES` holds the window instead of the last 200 lines |
-| `AGENT_SCHEDULER_RESTORE_HISTORY` | removed: the history comes from the log file |
-| `AGENT_SCHEDULER_RESTORE_STATE` | new, restore-only: the ID counters, the urgent counters and the safety state, saved in the configuration and replayed at load (it takes over the `#urgent` and `#safety` lines of `AGENT_SCHEDULER_RESTORE_HISTORY`) |
-| `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | gets a second item, `NIGHTS`, the history window, default 7 |
-| `AGENT_SCHEDULER_CURRENT` | `CURRENT` shows the run ID and name, `#42.2 Orion Nebula` |
-| `AGENT_SCHEDULER_STATE`, settings, hooks, control | unchanged; hooks accept `#42` or a name |
+| `AGENT_SCHEDULER_CURRENT` | `CURRENT` is the running run by its run ID and name, `#42.2 Orion Nebula`, empty when nothing runs |
+| `AGENT_SCHEDULER_TASK_NAME`, `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_HOOKS` | accept `#42` or a name |
+| `AGENT_SCHEDULER_TASK_COMMAND` | `RESET`, `ENABLE`, `DISABLE`, `RESET_ALL`, `DELETE_ALL`; ties are broken by the task ID |
+| `AGENT_SCHEDULER_ADD_TASK` | `STATUS` carries the saved status with `id` and `next_run`, section 6.1; clients leave it empty |
+| `AGENT_SCHEDULER_RESTORE_STATE` | restore-only: the ID counters, the urgent counters and the safety state, section 6.1 |
+| `AGENT_SCHEDULER_STATE` | `URGENT_DONE` and `URGENT_FAILED` are saved in `AGENT_SCHEDULER_RESTORE_STATE` and reset by `CLEAR_HISTORY` |
 
-Apart from one text property per task, which changes only when the task is edited, the number of properties no longer depends on the number of tasks.
+Apart from one text property per stored task, which changes only when the task is edited, and the one item per task of `AGENT_SCHEDULER_TASKS`, the number of properties and items does not depend on the number of tasks.
 
 ## 6. Persistence
 
 ### 6.1 Configuration
 
-- The configuration keeps one `ADD_TASK` change per task. `STATUS` gains `id=42 next_run=4`.
-- The configuration file stays `Scheduler_Agent.config`, and everything in it is a saved property change (see [SCHEDULER.md, Persistence](SCHEDULER.md#persistence)).
-- The ID counters, the urgent counters and the safety state are saved in a new restore-only text property, `AGENT_SCHEDULER_RESTORE_STATE`, with the items:
+- The configuration file is `Scheduler_Agent.config` in the INDIGO configuration folder, with the usual profile and port suffixes, and everything in it is a saved property change (see [SCHEDULER.md, Persistence](SCHEDULER.md#persistence)). The history is not in it.
+- It holds one `AGENT_SCHEDULER_ADD_TASK` change per stored task, in task ID order, with the text in `TASK` and the status in `STATUS`, for example `state=DONE runs=1 retries=0 disabled=0 measured=10 id=1 next_run=2`. A restored task keeps its ID unless another task has it, then it gets a new one.
+- The ID counters, the urgent counters and the safety state are saved in the restore-only text property `AGENT_SCHEDULER_RESTORE_STATE`, with the items:
   - `NEXT_TASK_ID` and `NEXT_EVENT_ID`, the next free task and event IDs;
-  - `URGENT_DONE` and `URGENT_FAILED`, the urgent counters of `AGENT_SCHEDULER_STATE`; `CLEAR_HISTORY` resets them to 0, as today;
-  - `SAFETY`, `safe <ISO time>` or `unsafe <ISO time>`: the safety state and the time of the latest unsafe report (used by `SAFE_DELAY` after a restart).
-- `AGENT_SCHEDULER_RESTORE_STATE` is used only to restore these values, the same way as `AGENT_SCHEDULER_RESTORE_HISTORY` today: it is published with empty values and client changes are rejected; the agent saves a temporary copy whenever one of the values changes (adding a task already triggers a save), and the configuration restore replays it.
-- **Load rule for IDs.** At load the next task ID is the largest of the saved counter, the highest ID of a stored task + 1 and the highest task ID in the log file + 1. The next event ID is the larger of the saved counter and the highest event ID in the log file + 1. An ID that appears in the stored tasks or the current log file is therefore never given again, even if the configuration was removed or reset. The load rule reads only the current log file, not the copies that `CLEAR_HISTORY` renames (section 6.2): clearing the history and also removing the configuration can give IDs from before the clear again.
-- The task history no longer goes into the configuration.
+  - `URGENT_DONE` and `URGENT_FAILED`, the urgent counters of `AGENT_SCHEDULER_STATE`; `CLEAR_HISTORY` resets them to 0;
+  - `SAFETY`, `safe <ISO time>` or `unsafe <ISO time>`: the safety state at the save and the time of the latest unsafe report (used by `SAFE_DELAY` after a restart), empty when the conditions have never been unsafe.
+- `AGENT_SCHEDULER_RESTORE_STATE` is used only to restore these values: it is published with empty values and client changes are rejected. The agent saves a temporary copy of it with every save, and the configuration restore replays it.
+- **Load rule for IDs.** At load the next task ID is the largest of the saved counter, the highest ID of a stored task + 1 and the highest task ID in the log file + 1. The next event ID is the larger of the saved counter and the highest event ID in the log file + 1. The result does not depend on the order in which the changes are replayed. An ID that appears in the stored tasks or the log file is therefore never given again, even if the configuration was removed or reset. `CLEAR_HISTORY` empties the log but changes no counter, and the counters are saved with the clear, so the IDs given before the clear are not given again either; only clearing the history and also removing the configuration can give them again.
 
 ### 6.2 Log file
 
-- **Location:** `<configuration file without extension>.history` beside the configuration of the profile, so every profile has its own log.
-- **Format:** the first line is `# ` followed by the header; then one row per finished record, in the format of section 4.
+- **Location:** `<configuration file without extension>.history` beside the configuration of the selected profile, for example `~/.indigo/Scheduler_Agent.history`, so every profile has its own log.
+- **Format:** the first line is `# ` followed by the header of section 4; then one row per finished record, each ended by a line feed.
 - **Writing:**
-  - A row is appended and flushed when a record ends. It is never rewritten.
-  - An event that is still active at shutdown is written as ended at the time of the shutdown.
-  - A run still in progress when the agent shuts down is written as `ABORTED` with the reason `agent stopped` at the time of the shutdown. A run lost in a crash leaves no history line.
-  - `CLEAR_HISTORY` renames the file to `.history.<timestamp>` and starts a new one. Nothing is deleted.
-- **Reading at startup:** only the history window is read, from the end of the file. A last line without a line feed, left by a crash, is ignored.
-- **Size:** about 200 bytes per run. 30 runs per night make about 2 MB per year.
+  - A row is appended and flushed when a record ends. It is never rewritten, and `AGENT_SCHEDULER_HISTORY_LENGTH` does not limit the file: the log keeps every row.
+  - At a clean shutdown a run still in progress is written as `ABORTED` with the reason `agent stopped`, and an active event as `ENDED`, both at the time of the shutdown. A run lost in a crash leaves no row.
+  - A last line without a line feed, left by a crash, is ended before the next row, so it stays an invalid line that the readers ignore.
+- **Reading:** at every configuration load the agent reads the newest rows of the history length from the end of the file into the store, and the highest task and event IDs of the whole file for the load rule. A last line without a line feed and lines that are no valid rows are ignored. The columns are found by the header line of the file.
+- **Clearing:** `CLEAR_HISTORY` empties the file at once: it is created again with only the header line, and no copy is kept. When the file cannot be written, the clear is refused with Alert and the history is kept.
+- **Size:** about 200 bytes per run; 30 runs per night make about 2 MB per year, until `CLEAR_HISTORY` empties the file.
+- **Portability:** the file is written and read only through the portable `indigo_uni_*` functions.
 
-## 7. Up to 1024 tasks
+## 7. Limits
 
-This is a separate step after sections 2–6.
-
-| Area | At 1024 tasks | Measure |
+| Limit | Value | Effect |
 |---|---|---|
-| Properties | one per task, changed only by edits; the rest constant | sections 5.1–5.2 |
-| Enumeration at connect | all task texts: about 1–2 MB with typical texts, at most 16 MiB | none; measure with real task sets |
-| `AGENT_SCHEDULER_TASKS` update | about 150 bytes per row, about 150 KB per update | at most one update per pass; a pass changes it only when a row changes |
-| Memory | about 26 KB of sky data per task (13.9 KB target grid, 11.6 KB points): about 26 MB | build the sky data only for enabled tasks with `@target` (or `@twilight`, whose table of failing points needs it) that are not finished, for tasks that serve a hook and for the task of the current run |
-| Hourly sky rebuild | about 0.1 ms per task: about 0.1 s | none |
-| Configuration | up to 16 MiB with 16 KiB task texts | measure loading on a Raspberry Pi; if it is too slow, store the task texts as files `<config>.tasks/<id>.js` and keep only the status in the configuration |
-| VISIBILITY | unchanged: more than 64 runs fall back to COMPACT | none |
-| Fixed arrays of `MAX_TASKS` | labels and buffers of 512 bytes per task today | removed with the light lists |
+| Tasks | 1024, counting hook tasks and pending one-off urgent tasks | an upload beyond it is refused with `Task rejected: at most 1024 tasks can be stored`, an urgent submission with `Urgent task rejected: too many tasks` |
+| Task text | 16 KiB | a longer text is refused |
+| Task name | 40 bytes | a longer name is a header error |
+| Task IDs | 1 to 2147483646 | once used up, `ADD_TASK` and `URGENT_TASK` are refused |
+| Runs of a plan | 256 | a task that could still start after a plan cut off by the limit is `unplanned` with `the plan holds at most 256 runs` |
+| Runs of a `VISIBILITY` plan | 64, and 24 hours from the first possible start to the end of the plan | beyond it the `COMPACT` plan is used, with a message once a night |
+| History length | 1 to 1024, default 256 | the history and the timeline show at most this many finished records; the log keeps all |
+| Timeline window | −1 to 8760 hours, default 16 | section 5.4 |
+| Reason | 511 bytes | longer reasons are cut without splitting a UTF-8 sequence |
 
-## 8. Implementation steps
+At 1024 tasks:
 
-1. Record store, `publish_views()`, task, run and event IDs, the row format, `AGENT_SCHEDULER_TASK_<id>`, the removal of `MOVE_UP` and `MOVE_DOWN`, and the new `TASKS`, `PLAN`, `TIMELINE` and `HISTORY` properties. Also `indigo_names.h`, `PROPERTIES.md`, `SCHEDULER.md`, the scheduler guide and the client side of `indigo_prop_tool` examples.
-2. Log file, history window, and `HISTORY_QUERY`.
-3. `MAX_TASKS` 1024, the sky data only for active tasks, and the measurement of the configuration size.
+| Area | At 1024 tasks |
+|---|---|
+| Properties | one per stored task, changed only by edits; the rest constant |
+| Enumeration at connect | all task texts: about 1–2 MB with typical texts, at most 16 MiB |
+| `AGENT_SCHEDULER_TASKS` update | about 150 bytes per row; a pass publishes it only when a row or its state changed, and defines it again only on an add or a delete |
+| Memory | the task table, the task properties and `AGENT_SCHEDULER_TASKS` about 8 MB; about 25 KB of sky data more per task that needs it: an enabled task with `@target` or `@twilight` that is not finished, a task that serves a hook and the task of the current run ([SCHEDULER.md, Task limit](SCHEDULER.md#task-limit)) |
+| Configuration | up to about 17 MiB with 16 KiB task texts, 1–2 MiB with typical texts; the restore takes at least 1 ms per saved property, and the agent runs one scheduler pass after the restore instead of one per restored task |
 
-Tests for each step:
-- IDs never reused after delete, `DELETE_ALL` and restart;
-- run numbers for failed, preempted and hook runs;
-- a planned run's number moving to the run that starts;
-- rows parsed back from every view;
-- views consistent within a pass;
-- the history surviving a delete and a rename;
-- the log file after a simulated crash;
-- the number of redefinitions of `AGENT_SCHEDULER_TASKS` (only add and delete);
-- ties broken by the lower ID;
-- the next task and event IDs after a restart with the configuration removed, taken from the log file;
-- the text of `AGENT_SCHEDULER_TASK_<id>` identical, byte for byte, to the uploaded text after add, edit and restart.
+## 8. Decisions
 
-## 9. Open decisions
+The owner decided these points of the original design:
 
-1. **Property names:** keep `AGENT_SCHEDULER_PLAN` and `AGENT_SCHEDULER_TIMELINE` with the new type, or use new names so that old clients fail visibly instead of receiving a different type. Proposed: keep the names, because the API changes in one release anyway.
-2. **History window in the property:** the last N nights (proposed, default 7) or the last N runs.
-3. **Event kinds:** `hold` and `stopped` only (proposed), or also agent restarts.
-4. **Task texts as files** at 1024 tasks: decided by the measurement in step 3.
-5. **Plan times:** full ISO times as in the other views (proposed, one parser for all three), or `HH:MM` with the date from `NIGHT`.
+1. **Property names.** `AGENT_SCHEDULER_PLAN` and `AGENT_SCHEDULER_TIMELINE` kept their names and became text properties. The agent was not released before, so no compatibility layer for the old formats exists.
+2. **History in the property.** `AGENT_SCHEDULER_HISTORY` shows the newest `AGENT_SCHEDULER_HISTORY_LENGTH` runs and events, default 256, maximum 1024, not a number of nights. The log file is never trimmed and keeps every row. There is no history query property: the full history is the log file.
+3. **Event kinds.** `hold` and `stopped` only; agent restarts are not events.
+4. **Plan times.** Full ISO times in all three run views, so one parser reads them.
+5. **Order of the views.** `AGENT_SCHEDULER_HISTORY` and `AGENT_SCHEDULER_TIMELINE` are oldest first; the timeline continues below the newest finished run with the running run and then the planned runs. The timeline also lists the active event, with `END` equal to `START` until it ends.
+6. **Timeline window.** One item, `HOURS`; a record belongs to the window while its end falls in it.
+7. **Clearing.** `CLEAR_HISTORY` empties the log file to its header line at once, without a renamed copy, and keeps the ID counters.
+8. **Task list state.** `AGENT_SCHEDULER_TASKS` is Busy while a task or a hook runs.
+9. **Restore.** During the configuration restore of a stopped scheduler with no run going on the agent runs no pass; it runs one pass when the restore ends. While the scheduler is started or a run goes on, every pass runs during the restore as at any other time. The result of a duration estimate is taken as soon as it arrives.
+
+## 9. Open point
+
+**Task texts as files.** The task texts stay in the configuration. Storing them as files `<config>.tasks/<id>.js`, with only the status in the configuration, remains open until the load time of a configuration with 1024 tasks has been measured on a Raspberry Pi. Either way the agent keeps every task text byte for byte as the client uploaded it.
