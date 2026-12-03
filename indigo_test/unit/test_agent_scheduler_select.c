@@ -21,8 +21,7 @@
 // The task selection of the Scheduler Agent: hook kinds, the urgent order, the pending estimates, the WAITING reasons, the
 // all-finished rule, the task list labels and lights and the input of the night plan, see
 // indigo_drivers/agent_scheduler/doc/SCHEDULER.md "Selection", "Task states" and "Night plan preview". The seeded regression pins
-// the selection of 500 random task sets and times to the values recorded from the first extracted version of the module; it runs on
-// Linux only.
+// the selection of 500 random task sets and times to the values recorded from the first extracted version of the module.
 
 #include <stdio.h>
 #include <stdint.h>
@@ -554,6 +553,9 @@ static void format_utc(time_t t, char *text, size_t size) {
 	snprintf(text, size, "%04d-%02d-%02d %02d:%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
 }
 
+// a random task header; every value is drawn in a statement of its own because the order in which function arguments or the operands of + are evaluated is
+// unspecified and differs between compilers and platforms, so the same seed could give different task sets; where one line holds several values they are drawn
+// last to first, the order in which the golden values of the seeded regression were recorded with GCC on x86_64
 static void random_header(char *text, size_t size, int index, time_t now) {
 	char line[160];
 	snprintf(text, size, "// @task T%d\n", index);
@@ -567,11 +569,15 @@ static void random_header(char *text, size_t size, int index, time_t now) {
 	snprintf(line, sizeof(line), "// @priority %s %d\n", classes[cls], pick(101));
 	strncat(text, line, size - strlen(text) - 1);
 	if (pick(2)) {
-		snprintf(line, sizeof(line), "// @repeat %d every %d\n", 1 + pick(4), pick(3) * 10);
+		int every = pick(3) * 10;
+		int repeat = 1 + pick(4);
+		snprintf(line, sizeof(line), "// @repeat %d every %d\n", repeat, every);
 		strncat(text, line, size - strlen(text) - 1);
 	}
 	if (pick(2)) {
-		snprintf(line, sizeof(line), "// @retry %d after %d\n", pick(3), pick(3) * 15);
+		int after = pick(3) * 15;
+		int retry = pick(3);
+		snprintf(line, sizeof(line), "// @retry %d after %d\n", retry, after);
 		strncat(text, line, size - strlen(text) - 1);
 	}
 	if (pick(4) == 0) {
@@ -585,7 +591,10 @@ static void random_header(char *text, size_t size, int index, time_t now) {
 		strncat(text, line, size - strlen(text) - 1);
 	}
 	if (pick(2)) {
-		snprintf(line, sizeof(line), "// @target %d:%02d:00 %+d:00:00\n", pick(24), pick(60), pick(150) - 60);
+		int declination = pick(150) - 60;
+		int minutes = pick(60);
+		int hours = pick(24);
+		snprintf(line, sizeof(line), "// @target %d:%02d:00 %+d:00:00\n", hours, minutes, declination);
 		strncat(text, line, size - strlen(text) - 1);
 		if (pick(2)) {
 			snprintf(line, sizeof(line), "// @altitude > %d\n", 10 + pick(50));
@@ -613,11 +622,12 @@ static void random_header(char *text, size_t size, int index, time_t now) {
 // the slots of the random task sets: the 128 slots of the task table when the golden values of the seeded regression were recorded, so the same seed gives the same sets with any MAX_TASKS
 #define RANDOM_SLOTS		128
 
-// a random task set, hook names, settings, run in progress and time; returns now
+// a random task set, hook names, settings, run in progress and time; returns now; like random_header() it draws each value in a statement of its own
 static time_t random_case(time_t *hold_end) {
 	static const time_t skies[] = { T_NOVEMBER_NOON, T_JUNE_NOON };
 	reset(skies[pick(2)]);
-	time_t now = sky.start + pick(30 * 60) * 60 + pick(60);
+	time_t now = sky.start + pick(30 * 60) * 60;
+	now += pick(60);
 	int count = pick(13);
 	bool used[RANDOM_SLOTS] = { false };
 	for (int i = 0; i < count; i++) {
@@ -714,10 +724,6 @@ static void test_task_without_sky_data(void) {
 }
 
 // -------------------------------------------------------------------------------- Seeded regression
-
-// the golden values were recorded on Linux; the hash covers times and texts computed with floating point and differs on other
-// platforms (391 of 500 cases on macOS arm64), so the case runs on Linux only
-#ifdef __linux__
 
 #define REGRESSION_CASES		500
 
@@ -1324,8 +1330,6 @@ static void test_seeded_regression(void) {
 	}
 }
 
-#endif
-
 // -------------------------------------------------------------------------------- Plan input
 
 // the plan input as SCHEDULER.md "Night plan preview" describes it, written out without the module's code
@@ -1410,9 +1414,7 @@ int main(void) {
 		{ "all_tasks_finished", test_all_tasks_finished },
 		{ "task_rows_flags_and_list_state", test_task_rows_flags_and_list_state },
 		{ "task_without_sky_data", test_task_without_sky_data },
-#ifdef __linux__
 		{ "seeded_regression", test_seeded_regression },
-#endif
 		{ "plan_input", test_plan_input },
 	};
 	return indigo_run_tests("test_agent_scheduler_select", cases, sizeof(cases) / sizeof(cases[0]));
