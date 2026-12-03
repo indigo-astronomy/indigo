@@ -29,4 +29,4 @@ indigo_server indigo_agent_scripting indigo_agent_scheduler ...
 ## Testing
 
 - 2026-11-13 02:27 3.0.0.5 linux arm64 simulator 43/43 OK
-- 2026-12-02 18:36 3.0.0.56 linux x64 simulator 261/261 OK
+- 2026-12-03 09:25 3.0.0.60 linux x64 simulator 274/274 OK
