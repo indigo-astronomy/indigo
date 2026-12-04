@@ -74,6 +74,11 @@ const scheduler_task_points *task_points(const scheduler_task *task) {
 	return task->sky != NULL ? &task->sky->points : &no_sky.points;
 }
 
+// the good nights of a task with sky data, -1 without
+int task_good_nights(const scheduler_task *task) {
+	return task->sky != NULL ? task->sky->good_nights : -1;
+}
+
 // effective duration in seconds: @duration, the measured duration, the estimate, or the default
 int task_duration(scheduler_task *task, const char **source) {
 	int duration;

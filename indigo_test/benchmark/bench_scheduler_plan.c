@@ -31,12 +31,15 @@
 // computed again after it; VISIBILITY is seeded with the rest of its last plan.
 //
 // Usage:
-//   build/benchmark/bench_scheduler_plan [label [nights [runs]]]
+//   build/benchmark/bench_scheduler_plan [label [nights [runs [lookahead]]]]
 //   build/benchmark/bench_scheduler_plan --examples file.json
 //
 //   label   free-form name printed in the header, e.g. a branch name
 //   nights  random nights per run (default 1000)
 //   runs    repetitions of the whole set, for the plan timing (default 1)
+//   lookahead  LOOKAHEAD_WEIGHT of the tasks (default 0, the plans without the
+//           lookahead): every task gets the bonus of its good nights within 30
+//           nights, as the agent computes it
 //
 // The nights are at latitude 42, longitude 23 on 2026-11-19, with 3 to 10
 // tasks of 10 to 150 minutes, a quarter of them repeated twice every 60
@@ -68,7 +71,10 @@
 // table, the others disabled as the agent passes them to the plan. Reported per
 // set and strategy: the tasks able to run, the distinct tasks that ran and the
 // highest task index among them, the runs executed, the plans and their time
-// (mean and max) and, for VISIBILITY, how the plans were decided.
+// (mean and max) and, for VISIBILITY, how the plans were decided. Last, the
+// cost of the hourly rebuild of the sky data of the 1024 tasks: the target
+// grids and constraint tables, the lookahead grid of 30 nights and the good
+// nights of every task (indigo_scheduler_lookahead_count()), mean of 5 builds.
 
 #include <math.h>
 #include <stdio.h>
@@ -114,6 +120,8 @@ typedef struct {
 } night_result;
 
 static scheduler_sky_grid sky;
+static scheduler_lookahead_grid lookahead;
+static double lookahead_weight;
 static scheduler_header headers[MAX_TASKS];
 static scheduler_target_grid targets[MAX_TASKS];
 static scheduler_task_points points[MAX_TASKS];
@@ -161,6 +169,9 @@ static void add_task(const char *text, int minutes) {
 	tasks[i].selectable = true;
 	tasks[i].duration = minutes * 60;
 	tasks[i].runs_left = headers[i].repeat;
+	if (lookahead_weight > 0) {
+		tasks[i].lookahead = indigo_scheduler_lookahead_bonus(indigo_scheduler_lookahead_count(&lookahead, &sky, &headers[i], tasks[i].duration), lookahead_weight);
+	}
 }
 
 static void random_night(void) {
@@ -432,6 +443,33 @@ static void print_full_table(void) {
 	}
 }
 
+// the hourly rebuild of the sky data of the full task table, in ms: the target grids and constraint tables, the lookahead grid and the good nights
+static void print_rebuild_cost(void) {
+	full_table_night(MAX_TASKS);
+	double tables = 0, grid = 0, counts = 0;
+	int good = 0;
+	for (int repeat = 0; repeat < 5; repeat++) {
+		struct timespec a, b, c, d;
+		clock_gettime(CLOCK_MONOTONIC, &a);
+		for (int i = 0; i < task_count; i++) {
+			indigo_scheduler_target_build(&sky, &headers[i], &targets[i]);
+			indigo_scheduler_points_build(&sky, &targets[i], &headers[i], &points[i]);
+		}
+		clock_gettime(CLOCK_MONOTONIC, &b);
+		indigo_scheduler_lookahead_build(&lookahead, sky.start, LATITUDE, LONGITUDE, 0, 30);
+		clock_gettime(CLOCK_MONOTONIC, &c);
+		good = 0;
+		for (int i = 0; i < task_count; i++) {
+			good += indigo_scheduler_lookahead_count(&lookahead, &sky, &headers[i], tasks[i].duration);
+		}
+		clock_gettime(CLOCK_MONOTONIC, &d);
+		tables += elapsed(&a, &b);
+		grid += elapsed(&b, &c);
+		counts += elapsed(&c, &d);
+	}
+	printf("sky data rebuild of %d tasks (ms, mean of 5): target grids and tables %.1f, lookahead grid of 30 nights %.1f, good nights %.1f (mean %.1f nights)\n", task_count, tables / 5 * 1000, grid / 5 * 1000, counts / 5 * 1000, (double)good / task_count);
+}
+
 static int compare(const void *a, const void *b) {
 	double x = *(const double *)a, y = *(const double *)b;
 	return x < y ? -1 : x > y ? 1 : 0;
@@ -514,6 +552,7 @@ int main(int argc, char **argv) {
 	const char *label = argc > 1 ? argv[1] : "current";
 	int nights = argc > 2 ? atoi(argv[2]) : 1000;
 	int repeats = argc > 3 ? atoi(argv[3]) : 1;
+	lookahead_weight = argc > 4 ? atof(argv[4]) : 0;
 	if (nights <= 0) {
 		nights = 1000;
 	}
@@ -521,6 +560,7 @@ int main(int argc, char **argv) {
 		repeats = 1;
 	}
 	indigo_scheduler_sky_build(&sky, T_START, LATITUDE, LONGITUDE, 0);
+	indigo_scheduler_lookahead_build(&lookahead, sky.start, LATITUDE, LONGITUDE, 0, 30);
 	if (argc > 1 && strcmp(argv[1], "--examples") == 0) {
 		if (argc < 3) {
 			fprintf(stderr, "usage: %s --examples file.json\n", argv[0]);
@@ -538,7 +578,7 @@ int main(int argc, char **argv) {
 		verbose = false;
 		return write_examples(argv[2]) ? 0 : 1;
 	}
-	printf("Scheduler plan benchmark: %s, %d random nights x %d, latitude %d, longitude %d, 2026-11-19\n", label, nights, repeats, LATITUDE, LONGITUDE);
+	printf("Scheduler plan benchmark: %s, %d random nights x %d, latitude %d, longitude %d, 2026-11-19, LOOKAHEAD_WEIGHT %g\n", label, nights, repeats, LATITUDE, LONGITUDE, lookahead_weight);
 	load_night(owner_tasks, sizeof(owner_tasks) / sizeof(owner_tasks[0]));
 	verbose = true;
 	for (int kind = STRATEGY_COMPACT; kind < STRATEGY_COUNT; kind++) {
@@ -588,5 +628,6 @@ int main(int argc, char **argv) {
 	printf("VISIBILITY plans: %d planned, %d COMPACT not worse, %d no arrangement, %d too large\n", results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE]);
 	print_timing();
 	print_full_table();
+	print_rebuild_cost();
 	return 0;
 }

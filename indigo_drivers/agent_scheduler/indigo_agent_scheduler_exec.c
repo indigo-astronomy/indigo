@@ -745,6 +745,7 @@ static void refresh_sky(indigo_device *device, time_t now) {
 				if (PRIVATE_DATA->tasks[i].sky != NULL) {
 					PRIVATE_DATA->tasks[i].sky->target.valid = false;
 					PRIVATE_DATA->tasks[i].sky->points.valid = false;
+					PRIVATE_DATA->tasks[i].sky->good_nights = -1;
 				}
 			}
 			PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
@@ -758,6 +759,7 @@ static void refresh_sky(indigo_device *device, time_t now) {
 	bool moved = !sky->valid || sky->latitude != latitude || sky->longitude != longitude || sky->elevation != elevation;
 	bool plan_dirty = PRIVATE_DATA->due.plan_dirty;
 	indigo_scheduler_sky_build(sky, now, latitude, longitude, elevation);
+	build_lookahead(device);
 	set_altitude_limits(device);
 	for (int i = 0; i < MAX_TASKS; i++) {
 		if (PRIVATE_DATA->tasks[i].used) {

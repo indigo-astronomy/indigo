@@ -113,6 +113,8 @@ typedef enum {
 typedef struct {
 	scheduler_target_grid target;
 	scheduler_task_points points;
+	// the good nights of indigo_scheduler_lookahead_count() at the last rebuild, -1 when not known
+	int good_nights;
 } scheduler_task_sky;
 
 typedef struct {
@@ -188,6 +190,7 @@ extern bool is_unplanned(scheduler_task *task);
  */
 extern const scheduler_target_grid *task_target(const scheduler_task *task);
 extern const scheduler_task_points *task_points(const scheduler_task *task);
+extern int task_good_nights(const scheduler_task *task);
 
 /** Effective duration in seconds, clamped to 60 .. MAX_DURATION; source is set to "set", "measured", "estimated" or "default" when not NULL.
  */

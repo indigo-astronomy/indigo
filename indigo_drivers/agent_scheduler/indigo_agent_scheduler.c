@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000041
+#define DRIVER_VERSION 0x03000042
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -61,6 +61,7 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->sky = &PRIVATE_DATA->sky;
 	model->setting_weight = SETTINGS_SETTING_WEIGHT_ITEM->number.value;
 	model->altitude_weight = SETTINGS_ALTITUDE_WEIGHT_ITEM->number.value;
+	model->lookahead_weight = SETTINGS_LOOKAHEAD_WEIGHT_ITEM->number.value;
 	model->visibility = STRATEGY_VISIBILITY_ITEM->sw.value;
 	model->estimate_slot = PRIVATE_DATA->estimate_slot;
 	model->phase = PRIVATE_DATA->phase;
@@ -220,7 +221,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_text_item(CURRENT_CURRENT_ITEM, AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME, "Running task", "");
 		indigo_init_text_item(CURRENT_REASON_ITEM, AGENT_SCHEDULER_CURRENT_REASON_ITEM_NAME, "Waiting because", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_SETTINGS
-		SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME, SCHEDULER_GROUP, "Scheduler settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 14);
+		SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME, SCHEDULER_GROUP, "Scheduler settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 16);
 		if (SETTINGS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -238,6 +239,8 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(SETTINGS_SAFE_DELAY_ITEM, AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, "Safe delay (min)", 0, 1440, 0.1, 10);
 		indigo_init_number_item(SETTINGS_MIN_ALTITUDE_ITEM, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, "Minimum altitude (°)", 0, 90, 1, 20);
 		indigo_init_number_item(SETTINGS_MAX_ALTITUDE_ITEM, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, "Maximum altitude (°)", 0, 90, 1, 90);
+		indigo_init_number_item(SETTINGS_LOOKAHEAD_WEIGHT_ITEM, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME, "Fewest good nights left weight", 0, 4, 0.1, 1);
+		indigo_init_number_item(SETTINGS_LOOKAHEAD_NIGHTS_ITEM, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME, "Good nights counted ahead", 1, SCHEDULER_LOOKAHEAD_MAX_NIGHTS, 1, 30);
 		set_altitude_limits(device);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_OPERATION_DURATIONS
 		// the items follow the slow step counts of SCHEDULER_ESTIMATE from ESTIMATE_SLOW_FIRST

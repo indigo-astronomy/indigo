@@ -64,7 +64,7 @@ typedef struct {
 	unsigned long urgent_order[MAX_PLAN_TASKS];
 } plan_state;
 
-double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_task_points *points, const scheduler_header *header, time_t t, double setting_weight, double altitude_weight) {
+double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_task_points *points, const scheduler_header *header, time_t t, double setting_weight, double altitude_weight, double lookahead) {
 	static const double class_base[] = { 0, 1000, 2000, 3000, 0 };
 	double result = class_base[header->priority_class] + header->level;
 	int to_set = indigo_scheduler_points_time_to_set(sky, points, header, t);
@@ -77,7 +77,19 @@ double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_tar
 			result += altitude_weight * (relative < 100 ? relative : 100);
 		}
 	}
-	return result;
+	// added last, so a bonus of 0 leaves the score bit for bit
+	return result + lookahead;
+}
+
+bool indigo_scheduler_score_better(int class_a, double a, int class_b, double b) {
+	return class_a > class_b || (class_a == class_b && a > b);
+}
+
+double indigo_scheduler_lookahead_bonus(int good_nights, double weight) {
+	if (weight <= 0 || good_nights < 0) {
+		return 0;
+	}
+	return weight * 100 / (good_nights > 1 ? good_nights : 1);
 }
 
 // the altitude at a grid point in percent of the transit altitude, clamped to 0..100
@@ -277,7 +289,7 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 			}
 			// the same order as the scheduler: urgent tasks as submitted, then the highest score, ties to the earlier task
 			bool urgent = tasks[i].header->priority_class == SCHEDULER_PRIORITY_URGENT;
-			double value = urgent ? 0 : indigo_scheduler_score(sky, tasks[i].target, tasks[i].points, tasks[i].header, t, ctx->setting_weight, ctx->altitude_weight);
+			double value = urgent ? 0 : indigo_scheduler_score(sky, tasks[i].target, tasks[i].points, tasks[i].header, t, ctx->setting_weight, ctx->altitude_weight, tasks[i].lookahead);
 			if (best < 0) {
 				best = i;
 				best_score = value;
@@ -285,7 +297,7 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 				if (urgent && state->urgent_order[i] < state->urgent_order[best]) {
 					best = i;
 				}
-			} else if (urgent || value > best_score) {
+			} else if (urgent || indigo_scheduler_score_better(tasks[i].header->priority_class, value, tasks[best].header->priority_class, best_score)) {
 				best = i;
 				best_score = value;
 			}
@@ -473,11 +485,11 @@ static bool is_urgent_task(const plan_context *ctx, int i) {
 	return ctx->tasks[i].header->priority_class == SCHEDULER_PRIORITY_URGENT;
 }
 
-// the value J of a run of task i starting at start is vis_run_gain() - vis_run_cost(), the cost only for a run that is not urgent; every VISIBILITY value (the tables, the COMPACT plan and a kept plan at its exact starts) is summed from these two, in this order, so the values compare bit for bit; a per-task term enters J here
+// the value J of a run of task i starting at start is vis_run_gain() - vis_run_cost(), the cost only for a run that is not urgent; every VISIBILITY value (the tables, the COMPACT plan and a kept plan at its exact starts) is summed from these two, in this order, so the values compare bit for bit; the lookahead bonus of the task counts as quality points of every run, the same at every start, so it decides which runs are planned, not where they start, and a bonus of 0 leaves J bit for bit
 static double vis_run_gain(const plan_context *ctx, int i, time_t start) {
 	const scheduler_plan_task *task = ctx->tasks + i;
 	double quality = indigo_scheduler_run_quality(ctx->sky, task->target, task->header, start, task->duration);
-	return (quality > 0 ? quality : 0) * task->duration / 3600.0;
+	return ((quality > 0 ? quality : 0) + task->lookahead) * task->duration / 3600.0;
 }
 
 // an hour lost to a flip costs as much as an hour of full-quality imaging; an urgent run keeps its COMPACT start, its flip cannot be avoided and is not counted

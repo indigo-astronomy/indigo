@@ -98,6 +98,36 @@ static void solar_system(time_t t, double *sun_ra, double *sun_dec, double *moon
 	*moon_dec = moon_date.d * RAD2DEG;
 }
 
+// the Sun and Moon altitudes, the Moon position, phase and illumination and the sidereal time on count points every step seconds from start, the Sun and the Moon computed every solar_step points and interpolated
+static void solar_system_fill(time_t start, int step, int count, int solar_step, double latitude, double longitude, double elevation, double *sun_altitude, double *moon_altitude, double *moon_ra_out, double *moon_dec_out, double *moon_days_from_full, double *moon_illumination, double *lst) {
+	double sun_ra[2] = { 0, 0 }, sun_dec[2] = { 0, 0 }, moon_ra[2] = { 0, 0 }, moon_dec[2] = { 0, 0 };
+	solar_system(start, sun_ra + 1, sun_dec + 1, moon_ra + 1, moon_dec + 1);
+	for (int i = 0; i < count; i++) {
+		time_t t = start + (time_t)i * step;
+		int phase = i % solar_step;
+		if (phase == 0) {
+			sun_ra[0] = sun_ra[1];
+			sun_dec[0] = sun_dec[1];
+			moon_ra[0] = moon_ra[1];
+			moon_dec[0] = moon_dec[1];
+			solar_system(t + solar_step * step, sun_ra + 1, sun_dec + 1, moon_ra + 1, moon_dec + 1);
+		}
+		double fraction = (double)phase / solar_step;
+		double sun_ra_t = interpolate_ra(sun_ra[0], sun_ra[1], fraction);
+		double sun_dec_t = sun_dec[0] + (sun_dec[1] - sun_dec[0]) * fraction;
+		moon_ra_out[i] = interpolate_ra(moon_ra[0], moon_ra[1], fraction);
+		moon_dec_out[i] = moon_dec[0] + (moon_dec[1] - moon_dec[0]) * fraction;
+		double az;
+		indigo_radec_to_altaz(sun_ra_t, sun_dec_t, &t, latitude, longitude, elevation, sun_altitude + i, &az);
+		indigo_radec_to_altaz(moon_ra_out[i], moon_dec_out[i], &t, latitude, longitude, elevation, moon_altitude + i, &az);
+		double elongation = angular_distance(sun_ra_t, sun_dec_t, moon_ra_out[i], moon_dec_out[i]);
+		// the elongation is symmetric about full moon, which is all the constraints need
+		moon_days_from_full[i] = (180 - elongation) / 180 * SYNODIC_HALF_MONTH;
+		moon_illumination[i] = (1 - cos(elongation * DEG2RAD)) / 2 * 100;
+		lst[i] = indigo_lst(&t, longitude);
+	}
+}
+
 void indigo_scheduler_sky_build(scheduler_sky_grid *sky, time_t start, double latitude, double longitude, double elevation) {
 	sky->latitude = latitude;
 	sky->longitude = longitude;
@@ -105,32 +135,7 @@ void indigo_scheduler_sky_build(scheduler_sky_grid *sky, time_t start, double la
 	sky->min_altitude = 0;
 	sky->max_altitude = 90;
 	sky->start = start - start % SCHEDULER_GRID_STEP;
-	double sun_ra[2] = { 0, 0 }, sun_dec[2] = { 0, 0 }, moon_ra[2] = { 0, 0 }, moon_dec[2] = { 0, 0 };
-	solar_system(sky->start, sun_ra + 1, sun_dec + 1, moon_ra + 1, moon_dec + 1);
-	for (int i = 0; i < SCHEDULER_GRID_POINTS; i++) {
-		time_t t = sky->start + (time_t)i * SCHEDULER_GRID_STEP;
-		int phase = i % SOLAR_SYSTEM_STEP;
-		if (phase == 0) {
-			sun_ra[0] = sun_ra[1];
-			sun_dec[0] = sun_dec[1];
-			moon_ra[0] = moon_ra[1];
-			moon_dec[0] = moon_dec[1];
-			solar_system(t + SOLAR_SYSTEM_STEP * SCHEDULER_GRID_STEP, sun_ra + 1, sun_dec + 1, moon_ra + 1, moon_dec + 1);
-		}
-		double fraction = (double)phase / SOLAR_SYSTEM_STEP;
-		double sun_ra_t = interpolate_ra(sun_ra[0], sun_ra[1], fraction);
-		double sun_dec_t = sun_dec[0] + (sun_dec[1] - sun_dec[0]) * fraction;
-		sky->moon_ra[i] = interpolate_ra(moon_ra[0], moon_ra[1], fraction);
-		sky->moon_dec[i] = moon_dec[0] + (moon_dec[1] - moon_dec[0]) * fraction;
-		double az;
-		indigo_radec_to_altaz(sun_ra_t, sun_dec_t, &t, latitude, longitude, elevation, sky->sun_altitude + i, &az);
-		indigo_radec_to_altaz(sky->moon_ra[i], sky->moon_dec[i], &t, latitude, longitude, elevation, sky->moon_altitude + i, &az);
-		double elongation = angular_distance(sun_ra_t, sun_dec_t, sky->moon_ra[i], sky->moon_dec[i]);
-		// the elongation is symmetric about full moon, which is all the constraints need
-		sky->moon_days_from_full[i] = (180 - elongation) / 180 * SYNODIC_HALF_MONTH;
-		sky->moon_illumination[i] = (1 - cos(elongation * DEG2RAD)) / 2 * 100;
-		sky->lst[i] = indigo_lst(&t, longitude);
-	}
+	solar_system_fill(sky->start, SCHEDULER_GRID_STEP, SCHEDULER_GRID_POINTS, SOLAR_SYSTEM_STEP, latitude, longitude, elevation, sky->sun_altitude, sky->moon_altitude, sky->moon_ra, sky->moon_dec, sky->moon_days_from_full, sky->moon_illumination, sky->lst);
 	sky->valid = true;
 }
 
@@ -170,26 +175,26 @@ static bool needs_sky(const scheduler_header *header) {
 	return header->has_target || header->twilight != SCHEDULER_TWILIGHT_NONE;
 }
 
-bool indigo_scheduler_sky_point_ok(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_header *header, int index, const char **reason) {
+// the sky constraints of a task at one point of a sky or lookahead grid, from the values there; the target values are read only for a task with @target
+static bool point_ok(const scheduler_header *header, double min_altitude, double max_altitude, double sun_altitude, double moon_altitude, double moon_days_from_full, double moon_illumination, double altitude, double hour_angle, double moon_separation, const char **reason) {
 	static const double twilight_limit[] = { 90, -6, -12, -18 };
 	static const char *twilight_reason[] = { "", "sun above -6°", "sun above -12°", "sun above -18°" };
-	if (header->twilight != SCHEDULER_TWILIGHT_NONE && sky->sun_altitude[index] >= twilight_limit[header->twilight]) {
+	if (header->twilight != SCHEDULER_TWILIGHT_NONE && sun_altitude >= twilight_limit[header->twilight]) {
 		*reason = twilight_reason[header->twilight];
 		return false;
 	}
 	if (!header->has_target) {
 		return true;
 	}
-	double altitude = target->altitude[index];
 	if (altitude <= 0) {
 		*reason = "target below the horizon";
 		return false;
 	}
-	if (altitude < sky->min_altitude || (header->has_min_altitude && altitude < header->min_altitude)) {
+	if (altitude < min_altitude || (header->has_min_altitude && altitude < header->min_altitude)) {
 		*reason = "target below the altitude limit";
 		return false;
 	}
-	if (altitude > sky->max_altitude) {
+	if (altitude > max_altitude) {
 		*reason = "target above the altitude limit";
 		return false;
 	}
@@ -198,7 +203,7 @@ bool indigo_scheduler_sky_point_ok(const scheduler_sky_grid *sky, const schedule
 		return false;
 	}
 	if (header->has_ha) {
-		double ha = target->hour_angle[index];
+		double ha = hour_angle;
 		bool inside = header->ha_from <= header->ha_to ? (ha >= header->ha_from && ha <= header->ha_to) : (ha >= header->ha_from || ha <= header->ha_to);
 		if (!inside) {
 			*reason = "hour angle out of range";
@@ -206,17 +211,22 @@ bool indigo_scheduler_sky_point_ok(const scheduler_sky_grid *sky, const schedule
 		}
 	}
 	// the moon brightens the sky only above the horizon
-	if (sky->moon_altitude[index] > 0) {
-		if (header->has_moon && target->moon_separation[index] < indigo_scheduler_moon_limit(header->moon_separation, header->moon_width, sky->moon_days_from_full[index])) {
+	if (moon_altitude > 0) {
+		if (header->has_moon && moon_separation < indigo_scheduler_moon_limit(header->moon_separation, header->moon_width, moon_days_from_full)) {
 			*reason = "too close to the moon";
 			return false;
 		}
-		if (header->has_illumination && sky->moon_illumination[index] > header->max_illumination) {
+		if (header->has_illumination && moon_illumination > header->max_illumination) {
 			*reason = "moon too bright";
 			return false;
 		}
 	}
 	return true;
+}
+
+bool indigo_scheduler_sky_point_ok(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_header *header, int index, const char **reason) {
+	bool known = header->has_target;
+	return point_ok(header, sky->min_altitude, sky->max_altitude, sky->sun_altitude[index], sky->moon_altitude[index], sky->moon_days_from_full[index], sky->moon_illumination[index], known ? target->altitude[index] : 0, known ? target->hour_angle[index] : 0, known ? target->moon_separation[index] : 0, reason);
 }
 
 scheduler_reachability indigo_scheduler_reachability(const scheduler_sky_grid *sky, const scheduler_header *header, char *reason, size_t size) {
@@ -540,4 +550,75 @@ time_t indigo_scheduler_night_end(const scheduler_sky_grid *sky, time_t now) {
 		}
 	}
 	return now + DAY;
+}
+
+// the Sun and the Moon every 3 hours of the lookahead grid, interpolated between; the Moon moves about 1.5 degrees in that time, a coarse count needs no more
+#define LOOKAHEAD_SOLAR_STEP	(3 * 3600 / SCHEDULER_LOOKAHEAD_STEP)
+
+void indigo_scheduler_lookahead_build(scheduler_lookahead_grid *grid, time_t start, double latitude, double longitude, double elevation, int nights) {
+	if (nights < 1) {
+		nights = 1;
+	} else if (nights > SCHEDULER_LOOKAHEAD_MAX_NIGHTS) {
+		nights = SCHEDULER_LOOKAHEAD_MAX_NIGHTS;
+	}
+	grid->latitude = latitude;
+	grid->longitude = longitude;
+	grid->elevation = elevation;
+	grid->nights = nights;
+	grid->start = start - start % SCHEDULER_LOOKAHEAD_STEP;
+	// the nights are separated by the local mean noons, at UTC 12 h minus the longitude in hours
+	time_t noon_offset = (time_t)(43200 - longitude * 240);
+	time_t from = grid->start - noon_offset;
+	time_t noon = from - ((from % DAY) + DAY) % DAY + noon_offset;
+	grid->night_start[0] = 0;
+	for (int n = 1; n <= nights; n++) {
+		time_t boundary = noon + (time_t)n * DAY;
+		grid->night_start[n] = (int)((boundary - grid->start + SCHEDULER_LOOKAHEAD_STEP - 1) / SCHEDULER_LOOKAHEAD_STEP);
+	}
+	// 12 hours after the last night for the runs that end in its morning
+	grid->points = grid->night_start[nights] + 12 * 3600 / SCHEDULER_LOOKAHEAD_STEP + 1;
+	if (grid->points > SCHEDULER_LOOKAHEAD_POINTS) {
+		grid->points = SCHEDULER_LOOKAHEAD_POINTS;
+	}
+	solar_system_fill(grid->start, SCHEDULER_LOOKAHEAD_STEP, grid->points, LOOKAHEAD_SOLAR_STEP, latitude, longitude, elevation, grid->sun_altitude, grid->moon_altitude, grid->moon_ra, grid->moon_dec, grid->moon_days_from_full, grid->moon_illumination, grid->lst);
+	grid->valid = true;
+}
+
+int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, int duration) {
+	if (!grid->valid || !header->has_target) {
+		return -1;
+	}
+	double ra = header->ra, dec = header->dec;
+	// coordinates of the date of the grid, as on the target grid
+	indigo_j2k_to_eq(indigo_eq_of_date(UT2JD(grid->start)), &ra, &dec);
+	double sin_latitude = sin(grid->latitude * DEG2RAD), cos_latitude = cos(grid->latitude * DEG2RAD);
+	double sin_dec = sin(dec * DEG2RAD), cos_dec = cos(dec * DEG2RAD);
+	// next_bad[k] is the first grid point at or after k on which a sky constraint fails or which lies outside of the window
+	int next_bad[SCHEDULER_LOOKAHEAD_POINTS + 1];
+	next_bad[grid->points] = grid->points;
+	for (int k = grid->points - 1; k >= 0; k--) {
+		double ha = normalize_hour_angle(grid->lst[k] - ra);
+		double sin_altitude = sin_latitude * sin_dec + cos_latitude * cos_dec * cos(ha * 15 * DEG2RAD);
+		double altitude = asin(sin_altitude > 1 ? 1 : sin_altitude < -1 ? -1 : sin_altitude) * RAD2DEG;
+		double separation = header->has_moon ? angular_distance(ra, dec, grid->moon_ra[k], grid->moon_dec[k]) : 0;
+		const char *reason;
+		time_t t = grid->start + (time_t)k * SCHEDULER_LOOKAHEAD_STEP;
+		bool ok = point_ok(header, sky->min_altitude, sky->max_altitude, grid->sun_altitude[k], grid->moon_altitude[k], grid->moon_days_from_full[k], grid->moon_illumination[k], altitude, ha, separation, &reason) && indigo_scheduler_window_ok(header, t, t, &reason);
+		next_bad[k] = ok ? next_bad[k + 1] : k;
+	}
+	// a run of duration seconds starting anywhere after grid point k - 1 and not after k contains at least duration / SCHEDULER_LOOKAHEAD_STEP grid points from k on, all of them passing when the run is eligible, and its start is in the night only when the Sun is below the horizon at k (in the evening) or at k - 1 (in the morning); so a night is good when that many consecutive grid points pass from such a k on: the count never misses a night the exact check finds, except a run shorter than 30 minutes that falls between two grid points; it may count a night whose constraints hold up to an hour less than the duration; and with @twilight none it may also count a night whose run can start only up to 30 minutes after sunrise
+	int need = duration / SCHEDULER_LOOKAHEAD_STEP;
+	if (need < 1) {
+		need = 1;
+	}
+	int good = 0;
+	for (int n = 0; n < grid->nights; n++) {
+		for (int k = grid->night_start[n]; k < grid->night_start[n + 1] && k + need <= grid->points; k++) {
+			if (next_bad[k] - k >= need && (grid->sun_altitude[k] < 0 || (k > 0 && grid->sun_altitude[k - 1] < 0))) {
+				good++;
+				break;
+			}
+		}
+	}
+	return good;
 }

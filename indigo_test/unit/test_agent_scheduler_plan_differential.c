@@ -28,7 +28,12 @@
 // and the previous plan passed with its starts, as an order alone, perturbed
 // or after a change of the tasks. Both must return the same runs, starts and
 // decision, bit for bit; the test also checks that every treatment of the
-// previous plan and every result was reached.
+// previous plan and every result was reached. Every task gets the lookahead
+// bonus the agent computes from its good nights (indigo_scheduler_lookahead_count()
+// on a 30-night grid) at LOOKAHEAD_WEIGHT 0, so the lookahead code runs and must
+// leave the plans unchanged. The same nights at the default weight 1 must change the
+// VISIBILITY values and keep the guarantee that a plan with fewer runs than COMPACT is only a kept
+// previous plan.
 
 #include <math.h>
 #include <stdio.h>
@@ -60,6 +65,8 @@
 #define MIN_HITS			3
 
 static scheduler_sky_grid sky;
+static scheduler_lookahead_grid lookahead;
+static double lookahead_weight;
 static scheduler_header headers[MAX_TASKS];
 static scheduler_target_grid targets[MAX_TASKS];
 static scheduler_task_points points[MAX_TASKS];
@@ -139,6 +146,7 @@ static void random_task(int i, int class) {
 	tasks[i].selectable = chance(95);
 	tasks[i].duration = duration;
 	tasks[i].runs_left = header->repeat;
+	tasks[i].lookahead = indigo_scheduler_lookahead_bonus(indigo_scheduler_lookahead_count(&lookahead, &sky, header, duration), lookahead_weight);
 	if (class == SCHEDULER_PRIORITY_URGENT) {
 		tasks[i].urgent_order = ++next_urgent_order;
 	}
@@ -198,7 +206,7 @@ typedef struct {
 	scheduler_plan_info info;
 } plan_result;
 
-static int cases, mismatches;
+static int cases, mismatches, value_changes, fewer_without_previous;
 static int results[4];
 
 static bool same_result(const plan_result *a, const plan_result *b) {
@@ -228,6 +236,25 @@ static void compare(int night, int step, time_t now, const scheduler_flip *flip,
 	expected->stored = reference_plan_visibility(&sky, tasks, task_count, hooks, hook_count, now, end, 1, 1, flip, previous, previous_count, expected->runs, max_runs, &expected->info);
 	actual.stored = indigo_scheduler_plan_visibility(&sky, tasks, task_count, hooks, hook_count, now, end, 1, 1, flip, previous, previous_count, actual.runs, max_runs, &actual.info);
 	cases++;
+	if (lookahead_weight > 0) {
+		// the plans of the library are executed; a different value is expected, the runs or their starts differ when the bonus changed the plan; fewer runs than COMPACT only for a kept previous plan with its starts
+		bool same_runs = expected->stored == actual.stored;
+		for (int r = 0; same_runs && r < actual.stored; r++) {
+			same_runs = expected->runs[r].task == actual.runs[r].task && expected->runs[r].start == actual.runs[r].start;
+		}
+		if (!same_runs) {
+			mismatches++;
+		}
+		if (actual.info.value != expected->info.value) {
+			value_changes++;
+		}
+		if (actual.info.result == SCHEDULER_VISIBILITY_PLANNED && actual.info.runs < actual.info.compact_runs && (previous == NULL || previous_count == 0 || previous[0].start == 0)) {
+			fewer_without_previous++;
+		}
+		results[actual.info.result]++;
+		*expected = actual;
+		return;
+	}
 	results[expected->info.result]++;
 	if (!same_result(expected, &actual)) {
 		if (mismatches++ < 3) {
@@ -384,6 +411,8 @@ static void run_nights(void) {
 
 static void test_visibility_matches_reference(void) {
 	indigo_scheduler_sky_build(&sky, T_START, LATITUDE, LONGITUDE, 0);
+	indigo_scheduler_lookahead_build(&lookahead, sky.start, LATITUDE, LONGITUDE, 0, 30);
+	lookahead_weight = 0;
 	memset(&reference_hits, 0, sizeof(reference_hits));
 	cases = mismatches = 0;
 	memset(results, 0, sizeof(results));
@@ -408,9 +437,26 @@ static void test_visibility_matches_reference(void) {
 	ASSERT_TRUE(results[SCHEDULER_VISIBILITY_TOO_LARGE] >= MIN_HITS);
 }
 
+// the lookahead bonus at the default weight 1 enters the VISIBILITY values and keeps the guarantee of VISIBILITY
+static void test_lookahead_changes_plans(void) {
+	indigo_scheduler_sky_build(&sky, T_START, LATITUDE, LONGITUDE, 0);
+	indigo_scheduler_lookahead_build(&lookahead, sky.start, LATITUDE, LONGITUDE, 0, 30);
+	lookahead_weight = 1;
+	cases = mismatches = value_changes = fewer_without_previous = 0;
+	memset(results, 0, sizeof(results));
+	run_nights();
+	lookahead_weight = 0;
+	printf("    %d plans at LOOKAHEAD_WEIGHT 1, %d with another value, %d with other runs or starts than the reference, %d with fewer runs than COMPACT without a kept plan\n", cases, value_changes, mismatches, fewer_without_previous);
+	printf("    results: planned %d, not better %d, no arrangement %d, too large %d\n", results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE]);
+	// the bonus enters the VISIBILITY value of the runs; most random tasks are good on most nights and close to each other, so it rarely changes the runs here, test_agent_scheduler_plan checks that it does
+	ASSERT_TRUE(value_changes >= MIN_HITS);
+	ASSERT_EQ_INT(0, fewer_without_previous);
+}
+
 int main(void) {
 	indigo_test_case tests[] = {
-		{ "visibility_matches_reference", test_visibility_matches_reference }
+		{ "visibility_matches_reference", test_visibility_matches_reference },
+		{ "lookahead_changes_plans", test_lookahead_changes_plans }
 	};
 	return indigo_run_tests("test_agent_scheduler_plan_differential", tests, sizeof(tests) / sizeof(tests[0]));
 }

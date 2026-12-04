@@ -55,12 +55,14 @@ typedef struct {
 	const scheduler_target_grid *target;
 	const scheduler_task_points *points;
 	bool selectable;
+	bool running;
 	int duration;
 	int runs_left;
 	time_t available_from;
 	unsigned long urgent_order;
-	bool running;
 	time_t running_start, running_end;
+	// the lookahead bonus of indigo_scheduler_lookahead_bonus(), in score points; 0 leaves the plans as without the lookahead
+	double lookahead;
 } scheduler_plan_task;
 
 /** A hook run expected at a time, for example at the start of the night. A running hook (it has to precede the other hooks) started at time; it ends at time + duration, but not earlier than a minute from now.
@@ -110,9 +112,17 @@ typedef struct {
 	double seconds;
 } scheduler_plan_info;
 
-/** Score of a task at time t; higher is selected first.
+/** Score of a task at time t: the class base, the level, the setting and altitude terms and lookahead, the bonus of indigo_scheduler_lookahead_bonus(). The class decides first: a task of a higher class is selected first whatever the scores (indigo_scheduler_score_better()), then the higher score.
  */
-extern double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_task_points *points, const scheduler_header *header, time_t t, double setting_weight, double altitude_weight);
+extern double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_task_points *points, const scheduler_header *header, time_t t, double setting_weight, double altitude_weight, double lookahead);
+
+/** True when a task of priority class class_a with score a is selected before one of class_b with score b: the higher class, then the higher score. With a lookahead bonus of 0 the scores alone give the same order, their class bases are 1000 apart and the other terms add at most 900.
+ */
+extern bool indigo_scheduler_score_better(int class_a, double a, int class_b, double b);
+
+/** The lookahead bonus of a task, in score points: weight x 100 / good_nights, the good nights of indigo_scheduler_lookahead_count() (at least 1, so a task with no good night found on the coarse grid gets the full bonus), and 0 for a weight of 0 or less or a count of -1 (no @target, no site).
+ */
+extern double indigo_scheduler_lookahead_bonus(int good_nights, double weight);
 
 /** Mean altitude of the target over a run from start to start + duration, in percent of its transit altitude, on the grid points of the run (each clamped to 0..100); -1 for a task without a usable target or beyond the grid.
  */
