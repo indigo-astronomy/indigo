@@ -33,6 +33,12 @@ void set_altitude_limits(indigo_device *device) {
 	PRIVATE_DATA->sky.max_altitude = SETTINGS_MAX_ALTITUDE_ITEM->number.value;
 }
 
+// the lookahead grid from the start and the site of the sky grid, over LOOKAHEAD_NIGHTS nights
+void build_lookahead(indigo_device *device) {
+	scheduler_sky_grid *sky = &PRIVATE_DATA->sky;
+	indigo_scheduler_lookahead_build(&PRIVATE_DATA->lookahead, sky->start, sky->latitude, sky->longitude, sky->elevation, (int)SETTINGS_LOOKAHEAD_NIGHTS_ITEM->number.value);
+}
+
 // marks a task whose target can never stand within the altitude limits, told only when it becomes unreachable or its reason changes; a hook ignores the sky checks and is never marked
 static void update_reachability(indigo_device *device, scheduler_task *task) {
 	static const char *prefixes[] = { "", "", "the target ", "the target ", "the target is " };
@@ -74,6 +80,8 @@ static void build_sky_data(indigo_device *device, scheduler_task *task) {
 		task->sky->target.valid = false;
 	}
 	indigo_scheduler_points_build(&PRIVATE_DATA->sky, &task->sky->target, &task->header, &task->sky->points);
+	// counted with the duration known now; a new estimate counts at the next rebuild
+	task->sky->good_nights = PRIVATE_DATA->sky.valid ? indigo_scheduler_lookahead_count(&PRIVATE_DATA->lookahead, &PRIVATE_DATA->sky, &task->header, task_duration(task, NULL)) : -1;
 }
 
 // the target grid, the table of failing points and the reachability of a task
@@ -348,9 +356,10 @@ static void select_agent(indigo_device *device, agent_role role, indigo_property
 	indigo_release_property(change);
 }
 
-// a change of the altitude limits rebuilds the sky checks of all tasks; a minimum at or above the maximum, compared after the values are clamped to the item ranges, refuses the whole change
+// a change of the altitude limits or of the lookahead nights rebuilds the sky checks of all tasks; a minimum at or above the maximum, compared after the values are clamped to the item ranges, refuses the whole change
 static void change_settings(indigo_device *device, indigo_property *request, bool config_reader) {
 	double min_altitude = SETTINGS_MIN_ALTITUDE_ITEM->number.value, max_altitude = SETTINGS_MAX_ALTITUDE_ITEM->number.value;
+	int lookahead_nights = (int)SETTINGS_LOOKAHEAD_NIGHTS_ITEM->number.value;
 	indigo_property *candidate = indigo_copy_property(NULL, SETTINGS_PROPERTY);
 	indigo_property_copy_values(candidate, request, false);
 	double new_min = indigo_get_item(candidate, SETTINGS_MIN_ALTITUDE_ITEM->name)->number.value, new_max = indigo_get_item(candidate, SETTINGS_MAX_ALTITUDE_ITEM->name)->number.value;
@@ -365,7 +374,11 @@ static void change_settings(indigo_device *device, indigo_property *request, boo
 	if (!config_reader) {
 		schedule_save(device);
 	}
-	if (SETTINGS_MIN_ALTITUDE_ITEM->number.value != min_altitude || SETTINGS_MAX_ALTITUDE_ITEM->number.value != max_altitude) {
+	bool nights_changed = (int)SETTINGS_LOOKAHEAD_NIGHTS_ITEM->number.value != lookahead_nights;
+	if (nights_changed && PRIVATE_DATA->sky.valid) {
+		build_lookahead(device);
+	}
+	if (SETTINGS_MIN_ALTITUDE_ITEM->number.value != min_altitude || SETTINGS_MAX_ALTITUDE_ITEM->number.value != max_altitude || nights_changed) {
 		set_altitude_limits(device);
 		for (int i = 0; i < MAX_TASKS; i++) {
 			if (PRIVATE_DATA->tasks[i].used) {

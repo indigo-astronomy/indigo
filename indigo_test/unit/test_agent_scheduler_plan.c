@@ -104,16 +104,16 @@ static void test_score(void) {
 		build_task(i);
 	}
 	time_t t = dark_from(T_NOVEMBER_NOON);
-	double low = indigo_scheduler_score(&sky, &targets[0], &points[0], &headers[0], t, 0, 0);
-	double normal = indigo_scheduler_score(&sky, &targets[1], &points[1], &headers[1], t, 0, 0);
-	double high = indigo_scheduler_score(&sky, &targets[2], &points[2], &headers[2], t, 0, 0);
+	double low = indigo_scheduler_score(&sky, &targets[0], &points[0], &headers[0], t, 0, 0, 0);
+	double normal = indigo_scheduler_score(&sky, &targets[1], &points[1], &headers[1], t, 0, 0, 0);
+	double high = indigo_scheduler_score(&sky, &targets[2], &points[2], &headers[2], t, 0, 0, 0);
 	ASSERT_TRUE(low < normal && normal < high);
 	ASSERT_TRUE(low == 100 && normal == 1000 && high == 2010);
 }
 
 // the altitude term alone, in 0..100: class_base 1000 for a normal task and level 0 are subtracted
 static double altitude_term(int i, time_t t) {
-	return indigo_scheduler_score(&sky, &targets[i], &points[i], &headers[i], t, 0, 1) - 1000;
+	return indigo_scheduler_score(&sky, &targets[i], &points[i], &headers[i], t, 0, 1, 0) - 1000;
 }
 
 static void add_target_task(int i, const char *name, double ra, double dec, int minutes) {
@@ -771,7 +771,7 @@ static int reference_greedy(int count, time_t now, time_t end, scheduler_plan_ru
 			if (runs_left[i] <= 0 || available[i] > t || !indigo_scheduler_points_ok(&sky, &points[i], &headers[i], t, t + tasks[i].duration, &reason)) {
 				continue;
 			}
-			double value = indigo_scheduler_score(&sky, &targets[i], &points[i], &headers[i], t, 1, 1);
+			double value = indigo_scheduler_score(&sky, &targets[i], &points[i], &headers[i], t, 1, 1, 0);
 			if (best < 0 || value > best_score) {
 				best = i;
 				best_score = value;
@@ -2043,9 +2043,371 @@ static void test_visibility_flip_never_fewer_runs(void) {
 	ASSERT_TRUE(flips * 2 < plain_flips);
 }
 
+// -------------------------------------------------------------------------------- lookahead
+
+static scheduler_lookahead_grid lookahead;
+
+// a task with @target as add_target_task() makes it, without the tables
+static scheduler_header *lookahead_task(double ra, double dec) {
+	add_task(0, "lookahead", SCHEDULER_PRIORITY_NORMAL, 50, 60);
+	headers[0].has_target = true;
+	headers[0].ra = ra;
+	headers[0].dec = dec;
+	return &headers[0];
+}
+
+static void test_lookahead_grid(void) {
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON + 1234, LATITUDE, LONGITUDE, 140, 30);
+	ASSERT_TRUE(lookahead.valid);
+	ASSERT_EQ_INT(30, lookahead.nights);
+	ASSERT_TRUE(lookahead.start == T_NOVEMBER_NOON);
+	// the local mean noon at longitude 17.11 is at 10:51:34 UTC: night 0 is the rest of it, every later night starts on the first grid point after a noon
+	ASSERT_EQ_INT(0, lookahead.night_start[0]);
+	time_t noon = T_NOVEMBER_NOON - 3600 - 8 * 60 - 26;
+	for (int n = 1; n <= 30; n++) {
+		time_t first = lookahead.start + (time_t)lookahead.night_start[n] * SCHEDULER_LOOKAHEAD_STEP;
+		ASSERT_TRUE(first >= noon + (time_t)n * 86400 && first < noon + (time_t)n * 86400 + SCHEDULER_LOOKAHEAD_STEP);
+	}
+	ASSERT_EQ_INT(lookahead.night_start[30] + 25, lookahead.points);
+	// every night has its dark points, the Moon runs through its phases
+	double least = 100, most = 0;
+	for (int n = 0; n < 30; n++) {
+		int dark = 0;
+		for (int k = lookahead.night_start[n]; k < lookahead.night_start[n + 1]; k++) {
+			dark += lookahead.sun_altitude[k] < -18;
+		}
+		ASSERT_TRUE(dark >= 18);
+	}
+	for (int k = 0; k < lookahead.points; k++) {
+		least = lookahead.moon_illumination[k] < least ? lookahead.moon_illumination[k] : least;
+		most = lookahead.moon_illumination[k] > most ? lookahead.moon_illumination[k] : most;
+	}
+	ASSERT_TRUE(least < 5 && most > 95);
+	// clamped to 1..SCHEDULER_LOOKAHEAD_MAX_NIGHTS
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140, 1000);
+	ASSERT_EQ_INT(SCHEDULER_LOOKAHEAD_MAX_NIGHTS, lookahead.nights);
+	ASSERT_TRUE(lookahead.points <= SCHEDULER_LOOKAHEAD_POINTS);
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140, 0);
+	ASSERT_EQ_INT(1, lookahead.nights);
+}
+
+static void test_lookahead_count(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	sky.min_altitude = 20;
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140, 30);
+	// M31 stands high every November night
+	scheduler_header *header = lookahead_task(0.712, 41.27);
+	ASSERT_EQ_INT(30, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+	// a run longer than the dark night fits in none
+	ASSERT_EQ_INT(0, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 14 * 3600));
+	// the window ends before the dark of night 5
+	header->window_kind = SCHEDULER_WINDOW_ABSOLUTE;
+	header->has_window_end = true;
+	header->window_end = T_NOVEMBER_NOON + 5 * 86400;
+	ASSERT_EQ_INT(5, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+	// and opens before the dark of night 3
+	header->has_window_start = true;
+	header->window_start = T_NOVEMBER_NOON + 3 * 86400;
+	ASSERT_EQ_INT(2, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+	// a target near the Sun is never up in the dark, not even for a run shorter than the grid step
+	header = lookahead_task(15.3, -18.5);
+	ASSERT_EQ_INT(0, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+	ASSERT_EQ_INT(0, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 600));
+	// the global altitude limits apply: M31 never stands above 85°, its culmination is at 83°
+	header = lookahead_task(0.712, 41.27);
+	sky.min_altitude = 85;
+	ASSERT_EQ_INT(0, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+	sky.min_altitude = 20;
+	sky.max_altitude = 30;
+	ASSERT_EQ_INT(30, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 600));
+	sky.max_altitude = 90;
+	// a dark sky is needed: the bright Moon spoils the nights around full moon, not the others
+	header->has_illumination = true;
+	header->max_illumination = 30;
+	int dark = indigo_scheduler_lookahead_count(&lookahead, &sky, header, 4 * 3600);
+	ASSERT_TRUE(dark > 10 && dark < 30);
+	// so does a moon separation
+	header->has_illumination = false;
+	header->has_moon = true;
+	header->moon_separation = 120;
+	int separated = indigo_scheduler_lookahead_count(&lookahead, &sky, header, 4 * 3600);
+	ASSERT_TRUE(separated > 0 && separated < 30);
+	// the hour angle limits: a run of 3 hours within 2 hours of hour angle fits nowhere, one of 30 minutes does
+	header = lookahead_task(0.712, 41.27);
+	header->has_ha = true;
+	header->ha_from = -1;
+	header->ha_to = 1;
+	ASSERT_EQ_INT(0, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3 * 3600));
+	ASSERT_EQ_INT(30, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 1800));
+	// fewer nights counted
+	header->has_ha = false;
+	indigo_scheduler_lookahead_build(&lookahead, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140, 7);
+	ASSERT_EQ_INT(7, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+	// unknown: no @target, no grid
+	header->has_target = false;
+	ASSERT_EQ_INT(-1, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+	header->has_target = true;
+	lookahead.valid = false;
+	ASSERT_EQ_INT(-1, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+}
+
+// lookahead grids of one and two nights from the sky grid start, built again when the sky grid changes
+static scheduler_lookahead_grid *night_grids(int nights) {
+	static scheduler_lookahead_grid one, two;
+	if (!two.valid || two.start != sky.start || two.latitude != sky.latitude || two.longitude != sky.longitude) {
+		indigo_scheduler_lookahead_build(&one, sky.start, sky.latitude, sky.longitude, sky.elevation, 1);
+		indigo_scheduler_lookahead_build(&two, sky.start, sky.latitude, sky.longitude, sky.elevation, 2);
+	}
+	return nights == 1 ? &one : &two;
+}
+
+// the nights 0 and 1 of the lookahead grid that starts at the sky grid start in which the exact check (indigo_scheduler_points_ok(), every whole minute, as a nightly window may open at any minute) finds a start of the run with the Sun below the horizon; good[n] is set for each
+static void exact_nights(int i, int duration, bool good[2]) {
+	const scheduler_lookahead_grid *grid = night_grids(2);
+	for (int n = 0; n < 2; n++) {
+		time_t from = grid->start + (time_t)grid->night_start[n] * SCHEDULER_LOOKAHEAD_STEP;
+		time_t to = grid->start + (time_t)grid->night_start[n + 1] * SCHEDULER_LOOKAHEAD_STEP;
+		good[n] = false;
+		for (time_t start = from; start < to && !good[n]; start += 60) {
+			const char *reason;
+			good[n] = start >= sky.start && sky.sun_altitude[(start - sky.start) / SCHEDULER_GRID_STEP] < 0 && indigo_scheduler_points_ok(&sky, &points[i], &headers[i], start, start + duration, &reason);
+		}
+	}
+}
+
+// the coarse count of the nights 0 and 1, from grids of one and two nights
+static void coarse_nights(int i, int duration, bool good[2]) {
+	int first = indigo_scheduler_lookahead_count(night_grids(1), &sky, &headers[i], duration);
+	int both = indigo_scheduler_lookahead_count(night_grids(2), &sky, &headers[i], duration);
+	good[0] = first > 0;
+	good[1] = both - first > 0;
+}
+
+// a constraint span just above the duration: @ha or a nightly window that is not on the grid points; the coarse count must find every night the exact check finds
+static void test_lookahead_count_span_above_duration(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, 42, 23, 0);
+	sky.min_altitude = 20;
+	indigo_scheduler_lookahead_build(&lookahead, sky.start, 42, 23, 0, 30);
+	for (int minutes = 90; minutes <= 115; minutes += 5) {
+		add_target_task(0, "M31", 0.712, 41.27, minutes);
+		headers[0].has_ha = true;
+		headers[0].ha_from = -1;
+		headers[0].ha_to = 1;
+		build_task(0);
+		bool exact[2], coarse[2];
+		exact_nights(0, minutes * 60, exact);
+		coarse_nights(0, minutes * 60, coarse);
+		ASSERT_TRUE(exact[0] && exact[1]);
+		ASSERT_TRUE(coarse[0] && coarse[1]);
+		ASSERT_TRUE(indigo_scheduler_lookahead_count(&lookahead, &sky, &headers[0], minutes * 60) >= 20);
+	}
+	// a nightly window from 19:05 to 20:35 UTC holds the grid points 19:30, 20:00 and 20:30: a run of 90 minutes fits every night, one of 120 minutes none
+	add_target_task(0, "M31", 0.712, 41.27, 90);
+	headers[0].window_kind = SCHEDULER_WINDOW_NIGHTLY;
+	headers[0].has_window_start = headers[0].has_window_end = true;
+	headers[0].window_start_minute = 19 * 60 + 5;
+	headers[0].window_end_minute = 20 * 60 + 35;
+	build_task(0);
+	bool exact[2], coarse[2];
+	exact_nights(0, 90 * 60, exact);
+	coarse_nights(0, 90 * 60, coarse);
+	ASSERT_TRUE(exact[0] && exact[1] && coarse[0] && coarse[1]);
+	ASSERT_EQ_INT(30, indigo_scheduler_lookahead_count(&lookahead, &sky, &headers[0], 90 * 60));
+	ASSERT_EQ_INT(30, indigo_scheduler_lookahead_count(&lookahead, &sky, &headers[0], 95 * 60));
+	exact_nights(0, 120 * 60, exact);
+	ASSERT_FALSE(exact[0] || exact[1]);
+	ASSERT_EQ_INT(0, indigo_scheduler_lookahead_count(&lookahead, &sky, &headers[0], 120 * 60));
+	// the window is a constraint of its own: one ending before the target rises counts no night
+	headers[0].window_start_minute = 14 * 60;
+	headers[0].window_end_minute = 15 * 60 + 35;
+	ASSERT_EQ_INT(0, indigo_scheduler_lookahead_count(&lookahead, &sky, &headers[0], 60 * 60));
+}
+
+// a run starts in the night: a target near the Sun without a twilight limit stands above the limits only by day
+static void test_lookahead_count_needs_night(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	sky.min_altitude = 20;
+	indigo_scheduler_lookahead_build(&lookahead, sky.start, LATITUDE, LONGITUDE, 140, 30);
+	scheduler_header *header = lookahead_task(15.3, -18.5);
+	header->twilight = SCHEDULER_TWILIGHT_NONE;
+	ASSERT_EQ_INT(0, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 1800));
+	// without the altitude limit it is up after sunset
+	sky.min_altitude = 0;
+	ASSERT_TRUE(indigo_scheduler_lookahead_count(&lookahead, &sky, header, 1800) > 0);
+	sky.min_altitude = 20;
+	// M31 by day and by night: every night
+	header = lookahead_task(0.712, 41.27);
+	header->twilight = SCHEDULER_TWILIGHT_NONE;
+	ASSERT_EQ_INT(30, indigo_scheduler_lookahead_count(&lookahead, &sky, header, 3600));
+}
+
+// a run that starts in the dark right after sunset or right before sunrise starts in the night: a nightly window of 31 minutes from there holds one grid point; the start counts when the Sun is below the horizon at that point (evening) or at the one before it (morning)
+static void test_lookahead_count_dark_start(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	sky.min_altitude = 20;
+	// the first and the last dark point of night 0 on the five-minute grid
+	int set = 0, rise = 0;
+	while (sky.sun_altitude[set] >= 0) {
+		set++;
+	}
+	rise = set;
+	while (sky.sun_altitude[rise + 1] < 0) {
+		rise++;
+	}
+	// in the evening at the first dark point of the grid: the grid point of the window is dark and the one before it light; in the morning 2 minutes after the last dark point: the grid point of the window is after sunrise and the one before it dark
+	time_t windows[2] = { sky.start + (time_t)set * SCHEDULER_GRID_STEP, sky.start + (time_t)rise * SCHEDULER_GRID_STEP + 120 };
+	// targets high at sunset and at sunrise
+	double ras[2] = { 20.5, 9.5 };
+	for (int w = 0; w < 2; w++) {
+		add_target_task(0, "edge", ras[w], 40, 30);
+		headers[0].twilight = SCHEDULER_TWILIGHT_NONE;
+		headers[0].window_kind = SCHEDULER_WINDOW_NIGHTLY;
+		headers[0].has_window_start = headers[0].has_window_end = true;
+		headers[0].window_start_minute = (int)(windows[w] % 86400 / 60);
+		headers[0].window_end_minute = headers[0].window_start_minute + 31;
+		build_task(0);
+		bool exact[2], coarse[2];
+		exact_nights(0, 1800, exact);
+		coarse_nights(0, 1800, coarse);
+		ASSERT_TRUE(exact[0]);
+		ASSERT_TRUE(coarse[0]);
+	}
+}
+
+// random tasks: the coarse count never misses a night in which the exact check finds a start
+static void test_lookahead_count_never_stricter(void) {
+	static const double latitudes[] = { 48.15, 42, -33, 60 };
+	unsigned long long state = 20261204;
+	int compared = 0, exact_good = 0, looser = 0, missed = 0;
+	for (int site = 0; site < 4; site++) {
+		indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, latitudes[site], LONGITUDE, 0);
+		sky.min_altitude = 20;
+		for (int task = 0; task < 150; task++) {
+			state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+			unsigned r = (unsigned)(state >> 33);
+			int minutes = 30 + r % 271;
+			add_target_task(0, "random", (r % 2400) / 100.0, -60 + (double)((r >> 7) % 1500) / 10, minutes);
+			scheduler_header *header = &headers[0];
+			header->twilight = (r >> 3) % 2 ? SCHEDULER_TWILIGHT_ASTRONOMICAL : SCHEDULER_TWILIGHT_NAUTICAL;
+			if ((r >> 11) % 3 == 0) {
+				header->has_ha = true;
+				header->ha_from = -3 + (double)((r >> 13) % 40) / 10;
+				header->ha_to = header->ha_from + 0.5 + (double)((r >> 17) % 40) / 10;
+			}
+			if ((r >> 19) % 4 == 0) {
+				header->window_kind = SCHEDULER_WINDOW_NIGHTLY;
+				header->has_window_start = header->has_window_end = true;
+				header->window_start_minute = (15 * 60 + (r >> 21) % 600) % 1440;
+				header->window_end_minute = (header->window_start_minute + 30 + (r >> 5) % 300) % 1440;
+			}
+			if ((r >> 23) % 4 == 0) {
+				header->has_illumination = true;
+				header->max_illumination = 20 + (r >> 2) % 60;
+			}
+			if ((r >> 25) % 5 == 0) {
+				header->has_max_airmass = true;
+				header->max_airmass = 1.2 + (double)((r >> 9) % 10) / 10;
+			}
+			build_task(0);
+			bool exact[2], coarse[2];
+			exact_nights(0, minutes * 60, exact);
+			coarse_nights(0, minutes * 60, coarse);
+			for (int n = 0; n < 2; n++) {
+				compared++;
+				exact_good += exact[n];
+				missed += exact[n] && !coarse[n];
+				looser += coarse[n] && !exact[n];
+			}
+		}
+	}
+	printf("    %d nights compared, %d good by the exact check, %d missed by the coarse count, %d counted only by the coarse count\n", compared, exact_good, missed, looser);
+	ASSERT_EQ_INT(0, missed);
+	ASSERT_TRUE(exact_good > 100);
+}
+
+static void test_lookahead_bonus_and_score(void) {
+	ASSERT_NEAR(0, indigo_scheduler_lookahead_bonus(-1, 1), 0);
+	ASSERT_NEAR(0, indigo_scheduler_lookahead_bonus(3, 0), 0);
+	ASSERT_NEAR(100, indigo_scheduler_lookahead_bonus(0, 1), 0);
+	ASSERT_NEAR(100, indigo_scheduler_lookahead_bonus(1, 1), 0);
+	ASSERT_NEAR(50, indigo_scheduler_lookahead_bonus(4, 2), 1e-12);
+	ASSERT_NEAR(400, indigo_scheduler_lookahead_bonus(1, 4), 1e-12);
+	ASSERT_NEAR(100.0 / 30, indigo_scheduler_lookahead_bonus(30, 1), 1e-12);
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	add_target_task(0, "M31", 0.712, 41.27, 60);
+	time_t t = dark_from(T_NOVEMBER_NOON) + 3600;
+	double plain = indigo_scheduler_score(&sky, &targets[0], &points[0], &headers[0], t, 1, 1, 0);
+	ASSERT_TRUE(indigo_scheduler_score(&sky, &targets[0], &points[0], &headers[0], t, 1, 1, 25) == plain + 25);
+	// the class decides first, whatever the scores
+	ASSERT_TRUE(indigo_scheduler_score_better(SCHEDULER_PRIORITY_HIGH, 2000, SCHEDULER_PRIORITY_NORMAL, 2300));
+	ASSERT_FALSE(indigo_scheduler_score_better(SCHEDULER_PRIORITY_LOW, 1300, SCHEDULER_PRIORITY_NORMAL, 1000));
+	ASSERT_TRUE(indigo_scheduler_score_better(SCHEDULER_PRIORITY_NORMAL, 1001, SCHEDULER_PRIORITY_NORMAL, 1000));
+	ASSERT_FALSE(indigo_scheduler_score_better(SCHEDULER_PRIORITY_NORMAL, 1000, SCHEDULER_PRIORITY_NORMAL, 1000));
+}
+
+// the scarce task runs first, the bonus never lifts a task into a higher class
+static void test_lookahead_plan(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t end = indigo_scheduler_night_end(&sky, T_NOVEMBER_NOON);
+	add_task(0, "many nights", SCHEDULER_PRIORITY_NORMAL, 60, 60);
+	add_task(1, "few nights", SCHEDULER_PRIORITY_NORMAL, 50, 60);
+	build_task(0);
+	build_task(1);
+	ASSERT_EQ_INT(2, indigo_scheduler_plan(&sky, tasks, 2, T_NOVEMBER_NOON, end, 0, 0, runs, 512));
+	ASSERT_EQ_INT(0, runs[0].task);
+	tasks[0].lookahead = indigo_scheduler_lookahead_bonus(30, 1);
+	tasks[1].lookahead = indigo_scheduler_lookahead_bonus(2, 1);
+	ASSERT_EQ_INT(2, indigo_scheduler_plan(&sky, tasks, 2, T_NOVEMBER_NOON, end, 0, 0, runs, 512));
+	ASSERT_EQ_INT(1, runs[0].task);
+	// a low task with the largest bonus and both other terms still follows a normal task without any
+	add_task(0, "normal", SCHEDULER_PRIORITY_NORMAL, 0, 60);
+	add_task(1, "low", SCHEDULER_PRIORITY_LOW, 100, 60);
+	add_target_task(1, "low", 0.712, 41.27, 60);
+	headers[1].priority_class = SCHEDULER_PRIORITY_LOW;
+	headers[1].level = 100;
+	build_task(0);
+	tasks[1].lookahead = indigo_scheduler_lookahead_bonus(1, 4);
+	ASSERT_EQ_INT(2, indigo_scheduler_plan(&sky, tasks, 2, T_NOVEMBER_NOON, end, 4, 4, runs, 512));
+	ASSERT_EQ_INT(0, runs[0].task);
+}
+
+// VISIBILITY counts the bonus as quality points of every run, the same at every start: J of the COMPACT plan rises by bonus x hours, the starts stay, and it never plans fewer runs than COMPACT
+static void test_lookahead_visibility(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t now = dark_from(T_NOVEMBER_NOON);
+	time_t end = indigo_scheduler_night_end(&sky, now);
+	add_target_task(0, "M31", 0.712, 41.27, 90);
+	add_target_task(1, "M42", 5.59, -5.39, 60);
+	add_target_task(2, "M1", 5.58, 22.01, 120);
+	scheduler_plan_run plain[64], bonus[64];
+	scheduler_plan_info plain_info, bonus_info;
+	int plain_count = indigo_scheduler_plan_visibility(&sky, tasks, 3, NULL, 0, now, end, 1, 1, NULL, NULL, 0, plain, 64, &plain_info);
+	tasks[1].lookahead = 40;
+	int bonus_count = indigo_scheduler_plan_visibility(&sky, tasks, 3, NULL, 0, now, end, 1, 1, NULL, NULL, 0, bonus, 64, &bonus_info);
+	ASSERT_EQ_INT(SCHEDULER_VISIBILITY_PLANNED, plain_info.result);
+	ASSERT_EQ_INT(plain_info.result, bonus_info.result);
+	ASSERT_EQ_INT(plain_count, bonus_count);
+	ASSERT_EQ_INT(plain_info.compact_runs, bonus_info.compact_runs);
+	ASSERT_NEAR(plain_info.value + 40 * 1.0, bonus_info.value, 1e-6);
+	for (int r = 0; r < plain_count; r++) {
+		ASSERT_EQ_INT(plain[r].task, bonus[r].task);
+		ASSERT_TRUE(plain[r].start == bonus[r].start);
+	}
+	ASSERT_TRUE(bonus_info.runs >= bonus_info.compact_runs);
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "score", test_score },
+		{ "lookahead_grid", test_lookahead_grid },
+		{ "lookahead_count", test_lookahead_count },
+		{ "lookahead_count_span_above_duration", test_lookahead_count_span_above_duration },
+		{ "lookahead_count_needs_night", test_lookahead_count_needs_night },
+		{ "lookahead_count_dark_start", test_lookahead_count_dark_start },
+		{ "lookahead_count_never_stricter", test_lookahead_count_never_stricter },
+		{ "lookahead_bonus_and_score", test_lookahead_bonus_and_score },
+		{ "lookahead_plan", test_lookahead_plan },
+		{ "lookahead_visibility", test_lookahead_visibility },
 		{ "full_task_table", test_full_task_table },
 		{ "plan_cut", test_plan_cut },
 		{ "altitude_term", test_altitude_term },

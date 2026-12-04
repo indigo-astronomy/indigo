@@ -76,6 +76,7 @@ typedef struct {
 	const scheduler_sky_grid *sky;
 	double setting_weight;
 	double altitude_weight;
+	double lookahead_weight;
 	bool visibility;
 	int estimate_slot;
 	run_phase phase;

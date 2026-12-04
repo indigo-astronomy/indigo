@@ -1,0 +1,782 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e24767aa-0987-4a35-82c3-ed051e9d0e84",
+  "revision": 47,
+  "title": "indigo_agent_scheduler: express the VISIBILITY plan-stability rules once, without changing the plans",
+  "description": "Refactor indigo_scheduler_plan_visibility() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.c) so that the VISIBILITY plan-stability rules are expressed once, without changing any plan the strategy produces.\n\nToday the optimisation (COMPACT plan, three seeds, insertion of left-out runs, local search) is mixed with the stability rules: the flags committed/kept/exact with kept_tasks/kept_starts/exact_starts, three treatments of the previous plan (exact starts, repair without search, order-only seed), the kept argument of vis_better(), the !kept exception of the final NOT_BETTER fallback and the priority-class rule in vis_previous_seed().\n\nTarget structure:\n- one enum for what the previous plan means now: EXACT (same runs and order, previous starts still valid), REPAIRED (valid after inserting the runs it lacks, no search), SEED (order only, one more search seed), NONE;\n- vis_better() compares run count, then J, without a kept argument;\n- the result rule appears once at the end: a kept EXACT or REPAIRED plan stays unless a candidate has more runs; otherwise the best candidate, falling back to COMPACT when it is infeasible, has fewer runs than COMPACT or is not better than COMPACT;\n- doc/SCHEDULER.md Strategies/Algorithm step 5 rewritten as this decision table (and INDIGO_SCHEDULER_GUIDE.md where it describes the same rules).\n\nBehaviour must stay identical. Prove it with a differential test: keep the current implementation as a reference copy in the test tree, generate many randomised inputs (tasks with windows, priorities, repeats, urgent runs, hooks, meridian flip, previous plans with and without starts, now moved by seconds), reusing the input construction of indigo_test/benchmark/bench_scheduler_plan.c where practical, and require identical output (runs, tasks, starts, info result) from both. The existing unit and integration tests must pass unchanged.\n\nOut of scope: dropping a seed or any other change of the produced plans; the snapping of starts within a minute of t0 (vis_starts) may be investigated, but only kept if the differential test shows identical starts.\n\nBase branch: scheduler_redesign (derived from master at the ticket start), not master.\n\nPerformance: neither COMPACT nor VISIBILITY may become slower. Measure indigo_test/benchmark/bench_scheduler_plan.c (including a 1024-task table) on the untouched base and after the refactor, on the same machine with several repetitions, and record the numbers in the ticket. Optimisations of the plan code are welcome only when the differential test proves them identical.\n\nPrepare for a later multi-night lookahead without implementing it: the new structure should leave a clear place where a per-task term computed over the coming nights could enter the score and the VISIBILITY value. Describe that extension point in a ticket note. No new setting, property or behaviour in this ticket.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-04T10:43:51.405803Z",
+  "status": "closed",
+  "branch": "ticket/e24767aa-0987-4a35-82c3-ed051e9d0e84",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "scheduler_redesign"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "987dad75-3c06-48f9-983f-ca9bf1353832",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T10:44:08.501986Z",
+          "last_activity_at": "2026-12-04T11:43:04.037563Z",
+          "ended_at": "2026-12-04T11:43:04.037563Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3535535.577,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T10:44:08.501986Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/e24767aa-0987-4a35-82c3-ed051e9d0e84"
+        },
+        {
+          "at": "2026-12-04T11:43:04.037563Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 3535535.577,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "5915ebbd-b107-454e-b9db-47f88a79c730",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c9552eec-3afc-48ff-aea7-b3327a577981",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T11:43:04.037611Z",
+          "last_activity_at": "2026-12-04T11:47:06.048807Z",
+          "ended_at": "2026-12-04T11:47:06.048807Z",
+          "outcome": {
+            "summary": "Independent review of scheduler_redesign...HEAD (0211d0bae, clean tree). No defects found.\n1) Behavioural identity, by reading old vs new indigo_scheduler_plan_visibility: vis_previous_plan() runs vis_previous_seed/vis_search/vis_exact_starts/vis_exact_value/vis_evaluate/vis_add_left_out in the same order with the same limit/exhausted resets, so work and results match; starts are now written straight into exact_starts (old memcpy copy), only read for EXACT, and a failed vis_exact_starts leaves them unused. Kept rule: old kept=committed&&feasible blocked replacement unless more runs; new lets equal-count better seeds replace best and restores previous_plan when best->count==previous_plan->count; since a feasible previous plan can only be replaced by >= runs, that holds exactly when no candidate had more runs, in every order of seed outcomes (incl. seed1 same-count-better then seed2 more-runs). exact starts used iff kept&&EXACT == old exact flag (cleared on replacement). Final NOT_BETTER: !vis_better(best, compact) equals old count==compact&&value<=compact+eps given the preceding branches (best feasible, best->count>=compact->count); only differs if compact->value<=VIS_NONE (-1e300), unreachable. J: vis_run_gain/vis_run_cost keep the exact expressions and order (gain, then -= 100*flip) at all three sites.\n2) Reference: scheduler_redesign == 9d149c20c for plan.c; after removing the '// instrumentation' lines and renaming, the reference differs from base only by the header comment, the hit-counter struct, 'static' on the entry and two counting-only else branches; all other lines are a verbatim subset.\n3) Differential test rebuilt and run: 1497 plans, 0 differ, all branch counters and all four results reached, 3.4 s, deterministic seeds; compares stored, every run field and all info fields except seconds. My own mutations in scratch copies (worktree untouched): no restore of the kept plan -> 73 differ; REPAIRED not kept -> 49; exact starts without kept -> 3; gain compute",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 242011.196,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T11:43:04.037611Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T11:47:06.048807Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independent review of scheduler_redesign...HEAD (0211d0bae, clean tree). No defects found.\n1) Behavioural identity, by reading old vs new indigo_scheduler_plan_visibility: vis_previous_plan() runs vis_previous_seed/vis_search/vis_exact_starts/vis_exact_value/vis_evaluate/vis_add_left_out in the same order with the same limit/exhausted resets, so work and results match; starts are now written straight into exact_starts (old memcpy copy), only read for EXACT, and a failed vis_exact_starts leaves them unused. Kept rule: old kept=committed&&feasible blocked replacement unless more runs; new lets equal-count better seeds replace best and restores previous_plan when best->count==previous_plan->count; since a feasible previous plan can only be replaced by >= runs, that holds exactly when no candidate had more runs, in every order of seed outcomes (incl. seed1 same-count-better then seed2 more-runs). exact starts used iff kept&&EXACT == old exact flag (cleared on replacement). Final NOT_BETTER: !vis_better(best, compact) equals old count==compact&&value<=compact+eps given the preceding branches (best feasible, best->count>=compact->count); only differs if compact->value<=VIS_NONE (-1e300), unreachable. J: vis_run_gain/vis_run_cost keep the exact expressions and order (gain, then -= 100*flip) at all three sites.\n2) Reference: scheduler_redesign == 9d149c20c for plan.c; after removing the '// instrumentation' lines and renaming, the reference differs from base only by the header comment, the hit-counter struct, 'static' on the entry and two counting-only else branches; all other lines are a verbatim subset.\n3) Differential test rebuilt and run: 1497 plans, 0 differ, all branch counters and all four results reached, 3.4 s, deterministic seeds; compares stored, every run field and all info fields except seconds. My own mutations in scratch copies (worktree untouched): no restore of the kept plan -> 73 differ; REPAIRED not kept -> 49; exact starts without kept -> 3; gain compute"
+        }
+      ],
+      "result": {
+        "summary": "Independent review of scheduler_redesign...HEAD (0211d0bae, clean tree). No defects found.\n1) Behavioural identity, by reading old vs new indigo_scheduler_plan_visibility: vis_previous_plan() runs vis_previous_seed/vis_search/vis_exact_starts/vis_exact_value/vis_evaluate/vis_add_left_out in the same order with the same limit/exhausted resets, so work and results match; starts are now written straight into exact_starts (old memcpy copy), only read for EXACT, and a failed vis_exact_starts leaves them unused. Kept rule: old kept=committed&&feasible blocked replacement unless more runs; new lets equal-count better seeds replace best and restores previous_plan when best->count==previous_plan->count; since a feasible previous plan can only be replaced by >= runs, that holds exactly when no candidate had more runs, in every order of seed outcomes (incl. seed1 same-count-better then seed2 more-runs). exact starts used iff kept&&EXACT == old exact flag (cleared on replacement). Final NOT_BETTER: !vis_better(best, compact) equals old count==compact&&value<=compact+eps given the preceding branches (best feasible, best->count>=compact->count); only differs if compact->value<=VIS_NONE (-1e300), unreachable. J: vis_run_gain/vis_run_cost keep the exact expressions and order (gain, then -= 100*flip) at all three sites.\n2) Reference: scheduler_redesign == 9d149c20c for plan.c; after removing the '// instrumentation' lines and renaming, the reference differs from base only by the header comment, the hit-counter struct, 'static' on the entry and two counting-only else branches; all other lines are a verbatim subset.\n3) Differential test rebuilt and run: 1497 plans, 0 differ, all branch counters and all four results reached, 3.4 s, deterministic seeds; compares stored, every run field and all info fields except seconds. My own mutations in scratch copies (worktree untouched): no restore of the kept plan -> 73 differ; REPAIRED not kept -> 49; exact starts without kept -> 3; gain compute",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 242011.196,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "2bdb51b1-716f-41d3-8a81-273128523c26",
+      "event": "ticket/created",
+      "at": "2026-12-04T10:43:51.406426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "79888dbc-161e-4bf5-b0c2-e327400cae9a",
+      "event": "ticket/confirmed",
+      "at": "2026-12-04T10:43:57.984717Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7898f1cf-6c0e-42e9-ae3d-263207951d55",
+      "event": "task/progress",
+      "at": "2026-12-04T10:44:08.502257Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Implementation started on branch ticket/e24767aa-0987-4a35-82c3-ed051e9d0e84"
+    },
+    {
+      "event_id": "5ebef4d8-9840-4985-9c3d-f778806d0610",
+      "event": "ticket/started",
+      "at": "2026-12-04T10:44:08.503429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/e24767aa-0987-4a35-82c3-ed051e9d0e84",
+      "base": "scheduler_redesign"
+    },
+    {
+      "event_id": "5028e0b4-8831-4be7-8738-5610950aefc0",
+      "event": "task/progress",
+      "at": "2026-12-04T10:44:13.011108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Implementer launched",
+      "attempt_id": "987dad75-3c06-48f9-983f-ca9bf1353832",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d6f48db3-7c20-4172-8dde-303c3d75db5b",
+      "event": "task/progress",
+      "at": "2026-12-04T10:44:34.779040Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Implementer started: reading plan code and tests",
+      "attempt_id": "987dad75-3c06-48f9-983f-ca9bf1353832",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "5ba1d7ec-c0ae-4e94-a406-3429711a145b",
+      "event": "task/progress",
+      "at": "2026-12-04T10:45:19.700484Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Building the worktree (make all) for tests"
+    },
+    {
+      "event_id": "e6880503-8d30-40ba-9647-eb0608a2204c",
+      "event": "task/progress",
+      "at": "2026-12-04T10:48:57.964974Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Running new differential test against unchanged library (baseline)"
+    },
+    {
+      "event_id": "41d7479c-a1e0-41d5-accc-6df2e2f8e475",
+      "event": "task/progress",
+      "at": "2026-12-04T10:49:53.853749Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Checking the differential test detects deliberate small changes (then reverting)"
+    },
+    {
+      "event_id": "0267e0a9-f064-45e3-ae7b-7a13fc021479",
+      "event": "task/progress",
+      "at": "2026-12-04T10:50:21.937050Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Deliberate changes detected (118/5/17 diffs); refactoring plan_visibility"
+    },
+    {
+      "event_id": "b7da920b-3553-4444-a4fe-aa55233ee813",
+      "event": "task/progress",
+      "at": "2026-12-04T10:52:25.605501Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1c43a1c0-869f-41dd-aae8-beb7ad198bcc",
+      "event": "task/progress",
+      "at": "2026-12-04T10:52:25.643038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d119d3a3-7f82-42d6-91e3-0d2c680d0c5e",
+      "event": "task/progress",
+      "at": "2026-12-04T10:52:25.647731Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c4a95b74-fadf-4701-a858-524f61c934c0",
+      "event": "ticket/note",
+      "at": "2026-12-04T10:55:55.334145Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner addition (2026-12-04): the ticket also covers a multi-night lookahead in the score, and no part of the work may reduce planning performance; optimise where possible.\n\nOrder of work:\n1. First finish the identical-behaviour refactor with the differential test as described.\n2. Then add the lookahead (a separate step, so the differential proof of step 1 stays valid):\n   - For each task with a target, count the good nights it has left within a lookahead of N nights (default 30). A good night is one where the task's constraints (@altitude/@airmass, @ha, @twilight, @moon/@illumination, nightly windows, @window end, the altitude limits) hold for its duration at some start. Use a coarse per-night grid (about 30 min steps) and cache it: rebuild only with the hourly sky/night rebuild, a site change or an edit of the task, never per decision.\n   - Add a scarcity term to the score, so a task with few good nights left ranks higher, with a new number item in AGENT_SCHEDULER_SETTINGS (for example LOOKAHEAD_WEIGHT, 0-4, default 1, saved like SETTING_WEIGHT and ALTITUDE_WEIGHT) and, if useful, LOOKAHEAD_NIGHTS. Weight 0 must give exactly the plans of step 1; the differential test runs the new code with weight 0 against the frozen reference.\n   - VISIBILITY must take the same term into account where it ranks or values runs only if that keeps its guarantees (never fewer runs than COMPACT); document the choice.\n   - Update indigo_docs/PROPERTIES.md, doc/SCHEDULER.md and indigo_docs/INDIGO_SCHEDULER_GUIDE.md, and add unit tests for the night counting and the score term, and an integration test that the new setting is defined, saved and restored.\n3. Performance: measure indigo_test/benchmark/bench_scheduler_plan.c (and the plan timing info) on master's scheduler_redesign base before any change and after each step, on the same machine, several repetitions. Neither step may be slower than the base for COMPACT or VISIBILITY, including a 1024-task table; the lookahead cache build must a",
+      "tokens": null
+    },
+    {
+      "event_id": "fa679930-d0fd-475d-aa79-5f4c5b64dd55",
+      "event": "task/progress",
+      "at": "2026-12-04T10:58:50.006455Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "427c1110-a8d0-4cf7-9c39-1447abd23a7e",
+      "event": "check/passed",
+      "at": "2026-12-04T10:58:50.012370Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c0fe0729ebef9f8ed9160588c0026208941bc897",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "ec14ceb7-9075-4e58-b71f-5279f0726632",
+      "event": "ticket/description_changed",
+      "at": "2026-12-04T11:05:02.725895Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Refactor indigo_scheduler_plan_visibility() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.c) so that the VISIBILITY plan-stability rules are expressed once, without changing any plan the strategy produces.\n\nToday the optimisation (COMPACT plan, three seeds, insertion of left-out runs, local search) is mixed with the stability rules: the flags committed/kept/exact with kept_tasks/kept_starts/exact_starts, three treatments of the previous plan (exact starts, repair without search, order-only seed), the kept argument of vis_better(), the !kept exception of the final NOT_BETTER fallback and the priority-class rule in vis_previous_seed().\n\nTarget structure:\n- one enum for what the previous plan means now: EXACT (same runs and order, previous starts still valid), REPAIRED (valid after inserting the runs it lacks, no search), SEED (order only, one more search seed), NONE;\n- vis_better() compares run count, then J, without a kept argument;\n- the result rule appears once at the end: a kept EXACT or REPAIRED plan stays unless a candidate has more runs; otherwise the best candidate, falling back to COMPACT when it is infeasible, has fewer runs than COMPACT or is not better than COMPACT;\n- doc/SCHEDULER.md Strategies/Algorithm step 5 rewritten as this decision table (and INDIGO_SCHEDULER_GUIDE.md where it describes the same rules).\n\nBehaviour must stay identical. Prove it with a differential test: keep the current implementation as a reference copy in the test tree, generate many randomised inputs (tasks with windows, priorities, repeats, urgent runs, hooks, meridian flip, previous plans with and without starts, now moved by seconds), reusing the input construction of indigo_test/benchmark/bench_scheduler_plan.c where practical, and require identical output (runs, tasks, starts, info result) from both. The existing unit and integration tests must pass unchanged.\n\nOut of scope: dropping a seed or any other change of the produced plans; the snapping of starts within a minute of t0 (vis_starts) may be investigated, but only kept if the differential test shows identical starts.\n\nBase branch: scheduler_redesign (derived from master at the ticket start), not master.",
+      "description": "Refactor indigo_scheduler_plan_visibility() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.c) so that the VISIBILITY plan-stability rules are expressed once, without changing any plan the strategy produces.\n\nToday the optimisation (COMPACT plan, three seeds, insertion of left-out runs, local search) is mixed with the stability rules: the flags committed/kept/exact with kept_tasks/kept_starts/exact_starts, three treatments of the previous plan (exact starts, repair without search, order-only seed), the kept argument of vis_better(), the !kept exception of the final NOT_BETTER fallback and the priority-class rule in vis_previous_seed().\n\nTarget structure:\n- one enum for what the previous plan means now: EXACT (same runs and order, previous starts still valid), REPAIRED (valid after inserting the runs it lacks, no search), SEED (order only, one more search seed), NONE;\n- vis_better() compares run count, then J, without a kept argument;\n- the result rule appears once at the end: a kept EXACT or REPAIRED plan stays unless a candidate has more runs; otherwise the best candidate, falling back to COMPACT when it is infeasible, has fewer runs than COMPACT or is not better than COMPACT;\n- doc/SCHEDULER.md Strategies/Algorithm step 5 rewritten as this decision table (and INDIGO_SCHEDULER_GUIDE.md where it describes the same rules).\n\nBehaviour must stay identical. Prove it with a differential test: keep the current implementation as a reference copy in the test tree, generate many randomised inputs (tasks with windows, priorities, repeats, urgent runs, hooks, meridian flip, previous plans with and without starts, now moved by seconds), reusing the input construction of indigo_test/benchmark/bench_scheduler_plan.c where practical, and require identical output (runs, tasks, starts, info result) from both. The existing unit and integration tests must pass unchanged.\n\nOut of scope: dropping a seed or any other change of the produced plans; the snapping of starts within a minute of t0 (vis_starts) may be investigated, but only kept if the differential test shows identical starts.\n\nBase branch: scheduler_redesign (derived from master at the ticket start), not master.\n\nPerformance: neither COMPACT nor VISIBILITY may become slower. Measure indigo_test/benchmark/bench_scheduler_plan.c (including a 1024-task table) on the untouched base and after the refactor, on the same machine with several repetitions, and record the numbers in the ticket. Optimisations of the plan code are welcome only when the differential test proves them identical.\n\nPrepare for a later multi-night lookahead without implementing it: the new structure should leave a clear place where a per-task term computed over the coming nights could enter the score and the VISIBILITY value. Describe that extension point in a ticket note. No new setting, property or behaviour in this ticket."
+    },
+    {
+      "event_id": "ac83816a-69d3-4dd3-8803-56fd5de51cc7",
+      "event": "ticket/note",
+      "at": "2026-12-04T11:05:02.846004Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision (2026-12-04): the previous note is withdrawn. The multi-night lookahead (LOOKAHEAD_WEIGHT, night counting, score term, DRIVER_VERSION bump for it) is NOT part of this ticket; it is tracked in a separate unstarted ticket. Scope here: identical-behaviour refactor, differential test, performance measurement and no regression, and an extension point for the later lookahead, as in the description.",
+      "tokens": null
+    },
+    {
+      "event_id": "612aab77-81e1-4495-91aa-7731907bd4c1",
+      "event": "task/progress",
+      "at": "2026-12-04T11:05:07.322988Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Implementer relaunched with the narrowed scope",
+      "attempt_id": "987dad75-3c06-48f9-983f-ca9bf1353832",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3b3f7176-fc0e-4b9d-af6a-50630715d642",
+      "event": "task/progress",
+      "at": "2026-12-04T11:05:38.501325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Implementer resumed: reviewing the earlier wip refactor and differential test",
+      "attempt_id": "987dad75-3c06-48f9-983f-ca9bf1353832",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "75233d98-2ea3-4d26-a746-aa35b05913b7",
+      "event": "task/progress",
+      "at": "2026-12-04T11:06:19.862365Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Building bench_scheduler_plan against the untouched base plan code"
+    },
+    {
+      "event_id": "bb010554-2075-4349-be18-c62621a064ef",
+      "event": "task/progress",
+      "at": "2026-12-04T11:08:11.112147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Running the differential test after factoring the run value into vis_run_gain/vis_run_cost"
+    },
+    {
+      "event_id": "c94a9c19-4375-4f17-a9d4-12020acb6d8b",
+      "event": "task/progress",
+      "at": "2026-12-04T11:08:26.048183Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Checking the differential test detects deliberate small changes (reverted after)"
+    },
+    {
+      "event_id": "bca5ba4a-ce12-41da-b19a-9a7c012d5d5e",
+      "event": "task/progress",
+      "at": "2026-12-04T11:09:04.453530Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Benchmarking base and refactored bench_scheduler_plan, 5 interleaved runs each"
+    },
+    {
+      "event_id": "b3ca3070-a22f-42ed-b798-db65c6f039e4",
+      "event": "ticket/note",
+      "at": "2026-12-04T11:09:30.004705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Extension point for the multi-night lookahead (ticket e009b25a), not implemented here. VISIBILITY value: every run value J is built from two static helpers in indigo_agent_scheduler_plan.c, vis_run_gain(ctx, i, start) (quality x duration / 3600) and vis_run_cost(ctx, i, start) (100 x flip loss, skipped for urgent runs). They are the only places that compute J: the per-minute tables of vis_table(), the COMPACT value info->compact_value and the exact value of a kept plan vis_exact_value(), so a per-task term (for example a scarcity bonus per run computed from the good nights left, carried on scheduler_plan_task and cached outside the plan) is added once in vis_run_gain() and is then consistent across all candidates, the COMPACT comparison and the kept-plan check. COMPACT score: the term enters indigo_scheduler_score() (called per task in simulate(), and by the agent), which ranks tasks for COMPACT and so decides which runs VISIBILITY must keep; with weight 0 both stay bit-identical, which the differential test test_agent_scheduler_plan_differential checks against the frozen reference. The stability decision (vis_previous EXACT/REPAIRED/SEED/NONE and the final keep-or-replace rule) compares only run count and J and needs no change.",
+      "tokens": null
+    },
+    {
+      "event_id": "be285f93-6a7a-4877-926e-1b1477d95d3c",
+      "event": "ticket/note",
+      "at": "2026-12-04T11:16:11.061332Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Performance, same machine (6 cores, Linux, -O3), bench_scheduler_plan built against the untouched scheduler_redesign plan code (base) and the refactored code (new), run interleaved. Full benchmark (1000 nights + 1024-task table), 5 runs each: wall time base 36.15/36.08/35.51/35.67/35.52 s (mean 35.79), new 36.07/35.53/35.61/35.48/35.72 s (mean 35.68); VISIBILITY plan time per plan (7856 plans) mean base 2.17/2.16/2.12/2.13/2.12 ms, new 2.16/2.13/2.13/2.12/2.14 ms, median 0.26 ms both, p95 10.87-11.05 vs 10.83-11.02 ms, p99 24.75-25.42 vs 24.73-25.19 ms; largest work 20177706 cells both. 1024-task table alone, 20 interleaved runs each, mean/median per plan: COMPACT 1024 able 0.33/0.30 ms base vs 0.30/0.30 ms new; VISIBILITY 1024 able 35.22/35.20 ms base vs 35.42/35.25 ms new; VISIBILITY 64 able 15.33/15.30 ms base vs 15.27/15.20 ms new. Differences are within run-to-run noise; no regression. All plan statistics of the benchmark (runs, qualities, violations, plan changes, decisions) are identical between base and new in every run. No further optimisation made: the refactor does not touch the dynamic programme or search hot path (one extra small vis_order allocation per plan for the previous plan).",
+      "tokens": null
+    },
+    {
+      "event_id": "02523530-dbcc-4154-b60b-21f35242c367",
+      "event": "ticket/note",
+      "at": "2026-12-04T11:16:19.876209Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Differential test indigo_test/unit/test_agent_scheduler_plan_differential.c against the frozen pre-refactor copy indigo_test/unit/test_agent_scheduler_plan_reference.h (base commit 9d149c20c, everything static, entry renamed reference_plan_visibility, only instrumentation counters added): 250 seeded nights x up to 8 steps executed as the agent runs them, 1497 plans compared on stored count, every run (task, hook, run, start, end, running) and plan info (result, runs, value, compact runs/value, work) bit for bit: 0 differ, 3.4 s. Branch hits: previous NONE 290, failing priority class 39, SEED 216, REPAIRED 234, EXACT 354, kept 566, kept replaced by more runs 4, kept with fewer runs than COMPACT 1; results PLANNED 999, NOT_BETTER 426, NO_ARRANGEMENT 17, TOO_LARGE 55 (all asserted). Deliberate changes in the library, each reverted: NOT_BETTER without the kept exception -> 118 differ; flip cost factor 100->99 -> 105 differ; kept also when a candidate has more runs -> 4 differ; vis_better ties to the later candidate -> 115 differ. DRIVER_VERSION not bumped: the change is a pure refactor with identical plans (proved above), no behaviour is fixed or changed.",
+      "tokens": null
+    },
+    {
+      "event_id": "fad0d6fc-8e7f-4cc9-9d9c-f849bb07f8a3",
+      "event": "task/progress",
+      "at": "2026-12-04T11:16:19.999268Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Running flow check"
+    },
+    {
+      "event_id": "28230102-dc12-4a81-8856-8046f9993570",
+      "event": "task/progress",
+      "at": "2026-12-04T11:16:20.325922Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "057df415-72a2-43bc-b9a2-af43d09d65d0",
+      "event": "task/progress",
+      "at": "2026-12-04T11:16:20.363638Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "492122a5-1924-4a95-bfc0-d7c55f34fa01",
+      "event": "task/progress",
+      "at": "2026-12-04T11:16:20.368883Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "3d7f2c0e-d344-4680-98b9-81fca78cd1d2",
+      "event": "task/progress",
+      "at": "2026-12-04T11:22:29.629770Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "12caab30-0ac1-4858-a1b0-d014dbcfabdc",
+      "event": "check/passed",
+      "at": "2026-12-04T11:22:29.650179Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9e15b040bdf8fecc435b4ba49f5b6b753742ca2c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "11bab138-9470-4f82-855c-dd5a40fc6ff3",
+      "event": "task/progress",
+      "at": "2026-12-04T11:22:39.051657Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Building the worktree (make all) for the recorded agent_scheduler run"
+    },
+    {
+      "event_id": "73860ce0-46cf-4b85-86d3-1887daf1533f",
+      "event": "task/progress",
+      "at": "2026-12-04T11:22:45.225356Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Running recorded simulator run: tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "7d01ecc7-aef1-4e3a-b791-a8d0caf78c0b",
+      "event": "task/progress",
+      "at": "2026-12-04T11:36:40.413332Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c512ee4e-7b74-4b0f-8e21-0c39cc036a93",
+      "event": "task/progress",
+      "at": "2026-12-04T11:36:40.452725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e5a27ed4-9658-47ed-82cf-85eb42524dfb",
+      "event": "task/progress",
+      "at": "2026-12-04T11:36:40.458059Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c723a9d7-2fd5-4618-8ac8-a51f3957ca3a",
+      "event": "task/progress",
+      "at": "2026-12-04T11:42:32.859545Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ae619f3-62b9-459c-abf9-5bd14fba2a40",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "443f0930-da46-4f9c-b0f2-ef3cceeae4ca",
+      "event": "check/passed",
+      "at": "2026-12-04T11:42:32.865150Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0211d0baed1b5c7831aa12b93dec2a8f4322ef10",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b9716958-843c-419d-b28d-166b922b3fe2",
+      "event": "task/progress",
+      "at": "2026-12-04T11:43:04.037683Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5915ebbd-b107-454e-b9db-47f88a79c730",
+      "text": "Review started"
+    },
+    {
+      "event_id": "39fee62a-0fcb-48dd-859c-68f74c342207",
+      "event": "review/started",
+      "at": "2026-12-04T11:43:04.038412Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e637dd1b-147c-4a56-a42f-5f2c47fc25dd",
+      "event": "task/progress",
+      "at": "2026-12-04T11:43:04.241509Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5915ebbd-b107-454e-b9db-47f88a79c730",
+      "text": "Reviewer launched",
+      "attempt_id": "c9552eec-3afc-48ff-aea7-b3327a577981",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b8cf6c6d-d2ea-45f4-8f19-67ee75eadcf6",
+      "event": "task/progress",
+      "at": "2026-12-04T11:43:25.847508Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5915ebbd-b107-454e-b9db-47f88a79c730",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "c9552eec-3afc-48ff-aea7-b3327a577981",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "fed87bc0-f104-4620-bab0-b9712a307e03",
+      "event": "task/progress",
+      "at": "2026-12-04T11:44:38.494487Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5915ebbd-b107-454e-b9db-47f88a79c730",
+      "text": "Building and running the differential test, then mutations"
+    },
+    {
+      "event_id": "086fa704-fc98-440c-a47f-e3c10213eb21",
+      "event": "task/progress",
+      "at": "2026-12-04T11:45:28.515808Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5915ebbd-b107-454e-b9db-47f88a79c730",
+      "text": "Running bench_scheduler_plan base vs new, interleaved, 200 nights"
+    },
+    {
+      "event_id": "5afda04a-3775-47e5-bcfc-c6cf0ea5b473",
+      "event": "task/progress",
+      "at": "2026-12-04T11:47:06.048891Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5915ebbd-b107-454e-b9db-47f88a79c730",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "870b1ac4-2c38-4119-918d-431421cec437",
+      "event": "review/passed",
+      "at": "2026-12-04T11:47:06.049658Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5915ebbd-b107-454e-b9db-47f88a79c730",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0211d0baed1b5c7831aa12b93dec2a8f4322ef10"
+    },
+    {
+      "event_id": "149b1734-6194-4ed3-9f1e-611d03ecab30",
+      "event": "ticket/closed",
+      "at": "2026-12-04T11:53:25.527085Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T11:53:25.527026Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5bcacfb842485396cb77ff0ebba3370986ff741e"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_redesign",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c0fe0729ebef9f8ed9160588c0026208941bc897",
+        "tree": "ed0a5ffd6fbaee7463fcc62bfb6cb222c10ffa42",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T10:52:25.642280Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e24767aa-0987-4a35-82c3-ed051e9d0e84/ed0a5ffd6fba-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c0fe0729ebef9f8ed9160588c0026208941bc897",
+        "tree": "ed0a5ffd6fbaee7463fcc62bfb6cb222c10ffa42",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T10:58:50.005628Z",
+        "duration_s": 384.4,
+        "log": "/tmp/factory-flow/e24767aa-0987-4a35-82c3-ed051e9d0e84/ed0a5ffd6fba-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9e15b040bdf8fecc435b4ba49f5b6b753742ca2c",
+        "tree": "b4f4284b96f2975ba0e6eb3b70d24ad4f65ea923",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T11:16:20.362727Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e24767aa-0987-4a35-82c3-ed051e9d0e84/b4f4284b96f2-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "9e15b040bdf8fecc435b4ba49f5b6b753742ca2c",
+        "tree": "b4f4284b96f2975ba0e6eb3b70d24ad4f65ea923",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T11:22:29.599469Z",
+        "duration_s": 369.2,
+        "log": "/tmp/factory-flow/e24767aa-0987-4a35-82c3-ed051e9d0e84/b4f4284b96f2-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0211d0baed1b5c7831aa12b93dec2a8f4322ef10",
+        "tree": "f0f8e598c602f0a21b11020df5f5b9c833b95917",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T11:36:40.451758Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e24767aa-0987-4a35-82c3-ed051e9d0e84/f0f8e598c602-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0211d0baed1b5c7831aa12b93dec2a8f4322ef10",
+        "tree": "f0f8e598c602f0a21b11020df5f5b9c833b95917",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T11:42:32.858409Z",
+        "duration_s": 352.4,
+        "log": "/tmp/factory-flow/e24767aa-0987-4a35-82c3-ed051e9d0e84/f0f8e598c602-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of scheduler_redesign...HEAD (0211d0bae, clean tree). No defects found.\n1) Behavioural identity, by reading old vs new indigo_scheduler_plan_visibility: vis_previous_plan() runs vis_previous_seed/vis_search/vis_exact_starts/vis_exact_value/vis_evaluate/vis_add_left_out in the same order with the same limit/exhausted resets, so work and results match; starts are now written straight into exact_starts (old memcpy copy), only read for EXACT, and a failed vis_exact_starts leaves them unused. Kept rule: old kept=committed&&feasible blocked replacement unless more runs; new lets equal-count better seeds replace best and restores previous_plan when best->count==previous_plan->count; since a feasible previous plan can only be replaced by >= runs, that holds exactly when no candidate had more runs, in every order of seed outcomes (incl. seed1 same-count-better then seed2 more-runs). exact starts used iff kept&&EXACT == old exact flag (cleared on replacement). Final NOT_BETTER: !vis_better(best, compact) equals old count==compact&&value<=compact+eps given the preceding branches (best feasible, best->count>=compact->count); only differs if compact->value<=VIS_NONE (-1e300), unreachable. J: vis_run_gain/vis_run_cost keep the exact expressions and order (gain, then -= 100*flip) at all three sites.\n2) Reference: scheduler_redesign == 9d149c20c for plan.c; after removing the '// instrumentation' lines and renaming, the reference differs from base only by the header comment, the hit-counter struct, 'static' on the entry and two counting-only else branches; all other lines are a verbatim subset.\n3) Differential test rebuilt and run: 1497 plans, 0 differ, all branch counters and all four results reached, 3.4 s, deterministic seeds; compares stored, every run field and all info fields except seconds. My own mutations in scratch copies (worktree untouched): no restore of the kept plan -> 73 differ; REPAIRED not kept -> 49; exact starts without kept -> 3; gain computed as q*(d/3600.0) -> 538; unmodified control -> 0.\n4) Benchmark base vs new (scratch builds, -O3, 200 nights + 1024-task tables, 3 interleaved runs): VISIBILITY mean 2.16/2.23/2.31 vs 2.26/2.31/2.23 ms, 1024-task VISIBILITY 37.5/38.4/39.1 vs 39.4/38.5/39.2 ms, COMPACT 0.3-0.4 ms both (one 0.9 outlier): noise, no regression; all plan statistics identical. Recorded ticket numbers are plausible.\n5) git diff --check clean; one-line calls, braces, no blank lines in bodies; Makefile rule and UNIT_TESTS entry added; Xcode file refs + group entries for both new files like the neighbouring test; SCHEDULER.md step 5 tables match the code; guide text unchanged and still accurate for unchanged behaviour; DRIVER_VERSION not bumped is right for a proven pure refactor; README change is only the run_driver_test.py record (3.0.0.65 = 0x41 matches).\nCoverage limit: identity verified on x86-64 gcc only.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0211d0baed1b5c7831aa12b93dec2a8f4322ef10",
+        "tree": "f0f8e598c602f0a21b11020df5f5b9c833b95917",
+        "at": "2026-12-04T11:47:06.048775Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-04T10:55:55.333577Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner addition (2026-12-04): the ticket also covers a multi-night lookahead in the score, and no part of the work may reduce planning performance; optimise where possible.\n\nOrder of work:\n1. First finish the identical-behaviour refactor with the differential test as described.\n2. Then add the lookahead (a separate step, so the differential proof of step 1 stays valid):\n   - For each task with a target, count the good nights it has left within a lookahead of N nights (default 30). A good night is one where the task's constraints (@altitude/@airmass, @ha, @twilight, @moon/@illumination, nightly windows, @window end, the altitude limits) hold for its duration at some start. Use a coarse per-night grid (about 30 min steps) and cache it: rebuild only with the hourly sky/night rebuild, a site change or an edit of the task, never per decision.\n   - Add a scarcity term to the score, so a task with few good nights left ranks higher, with a new number item in AGENT_SCHEDULER_SETTINGS (for example LOOKAHEAD_WEIGHT, 0-4, default 1, saved like SETTING_WEIGHT and ALTITUDE_WEIGHT) and, if useful, LOOKAHEAD_NIGHTS. Weight 0 must give exactly the plans of step 1; the differential test runs the new code with weight 0 against the frozen reference.\n   - VISIBILITY must take the same term into account where it ranks or values runs only if that keeps its guarantees (never fewer runs than COMPACT); document the choice.\n   - Update indigo_docs/PROPERTIES.md, doc/SCHEDULER.md and indigo_docs/INDIGO_SCHEDULER_GUIDE.md, and add unit tests for the night counting and the score term, and an integration test that the new setting is defined, saved and restored.\n3. Performance: measure indigo_test/benchmark/bench_scheduler_plan.c (and the plan timing info) on master's scheduler_redesign base before any change and after each step, on the same machine, several repetitions. Neither step may be slower than the base for COMPACT or VISIBILITY, including a 1024-task table; the lookahead cache build must also be measured and stay small. Look for optimisations in the plan code (for example avoiding repeated work in vis_arrange/vis_search, allocations per call, recomputed qualities), keep only those the differential test proves identical, and record before/after numbers in the ticket.\n4. This changes behaviour, so bump DRIVER_VERSION of indigo_agent_scheduler.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T11:05:02.845397Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision (2026-12-04): the previous note is withdrawn. The multi-night lookahead (LOOKAHEAD_WEIGHT, night counting, score term, DRIVER_VERSION bump for it) is NOT part of this ticket; it is tracked in a separate unstarted ticket. Scope here: identical-behaviour refactor, differential test, performance measurement and no regression, and an extension point for the later lookahead, as in the description.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T11:09:30.004063Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Extension point for the multi-night lookahead (ticket e009b25a), not implemented here. VISIBILITY value: every run value J is built from two static helpers in indigo_agent_scheduler_plan.c, vis_run_gain(ctx, i, start) (quality x duration / 3600) and vis_run_cost(ctx, i, start) (100 x flip loss, skipped for urgent runs). They are the only places that compute J: the per-minute tables of vis_table(), the COMPACT value info->compact_value and the exact value of a kept plan vis_exact_value(), so a per-task term (for example a scarcity bonus per run computed from the good nights left, carried on scheduler_plan_task and cached outside the plan) is added once in vis_run_gain() and is then consistent across all candidates, the COMPACT comparison and the kept-plan check. COMPACT score: the term enters indigo_scheduler_score() (called per task in simulate(), and by the agent), which ranks tasks for COMPACT and so decides which runs VISIBILITY must keep; with weight 0 both stay bit-identical, which the differential test test_agent_scheduler_plan_differential checks against the frozen reference. The stability decision (vis_previous EXACT/REPAIRED/SEED/NONE and the final keep-or-replace rule) compares only run count and J and needs no change.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T11:16:11.060712Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Performance, same machine (6 cores, Linux, -O3), bench_scheduler_plan built against the untouched scheduler_redesign plan code (base) and the refactored code (new), run interleaved. Full benchmark (1000 nights + 1024-task table), 5 runs each: wall time base 36.15/36.08/35.51/35.67/35.52 s (mean 35.79), new 36.07/35.53/35.61/35.48/35.72 s (mean 35.68); VISIBILITY plan time per plan (7856 plans) mean base 2.17/2.16/2.12/2.13/2.12 ms, new 2.16/2.13/2.13/2.12/2.14 ms, median 0.26 ms both, p95 10.87-11.05 vs 10.83-11.02 ms, p99 24.75-25.42 vs 24.73-25.19 ms; largest work 20177706 cells both. 1024-task table alone, 20 interleaved runs each, mean/median per plan: COMPACT 1024 able 0.33/0.30 ms base vs 0.30/0.30 ms new; VISIBILITY 1024 able 35.22/35.20 ms base vs 35.42/35.25 ms new; VISIBILITY 64 able 15.33/15.30 ms base vs 15.27/15.20 ms new. Differences are within run-to-run noise; no regression. All plan statistics of the benchmark (runs, qualities, violations, plan changes, decisions) are identical between base and new in every run. No further optimisation made: the refactor does not touch the dynamic programme or search hot path (one extra small vis_order allocation per plan for the previous plan).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T11:16:19.875601Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Differential test indigo_test/unit/test_agent_scheduler_plan_differential.c against the frozen pre-refactor copy indigo_test/unit/test_agent_scheduler_plan_reference.h (base commit 9d149c20c, everything static, entry renamed reference_plan_visibility, only instrumentation counters added): 250 seeded nights x up to 8 steps executed as the agent runs them, 1497 plans compared on stored count, every run (task, hook, run, start, end, running) and plan info (result, runs, value, compact runs/value, work) bit for bit: 0 differ, 3.4 s. Branch hits: previous NONE 290, failing priority class 39, SEED 216, REPAIRED 234, EXACT 354, kept 566, kept replaced by more runs 4, kept with fewer runs than COMPACT 1; results PLANNED 999, NOT_BETTER 426, NO_ARRANGEMENT 17, TOO_LARGE 55 (all asserted). Deliberate changes in the library, each reverted: NOT_BETTER without the kept exception -> 118 differ; flip cost factor 100->99 -> 105 differ; kept also when a candidate has more runs -> 4 differ; vis_better ties to the later candidate -> 115 differ. DRIVER_VERSION not bumped: the change is a pure refactor with identical plans (proved above), no behaviour is fixed or changed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5bcacfb842485396cb77ff0ebba3370986ff741e",
+      "tree": "f0f8e598c602f0a21b11020df5f5b9c833b95917",
+      "base": "scheduler_redesign",
+      "at": "2026-12-04T11:53:25.391671Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-04T10:43:51.405803Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-04T10:43:57.984690Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3777546.773,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 53,
+    "sha256": "63aab499f5e69dd39049d584b4c88417490f104699888b3d4c832ca7704e1266"
+  }
+}

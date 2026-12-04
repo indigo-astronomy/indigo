@@ -2153,6 +2153,8 @@ static void persistence_across_restart(void) {
 	ASSERT_TRUE(wait_task_state("Third", "DONE", 20));
 	ASSERT_TRUE(wait_task_state("Kept", "DONE", 20));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME, 2.5));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME, 3.5));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME, 12));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, -30));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, 45));
 	REQUIRE(set_altitude_limits(25, 80, INDIGO_OK_STATE, NULL));
@@ -2171,6 +2173,8 @@ static void persistence_across_restart(void) {
 	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
 	REQUIRE(settings != NULL);
 	ASSERT_NEAR(2.5, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME)->number.value, 1e-9);
+	ASSERT_NEAR(3.5, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME)->number.value, 1e-9);
+	ASSERT_NEAR(12, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME)->number.value, 1e-9);
 	ASSERT_NEAR(-30, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME)->number.value, 1e-9);
 	ASSERT_NEAR(45, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME)->number.value, 1e-9);
 	ASSERT_NEAR(25, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME)->number.value, 1e-9);
@@ -4205,6 +4209,8 @@ static bool started_before(const char *first, const char *second) {
 
 static void sky_bonuses_order_equal_priorities(void) {
 	set_site(0, 17.11);
+	// the good nights left of targets placed by the clock depend on the date; the lookahead bonus is tested in test_agent_scheduler_plan
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME, 0));
 	// both 30 degrees high; Rising sets in 10 hours, Setting in 2 hours and has the larger setting bonus
 	REQUIRE(upload_placed("Rising", -4, 0, "// @priority normal 70\n// @duration 5\n"));
 	REQUIRE(upload_placed("Setting", 4, 0, "// @priority normal 50\n// @duration 5\n"));
@@ -4308,7 +4314,7 @@ static void strategy_defaults_to_compact(void) {
 	// the settings have no DEFER item any more; the altitude limits follow SAFE_DELAY
 	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
 	REQUIRE(settings != NULL);
-	ASSERT_EQ_INT(14, settings->count);
+	ASSERT_EQ_INT(16, settings->count);
 	indigo_item *min_altitude = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME);
 	indigo_item *max_altitude = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME);
 	REQUIRE(min_altitude == settings->items + 12 && max_altitude == settings->items + 13);
@@ -4327,6 +4333,18 @@ static void strategy_defaults_to_compact(void) {
 	ASSERT_NEAR(0, penalty->number.min, 1e-9);
 	ASSERT_NEAR(120, penalty->number.max, 1e-9);
 	ASSERT_NEAR(1, penalty->number.step, 1e-9);
+	// the lookahead follows the altitude limits: its weight 0-4, default 1, and the nights counted 1-60, default 30
+	indigo_item *lookahead_weight = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME);
+	indigo_item *lookahead_nights = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME);
+	REQUIRE(lookahead_weight == settings->items + 14 && lookahead_nights == settings->items + 15);
+	ASSERT_NEAR(1, lookahead_weight->number.value, 1e-9);
+	ASSERT_NEAR(0, lookahead_weight->number.min, 1e-9);
+	ASSERT_NEAR(4, lookahead_weight->number.max, 1e-9);
+	ASSERT_NEAR(0.1, lookahead_weight->number.step, 1e-9);
+	ASSERT_NEAR(30, lookahead_nights->number.value, 1e-9);
+	ASSERT_NEAR(1, lookahead_nights->number.min, 1e-9);
+	ASSERT_NEAR(60, lookahead_nights->number.max, 1e-9);
+	ASSERT_NEAR(1, lookahead_nights->number.step, 1e-9);
 	indigo_release_property(settings);
 	// COMPACT starts a task two hours before its culmination at once
 	REQUIRE(upload_before_culmination("Target"));

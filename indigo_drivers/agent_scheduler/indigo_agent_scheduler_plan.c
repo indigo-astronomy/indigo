@@ -64,7 +64,7 @@ typedef struct {
 	unsigned long urgent_order[MAX_PLAN_TASKS];
 } plan_state;
 
-double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_task_points *points, const scheduler_header *header, time_t t, double setting_weight, double altitude_weight) {
+double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_target_grid *target, const scheduler_task_points *points, const scheduler_header *header, time_t t, double setting_weight, double altitude_weight, double lookahead) {
 	static const double class_base[] = { 0, 1000, 2000, 3000, 0 };
 	double result = class_base[header->priority_class] + header->level;
 	int to_set = indigo_scheduler_points_time_to_set(sky, points, header, t);
@@ -77,7 +77,19 @@ double indigo_scheduler_score(const scheduler_sky_grid *sky, const scheduler_tar
 			result += altitude_weight * (relative < 100 ? relative : 100);
 		}
 	}
-	return result;
+	// added last, so a bonus of 0 leaves the score bit for bit
+	return result + lookahead;
+}
+
+bool indigo_scheduler_score_better(int class_a, double a, int class_b, double b) {
+	return class_a > class_b || (class_a == class_b && a > b);
+}
+
+double indigo_scheduler_lookahead_bonus(int good_nights, double weight) {
+	if (weight <= 0 || good_nights < 0) {
+		return 0;
+	}
+	return weight * 100 / (good_nights > 1 ? good_nights : 1);
 }
 
 // the altitude at a grid point in percent of the transit altitude, clamped to 0..100
@@ -277,7 +289,7 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 			}
 			// the same order as the scheduler: urgent tasks as submitted, then the highest score, ties to the earlier task
 			bool urgent = tasks[i].header->priority_class == SCHEDULER_PRIORITY_URGENT;
-			double value = urgent ? 0 : indigo_scheduler_score(sky, tasks[i].target, tasks[i].points, tasks[i].header, t, ctx->setting_weight, ctx->altitude_weight);
+			double value = urgent ? 0 : indigo_scheduler_score(sky, tasks[i].target, tasks[i].points, tasks[i].header, t, ctx->setting_weight, ctx->altitude_weight, tasks[i].lookahead);
 			if (best < 0) {
 				best = i;
 				best_score = value;
@@ -285,7 +297,7 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 				if (urgent && state->urgent_order[i] < state->urgent_order[best]) {
 					best = i;
 				}
-			} else if (urgent || value > best_score) {
+			} else if (urgent || indigo_scheduler_score_better(tasks[i].header->priority_class, value, tasks[best].header->priority_class, best_score)) {
 				best = i;
 				best_score = value;
 			}
@@ -473,6 +485,19 @@ static bool is_urgent_task(const plan_context *ctx, int i) {
 	return ctx->tasks[i].header->priority_class == SCHEDULER_PRIORITY_URGENT;
 }
 
+// the value J of a run of task i starting at start is vis_run_gain() - vis_run_cost(), the cost only for a run that is not urgent; every VISIBILITY value (the tables, the COMPACT plan and a kept plan at its exact starts) is summed from these two, in this order, so the values compare bit for bit; the lookahead bonus of the task counts as quality points of every run, the same at every start, so it decides which runs are planned, not where they start, and a bonus of 0 leaves J bit for bit
+static double vis_run_gain(const plan_context *ctx, int i, time_t start) {
+	const scheduler_plan_task *task = ctx->tasks + i;
+	double quality = indigo_scheduler_run_quality(ctx->sky, task->target, task->header, start, task->duration);
+	return ((quality > 0 ? quality : 0) + task->lookahead) * task->duration / 3600.0;
+}
+
+// an hour lost to a flip costs as much as an hour of full-quality imaging; an urgent run keeps its COMPACT start, its flip cannot be avoided and is not counted
+static double vis_run_cost(const plan_context *ctx, int i, time_t start) {
+	const scheduler_plan_task *task = ctx->tasks + i;
+	return 100 * indigo_scheduler_flip_loss(ctx->sky, task->target, task->header, start, task->duration, ctx->flip);
+}
+
 // the tables of a task with runs to plan
 static void vis_table(vis_context *vc, int i) {
 	const plan_context *ctx = vc->ctx;
@@ -491,11 +516,9 @@ static void vis_table(vis_context *vc, int i) {
 		vc->ok[i][g] = start < ctx->end && indigo_scheduler_points_ok(ctx->sky, task->points, task->header, start, start + task->duration, &reason);
 		vc->value[i][g] = 0;
 		if (vc->ok[i][g] || urgent) {
-			double quality = indigo_scheduler_run_quality(ctx->sky, task->target, task->header, start, task->duration);
-			vc->value[i][g] = (quality > 0 ? quality : 0) * task->duration / 3600.0;
-			// an hour lost to a flip costs as much as an hour of full-quality imaging; an urgent run keeps its COMPACT start, its flip cannot be avoided
+			vc->value[i][g] = vis_run_gain(ctx, i, start);
 			if (!urgent) {
-				vc->value[i][g] -= 100 * indigo_scheduler_flip_loss(ctx->sky, task->target, task->header, start, task->duration, ctx->flip);
+				vc->value[i][g] -= vis_run_cost(ctx, i, start);
 			}
 		}
 		if (vc->ok[i][g] && g >= vc->lower[i]) {
@@ -1059,16 +1082,28 @@ static void vis_search(vis_context *vc, vis_order *order, long limit) {
 	vis_improve(vc, order);
 }
 
-// a better candidate: more task runs, then a higher value; a kept previous plan is replaced only by more task runs, so a plan computed again while nothing changes does not move its runs for a value found from a COMPACT plan that differs only by the time
-static bool vis_better(const vis_order *order, const vis_order *other, bool kept) {
+// a better candidate: feasible, then more task runs, then a higher value; on a tie the earlier candidate stays
+static bool vis_better(const vis_order *order, const vis_order *other) {
 	if (order->value <= VIS_NONE) {
 		return false;
 	}
 	if (other->value <= VIS_NONE) {
 		return true;
 	}
-	return order->count > other->count || (!kept && order->count == other->count && order->value > other->value + QUALITY_EPSILON);
+	return order->count > other->count || (order->count == other->count && order->value > other->value + QUALITY_EPSILON);
 }
+
+// what the rest of the previous plan means for the new plan
+typedef enum {
+	// no previous plan, or one that cannot take a COMPACT run of a higher class or an urgent run it lacks
+	VIS_PREVIOUS_NONE,
+	// an order alone, passed after an input changed: the first seed of the search
+	VIS_PREVIOUS_SEED,
+	// with its starts, passed while no input changed, but with runs inserted or starts no longer valid: kept with the runs it lacks inserted and the runs COMPACT leaves out added, not searched
+	VIS_PREVIOUS_REPAIRED,
+	// with its starts, the same runs in the same order and its starts still valid: kept at those starts
+	VIS_PREVIOUS_EXACT
+} vis_previous;
 
 // the seed from the previous plan: its runs that can still run, also returned as their tasks and previous starts, and the COMPACT runs it lacks inserted where they fit best; a lacking run that fits nowhere is left out when its priority class is not above the class of a run of the previous plan, so the plan keeps the runs it promised; false when such a run of a higher class or an urgent run fits nowhere
 static bool vis_previous_seed(vis_context *vc, const vis_order *compact, const scheduler_plan_run *previous, int previous_count, vis_order *seed, int *tasks, time_t *starts, int *kept_count) {
@@ -1205,14 +1240,45 @@ static double vis_exact_value(const vis_context *vc, const vis_order *order, con
 	const plan_context *ctx = vc->ctx;
 	double value = 0;
 	for (int k = 0; k < order->count; k++) {
-		const scheduler_plan_task *task = ctx->tasks + order->runs[k].task;
-		double quality = indigo_scheduler_run_quality(ctx->sky, task->target, task->header, starts[k], task->duration);
-		value += (quality > 0 ? quality : 0) * task->duration / 3600.0;
-		if (!is_urgent_task(ctx, order->runs[k].task)) {
-			value -= 100 * indigo_scheduler_flip_loss(ctx->sky, task->target, task->header, starts[k], task->duration, ctx->flip);
+		int i = order->runs[k].task;
+		value += vis_run_gain(ctx, i, starts[k]);
+		if (!is_urgent_task(ctx, i)) {
+			value -= vis_run_cost(ctx, i, starts[k]);
 		}
 	}
 	return value;
+}
+
+// the previous plan as a candidate, see vis_previous; the exact starts of VIS_PREVIOUS_EXACT are stored in starts
+static vis_previous vis_previous_plan(vis_context *vc, const vis_order *compact, const scheduler_plan_run *previous, int previous_count, long limit, vis_order *order, time_t *starts) {
+	int tasks[SCHEDULER_VISIBILITY_MAX_RUNS], kept_count = 0;
+	if (previous == NULL || previous_count <= 0 || !vis_previous_seed(vc, compact, previous, previous_count, order, tasks, starts, &kept_count)) {
+		return VIS_PREVIOUS_NONE;
+	}
+	// previous starts mean that no input changed: the plan is kept, an order alone only seeds the search
+	bool committed = false;
+	for (int k = 0; k < kept_count && !committed; k++) {
+		committed = starts[k] > 0;
+	}
+	if (!committed) {
+		vis_search(vc, order, limit);
+		return VIS_PREVIOUS_SEED;
+	}
+	// with no run to insert and its starts still valid it is kept exactly, also where the grid of the dynamic programme cannot place it
+	bool same = order->count == kept_count;
+	for (int k = 0; same && k < kept_count; k++) {
+		same = order->runs[k].task == tasks[k] && starts[k] > 0;
+	}
+	if (same && vis_exact_starts(vc, order, starts)) {
+		order->value = vis_exact_value(vc, order, starts);
+		return VIS_PREVIOUS_EXACT;
+	}
+	// the runs COMPACT leaves out are added where they fit, its order is not searched again
+	vc->limit = limit;
+	vc->exhausted = false;
+	vis_evaluate(vc, order);
+	vis_add_left_out(vc, order);
+	return VIS_PREVIOUS_REPAIRED;
 }
 
 // stores the runs of an order with the hooks between them and after them, at the given starts or, without them, at the starts of its arrangement
@@ -1292,11 +1358,10 @@ int indigo_scheduler_plan_visibility(const scheduler_sky_grid *sky, const schedu
 			continue;
 		}
 		info->compact_runs++;
-		double quality = indigo_scheduler_run_quality(sky, tasks[i].target, tasks[i].header, runs[k].start, tasks[i].duration);
-		info->compact_value += (quality > 0 ? quality : 0) * tasks[i].duration / 3600.0;
-		// COMPACT is compared with the same flip costs
+		// COMPACT is compared by the same value, with the same flip costs
+		info->compact_value += vis_run_gain(&ctx, i, runs[k].start);
 		if (!is_urgent_task(&ctx, i)) {
-			info->compact_value -= 100 * indigo_scheduler_flip_loss(sky, tasks[i].target, tasks[i].header, runs[k].start, tasks[i].duration, flip);
+			info->compact_value -= vis_run_cost(&ctx, i, runs[k].start);
 		}
 		if (compact->count < SCHEDULER_VISIBILITY_MAX_RUNS) {
 			compact->runs[compact->count].task = i;
@@ -1332,52 +1397,25 @@ int indigo_scheduler_plan_visibility(const scheduler_sky_grid *sky, const schedu
 			}
 		}
 		compact->value = info->compact_value;
-		vis_order *best = indigo_safe_malloc(sizeof(vis_order)), *seed = indigo_safe_malloc(sizeof(vis_order));
+		// the candidates, best of them by vis_better: the previous plan, then the searches from the COMPACT order and from the COMPACT runs by the minute of their best quality
+		vis_order *best = indigo_safe_malloc(sizeof(vis_order)), *seed = indigo_safe_malloc(sizeof(vis_order)), *previous_plan = indigo_safe_malloc(sizeof(vis_order));
 		best->count = 0;
 		best->value = VIS_NONE;
-		// a previous plan with starts is kept unless a plan with more runs is found; with the same runs in the same order and its starts still valid it keeps them exactly
-		bool kept = false, exact = false;
-		time_t kept_starts[SCHEDULER_VISIBILITY_MAX_RUNS], exact_starts[SCHEDULER_VISIBILITY_MAX_RUNS];
-		int kept_tasks[SCHEDULER_VISIBILITY_MAX_RUNS], kept_count = 0;
+		vis_previous kind = VIS_PREVIOUS_NONE;
+		time_t exact_starts[SCHEDULER_VISIBILITY_MAX_RUNS];
 		if (pins_ok && vc->minutes > 0) {
+			// the previous plan gets a third of the budget, the COMPACT order half of what remains, the last seed the rest
 			long budget = SCHEDULER_VISIBILITY_BUDGET;
-			// the rest of the previous plan comes first and wins ties, then the COMPACT order, then the COMPACT runs by the time of their best quality
 			long limit = budget / 3;
 			vc->limit = limit;
-			if (previous != NULL && previous_count > 0 && vis_previous_seed(vc, compact, previous, previous_count, seed, kept_tasks, kept_starts, &kept_count)) {
-				// previous starts mean that no input changed: the plan is kept, an order alone only seeds the search
-				bool committed = false;
-				for (int k = 0; k < kept_count && !committed; k++) {
-					committed = kept_starts[k] > 0;
-				}
-				if (committed) {
-					// with no run to insert and its starts still valid it is kept exactly, also where the grid of the dynamic programme cannot place it
-					bool same = seed->count == kept_count;
-					for (int k = 0; same && k < kept_count; k++) {
-						same = seed->runs[k].task == kept_tasks[k] && kept_starts[k] > 0;
-					}
-					memcpy(exact_starts, kept_starts, sizeof(time_t) * kept_count);
-					if (same && vis_exact_starts(vc, seed, exact_starts)) {
-						exact = true;
-						seed->value = vis_exact_value(vc, seed, exact_starts);
-					} else {
-						// the runs COMPACT leaves out are added where they fit, its order is not searched again
-						vc->limit = limit;
-						vc->exhausted = false;
-						vis_evaluate(vc, seed);
-						vis_add_left_out(vc, seed);
-					}
-				} else {
-					vis_search(vc, seed, limit);
-				}
-				*best = *seed;
-				kept = committed && best->value > VIS_NONE;
+			kind = vis_previous_plan(vc, compact, previous, previous_count, limit, previous_plan, exact_starts);
+			if (kind != VIS_PREVIOUS_NONE) {
+				*best = *previous_plan;
 			}
 			*seed = *compact;
 			vis_search(vc, seed, vc->work + (budget - vc->work) / 2);
-			if (vis_better(seed, best, kept)) {
+			if (vis_better(seed, best)) {
 				*best = *seed;
-				kept = exact = false;
 			}
 			*seed = *compact;
 			for (int a = 1; a < seed->count; a++) {
@@ -1393,26 +1431,32 @@ int indigo_scheduler_plan_visibility(const scheduler_sky_grid *sky, const schedu
 				}
 			}
 			vis_search(vc, seed, budget);
-			if (vis_better(seed, best, kept)) {
+			if (vis_better(seed, best)) {
 				*best = *seed;
-				kept = exact = false;
 			}
 		}
+		// the decision, see "Algorithm" in doc/SCHEDULER.md: a feasible EXACT or REPAIRED previous plan stays unless a candidate has more task runs, so a plan computed again while nothing changes does not move its runs for a value found from a COMPACT plan that differs only by the time
+		bool kept = (kind == VIS_PREVIOUS_EXACT || kind == VIS_PREVIOUS_REPAIRED) && previous_plan->value > VIS_NONE && best->count == previous_plan->count;
+		if (kept) {
+			*best = *previous_plan;
+		}
+		// the COMPACT plan is the plan when the winner is infeasible, has fewer task runs than COMPACT or, unless kept, is not better than COMPACT
 		if (compact->count == 0 && best->count == 0) {
 			info->result = SCHEDULER_VISIBILITY_NOT_BETTER;
 		} else if (best->value <= VIS_NONE || best->count < compact->count) {
 			info->result = SCHEDULER_VISIBILITY_NO_ARRANGEMENT;
-		} else if (!kept && best->count == compact->count && best->value <= compact->value + QUALITY_EPSILON) {
+		} else if (!kept && !vis_better(best, compact)) {
 			info->result = SCHEDULER_VISIBILITY_NOT_BETTER;
 		} else {
 			info->result = SCHEDULER_VISIBILITY_PLANNED;
 			info->runs = best->count;
 			info->value = best->value;
-			stored = vis_store(vc, best, exact ? exact_starts : NULL, runs, fixed, max_runs);
+			stored = vis_store(vc, best, kept && kind == VIS_PREVIOUS_EXACT ? exact_starts : NULL, runs, fixed, max_runs);
 		}
 		info->work = vc->work;
 		free(best);
 		free(seed);
+		free(previous_plan);
 		vis_release(vc);
 	}
 	free(compact);

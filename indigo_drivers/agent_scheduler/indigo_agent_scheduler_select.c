@@ -57,7 +57,7 @@ static bool eligible_now(const scheduler_model *model, scheduler_task *task, tim
 }
 
 static double score(const scheduler_model *model, scheduler_task *task, time_t now) {
-	return indigo_scheduler_score(model->sky, task_target(task), task_points(task), &task->header, now, model->setting_weight, model->altitude_weight);
+	return indigo_scheduler_score(model->sky, task_target(task), task_points(task), &task->header, now, model->setting_weight, model->altitude_weight, indigo_scheduler_lookahead_bonus(task_good_nights(task), model->lookahead_weight));
 }
 
 // a task waits for its estimate, which also finds script errors before the first run
@@ -114,7 +114,7 @@ void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_s
 		}
 		candidates[slot] = true;
 		double value = score(model, task, now);
-		if (best < 0 || value > best_score) {
+		if (best < 0 || indigo_scheduler_score_better(task->header.priority_class, value, model->tasks[best].header.priority_class, best_score)) {
 			best = slot;
 			best_score = value;
 		}
@@ -184,6 +184,7 @@ int scheduler_plan_input(const scheduler_model *model, time_t now, time_t hold_e
 			plan_task->available_from = hold_end;
 		}
 		plan_task->urgent_order = task->urgent_order;
+		plan_task->lookahead = indigo_scheduler_lookahead_bonus(task_good_nights(task), model->lookahead_weight);
 		plan_task->running = running;
 		plan_task->running_start = model->run_start;
 		plan_task->running_end = model->run_start + plan_task->duration;

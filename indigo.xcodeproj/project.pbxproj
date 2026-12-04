@@ -6073,6 +6073,8 @@
 		E8E0D5461DF019F65D73181A /* test_usbserial_enumeration_macos.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_usbserial_enumeration_macos.c; sourceTree = "<group>"; };
 		E8F63B4BEF6CEB5E5987C235 /* indigo_aux_giotto.driver */ = {isa = PBXFileReference; explicitFileType = sourcecode.c; path = indigo_aux_giotto.driver; sourceTree = "<group>"; };
 		EABDE0A072AC7B4E525813AB /* test_agent_scheduler_plan.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_plan.c; sourceTree = "<group>"; };
+		E24767AA0987A4ED1FF00001 /* test_agent_scheduler_plan_differential.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_plan_differential.c; sourceTree = "<group>"; };
+		E24767AA0987A4ED1FF00002 /* test_agent_scheduler_plan_reference.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = test_agent_scheduler_plan_reference.h; sourceTree = "<group>"; };
 		EC9358DFE66F20704DB4EAE9 /* test_agent_scheduler_sky.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_scheduler_sky.c; sourceTree = "<group>"; };
 		ED4C2194F77CBF658C3E8B28 /* indigo_ccd_libcamera.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_ccd_libcamera.c; sourceTree = "<group>"; };
 		EE41C298BAD3032B57FFF6EF /* test_agent_planner_scripting.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_planner_scripting.c; sourceTree = "<group>"; };
@@ -14515,6 +14517,8 @@
 				EC9358DFE66F20704DB4EAE9 /* test_agent_scheduler_sky.c */,
 				05FF606723FAC7E7EAE8FF5D /* test_agent_scheduler_header.c */,
 				EABDE0A072AC7B4E525813AB /* test_agent_scheduler_plan.c */,
+				E24767AA0987A4ED1FF00001 /* test_agent_scheduler_plan_differential.c */,
+				E24767AA0987A4ED1FF00002 /* test_agent_scheduler_plan_reference.h */,
 				95E699C360BEDC3088EF4E40 /* test_agent_scheduler_night.c */,
 				593EC66830A9D7BC00E972EF /* test_agent_scheduler_task.c */,
 				593EC66930A9D7BC00E972EF /* test_agent_scheduler_history.c */,

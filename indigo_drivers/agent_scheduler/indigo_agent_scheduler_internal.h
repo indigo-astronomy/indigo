@@ -126,6 +126,8 @@
 #define SETTINGS_SAFE_DELAY_ITEM	(SETTINGS_PROPERTY->items + 11)
 #define SETTINGS_MIN_ALTITUDE_ITEM	(SETTINGS_PROPERTY->items + 12)
 #define SETTINGS_MAX_ALTITUDE_ITEM	(SETTINGS_PROPERTY->items + 13)
+#define SETTINGS_LOOKAHEAD_WEIGHT_ITEM	(SETTINGS_PROPERTY->items + 14)
+#define SETTINGS_LOOKAHEAD_NIGHTS_ITEM	(SETTINGS_PROPERTY->items + 15)
 #define OPERATION_DURATIONS_PROPERTY	(PRIVATE_DATA->operation_durations_property)
 #define DATA_PROPERTY							(PRIVATE_DATA->data_property)
 #define DATA_OBJECT_ITEM					(DATA_PROPERTY->items + 0)
@@ -388,6 +390,8 @@ typedef struct {
 	scheduler_publication publication;
 	scheduler_views_built views_built;
 	scheduler_sky_grid sky;
+	// the Sun and the Moon over LOOKAHEAD_NIGHTS nights from the sky grid start, rebuilt with the sky grid, for the good nights of the tasks
+	scheduler_lookahead_grid lookahead;
 	char reason[INDIGO_VALUE_SIZE];
 	// the reason names the plan's next task run and follows every new plan until another reason replaces it
 	bool reason_follows_plan;
@@ -457,6 +461,7 @@ extern bool visibility_plan_valid(indigo_device *device, time_t now);
 
 // indigo_agent_scheduler_commands.c
 extern void set_altitude_limits(indigo_device *device);
+extern void build_lookahead(indigo_device *device);
 extern void build_target(indigo_device *device, scheduler_task *task);
 extern void update_sky_data(indigo_device *device);
 extern void remove_task(indigo_device *device, int slot);

@@ -39,6 +39,11 @@ extern "C" {
 #define SCHEDULER_GRID_POINTS			577
 #define SCHEDULER_SETTING_HORIZON	(12 * 3600)
 
+#define SCHEDULER_LOOKAHEAD_STEP				1800
+#define SCHEDULER_LOOKAHEAD_MAX_NIGHTS	60
+// the nights, a step for the alignment of the first one and 12 hours after the last one for the runs that end in its morning
+#define SCHEDULER_LOOKAHEAD_POINTS			(SCHEDULER_LOOKAHEAD_MAX_NIGHTS * 48 + 1 + 24 + 1)
+
 /** Sun, Moon and sidereal time for 48 hours at SCHEDULER_GRID_STEP intervals, and the global altitude limits of the tasks with @target.
  */
 typedef struct {
@@ -79,6 +84,24 @@ typedef struct {
 	// with a time window: the first grid step k' at or after k (from point k' to k' + 1) over which the constraints fail, SCHEDULER_GRID_POINTS when none
 	int next_bad_step[SCHEDULER_GRID_POINTS + 1];
 } scheduler_task_points;
+
+/** The Sun, the Moon and the sidereal time on a coarse grid (SCHEDULER_LOOKAHEAD_STEP) over the coming nights, for indigo_scheduler_lookahead_count(). Night n is the stretch from the local mean noon of the site's longitude to the next one, night 0 the one containing start; the grid points of night n are night_start[n] to night_start[n + 1] - 1.
+ */
+typedef struct {
+	bool valid;
+	double latitude, longitude, elevation;
+	time_t start;
+	int nights;
+	int points;
+	int night_start[SCHEDULER_LOOKAHEAD_MAX_NIGHTS + 1];
+	double sun_altitude[SCHEDULER_LOOKAHEAD_POINTS];
+	double moon_altitude[SCHEDULER_LOOKAHEAD_POINTS];
+	double moon_ra[SCHEDULER_LOOKAHEAD_POINTS];
+	double moon_dec[SCHEDULER_LOOKAHEAD_POINTS];
+	double moon_days_from_full[SCHEDULER_LOOKAHEAD_POINTS];
+	double moon_illumination[SCHEDULER_LOOKAHEAD_POINTS];
+	double lst[SCHEDULER_LOOKAHEAD_POINTS];
+} scheduler_lookahead_grid;
 
 /** Why a task with @target can never run within the altitude limits.
  */
@@ -157,6 +180,14 @@ extern int indigo_scheduler_points_time_to_set(const scheduler_sky_grid *sky, co
 /** Return the end of the night after now: the next sunrise, or now + 24 hours when the sun does not set within the grid.
  */
 extern time_t indigo_scheduler_night_end(const scheduler_sky_grid *sky, time_t now);
+
+/** Build the lookahead grid of nights nights (clamped to 1..SCHEDULER_LOOKAHEAD_MAX_NIGHTS) from the grid step at or before start.
+ */
+extern void indigo_scheduler_lookahead_build(scheduler_lookahead_grid *grid, time_t start, double latitude, double longitude, double elevation, int nights);
+
+/** The good nights of a task with @target on the lookahead grid: the nights in which duration / SCHEDULER_LOOKAHEAD_STEP (at least 1) consecutive grid points, the first in the night with the Sun below the horizon at it or at the grid point before it, pass every constraint of the task (the sky constraints of indigo_scheduler_sky_point_ok() with the altitude limits of sky, and the window). A run that is eligible at any start contains that many grid points, so the count errs on the loose side: it never misses a night in which a run of the duration is eligible with a start in the dark, except a run shorter than 30 minutes that falls between two grid points; it may count a night whose constraints hold up to an hour less than the duration; and with @twilight none it may also count a night whose run can start only up to 30 minutes after sunrise. -1 for a task without @target or an invalid grid.
+ */
+extern int indigo_scheduler_lookahead_count(const scheduler_lookahead_grid *grid, const scheduler_sky_grid *sky, const scheduler_header *header, int duration);
 
 #ifdef __cplusplus
 }

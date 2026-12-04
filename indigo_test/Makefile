@@ -48,6 +48,7 @@ UNIT_TESTS = \
 	$(UNIT_BUILD)/test_agent_scheduler_header \
 	$(UNIT_BUILD)/test_agent_scheduler_sky \
 	$(UNIT_BUILD)/test_agent_scheduler_plan \
+	$(UNIT_BUILD)/test_agent_scheduler_plan_differential \
 	$(UNIT_BUILD)/test_agent_scheduler_night \
 	$(UNIT_BUILD)/test_agent_scheduler_task \
 	$(UNIT_BUILD)/test_agent_scheduler_history \
@@ -582,6 +583,9 @@ $(UNIT_BUILD)/test_agent_scheduler_sky: unit/test_agent_scheduler_sky.c test_run
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
 
 $(UNIT_BUILD)/test_agent_scheduler_plan: unit/test_agent_scheduler_plan.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
+
+$(UNIT_BUILD)/test_agent_scheduler_plan_differential: unit/test_agent_scheduler_plan_differential.c unit/test_agent_scheduler_plan_reference.h test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_sky.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $< $(BUILD_DRIVERS)/indigo_agent_scheduler.a $(TEST_LDFLAGS) -lindigocat
 
 $(UNIT_BUILD)/test_agent_scheduler_night: unit/test_agent_scheduler_night.c test_runner.h ../indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.h $(BUILD_DRIVERS)/indigo_agent_scheduler.a | $(UNIT_BUILD)

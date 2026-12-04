@@ -1,0 +1,1169 @@
+{
+  "schema_version": 1,
+  "ticket_id": "4de33ac1-e487-4b99-9ff5-8ec31e16f090",
+  "revision": 68,
+  "title": "indigo_agent_scheduler: multi-night lookahead in the score",
+  "description": "Add a multi-night lookahead to the scheduler's score so that tonight's choices take the coming nights into account: a task with few good nights left ranks higher than one that will be equally well placed on many later nights.\n\nSketch (to be refined when the ticket starts):\n- per task with a target, count the good nights left within N nights (default about 30): nights where its constraints (@altitude/@airmass, @ha, @twilight, @moon/@illumination, nightly windows, @window end, the altitude limits) hold for its duration at some start, on a coarse per-night grid (about 30 min), cached and rebuilt only with the hourly sky/night rebuild, a site change or a task edit;\n- a scarcity term in the score with a new AGENT_SCHEDULER_SETTINGS item (for example LOOKAHEAD_WEIGHT 0-4, saved), weight 0 giving the plans unchanged;\n- in VISIBILITY only if the guarantee of never planning fewer runs than COMPACT holds;\n- no loss of planning performance; PROPERTIES.md, SCHEDULER.md and INDIGO_SCHEDULER_GUIDE.md updated; unit tests for the counting and the term, an integration test for the setting; DRIVER_VERSION bumped.\n\nBuilds on the extension point prepared by ticket e24767aa-0987-4a35-82c3-ed051e9d0e84; base branch scheduler_redesign. A full multi-night allocator (runs assigned to nights, multi-night preview, goals across nights) is out of scope.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-04T11:49:42.564025Z",
+  "status": "closed",
+  "branch": "ticket/4de33ac1-e487-4b99-9ff5-8ec31e16f090",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "scheduler_redesign"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e4684960-79b9-488c-b2cf-0393d60aefed",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T12:13:06.415699Z",
+          "last_activity_at": "2026-12-04T13:14:00.209893Z",
+          "ended_at": "2026-12-04T13:14:00.209893Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3653794.194,
+          "tokens": null
+        },
+        {
+          "attempt_id": "897735cb-3d8f-462e-8827-000acb88d2d2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-04T13:28:15.000043Z",
+          "last_activity_at": "2026-12-04T14:18:08.878102Z",
+          "ended_at": "2026-12-04T14:18:08.878102Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2993878.059,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T12:13:06.415699Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/4de33ac1-e487-4b99-9ff5-8ec31e16f090"
+        },
+        {
+          "at": "2026-12-04T13:14:00.209893Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-04T13:28:15.000043Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-04T14:18:08.878102Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 6647672.253,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8ad015db-ea98-4c6b-97aa-92bb5dc0390f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-04T13:14:00.209926Z",
+          "last_activity_at": "2026-12-04T13:28:14.999950Z",
+          "ended_at": "2026-12-04T13:28:14.999950Z",
+          "outcome": {
+            "summary": "Changes requested.\n\n1. (medium) The coarse count says 0 good nights for tasks that can run every night, and 0 gets the full bonus. Where: indigo_agent_scheduler_sky.c, indigo_scheduler_lookahead_count(), the loop near the end (span = ceil(duration / 1800), starts only on 30-minute grid points, all of points k..k+span must pass), together with indigo_scheduler_lookahead_bonus(), where n 0 is treated as 1. This makes the count stricter than the per-decision check by up to about an hour. Reproduced in a scratch program: lat 42, lon 23, late November, M31, @ha -1..1, astronomical twilight, MIN_ALTITUDE 20. Durations of 95, 100, 105, 110 and 115 min give 0 good nights in 30, and 90 min gives 23. indigo_scheduler_points_next() still finds an exact start tonight for every duration up to 115 min. So at the default LOOKAHEAD_WEIGHT 1, a task whose @ha, nightly @window or altitude span is only a little longer than its duration gets the maximum bonus (100, up to 400) every night, as if tonight were its last chance. That is the opposite of the intended ranking. Nightly windows have the same problem, because starts are tried only on :00/:30. Fix: make the coarse test no stricter than the exact one. For example, count a night when a contiguous stretch of passing grid points covers at least duration - SCHEDULER_LOOKAHEAD_STEP (or check only the points strictly inside the run), and try the window from the first passing point rather than only on grid starts. Add a unit test with a constraint span just above the duration.\n\n2. (low) Gaps in the unit tests of the count. Three mutants of indigo_scheduler_lookahead_count() survive test_agent_scheduler_plan: (a) dropping the 'sun_altitude[k] < 0' start condition (every test task has astronomical twilight); (b) 'next_bad[k] > k + span' changed to '>=', so the last point of the run is not checked; (c) indigo_scheduler_window_ok(header, t, t, ...) instead of t + duration, so the window end ignores the duration. Nightly windows are not tested",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 854790.024,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d1aa168e-048b-45d7-a213-f2b970f01f05",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T14:18:08.878126Z",
+          "last_activity_at": "2026-12-04T14:38:59.676776Z",
+          "ended_at": "2026-12-04T14:38:59.676776Z",
+          "outcome": {
+            "summary": "Second review, pass. The three findings of the first review are fixed. (1) Never stricter: the reasoning holds. A run that starts in (t[k-1], t[k]] contains at least floor(d/30 min) grid points from k on. The window checked per point passes on every one of them: absolute end and nightly end are inclusive or not reached, start <= s. Sun<0 at s implies Sun<0 at t[k] in the evening or at t[k-1] in the morning. Own randomized comparison against a minute-by-minute exact reference (unrounded Sun/Moon every minute, independent local-mean-noon nights, 30 nights): 115200 nights over 8 seeds, latitudes 0/20/42/48/55/58/60/65/-33/-45/-55, longitudes of both signs, dates across the year, absolute windows ending mid-night, nightly windows wrapping midnight, @ha spans including wrapped ones, @moon with and without width, @illumination, @airmass, @altitude, MIN/MAX_ALTITUDE, twilight none to astronomical, 5 min to 6 h. Result: 0 nights missed for durations >= 30 min. 60 misses with durations < 30 min, and none of them has an eligible run that contains a grid point, so all are the documented exception. The looseness for twilight civil/nautical/astronomical stayed at <= 60 min, as documented. (2) The test mutants are now killed. My mutants against test_agent_scheduler_plan, each caught: morning k-1 rule dropped; evening rule dropped; night boundary at UTC noon; need-1 points; window checked only at the first point; Sun rule dropped; need=ceil. (3) No speed-up is claimed any more. Checks: flow check unit+whitespace passed at a73e2e3a8. Differential test at weight 0: 1497 plans, 0 differ. The reference header is untouched. At weight 1: 0 with fewer runs than COMPACT without a kept plan. Integration: I found no other equal-priority case placed by the real clock whose order depends on the score. The others differ by class or by eligibility, have a single task, or check only DONE or VISIBILITY starts. A constant per-task bonus does not move starts when all runs fit. Earlier points re-che",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1250798.65,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5bad67dd-4027-4eb2-a166-bb9d976496f7",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T14:56:47.419712Z",
+          "last_activity_at": "2026-12-04T14:57:29.436741Z",
+          "ended_at": "2026-12-04T14:57:29.436741Z",
+          "outcome": {
+            "summary": "Review of the documentation fix (d3ad21030, tree e7f89167) against the passing review at a73e2e3a8. Only four comment/documentation lines changed: INDIGO_SCHEDULER_GUIDE.md:372, doc/SCHEDULER.md:898, indigo_agent_scheduler_sky.h:188 (doc comment of indigo_scheduler_lookahead_count) and indigo_agent_scheduler_sky.c:609 (comment before the counting loop). No code changed; all code lines are byte-identical. Content checked against indigo_scheduler_lookahead_count(): need = floor(duration / 1800) (at least 1) consecutive passing points from k with Sun < 0 at k or k-1. All four places now state the three points consistently and correctly: never misses a night the exact check finds with a start in the dark except a run shorter than 30 min between two grid points; may count a night whose constraints hold up to an hour less than the duration; with @twilight none may also count a night whose run can start only up to 30 min after sunrise (with civil/nautical/astronomical point k itself must pass the twilight limit, so the morning looseness is limited to twilight none, as stated). Informational only: the sky.c comment says 'the exact check finds' without repeating 'with a start in the dark', but the same sentence already restricts the start to the night, so it is not ambiguous. Formatting: the C comment is tab-indented, no trailing whitespace, git diff --check clean; the SCHEDULER.md line keeps the existing 3-space list indentation. flow check whitespace and unit passed for the current tree e7f89167 (commit d3ad21030); not rerun. Worktree clean.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 42017.029,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T13:14:00.209926Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T13:28:14.999950Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested.\n\n1. (medium) The coarse count says 0 good nights for tasks that can run every night, and 0 gets the full bonus. Where: indigo_agent_scheduler_sky.c, indigo_scheduler_lookahead_count(), the loop near the end (span = ceil(duration / 1800), starts only on 30-minute grid points, all of points k..k+span must pass), together with indigo_scheduler_lookahead_bonus(), where n 0 is treated as 1. This makes the count stricter than the per-decision check by up to about an hour. Reproduced in a scratch program: lat 42, lon 23, late November, M31, @ha -1..1, astronomical twilight, MIN_ALTITUDE 20. Durations of 95, 100, 105, 110 and 115 min give 0 good nights in 30, and 90 min gives 23. indigo_scheduler_points_next() still finds an exact start tonight for every duration up to 115 min. So at the default LOOKAHEAD_WEIGHT 1, a task whose @ha, nightly @window or altitude span is only a little longer than its duration gets the maximum bonus (100, up to 400) every night, as if tonight were its last chance. That is the opposite of the intended ranking. Nightly windows have the same problem, because starts are tried only on :00/:30. Fix: make the coarse test no stricter than the exact one. For example, count a night when a contiguous stretch of passing grid points covers at least duration - SCHEDULER_LOOKAHEAD_STEP (or check only the points strictly inside the run), and try the window from the first passing point rather than only on grid starts. Add a unit test with a constraint span just above the duration.\n\n2. (low) Gaps in the unit tests of the count. Three mutants of indigo_scheduler_lookahead_count() survive test_agent_scheduler_plan: (a) dropping the 'sun_altitude[k] < 0' start condition (every test task has astronomical twilight); (b) 'next_bad[k] > k + span' changed to '>=', so the last point of the run is not checked; (c) indigo_scheduler_window_ok(header, t, t, ...) instead of t + duration, so the window end ignores the duration. Nightly windows are not tested"
+        },
+        {
+          "at": "2026-12-04T14:18:08.878126Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T14:38:59.676776Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second review, pass. The three findings of the first review are fixed. (1) Never stricter: the reasoning holds. A run that starts in (t[k-1], t[k]] contains at least floor(d/30 min) grid points from k on. The window checked per point passes on every one of them: absolute end and nightly end are inclusive or not reached, start <= s. Sun<0 at s implies Sun<0 at t[k] in the evening or at t[k-1] in the morning. Own randomized comparison against a minute-by-minute exact reference (unrounded Sun/Moon every minute, independent local-mean-noon nights, 30 nights): 115200 nights over 8 seeds, latitudes 0/20/42/48/55/58/60/65/-33/-45/-55, longitudes of both signs, dates across the year, absolute windows ending mid-night, nightly windows wrapping midnight, @ha spans including wrapped ones, @moon with and without width, @illumination, @airmass, @altitude, MIN/MAX_ALTITUDE, twilight none to astronomical, 5 min to 6 h. Result: 0 nights missed for durations >= 30 min. 60 misses with durations < 30 min, and none of them has an eligible run that contains a grid point, so all are the documented exception. The looseness for twilight civil/nautical/astronomical stayed at <= 60 min, as documented. (2) The test mutants are now killed. My mutants against test_agent_scheduler_plan, each caught: morning k-1 rule dropped; evening rule dropped; night boundary at UTC noon; need-1 points; window checked only at the first point; Sun rule dropped; need=ceil. (3) No speed-up is claimed any more. Checks: flow check unit+whitespace passed at a73e2e3a8. Differential test at weight 0: 1497 plans, 0 differ. The reference header is untouched. At weight 1: 0 with fewer runs than COMPACT without a kept plan. Integration: I found no other equal-priority case placed by the real clock whose order depends on the score. The others differ by class or by eligibility, have a single task, or check only DONE or VISIBILITY starts. A constant per-task bonus does not move starts when all runs fit. Earlier points re-che"
+        },
+        {
+          "at": "2026-12-04T14:56:47.419712Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T14:57:29.436741Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review of the documentation fix (d3ad21030, tree e7f89167) against the passing review at a73e2e3a8. Only four comment/documentation lines changed: INDIGO_SCHEDULER_GUIDE.md:372, doc/SCHEDULER.md:898, indigo_agent_scheduler_sky.h:188 (doc comment of indigo_scheduler_lookahead_count) and indigo_agent_scheduler_sky.c:609 (comment before the counting loop). No code changed; all code lines are byte-identical. Content checked against indigo_scheduler_lookahead_count(): need = floor(duration / 1800) (at least 1) consecutive passing points from k with Sun < 0 at k or k-1. All four places now state the three points consistently and correctly: never misses a night the exact check finds with a start in the dark except a run shorter than 30 min between two grid points; may count a night whose constraints hold up to an hour less than the duration; with @twilight none may also count a night whose run can start only up to 30 min after sunrise (with civil/nautical/astronomical point k itself must pass the twilight limit, so the morning looseness is limited to twilight none, as stated). Informational only: the sky.c comment says 'the exact check finds' without repeating 'with a start in the dark', but the same sentence already restricts the start to the night, so it is not ambiguous. Formatting: the C comment is tab-indented, no trailing whitespace, git diff --check clean; the SCHEDULER.md line keeps the existing 3-space list indentation. flow check whitespace and unit passed for the current tree e7f89167 (commit d3ad21030); not rerun. Worktree clean."
+        }
+      ],
+      "result": {
+        "summary": "Review of the documentation fix (d3ad21030, tree e7f89167) against the passing review at a73e2e3a8. Only four comment/documentation lines changed: INDIGO_SCHEDULER_GUIDE.md:372, doc/SCHEDULER.md:898, indigo_agent_scheduler_sky.h:188 (doc comment of indigo_scheduler_lookahead_count) and indigo_agent_scheduler_sky.c:609 (comment before the counting loop). No code changed; all code lines are byte-identical. Content checked against indigo_scheduler_lookahead_count(): need = floor(duration / 1800) (at least 1) consecutive passing points from k with Sun < 0 at k or k-1. All four places now state the three points consistently and correctly: never misses a night the exact check finds with a start in the dark except a run shorter than 30 min between two grid points; may count a night whose constraints hold up to an hour less than the duration; with @twilight none may also count a night whose run can start only up to 30 min after sunrise (with civil/nautical/astronomical point k itself must pass the twilight limit, so the morning looseness is limited to twilight none, as stated). Informational only: the sky.c comment says 'the exact check finds' without repeating 'with a start in the dark', but the same sentence already restricts the start to the night, so it is not ambiguous. Formatting: the C comment is tab-indented, no trailing whitespace, git diff --check clean; the SCHEDULER.md line keeps the existing 3-space list indentation. flow check whitespace and unit passed for the current tree e7f89167 (commit d3ad21030); not rerun. Worktree clean.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 2147605.703,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "36fcdee6-fb01-4c57-b96a-db84b02fd1cd",
+      "event": "ticket/created",
+      "at": "2026-12-04T11:49:42.564739Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "044a8a27-088a-4e9d-806e-53d9627617fa",
+      "event": "ticket/confirmed",
+      "at": "2026-12-04T11:49:51.354974Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "10ce1bcd-1c59-4ca7-932a-540be1d7f029",
+      "event": "task/progress",
+      "at": "2026-12-04T12:13:06.415825Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Implementation started on branch ticket/4de33ac1-e487-4b99-9ff5-8ec31e16f090"
+    },
+    {
+      "event_id": "1a666c49-a344-4b5d-8b66-9c7e79f8d07a",
+      "event": "ticket/started",
+      "at": "2026-12-04T12:13:06.416911Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/4de33ac1-e487-4b99-9ff5-8ec31e16f090",
+      "base": "scheduler_redesign"
+    },
+    {
+      "event_id": "976f6664-f3df-4de0-94ac-ee5da6040ae5",
+      "event": "task/progress",
+      "at": "2026-12-04T12:13:06.600041Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Implementer launched",
+      "attempt_id": "e4684960-79b9-488c-b2cf-0393d60aefed",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cad704dd-960a-415a-801f-2a076c61ecfb",
+      "event": "task/progress",
+      "at": "2026-12-04T12:13:27.813168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Implementer started: reading scheduler planning code",
+      "attempt_id": "e4684960-79b9-488c-b2cf-0393d60aefed",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c8cc244e-dda9-40f3-a6cf-be92f638c6b9",
+      "event": "task/progress",
+      "at": "2026-12-04T12:17:07.505609Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Building the worktree (make all) for the base benchmark"
+    },
+    {
+      "event_id": "feaca0a8-e6d6-4f9e-93c3-81fae0cffd0b",
+      "event": "task/progress",
+      "at": "2026-12-04T12:18:51.052645Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Base benchmark binary saved; implementing the lookahead grid and night count in sky.c"
+    },
+    {
+      "event_id": "c4f2c870-16b8-4078-af49-8e178418ce2c",
+      "event": "task/progress",
+      "at": "2026-12-04T12:25:35.825775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Running bench_scheduler_plan base vs new, interleaved, 4 runs each plus weight 1"
+    },
+    {
+      "event_id": "bf804d44-3c78-4cd0-a819-699efec6a2ef",
+      "event": "task/progress",
+      "at": "2026-12-04T12:40:40.920347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Final interleaved benchmark base vs new (80-byte plan task), 4 runs each"
+    },
+    {
+      "event_id": "eb1addd1-a9c4-4f77-ad71-6a02f7579bb3",
+      "event": "ticket/note",
+      "at": "2026-12-04T12:46:11.998135Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Performance, same machine (6 cores, Linux, gcc -O3), bench_scheduler_plan (1000 nights + 1024-task table), base binary built from b8c583833 before any change and the new binary, run interleaved 4 times each, LOOKAHEAD_WEIGHT 0. Wall time base 35.73/35.31/35.29/35.33 s, new 34.98/34.47/34.61/34.49 s. VISIBILITY plan time per plan (7856 plans) mean base 2.14/2.11/2.11/2.11 ms, new 2.03/2.00/2.01/2.00 ms; median 0.26/0.25 vs 0.24-0.25; p95 10.74-10.96 vs 10.26-10.47; p99 24.66-25.14 vs 23.42-24.33. 1024-task table, mean per plan: COMPACT 0.3 ms both; VISIBILITY 1024 able 35.3-36.6 ms base vs 32.6-33.0 ms new; VISIBILITY 64 able 15.1-15.4 ms base vs 13.6-13.8 ms new. All plan statistics (runs, qualities, flips, violations, plan changes, decisions, largest work) identical between base and new in every run. A first version that appended the double lookahead to scheduler_plan_task (80 -> 88 bytes) was 5-10% slower (VISIBILITY mean 2.23-2.25 ms, 64-able 16.7-17.2 ms); A/B builds showed the cause is the struct size alone (base code with only the added field: same slowdown; the J term and the class-first comparison: no measurable cost). Moving bool running next to bool selectable keeps the task at 80 bytes with the bonus and gives the numbers above. At LOOKAHEAD_WEIGHT 1 (bench arg): VISIBILITY mean 1.99 ms, 1024-able 31.8 ms, 64-able 10.6 ms (other runs, so not directly comparable); COMPACT 5639 runs 69.5% weighted vs 5626 / 69.7% at 0, VISIBILITY 5868 / 79.5% vs 5869 / 79.6%, never fewer runs than COMPACT. Cache build (hourly sky rebuild, site/limit/LOOKAHEAD_NIGHTS change; per task on upload/edit), 1024 tasks, mean of 5, new binary 5 runs: existing target grids + constraint tables 100.5-102.6 ms; lookahead grid of 30 nights 25.9-28.1 ms (once per rebuild, independent of tasks; Sun/Moon every 3 h, interpolated; every 1 h it was 80 ms with identical counts); good nights of 1024 tasks 55.0-56.5 ms (about 54 us per task). Nothing is computed per decision or per plan.",
+      "tokens": null
+    },
+    {
+      "event_id": "7a143e31-cb1d-4466-8eb4-bdc310622bed",
+      "event": "ticket/note",
+      "at": "2026-12-04T12:46:22.916416Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Design. Counting: indigo_scheduler_lookahead_build() (sky.c) fills a coarse grid (30 min, up to 60 nights) with the Sun, the Moon and LST through the same helper as the sky grid (solar_system_fill(), shared, the 5-minute sky grid unchanged); nights are separated at local mean noon of the site longitude, night 0 contains the grid start. indigo_scheduler_lookahead_count() counts the nights in which a run of the task's duration can start on a grid point with the Sun below 0 and every constraint holds on the grid points of the run (point_ok(), now shared with indigo_scheduler_sky_point_ok(): twilight, altitude/airmass with the global MIN/MAX_ALTITUDE, @ha, @moon/@illumination) and the window (indigo_scheduler_window_ok(): absolute and nightly). -1 without @target or grid. Cache: scheduler_task_sky.good_nights, computed in build_sky_data(), so at the hourly sky rebuild, a site change, an altitude-limit or LOOKAHEAD_NIGHTS change and task upload/edit/enable; the grid in PRIVATE_DATA->lookahead is rebuilt with the sky grid and on a LOOKAHEAD_NIGHTS change. The duration is the one known at the rebuild; a new estimate counts at the next hourly rebuild. Score: indigo_scheduler_lookahead_bonus(n, w) = w x 100 / max(1, n), 0 for w 0 or n -1; added last to indigo_scheduler_score() (new parameter); carried to the plan as scheduler_plan_task.lookahead. Because the bonus can reach 400, the level plus bonuses can now exceed the 1000-point class gap, so COMPACT (simulate) and the selection compare the class first (indigo_scheduler_score_better()); with the bonus 0 the terms add at most 900 and this compare gives exactly the old order. VISIBILITY: the bonus enters J in vis_run_gain() as quality points of every run, (q + b) x d / 3600; it is constant per task, so it does not move starts and only decides which runs fill the night; the guarantee holds because candidates and the COMPACT fallback compare run count first, independent of J (checked: 0 PLANNED results with fewer runs than COM",
+      "tokens": null
+    },
+    {
+      "event_id": "5d8e7dbe-109b-41c3-9c4f-e7f489d98615",
+      "event": "task/progress",
+      "at": "2026-12-04T12:46:27.258258Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d7f80069-5929-41ae-a181-e71ab751c4dc",
+      "event": "task/progress",
+      "at": "2026-12-04T12:46:27.328322Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "26e5fd7c-29e3-4170-9d44-5f25d198c96c",
+      "event": "task/progress",
+      "at": "2026-12-04T12:46:27.332930Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "bca06991-de38-42ee-b5f6-65786a874922",
+      "event": "task/progress",
+      "at": "2026-12-04T12:52:55.664559Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ddaedb0f-f4d1-498b-9e0e-222380ef902f",
+      "event": "check/passed",
+      "at": "2026-12-04T12:52:55.670155Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d23a3837acffd5a297906718625bdb656c32cc19",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "15c6bedf-f176-474a-a195-5429675c204d",
+      "event": "task/progress",
+      "at": "2026-12-04T12:53:03.421500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Rebuilding (make -j8 all) before run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "fd51b15e-9d6d-4db7-9b66-dc94968f0720",
+      "event": "task/progress",
+      "at": "2026-12-04T12:53:32.822632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Running tools/run_driver_test.py agent_scheduler (simulator)"
+    },
+    {
+      "event_id": "ae1c928c-16e3-4acd-82b4-6014343c7775",
+      "event": "task/progress",
+      "at": "2026-12-04T13:07:18.508742Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "54c10af2-15f6-484f-b694-364012611fbb",
+      "event": "task/progress",
+      "at": "2026-12-04T13:07:18.578887Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a298e56f-85cd-4e7e-aa66-c0cf3cef784a",
+      "event": "task/progress",
+      "at": "2026-12-04T13:07:18.584277Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e186f93a-bd14-4d5e-96b4-5a138c5ad5f8",
+      "event": "task/progress",
+      "at": "2026-12-04T13:13:11.194418Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "bbf2f53a-e526-4579-9355-9ffd61312cb4",
+      "event": "check/passed",
+      "at": "2026-12-04T13:13:11.199949Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "75b5f841152d3e1ad005436ae948897d944cb3ce",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "05ddb00f-25db-4396-b821-d2c68e0fdfed",
+      "event": "task/progress",
+      "at": "2026-12-04T13:13:24.520650Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Implementation done: flow check passed, run_driver_test agent_scheduler 290/290 OK"
+    },
+    {
+      "event_id": "d93c0365-1f4d-4d79-8f08-774dd78acdbb",
+      "event": "task/progress",
+      "at": "2026-12-04T13:14:00.209990Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Review started"
+    },
+    {
+      "event_id": "e0e76cf3-21bb-4136-ad31-2338573c1a01",
+      "event": "review/started",
+      "at": "2026-12-04T13:14:00.210590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ba0511e2-4091-404d-9b8b-921bbb898cef",
+      "event": "task/progress",
+      "at": "2026-12-04T13:14:00.394541Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Reviewer launched",
+      "attempt_id": "8ad015db-ea98-4c6b-97aa-92bb5dc0390f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b99742f1-aa78-4e2d-bda7-53f04472d6ee",
+      "event": "task/progress",
+      "at": "2026-12-04T13:14:23.040361Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "8ad015db-ea98-4c6b-97aa-92bb5dc0390f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f6ddab2b-5dea-405d-9902-445db7d33af0",
+      "event": "task/progress",
+      "at": "2026-12-04T13:16:55.656091Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Reviewer: building and running scheduler unit tests in the worktree"
+    },
+    {
+      "event_id": "3564e112-4438-4078-9743-e5077a3db6e4",
+      "event": "task/progress",
+      "at": "2026-12-04T13:18:08.748406Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Reviewer: mutation runs of the lookahead count in a scratch copy"
+    },
+    {
+      "event_id": "f8399884-c2cb-442b-8c9b-323f8a68f3cd",
+      "event": "task/progress",
+      "at": "2026-12-04T13:21:04.739702Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Reviewer: interleaved base/new benchmark, 300 nights"
+    },
+    {
+      "event_id": "c9cf7caf-dd71-4474-964b-c365dc967634",
+      "event": "task/progress",
+      "at": "2026-12-04T13:28:15.000033Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "782036ee-8e2c-4f82-8392-bce52c8f0177",
+      "event": "task/progress",
+      "at": "2026-12-04T13:28:15.000071Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "721e49e3-5458-4b5a-aa08-97250ff6fe0f",
+      "event": "review/changes_requested",
+      "at": "2026-12-04T13:28:15.000745Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "75b5f841152d3e1ad005436ae948897d944cb3ce"
+    },
+    {
+      "event_id": "3b393f76-942c-4944-b1b6-0d313eb21580",
+      "event": "ticket/note",
+      "at": "2026-12-04T13:36:02.523345Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Correction to the performance note: the reported speed-up and the explanation by the size of scheduler_plan_task are not supported. The independent interleaved benchmark of the review found the new build 5-9% slower than the base with default flags and equal within 1% with -falign-functions=64 -falign-loops=64, so with alignment pinned there is no regression, and differences in either direction between builds (my 80/88-byte A/B builds included) are code-layout effects, not caused by the change. No speed-up is claimed. The field order of scheduler_plan_task (running next to selectable) is kept, it does no harm; the comment claiming a size effect was removed. Cache build after the review fix (1024 tasks, mean of 5, 3 runs): target grids and tables 100.0-103.2 ms, lookahead grid 27.0-27.8 ms, good nights 55.3-56.2 ms (mean 25.6 nights, was 23.8 with the stricter count).",
+      "tokens": null
+    },
+    {
+      "event_id": "1a83d543-3f54-4f45-9e39-6ff5cd9371d1",
+      "event": "ticket/note",
+      "at": "2026-12-04T13:36:02.652636Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review fix of the coarse count (indigo_scheduler_lookahead_count). Before: starts only on grid points and ceil(duration/30 min)+1 passing points, stricter than the exact check (reviewer's reproduction: M31 lat 42, @ha -1..1, 95-115 min gave 0 good nights though indigo_scheduler_points_next finds a start). Now: the window is checked per grid point like the sky constraints (window_ok(t, t)), and a night counts when floor(duration/30 min) (at least 1) consecutive grid points pass from a point k of the night with the Sun below the horizon at k or k-1 (an exact start between k-1 and k is dark only if k is dark in the evening or k-1 in the morning). An eligible run at any start contains that many passing points, so the count never misses a night the exact check finds, except a run shorter than 30 min falling between two grid points; it errs on the loose side by up to two steps (a night may count whose constraints hold up to an hour less than the duration); documented in sky.h, SCHEDULER.md and the guide. Tests added in test_agent_scheduler_plan: lookahead_count_span_above_duration (@ha -1..1 at lat 42 for 90-115 min against the exact check, nightly window 19:05-20:35 with 90/95 min = 30 nights and 120 min = 0, a window before the target rises = 0), lookahead_count_needs_night (no twilight, a target near the Sun = 0 at MIN_ALTITUDE 20, > 0 at 0, M31 = 30), lookahead_count_dark_start (31-minute nightly windows at the first dark point after sunset and 2 min after the last dark point before sunrise: exact and coarse both count night 0), lookahead_count_never_stricter (600 random tasks at latitudes 48, 42, -33, 60 with @ha, nightly windows, illumination, airmass, 30-300 min, nights 0-1 against an every-minute exact reference: 1200 nights, 366 good by the exact check, 0 missed, 42 counted only by the coarse count), plus a 10-minute run near the Sun = 0 in lookahead_count. Mutants each run against the lookahead cases, all killed: no night condition, dark at k only, dark at k-1 o",
+      "tokens": null
+    },
+    {
+      "event_id": "00683dfd-1860-43e0-9708-10e776fac2d1",
+      "event": "task/progress",
+      "at": "2026-12-04T13:36:06.689811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9ca5ba44-9e61-495f-850b-133f1a47f18c",
+      "event": "task/progress",
+      "at": "2026-12-04T13:36:06.761669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "31f98c32-5f04-4e93-a402-751c8db52737",
+      "event": "task/progress",
+      "at": "2026-12-04T13:36:06.767510Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0edf73c6-f934-45cf-8141-4734471b206f",
+      "event": "task/progress",
+      "at": "2026-12-04T13:42:37.053836Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "587ff2aa-5e35-4050-91eb-948411f29136",
+      "event": "check/passed",
+      "at": "2026-12-04T13:42:37.060066Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e4fd3642065ca93a2b2d1dd5a388062860365539",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1f623221-9ed1-4a0c-8447-684e9a6cf59d",
+      "event": "task/progress",
+      "at": "2026-12-04T13:42:44.451611Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Review fixes done; running tools/run_driver_test.py agent_scheduler (simulator)"
+    },
+    {
+      "event_id": "b72ed4a1-f32f-48de-833f-e8afa6917bf6",
+      "event": "task/progress",
+      "at": "2026-12-04T13:57:38.552940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "sky_bonuses_order_equal_priorities now sets LOOKAHEAD_WEIGHT 0; rerunning run_driver_test.py"
+    },
+    {
+      "event_id": "16446815-f5c2-4107-a97a-3dd1085c1d63",
+      "event": "task/progress",
+      "at": "2026-12-04T14:11:41.143677Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "27bf5dad-4872-4a20-82f5-0cfcb21e0acb",
+      "event": "task/progress",
+      "at": "2026-12-04T14:11:41.267412Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e9f3dbed-ee86-413c-8781-6ac1e9596fc0",
+      "event": "task/progress",
+      "at": "2026-12-04T14:11:41.273707Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5f40aee4-3c1b-4cfe-98ee-ed0c054cd9e4",
+      "event": "task/progress",
+      "at": "2026-12-04T14:17:33.729357Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "cf8fae89-1a51-4e85-b1e4-dd5bd89f1d44",
+      "event": "check/passed",
+      "at": "2026-12-04T14:17:33.736521Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a73e2e3a8e27fb5a40417c8b2aea74c75d749c7b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e562152e-0d00-4279-b254-ee364b204b21",
+      "event": "task/progress",
+      "at": "2026-12-04T14:17:47.231699Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "067e5a50-9219-4e6c-b81b-cf941d134bf7",
+      "text": "Review fixes complete: flow check passed, run_driver_test agent_scheduler 290/290 OK"
+    },
+    {
+      "event_id": "660498c4-25f3-4004-a934-784e491338f7",
+      "event": "task/progress",
+      "at": "2026-12-04T14:18:08.878207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Review started"
+    },
+    {
+      "event_id": "53f8c0f5-281d-44c3-af88-a49e52b51422",
+      "event": "review/started",
+      "at": "2026-12-04T14:18:08.878988Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e96edbfd-7dda-478a-bd9a-bbdfddee1eb7",
+      "event": "task/progress",
+      "at": "2026-12-04T14:18:09.070341Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Second reviewer launched",
+      "attempt_id": "d1aa168e-048b-45d7-a213-f2b970f01f05",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e059af56-32c7-4a6e-973a-3cbacb75aee1",
+      "event": "task/progress",
+      "at": "2026-12-04T14:18:31.497139Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Second review started: reading the net diff",
+      "attempt_id": "d1aa168e-048b-45d7-a213-f2b970f01f05",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5a4cc1aa-c829-4069-91b6-a1cce67c6e39",
+      "event": "task/progress",
+      "at": "2026-12-04T14:19:57.185257Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Writing a randomized minute-by-minute reference for the good-night count"
+    },
+    {
+      "event_id": "2a7196ba-f363-4aab-9b0b-af7cd17ddfac",
+      "event": "task/progress",
+      "at": "2026-12-04T14:32:05.449029Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Running flow check unit and whitespace on the final tree"
+    },
+    {
+      "event_id": "2b6abe8e-d5bb-40ed-a94b-877fcb901f34",
+      "event": "task/progress",
+      "at": "2026-12-04T14:32:05.643850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e4a5d70c-9710-4ae2-8161-5a4b260a65a5",
+      "event": "task/progress",
+      "at": "2026-12-04T14:32:05.714715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "50fd5237-46e6-43cf-a4f4-b38050b82308",
+      "event": "task/progress",
+      "at": "2026-12-04T14:32:05.720844Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "3b925c01-668d-4302-b97e-904a234834c2",
+      "event": "task/progress",
+      "at": "2026-12-04T14:38:32.251008Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e50cd28d-f24f-455d-9091-cc5300d36700",
+      "event": "check/passed",
+      "at": "2026-12-04T14:38:32.257424Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a73e2e3a8e27fb5a40417c8b2aea74c75d749c7b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0fb4e8e7-caad-409c-9dbd-ca43908e8f7d",
+      "event": "task/progress",
+      "at": "2026-12-04T14:38:59.676855Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "707ce381-a46f-4d1a-b93f-324298c09ec2",
+      "event": "review/passed",
+      "at": "2026-12-04T14:38:59.677668Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a73e2e3a8e27fb5a40417c8b2aea74c75d749c7b"
+    },
+    {
+      "event_id": "619b1273-ffd7-4d89-a94b-fe99a729bb52",
+      "event": "task/progress",
+      "at": "2026-12-04T14:50:27.970057Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Aligning the documentation of the coarse count rule; running flow check"
+    },
+    {
+      "event_id": "548d6097-1ac0-49d2-b05d-502a3f2f9f82",
+      "event": "task/progress",
+      "at": "2026-12-04T14:50:28.420529Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7282ae47-b3ab-4cc0-a89f-5267b02c1da8",
+      "event": "task/progress",
+      "at": "2026-12-04T14:50:28.496919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2e4a3f35-b0b3-4755-9af5-236dfb581114",
+      "event": "task/progress",
+      "at": "2026-12-04T14:50:28.502908Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5234b36c-2a02-470f-a459-961a1572874f",
+      "event": "task/progress",
+      "at": "2026-12-04T14:56:32.475840Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f58c5a83-a82d-45ee-acfb-cd0e61e98855",
+      "event": "check/passed",
+      "at": "2026-12-04T14:56:32.482462Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d3ad2103012e3952dd38dfa67ef56c118298dd60",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6d0e7703-fc0a-47a3-904b-f1a7a69f65de",
+      "event": "task/progress",
+      "at": "2026-12-04T14:56:47.419880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Review started"
+    },
+    {
+      "event_id": "89b5b4f5-6679-4b26-b56d-6964cda20fae",
+      "event": "review/started",
+      "at": "2026-12-04T14:56:47.420706Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "82ddf3e4-2a6f-4c32-9f88-220bd317c7c1",
+      "event": "task/progress",
+      "at": "2026-12-04T14:56:47.641930Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Reviewer launched for the documentation fix",
+      "attempt_id": "5bad67dd-4027-4eb2-a166-bb9d976496f7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "664efff1-0334-4da7-ae7e-678b51c40348",
+      "event": "task/progress",
+      "at": "2026-12-04T14:57:29.436817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6037e21a-bad9-4b80-9c55-b11f5a247840",
+      "event": "review/passed",
+      "at": "2026-12-04T14:57:29.437669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9d3dbc12-a5d4-4643-9aeb-8d52773db346",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d3ad2103012e3952dd38dfa67ef56c118298dd60"
+    },
+    {
+      "event_id": "4155fef5-3702-45f5-a861-a113e0369526",
+      "event": "ticket/closed",
+      "at": "2026-12-04T16:23:18.856561Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T16:23:18.856488Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9e783a8dd527f162f5f7446a38853e6f8a0ea37f"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_redesign",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d23a3837acffd5a297906718625bdb656c32cc19",
+        "tree": "511a3ad97aaf0029ec1675fc12bcd926e450d0b7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T12:46:27.327580Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/511a3ad97aaf-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d23a3837acffd5a297906718625bdb656c32cc19",
+        "tree": "511a3ad97aaf0029ec1675fc12bcd926e450d0b7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T12:52:55.663767Z",
+        "duration_s": 388.3,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/511a3ad97aaf-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "75b5f841152d3e1ad005436ae948897d944cb3ce",
+        "tree": "9659bf09e822e9ce8f244734170f32c2f50f8756",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T13:07:18.577928Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/9659bf09e822-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "75b5f841152d3e1ad005436ae948897d944cb3ce",
+        "tree": "9659bf09e822e9ce8f244734170f32c2f50f8756",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T13:13:11.193474Z",
+        "duration_s": 352.6,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/9659bf09e822-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e4fd3642065ca93a2b2d1dd5a388062860365539",
+        "tree": "b185982b4446fb42efcc384dbba73cd2c12de3b0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T13:36:06.760513Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/b185982b4446-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e4fd3642065ca93a2b2d1dd5a388062860365539",
+        "tree": "b185982b4446fb42efcc384dbba73cd2c12de3b0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T13:42:37.052643Z",
+        "duration_s": 390.3,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/b185982b4446-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a73e2e3a8e27fb5a40417c8b2aea74c75d749c7b",
+        "tree": "ab82d5c09152702b7192da081f7c35900691fffd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T14:32:05.713498Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/ab82d5c09152-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a73e2e3a8e27fb5a40417c8b2aea74c75d749c7b",
+        "tree": "ab82d5c09152702b7192da081f7c35900691fffd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T14:38:32.249628Z",
+        "duration_s": 386.5,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/ab82d5c09152-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d3ad2103012e3952dd38dfa67ef56c118298dd60",
+        "tree": "e7f89167036e919da9b09e88be24e58c3f212609",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T14:50:28.495448Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/e7f89167036e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d3ad2103012e3952dd38dfa67ef56c118298dd60",
+        "tree": "e7f89167036e919da9b09e88be24e58c3f212609",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T14:56:32.474511Z",
+        "duration_s": 364.0,
+        "log": "/tmp/factory-flow/4de33ac1-e487-4b99-9ff5-8ec31e16f090/e7f89167036e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Changes requested.\n\n1. (medium) The coarse count says 0 good nights for tasks that can run every night, and 0 gets the full bonus. Where: indigo_agent_scheduler_sky.c, indigo_scheduler_lookahead_count(), the loop near the end (span = ceil(duration / 1800), starts only on 30-minute grid points, all of points k..k+span must pass), together with indigo_scheduler_lookahead_bonus(), where n 0 is treated as 1. This makes the count stricter than the per-decision check by up to about an hour. Reproduced in a scratch program: lat 42, lon 23, late November, M31, @ha -1..1, astronomical twilight, MIN_ALTITUDE 20. Durations of 95, 100, 105, 110 and 115 min give 0 good nights in 30, and 90 min gives 23. indigo_scheduler_points_next() still finds an exact start tonight for every duration up to 115 min. So at the default LOOKAHEAD_WEIGHT 1, a task whose @ha, nightly @window or altitude span is only a little longer than its duration gets the maximum bonus (100, up to 400) every night, as if tonight were its last chance. That is the opposite of the intended ranking. Nightly windows have the same problem, because starts are tried only on :00/:30. Fix: make the coarse test no stricter than the exact one. For example, count a night when a contiguous stretch of passing grid points covers at least duration - SCHEDULER_LOOKAHEAD_STEP (or check only the points strictly inside the run), and try the window from the first passing point rather than only on grid starts. Add a unit test with a constraint span just above the duration.\n\n2. (low) Gaps in the unit tests of the count. Three mutants of indigo_scheduler_lookahead_count() survive test_agent_scheduler_plan: (a) dropping the 'sun_altitude[k] < 0' start condition (every test task has astronomical twilight); (b) 'next_bad[k] > k + span' changed to '>=', so the last point of the run is not checked; (c) indigo_scheduler_window_ok(header, t, t, ...) instead of t + duration, so the window end ignores the duration. Nightly windows are not tested at all. Please add cases that kill these.\n\nWhat I checked and found correct:\n- The class-first indigo_scheduler_score_better() gives exactly the old order at weight 0. The level is 0-100 and the setting and altitude terms are each 0-400, so the other terms add at most 900, less than the 1000 between class bases. Ties keep the earlier task. Urgent tasks and hooks never reach the comparison. Both comparison sites (simulate() and scheduler_select_task()) are converted, and there are no others.\n- vis_run_gain() and the score are bit for bit the same at weight 0 (adding +0.0 to a value that is not negative).\n- VISIBILITY compares run count first (vis_better), so the never-fewer-runs guarantee holds.\n- The night boundaries at local mean noon are correct for either sign of longitude. The grid length bound holds up to 60 nights. Sun and Moon are interpolated in RA/Dec, not in altitude, so twilight accuracy is fine.\n- The cache is rebuilt in refresh_sky (hourly and on a site change), on an altitude-limit or LOOKAHEAD_NIGHTS change (also when restored from config) and on task upload, edit, enable or reset (build_target / update_sky_data). It is set to -1 when the site is lost and never computed per decision. The grid is embedded in PRIVATE_DATA and good_nights lives in task->sky, so nothing new needs freeing.\n- Property items 14 and 15 are appended, with names in indigo_names.h, ranges and defaults as documented, and saved with the property. PROPERTIES.md, SCHEDULER.md and the guide match the code. DRIVER_VERSION goes from 0x41 to 0x42. The README change is only the test record. git diff --check is clean, and the formatting follows the rules.\n- The frozen reference header is unchanged relative to scheduler_redesign.\n\nWhat I ran (built from git archive of HEAD and scheduler_redesign in scratch):\n- test_agent_scheduler_plan, _sky and _select: all pass.\n- test_agent_scheduler_plan_differential: 1497 plans, 0 differ, and the same branch counts as the note. At weight 1, 2 plans change and 0 have fewer runs than COMPACT.\n- Benchmark, 300 nights, interleaved: with default flags the new build was 5-9% slower in VISIBILITY plan time (mean 2.02 vs 1.91 ms, 1024-able 35 vs 33 ms, 64-able 15.1 vs 13.7 ms). A/B builds traced this to code layout from the sky.c change. The scheduler_plan_task layout change alone gives the same time as base. With -falign-functions=64 -falign-loops=64, base and new are equal within 1%. So there is no real regression, but the reported speed-up and the struct-size explanation in the plan.h comment are layout noise, not evidence (informational).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "75b5f841152d3e1ad005436ae948897d944cb3ce",
+        "tree": "9659bf09e822e9ce8f244734170f32c2f50f8756",
+        "at": "2026-12-04T13:28:14.999924Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Second review, pass. The three findings of the first review are fixed. (1) Never stricter: the reasoning holds. A run that starts in (t[k-1], t[k]] contains at least floor(d/30 min) grid points from k on. The window checked per point passes on every one of them: absolute end and nightly end are inclusive or not reached, start <= s. Sun<0 at s implies Sun<0 at t[k] in the evening or at t[k-1] in the morning. Own randomized comparison against a minute-by-minute exact reference (unrounded Sun/Moon every minute, independent local-mean-noon nights, 30 nights): 115200 nights over 8 seeds, latitudes 0/20/42/48/55/58/60/65/-33/-45/-55, longitudes of both signs, dates across the year, absolute windows ending mid-night, nightly windows wrapping midnight, @ha spans including wrapped ones, @moon with and without width, @illumination, @airmass, @altitude, MIN/MAX_ALTITUDE, twilight none to astronomical, 5 min to 6 h. Result: 0 nights missed for durations >= 30 min. 60 misses with durations < 30 min, and none of them has an eligible run that contains a grid point, so all are the documented exception. The looseness for twilight civil/nautical/astronomical stayed at <= 60 min, as documented. (2) The test mutants are now killed. My mutants against test_agent_scheduler_plan, each caught: morning k-1 rule dropped; evening rule dropped; night boundary at UTC noon; need-1 points; window checked only at the first point; Sun rule dropped; need=ceil. (3) No speed-up is claimed any more. Checks: flow check unit+whitespace passed at a73e2e3a8. Differential test at weight 0: 1497 plans, 0 differ. The reference header is untouched. At weight 1: 0 with fewer runs than COMPACT without a kept plan. Integration: I found no other equal-priority case placed by the real clock whose order depends on the score. The others differ by class or by eligibility, have a single task, or check only DONE or VISIBILITY starts. A constant per-task bonus does not move starts when all runs fit. Earlier points re-checked: class-first compare in select and simulate; VISIBILITY gain; invalidation at refresh_sky, site, limits, LOOKAHEAD_NIGHTS, upload and edit; PROPERTIES.md, SCHEDULER.md and the guide; DRIVER_VERSION 0x42; formatting; README run line only. Non-blocking, low, doc precision: with @twilight none the morning rule also counts a night in which the run can start only up to 30 min after sunrise. That night may have no start in the dark at all; 63 such cases in the sample, all twilight none. The summaries in INDIGO_SCHEDULER_GUIDE.md:378 ('never misses a night...up to an hour less') and indigo_agent_scheduler_sky.h:694 / sky.c:629 ('up to two steps less') omit this. The guide line also omits the under-30-min exception that SCHEDULER.md:898 states.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a73e2e3a8e27fb5a40417c8b2aea74c75d749c7b",
+        "tree": "ab82d5c09152702b7192da081f7c35900691fffd",
+        "at": "2026-12-04T14:38:59.676748Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Review of the documentation fix (d3ad21030, tree e7f89167) against the passing review at a73e2e3a8. Only four comment/documentation lines changed: INDIGO_SCHEDULER_GUIDE.md:372, doc/SCHEDULER.md:898, indigo_agent_scheduler_sky.h:188 (doc comment of indigo_scheduler_lookahead_count) and indigo_agent_scheduler_sky.c:609 (comment before the counting loop). No code changed; all code lines are byte-identical. Content checked against indigo_scheduler_lookahead_count(): need = floor(duration / 1800) (at least 1) consecutive passing points from k with Sun < 0 at k or k-1. All four places now state the three points consistently and correctly: never misses a night the exact check finds with a start in the dark except a run shorter than 30 min between two grid points; may count a night whose constraints hold up to an hour less than the duration; with @twilight none may also count a night whose run can start only up to 30 min after sunrise (with civil/nautical/astronomical point k itself must pass the twilight limit, so the morning looseness is limited to twilight none, as stated). Informational only: the sky.c comment says 'the exact check finds' without repeating 'with a start in the dark', but the same sentence already restricts the start to the night, so it is not ambiguous. Formatting: the C comment is tab-indented, no trailing whitespace, git diff --check clean; the SCHEDULER.md line keeps the existing 3-space list indentation. flow check whitespace and unit passed for the current tree e7f89167 (commit d3ad21030); not rerun. Worktree clean.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "d3ad2103012e3952dd38dfa67ef56c118298dd60",
+        "tree": "e7f89167036e919da9b09e88be24e58c3f212609",
+        "at": "2026-12-04T14:57:29.436717Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-04T12:46:11.997593Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Performance, same machine (6 cores, Linux, gcc -O3), bench_scheduler_plan (1000 nights + 1024-task table), base binary built from b8c583833 before any change and the new binary, run interleaved 4 times each, LOOKAHEAD_WEIGHT 0. Wall time base 35.73/35.31/35.29/35.33 s, new 34.98/34.47/34.61/34.49 s. VISIBILITY plan time per plan (7856 plans) mean base 2.14/2.11/2.11/2.11 ms, new 2.03/2.00/2.01/2.00 ms; median 0.26/0.25 vs 0.24-0.25; p95 10.74-10.96 vs 10.26-10.47; p99 24.66-25.14 vs 23.42-24.33. 1024-task table, mean per plan: COMPACT 0.3 ms both; VISIBILITY 1024 able 35.3-36.6 ms base vs 32.6-33.0 ms new; VISIBILITY 64 able 15.1-15.4 ms base vs 13.6-13.8 ms new. All plan statistics (runs, qualities, flips, violations, plan changes, decisions, largest work) identical between base and new in every run. A first version that appended the double lookahead to scheduler_plan_task (80 -> 88 bytes) was 5-10% slower (VISIBILITY mean 2.23-2.25 ms, 64-able 16.7-17.2 ms); A/B builds showed the cause is the struct size alone (base code with only the added field: same slowdown; the J term and the class-first comparison: no measurable cost). Moving bool running next to bool selectable keeps the task at 80 bytes with the bonus and gives the numbers above. At LOOKAHEAD_WEIGHT 1 (bench arg): VISIBILITY mean 1.99 ms, 1024-able 31.8 ms, 64-able 10.6 ms (other runs, so not directly comparable); COMPACT 5639 runs 69.5% weighted vs 5626 / 69.7% at 0, VISIBILITY 5868 / 79.5% vs 5869 / 79.6%, never fewer runs than COMPACT. Cache build (hourly sky rebuild, site/limit/LOOKAHEAD_NIGHTS change; per task on upload/edit), 1024 tasks, mean of 5, new binary 5 runs: existing target grids + constraint tables 100.5-102.6 ms; lookahead grid of 30 nights 25.9-28.1 ms (once per rebuild, independent of tasks; Sun/Moon every 3 h, interpolated; every 1 h it was 80 ms with identical counts); good nights of 1024 tasks 55.0-56.5 ms (about 54 us per task). Nothing is computed per decision or per plan.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T12:46:22.915869Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Design. Counting: indigo_scheduler_lookahead_build() (sky.c) fills a coarse grid (30 min, up to 60 nights) with the Sun, the Moon and LST through the same helper as the sky grid (solar_system_fill(), shared, the 5-minute sky grid unchanged); nights are separated at local mean noon of the site longitude, night 0 contains the grid start. indigo_scheduler_lookahead_count() counts the nights in which a run of the task's duration can start on a grid point with the Sun below 0 and every constraint holds on the grid points of the run (point_ok(), now shared with indigo_scheduler_sky_point_ok(): twilight, altitude/airmass with the global MIN/MAX_ALTITUDE, @ha, @moon/@illumination) and the window (indigo_scheduler_window_ok(): absolute and nightly). -1 without @target or grid. Cache: scheduler_task_sky.good_nights, computed in build_sky_data(), so at the hourly sky rebuild, a site change, an altitude-limit or LOOKAHEAD_NIGHTS change and task upload/edit/enable; the grid in PRIVATE_DATA->lookahead is rebuilt with the sky grid and on a LOOKAHEAD_NIGHTS change. The duration is the one known at the rebuild; a new estimate counts at the next hourly rebuild. Score: indigo_scheduler_lookahead_bonus(n, w) = w x 100 / max(1, n), 0 for w 0 or n -1; added last to indigo_scheduler_score() (new parameter); carried to the plan as scheduler_plan_task.lookahead. Because the bonus can reach 400, the level plus bonuses can now exceed the 1000-point class gap, so COMPACT (simulate) and the selection compare the class first (indigo_scheduler_score_better()); with the bonus 0 the terms add at most 900 and this compare gives exactly the old order. VISIBILITY: the bonus enters J in vis_run_gain() as quality points of every run, (q + b) x d / 3600; it is constant per task, so it does not move starts and only decides which runs fill the night; the guarantee holds because candidates and the COMPACT fallback compare run count first, independent of J (checked: 0 PLANNED results with fewer runs than COMPACT except a kept previous plan, over 1497 plans at weight 1). Defaults: LOOKAHEAD_WEIGHT 1 (0-4, step 0.1), LOOKAHEAD_NIGHTS 30 (1-60), items 14 and 15 of AGENT_SCHEDULER_SETTINGS, saved with the property. Differential test at weight 0 against the frozen reference: 1497 plans, 0 differ, branch counts identical to ticket e24767aa (none 290, failed 39, seed 216, repaired 234, exact 354, kept 566, replaced 4, fewer 1; planned 999, not better 426, no arrangement 17, too large 55). DRIVER_VERSION 0x03000041 -> 0x03000042.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T13:36:02.522657Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Correction to the performance note: the reported speed-up and the explanation by the size of scheduler_plan_task are not supported. The independent interleaved benchmark of the review found the new build 5-9% slower than the base with default flags and equal within 1% with -falign-functions=64 -falign-loops=64, so with alignment pinned there is no regression, and differences in either direction between builds (my 80/88-byte A/B builds included) are code-layout effects, not caused by the change. No speed-up is claimed. The field order of scheduler_plan_task (running next to selectable) is kept, it does no harm; the comment claiming a size effect was removed. Cache build after the review fix (1024 tasks, mean of 5, 3 runs): target grids and tables 100.0-103.2 ms, lookahead grid 27.0-27.8 ms, good nights 55.3-56.2 ms (mean 25.6 nights, was 23.8 with the stricter count).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T13:36:02.651951Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review fix of the coarse count (indigo_scheduler_lookahead_count). Before: starts only on grid points and ceil(duration/30 min)+1 passing points, stricter than the exact check (reviewer's reproduction: M31 lat 42, @ha -1..1, 95-115 min gave 0 good nights though indigo_scheduler_points_next finds a start). Now: the window is checked per grid point like the sky constraints (window_ok(t, t)), and a night counts when floor(duration/30 min) (at least 1) consecutive grid points pass from a point k of the night with the Sun below the horizon at k or k-1 (an exact start between k-1 and k is dark only if k is dark in the evening or k-1 in the morning). An eligible run at any start contains that many passing points, so the count never misses a night the exact check finds, except a run shorter than 30 min falling between two grid points; it errs on the loose side by up to two steps (a night may count whose constraints hold up to an hour less than the duration); documented in sky.h, SCHEDULER.md and the guide. Tests added in test_agent_scheduler_plan: lookahead_count_span_above_duration (@ha -1..1 at lat 42 for 90-115 min against the exact check, nightly window 19:05-20:35 with 90/95 min = 30 nights and 120 min = 0, a window before the target rises = 0), lookahead_count_needs_night (no twilight, a target near the Sun = 0 at MIN_ALTITUDE 20, > 0 at 0, M31 = 30), lookahead_count_dark_start (31-minute nightly windows at the first dark point after sunset and 2 min after the last dark point before sunrise: exact and coarse both count night 0), lookahead_count_never_stricter (600 random tasks at latitudes 48, 42, -33, 60 with @ha, nightly windows, illumination, airmass, 30-300 min, nights 0-1 against an every-minute exact reference: 1200 nights, 366 good by the exact check, 0 missed, 42 counted only by the coarse count), plus a 10-minute run near the Sun = 0 in lookahead_count. Mutants each run against the lookahead cases, all killed: no night condition, dark at k only, dark at k-1 only, > need, >= need-1, no window check, window_ok(t, t+duration), the old ceil+1 span, need allowed to be 0. Differential test: at weight 0 still 1497 plans, 0 differ; with the looser count no random plan changes its runs at weight 1 (1147 change their value), so lookahead_changes_plans now asserts value changes and the guarantee; run reordering is asserted by lookahead_plan.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9e783a8dd527f162f5f7446a38853e6f8a0ea37f",
+      "tree": "e7f89167036e919da9b09e88be24e58c3f212609",
+      "base": "scheduler_redesign",
+      "at": "2026-12-04T16:23:18.538534Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-04T11:49:42.564025Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-04T11:49:51.354922Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 8795277.956,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 85,
+    "sha256": "6b2e4341f3064a8ec1bd7fb6a032c088007eaae364541b6e0900a841fb24ac5f"
+  }
+}
