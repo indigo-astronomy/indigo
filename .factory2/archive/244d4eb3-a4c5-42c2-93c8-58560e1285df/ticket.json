@@ -1,0 +1,593 @@
+{
+  "schema_version": 1,
+  "ticket_id": "244d4eb3-a4c5-42c2-93c8-58560e1285df",
+  "revision": 30,
+  "title": "indigo_agent_scheduler: answer an edit of a task deleted while the edit was queued with an alert instead of leaving another task Busy",
+  "description": "Found in an independent planner/scheduler comparison (2026-12-04), established by source inspection, not reproduced at runtime.\n\nagent_change_property() in indigo_drivers/agent_scheduler/indigo_agent_scheduler.c resolves an AGENT_SCHEDULER_TASK_<id> request to the slot's preallocated property (own_property(), about lines 513-523) and stores that pointer in command->target. command_handler() in indigo_agent_scheduler_commands.c (about lines 806-809) later publishes Busy on command->target if it is defined, then looks the task up again by property name (about lines 934-939) and silently drops the request when no task matches (no Ok, no Alert).\n\nIf the task is deleted (AGENT_SCHEDULER_DELETE_TASK, DELETE_ALL) between queuing and handling: (a) the slot is free and the client never receives an answer to its edit; (b) the slot was reused by a new task, whose renamed property is the same object, so Busy is published on the new task's property and left Busy, while the edit is dropped.\n\nFix: in command_handler, check that command->target still matches the request (name) before acknowledging; when the addressed task no longer exists, answer the request with an Alert message naming the task (e.g. 'Task #<id> no longer exists') without touching any other task's property. Add an integration test that queues an edit and a delete of the same task in one burst, and one where the slot is reused. Bump the driver version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-04T08:59:38.458371Z",
+  "status": "closed",
+  "branch": "ticket/244d4eb3-a4c5-42c2-93c8-58560e1285df",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bf778403-6b2b-4b65-89c3-9d4e6b4f9207",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:03:09.812718Z",
+          "last_activity_at": "2026-12-04T09:14:30.668850Z",
+          "ended_at": "2026-12-04T09:14:30.668850Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 680856.132,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T09:03:09.812718Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/244d4eb3-a4c5-42c2-93c8-58560e1285df"
+        },
+        {
+          "at": "2026-12-04T09:14:30.668850Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 680856.132,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d1159ec3-8f6b-4a86-985d-9ead3e15bfa8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:14:30.668897Z",
+          "last_activity_at": "2026-12-04T09:16:32.501652Z",
+          "ended_at": "2026-12-04T09:16:32.501652Z",
+          "outcome": {
+            "summary": "Pass. command_handler (indigo_agent_scheduler_commands.c:805-822) identifies a task-addressed request by pointer identity of command->target with a slot's preallocated property, which covers every task-addressed request (own_property() only returns task->property for AGENT_SCHEDULER_TASK_<id>, edits being the only kind) and never matches other targets. The re-match by name/used/stored runs on the handler queue, the only writer of slots (add/remove/replace_text and exec removals all run as handlers), so no property_mutex is needed for the read. On mismatch it sends an ALERT_PROPERTY message (convention used by other agents), releases the copy, frees the command and still calls pass_unless_restoring, before any Busy acknowledgement, so a reused slot's property is untouched. IDs are never reused and an edit keeps the ID, so name matching is exact. Config restore is unaffected: tasks are restored through ADD_TASK, task properties are not saved in the config. The requester receives the delete of AGENT_SCHEDULER_TASK_<id> plus the broadcast Alert message; no property state change is possible since the property no longer exists, which matches the ticket. Tests: the queue hold is bounded (10 s in the handler, 5 s wait), release_hold() runs before REQUIRE(held), and both cases assert the message that the old code never sent, so they would fail without the fix. Ran in the worktree: edit_of_a (2/2, repeated 5 times), edit (5/5), delete (11/11), store_edit (1/1) all passed; cleaned with test-clean. Nits, not blocking: agent_device in test_agent_scheduler.c:133 is a plain pointer written from the bus callback and read by the test thread (benign here); SCHEDULER.md still states 248 integration cases (left out of scope by the implementer, an open point for closure). Formatting and docs otherwise fine.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 121832.755,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5d3e24e3-a7dc-43e7-9d9a-0070d55d15d6",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T10:04:00.288185Z",
+          "last_activity_at": "2026-12-04T10:26:42.164285Z",
+          "ended_at": "2026-12-04T10:26:42.164285Z",
+          "outcome": {
+            "summary": "Re-review of the merged tree (merge 23bcc1ec6, parents 0d9dc6ac9 + master 9f06086c6). Conflict resolution correct: DRIVER_VERSION 0x03000041 is above master's 0x03000040. git diff master contains exactly this ticket's change (4 files: command_handler deleted-task guard before the Busy ack, version bump, two integration cases plus hold helpers, SCHEDULER.md edit rule and coverage line); master's change_settings clamp change and SCHNIGHT/exec/test changes are intact. Test registrations: 268 entries, none duplicated (master 266 + 2). SCHEDULER.md coherent; the pre-existing stale '248 cases' count stays out of scope as noted by the implementer. Full suite via tools/run_driver_test.py agent_scheduler --no-record: 290/290 OK (test_agent_scheduler 268/268, simulators 12/12, two servers 10/10). The first run showed the simulator stages failing only because the worktree lacked indigo_server and the dynamic drivers; built them (indigo_tools, 9 drivers via Makefile.drvs with restricted FOLDERS, indigo_server) into the gitignored build/ and reran. test-clean done; no test processes left. No defects found.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1361876.1,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T09:14:30.668897Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T09:16:32.501652Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. command_handler (indigo_agent_scheduler_commands.c:805-822) identifies a task-addressed request by pointer identity of command->target with a slot's preallocated property, which covers every task-addressed request (own_property() only returns task->property for AGENT_SCHEDULER_TASK_<id>, edits being the only kind) and never matches other targets. The re-match by name/used/stored runs on the handler queue, the only writer of slots (add/remove/replace_text and exec removals all run as handlers), so no property_mutex is needed for the read. On mismatch it sends an ALERT_PROPERTY message (convention used by other agents), releases the copy, frees the command and still calls pass_unless_restoring, before any Busy acknowledgement, so a reused slot's property is untouched. IDs are never reused and an edit keeps the ID, so name matching is exact. Config restore is unaffected: tasks are restored through ADD_TASK, task properties are not saved in the config. The requester receives the delete of AGENT_SCHEDULER_TASK_<id> plus the broadcast Alert message; no property state change is possible since the property no longer exists, which matches the ticket. Tests: the queue hold is bounded (10 s in the handler, 5 s wait), release_hold() runs before REQUIRE(held), and both cases assert the message that the old code never sent, so they would fail without the fix. Ran in the worktree: edit_of_a (2/2, repeated 5 times), edit (5/5), delete (11/11), store_edit (1/1) all passed; cleaned with test-clean. Nits, not blocking: agent_device in test_agent_scheduler.c:133 is a plain pointer written from the bus callback and read by the test thread (benign here); SCHEDULER.md still states 248 integration cases (left out of scope by the implementer, an open point for closure). Formatting and docs otherwise fine."
+        },
+        {
+          "at": "2026-12-04T10:04:00.288185Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T10:26:42.164285Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of the merged tree (merge 23bcc1ec6, parents 0d9dc6ac9 + master 9f06086c6). Conflict resolution correct: DRIVER_VERSION 0x03000041 is above master's 0x03000040. git diff master contains exactly this ticket's change (4 files: command_handler deleted-task guard before the Busy ack, version bump, two integration cases plus hold helpers, SCHEDULER.md edit rule and coverage line); master's change_settings clamp change and SCHNIGHT/exec/test changes are intact. Test registrations: 268 entries, none duplicated (master 266 + 2). SCHEDULER.md coherent; the pre-existing stale '248 cases' count stays out of scope as noted by the implementer. Full suite via tools/run_driver_test.py agent_scheduler --no-record: 290/290 OK (test_agent_scheduler 268/268, simulators 12/12, two servers 10/10). The first run showed the simulator stages failing only because the worktree lacked indigo_server and the dynamic drivers; built them (indigo_tools, 9 drivers via Makefile.drvs with restricted FOLDERS, indigo_server) into the gitignored build/ and reran. test-clean done; no test processes left. No defects found."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of the merged tree (merge 23bcc1ec6, parents 0d9dc6ac9 + master 9f06086c6). Conflict resolution correct: DRIVER_VERSION 0x03000041 is above master's 0x03000040. git diff master contains exactly this ticket's change (4 files: command_handler deleted-task guard before the Busy ack, version bump, two integration cases plus hold helpers, SCHEDULER.md edit rule and coverage line); master's change_settings clamp change and SCHNIGHT/exec/test changes are intact. Test registrations: 268 entries, none duplicated (master 266 + 2). SCHEDULER.md coherent; the pre-existing stale '248 cases' count stays out of scope as noted by the implementer. Full suite via tools/run_driver_test.py agent_scheduler --no-record: 290/290 OK (test_agent_scheduler 268/268, simulators 12/12, two servers 10/10). The first run showed the simulator stages failing only because the worktree lacked indigo_server and the dynamic drivers; built them (indigo_tools, 9 drivers via Makefile.drvs with restricted FOLDERS, indigo_server) into the gitignored build/ and reran. test-clean done; no test processes left. No defects found.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1483708.855,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "068f85ac-105f-446f-b18a-6266bd9fbc42",
+      "event": "ticket/created",
+      "at": "2026-12-04T08:59:38.459042Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e7ea2a6b-59d0-42d7-98ef-98b890e5df5e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-04T09:01:19.138968Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ecddf32f-01bf-42e1-a776-1bb90ee5420b",
+      "event": "task/progress",
+      "at": "2026-12-04T09:03:09.812817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Implementation started on branch ticket/244d4eb3-a4c5-42c2-93c8-58560e1285df"
+    },
+    {
+      "event_id": "99abf2e7-c124-468c-b9da-8df5c6a6939a",
+      "event": "ticket/started",
+      "at": "2026-12-04T09:03:09.813385Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/244d4eb3-a4c5-42c2-93c8-58560e1285df",
+      "base": "master"
+    },
+    {
+      "event_id": "989b5180-956d-48c8-9aec-1b66d4211e28",
+      "event": "task/progress",
+      "at": "2026-12-04T09:03:49.289454Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Implementer launched; reading scheduler command handling",
+      "attempt_id": "bf778403-6b2b-4b65-89c3-9d4e6b4f9207",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6aa9e326-4250-4e5b-bd67-0517af544277",
+      "event": "task/progress",
+      "at": "2026-12-04T09:05:21.932762Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Writing integration tests that queue an edit behind a held task delete"
+    },
+    {
+      "event_id": "db1308e0-56d1-463d-88cc-bb65d9b67cff",
+      "event": "task/progress",
+      "at": "2026-12-04T09:06:22.889738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Building libindigo and agents to run the new tests before the fix"
+    },
+    {
+      "event_id": "68b98dd7-63a9-41d6-b05b-58bb64e7095c",
+      "event": "task/progress",
+      "at": "2026-12-04T09:08:04.663648Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Running the two new cases before the fix to reproduce"
+    },
+    {
+      "event_id": "fafd1da1-4327-467a-8eab-063482643aa7",
+      "event": "task/progress",
+      "at": "2026-12-04T09:09:16.968148Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Fix applied; rerunning the new cases and the edit/delete cases"
+    },
+    {
+      "event_id": "1ad3290a-776f-4ed6-b76d-2808e6543bb5",
+      "event": "task/progress",
+      "at": "2026-12-04T09:11:17.626056Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Re-running new cases with the queue-hold harness, without and with the fix"
+    },
+    {
+      "event_id": "7789a6a3-9ab3-42d4-9dbb-3160a5a71510",
+      "event": "task/progress",
+      "at": "2026-12-04T09:12:23.672816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Running scheduler integration cases matching edit/delete/task_ids/commands"
+    },
+    {
+      "event_id": "171519f2-365c-4f5f-b23c-79e958a96b72",
+      "event": "task/progress",
+      "at": "2026-12-04T09:13:58.720644Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "82b12025-eeb1-458d-9333-d3ac9d2ba665",
+      "event": "task/progress",
+      "at": "2026-12-04T09:13:58.742141Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "293f31b0-9862-47d4-bb08-926428e89d3a",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "953f3738-5b43-4d4d-bbae-df235c304e82",
+      "event": "check/passed",
+      "at": "2026-12-04T09:13:58.746972Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0d9dc6ac934690bff5c48e1fb246193f4b43f37e",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "121659b5-5933-4ccb-b353-efca642c2a38",
+      "event": "ticket/note",
+      "at": "2026-12-04T09:14:06.314009Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: new integration cases edit_of_a_task_deleted_while_queued and edit_of_a_deleted_task_leaves_the_task_in_its_slot_alone hold the agent's handler queue with a test handler, then queue DELETE_TASK #1 (+ ADD_TASK Beta) + an edit of AGENT_SCHEDULER_TASK_1. Before the fix both failed: no answer to the edit (no 'Task #1 no longer exists'), and with slot reuse AGENT_SCHEDULER_TASK_2 (Beta) was left Busy (state 2). After the fix (command_handler answers an edit whose task no longer exists with the Alert message 'Task #<id> no longer exists' before any Busy acknowledgement): both pass; the 16 cases matching 'edit'/'delete' also pass. Full test_agent_scheduler suite not run. Out of scope: an edit sent after the delete was already handled finds no task in own_property() and falls through to indigo_device_change_property() unanswered; SCHEDULER.md says 248 integration cases while the table has 266 (264 before this ticket), left unchanged to avoid conflicts with parallel scheduler tickets.",
+      "tokens": null
+    },
+    {
+      "event_id": "7fa7bfdb-b611-454f-912c-199bbd82c86a",
+      "event": "task/progress",
+      "at": "2026-12-04T09:14:30.668972Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6309b101-cf62-4b7b-833c-1f300420be17",
+      "event": "review/started",
+      "at": "2026-12-04T09:14:30.669614Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b3046e2f-daad-47be-b675-931ca7e91144",
+      "event": "task/progress",
+      "at": "2026-12-04T09:14:33.338112Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Reviewer launched",
+      "attempt_id": "d1159ec3-8f6b-4a86-985d-9ead3e15bfa8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d176e990-a5de-4eb8-89f3-098310c7dd05",
+      "event": "task/progress",
+      "at": "2026-12-04T09:15:24.471849Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Building and running the edit/delete scheduler cases in the worktree"
+    },
+    {
+      "event_id": "c78a2d8e-8e93-454d-9a3e-7c973cbcf73a",
+      "event": "task/progress",
+      "at": "2026-12-04T09:16:32.501727Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "05535ebd-f4f3-4745-a293-215c4e8afb87",
+      "event": "review/passed",
+      "at": "2026-12-04T09:16:32.502357Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0d9dc6ac934690bff5c48e1fb246193f4b43f37e"
+    },
+    {
+      "event_id": "4426131f-0076-4984-bed2-fa2d1b3c75ee",
+      "event": "ticket/title_changed",
+      "at": "2026-12-04T09:59:50.078777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: an edit of a task deleted before the queued request runs gets no answer or marks another task Busy",
+      "title": "indigo_agent_scheduler: answer an edit of a task deleted while the edit was queued with an alert instead of leaving another task Busy"
+    },
+    {
+      "event_id": "f063fd1a-c94e-447d-80b4-81ddc4900561",
+      "event": "task/progress",
+      "at": "2026-12-04T10:04:00.113470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a6b0121f-2ab0-4dd4-b120-09667e5c569d",
+      "event": "task/progress",
+      "at": "2026-12-04T10:04:00.136606Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "24ab7a39-9217-48a8-99a1-c53cadbe0673",
+      "event": "check/passed",
+      "at": "2026-12-04T10:04:00.142058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "23bcc1ec6fbc9c051390131462f9a553d8857343",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8fcbb9d8-b713-4815-a4a1-481655044855",
+      "event": "task/progress",
+      "at": "2026-12-04T10:04:00.288308Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2cbfff6e-769b-47ea-a8aa-fa2061b546c0",
+      "event": "review/started",
+      "at": "2026-12-04T10:04:00.289205Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "9083ef23-f037-479f-a93a-3be5f0d145cd",
+      "event": "task/progress",
+      "at": "2026-12-04T10:04:13.167509Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Reviewing merged tree (merge 23bcc1ec6) and conflict resolution",
+      "attempt_id": "5d3e24e3-a7dc-43e7-9d9a-0070d55d15d6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a08d877f-fd0c-4131-9db5-c73e9f595dd4",
+      "event": "task/progress",
+      "at": "2026-12-04T10:04:22.798046Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Running full scheduler suite: run_driver_test.py agent_scheduler --no-record"
+    },
+    {
+      "event_id": "2fe46249-a43b-4608-951d-3646f3d47266",
+      "event": "task/progress",
+      "at": "2026-12-04T10:12:30.600069Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Building indigo_server and simulator drivers for the scheduler simulator stages"
+    },
+    {
+      "event_id": "bb5d8595-bba8-418d-9da3-3d6fd9959a9a",
+      "event": "task/progress",
+      "at": "2026-12-04T10:12:53.116974Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Rerunning full scheduler suite with server and simulator drivers built"
+    },
+    {
+      "event_id": "b46ebf6b-5a8e-4aa4-ae09-3e12776bab97",
+      "event": "task/progress",
+      "at": "2026-12-04T10:26:42.164375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6aecf924-9a80-494d-8730-aff51f772353",
+      "event": "review/passed",
+      "at": "2026-12-04T10:26:42.165129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3ba4a51d-9078-4da9-acc3-8e759c07e59b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "23bcc1ec6fbc9c051390131462f9a553d8857343"
+    },
+    {
+      "event_id": "7deef98d-0bd5-40a0-8b44-e20b5a6b2676",
+      "event": "ticket/closed",
+      "at": "2026-12-04T10:26:58.827792Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T10:26:58.827757Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "1203d849bdc699d5ca8f7da32d1ebe825d70900c"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0d9dc6ac934690bff5c48e1fb246193f4b43f37e",
+        "tree": "a92cde0205c5da49cf661290d1409ac63023226e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T09:13:58.741436Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/244d4eb3-a4c5-42c2-93c8-58560e1285df/a92cde0205c5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "23bcc1ec6fbc9c051390131462f9a553d8857343",
+        "tree": "27178afaa613b8a1cd70e1a3591d8082cd6d5092",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T10:04:00.135711Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/244d4eb3-a4c5-42c2-93c8-58560e1285df/27178afaa613-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. command_handler (indigo_agent_scheduler_commands.c:805-822) identifies a task-addressed request by pointer identity of command->target with a slot's preallocated property, which covers every task-addressed request (own_property() only returns task->property for AGENT_SCHEDULER_TASK_<id>, edits being the only kind) and never matches other targets. The re-match by name/used/stored runs on the handler queue, the only writer of slots (add/remove/replace_text and exec removals all run as handlers), so no property_mutex is needed for the read. On mismatch it sends an ALERT_PROPERTY message (convention used by other agents), releases the copy, frees the command and still calls pass_unless_restoring, before any Busy acknowledgement, so a reused slot's property is untouched. IDs are never reused and an edit keeps the ID, so name matching is exact. Config restore is unaffected: tasks are restored through ADD_TASK, task properties are not saved in the config. The requester receives the delete of AGENT_SCHEDULER_TASK_<id> plus the broadcast Alert message; no property state change is possible since the property no longer exists, which matches the ticket. Tests: the queue hold is bounded (10 s in the handler, 5 s wait), release_hold() runs before REQUIRE(held), and both cases assert the message that the old code never sent, so they would fail without the fix. Ran in the worktree: edit_of_a (2/2, repeated 5 times), edit (5/5), delete (11/11), store_edit (1/1) all passed; cleaned with test-clean. Nits, not blocking: agent_device in test_agent_scheduler.c:133 is a plain pointer written from the bus callback and read by the test thread (benign here); SCHEDULER.md still states 248 integration cases (left out of scope by the implementer, an open point for closure). Formatting and docs otherwise fine.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0d9dc6ac934690bff5c48e1fb246193f4b43f37e",
+        "tree": "a92cde0205c5da49cf661290d1409ac63023226e",
+        "at": "2026-12-04T09:16:32.501627Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of the merged tree (merge 23bcc1ec6, parents 0d9dc6ac9 + master 9f06086c6). Conflict resolution correct: DRIVER_VERSION 0x03000041 is above master's 0x03000040. git diff master contains exactly this ticket's change (4 files: command_handler deleted-task guard before the Busy ack, version bump, two integration cases plus hold helpers, SCHEDULER.md edit rule and coverage line); master's change_settings clamp change and SCHNIGHT/exec/test changes are intact. Test registrations: 268 entries, none duplicated (master 266 + 2). SCHEDULER.md coherent; the pre-existing stale '248 cases' count stays out of scope as noted by the implementer. Full suite via tools/run_driver_test.py agent_scheduler --no-record: 290/290 OK (test_agent_scheduler 268/268, simulators 12/12, two servers 10/10). The first run showed the simulator stages failing only because the worktree lacked indigo_server and the dynamic drivers; built them (indigo_tools, 9 drivers via Makefile.drvs with restricted FOLDERS, indigo_server) into the gitignored build/ and reran. test-clean done; no test processes left. No defects found.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "23bcc1ec6fbc9c051390131462f9a553d8857343",
+        "tree": "27178afaa613b8a1cd70e1a3591d8082cd6d5092",
+        "at": "2026-12-04T10:26:42.164249Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-04T09:14:06.313463Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: new integration cases edit_of_a_task_deleted_while_queued and edit_of_a_deleted_task_leaves_the_task_in_its_slot_alone hold the agent's handler queue with a test handler, then queue DELETE_TASK #1 (+ ADD_TASK Beta) + an edit of AGENT_SCHEDULER_TASK_1. Before the fix both failed: no answer to the edit (no 'Task #1 no longer exists'), and with slot reuse AGENT_SCHEDULER_TASK_2 (Beta) was left Busy (state 2). After the fix (command_handler answers an edit whose task no longer exists with the Alert message 'Task #<id> no longer exists' before any Busy acknowledgement): both pass; the 16 cases matching 'edit'/'delete' also pass. Full test_agent_scheduler suite not run. Out of scope: an edit sent after the delete was already handled finds no task in own_property() and falls through to indigo_device_change_property() unanswered; SCHEDULER.md says 248 integration cases while the table has 266 (264 before this ticket), left unchanged to avoid conflicts with parallel scheduler tickets.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "1203d849bdc699d5ca8f7da32d1ebe825d70900c",
+      "tree": "27178afaa613b8a1cd70e1a3591d8082cd6d5092",
+      "base": "master",
+      "at": "2026-12-04T10:26:58.375328Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-04T08:59:38.458371Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-04T09:01:19.138939Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2164564.987,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 40,
+    "sha256": "37230e9194babd2d82263297cdf41cdfe908d12dadb9969925a8e5d98b9a7141"
+  }
+}
