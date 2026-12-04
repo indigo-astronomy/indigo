@@ -258,7 +258,6 @@ static void apply_context(indigo_device *device, scheduler_task *task) {
 	}
 	if (DATA_FITS_ITEM->sw.value && !hook) {
 		char value[INDIGO_VALUE_SIZE];
-		char night[32];
 		fits_string(task->header.name, value, sizeof(value));
 		set_fits_header(device, "SCHTASK", value);
 		// the run ID, "#<task ID>.<run>"
@@ -266,9 +265,8 @@ static void apply_context(indigo_device *device, scheduler_task *task) {
 		snprintf(run, sizeof(run), "#%d.%d", task->id, PRIVATE_DATA->run_id);
 		fits_string(run, value, sizeof(value));
 		set_fits_header(device, "SCHRUN", value);
-		indigo_timetoisolocal(time(NULL) - 12 * 3600, night, sizeof(night));
-		night[10] = 0;
-		fits_string(night, value, sizeof(value));
+		// the NIGHT column of the running record, begun just before, so that the frames and the history name the same night
+		fits_string(PRIVATE_DATA->records.running.night, value, sizeof(value));
 		set_fits_header(device, "SCHNIGHT", value);
 		for (int i = 0; i < 3; i++) {
 			const char *text = (const char *)&task->header + data_headers[i].offset;

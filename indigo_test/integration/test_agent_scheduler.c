@@ -1200,8 +1200,24 @@ static int imager_events(const char *prefix) {
 	return count;
 }
 
-// the session night of the FITS keyword SCHNIGHT: the local date, the day before until noon
+// the session night of the FITS keyword SCHNIGHT at a longitude: the UTC date of the local mean solar time moved back by 12 hours, as the NIGHT column of the records
+static void site_night_event(char *event, time_t t, double longitude) {
+	struct tm tm_time;
+	if (longitude > 180) {
+		longitude -= 360;
+	}
+	t += (time_t)lround(longitude * 240) - 12 * 3600;
+	gmtime_r(&t, &tm_time);
+	sprintf(event, "SET SCHNIGHT='%04d-%02d-%02d'", tm_time.tm_year + 1900, tm_time.tm_mon + 1, tm_time.tm_mday);
+}
+
+// the session night of the FITS keyword SCHNIGHT at the stand-in site
 static void night_event(char *event, time_t t) {
+	site_night_event(event, t, site_property->items[1].number.value);
+}
+
+// the night date the host time zone gives, the day before until local noon
+static void host_night_event(char *event, time_t t) {
 	struct tm local;
 	t -= 12 * 3600;
 	localtime_r(&t, &local);
@@ -5904,6 +5920,71 @@ static void data_is_labelled_before_the_first_step(void) {
 	ASSERT_EQ_INT(1, imager_events("LOCAL DIR="));
 }
 
+// the offset of the host time zone from UTC at t, in seconds
+static long host_utc_offset(time_t t) {
+	struct tm local, utc;
+	localtime_r(&t, &local);
+	gmtime_r(&t, &utc);
+	long days = local.tm_year != utc.tm_year ? local.tm_year - utc.tm_year : local.tm_yday - utc.tm_yday;
+	return ((days * 24 + local.tm_hour - utc.tm_hour) * 60 + local.tm_min - utc.tm_min) * 60L + local.tm_sec - utc.tm_sec;
+}
+
+// a site longitude for the night keyword case at now, with the host time zone at offset seconds from UTC: the night date there is at least 15 minutes from its change, so a run started now has the same night date; it differs from the host night date where any longitude allows it, and the site is otherwise as far from the host time zone as possible; differs tells which
+static double far_night_longitude(time_t now, long offset, bool *differs) {
+	time_t host_night = now + offset - 12 * 3600;
+	struct tm host;
+	gmtime_r(&host_night, &host);
+	double best = 0;
+	long best_score = -1;
+	for (int i = 0; i < 288; i++) {
+		double longitude = i * 1.25;
+		long site_offset = lround((longitude > 180 ? longitude - 360 : longitude) * 240);
+		time_t site_night = now + site_offset - 12 * 3600;
+		long seconds = (long)(((site_night % 86400) + 86400) % 86400);
+		if (seconds < 900 || seconds > 86400 - 900) {
+			continue;
+		}
+		struct tm site;
+		gmtime_r(&site_night, &site);
+		bool different = site.tm_year != host.tm_year || site.tm_yday != host.tm_yday;
+		long distance = labs(site_offset - offset) % 86400;
+		if (distance > 43200) {
+			distance = 86400 - distance;
+		}
+		long score = (different ? 86400 : 0) + distance;
+		if (score > best_score) {
+			best_score = score;
+			best = longitude;
+			*differs = different;
+		}
+	}
+	return best;
+}
+
+// a site far from the host time zone: SCHNIGHT follows the site longitude like the NIGHT column of the history, not the host time zone
+static void night_keyword_follows_the_site_longitude(void) {
+	time_t now = time(NULL);
+	char host[64], site[64];
+	bool differs = false;
+	// the zone offset 12 hours earlier, as host_night_event() dates the host night, also on a daylight saving change
+	double longitude = far_night_longitude(now, host_utc_offset(now - 12 * 3600), &differs);
+	host_night_event(host, now);
+	site_night_event(site, now, longitude);
+	set_site(48.15, longitude);
+	REQUIRE(upload("// @task Alpha\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Alpha", "DONE", 20));
+	ASSERT_TRUE(wait_imager_event(site, 0, 5) >= 0);
+	// around 00:00 UTC every longitude has the night date of the host, the host date is then not told apart
+	if (differs) {
+		ASSERT_EQ_INT(0, imager_events(host));
+	}
+	// the history dates the same run with the same night
+	char spec[32];
+	snprintf(spec, sizeof(spec), "NIGHT=%.10s", site + strlen("SET SCHNIGHT='"));
+	ASSERT_TRUE(history_matches("Alpha", 0, spec));
+}
+
 static void script_keywords_and_directory_win(void) {
 	REQUIRE(set_data(true, true, true));
 	REQUIRE(upload("// @task Beta\nvar sequence = new Sequence(scheduler_task.name);\nsequence.set_directory(\"/mine/\");\nsequence.set_fits_header(\"SCHTASK\", \"'Mine'\");\nsequence.wait(1);\nsequence.start();\n"));
@@ -9365,6 +9446,7 @@ static const indigo_test_case cases[] = {
 	{ "data_defaults", data_defaults },
 	{ "data_settings_persist", data_settings_persist },
 	{ "data_is_labelled_before_the_first_step", data_is_labelled_before_the_first_step },
+	{ "night_keyword_follows_the_site_longitude", night_keyword_follows_the_site_longitude },
 	{ "script_keywords_and_directory_win", script_keywords_and_directory_win },
 	{ "data_settings_off_label_nothing", data_settings_off_label_nothing },
 	{ "folder_per_task_uses_a_safe_name", folder_per_task_uses_a_safe_name },

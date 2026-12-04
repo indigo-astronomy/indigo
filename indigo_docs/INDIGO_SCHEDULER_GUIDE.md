@@ -753,7 +753,7 @@ By default, the Imager Agent saves the frames of all tasks into the same folder.
 - the FITS keywords **`OBSERVER`**, **`PI_NAME`** and **`PROPID`**, from the header keys `@observer`, `@pi` and `@project`;
 - a **folder** of the task's own, if you ask for it.
 
-`SCHNIGHT` is the same date as `%N` in the file name prefix. Use it to match flats and darks with the lights of the same night.
+`SCHNIGHT` is the same date as the `NIGHT` column of the history. It is counted from the mean solar time at the longitude of the site, so it is right also when the server runs in another time zone, for example in UTC at a remote observatory. `%N` in the file name prefix uses the time zone of the server and gives the same date only when that zone matches the site. Use `SCHNIGHT` to match flats and darks with the lights of the same night.
 
 **Switching it on and off.** `AGENT_SCHEDULER_DATA` has three switches. `OBJECT` and `FITS` are on by default. `FOLDER` is off. With `FOLDER` on, every task saves into a subfolder named after it.
 
@@ -1282,7 +1282,7 @@ See also: [Urgent tasks](#urgent-tasks).
 | `FITS` | on | Set `SCHTASK`, `SCHRUN` and `SCHNIGHT`, and `OBSERVER`, `PI_NAME` and `PROPID` for the tasks that have the keys |
 | `FOLDER` | off | Save every task in a subfolder named after it (`CCD_LOCAL_MODE.DIR`) |
 
-**FITS keywords.** `SCHTASK` is the task name, in quotes. `SCHRUN` is the run ID `#<task ID>.<run>`, in quotes, for example `'#3.2'`: the run number counts every start of the task, also failed, preempted, aborted and hook runs, so every frame leads to exactly one run. It is not `scheduler_task.run`, which counts the successful runs towards `@repeat`. `SCHNIGHT` is the date of the night, as `%N` in the file name prefix, for example `'2026-11-16'`.
+**FITS keywords.** `SCHTASK` is the task name, in quotes. `SCHRUN` is the run ID `#<task ID>.<run>`, in quotes, for example `'#3.2'`: the run number counts every start of the task, also failed, preempted, aborted and hook runs, so every frame leads to exactly one run. It is not `scheduler_task.run`, which counts the successful runs towards `@repeat`. `SCHNIGHT` is the date of the night, as the `NIGHT` column of the history, for example `'2026-11-16'`: the date of the local mean solar time at the site longitude moved back by 12 hours (longitude 0 while the site is not known). `%N` in the file name prefix uses the time zone of the server instead.
 
 **Folders.**
 
