@@ -1,0 +1,401 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e68e3641-dec5-4483-8393-e2742e4b3099",
+  "revision": 16,
+  "title": "indigo_agent_scheduler: refuse altitude limits whose minimum is at or above the maximum after clamping to 0-90°",
+  "description": "Found in an independent planner/scheduler comparison (2026-12-04), confirmed by source inspection, not reproduced at runtime.\n\nchange_settings() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c (about lines 351-366) compares MIN_ALTITUDE and MAX_ALTITUDE as sent in the request (new_min >= new_max) and only afterwards calls indigo_property_copy_values(), which clamps the values to the item range 0-90 (indigo_libs/indigo_bus.c). A request such as MIN_ALTITUDE=95, MAX_ALTITUDE=200 passes the check, is clamped to 90/90 and breaks the documented invariant that the minimum is lower than the maximum (PROPERTIES.md: 'a minimum at or above the maximum refuses the whole change'); every task then becomes unreachable.\n\nFix: validate the values after clamping, e.g. copy the request into a temporary copy of SETTINGS_PROPERTY (as indigo_agent_planner.c settings_handler() does) and compare the clamped values; refuse with Alert and leave the property unchanged. Apply the same to the configuration restore path. Add an integration test with out-of-range values (both above 90, min above 90 with max valid) and bump the driver version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-04T08:59:38.069051Z",
+  "status": "closed",
+  "branch": "ticket/e68e3641-dec5-4483-8393-e2742e4b3099",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ffcba0aa-0238-43ec-877e-7a5852763db6",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "43e9e351-d758-4ad7-8989-f03df467944f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:02:39.699437Z",
+          "last_activity_at": "2026-12-04T09:07:40.764780Z",
+          "ended_at": "2026-12-04T09:07:40.764780Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 301065.343,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T09:02:39.699437Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/e68e3641-dec5-4483-8393-e2742e4b3099"
+        },
+        {
+          "at": "2026-12-04T09:07:40.764780Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 301065.343,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "480f819f-db70-43cb-bef7-da653dbb5a2f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "28ccd132-ac9b-4f47-93d6-3af583b7c850",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:07:40.764835Z",
+          "last_activity_at": "2026-12-04T09:09:06.810798Z",
+          "ended_at": "2026-12-04T09:09:06.810798Z",
+          "outcome": {
+            "summary": "Pass. change_settings (indigo_agent_scheduler_commands.c:352-361) now copies SETTINGS into a temporary property, applies the request with indigo_property_copy_values (clamping to 0-90 and skipping non-finite values exactly as the real copy at line 362 will), compares the clamped MIN/MAX and releases the copy before either branch, so there is no leak; a refused change leaves SETTINGS values untouched, Alert with the message, no save scheduled and no sky rebuild. The same function serves the configuration restore (line 897, config_reader), so an edited saved config with 95/200 is refused and the defaults stay; the agent is otherwise sane (later saves write the kept values). Test out_of_range_altitude_limits_are_refused covers 95/200 and 95/60 from a client and 95/200 restored from an edited config; each assertion would fail without the fix (90/90 accepted). PROPERTIES.md and SCHEDULER.md describe the delivered behavior. Formatting follows the rules. Verified in the worktree: INDIGO_TEST_CASE_FILTER=altitude 5/5 passed, persistence_across_restart 1/1, config_load_after_first_save 1/1; no new compiler warnings (the two -Wformat-truncation warnings at test_agent_scheduler.c:3362/3364 are pre-existing). Coverage note, not a defect: the restore half relies on the same 300 ms restore wait in start_scheduler as persistence_across_restart and checks only the kept values, not the Alert (fast_settings overwrites the state). Full integration suite not run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 86045.963,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T09:07:40.764835Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T09:09:06.810798Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. change_settings (indigo_agent_scheduler_commands.c:352-361) now copies SETTINGS into a temporary property, applies the request with indigo_property_copy_values (clamping to 0-90 and skipping non-finite values exactly as the real copy at line 362 will), compares the clamped MIN/MAX and releases the copy before either branch, so there is no leak; a refused change leaves SETTINGS values untouched, Alert with the message, no save scheduled and no sky rebuild. The same function serves the configuration restore (line 897, config_reader), so an edited saved config with 95/200 is refused and the defaults stay; the agent is otherwise sane (later saves write the kept values). Test out_of_range_altitude_limits_are_refused covers 95/200 and 95/60 from a client and 95/200 restored from an edited config; each assertion would fail without the fix (90/90 accepted). PROPERTIES.md and SCHEDULER.md describe the delivered behavior. Formatting follows the rules. Verified in the worktree: INDIGO_TEST_CASE_FILTER=altitude 5/5 passed, persistence_across_restart 1/1, config_load_after_first_save 1/1; no new compiler warnings (the two -Wformat-truncation warnings at test_agent_scheduler.c:3362/3364 are pre-existing). Coverage note, not a defect: the restore half relies on the same 300 ms restore wait in start_scheduler as persistence_across_restart and checks only the kept values, not the Alert (fast_settings overwrites the state). Full integration suite not run."
+        }
+      ],
+      "result": {
+        "summary": "Pass. change_settings (indigo_agent_scheduler_commands.c:352-361) now copies SETTINGS into a temporary property, applies the request with indigo_property_copy_values (clamping to 0-90 and skipping non-finite values exactly as the real copy at line 362 will), compares the clamped MIN/MAX and releases the copy before either branch, so there is no leak; a refused change leaves SETTINGS values untouched, Alert with the message, no save scheduled and no sky rebuild. The same function serves the configuration restore (line 897, config_reader), so an edited saved config with 95/200 is refused and the defaults stay; the agent is otherwise sane (later saves write the kept values). Test out_of_range_altitude_limits_are_refused covers 95/200 and 95/60 from a client and 95/200 restored from an edited config; each assertion would fail without the fix (90/90 accepted). PROPERTIES.md and SCHEDULER.md describe the delivered behavior. Formatting follows the rules. Verified in the worktree: INDIGO_TEST_CASE_FILTER=altitude 5/5 passed, persistence_across_restart 1/1, config_load_after_first_save 1/1; no new compiler warnings (the two -Wformat-truncation warnings at test_agent_scheduler.c:3362/3364 are pre-existing). Coverage note, not a defect: the restore half relies on the same 300 ms restore wait in start_scheduler as persistence_across_restart and checks only the kept values, not the Alert (fast_settings overwrites the state). Full integration suite not run.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 86045.963,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "c25ce9ce-e8e9-4c49-9eb4-e4cc07799d13",
+      "event": "ticket/created",
+      "at": "2026-12-04T08:59:38.069880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "7d984f0a-7feb-479e-b436-90420a2720aa",
+      "event": "ticket/confirmed",
+      "at": "2026-12-04T09:01:18.709344Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2ff84222-476a-40a5-8c27-ce60d5085b25",
+      "event": "task/progress",
+      "at": "2026-12-04T09:02:39.699566Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ffcba0aa-0238-43ec-877e-7a5852763db6",
+      "text": "Implementation started on branch ticket/e68e3641-dec5-4483-8393-e2742e4b3099"
+    },
+    {
+      "event_id": "8184532d-ffe6-4863-b629-c4aa5f58f87d",
+      "event": "ticket/started",
+      "at": "2026-12-04T09:02:39.700701Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/e68e3641-dec5-4483-8393-e2742e4b3099",
+      "base": "master"
+    },
+    {
+      "event_id": "b806a15d-39bd-460d-b2e2-4424c4da4f6a",
+      "event": "task/progress",
+      "at": "2026-12-04T09:03:44.238148Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ffcba0aa-0238-43ec-877e-7a5852763db6",
+      "text": "Implementer launched; reading change_settings",
+      "attempt_id": "43e9e351-d758-4ad7-8989-f03df467944f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "27057612-cdb6-4fc6-95b0-2de589c9eab3",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:30.201434Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ffcba0aa-0238-43ec-877e-7a5852763db6",
+      "text": "Building and running the scheduler altitude test cases before and after the fix"
+    },
+    {
+      "event_id": "3f6272ce-d24f-4eee-b29c-705717024e68",
+      "event": "task/progress",
+      "at": "2026-12-04T09:07:19.387469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ffcba0aa-0238-43ec-877e-7a5852763db6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9518789e-60dd-4494-a561-7f22163afb95",
+      "event": "task/progress",
+      "at": "2026-12-04T09:07:19.409579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ffcba0aa-0238-43ec-877e-7a5852763db6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cb155955-daca-445d-b580-2aa749b71237",
+      "event": "check/passed",
+      "at": "2026-12-04T09:07:19.414395Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ff8c9fa2d70d1fa177771bc1da769149964688f4",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6af26dfc-f64d-459d-a7b4-6fada091b5f9",
+      "event": "ticket/note",
+      "at": "2026-12-04T09:07:25.065646Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: new integration case out_of_range_altitude_limits_are_refused (test_agent_scheduler) failed before the fix: MIN_ALTITUDE=95, MAX_ALTITUDE=200 was accepted (timeout waiting for Alert at test_agent_scheduler.c:3734). After the fix (comparison on a clamped copy of SETTINGS in change_settings, which also serves the configuration restore) INDIGO_TEST_CASE_FILTER=altitude: 5 run, 5 passed; persistence_across_restart and config_load_after_first_save pass. The case covers 95/200 and 95/60 from a client and 95/200 restored from an edited saved configuration. Full integration suite not run; flow check selected only whitespace (passed).",
+      "tokens": null
+    },
+    {
+      "event_id": "c902fdb4-17fb-4901-bb2d-5829ff6e637d",
+      "event": "task/progress",
+      "at": "2026-12-04T09:07:40.764915Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "480f819f-db70-43cb-bef7-da653dbb5a2f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "35b81eb7-5b8f-47b6-9349-519882df7c1b",
+      "event": "review/started",
+      "at": "2026-12-04T09:07:40.765602Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "8535aebd-29e6-45b7-97c7-0ce17a3e87c3",
+      "event": "task/progress",
+      "at": "2026-12-04T09:07:51.233650Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "480f819f-db70-43cb-bef7-da653dbb5a2f",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "28ccd132-ac9b-4f47-93d6-3af583b7c850",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8d850f88-9c12-4d14-9845-6bc25d1a254f",
+      "event": "task/progress",
+      "at": "2026-12-04T09:08:15.231576Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "480f819f-db70-43cb-bef7-da653dbb5a2f",
+      "text": "Running scheduler integration cases: altitude, persistence, config_load"
+    },
+    {
+      "event_id": "049e7c19-bc9e-4de7-b1d9-9fe33f87c7fa",
+      "event": "task/progress",
+      "at": "2026-12-04T09:09:06.810877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "480f819f-db70-43cb-bef7-da653dbb5a2f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8981b69d-b1ef-4139-a255-7df168ac643d",
+      "event": "review/passed",
+      "at": "2026-12-04T09:09:06.811513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "480f819f-db70-43cb-bef7-da653dbb5a2f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ff8c9fa2d70d1fa177771bc1da769149964688f4"
+    },
+    {
+      "event_id": "fdce380c-a99b-4394-86fe-6e39c0c56184",
+      "event": "ticket/title_changed",
+      "at": "2026-12-04T09:59:49.285703Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: AGENT_SCHEDULER_SETTINGS accepts a minimum altitude at or above the maximum when the request values are out of range",
+      "title": "indigo_agent_scheduler: refuse altitude limits whose minimum is at or above the maximum after clamping to 0-90°"
+    },
+    {
+      "event_id": "274813b4-0fef-409b-83f9-d194c74e2050",
+      "event": "ticket/closed",
+      "at": "2026-12-04T10:00:01.017472Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T10:00:01.017434Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "56ebb6309957e2ddb57a99462ba2954204437ab7"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ff8c9fa2d70d1fa177771bc1da769149964688f4",
+        "tree": "35ff973658baf67af2ce40ca841b175fd7557eeb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T09:07:19.408891Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e68e3641-dec5-4483-8393-e2742e4b3099/35ff973658ba-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. change_settings (indigo_agent_scheduler_commands.c:352-361) now copies SETTINGS into a temporary property, applies the request with indigo_property_copy_values (clamping to 0-90 and skipping non-finite values exactly as the real copy at line 362 will), compares the clamped MIN/MAX and releases the copy before either branch, so there is no leak; a refused change leaves SETTINGS values untouched, Alert with the message, no save scheduled and no sky rebuild. The same function serves the configuration restore (line 897, config_reader), so an edited saved config with 95/200 is refused and the defaults stay; the agent is otherwise sane (later saves write the kept values). Test out_of_range_altitude_limits_are_refused covers 95/200 and 95/60 from a client and 95/200 restored from an edited config; each assertion would fail without the fix (90/90 accepted). PROPERTIES.md and SCHEDULER.md describe the delivered behavior. Formatting follows the rules. Verified in the worktree: INDIGO_TEST_CASE_FILTER=altitude 5/5 passed, persistence_across_restart 1/1, config_load_after_first_save 1/1; no new compiler warnings (the two -Wformat-truncation warnings at test_agent_scheduler.c:3362/3364 are pre-existing). Coverage note, not a defect: the restore half relies on the same 300 ms restore wait in start_scheduler as persistence_across_restart and checks only the kept values, not the Alert (fast_settings overwrites the state). Full integration suite not run.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ff8c9fa2d70d1fa177771bc1da769149964688f4",
+        "tree": "35ff973658baf67af2ce40ca841b175fd7557eeb",
+        "at": "2026-12-04T09:09:06.810770Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-04T09:07:25.065099Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: new integration case out_of_range_altitude_limits_are_refused (test_agent_scheduler) failed before the fix: MIN_ALTITUDE=95, MAX_ALTITUDE=200 was accepted (timeout waiting for Alert at test_agent_scheduler.c:3734). After the fix (comparison on a clamped copy of SETTINGS in change_settings, which also serves the configuration restore) INDIGO_TEST_CASE_FILTER=altitude: 5 run, 5 passed; persistence_across_restart and config_load_after_first_save pass. The case covers 95/200 and 95/60 from a client and 95/200 restored from an edited saved configuration. Full integration suite not run; flow check selected only whitespace (passed).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "56ebb6309957e2ddb57a99462ba2954204437ab7",
+      "tree": "35ff973658baf67af2ce40ca841b175fd7557eeb",
+      "base": "master",
+      "at": "2026-12-04T10:00:00.879296Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-04T08:59:38.069051Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-04T09:01:18.709280Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 387111.306,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 22,
+    "sha256": "3c03ea70db2142749eae9a070af9ddff3db761f31879e501b283c3da035086de"
+  }
+}
