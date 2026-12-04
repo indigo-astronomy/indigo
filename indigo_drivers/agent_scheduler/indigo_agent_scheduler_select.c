@@ -40,6 +40,11 @@ run_kind scheduler_hook_kind(const scheduler_model *model, scheduler_task *task)
 	return RUN_TASK;
 }
 
+// the hooks that put the equipment away are never paused
+bool scheduler_pause_exempt(run_kind kind) {
+	return kind == RUN_UNSAFE_HOOK || kind == RUN_NIGHT_END_HOOK || kind == RUN_SHUTDOWN_HOOK;
+}
+
 // a task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task
 bool scheduler_is_hook(const scheduler_model *model, scheduler_task *task) {
 	return task->header.priority_class == SCHEDULER_PRIORITY_HOOK || scheduler_hook_kind(model, task) != RUN_TASK;
@@ -238,8 +243,8 @@ void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, ch
 
 void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size) {
 	bool hook = scheduler_is_hook(model, task);
-	// the reason column is filled only for an unreachable, unplanned or waiting task
-	const char *reason = hook || task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
+	// the reason column is filled only for an unreachable, unplanned or waiting task, and for a running task while the scheduler is paused
+	const char *reason = hook ? "" : task->state == TASK_RUNNING && model->paused ? "paused" : task->script_error ? "" : is_unreachable(task) ? task->unreachable : !is_enabled(task) ? "" : is_unplanned(task) ? task->unplanned_reason : task->state == TASK_WAITING ? task->waiting_reason : "";
 	char flags[64], priority[48], runs[32] = "-", retries[32] = "-", duration[48];
 	const char *source;
 	scheduler_task_flags(model, task, flags, sizeof(flags));

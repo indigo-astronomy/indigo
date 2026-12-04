@@ -534,6 +534,50 @@ static void test_task_rows_flags_and_list_state(void) {
 	}
 }
 
+// -------------------------------------------------------------------------------- Pause
+
+// AGENT_PAUSE_PROCESS.PAUSE_WAIT never holds the hooks of the unsafe hold, the night end and the stop
+static void test_pause_exempt_hooks(void) {
+	static const bool exempt[RUN_KIND_COUNT] = { [RUN_SHUTDOWN_HOOK] = true, [RUN_NIGHT_END_HOOK] = true, [RUN_UNSAFE_HOOK] = true };
+	for (int kind = 0; kind < RUN_KIND_COUNT; kind++) {
+		ASSERT_EQ_INT(exempt[kind], scheduler_pause_exempt((run_kind)kind));
+	}
+}
+
+// the REASON of the running task is "paused" while the scheduler is paused; other tasks and hooks keep theirs
+static void test_paused_task_row(void) {
+	reset(T_NOVEMBER_NOON);
+	char row[SCHEDULER_TASK_ROW_TEST_SIZE];
+	scheduler_task *task = add(0, "// @task M31\n// @duration 75\n", 1);
+	task->id = 12;
+	task->state = TASK_RUNNING;
+	model.phase = RUN_RUNNING;
+	model.current = 0;
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | RUNNING | - | normal 50 | 0/1 | 0 | 1h15 set | - | - | -", row);
+	model.paused = true;
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | RUNNING | - | normal 50 | 0/1 | 0 | 1h15 set | - | - | paused", row);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, scheduler_tasks_state(&model));
+	// a waiting task keeps its own reason
+	scheduler_task *waiting = add(1, "// @task M42\n// @duration 75\n", 2);
+	waiting->id = 13;
+	waiting->state = TASK_WAITING;
+	strcpy(waiting->waiting_reason, "window not open yet");
+	scheduler_task_row(&model, waiting, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#13 | M42 | WAITING | - | normal 50 | 0/1 | 0 | 1h15 set | - | - | window not open yet", row);
+	// a running hook has no reason
+	scheduler_task *hook = add(2, "// @task Park\n// @duration 75\n", 3);
+	hook->id = 14;
+	hook->state = TASK_RUNNING;
+	model.hooks[RUN_IDLE_HOOK] = "Park";
+	scheduler_task_row(&model, hook, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#14 | Park | RUNNING | hook | hook idle | - | - | 1h15 set | - | - | -", row);
+	model.paused = false;
+	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
+	ASSERT_STREQ("#12 | M31 | RUNNING | - | normal 50 | 0/1 | 0 | 1h15 set | - | - | -", row);
+}
+
 // -------------------------------------------------------------------------------- Random task sets
 
 static uint64_t rng_state;
@@ -1413,6 +1457,8 @@ int main(void) {
 		{ "no_tasks_and_not_ready", test_no_tasks_and_not_ready },
 		{ "all_tasks_finished", test_all_tasks_finished },
 		{ "task_rows_flags_and_list_state", test_task_rows_flags_and_list_state },
+		{ "pause_exempt_hooks", test_pause_exempt_hooks },
+		{ "paused_task_row", test_paused_task_row },
 		{ "task_without_sky_data", test_task_without_sky_data },
 		{ "seeded_regression", test_seeded_regression },
 		{ "plan_input", test_plan_input },

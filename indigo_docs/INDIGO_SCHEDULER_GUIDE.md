@@ -874,6 +874,20 @@ indigo_prop_tool set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT=ON"
 
 Like the other agents, `AGENT_START_PROCESS` is Busy while the scheduler runs, with `START` on, and with `GRACEFUL_STOP` on instead while a graceful stop waits for the running task and the `SHUTDOWN` hook. When the scheduler has stopped, both switches are off and the property is Ok, or Alert like `AGENT_SCHEDULER_STATE` after an abort or a failure. `GRACEFUL_STOP` while the scheduler is stopped changes nothing, and so does `GRACEFUL_STOP` while an `ABORT` or the stop after a failed hook is on its way: `START` stays on and the scheduler still stops with Alert and the message of that stop. The automatic stop also keeps `START` on until the scheduler has stopped. `AGENT_ABORT_PROCESS` is Busy, with `ABORT` off, from an `ABORT` until the scheduler has stopped, then Ok; an `ABORT` while the scheduler is stopped is Ok at once.
 
+**Pause.** `AGENT_PAUSE_PROCESS.PAUSE_WAIT` pauses the running scheduler, and turning it off resumes it. The property is Busy while the scheduler is paused. It works only while the scheduler is started; while it is stopped, the pause is refused with Alert. The pause is not saved, and every stop clears it.
+
+```
+indigo_prop_tool set "Scheduler Agent.AGENT_PAUSE_PROCESS.PAUSE_WAIT=ON"
+indigo_prop_tool set "Scheduler Agent.AGENT_PAUSE_PROCESS.PAUSE_WAIT=OFF"
+```
+
+- A running task is paused on the Scripting Agent before the next operation of its sequence, and during a batch the Imager Agent pauses too. After the resume the same run continues. `AGENT_SCHEDULER_CURRENT.REASON` and the task's `REASON` show `paused`.
+- While paused, no task, urgent task or hook starts, except `UNSAFE`, `NIGHT_END` and `SHUTDOWN`. These three are never paused. The automatic stop waits for the resume.
+- The safety still works: an unsafe report aborts a paused task as usual and runs `UNSAFE`. The hold ends only after the resume, so that `SAFE` can run.
+- A sequence that ends during the pause, for example aborted on the Scripting Agent, is recorded as usual, and the scheduler stays paused.
+- `GRACEFUL_STOP` lets a paused task finish, which needs the resume; with nothing running, `SHUTDOWN` runs and the scheduler stops at once. `ABORT` aborts a paused task as usual.
+- A pause that another client sets directly on the Scripting Agent is not seen by the scheduler.
+
 **The automatic stop.** The scheduler stops by itself, after its `SHUTDOWN` hook, when every task other than a hook task is `DONE`, `FAILED` or `EXPIRED`, is disabled, has a script error or is unreachable. With no tasks at all, or only hook tasks, it keeps running, ready for urgent tasks. A task that you add or reset before the shutdown hook starts cancels this automatic stop.
 
 **Several nights.** Leave the scheduler started, and the unfinished tasks continue the next night.
@@ -1228,6 +1242,7 @@ See also: [Hooks and the night](#hooks-and-the-night).
 - `START` while unsafe, or less than `SAFE_DELAY` after the last unsafe report, waits for safe conditions. `UNSAFE` does not run for it, and `STARTUP` runs at the end of the wait.
 - The time of the last unsafe report is kept while the scheduler is stopped and across a server restart. A server that stopped during unsafe conditions counts as unsafe until it starts again.
 - `GRACEFUL_STOP`, `ABORT` and the automatic stop work as usual during the hold.
+- While the scheduler is paused, the hold still begins, aborts a paused task and runs `UNSAFE`, but it ends only after the resume.
 
 See also: [Unsafe conditions](#unsafe-conditions).
 
@@ -1238,6 +1253,7 @@ See also: [Unsafe conditions](#unsafe-conditions).
 - another urgent task;
 - a hook run;
 - a task the scheduler is letting finish after `GRACEFUL_STOP`;
+- anything while the scheduler is paused. It waits for the resume;
 - anything while its own duration estimate is pending. The estimate takes a few seconds after the submission.
 
 An urgent task never ignores its own constraints. An urgent target below its `@altitude` waits until it rises. The running task is not touched meanwhile.

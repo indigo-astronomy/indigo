@@ -747,6 +747,31 @@ static void abort_process(indigo_device *device, indigo_property *request) {
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
+// AGENT_PAUSE_PROCESS: PAUSE_WAIT pauses the scheduler from START to the stop and the running sequence with it, it is refused while the scheduler is stopped; every answer carries a message.
+// A sequence that ends during the pause is recorded and the scheduler stays paused; GRACEFUL_STOP waits for the paused sequence, ABORT aborts it
+static void pause_process(indigo_device *device, indigo_property *request) {
+	indigo_item *item = indigo_get_item(request, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME);
+	if (item == NULL) {
+		indigo_update_property(device, PAUSE_PROCESS_PROPERTY, "Nothing to change");
+		return;
+	}
+	bool pause = item->sw.value;
+	if (pause && !PRIVATE_DATA->started) {
+		reject(device, PAUSE_PROCESS_PROPERTY, "The scheduler is not running");
+		return;
+	}
+	if (pause == PRIVATE_DATA->paused) {
+		set_paused(device, pause, pause ? "The scheduler is already paused" : "The scheduler is not paused");
+		return;
+	}
+	set_paused(device, pause, pause ? "Scheduler paused" : "Scheduler resumed");
+	if ((PRIVATE_DATA->phase == RUN_STARTING || PRIVATE_DATA->phase == RUN_RUNNING) && !scheduler_pause_exempt(PRIVATE_DATA->kind)) {
+		set_reason(device, pause ? "paused" : "");
+	}
+	forward_pause(device);
+	PRIVATE_DATA->due.dirty = true;
+}
+
 // stops the handler queue; requests that never ran are released and new ones are ignored
 void stop_commands(indigo_device *device) {
 	pthread_mutex_lock(&PRIVATE_DATA->command_mutex);
@@ -779,7 +804,7 @@ void command_handler(indigo_device *device, void *data) {
 	indigo_property *request = command->property;
 	// INDIGO publishes only updates that change something, so the request is acknowledged as Busy first
 	// the process properties publish the request themselves, with its switch on
-	if (command->target->defined && command->target != START_PROCESS_PROPERTY && command->target != ABORT_PROCESS_PROPERTY) {
+	if (command->target->defined && command->target != START_PROCESS_PROPERTY && command->target != ABORT_PROCESS_PROPERTY && command->target != PAUSE_PROCESS_PROPERTY) {
 		command->target->state = INDIGO_BUSY_STATE;
 		indigo_update_property(device, command->target, NULL);
 	}
@@ -799,6 +824,8 @@ void command_handler(indigo_device *device, void *data) {
 		start_process(device, request);
 	} else if (indigo_property_match_changeable(ABORT_PROCESS_PROPERTY, request)) {
 		abort_process(device, request);
+	} else if (indigo_property_match_changeable(PAUSE_PROCESS_PROPERTY, request)) {
+		pause_process(device, request);
 	} else if (indigo_property_match_changeable(HOOKS_PROPERTY, request)) {
 		indigo_property_copy_values(HOOKS_PROPERTY, request, false);
 		HOOKS_PROPERTY->state = INDIGO_OK_STATE;

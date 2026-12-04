@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x0300003D
+#define DRIVER_VERSION 0x0300003E
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -67,6 +67,7 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->kind = PRIVATE_DATA->kind;
 	model->current = PRIVATE_DATA->current;
 	model->run_start = PRIVATE_DATA->run_start;
+	model->paused = PRIVATE_DATA->paused;
 }
 
 // a task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task
@@ -195,6 +196,12 @@ static indigo_result agent_device_attach(indigo_device *device) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_switch_item(ABORT_PROCESS_ABORT_ITEM, AGENT_ABORT_PROCESS_ITEM_NAME, "Abort", false);
+		// -------------------------------------------------------------------------------- AGENT_PAUSE_PROCESS
+		PAUSE_PROCESS_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_PAUSE_PROCESS_PROPERTY_NAME, SCHEDULER_GROUP, "Pause process", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 1);
+		if (PAUSE_PROCESS_PROPERTY == NULL) {
+			return INDIGO_FAILED;
+		}
+		indigo_init_switch_item(PAUSE_PROCESS_WAIT_ITEM, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, "Pause", false);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_STATE
 		STATE_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_STATE_PROPERTY_NAME, SCHEDULER_GROUP, "Scheduler state", INDIGO_IDLE_STATE, INDIGO_RO_PERM, 5);
 		if (STATE_PROPERTY == NULL) {
@@ -398,6 +405,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_define_property(device, TASK_COMMAND_PROPERTY, NULL);
 		indigo_define_property(device, START_PROCESS_PROPERTY, NULL);
 		indigo_define_property(device, ABORT_PROCESS_PROPERTY, NULL);
+		indigo_define_property(device, PAUSE_PROCESS_PROPERTY, NULL);
 		indigo_define_property(device, STATE_PROPERTY, NULL);
 		indigo_define_property(device, CURRENT_PROPERTY, NULL);
 		indigo_define_property(device, SETTINGS_PROPERTY, NULL);
@@ -451,6 +459,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 	define_copy(device, client, TASK_COMMAND_PROPERTY, property);
 	define_copy(device, client, START_PROCESS_PROPERTY, property);
 	define_copy(device, client, ABORT_PROCESS_PROPERTY, property);
+	define_copy(device, client, PAUSE_PROCESS_PROPERTY, property);
 	define_copy(device, client, STATE_PROPERTY, property);
 	define_copy(device, client, CURRENT_PROPERTY, property);
 	define_copy(device, client, SETTINGS_PROPERTY, property);
@@ -495,7 +504,7 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 
 // returns the property of the agent the request changes, NULL for other properties
 static indigo_property *own_property(indigo_device *device, indigo_property *property) {
-	indigo_property *properties[] = { ADD_TASK_PROPERTY, DELETE_TASK_PROPERTY, URGENT_TASK_PROPERTY, TASK_NAME_PROPERTY, TASK_COMMAND_PROPERTY, START_PROCESS_PROPERTY, ABORT_PROCESS_PROPERTY, SETTINGS_PROPERTY, OPERATION_DURATIONS_PROPERTY, DATA_PROPERTY, DATA_DIR_PROPERTY, HOOKS_PROPERTY, NIGHT_PROPERTY, STRATEGY_PROPERTY, SAFETY_MISSING_PROPERTY, TIMELINE_HISTORY_WINDOW_PROPERTY, HISTORY_LENGTH_PROPERTY, CLEAR_HISTORY_PROPERTY, RESTORE_STATE_PROPERTY, AGENTS_PROPERTY, AGENT_LIST_PROPERTY(ROLE_SCRIPTING), AGENT_LIST_PROPERTY(ROLE_IMAGER), AGENT_LIST_PROPERTY(ROLE_MOUNT), AGENT_LIST_PROPERTY(ROLE_GUIDER), AGENT_LIST_PROPERTY(ROLE_AUX), AGENT_LIST_PROPERTY(ROLE_SOLVER) };
+	indigo_property *properties[] = { ADD_TASK_PROPERTY, DELETE_TASK_PROPERTY, URGENT_TASK_PROPERTY, TASK_NAME_PROPERTY, TASK_COMMAND_PROPERTY, START_PROCESS_PROPERTY, ABORT_PROCESS_PROPERTY, PAUSE_PROCESS_PROPERTY, SETTINGS_PROPERTY, OPERATION_DURATIONS_PROPERTY, DATA_PROPERTY, DATA_DIR_PROPERTY, HOOKS_PROPERTY, NIGHT_PROPERTY, STRATEGY_PROPERTY, SAFETY_MISSING_PROPERTY, TIMELINE_HISTORY_WINDOW_PROPERTY, HISTORY_LENGTH_PROPERTY, CLEAR_HISTORY_PROPERTY, RESTORE_STATE_PROPERTY, AGENTS_PROPERTY, AGENT_LIST_PROPERTY(ROLE_SCRIPTING), AGENT_LIST_PROPERTY(ROLE_IMAGER), AGENT_LIST_PROPERTY(ROLE_MOUNT), AGENT_LIST_PROPERTY(ROLE_GUIDER), AGENT_LIST_PROPERTY(ROLE_AUX), AGENT_LIST_PROPERTY(ROLE_SOLVER) };
 	for (int i = 0; i < (int)(sizeof(properties) / sizeof(properties[0])); i++) {
 		if (indigo_property_match_changeable(properties[i], property)) {
 			return properties[i];
@@ -585,6 +594,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(TASK_COMMAND_PROPERTY);
 	indigo_release_property(START_PROCESS_PROPERTY);
 	indigo_release_property(ABORT_PROCESS_PROPERTY);
+	indigo_release_property(PAUSE_PROCESS_PROPERTY);
 	indigo_release_property(STATE_PROPERTY);
 	indigo_release_property(CURRENT_PROPERTY);
 	indigo_release_property(SETTINGS_PROPERTY);

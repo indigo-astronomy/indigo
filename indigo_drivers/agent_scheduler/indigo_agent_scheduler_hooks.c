@@ -135,6 +135,17 @@ bool start_night_hook(indigo_device *device, indigo_item *item, run_kind kind) {
 	return true;
 }
 
+// the night end hook puts the equipment away at its boundary, also during the unsafe hold and the pause; true when it was started
+bool process_night_end(indigo_device *device, time_t now) {
+	if (PRIVATE_DATA->nights.valid && PRIVATE_DATA->night_state.handled && PRIVATE_DATA->night_state.started) {
+		if (indigo_scheduler_night_decide(&PRIVATE_DATA->night_state, &PRIVATE_DATA->nights, now, false) == SCHEDULER_NIGHT_END) {
+			PRIVATE_DATA->due.plan_dirty = true;
+			return start_night_hook(device, HOOKS_NIGHT_END_ITEM, RUN_NIGHT_END_HOOK);
+		}
+	}
+	return false;
+}
+
 // handles the night boundaries at a decision; true when a hook was started
 bool process_night(indigo_device *device, time_t now, int slot) {
 	if (!PRIVATE_DATA->nights.valid) {
@@ -301,19 +312,17 @@ bool process_hold(indigo_device *device, time_t now, bool occupied) {
 			return true;
 		}
 	}
-	// the night end hook puts the equipment away at its boundary; a night start waits for the end of the hold
-	if (PRIVATE_DATA->nights.valid && PRIVATE_DATA->night_state.handled && PRIVATE_DATA->night_state.started) {
-		if (indigo_scheduler_night_decide(&PRIVATE_DATA->night_state, &PRIVATE_DATA->nights, now, false) == SCHEDULER_NIGHT_END) {
-			PRIVATE_DATA->due.plan_dirty = true;
-			if (start_night_hook(device, HOOKS_NIGHT_END_ITEM, RUN_NIGHT_END_HOOK)) {
-				return true;
-			}
-		}
+	// a night start waits for the end of the hold
+	if (process_night_end(device, now)) {
+		return true;
 	}
 	if (hold_safe(device, now)) {
-		return end_hold(device, now);
-	}
-	if (PRIVATE_DATA->safety.unsafe_now) {
+		if (!PRIVATE_DATA->paused) {
+			return end_hold(device, now);
+		}
+		// the hold ends after the pause, when the safe hook may run
+		set_reason(device, "paused");
+	} else if (PRIVATE_DATA->safety.unsafe_now) {
 		set_reason(device, PRIVATE_DATA->safety.unsafe_missing ? "no safety information, treated as unsafe" : "unsafe conditions");
 	} else {
 		double remaining = scheduler_safety_hold_remaining(&PRIVATE_DATA->safety, SETTINGS_SAFE_DELAY_ITEM->number.value, now);

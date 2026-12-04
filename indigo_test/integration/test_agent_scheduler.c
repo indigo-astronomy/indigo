@@ -8914,6 +8914,280 @@ static void commands_during_the_restore_are_answered(void) {
 	ASSERT_TRUE(task_matches("Kept1023", "STATE=QUEUED;FLAGS=disabled"));
 }
 
+// -------------------------------------------------------------------------------- Pause
+
+// AGENT_PAUSE_PROCESS.PAUSE_WAIT of the agent, answered in the state expected with a message
+static bool pause_scheduler(bool pause, indigo_property_state expected, char *message) {
+	unsigned before = revision(AGENT_PAUSE_PROCESS_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, pause);
+	return wait_property_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, before, expected, message);
+}
+
+// waits until AGENT_PAUSE_PROCESS of the Scripting Agent is Busy with PAUSE_WAIT on, or Ok with it off
+static bool wait_scripting_pause(bool paused, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		indigo_property *property = snapshot_of(SCRIPTING_AGENT_NAME, AGENT_PAUSE_PROCESS_PROPERTY_NAME);
+		indigo_item *item = property ? indigo_get_item(property, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME) : NULL;
+		bool ready = item && item->sw.value == paused && property->state == (paused ? INDIGO_BUSY_STATE : INDIGO_OK_STATE);
+		indigo_release_property(property);
+		if (ready) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the pause %s on the Scripting Agent, messages:\n%s\n", paused ? "on" : "off", scripting_messages);
+	return false;
+}
+
+// a pause is refused while the scheduler is stopped; the property is the standard one
+static void pause_refused_while_stopped(void) {
+	char message[INDIGO_VALUE_SIZE];
+	indigo_property *property = snapshot(AGENT_PAUSE_PROCESS_PROPERTY_NAME);
+	REQUIRE(property != NULL);
+	ASSERT_EQ_INT(INDIGO_SWITCH_VECTOR, property->type);
+	ASSERT_EQ_INT(INDIGO_RW_PERM, property->perm);
+	ASSERT_EQ_INT(INDIGO_ANY_OF_MANY_RULE, property->rule);
+	ASSERT_EQ_INT(1, property->count);
+	ASSERT_STREQ(AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, property->items[0].name);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, property->state);
+	indigo_release_property(property);
+	REQUIRE(pause_scheduler(true, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("The scheduler is not running", message);
+	ASSERT_TRUE(wait_process_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 1));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_STREQ("The scheduler is not paused", message);
+}
+
+// a pause while a task runs is set on the Scripting Agent, which holds the sequence before its next operation; the resume continues the same run
+static void pause_and_resume_a_running_task(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(3)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_STREQ("Scheduler paused", message);
+	ASSERT_TRUE(wait_scripting_pause(true, 5));
+	ASSERT_TRUE(wait_reason("paused", 5));
+	ASSERT_TRUE(wait_task("Work", "STATE=RUNNING;REASON=paused", 5));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_STREQ("The scheduler is already paused", message);
+	// the wait of the body ends, the sequence is held before its end
+	indigo_usleep(5000000);
+	ASSERT_TRUE(wait_sequence_state(INDIGO_BUSY_STATE, 1));
+	ASSERT_EQ_INT(0, count_messages("Task 'Work' completed"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Scheduler resumed", message);
+	ASSERT_TRUE(wait_scripting_pause(false, 5));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 10));
+	ASSERT_TRUE(wait_message("Task 'Next' completed", 1, 15));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
+	ASSERT_EQ_INT(1, count_scripting_messages("Sequence paused"));
+	ASSERT_TRUE(history_matches("Work", 0, "STATE=SUCCEEDED;REASON=-"));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_STREQ("The scheduler is not paused", message);
+}
+
+// while the scheduler waits, a pause starts nothing; the resume starts the task selected
+static void pause_while_waiting_starts_nothing(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_reason("no tasks", 5));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_STREQ("Scheduler paused", message);
+	ASSERT_TRUE(wait_reason("paused", 5));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	indigo_usleep(3000000);
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
+	ASSERT_TRUE(wait_reason("paused", 1));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	// nothing ran during the pause, so nothing was paused on the Scripting Agent
+	ASSERT_EQ_INT(0, count_scripting_messages("Sequence paused"));
+}
+
+// a sequence that ends during the pause is recorded; the scheduler stays paused until the resume
+static void run_ending_during_the_pause_is_recorded(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
+	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_TRUE(wait_scripting_pause(true, 5));
+	// an abort on the Scripting Agent ends the paused sequence and its pause
+	indigo_change_switch_property_1(&observer, SCRIPTING_AGENT_NAME, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	ASSERT_TRUE(wait_message("Task 'Work' failed", 1, 15));
+	ASSERT_TRUE(history_matches("Work", 0, "STATE=FAILED"));
+	ASSERT_TRUE(wait_scripting_pause(false, 5));
+	ASSERT_TRUE(wait_reason("paused", 5));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
+	ASSERT_TRUE(wait_process_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_message("Task 'Next' completed", 1, 15));
+}
+
+// the unsafe hold aborts a paused run and its unsafe hook runs unpaused; the hold ends only after the pause
+static void unsafe_hold_works_while_paused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n// @retry 1\n// @preempted retry\n" BODY_WAIT(30)));
+	REQUIRE(set_safety_hooks("Secure", ""));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(start_with_work_running());
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_TRUE(wait_scripting_pause(true, 5));
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 5));
+	ASSERT_TRUE(wait_message("Task 'Work' aborted by unsafe conditions, it will be retried", 1, 10));
+	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
+	ASSERT_TRUE(history_matches("Secure", 0, "KIND=hook;PRIORITY=hook unsafe;STATE=SUCCEEDED"));
+	ASSERT_EQ_INT(1, count_scripting_messages("Sequence paused"));
+	set_safety(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_reason("paused", 5));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(0, count_messages("Safe conditions"));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
+	ASSERT_TRUE(wait_process_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, INDIGO_BUSY_STATE, 1));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends", 1, 10));
+	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// the night end and the shutdown hooks start and run unpaused while the scheduler is paused; the stop clears the pause
+static void night_end_and_shutdown_hooks_run_while_paused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Morning\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(start_in_night("Morning", "Close"));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_TRUE(wait_reason("paused", 5));
+	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) + 3, true));
+	ASSERT_TRUE(wait_message("Hook 'Morning' completed", 1, 30));
+	ASSERT_TRUE(history_matches("Morning", 0, "KIND=hook;PRIORITY=hook night end;STATE=SUCCEEDED"));
+	ASSERT_TRUE(wait_reason("paused", 5));
+	// with nothing running the stop does not wait for the resume
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_process_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(0, count_scripting_messages("Sequence paused"));
+}
+
+// GRACEFUL_STOP lets the paused task finish after the resume, then the shutdown hook runs and the scheduler stops unpaused
+static void graceful_stop_while_paused_waits_for_the_resume(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(2)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_TRUE(wait_scripting_pause(true, 5));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	indigo_usleep(4000000);
+	ASSERT_EQ_INT(0, count_messages("Task 'Work' completed"));
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 10));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(message_position("Task 'Work' completed") < message_position("Starting hook 'Close'"));
+	ASSERT_TRUE(wait_process_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 1));
+}
+
+// ABORT aborts the paused task, the shutdown hook runs unpaused, the stop clears the pause; the next START is not paused
+static void abort_while_paused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Close\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n// @repeat 2\n" BODY_WAIT(30)));
+	REQUIRE(set_hooks("", "Close", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_TRUE(wait_scripting_pause(true, 5));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Work' aborted", 1, 15));
+	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_TRUE(message_position("Task 'Work' aborted") < message_position("Starting hook 'Close'"));
+	ASSERT_TRUE(wait_process_state(AGENT_PAUSE_PROCESS_PROPERTY_NAME, NULL, INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_scripting_pause(false, 5));
+	ASSERT_EQ_INT(1, count_scripting_messages("Sequence paused"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 15));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(1, count_scripting_messages("Sequence paused"));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// the STEP of SEQUENCE_STATE of the Scripting Agent, -1 when it is not known
+static int sequence_step(void) {
+	indigo_property *property = snapshot_of(SCRIPTING_AGENT_NAME, "SEQUENCE_STATE");
+	indigo_item *item = property ? indigo_get_item(property, "STEP") : NULL;
+	int step = item ? (int)item->number.value : -1;
+	indigo_release_property(property);
+	return step;
+}
+
+// a pause requested while the run is starting, before its sequence started, is set on the Scripting Agent when the run reaches the running phase; the sequence holds until the resume and the same run finishes
+static void pause_while_starting_reaches_the_sequence(void) {
+	char message[INDIGO_VALUE_SIZE];
+	// the body reports its result at once and starts its sequence 1.5 s later by a timer, within START_TIMEOUT of 3 s, so the run stays starting meanwhile
+	REQUIRE(upload("// @task Slow\nvar slow_sequence = new Sequence(scheduler_task.name);\nslow_sequence.wait(1);\nslow_sequence.wait(1);\nslow_sequence.wait(1);\nif (scheduler_task.estimate) { slow_sequence.start(); } else { indigo_set_timer(function() { slow_sequence.start(); }, 1.5); }\n"));
+	ASSERT_TRUE(wait_task("Slow", "STATE=QUEUED", 15));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(wait_message("Starting task 'Slow'", 1, 15));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	ASSERT_STREQ("Scheduler paused", message);
+	// the pause was answered before the sequence started, so nothing was set on the Scripting Agent yet
+	ASSERT_TRUE(sequence_state() != INDIGO_BUSY_STATE);
+	ASSERT_EQ_INT(0, count_scripting_messages("Sequence paused"));
+	// the run reaches the running phase and the pause is set for its sequence
+	ASSERT_TRUE(wait_sequence_state(INDIGO_BUSY_STATE, 10));
+	ASSERT_TRUE(wait_scripting_pause(true, 10));
+	ASSERT_TRUE(wait_task("Slow", "STATE=RUNNING;REASON=paused", 5));
+	// the step in progress ends, then the sequence holds: no step follows while paused
+	indigo_usleep(1500000);
+	int held = sequence_step();
+	REQUIRE(held >= 0);
+	for (int i = 0; i < 25; i++) {
+		indigo_usleep(100000);
+		ASSERT_EQ_INT(held, sequence_step());
+		ASSERT_EQ_INT(INDIGO_BUSY_STATE, sequence_state());
+	}
+	ASSERT_EQ_INT(0, count_messages("Task 'Slow' completed"));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_scripting_pause(false, 5));
+	ASSERT_TRUE(wait_message("Task 'Slow' completed", 1, 15));
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Slow'"));
+	ASSERT_EQ_INT(1, count_scripting_messages("Sequence paused"));
+	ASSERT_TRUE(history_matches("Slow", 0, "STATE=SUCCEEDED;REASON=-"));
+}
+
+// an urgent task is held while paused and preempts the running task after the resume
+static void urgent_task_is_held_while_paused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Long\n// @retry 1\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Long", "RUNNING", 15));
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	REQUIRE(urgent("// @task Flash\n" BODY_WAIT(1)));
+	indigo_usleep(3000000);
+	ASSERT_EQ_INT(0, count_messages("preempted"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Flash'"));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_message("Task 'Long' preempted by an urgent task, it will be retried", 1, 10));
+	ASSERT_TRUE(wait_message("Task 'Flash' completed", 1, 15));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
@@ -9169,6 +9443,16 @@ static const indigo_test_case cases[] = {
 	{ "restore_while_a_task_runs_keeps_the_passes", restore_while_a_task_runs_keeps_the_passes },
 	{ "restore_while_a_task_runs_keeps_the_unsafe_hold", restore_while_a_task_runs_keeps_the_unsafe_hold },
 	{ "restore_while_idle_and_started_keeps_the_unsafe_hold", restore_while_idle_and_started_keeps_the_unsafe_hold },
+	{ "pause_refused_while_stopped", pause_refused_while_stopped },
+	{ "pause_and_resume_a_running_task", pause_and_resume_a_running_task },
+	{ "pause_while_waiting_starts_nothing", pause_while_waiting_starts_nothing },
+	{ "run_ending_during_the_pause_is_recorded", run_ending_during_the_pause_is_recorded },
+	{ "unsafe_hold_works_while_paused", unsafe_hold_works_while_paused },
+	{ "night_end_and_shutdown_hooks_run_while_paused", night_end_and_shutdown_hooks_run_while_paused },
+	{ "graceful_stop_while_paused_waits_for_the_resume", graceful_stop_while_paused_waits_for_the_resume },
+	{ "abort_while_paused", abort_while_paused },
+	{ "urgent_task_is_held_while_paused", urgent_task_is_held_while_paused },
+	{ "pause_while_starting_reaches_the_sequence", pause_while_starting_reaches_the_sequence },
 };
 
 static const char *case_filter = NULL;

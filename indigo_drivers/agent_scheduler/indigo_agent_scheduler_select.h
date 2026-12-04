@@ -66,7 +66,7 @@ typedef enum {
 
 #define RUN_KIND_COUNT						9
 
-/** What the selection reads: the task records by slot, the slots of the tasks in ascending task ID order, the tasks of AGENT_SCHEDULER_HOOKS by kind as "#<id>" or a name (empty or NULL when not set, the RUN_TASK entry unused), the sky, the settings, the task being estimated and the run in progress.
+/** What the selection reads: the task records by slot, the slots of the tasks in ascending task ID order, the tasks of AGENT_SCHEDULER_HOOKS by kind as "#<id>" or a name (empty or NULL when not set, the RUN_TASK entry unused), the sky, the settings, the task being estimated, the run in progress and whether AGENT_PAUSE_PROCESS.PAUSE_WAIT pauses the scheduler.
  */
 typedef struct {
 	scheduler_task *tasks;
@@ -82,6 +82,7 @@ typedef struct {
 	run_kind kind;
 	int current;
 	time_t run_start;
+	bool paused;
 } scheduler_model;
 
 /** The outcome of a selection; the agent sets the reason that each one names.
@@ -119,6 +120,10 @@ typedef struct {
  */
 extern run_kind scheduler_hook_kind(const scheduler_model *model, scheduler_task *task);
 
+/** The hooks of the unsafe hold, the night end and the stop put the equipment away: AGENT_PAUSE_PROCESS.PAUSE_WAIT neither holds their start nor is forwarded to their sequence.
+ */
+extern bool scheduler_pause_exempt(run_kind kind);
+
 /** A task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task.
  */
 extern bool scheduler_is_hook(const scheduler_model *model, scheduler_task *task);
@@ -151,7 +156,7 @@ extern const char *scheduler_task_priority_text(const scheduler_model *model, sc
  */
 extern void scheduler_task_flags(const scheduler_model *model, scheduler_task *task, char *text, size_t size);
 
-/** The row of the task in AGENT_SCHEDULER_TASKS, SCHEDULER_TASKS_HEADER, without a line feed; next is the NEXT column (the planned start in ISO 8601 UTC) and last the LAST column (the ID and the state of the latest finished run), NULL or empty for "-".
+/** The row of the task in AGENT_SCHEDULER_TASKS, SCHEDULER_TASKS_HEADER, without a line feed; next is the NEXT column (the planned start in ISO 8601 UTC) and last the LAST column (the ID and the state of the latest finished run), NULL or empty for "-". The REASON of a running task is "paused" while the scheduler is paused.
  */
 extern void scheduler_task_row(const scheduler_model *model, scheduler_task *task, const char *next, const char *last, char *row, size_t size);
 

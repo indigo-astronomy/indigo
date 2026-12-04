@@ -100,6 +100,8 @@
 #define START_PROCESS_GRACEFUL_STOP_ITEM	(START_PROCESS_PROPERTY->items + 1)
 #define ABORT_PROCESS_PROPERTY		(PRIVATE_DATA->abort_process_property)
 #define ABORT_PROCESS_ABORT_ITEM	(ABORT_PROCESS_PROPERTY->items + 0)
+#define PAUSE_PROCESS_PROPERTY		(PRIVATE_DATA->pause_process_property)
+#define PAUSE_PROCESS_WAIT_ITEM		(PAUSE_PROCESS_PROPERTY->items + 0)
 #define STATE_PROPERTY						(PRIVATE_DATA->state_property)
 #define STATE_DONE_ITEM						(STATE_PROPERTY->items + 0)
 #define STATE_FAILED_ITEM					(STATE_PROPERTY->items + 1)
@@ -252,6 +254,7 @@ typedef struct {
 	indigo_property *task_command_property;
 	indigo_property *start_process_property;
 	indigo_property *abort_process_property;
+	indigo_property *pause_process_property;
 	indigo_property *state_property;
 	indigo_property *current_property;
 	indigo_property *settings_property;
@@ -330,6 +333,9 @@ typedef struct {
 	bool pass_queued;
 	bool pass_for_estimate;
 	bool started;
+	// AGENT_PAUSE_PROCESS.PAUSE_WAIT, a flag next to the run phase from START to the stop, and whether it is set on the Scripting Agent for the running sequence
+	bool paused;
+	bool pause_forwarded;
 	bool stop_requested;
 	bool automatic_stop;
 	indigo_property_state stop_state;
@@ -467,6 +473,8 @@ extern void set_reason(indigo_device *device, const char *reason);
 extern bool request_stop(indigo_device *device, indigo_property_state state, const char *text);
 extern void capture_original(indigo_device *device);
 extern void stop_scheduler(indigo_device *device, indigo_property_state state, const char *message);
+extern void set_paused(indigo_device *device, bool paused, const char *message);
+extern void forward_pause(indigo_device *device);
 extern void begin_stop(indigo_device *device, stop_reason reason);
 extern void start_task(indigo_device *device, int slot, run_kind kind);
 extern bool visibility_plan_kept(indigo_device *device);
@@ -483,6 +491,7 @@ extern int hook_slot(indigo_device *device, indigo_item *item);
 extern void send_hook_notice(indigo_device *device, const char *role, indigo_item *item);
 extern void refresh_nights(indigo_device *device, time_t now);
 extern bool start_night_hook(indigo_device *device, indigo_item *item, run_kind kind);
+extern bool process_night_end(indigo_device *device, time_t now);
 extern bool process_night(indigo_device *device, time_t now, int slot);
 extern void evaluate_safety(indigo_device *device, time_t now);
 extern bool hold_safe(indigo_device *device, time_t now);

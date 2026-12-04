@@ -329,8 +329,33 @@ void stop_scheduler(indigo_device *device, indigo_property_state state, const ch
 	PRIVATE_DATA->hold = HOLD_NONE;
 	// the last reason stays, a stopped scheduler does not follow the plan
 	PRIVATE_DATA->reason_follows_plan = false;
+	// the pause ends with the stop
+	if (PRIVATE_DATA->paused || PAUSE_PROCESS_PROPERTY->state != INDIGO_OK_STATE) {
+		set_paused(device, false, NULL);
+	}
 	check_process_transition(device, from);
 	set_scheduler_state(device, state, message);
+}
+
+// AGENT_PAUSE_PROCESS is Busy with PAUSE_WAIT on while the scheduler is paused, Ok with it off otherwise
+void set_paused(indigo_device *device, bool paused, const char *message) {
+	PRIVATE_DATA->paused = paused;
+	PAUSE_PROCESS_WAIT_ITEM->sw.value = paused;
+	PAUSE_PROCESS_PROPERTY->state = paused ? INDIGO_BUSY_STATE : INDIGO_OK_STATE;
+	if (message != NULL) {
+		indigo_update_property(device, PAUSE_PROCESS_PROPERTY, "%s", message);
+	} else {
+		indigo_update_property(device, PAUSE_PROCESS_PROPERTY, NULL);
+	}
+}
+
+// the pause of the scheduler is set on the Scripting Agent for a running task or hook, from the start of its sequence to its end; Sequencer.js pauses before the next operation and clears the pause when the sequence ends or is aborted, a hook exempt from the pause is never paused
+void forward_pause(indigo_device *device) {
+	if (PRIVATE_DATA->phase != RUN_RUNNING || scheduler_pause_exempt(PRIVATE_DATA->kind) || PRIVATE_DATA->paused == PRIVATE_DATA->pause_forwarded) {
+		return;
+	}
+	PRIVATE_DATA->pause_forwarded = PRIVATE_DATA->paused;
+	indigo_change_switch_property_1(agent_client, agent_name(device, ROLE_SCRIPTING), AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, PRIVATE_DATA->paused);
 }
 
 // the running record of a run that starts, SCHEDULER_DATA_MODEL.md section 3, with the priority column of the plan and the expected end and quality
@@ -642,6 +667,8 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->observed.run_received = false;
 	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
 	PRIVATE_DATA->result_received = false;
+	// the new sequence starts without a pause, see forward_pause()
+	PRIVATE_DATA->pause_forwarded = false;
 	PRIVATE_DATA->current = slot;
 	PRIVATE_DATA->kind = kind;
 	PRIVATE_DATA->run_start = time(NULL);
@@ -861,6 +888,8 @@ static void process_starting(indigo_device *device) {
 	}
 	if (PRIVATE_DATA->result_received && started) {
 		set_phase(device, RUN_RUNNING);
+		// a run started while the scheduler is paused, or paused while it was starting, waits on the Scripting Agent
+		forward_pause(device);
 		return;
 	}
 	if (indigo_monotonic_time() > PRIVATE_DATA->deadline) {
@@ -894,7 +923,8 @@ static void process_running(indigo_device *device, time_t now) {
 	if (PRIVATE_DATA->kind == RUN_TASK && !is_urgent(task) && (PRIVATE_DATA->due.dirty || indigo_monotonic_time() >= PRIVATE_DATA->due.next_check)) {
 		PRIVATE_DATA->due.dirty = false;
 		PRIVATE_DATA->due.next_check = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
-		int urgent = PRIVATE_DATA->started && !PRIVATE_DATA->stop_requested ? select_urgent(device, now) : -1;
+		// a pause holds the urgent tasks
+		int urgent = PRIVATE_DATA->started && !PRIVATE_DATA->stop_requested && !PRIVATE_DATA->paused ? select_urgent(device, now) : -1;
 		if (urgent >= 0) {
 			snprintf(PRIVATE_DATA->stop_message, sizeof(PRIVATE_DATA->stop_message), "by %s", PRIVATE_DATA->tasks[urgent].header.name);
 			begin_stop(device, STOP_PREEMPT);
@@ -1175,6 +1205,21 @@ static bool idle_hold(indigo_device *device, scheduler_idle *idle) {
 	return PRIVATE_DATA->hold != HOLD_NONE && process_hold(device, idle->now, idle->occupied);
 }
 
+// while paused no task, urgent task or hook starts but the night end hook; the shutdown and unsafe hooks have been started by the steps before
+static bool idle_paused(indigo_device *device, scheduler_idle *idle) {
+	if (!PRIVATE_DATA->paused) {
+		return false;
+	}
+	if (!idle->occupied && process_night_end(device, idle->now)) {
+		return true;
+	}
+	set_reason(device, "paused");
+	// the pause is not an idle period, and a decision without a hook ends a chain of hooks
+	PRIVATE_DATA->idle_since = 0;
+	PRIVATE_DATA->chain_slot = -1;
+	return true;
+}
+
 static bool idle_startup_hook(indigo_device *device, scheduler_idle *idle) {
 	if (PRIVATE_DATA->startup_pending) {
 		if (idle->occupied) {
@@ -1269,7 +1314,7 @@ static bool idle_hook(indigo_device *device, scheduler_idle *idle) {
 }
 
 // the idle decision, SCHEDULER.md "The decision point": the steps in this order, the first that decides ends it
-static const scheduler_idle_step idle_steps[] = { idle_not_started, idle_cancel_automatic_stop, idle_stop_requested, idle_throttle, idle_scripting_missing, idle_library_missing, idle_hold, idle_startup_hook, idle_all_finished, idle_select, idle_foreign_sequence, idle_night_hooks, idle_task, idle_hook };
+static const scheduler_idle_step idle_steps[] = { idle_not_started, idle_cancel_automatic_stop, idle_stop_requested, idle_throttle, idle_scripting_missing, idle_library_missing, idle_hold, idle_paused, idle_startup_hook, idle_all_finished, idle_select, idle_foreign_sequence, idle_night_hooks, idle_task, idle_hook };
 
 // -------------------------------------------------------------------------------- Pass
 
