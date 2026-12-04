@@ -1,0 +1,968 @@
+{
+  "schema_version": 1,
+  "ticket_id": "0d37f4f3-7dc0-4906-9916-86546a7a03cb",
+  "revision": 46,
+  "title": "indigo_agent_scheduler: date the SCHNIGHT FITS keyword by the site longitude, like the NIGHT column of the history",
+  "description": "Found in an independent planner/scheduler comparison (2026-12-04), confirmed by source inspection.\n\napply_context() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c (about line 269) writes SCHNIGHT from indigo_timetoisolocal(time(NULL) - 12 * 3600), i.e. the host's local time zone minus 12 h. The NIGHT column of AGENT_SCHEDULER_HISTORY, AGENT_SCHEDULER_PLAN and the history log comes from scheduler_night_date() in indigo_agent_scheduler_records.c (about line 129), which uses mean solar time at the site longitude minus 12 h (SCHEDULER_DATA_MODEL.md). When the server's time zone does not match the site (a server in UTC, a remote observatory), the FITS files and the history name different night dates for the same run.\n\nFix: compute SCHNIGHT with scheduler_night_date() and the site longitude used for the records (fall back consistently when no site is known), so FITS and history agree. Document SCHNIGHT accordingly in PROPERTIES.md / SCHEDULER.md, add a test with a site longitude far from the host time zone, and bump the driver version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-04T08:59:38.198443Z",
+  "status": "closed",
+  "branch": "ticket/0d37f4f3-7dc0-4906-9916-86546a7a03cb",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d5a036e8-f349-46c4-ad56-3f6aeba59bb3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:02:49.331259Z",
+          "last_activity_at": "2026-12-04T09:09:08.708528Z",
+          "ended_at": "2026-12-04T09:09:08.708528Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 379377.269,
+          "tokens": null
+        },
+        {
+          "attempt_id": "60c384bc-0eac-4ebd-a0e4-d5303adea547",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:11:49.773918Z",
+          "last_activity_at": "2026-12-04T09:14:10.208319Z",
+          "ended_at": "2026-12-04T09:14:10.208319Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 140434.401,
+          "tokens": null
+        },
+        {
+          "attempt_id": "967368e8-7402-45ff-8978-1d729a39a9ec",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:19:06.630256Z",
+          "last_activity_at": "2026-12-04T09:35:01.929473Z",
+          "ended_at": "2026-12-04T09:35:01.929473Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 955299.217,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T09:02:49.331259Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/0d37f4f3-7dc0-4906-9916-86546a7a03cb"
+        },
+        {
+          "at": "2026-12-04T09:09:08.708528Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-04T09:11:49.773918Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-04T09:14:10.208319Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-04T09:19:06.630256Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-04T09:35:01.929473Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1475110.887,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3622f8da-a880-4508-b79f-2ee1596311af",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-04T09:09:08.708571Z",
+          "last_activity_at": "2026-12-04T09:11:49.773822Z",
+          "ended_at": "2026-12-04T09:11:49.773822Z",
+          "outcome": {
+            "summary": "1) Flaky test, must fix: night_keyword_follows_the_site_longitude (indigo_test/integration/test_agent_scheduler.c, the candidate loop and REQUIRE(longitude >= 0), about lines 5898-5916) fails by REQUIRE every day between about 22:00 and 02:00 UTC for host time zones UTC-11..UTC+12 (UTC, Europe, the Americas, India; only UTC+13/+14 pass). Cause: site longitudes in (-180,180] only give night times from UTC-24h to UTC, so the date that differs from the host night lies within 2 h of the night-date change and the 2-hour margin rejects every candidate; at 00:00 UTC no longitude gives another date at all. Verified by simulating the loop for TZ offsets 0, -8, +2, +5.5, -12, +14 at 5-minute steps (failures 22:00-01:55 UTC). Fix: use a much smaller margin (the case lasts seconds; e.g. 10-15 min with finer steps) and, when no differing longitude exists, still run the case with a far longitude and assert only SCHNIGHT == site night == history NIGHT (skip the host-differs assertion), or otherwise make the case independent of the wall-clock hour. 2) Low: apply_context() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c:270) dates SCHNIGHT from time(NULL), while the running record dates NIGHT from PRIVATE_DATA->run_start (begin_run_record, line 381) and re-reads the longitude; across the night-date change (local mean noon) between the two calls they can differ. Use the record's already computed night (PRIVATE_DATA->records.running.night) or run_start so they are equal by construction. Otherwise correct: site_longitude() takes observed.mutex and the caller does not hold it; longitude source, 0 fallback and >180 wrap are the same as the records; docs (SCHEDULER.md, PROPERTIES.md, guide) match the code, and the %N claim is right (indigo_ccd_driver.c:1585 uses local time). Ran at 09:10 UTC: night_keyword and data_is_labelled under TZ=UTC, America/Los_Angeles, Pacific/Kiritimati pass; all 15 data_ cases pass under UTC; test-clean done.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 161065.251,
+          "tokens": null
+        },
+        {
+          "attempt_id": "74432d3e-63ba-44fa-aebe-b9eba1501344",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-04T09:14:10.208343Z",
+          "last_activity_at": "2026-12-04T09:19:06.630172Z",
+          "ended_at": "2026-12-04T09:19:06.630172Z",
+          "outcome": {
+            "summary": "Round 1 point 2 resolved: apply_context() (indigo_agent_scheduler_exec.c:269) copies records.running.night; its only caller start_task() (exec.c:675-676) calls begin_run_record() right before it for tasks, urgent tasks and hooks alike (hooks get no FITS anyway), dated at run_start with site_longitude(), so SCHNIGHT == history NIGHT by construction. Docs (PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md) are accurate. night_keyword_follows_the_site_longitude passes now under UTC, Pacific/Kiritimati, Pacific/Pago_Pago, America/Los_Angeles, Asia/Kolkata, Australia/Adelaide; all 15 data_ cases (TZ=Asia/Tokyo) and all 33 'night' cases (TZ=UTC) pass. DEFECT (round 1 point 1 not fully resolved): test_agent_scheduler.c:5944 passes host_utc_offset(now) to far_night_longitude(), but host_night_event() dates the host night with localtime(now - 12 h), i.e. the offset valid at now - 12 h. On a DST change day, when now is within about 1 h of local noon, the two offsets differ, far_night_longitude() reports differs=true for a site date that equals the real host night date, and ASSERT_EQ_INT(0, imager_events(host)) fails deterministically. A standalone simulation of the helpers over all of 2026 at 1-min steps found 120 failing minutes/year in Europe/Sofia, America/Los_Angeles and Australia/Sydney, 60 in America/Santiago, Pacific/Chatham and Australia/Lord_Howe, 0 in UTC/Kiritimati. Fix: call far_night_longitude(now, host_utc_offset(now - 12 * 3600), &differs); with that change the same simulation gives 0 failing minutes in every zone above, and the chosen site night still never changes within 120 s.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 296421.829,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cae12c75-379c-4310-ae61-13cb397950c9",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:35:01.929505Z",
+          "last_activity_at": "2026-12-04T09:36:40.903846Z",
+          "ended_at": "2026-12-04T09:36:40.903846Z",
+          "outcome": {
+            "summary": "Round 3: the DST defect is resolved. night_keyword_follows_the_site_longitude (test_agent_scheduler.c:5944) now passes host_utc_offset(now - 12 * 3600), so far_night_longitude() computes the host date as localtime(now - 12 h), exactly what host_night_event() (1220) prints. Simulated over 2026 in 5-min steps (105408 runs per zone) for Europe/Sofia, America/Los_Angeles, Australia/Sydney, America/Santiago, Australia/Lord_Howe, UTC and Pacific/Kiritimati: 'differs' never wrong and the chosen site date never changes within 120 s; the old host_utc_offset(now) gave 12-24 wrong runs per DST zone, so the simulation does reproduce the earlier defect. The real case passed under TZ=Europe/Sofia, America/Los_Angeles, Australia/Sydney, America/Santiago and UTC; all 15 data_ cases passed under Pacific/Kiritimati. Driver fix (exec.c:268, SCHNIGHT from records.running.night, begin_run_record at 675 just before apply_context at 676), docs (PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md) and DRIVER_VERSION 0x03000040 re-checked; no further defects. Full test_agent_scheduler suite not run. test-clean done, simulation files deleted.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 98974.341,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c9be8fd8-6861-419b-a9ab-8c2e468c0917",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T10:00:29.505760Z",
+          "last_activity_at": "2026-12-04T10:03:35.366411Z",
+          "ended_at": "2026-12-04T10:03:35.366411Z",
+          "outcome": {
+            "summary": "Post-merge review of 64a95a9cf. Conflict resolution correct: DRIVER_VERSION 0x03000040, above master's 0x0300003F. HEAD^2 == master (b7558507a); git diff master and git diff master...HEAD are identical and contain only this ticket's change (exec.c SCHNIGHT from records.running.night, version bump, SCHEDULER.md/PROPERTIES.md/INDIGO_SCHEDULER_GUIDE.md SCHNIGHT text, test helpers + night_keyword_follows_the_site_longitude). Auto-merged files coherent: master's out_of_range_altitude_limits_are_refused and its registration are present once, no duplicate case names in cases[], no conflict markers; PROPERTIES.md AGENT_SCHEDULER_SETTINGS carries master's altitude-limit text while AGENT_SCHEDULER_DATA carries the SCHNIGHT text; SCHEDULER.md hunks touch separate lines. Built worktree and ran test_agent_scheduler with INDIGO_TEST_CASE_FILTER: data_ 15/15, night 33/33 (incl. night_keyword_follows_the_site_longitude), altitude 5/5 (incl. out_of_range_altitude_limits_are_refused); night_keyword case also passes under TZ=UTC and Pacific/Kiritimati. Only pre-existing -Wformat-truncation warnings in unrelated code. test-clean run afterwards.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 185860.651,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T09:09:08.708571Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T09:11:49.773822Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) Flaky test, must fix: night_keyword_follows_the_site_longitude (indigo_test/integration/test_agent_scheduler.c, the candidate loop and REQUIRE(longitude >= 0), about lines 5898-5916) fails by REQUIRE every day between about 22:00 and 02:00 UTC for host time zones UTC-11..UTC+12 (UTC, Europe, the Americas, India; only UTC+13/+14 pass). Cause: site longitudes in (-180,180] only give night times from UTC-24h to UTC, so the date that differs from the host night lies within 2 h of the night-date change and the 2-hour margin rejects every candidate; at 00:00 UTC no longitude gives another date at all. Verified by simulating the loop for TZ offsets 0, -8, +2, +5.5, -12, +14 at 5-minute steps (failures 22:00-01:55 UTC). Fix: use a much smaller margin (the case lasts seconds; e.g. 10-15 min with finer steps) and, when no differing longitude exists, still run the case with a far longitude and assert only SCHNIGHT == site night == history NIGHT (skip the host-differs assertion), or otherwise make the case independent of the wall-clock hour. 2) Low: apply_context() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c:270) dates SCHNIGHT from time(NULL), while the running record dates NIGHT from PRIVATE_DATA->run_start (begin_run_record, line 381) and re-reads the longitude; across the night-date change (local mean noon) between the two calls they can differ. Use the record's already computed night (PRIVATE_DATA->records.running.night) or run_start so they are equal by construction. Otherwise correct: site_longitude() takes observed.mutex and the caller does not hold it; longitude source, 0 fallback and >180 wrap are the same as the records; docs (SCHEDULER.md, PROPERTIES.md, guide) match the code, and the %N claim is right (indigo_ccd_driver.c:1585 uses local time). Ran at 09:10 UTC: night_keyword and data_is_labelled under TZ=UTC, America/Los_Angeles, Pacific/Kiritimati pass; all 15 data_ cases pass under UTC; test-clean done."
+        },
+        {
+          "at": "2026-12-04T09:14:10.208343Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T09:19:06.630172Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 1 point 2 resolved: apply_context() (indigo_agent_scheduler_exec.c:269) copies records.running.night; its only caller start_task() (exec.c:675-676) calls begin_run_record() right before it for tasks, urgent tasks and hooks alike (hooks get no FITS anyway), dated at run_start with site_longitude(), so SCHNIGHT == history NIGHT by construction. Docs (PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md) are accurate. night_keyword_follows_the_site_longitude passes now under UTC, Pacific/Kiritimati, Pacific/Pago_Pago, America/Los_Angeles, Asia/Kolkata, Australia/Adelaide; all 15 data_ cases (TZ=Asia/Tokyo) and all 33 'night' cases (TZ=UTC) pass. DEFECT (round 1 point 1 not fully resolved): test_agent_scheduler.c:5944 passes host_utc_offset(now) to far_night_longitude(), but host_night_event() dates the host night with localtime(now - 12 h), i.e. the offset valid at now - 12 h. On a DST change day, when now is within about 1 h of local noon, the two offsets differ, far_night_longitude() reports differs=true for a site date that equals the real host night date, and ASSERT_EQ_INT(0, imager_events(host)) fails deterministically. A standalone simulation of the helpers over all of 2026 at 1-min steps found 120 failing minutes/year in Europe/Sofia, America/Los_Angeles and Australia/Sydney, 60 in America/Santiago, Pacific/Chatham and Australia/Lord_Howe, 0 in UTC/Kiritimati. Fix: call far_night_longitude(now, host_utc_offset(now - 12 * 3600), &differs); with that change the same simulation gives 0 failing minutes in every zone above, and the chosen site night still never changes within 120 s."
+        },
+        {
+          "at": "2026-12-04T09:35:01.929505Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T09:36:40.903846Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Round 3: the DST defect is resolved. night_keyword_follows_the_site_longitude (test_agent_scheduler.c:5944) now passes host_utc_offset(now - 12 * 3600), so far_night_longitude() computes the host date as localtime(now - 12 h), exactly what host_night_event() (1220) prints. Simulated over 2026 in 5-min steps (105408 runs per zone) for Europe/Sofia, America/Los_Angeles, Australia/Sydney, America/Santiago, Australia/Lord_Howe, UTC and Pacific/Kiritimati: 'differs' never wrong and the chosen site date never changes within 120 s; the old host_utc_offset(now) gave 12-24 wrong runs per DST zone, so the simulation does reproduce the earlier defect. The real case passed under TZ=Europe/Sofia, America/Los_Angeles, Australia/Sydney, America/Santiago and UTC; all 15 data_ cases passed under Pacific/Kiritimati. Driver fix (exec.c:268, SCHNIGHT from records.running.night, begin_run_record at 675 just before apply_context at 676), docs (PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md) and DRIVER_VERSION 0x03000040 re-checked; no further defects. Full test_agent_scheduler suite not run. test-clean done, simulation files deleted."
+        },
+        {
+          "at": "2026-12-04T10:00:29.505760Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T10:03:35.366411Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Post-merge review of 64a95a9cf. Conflict resolution correct: DRIVER_VERSION 0x03000040, above master's 0x0300003F. HEAD^2 == master (b7558507a); git diff master and git diff master...HEAD are identical and contain only this ticket's change (exec.c SCHNIGHT from records.running.night, version bump, SCHEDULER.md/PROPERTIES.md/INDIGO_SCHEDULER_GUIDE.md SCHNIGHT text, test helpers + night_keyword_follows_the_site_longitude). Auto-merged files coherent: master's out_of_range_altitude_limits_are_refused and its registration are present once, no duplicate case names in cases[], no conflict markers; PROPERTIES.md AGENT_SCHEDULER_SETTINGS carries master's altitude-limit text while AGENT_SCHEDULER_DATA carries the SCHNIGHT text; SCHEDULER.md hunks touch separate lines. Built worktree and ran test_agent_scheduler with INDIGO_TEST_CASE_FILTER: data_ 15/15, night 33/33 (incl. night_keyword_follows_the_site_longitude), altitude 5/5 (incl. out_of_range_altitude_limits_are_refused); night_keyword case also passes under TZ=UTC and Pacific/Kiritimati. Only pre-existing -Wformat-truncation warnings in unrelated code. test-clean run afterwards."
+        }
+      ],
+      "result": {
+        "summary": "Post-merge review of 64a95a9cf. Conflict resolution correct: DRIVER_VERSION 0x03000040, above master's 0x0300003F. HEAD^2 == master (b7558507a); git diff master and git diff master...HEAD are identical and contain only this ticket's change (exec.c SCHNIGHT from records.running.night, version bump, SCHEDULER.md/PROPERTIES.md/INDIGO_SCHEDULER_GUIDE.md SCHNIGHT text, test helpers + night_keyword_follows_the_site_longitude). Auto-merged files coherent: master's out_of_range_altitude_limits_are_refused and its registration are present once, no duplicate case names in cases[], no conflict markers; PROPERTIES.md AGENT_SCHEDULER_SETTINGS carries master's altitude-limit text while AGENT_SCHEDULER_DATA carries the SCHNIGHT text; SCHEDULER.md hunks touch separate lines. Built worktree and ran test_agent_scheduler with INDIGO_TEST_CASE_FILTER: data_ 15/15, night 33/33 (incl. night_keyword_follows_the_site_longitude), altitude 5/5 (incl. out_of_range_altitude_limits_are_refused); night_keyword case also passes under TZ=UTC and Pacific/Kiritimati. Only pre-existing -Wformat-truncation warnings in unrelated code. test-clean run afterwards.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 742322.072,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "975597ae-45e2-4b79-bd9a-7b917f55cf8f",
+      "event": "ticket/created",
+      "at": "2026-12-04T08:59:38.199124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "0a7bc23e-0031-41b2-b7ce-ff41b2982ddc",
+      "event": "ticket/confirmed",
+      "at": "2026-12-04T09:01:18.863207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "1ad1e628-3fde-4b6a-8955-e7ebcb58c298",
+      "event": "task/progress",
+      "at": "2026-12-04T09:02:49.331471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Implementation started on branch ticket/0d37f4f3-7dc0-4906-9916-86546a7a03cb"
+    },
+    {
+      "event_id": "3795b420-6615-42dc-b044-acb2bbacfb5d",
+      "event": "ticket/started",
+      "at": "2026-12-04T09:02:49.332471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/0d37f4f3-7dc0-4906-9916-86546a7a03cb",
+      "base": "master"
+    },
+    {
+      "event_id": "cc944878-3b85-4055-ba6e-27c14c8819b2",
+      "event": "task/progress",
+      "at": "2026-12-04T09:03:45.369143Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Implementer launched; reading SCHNIGHT and scheduler_night_date code",
+      "attempt_id": "d5a036e8-f349-46c4-ad56-3f6aeba59bb3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ffa9731b-a16a-443d-a519-9ad694da22a2",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:45.111262Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Fixing SCHNIGHT to use scheduler_night_date with the site longitude"
+    },
+    {
+      "event_id": "1369c217-3ccb-4e11-9c8a-77f9001637bc",
+      "event": "task/progress",
+      "at": "2026-12-04T09:05:58.469437Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Building libindigo and scheduler/scripting agents for integration tests"
+    },
+    {
+      "event_id": "171c64f3-ce67-4aff-8b8d-04737a6d4fea",
+      "event": "task/progress",
+      "at": "2026-12-04T09:07:47.996660Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Reproducing: new SCHNIGHT case against the unfixed driver"
+    },
+    {
+      "event_id": "cf357532-90c5-4377-b172-abb01d6a8702",
+      "event": "task/progress",
+      "at": "2026-12-04T09:08:18.810499Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Running scheduler data-context integration cases with the fix in several TZs"
+    },
+    {
+      "event_id": "3fd1fed3-7fe1-4995-9f4b-e9ae666e1aaf",
+      "event": "task/progress",
+      "at": "2026-12-04T09:08:47.043488Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1c2f5e0f-b8a6-4506-bee9-d2619351199c",
+      "event": "task/progress",
+      "at": "2026-12-04T09:08:47.084447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "95efc44c-94ad-419c-baf7-5112e0dd5843",
+      "event": "check/passed",
+      "at": "2026-12-04T09:08:47.089134Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "55e06d12cbc41f6277c34d009bc52afd447c7107",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e6aafce2-9f77-43b7-ba8b-c7dce05e442b",
+      "event": "ticket/note",
+      "at": "2026-12-04T09:08:53.505333Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: new integration case night_keyword_follows_the_site_longitude (site longitude chosen so its mean-solar night date differs from the host-TZ night date, 2+ h from the date change) failed against the unfixed driver under TZ=UTC and TZ=Pacific/Kiritimati: SCHNIGHT carried the host-TZ date. After the fix (SCHNIGHT from scheduler_night_date(time(NULL), site_longitude(device)), longitude 0 when no site, as the records) it passes under TZ=UTC, Pacific/Kiritimati, America/Los_Angeles and Europe/Sofia, and asserts the history NIGHT column matches. All 15 'data_' cases (incl. data_is_labelled_before_the_first_step, whose expectation now uses the site longitude) pass. Full test_agent_scheduler suite not run. Docs: %N of the CCD file name template still uses the server time zone; SCHEDULER.md and the user guide now say SCHNIGHT equals the NIGHT column and may differ from %N.",
+      "tokens": null
+    },
+    {
+      "event_id": "c5965fc0-5a1f-4109-af6c-f58c506c4f5f",
+      "event": "task/progress",
+      "at": "2026-12-04T09:09:08.708641Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c726a5e4-5be0-4d03-be73-b2cfc547a8fb",
+      "event": "review/started",
+      "at": "2026-12-04T09:09:08.709287Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "1d403f77-e7b9-4e48-a40e-7210a3e01144",
+      "event": "task/progress",
+      "at": "2026-12-04T09:09:23.506027Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Reviewer started: reading the SCHNIGHT diff",
+      "attempt_id": "3622f8da-a880-4508-b79f-2ee1596311af",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "81f05963-2e34-480b-8e2d-69dd999341c3",
+      "event": "task/progress",
+      "at": "2026-12-04T09:10:35.503642Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Running scheduler integration cases night_keyword and data_ in the worktree"
+    },
+    {
+      "event_id": "aa1aebdf-df28-494e-9f24-365f466880b6",
+      "event": "task/progress",
+      "at": "2026-12-04T09:11:49.773909Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "9fc2c553-aa6f-4d3c-9f4b-89ac935c8754",
+      "event": "task/progress",
+      "at": "2026-12-04T09:11:49.773947Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "1c4b521f-7ecb-45f5-b768-578c480d3aa9",
+      "event": "review/changes_requested",
+      "at": "2026-12-04T09:11:49.774600Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "55e06d12cbc41f6277c34d009bc52afd447c7107"
+    },
+    {
+      "event_id": "19c85218-d572-42c4-914d-a060c93b41cb",
+      "event": "task/progress",
+      "at": "2026-12-04T09:13:24.439073Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Review fixes: rerunning the SCHNIGHT case in several TZs and the data_ cases"
+    },
+    {
+      "event_id": "040d6d08-7f60-4174-92da-74d368042ed5",
+      "event": "task/progress",
+      "at": "2026-12-04T09:13:56.263047Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "95eefe53-44bc-4319-8b80-69805781a831",
+      "event": "task/progress",
+      "at": "2026-12-04T09:13:56.301881Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b378cedd-b66a-4f24-b7ad-87204db6fbc3",
+      "event": "check/passed",
+      "at": "2026-12-04T09:13:56.307811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "5733c4914aad103ff95b521f0663a723a0dc25f0",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "fbce891b-b2dd-43f4-9b42-0a0899209b0f",
+      "event": "ticket/note",
+      "at": "2026-12-04T09:13:56.446153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review round 1 fixes: SCHNIGHT now copies the running record's NIGHT (begin_run_record runs just before apply_context, dated at run_start with the same longitude), so FITS and history agree by construction. The test selects among longitudes in 1.25-degree steps with a 15-minute margin from the night-date change, preferring a date different from the host night and otherwise the longitude farthest from the host zone; near 00:00 UTC, where no longitude differs, only SCHNIGHT == site night == history NIGHT is asserted. A standalone simulation of the selection (48 h at 1-min steps x host offsets -12..+14 h at 15 min, 302400 runs) found no case where the chosen date changes within 120 s or 'differs' is wrong; about 2% of runs have no differing date. Case passes under TZ=UTC, Pacific/Kiritimati, Pacific/Pago_Pago, Europe/Sofia; all 15 data_ cases pass.",
+      "tokens": null
+    },
+    {
+      "event_id": "57dbf828-ee9e-43fb-b165-46da924fb5ba",
+      "event": "task/progress",
+      "at": "2026-12-04T09:14:10.208426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1e81f6a8-fe47-414f-8e59-1131c9c7fde8",
+      "event": "review/started",
+      "at": "2026-12-04T09:14:10.209112Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f1af427e-556b-453f-af95-9c1ad9a8bd76",
+      "event": "task/progress",
+      "at": "2026-12-04T09:14:21.605434Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Second-round review: reading the diff",
+      "attempt_id": "74432d3e-63ba-44fa-aebe-b9eba1501344",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c9defd53-4c95-4ce4-8b69-116aaba3fab3",
+      "event": "task/progress",
+      "at": "2026-12-04T09:14:55.015999Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Building and running night/data_ scheduler cases under several TZ values"
+    },
+    {
+      "event_id": "f0523ae5-9506-4a77-b624-304b31e9c3c2",
+      "event": "task/progress",
+      "at": "2026-12-04T09:19:06.630247Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "f118665a-e46d-45c0-9b26-909097bef9e1",
+      "event": "task/progress",
+      "at": "2026-12-04T09:19:06.630285Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "2d197426-afd8-414b-b71f-95926ea09d23",
+      "event": "review/changes_requested",
+      "at": "2026-12-04T09:19:06.630947Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "5733c4914aad103ff95b521f0663a723a0dc25f0"
+    },
+    {
+      "event_id": "1e768201-d57e-47f9-a63c-271cf7b9190b",
+      "event": "question/asked",
+      "at": "2026-12-04T09:19:20.979459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Second review asked for changes: the test night_keyword_follows_the_site_longitude passes the host UTC offset at now to far_night_longitude() while host_night_event() dates the host night with the offset 12 h earlier; on DST change days it fails for 1-2 h around local noon (simulated over 2026). Proposed one-line fix: host_utc_offset(now - 12 * 3600), simulated with zero failures. Approve sending it back to the implementer for that fix and a third review?"
+    },
+    {
+      "event_id": "98a1273c-4234-49df-82a2-df5c71a52531",
+      "event": "question/answered",
+      "at": "2026-12-04T09:34:25.640486Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: yes - send it back to the implementer for the one-line fix host_utc_offset(now - 12 * 3600), then a third review."
+    },
+    {
+      "event_id": "9c4e06f5-f9ee-4578-99a5-a8a4e8f55b63",
+      "event": "task/progress",
+      "at": "2026-12-04T09:34:33.162605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Review round 2: host offset 12 h earlier; rerunning the SCHNIGHT case"
+    },
+    {
+      "event_id": "6344c86f-d6ff-4dd6-a292-934af8f17cf3",
+      "event": "task/progress",
+      "at": "2026-12-04T09:34:47.453343Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "99e8b1b1-f555-4f2d-b2bb-7540b3868290",
+      "event": "task/progress",
+      "at": "2026-12-04T09:34:47.502677Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57332074-89d7-4559-8e37-ff4a0f1e441f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "009fb512-9848-4e22-a2ca-5b4b6713159f",
+      "event": "check/passed",
+      "at": "2026-12-04T09:34:47.511670Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4445f42d6eba4321a26bd297857fbc5aadd865b2",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "bd959664-f83a-4b91-9a92-ee29ac3ca124",
+      "event": "task/progress",
+      "at": "2026-12-04T09:35:01.929705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8a282b00-97e2-44e0-964a-70cc87ac7527",
+      "event": "review/started",
+      "at": "2026-12-04T09:35:01.931044Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "7a04c531-f176-4c65-bb31-d8bce69372b0",
+      "event": "task/progress",
+      "at": "2026-12-04T09:35:05.051972Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Reviewer round 3 started",
+      "attempt_id": "cae12c75-379c-4310-ae61-13cb397950c9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ebde1397-6086-43f3-be91-42f928e6c5df",
+      "event": "task/progress",
+      "at": "2026-12-04T09:35:29.595038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Simulating host night offset fix over a year in four DST zones"
+    },
+    {
+      "event_id": "b7659ec0-c40d-446e-a0fc-22a02dfa179b",
+      "event": "task/progress",
+      "at": "2026-12-04T09:35:57.039780Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Building and running night_keyword case under several TZ values"
+    },
+    {
+      "event_id": "963e7614-a82c-4bd3-98f4-ee8d1f294bfe",
+      "event": "task/progress",
+      "at": "2026-12-04T09:36:40.903940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f4c2ba98-e891-4e07-a1ae-4ea5b499b9a9",
+      "event": "review/passed",
+      "at": "2026-12-04T09:36:40.904797Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4445f42d6eba4321a26bd297857fbc5aadd865b2"
+    },
+    {
+      "event_id": "24f14b13-24e3-4d66-bc69-9c81474d6d1b",
+      "event": "ticket/title_changed",
+      "at": "2026-12-04T09:59:49.772503Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: FITS SCHNIGHT uses the server's local time while the NIGHT column uses the site longitude",
+      "title": "indigo_agent_scheduler: date the SCHNIGHT FITS keyword by the site longitude, like the NIGHT column of the history"
+    },
+    {
+      "event_id": "922eee15-9abf-43fd-b09a-fa62e9975d46",
+      "event": "task/progress",
+      "at": "2026-12-04T10:00:29.264853Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ff29e735-1b9f-40a2-a417-a76be5b031b9",
+      "event": "task/progress",
+      "at": "2026-12-04T10:00:29.309215Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "06b334f2-8615-4ab9-83a2-9d2af5dbe311",
+      "event": "check/passed",
+      "at": "2026-12-04T10:00:29.317153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "64a95a9cf364900197f20fa40c29b201f9ed0f84",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "cb4d9abe-a15f-46c3-a1cb-a86f3939f6ca",
+      "event": "task/progress",
+      "at": "2026-12-04T10:00:29.505855Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Review started"
+    },
+    {
+      "event_id": "0733dfca-b921-44e5-a6c4-d23f94e01627",
+      "event": "review/started",
+      "at": "2026-12-04T10:00:29.506645Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "a8cd8e15-b14a-4af0-ae20-34e70548fd71",
+      "event": "task/progress",
+      "at": "2026-12-04T10:00:43.437497Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Reviewing merge 64a95a9cf: conflict resolution and auto-merged files",
+      "attempt_id": "c9be8fd8-6861-419b-a9ab-8c2e468c0917",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "030e0ad5-29ae-4902-8bd9-14d26aef9fb0",
+      "event": "task/progress",
+      "at": "2026-12-04T10:00:53.232567Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Building worktree and running integration cases data_, night, altitude"
+    },
+    {
+      "event_id": "b90a48b2-7c2b-4ae2-927d-a78024692ca6",
+      "event": "task/progress",
+      "at": "2026-12-04T10:03:35.366500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2ddb4611-1a61-4fc5-b04f-022288d330c8",
+      "event": "review/passed",
+      "at": "2026-12-04T10:03:35.367602Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9fe5b95-bb77-4f77-b698-9981a50b79d4",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "64a95a9cf364900197f20fa40c29b201f9ed0f84"
+    },
+    {
+      "event_id": "f1aa9e9f-7873-4bab-83a8-2287738d565c",
+      "event": "ticket/closed",
+      "at": "2026-12-04T10:03:53.663917Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T10:03:53.663881Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "d3debb06cef9af01746535e77b7deba7d5f76aae"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "55e06d12cbc41f6277c34d009bc52afd447c7107",
+        "tree": "e2efb8484cd8381a09fc725167fec26f6b89ff4f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T09:08:47.083737Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0d37f4f3-7dc0-4906-9916-86546a7a03cb/e2efb8484cd8-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "5733c4914aad103ff95b521f0663a723a0dc25f0",
+        "tree": "5dde85b48e25e1b66ccf8621edec21e85dbb099b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T09:13:56.300736Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0d37f4f3-7dc0-4906-9916-86546a7a03cb/5dde85b48e25-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4445f42d6eba4321a26bd297857fbc5aadd865b2",
+        "tree": "888e4b0b37ef399eedfc78d7d7f8281fc0ab30ef",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T09:34:47.501480Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0d37f4f3-7dc0-4906-9916-86546a7a03cb/888e4b0b37ef-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "64a95a9cf364900197f20fa40c29b201f9ed0f84",
+        "tree": "802ba81cd9464d0620a2a39410eb3d54a78ddfea",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T10:00:29.307975Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0d37f4f3-7dc0-4906-9916-86546a7a03cb/802ba81cd946-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) Flaky test, must fix: night_keyword_follows_the_site_longitude (indigo_test/integration/test_agent_scheduler.c, the candidate loop and REQUIRE(longitude >= 0), about lines 5898-5916) fails by REQUIRE every day between about 22:00 and 02:00 UTC for host time zones UTC-11..UTC+12 (UTC, Europe, the Americas, India; only UTC+13/+14 pass). Cause: site longitudes in (-180,180] only give night times from UTC-24h to UTC, so the date that differs from the host night lies within 2 h of the night-date change and the 2-hour margin rejects every candidate; at 00:00 UTC no longitude gives another date at all. Verified by simulating the loop for TZ offsets 0, -8, +2, +5.5, -12, +14 at 5-minute steps (failures 22:00-01:55 UTC). Fix: use a much smaller margin (the case lasts seconds; e.g. 10-15 min with finer steps) and, when no differing longitude exists, still run the case with a far longitude and assert only SCHNIGHT == site night == history NIGHT (skip the host-differs assertion), or otherwise make the case independent of the wall-clock hour. 2) Low: apply_context() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c:270) dates SCHNIGHT from time(NULL), while the running record dates NIGHT from PRIVATE_DATA->run_start (begin_run_record, line 381) and re-reads the longitude; across the night-date change (local mean noon) between the two calls they can differ. Use the record's already computed night (PRIVATE_DATA->records.running.night) or run_start so they are equal by construction. Otherwise correct: site_longitude() takes observed.mutex and the caller does not hold it; longitude source, 0 fallback and >180 wrap are the same as the records; docs (SCHEDULER.md, PROPERTIES.md, guide) match the code, and the %N claim is right (indigo_ccd_driver.c:1585 uses local time). Ran at 09:10 UTC: night_keyword and data_is_labelled under TZ=UTC, America/Los_Angeles, Pacific/Kiritimati pass; all 15 data_ cases pass under UTC; test-clean done.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "55e06d12cbc41f6277c34d009bc52afd447c7107",
+        "tree": "e2efb8484cd8381a09fc725167fec26f6b89ff4f",
+        "at": "2026-12-04T09:11:49.773792Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Round 1 point 2 resolved: apply_context() (indigo_agent_scheduler_exec.c:269) copies records.running.night; its only caller start_task() (exec.c:675-676) calls begin_run_record() right before it for tasks, urgent tasks and hooks alike (hooks get no FITS anyway), dated at run_start with site_longitude(), so SCHNIGHT == history NIGHT by construction. Docs (PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md) are accurate. night_keyword_follows_the_site_longitude passes now under UTC, Pacific/Kiritimati, Pacific/Pago_Pago, America/Los_Angeles, Asia/Kolkata, Australia/Adelaide; all 15 data_ cases (TZ=Asia/Tokyo) and all 33 'night' cases (TZ=UTC) pass. DEFECT (round 1 point 1 not fully resolved): test_agent_scheduler.c:5944 passes host_utc_offset(now) to far_night_longitude(), but host_night_event() dates the host night with localtime(now - 12 h), i.e. the offset valid at now - 12 h. On a DST change day, when now is within about 1 h of local noon, the two offsets differ, far_night_longitude() reports differs=true for a site date that equals the real host night date, and ASSERT_EQ_INT(0, imager_events(host)) fails deterministically. A standalone simulation of the helpers over all of 2026 at 1-min steps found 120 failing minutes/year in Europe/Sofia, America/Los_Angeles and Australia/Sydney, 60 in America/Santiago, Pacific/Chatham and Australia/Lord_Howe, 0 in UTC/Kiritimati. Fix: call far_night_longitude(now, host_utc_offset(now - 12 * 3600), &differs); with that change the same simulation gives 0 failing minutes in every zone above, and the chosen site night still never changes within 120 s.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "5733c4914aad103ff95b521f0663a723a0dc25f0",
+        "tree": "5dde85b48e25e1b66ccf8621edec21e85dbb099b",
+        "at": "2026-12-04T09:19:06.630147Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Round 3: the DST defect is resolved. night_keyword_follows_the_site_longitude (test_agent_scheduler.c:5944) now passes host_utc_offset(now - 12 * 3600), so far_night_longitude() computes the host date as localtime(now - 12 h), exactly what host_night_event() (1220) prints. Simulated over 2026 in 5-min steps (105408 runs per zone) for Europe/Sofia, America/Los_Angeles, Australia/Sydney, America/Santiago, Australia/Lord_Howe, UTC and Pacific/Kiritimati: 'differs' never wrong and the chosen site date never changes within 120 s; the old host_utc_offset(now) gave 12-24 wrong runs per DST zone, so the simulation does reproduce the earlier defect. The real case passed under TZ=Europe/Sofia, America/Los_Angeles, Australia/Sydney, America/Santiago and UTC; all 15 data_ cases passed under Pacific/Kiritimati. Driver fix (exec.c:268, SCHNIGHT from records.running.night, begin_run_record at 675 just before apply_context at 676), docs (PROPERTIES.md, SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md) and DRIVER_VERSION 0x03000040 re-checked; no further defects. Full test_agent_scheduler suite not run. test-clean done, simulation files deleted.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "4445f42d6eba4321a26bd297857fbc5aadd865b2",
+        "tree": "888e4b0b37ef399eedfc78d7d7f8281fc0ab30ef",
+        "at": "2026-12-04T09:36:40.903811Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Post-merge review of 64a95a9cf. Conflict resolution correct: DRIVER_VERSION 0x03000040, above master's 0x0300003F. HEAD^2 == master (b7558507a); git diff master and git diff master...HEAD are identical and contain only this ticket's change (exec.c SCHNIGHT from records.running.night, version bump, SCHEDULER.md/PROPERTIES.md/INDIGO_SCHEDULER_GUIDE.md SCHNIGHT text, test helpers + night_keyword_follows_the_site_longitude). Auto-merged files coherent: master's out_of_range_altitude_limits_are_refused and its registration are present once, no duplicate case names in cases[], no conflict markers; PROPERTIES.md AGENT_SCHEDULER_SETTINGS carries master's altitude-limit text while AGENT_SCHEDULER_DATA carries the SCHNIGHT text; SCHEDULER.md hunks touch separate lines. Built worktree and ran test_agent_scheduler with INDIGO_TEST_CASE_FILTER: data_ 15/15, night 33/33 (incl. night_keyword_follows_the_site_longitude), altitude 5/5 (incl. out_of_range_altitude_limits_are_refused); night_keyword case also passes under TZ=UTC and Pacific/Kiritimati. Only pre-existing -Wformat-truncation warnings in unrelated code. test-clean run afterwards.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "64a95a9cf364900197f20fa40c29b201f9ed0f84",
+        "tree": "802ba81cd9464d0620a2a39410eb3d54a78ddfea",
+        "at": "2026-12-04T10:03:35.366370Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-04T09:08:53.504784Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: new integration case night_keyword_follows_the_site_longitude (site longitude chosen so its mean-solar night date differs from the host-TZ night date, 2+ h from the date change) failed against the unfixed driver under TZ=UTC and TZ=Pacific/Kiritimati: SCHNIGHT carried the host-TZ date. After the fix (SCHNIGHT from scheduler_night_date(time(NULL), site_longitude(device)), longitude 0 when no site, as the records) it passes under TZ=UTC, Pacific/Kiritimati, America/Los_Angeles and Europe/Sofia, and asserts the history NIGHT column matches. All 15 'data_' cases (incl. data_is_labelled_before_the_first_step, whose expectation now uses the site longitude) pass. Full test_agent_scheduler suite not run. Docs: %N of the CCD file name template still uses the server time zone; SCHEDULER.md and the user guide now say SCHNIGHT equals the NIGHT column and may differ from %N.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T09:13:56.445520Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review round 1 fixes: SCHNIGHT now copies the running record's NIGHT (begin_run_record runs just before apply_context, dated at run_start with the same longitude), so FITS and history agree by construction. The test selects among longitudes in 1.25-degree steps with a 15-minute margin from the night-date change, preferring a date different from the host night and otherwise the longitude farthest from the host zone; near 00:00 UTC, where no longitude differs, only SCHNIGHT == site night == history NIGHT is asserted. A standalone simulation of the selection (48 h at 1-min steps x host offsets -12..+14 h at 15 min, 302400 runs) found no case where the chosen date changes within 120 s or 'differs' is wrong; about 2% of runs have no differing date. Case passes under TZ=UTC, Pacific/Kiritimati, Pacific/Pago_Pago, Europe/Sofia; all 15 data_ cases pass.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Second review asked for changes: the test night_keyword_follows_the_site_longitude passes the host UTC offset at now to far_night_longitude() while host_night_event() dates the host night with the offset 12 h earlier; on DST change days it fails for 1-2 h around local noon (simulated over 2026). Proposed one-line fix: host_utc_offset(now - 12 * 3600), simulated with zero failures. Approve sending it back to the implementer for that fix and a third review?",
+        "at": "2026-12-04T09:19:20.978746Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner: yes - send it back to the implementer for the one-line fix host_utc_offset(now - 12 * 3600), then a third review.",
+        "answered_at": "2026-12-04T09:34:25.639467Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "d3debb06cef9af01746535e77b7deba7d5f76aae",
+      "tree": "802ba81cd9464d0620a2a39410eb3d54a78ddfea",
+      "base": "master",
+      "at": "2026-12-04T10:03:53.410763Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-04T08:59:38.198443Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-04T09:01:18.863044Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2217432.959,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 7
+    }
+  },
+  "journal": {
+    "entries": 70,
+    "sha256": "cd12c7177a698499d67b265d8212c32b2a6aa587f6abf948c34cd894725d8bed"
+  }
+}
