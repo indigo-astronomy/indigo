@@ -129,7 +129,22 @@ static observation *find(const char *device, const char *name) {
 	return free_entry;
 }
 
+// the agent itself, as the bus passes it to the observer; a handler of the test queued on it holds the agent's queue, so that the requests sent meanwhile are queued behind it in one burst
+static indigo_device *agent_device;
+static atomic_bool hold_reached, hold_released;
+
+static void hold_handler(indigo_device *device) {
+	atomic_store(&hold_reached, true);
+	// never longer than 10 s, a failed case must not leave the agent stuck
+	for (int i = 0; i < 1000 && !atomic_load(&hold_released); i++) {
+		indigo_usleep(10000);
+	}
+}
+
 static indigo_result observe(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (device != NULL && !strcmp(device->name, AGENT)) {
+		agent_device = device;
+	}
 	pthread_mutex_lock(&cache_mutex);
 	observation *entry = find(property->device, property->name);
 	if (entry) {
@@ -690,6 +705,32 @@ static bool change_text(const char *name, const char *item, const char *value, i
 	const char *values[] = { value };
 	indigo_change_text_property(&observer, AGENT, name, 1, items, values);
 	return wait_property_state(name, before, expected, message);
+}
+
+// holds the agent's handler queue until release_hold()
+static bool hold(void) {
+	CHECK(agent_device != NULL);
+	atomic_store(&hold_reached, false);
+	atomic_store(&hold_released, false);
+	indigo_execute_handler(agent_device, hold_handler);
+	for (int i = 0; i < 500; i++) {
+		if (atomic_load(&hold_reached)) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the hold of the agent's queue\n");
+	return false;
+}
+
+static void release_hold(void) {
+	atomic_store(&hold_released, true);
+}
+
+static void send_text(const char *name, const char *item, const char *value) {
+	const char *items[] = { item };
+	const char *values[] = { value };
+	indigo_change_text_property(&observer, AGENT, name, 1, items, values);
 }
 
 // the task list is published at the end of the agent's pass, after the reply "Task #<id> '<name>' added"; the upload returns once the list has the task
@@ -1704,6 +1745,52 @@ static void store_edit_and_delete(void) {
 	ASSERT_TRUE(wait_task_gone("Gamma", 5));
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Gamma", INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "not found") != NULL);
+}
+
+// an edit queued behind the delete of its task is answered with Alert, the task stays deleted
+static void edit_of_a_task_deleted_while_queued(void) {
+	REQUIRE(upload("// @task Alpha\n" BODY_WAIT(1)));
+	bool held = hold();
+	if (held) {
+		send_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#1");
+		send_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Edited\n" BODY_WAIT(2));
+	}
+	release_hold();
+	REQUIRE(held);
+	ASSERT_TRUE(wait_message("Task #1 no longer exists", 1, 5));
+	ASSERT_TRUE(wait_task_gone("Alpha", 5));
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1") == NULL);
+	ASSERT_FALSE(task_matches("Edited", "ID=#1"));
+	indigo_property *property = snapshot(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME);
+	REQUIRE(property != NULL);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, property->state);
+	indigo_release_property(property);
+}
+
+// an edit queued behind the delete of its task, whose slot a new task takes before the edit is handled, leaves the new task alone
+static void edit_of_a_deleted_task_leaves_the_task_in_its_slot_alone(void) {
+	REQUIRE(upload("// @task Alpha\n" BODY_WAIT(1)));
+	bool held = hold();
+	if (held) {
+		send_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#1");
+		send_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Beta\n" BODY_WAIT(1));
+		send_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Edited\n" BODY_WAIT(2));
+	}
+	release_hold();
+	REQUIRE(held);
+	ASSERT_TRUE(wait_message("Task #2 'Beta' added", 1, 5));
+	ASSERT_TRUE(wait_message("Task #1 no longer exists", 1, 5));
+	ASSERT_TRUE(wait_task("Beta", "ID=#2", 5));
+	ASSERT_TRUE(wait_task_gone("Alpha", 5));
+	ASSERT_FALSE(task_matches("Edited", "ID=#1") || task_matches("Edited", "ID=#2"));
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1") == NULL);
+	// the property of the slot, now AGENT_SCHEDULER_TASK_2, is not left Busy and keeps the text of Beta
+	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_2");
+	REQUIRE(task != NULL);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, task->state);
+	ASSERT_STREQ("Beta", task->label);
+	ASSERT_TRUE(strstr(indigo_get_text_item_value(task->items), "wait(1)") != NULL);
+	indigo_release_property(task);
 }
 
 // the commands name a task by "#<id>" or by its name; the task list lists the tasks in ID order, items named by the ID
@@ -9298,6 +9385,8 @@ static void urgent_task_is_held_while_paused(void) {
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
+	{ "edit_of_a_task_deleted_while_queued", edit_of_a_task_deleted_while_queued },
+	{ "edit_of_a_deleted_task_leaves_the_task_in_its_slot_alone", edit_of_a_deleted_task_leaves_the_task_in_its_slot_alone },
 	{ "commands_by_id_and_name", commands_by_id_and_name },
 	{ "name_starting_with_hash_is_refused", name_starting_with_hash_is_refused },
 	{ "run_order_by_priority", run_order_by_priority },

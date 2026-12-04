@@ -798,6 +798,24 @@ void command_handler(indigo_device *device, void *data) {
 	}
 	pthread_mutex_unlock(&PRIVATE_DATA->command_mutex);
 	indigo_property *request = command->property;
+	// a task deleted after the request was queued leaves its slot free or to a new task, whose property is the same object under another name
+	bool task_target = false, task_found = false;
+	for (int i = 0; i < MAX_TASKS && !task_target; i++) {
+		scheduler_task *task = PRIVATE_DATA->tasks + i;
+		if (task->property == command->target) {
+			task_target = true;
+			task_found = task->used && task->stored && indigo_property_match_changeable(task->property, request);
+		}
+	}
+	if (task_target && !task_found) {
+		int id = 0;
+		sscanf(request->name, AGENT_SCHEDULER_TASK_PROPERTY_NAME, &id);
+		indigo_send_message(device, ALERT_PROPERTY, "Task #%d no longer exists", id);
+		indigo_release_property(request);
+		free(command);
+		pass_unless_restoring(device);
+		return;
+	}
 	// INDIGO publishes only updates that change something, so the request is acknowledged as Busy first
 	// the process properties publish the request themselves, with its switch on
 	if (command->target->defined && command->target != START_PROCESS_PROPERTY && command->target != ABORT_PROCESS_PROPERTY && command->target != PAUSE_PROCESS_PROPERTY) {
