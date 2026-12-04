@@ -1,0 +1,425 @@
+{
+  "schema_version": 1,
+  "ticket_id": "0c90602e-9d42-4862-8a19-87f01145878d",
+  "revision": 18,
+  "title": "indigo_agent_scheduler: document that safety comes from the configured Auxiliary Agent, also a remote one",
+  "description": "Found in an independent planner/scheduler comparison (2026-12-04), confirmed by source inspection. Documentation only.\n\nindigo_drivers/agent_scheduler/doc/SCHEDULER.md (about line 862, 'Remote agents.') states: 'Only the local \"Auxiliary Agent\" is observed; one on another server appears with a host suffix and is not used.' The code observes AGENT_AUX_SAFETY of the agent configured in AGENT_SCHEDULER_AGENTS.AUX (observed->agents[ROLE_AUX] in indigo_agent_scheduler_observe.c, about line 279), which may carry a ' @ host' suffix, as PROPERTIES.md and the agent selection lists describe.\n\nFix: correct the paragraph to describe the configured AUX agent (local or remote), and check SCHEDULER_COMPARISON.md, SCHEDULER_DATA_MODEL.md and indigo_docs/INDIGO_SCHEDULER_GUIDE.md for the same statement. No code change.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-04T08:59:38.321926Z",
+  "status": "closed",
+  "branch": "ticket/0c90602e-9d42-4862-8a19-87f01145878d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7e9ec987-e8e8-4533-b02b-47963546c5df",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:03:00.366067Z",
+          "last_activity_at": "2026-12-04T09:04:42.604849Z",
+          "ended_at": "2026-12-04T09:04:42.604849Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 102238.782,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T09:03:00.366067Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/0c90602e-9d42-4862-8a19-87f01145878d"
+        },
+        {
+          "at": "2026-12-04T09:04:42.604849Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 102238.782,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "9dbd7646-ed62-4d8e-8db1-00a44d9c252e",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bf956112-690c-4a1e-8ac4-c9698d2bdac7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T09:04:42.604891Z",
+          "last_activity_at": "2026-12-04T09:05:17.025534Z",
+          "ended_at": "2026-12-04T09:05:17.025534Z",
+          "outcome": {
+            "summary": "Doc-only change verified against source. observe.c:279/348 match AGENT_AUX_SAFETY by strcmp against observed->agents[ROLE_AUX], filled from AGENT_SCHEDULER_AGENTS.AUX (commands.c:218); default 'Auxiliary Agent' (observe.c:40); role_matches/name_has_prefix (observe.c:48-62) accept ' @ host' and ' #n'; no remote filter exists. Both edited SCHEDULER.md paragraphs (safety ~832, Remote agents 862) are now correct; anchor #agent-configuration exists (line 102). INDIGO_SCHEDULER_GUIDE.md (682, 1235), PROPERTIES.md (799, 807), README.md and SCHEDULER_COMPARISON.md/SCHEDULER_DATA_MODEL.md carry no contradicting 'local only' statement. git diff --check clean; no code change so no version bump or unit run needed. No defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 34420.643,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T09:04:42.604891Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T09:05:17.025534Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Doc-only change verified against source. observe.c:279/348 match AGENT_AUX_SAFETY by strcmp against observed->agents[ROLE_AUX], filled from AGENT_SCHEDULER_AGENTS.AUX (commands.c:218); default 'Auxiliary Agent' (observe.c:40); role_matches/name_has_prefix (observe.c:48-62) accept ' @ host' and ' #n'; no remote filter exists. Both edited SCHEDULER.md paragraphs (safety ~832, Remote agents 862) are now correct; anchor #agent-configuration exists (line 102). INDIGO_SCHEDULER_GUIDE.md (682, 1235), PROPERTIES.md (799, 807), README.md and SCHEDULER_COMPARISON.md/SCHEDULER_DATA_MODEL.md carry no contradicting 'local only' statement. git diff --check clean; no code change so no version bump or unit run needed. No defects."
+        }
+      ],
+      "result": {
+        "summary": "Doc-only change verified against source. observe.c:279/348 match AGENT_AUX_SAFETY by strcmp against observed->agents[ROLE_AUX], filled from AGENT_SCHEDULER_AGENTS.AUX (commands.c:218); default 'Auxiliary Agent' (observe.c:40); role_matches/name_has_prefix (observe.c:48-62) accept ' @ host' and ' #n'; no remote filter exists. Both edited SCHEDULER.md paragraphs (safety ~832, Remote agents 862) are now correct; anchor #agent-configuration exists (line 102). INDIGO_SCHEDULER_GUIDE.md (682, 1235), PROPERTIES.md (799, 807), README.md and SCHEDULER_COMPARISON.md/SCHEDULER_DATA_MODEL.md carry no contradicting 'local only' statement. git diff --check clean; no code change so no version bump or unit run needed. No defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 34420.643,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "bc7f1cf9-c350-4874-a3da-f7d004222b7c",
+      "event": "ticket/created",
+      "at": "2026-12-04T08:59:38.322620Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "48fe6b09-a92a-43aa-ba2e-ccd0e31c1710",
+      "event": "ticket/confirmed",
+      "at": "2026-12-04T09:01:19.001627Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2d2827d5-b818-4d27-9af0-f7e1893e6783",
+      "event": "task/progress",
+      "at": "2026-12-04T09:03:00.366182Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "text": "Implementation started on branch ticket/0c90602e-9d42-4862-8a19-87f01145878d"
+    },
+    {
+      "event_id": "b1d124ae-69bd-404e-aa04-686d46b0e34a",
+      "event": "ticket/started",
+      "at": "2026-12-04T09:03:00.368195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/0c90602e-9d42-4862-8a19-87f01145878d",
+      "base": "master"
+    },
+    {
+      "event_id": "36394256-ee8a-4660-ae97-94c1aa6545ec",
+      "event": "task/progress",
+      "at": "2026-12-04T09:03:44.822233Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "text": "Implementer launched; verifying AUX agent selection in scheduler code",
+      "attempt_id": "7e9ec987-e8e8-4533-b02b-47963546c5df",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "09bb13b5-da12-433b-ad32-8377139bf5ef",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:03.476697Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "text": "Corrected Remote agents paragraph in SCHEDULER.md; running flow check"
+    },
+    {
+      "event_id": "4b032cee-9d34-4eb0-b717-d388b76b2ac7",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:06.292151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a94e12ce-45d1-49ca-bd9c-7e5752be91fb",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:06.317606Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2253c11d-cef9-4f2d-bb1c-7525ef3569d8",
+      "event": "check/passed",
+      "at": "2026-12-04T09:04:06.327964Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "21cec4d694463dff9980ec30593fe6a5f89cddbd",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "66234491-f653-4c26-9f1b-386c82a5618e",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:31.258532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "text": "Corrected Safety paragraph (line 832) per coordinator; rerunning flow check"
+    },
+    {
+      "event_id": "e53dc236-eb66-4e5e-9d85-aa395809aac0",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:31.522280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d5e57638-7978-4b6a-b527-74b984b5a028",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:31.538950Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "57b48c9e-6c64-4e62-b253-5208bfbaf375",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "926132ea-d46b-4721-aba9-259b093301e0",
+      "event": "check/passed",
+      "at": "2026-12-04T09:04:31.543898Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1b9699d50168829190ba05045e50d2893c6f3603",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "38bf2066-e128-4264-bb94-b2429995833c",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:42.604962Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9dbd7646-ed62-4d8e-8db1-00a44d9c252e",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6fe55e5d-3751-4548-86c0-14721aa62b43",
+      "event": "review/started",
+      "at": "2026-12-04T09:04:42.605583Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f24073ed-53a1-4ffa-ad69-ee53910a8d08",
+      "event": "task/progress",
+      "at": "2026-12-04T09:04:52.407667Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9dbd7646-ed62-4d8e-8db1-00a44d9c252e",
+      "text": "Reviewer started: reading diff and scheduler source",
+      "attempt_id": "bf956112-690c-4a1e-8ac4-c9698d2bdac7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a16bf929-ed5d-4763-84c6-ca77a2165886",
+      "event": "task/progress",
+      "at": "2026-12-04T09:05:17.025619Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9dbd7646-ed62-4d8e-8db1-00a44d9c252e",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "46b134ac-4c88-46bb-a0aa-1bdaecd97a10",
+      "event": "review/passed",
+      "at": "2026-12-04T09:05:17.026263Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9dbd7646-ed62-4d8e-8db1-00a44d9c252e",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1b9699d50168829190ba05045e50d2893c6f3603"
+    },
+    {
+      "event_id": "6f45ddd3-028c-48a6-87d2-01fee415250e",
+      "event": "ticket/title_changed",
+      "at": "2026-12-04T09:59:49.002421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: SCHEDULER.md says only the local Auxiliary Agent is observed for safety, but the configured AUX agent is used",
+      "title": "indigo_agent_scheduler: document that safety comes from the configured Auxiliary Agent, also a remote one"
+    },
+    {
+      "event_id": "df63628a-ff56-48bf-a46d-7c7b69105d27",
+      "event": "ticket/closed",
+      "at": "2026-12-04T09:59:59.686647Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T09:59:59.686616Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5c50b1dd5c68351ad804de43f2361f53eec8521f"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "21cec4d694463dff9980ec30593fe6a5f89cddbd",
+        "tree": "0172a5f41a00c08e7a1b954aa04d486eb973c6b0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T09:04:06.316806Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0c90602e-9d42-4862-8a19-87f01145878d/0172a5f41a00-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1b9699d50168829190ba05045e50d2893c6f3603",
+        "tree": "a35f12c833193fa94a42939c35855c37d5e7fcc4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T09:04:31.538220Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/0c90602e-9d42-4862-8a19-87f01145878d/a35f12c83319-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Doc-only change verified against source. observe.c:279/348 match AGENT_AUX_SAFETY by strcmp against observed->agents[ROLE_AUX], filled from AGENT_SCHEDULER_AGENTS.AUX (commands.c:218); default 'Auxiliary Agent' (observe.c:40); role_matches/name_has_prefix (observe.c:48-62) accept ' @ host' and ' #n'; no remote filter exists. Both edited SCHEDULER.md paragraphs (safety ~832, Remote agents 862) are now correct; anchor #agent-configuration exists (line 102). INDIGO_SCHEDULER_GUIDE.md (682, 1235), PROPERTIES.md (799, 807), README.md and SCHEDULER_COMPARISON.md/SCHEDULER_DATA_MODEL.md carry no contradicting 'local only' statement. git diff --check clean; no code change so no version bump or unit run needed. No defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "1b9699d50168829190ba05045e50d2893c6f3603",
+        "tree": "a35f12c833193fa94a42939c35855c37d5e7fcc4",
+        "at": "2026-12-04T09:05:17.025505Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5c50b1dd5c68351ad804de43f2361f53eec8521f",
+      "tree": "a35f12c833193fa94a42939c35855c37d5e7fcc4",
+      "base": "master",
+      "at": "2026-12-04T09:59:59.479521Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-04T08:59:38.321926Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-04T09:01:19.001591Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 136659.425,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "0d5117291cf0af6c5fba21a9ee01a0c71496197cad0a959693704d424a96925e"
+  }
+}
