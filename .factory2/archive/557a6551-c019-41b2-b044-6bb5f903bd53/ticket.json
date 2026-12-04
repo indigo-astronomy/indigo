@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "ticket_id": "557a6551-c019-41b2-b044-6bb5f903bd53",
+  "revision": 2,
+  "title": "indigo_ccd_playerone: update Player One camera SDK to 3.11.0",
+  "description": "Update the bundled Player One camera SDK in indigo_drivers/ccd_playerone/bin_externals/libplayeronecamera from 3.10.1 to 3.11.0 for Linux (x86, x64, arm, arm64), macOS and Windows (Win32, x64): header, libraries, udev rules, changelog, license and documentation. Sources: https://player-one-astronomy.com/download/softwares/PlayerOne_Camera_SDK_Windows_V3.11.0.zip, https://player-one-astronomy.com/download/softwares/PlayerOne_Camera_SDK_Linux_V3.11.0.tar.gz, https://player-one-astronomy.com/download/softwares/PlayerOne_Camera_SDK_MacOS_V3.11.0.tar.gz. Review header API changes against the driver, rebuild the driver and run the fake-SDK integration test. Increment the driver version only if a driver behavior change is required.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-04T11:10:47.123555Z",
+  "status": "closed",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "79c65f0a-c797-4a62-9645-5ebd3ccc6d9e",
+      "event": "ticket/created",
+      "at": "2026-12-04T11:10:47.130795Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "interactive"
+    },
+    {
+      "event_id": "f821ed9b-5853-4430-bc5a-bea26654f6b3",
+      "event": "ticket/closed",
+      "at": "2026-12-04T11:15:07.419853Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Created with the wrong profile (interactive); replaced by a new simple-profile ticket.",
+      "resolution": "unresolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T11:15:07.419798Z",
+    "reason": "Created with the wrong profile (interactive); replaced by a new simple-profile ticket.",
+    "resolution": "unresolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "flow": {
+    "profile": "interactive",
+    "base": "master"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "interactive",
+    "at": "2026-12-04T11:10:47.123555Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 2,
+    "sha256": "d860711cd069fdddd70c1fad13bbbd33b8a46988e36b14fd0c466bf604007745"
+  }
+}
