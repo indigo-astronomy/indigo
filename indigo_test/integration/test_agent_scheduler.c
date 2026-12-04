@@ -3728,6 +3728,32 @@ static void crossed_altitude_limits_are_refused(void) {
 	indigo_release_property(settings);
 }
 
+// values outside 0 to 90 are compared after they are clamped: both above 90 become 90 and 90, a minimum above 90 becomes 90 above a valid maximum; both are refused and the old values are kept
+static void out_of_range_altitude_limits_are_refused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(set_altitude_limits(95, 200, INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "the minimum altitude 90° must be lower than the maximum altitude 90°") != NULL);
+	ASSERT_TRUE(set_altitude_limits(95, 60, INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "the minimum altitude 90° must be lower than the maximum altitude 60°") != NULL);
+	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
+	REQUIRE(settings != NULL);
+	ASSERT_NEAR(20, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME)->number.value, 1e-9);
+	ASSERT_NEAR(90, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME)->number.value, 1e-9);
+	indigo_release_property(settings);
+	// a saved configuration with the same values is refused on restore as well, the defaults stay
+	REQUIRE(set_altitude_limits(25, 80, INDIGO_OK_STATE, NULL));
+	REQUIRE(saved_configuration_contains("<oneNumber name='MAX_ALTITUDE'>80</oneNumber>", 10));
+	stop_scheduler();
+	REQUIRE(edit_saved_configuration("<oneNumber name='MIN_ALTITUDE'>25</oneNumber>", "<oneNumber name='MIN_ALTITUDE'>95</oneNumber>"));
+	REQUIRE(edit_saved_configuration("<oneNumber name='MAX_ALTITUDE'>80</oneNumber>", "<oneNumber name='MAX_ALTITUDE'>200</oneNumber>"));
+	REQUIRE(start_scheduler());
+	settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
+	REQUIRE(settings != NULL);
+	ASSERT_NEAR(20, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME)->number.value, 1e-9);
+	ASSERT_NEAR(90, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME)->number.value, 1e-9);
+	indigo_release_property(settings);
+}
+
 // a task that can never run is UNREACHABLE in the task list with the reason of its message in the last column, and it is not in the plan
 static bool unreachable_listed(const char *name, const char *reason) {
 	char text[INDIGO_VALUE_SIZE];
@@ -9288,6 +9314,7 @@ static const indigo_test_case cases[] = {
 	{ "global_altitude_limits_decide_and_recover", global_altitude_limits_decide_and_recover },
 	{ "global_minimum_altitude_rules_out_the_night", global_minimum_altitude_rules_out_the_night },
 	{ "crossed_altitude_limits_are_refused", crossed_altitude_limits_are_refused },
+	{ "out_of_range_altitude_limits_are_refused", out_of_range_altitude_limits_are_refused },
 	{ "unreachable_tasks_are_marked_and_skipped", unreachable_tasks_are_marked_and_skipped },
 	{ "hook_tasks_are_never_unreachable", hook_tasks_are_never_unreachable },
 	{ "airmass_limit_decides_and_follows_the_sky", airmass_limit_decides_and_follows_the_sky },

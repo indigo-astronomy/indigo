@@ -348,17 +348,13 @@ static void select_agent(indigo_device *device, agent_role role, indigo_property
 	indigo_release_property(change);
 }
 
-// a change of the altitude limits rebuilds the sky checks of all tasks; a minimum at or above the maximum refuses the whole change
+// a change of the altitude limits rebuilds the sky checks of all tasks; a minimum at or above the maximum, compared after the values are clamped to the item ranges, refuses the whole change
 static void change_settings(indigo_device *device, indigo_property *request, bool config_reader) {
 	double min_altitude = SETTINGS_MIN_ALTITUDE_ITEM->number.value, max_altitude = SETTINGS_MAX_ALTITUDE_ITEM->number.value;
-	double new_min = min_altitude, new_max = max_altitude;
-	for (int i = 0; i < request->count; i++) {
-		if (!strcmp(request->items[i].name, SETTINGS_MIN_ALTITUDE_ITEM->name)) {
-			new_min = request->items[i].number.value;
-		} else if (!strcmp(request->items[i].name, SETTINGS_MAX_ALTITUDE_ITEM->name)) {
-			new_max = request->items[i].number.value;
-		}
-	}
+	indigo_property *candidate = indigo_copy_property(NULL, SETTINGS_PROPERTY);
+	indigo_property_copy_values(candidate, request, false);
+	double new_min = indigo_get_item(candidate, SETTINGS_MIN_ALTITUDE_ITEM->name)->number.value, new_max = indigo_get_item(candidate, SETTINGS_MAX_ALTITUDE_ITEM->name)->number.value;
+	indigo_release_property(candidate);
 	if (new_min >= new_max) {
 		reject(device, SETTINGS_PROPERTY, "Settings rejected: the minimum altitude %g° must be lower than the maximum altitude %g°", new_min, new_max);
 		return;
