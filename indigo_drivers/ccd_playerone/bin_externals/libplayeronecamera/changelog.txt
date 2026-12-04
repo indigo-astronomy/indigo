@@ -1,4 +1,9 @@
-2025.04.30(3.10.1)
+2026.12.04(3.11.0)
+- Add support for Neptune 676C SQR and Neptune 676M SQR (IMX676 Series).
+- On Linux and Mac,Optimize the libusb buffer queue to increase data transfer speed.
+- Fixed a bug in the Python Wrapper where the isAuto parameter of the SetConfig function was always 0 on ARM32 Linux.
+
+2026.04.30(3.10.1)
 - Fix a issue of Uranus and Xena 585M cameras that when in HDR sensor mode, set hardware bin to 2, there are horizontal stripes on the image.
 
 2025.12.26(3.10.0)
@@ -19,7 +24,7 @@
 - Add support for Mars 662M.
 
 2025.02.18(3.8.0)
-- Add 'POA_EXP' in 'POAConfig', please update 'PlayerOneCamera.h' in your project. 
+- Add 'POA_EXP' in 'POAConfig', please update 'PlayerOneCamera.h' in your project.
 	Note: In order to increase the maximum exposure to 3600s while maintaining the binary compatibility of the SDK, POA_EXP has been added, please use POA_EXP instead of POA_EXPOSURE in your codes, thanks.
 - Add support for Uranus-M and Uranus-M PRO
 
@@ -81,7 +86,7 @@
 - Add the POAGetGainsAndOffsets function to get more preset gains and offsets
 
 2023.01.18(3.1.1)
-- Optimize gain settings for Poseidon series 
+- Optimize gain settings for Poseidon series
 - Fix that on PI, Snap Mode exposure, after stop exposure manually, start exposure again, can not get data from camera
 
 2022.12.02(3.1.0)
@@ -106,7 +111,7 @@
 - Optimize automatic setting of cool power
 
 2022.04.26(2.0.8)
-- Optimize gain settings of Uranus-C and Mars-C II 
+- Optimize gain settings of Uranus-C and Mars-C II
 - Fixed an issue which USB stuck when transfer data in rare cases
 
 2022.03.31(2.0.7)
@@ -152,12 +157,12 @@
 - Add 'MONO8' image format
 
 2021.02.25
-- Remove the black border of the image when RGB24 
+- Remove the black border of the image when RGB24
 - When set image size (Resolution), move the field of view to the center of the image
 
 2021.02.04
 - Support Neptune-C ,Neptune-M and Neptune-C II
-- Fix a bug about auto while balance 
+- Fix a bug about auto while balance
 
 2021.01.28
 - Fix a bug that when multiple cameras are plugged in and out, the camera cannot be opened
