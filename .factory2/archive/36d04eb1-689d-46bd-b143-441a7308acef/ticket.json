@@ -1,0 +1,435 @@
+{
+  "schema_version": 1,
+  "ticket_id": "36d04eb1-689d-46bd-b143-441a7308acef",
+  "revision": 18,
+  "title": "indigo_ccd_playerone: update Player One camera SDK to 3.11.0",
+  "description": "Update the bundled Player One camera SDK in indigo_drivers/ccd_playerone/bin_externals/libplayeronecamera from 3.10.1 to 3.11.0 for Linux (x86, x64, arm, arm64), macOS and Windows (Win32, x64): header, libraries, udev rules, changelog, license and documentation. Sources: https://player-one-astronomy.com/download/softwares/PlayerOne_Camera_SDK_Windows_V3.11.0.zip, https://player-one-astronomy.com/download/softwares/PlayerOne_Camera_SDK_Linux_V3.11.0.tar.gz, https://player-one-astronomy.com/download/softwares/PlayerOne_Camera_SDK_MacOS_V3.11.0.tar.gz. Review header API changes against the driver, rebuild the driver and run the fake-SDK integration test. Increment the driver version only if a driver behavior change is required.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-04T11:15:07.557611Z",
+  "status": "closed",
+  "branch": "ticket/36d04eb1-689d-46bd-b143-441a7308acef",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c4f16237-b496-41a8-8cdc-261c77524ab8",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ff17f550-a0da-4960-81fc-8027f8caac1b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T11:18:35.663858Z",
+          "last_activity_at": "2026-12-04T11:27:19.907833Z",
+          "ended_at": "2026-12-04T11:27:19.907833Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 524243.975,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T11:18:35.663858Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/36d04eb1-689d-46bd-b143-441a7308acef"
+        },
+        {
+          "at": "2026-12-04T11:27:19.907833Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 524243.975,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "7b6c863a-92dd-462a-ae18-91156e27b9a7",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "80dc23df-7ca6-40d5-9e38-d6940c37cff8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-04T11:27:19.907873Z",
+          "last_activity_at": "2026-12-04T11:28:47.613901Z",
+          "ended_at": "2026-12-04T11:28:47.613901Z",
+          "outcome": {
+            "summary": "Independently downloaded the three vendor 3.11.0 archives. sha256 of all 9 committed binaries equals the vendor files in the right slots: Linux x86/x64/arm(arm32)/arm64 .so.3.11.0, macOS universal (x86_64+arm64) dylib, Windows Win32(=vendor x86)/x64 dll+lib; file(1) confirms architectures. Unchanged header (= Linux/macOS 3.11.0 header; Windows copy differs only in copyright year), license.txt, PDF and udev rules are byte-identical to 3.11.0. changelog.txt equals the vendor file after CRLF->LF and trailing-whitespace removal (owner decision). No files added/removed, modes unchanged (755 .so/.dylib, 644 others), no README or files outside the SDK dir changed. SONAME/NEEDED unchanged; exported POA* symbols are a superset of 3.10.1 (adds POAGetSenTEMP, POAKeepCoolerWorking, undeclared in the header); every SDK call in the driver is exported. Driver passes gcc -fsyntax-only against the header. Whitespace check passed on the current tree 2454883080. No defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 87706.028,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T11:27:19.907873Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-04T11:28:47.613901Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independently downloaded the three vendor 3.11.0 archives. sha256 of all 9 committed binaries equals the vendor files in the right slots: Linux x86/x64/arm(arm32)/arm64 .so.3.11.0, macOS universal (x86_64+arm64) dylib, Windows Win32(=vendor x86)/x64 dll+lib; file(1) confirms architectures. Unchanged header (= Linux/macOS 3.11.0 header; Windows copy differs only in copyright year), license.txt, PDF and udev rules are byte-identical to 3.11.0. changelog.txt equals the vendor file after CRLF->LF and trailing-whitespace removal (owner decision). No files added/removed, modes unchanged (755 .so/.dylib, 644 others), no README or files outside the SDK dir changed. SONAME/NEEDED unchanged; exported POA* symbols are a superset of 3.10.1 (adds POAGetSenTEMP, POAKeepCoolerWorking, undeclared in the header); every SDK call in the driver is exported. Driver passes gcc -fsyntax-only against the header. Whitespace check passed on the current tree 2454883080. No defects."
+        }
+      ],
+      "result": {
+        "summary": "Independently downloaded the three vendor 3.11.0 archives. sha256 of all 9 committed binaries equals the vendor files in the right slots: Linux x86/x64/arm(arm32)/arm64 .so.3.11.0, macOS universal (x86_64+arm64) dylib, Windows Win32(=vendor x86)/x64 dll+lib; file(1) confirms architectures. Unchanged header (= Linux/macOS 3.11.0 header; Windows copy differs only in copyright year), license.txt, PDF and udev rules are byte-identical to 3.11.0. changelog.txt equals the vendor file after CRLF->LF and trailing-whitespace removal (owner decision). No files added/removed, modes unchanged (755 .so/.dylib, 644 others), no README or files outside the SDK dir changed. SONAME/NEEDED unchanged; exported POA* symbols are a superset of 3.10.1 (adds POAGetSenTEMP, POAKeepCoolerWorking, undeclared in the header); every SDK call in the driver is exported. Driver passes gcc -fsyntax-only against the header. Whitespace check passed on the current tree 2454883080. No defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 87706.028,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "09e65443-3624-4cd7-8b88-7be3c91eb191",
+      "event": "ticket/created",
+      "at": "2026-12-04T11:15:07.558471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "fea68361-51e7-41c3-b216-ad6c765ce39c",
+      "event": "ticket/confirmed",
+      "at": "2026-12-04T11:18:25.640106Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "49c50ef7-105e-4de8-afc8-de96f634c3e8",
+      "event": "task/progress",
+      "at": "2026-12-04T11:18:35.663968Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4f16237-b496-41a8-8cdc-261c77524ab8",
+      "text": "Implementation started on branch ticket/36d04eb1-689d-46bd-b143-441a7308acef"
+    },
+    {
+      "event_id": "99651fdc-c7d2-4bd3-9b9e-62f4599ce71d",
+      "event": "ticket/started",
+      "at": "2026-12-04T11:18:35.665383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/36d04eb1-689d-46bd-b143-441a7308acef",
+      "base": "master"
+    },
+    {
+      "event_id": "b17c0c43-9a81-43d6-9c1c-7716821ad03f",
+      "event": "task/progress",
+      "at": "2026-12-04T11:19:03.020360Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4f16237-b496-41a8-8cdc-261c77524ab8",
+      "text": "Implementer started: PlayerOne SDK 3.11.0 update",
+      "attempt_id": "ff17f550-a0da-4960-81fc-8027f8caac1b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "12c5fcbb-f4f0-4526-96a7-f412f1901278",
+      "event": "task/progress",
+      "at": "2026-12-04T11:19:56.576672Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4f16237-b496-41a8-8cdc-261c77524ab8",
+      "text": "SDK files replaced; building indigo_libs and ccd_playerone driver"
+    },
+    {
+      "event_id": "d629c5f5-f8f5-4758-ac6b-94cecdf33683",
+      "event": "task/progress",
+      "at": "2026-12-04T11:21:14.860878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4f16237-b496-41a8-8cdc-261c77524ab8",
+      "text": "Running fake-SDK integration test: test_ccd_playerone_sdk"
+    },
+    {
+      "event_id": "322270e9-ef9d-4c35-b933-82b175986da4",
+      "event": "task/progress",
+      "at": "2026-12-04T11:22:53.027516Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4f16237-b496-41a8-8cdc-261c77524ab8",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c8f5a042-4ae8-4dcc-a68a-0e3596fbe89e",
+      "event": "task/progress",
+      "at": "2026-12-04T11:22:53.096647Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c4f16237-b496-41a8-8cdc-261c77524ab8",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cb8d4329-0ab9-47cd-b383-d344694c7266",
+      "event": "check/passed",
+      "at": "2026-12-04T11:22:53.101436Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f92bf2afd0440a039387c997e3ffe442cc769923",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "506ad234-2e6b-4b97-ac62-c8deb84d67be",
+      "event": "ticket/note",
+      "at": "2026-12-04T11:22:58.703626Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "SDK 3.11.0 update: vendor changelog.txt normalized to LF without trailing spaces (content otherwise identical to the vendor file) so the whitespace check passes; alternative would be a .gitattributes whitespace rule for bin_externals (not done, scope). Header PlayerOneCamera.h unchanged (Linux/macOS 3.11.0 header byte-identical to the 3.10.1 one; Windows copy differs only in copyright year). Fake-SDK test_ccd_playerone_sdk: 52 PASS, 0 failed.",
+      "tokens": null
+    },
+    {
+      "event_id": "45637df1-5238-4196-a1d1-d60e9edb7a77",
+      "event": "ticket/note",
+      "at": "2026-12-04T11:27:19.738320Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: keep changelog.txt as converted by the implementer (LF line endings, trailing spaces removed, text otherwise identical to the vendor file); no .gitattributes change.",
+      "tokens": null
+    },
+    {
+      "event_id": "d6aa46bf-1490-4f29-b498-935823a8ecbb",
+      "event": "task/progress",
+      "at": "2026-12-04T11:27:19.907941Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7b6c863a-92dd-462a-ae18-91156e27b9a7",
+      "text": "Review started"
+    },
+    {
+      "event_id": "9ee72e66-abe5-4930-bf11-c0ba39b1db33",
+      "event": "review/started",
+      "at": "2026-12-04T11:27:19.908535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "deb3ed2d-25e1-4802-9ee0-09dec5b131b3",
+      "event": "task/progress",
+      "at": "2026-12-04T11:27:32.885094Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7b6c863a-92dd-462a-ae18-91156e27b9a7",
+      "text": "Reviewer started",
+      "attempt_id": "80dc23df-7ca6-40d5-9e38-d6940c37cff8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a221a9f7-7c8a-474c-a8b2-89fc375ac9b8",
+      "event": "task/progress",
+      "at": "2026-12-04T11:28:47.613983Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7b6c863a-92dd-462a-ae18-91156e27b9a7",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f17aa115-c3c3-491c-aff5-f25e833e56ba",
+      "event": "review/passed",
+      "at": "2026-12-04T11:28:47.614618Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7b6c863a-92dd-462a-ae18-91156e27b9a7",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f92bf2afd0440a039387c997e3ffe442cc769923"
+    },
+    {
+      "event_id": "d52faf42-39cf-432e-a4ad-e1530c4283e7",
+      "event": "ticket/note",
+      "at": "2026-12-04T11:42:16.997882Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point (owner: note): SDK 3.11.0 libraries export POAGetSenTEMP and POAKeepCoolerWorking, but no vendor header or wrapper declares them; not adopted by the driver.",
+      "tokens": null
+    },
+    {
+      "event_id": "8ff055c5-6206-4bd2-8ae3-f0f713a17854",
+      "event": "ticket/note",
+      "at": "2026-12-04T11:42:17.158241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open point (owner: note): verification limited to the fake-SDK integration test (52/52 pass) and the whitespace check; no recorded run with tools/run_driver_test.py, no macOS or Windows build and no hardware test of the new binaries.",
+      "tokens": null
+    },
+    {
+      "event_id": "6d0f7f98-faf5-4e91-906b-1d4d0386514e",
+      "event": "ticket/closed",
+      "at": "2026-12-04T11:42:17.522311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T11:42:17.522270Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "a44547d6f5853f473a5a16416f6310bf2960f6a2"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f92bf2afd0440a039387c997e3ffe442cc769923",
+        "tree": "2454883080a5abb128ef0cdf2234f0772ac2aa95",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-04T11:22:53.095966Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/36d04eb1-689d-46bd-b143-441a7308acef/2454883080a5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independently downloaded the three vendor 3.11.0 archives. sha256 of all 9 committed binaries equals the vendor files in the right slots: Linux x86/x64/arm(arm32)/arm64 .so.3.11.0, macOS universal (x86_64+arm64) dylib, Windows Win32(=vendor x86)/x64 dll+lib; file(1) confirms architectures. Unchanged header (= Linux/macOS 3.11.0 header; Windows copy differs only in copyright year), license.txt, PDF and udev rules are byte-identical to 3.11.0. changelog.txt equals the vendor file after CRLF->LF and trailing-whitespace removal (owner decision). No files added/removed, modes unchanged (755 .so/.dylib, 644 others), no README or files outside the SDK dir changed. SONAME/NEEDED unchanged; exported POA* symbols are a superset of 3.10.1 (adds POAGetSenTEMP, POAKeepCoolerWorking, undeclared in the header); every SDK call in the driver is exported. Driver passes gcc -fsyntax-only against the header. Whitespace check passed on the current tree 2454883080. No defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f92bf2afd0440a039387c997e3ffe442cc769923",
+        "tree": "2454883080a5abb128ef0cdf2234f0772ac2aa95",
+        "at": "2026-12-04T11:28:47.613873Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-04T11:22:58.703087Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "SDK 3.11.0 update: vendor changelog.txt normalized to LF without trailing spaces (content otherwise identical to the vendor file) so the whitespace check passes; alternative would be a .gitattributes whitespace rule for bin_externals (not done, scope). Header PlayerOneCamera.h unchanged (Linux/macOS 3.11.0 header byte-identical to the 3.10.1 one; Windows copy differs only in copyright year). Fake-SDK test_ccd_playerone_sdk: 52 PASS, 0 failed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T11:27:19.737178Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: keep changelog.txt as converted by the implementer (LF line endings, trailing spaces removed, text otherwise identical to the vendor file); no .gitattributes change.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T11:42:16.997287Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point (owner: note): SDK 3.11.0 libraries export POAGetSenTEMP and POAKeepCoolerWorking, but no vendor header or wrapper declares them; not adopted by the driver.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-04T11:42:17.157369Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open point (owner: note): verification limited to the fake-SDK integration test (52/52 pass) and the whitespace check; no recorded run with tools/run_driver_test.py, no macOS or Windows build and no hardware test of the new binaries.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "a44547d6f5853f473a5a16416f6310bf2960f6a2",
+      "tree": "2454883080a5abb128ef0cdf2234f0772ac2aa95",
+      "base": "master",
+      "at": "2026-12-04T11:42:17.373104Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-04T11:15:07.557611Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-04T11:18:25.640062Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 611950.003,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "1f40069d62ad441a3a3257ed3bfbcd34270c4a35b17fc293916f290765c04c18"
+  }
+}
