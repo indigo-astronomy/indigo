@@ -1,0 +1,839 @@
+{
+  "schema_version": 1,
+  "ticket_id": "4bdb0ae0-41ac-42b2-b132-a9363cdbd13d",
+  "revision": 47,
+  "title": "indigo_agent_scheduler: add the standard AGENT_PAUSE_PROCESS.PAUSE_WAIT pause",
+  "description": "Add pause and resume to the Scheduler Agent through the standard AGENT_PAUSE_PROCESS property with the standard PAUSE_WAIT item (AGENT_PAUSE_PROCESS_PROPERTY_NAME and AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME in indigo_libs/indigo/indigo_names.h), as the Planner Agent, the Imager Agent and Sequencer.js on the Scripting Agent already use it. No AGENT_SCHEDULER_* property and no new name in indigo_names.h.\n\nReference implementation: indigo_drivers/agent_planner/indigo_agent_planner.c pause_handler(), set_paused(), forward_pause(), pause_exempt(), and indigo_drivers/agent_planner/doc/DESIGN.md section 9.6.\n\nBehaviour (follow the Planner unless the owner decides otherwise):\n- Define AGENT_PAUSE_PROCESS (switch, RW, any of many, item PAUSE_WAIT) on the Scheduler Agent device in the attach. A pause is accepted only while the scheduler runs (AGENT_START_PROCESS.START until the stop); otherwise it is refused with Alert. Busy while paused, Ok when not paused. Redundant requests are answered with a message. Not saved; the pause is cleared when the scheduler stops.\n- The pause is a flag next to the run phase, not a new run phase; the transition tables in indigo_agent_scheduler_phase.c stay unchanged.\n- While paused the decision pass starts no task, no urgent task and no STARTUP, NIGHT_START, RESUME, IDLE or SAFE hook. UNSAFE, NIGHT_END and SHUTDOWN hooks still start and are never paused. Safety evaluation and the unsafe hold keep working; the hold may still abort a paused run.\n- When the pause starts while a task or hook runs, and when a run starts while paused, the scheduler sets AGENT_PAUSE_PROCESS.PAUSE_WAIT on the configured Scripting Agent (Sequencer.js pauses before its next operation and forwards PAUSE_WAIT to the Imager Agent). Resume clears it there. CURRENT.REASON and the task list show the run as paused.\n- A sequence that ends during the pause is recorded normally and the scheduler stays paused.\n- GRACEFUL_STOP while paused waits until the pause is released (Planner behaviour); ABORT works as usual (Sequencer.js clears its pause on abort).\n- Urgent tasks are held while paused (Planner behaviour).\n- A pause set directly on the Scripting Agent by another client is not observed (Planner behaviour).\n\nDocumentation: indigo_docs/PROPERTIES.md (Scheduler section row), indigo_drivers/agent_scheduler/doc/SCHEDULER.md, indigo_docs/INDIGO_SCHEDULER_GUIDE.md. Increment the driver version.\n\nTests (indigo_test/integration/test_agent_scheduler.c and unit tests where the logic is pure): pause and resume while a task runs (forwarded to the Scripting Agent, same run continues), pause while waiting (nothing starts, resume starts the selected task), pause refused while stopped, a run ending during the pause, the unsafe hold and UNSAFE/NIGHT_END/SHUTDOWN hooks while paused, GRACEFUL_STOP and ABORT while paused, an urgent task held while paused, pause cleared at stop. Final run with python3 tools/run_driver_test.py agent_scheduler.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-03T22:22:23.378646Z",
+  "status": "closed",
+  "branch": "ticket/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "254d6277-1466-4445-ada0-2b98334a62b3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T22:23:33.150319Z",
+          "last_activity_at": "2026-12-03T23:12:17.129432Z",
+          "ended_at": "2026-12-03T23:12:17.129432Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2923979.113,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T22:23:33.150319Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d"
+        },
+        {
+          "at": "2026-12-03T23:12:17.129432Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2923979.113,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0072f02e-1a10-46d9-b8f9-1817d0604583",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T23:12:17.129485Z",
+          "last_activity_at": "2026-12-03T23:16:06.894198Z",
+          "ended_at": "2026-12-03T23:16:06.894198Z",
+          "outcome": {
+            "summary": "Pass. Reviewed git diff master...HEAD (bb7e2bd5e, no uncommitted changes) against the ticket and the Planner reference (set_paused, forward_pause, pause_exempt, pause_handler, hook_step/decide step 6). Gating: idle_paused sits after idle_stop_requested and idle_hold and before every step that can start STARTUP/NIGHT_START/RESUME/IDLE/SAFE or a task; all start_task callers were checked to be inside those later steps, so only SHUTDOWN (idle_stop_requested), UNSAFE (process_hold) and NIGHT_END (process_night_end) start while paused. Urgent preemption in process_running is gated by !paused; idle urgent selection is after idle_paused. The automatic stop (idle_all_finished) waits for the resume, GRACEFUL_STOP with nothing running stops at once, both matching the Planner. Hold end is deferred while paused, as in the Planner where step 6 precedes the hold. Forwarding: pause_forwarded is reset in start_task, set only in RUN_RUNNING for non-exempt kinds, so a pause in RUN_STARTING is forwarded at the transition; stop paths go through begin_stop/send_abort and Sequencer.js clears its own pause on abort/end/failure and on a new start, so a stale PAUSE_WAIT cannot leak into the next run; a late pause/resume after the sequence ended only leaves the Scripting Agent's property Alert until the next start (harmless). stop_scheduler clears the pause on every stop; not saved. Handlers run on the device queue (command_handler, pass); bus calls are not under mutexes. Docs (PROPERTIES.md, SCHEDULER.md, guide) match the code. Version 0x3D->0x3E. Ran the 9 pause integration cases from the worktree build: 9/9 pass. Low, non-blocking: (1) the forward at RUN_STARTING->RUN_RUNNING (pause requested while starting) is not exercised by any test; (2) a running non-exempt hook (e.g. IDLE) is paused on the Scripting Agent and CURRENT.REASON says paused, but its task row keeps REASON '-' because hook rows never carry a reason (asserted by the unit test) - acceptable but slightly narrower than 'the tas",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 229764.713,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e3908df3-4b54-465c-858b-416c6a76d37c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-03T23:52:50.150545Z",
+          "last_activity_at": "2026-12-03T23:56:52.860880Z",
+          "ended_at": "2026-12-03T23:56:52.860880Z",
+          "outcome": {
+            "summary": "Second review at d0b148078. Since the passing review at bb7e2bd5e only indigo_test/integration/test_agent_scheduler.c (new case pause_while_starting_reaches_the_sequence + sequence_step helper), SCHEDULER.md test list and the recorded run (README Testing line, TEST_SUMMARY.md) changed; driver sources and version unchanged. The new case is sound: RUN_STARTING->RUN_RUNNING requires a busy event of SEQUENCE_STATE (process_starting, exec.c ~889), and the body starts its sequence 1.5 s after reporting its result, so the assertions that SEQUENCE_STATE is not Busy and no 'Sequence paused' message exists when the pause is answered show the run was still starting; the implementer's mutation (forward call removed -> timeout) confirms the STARTING path is what is tested. The hold check is not vacuous (Sequencer.js updates STEP when the next step begins; without the pause steps 0->2 and the end would occur within the 2.5 s window), and same-run completion is proven by one 'Starting task', one 'Sequence paused' and the SUCCEEDED history row. Timing margins: 1.5 s between 'Starting task' and the sequence start versus START_TIMEOUT 3 s; forwarding within one 0.5 s tick of the busy event; 1.5 s settle for a 1 s step. Formatting follows AGENTS.md. Ran the case 10/10 idle and 5/5 with 12 CPU-bound loops on 6 cores, all passed. No findings.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 242710.335,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T23:12:17.129485Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T23:16:06.894198Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Reviewed git diff master...HEAD (bb7e2bd5e, no uncommitted changes) against the ticket and the Planner reference (set_paused, forward_pause, pause_exempt, pause_handler, hook_step/decide step 6). Gating: idle_paused sits after idle_stop_requested and idle_hold and before every step that can start STARTUP/NIGHT_START/RESUME/IDLE/SAFE or a task; all start_task callers were checked to be inside those later steps, so only SHUTDOWN (idle_stop_requested), UNSAFE (process_hold) and NIGHT_END (process_night_end) start while paused. Urgent preemption in process_running is gated by !paused; idle urgent selection is after idle_paused. The automatic stop (idle_all_finished) waits for the resume, GRACEFUL_STOP with nothing running stops at once, both matching the Planner. Hold end is deferred while paused, as in the Planner where step 6 precedes the hold. Forwarding: pause_forwarded is reset in start_task, set only in RUN_RUNNING for non-exempt kinds, so a pause in RUN_STARTING is forwarded at the transition; stop paths go through begin_stop/send_abort and Sequencer.js clears its own pause on abort/end/failure and on a new start, so a stale PAUSE_WAIT cannot leak into the next run; a late pause/resume after the sequence ended only leaves the Scripting Agent's property Alert until the next start (harmless). stop_scheduler clears the pause on every stop; not saved. Handlers run on the device queue (command_handler, pass); bus calls are not under mutexes. Docs (PROPERTIES.md, SCHEDULER.md, guide) match the code. Version 0x3D->0x3E. Ran the 9 pause integration cases from the worktree build: 9/9 pass. Low, non-blocking: (1) the forward at RUN_STARTING->RUN_RUNNING (pause requested while starting) is not exercised by any test; (2) a running non-exempt hook (e.g. IDLE) is paused on the Scripting Agent and CURRENT.REASON says paused, but its task row keeps REASON '-' because hook rows never carry a reason (asserted by the unit test) - acceptable but slightly narrower than 'the tas"
+        },
+        {
+          "at": "2026-12-03T23:52:50.150545Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-03T23:56:52.860880Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second review at d0b148078. Since the passing review at bb7e2bd5e only indigo_test/integration/test_agent_scheduler.c (new case pause_while_starting_reaches_the_sequence + sequence_step helper), SCHEDULER.md test list and the recorded run (README Testing line, TEST_SUMMARY.md) changed; driver sources and version unchanged. The new case is sound: RUN_STARTING->RUN_RUNNING requires a busy event of SEQUENCE_STATE (process_starting, exec.c ~889), and the body starts its sequence 1.5 s after reporting its result, so the assertions that SEQUENCE_STATE is not Busy and no 'Sequence paused' message exists when the pause is answered show the run was still starting; the implementer's mutation (forward call removed -> timeout) confirms the STARTING path is what is tested. The hold check is not vacuous (Sequencer.js updates STEP when the next step begins; without the pause steps 0->2 and the end would occur within the 2.5 s window), and same-run completion is proven by one 'Starting task', one 'Sequence paused' and the SUCCEEDED history row. Timing margins: 1.5 s between 'Starting task' and the sequence start versus START_TIMEOUT 3 s; forwarding within one 0.5 s tick of the busy event; 1.5 s settle for a 1 s step. Formatting follows AGENTS.md. Ran the case 10/10 idle and 5/5 with 12 CPU-bound loops on 6 cores, all passed. No findings."
+        }
+      ],
+      "result": {
+        "summary": "Second review at d0b148078. Since the passing review at bb7e2bd5e only indigo_test/integration/test_agent_scheduler.c (new case pause_while_starting_reaches_the_sequence + sequence_step helper), SCHEDULER.md test list and the recorded run (README Testing line, TEST_SUMMARY.md) changed; driver sources and version unchanged. The new case is sound: RUN_STARTING->RUN_RUNNING requires a busy event of SEQUENCE_STATE (process_starting, exec.c ~889), and the body starts its sequence 1.5 s after reporting its result, so the assertions that SEQUENCE_STATE is not Busy and no 'Sequence paused' message exists when the pause is answered show the run was still starting; the implementer's mutation (forward call removed -> timeout) confirms the STARTING path is what is tested. The hold check is not vacuous (Sequencer.js updates STEP when the next step begins; without the pause steps 0->2 and the end would occur within the 2.5 s window), and same-run completion is proven by one 'Starting task', one 'Sequence paused' and the SUCCEEDED history row. Timing margins: 1.5 s between 'Starting task' and the sequence start versus START_TIMEOUT 3 s; forwarding within one 0.5 s tick of the busy event; 1.5 s settle for a 1 s step. Formatting follows AGENTS.md. Ran the case 10/10 idle and 5/5 with 12 CPU-bound loops on 6 cores, all passed. No findings.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 472475.048,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "88581135-cec0-49c2-b139-a56b315e511b",
+      "event": "ticket/created",
+      "at": "2026-12-03T22:22:23.379500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "207a5423-5700-4dab-83ac-c98e615733af",
+      "event": "ticket/confirmed",
+      "at": "2026-12-03T22:23:20.274509Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "4d786642-1593-460d-8369-ab558694b1a0",
+      "event": "task/progress",
+      "at": "2026-12-03T22:23:33.150453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Implementation started on branch ticket/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d"
+    },
+    {
+      "event_id": "fc3d89a9-d455-425c-8f64-669ec3cbb349",
+      "event": "ticket/started",
+      "at": "2026-12-03T22:23:33.151372Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d",
+      "base": "master"
+    },
+    {
+      "event_id": "bb1ae4b5-6faa-486e-8c46-eb0ab8cf3468",
+      "event": "task/progress",
+      "at": "2026-12-03T22:23:58.534658Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Implementer started",
+      "attempt_id": "254d6277-1466-4445-ada0-2b98334a62b3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bc42f584-eb46-43f2-bf83-392591b71b1e",
+      "event": "task/progress",
+      "at": "2026-12-03T22:26:34.839879Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Implementing AGENT_PAUSE_PROCESS in the scheduler driver"
+    },
+    {
+      "event_id": "8cc6740e-c1c0-435b-ac55-d8c3c167415e",
+      "event": "task/progress",
+      "at": "2026-12-03T22:29:34.961379Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Running unit test: test_agent_scheduler_select"
+    },
+    {
+      "event_id": "f3a6d3c9-a567-45c7-bf9b-adf84d1e43cd",
+      "event": "task/progress",
+      "at": "2026-12-03T22:29:35.076312Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Running unit test: test_agent_scheduler_select"
+    },
+    {
+      "event_id": "9a139c78-a82e-4e58-85b2-7d19a2c876a3",
+      "event": "task/progress",
+      "at": "2026-12-03T22:31:58.243587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Running scheduler integration tests filtered to the pause cases"
+    },
+    {
+      "event_id": "ebf4ad51-6d45-4550-8759-3dfdc0f89f9a",
+      "event": "task/progress",
+      "at": "2026-12-03T22:34:22.576013Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c079f449-694f-4880-8b0d-49c759147de7",
+      "event": "task/progress",
+      "at": "2026-12-03T22:34:22.648065Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6124a30f-5d19-4da3-a84a-5aa670bf7cdb",
+      "event": "task/progress",
+      "at": "2026-12-03T22:34:22.652340Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b05d16e3-1be1-4eec-addd-e57b7b4cb37d",
+      "event": "task/progress",
+      "at": "2026-12-03T22:40:55.208078Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "acb48fae-c3a0-4b8a-9c81-e6e2650d5500",
+      "event": "check/passed",
+      "at": "2026-12-03T22:40:55.238167Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d3d1697898888fb2906dc94c71d488727485d2e6",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e0e7472a-5968-44c9-8054-f318939010a0",
+      "event": "task/progress",
+      "at": "2026-12-03T22:41:00.715535Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Running final recorded run: tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "ef559b05-3c11-4964-91cb-489d5c808964",
+      "event": "task/progress",
+      "at": "2026-12-03T22:50:26.692112Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Building make all in the worktree: the simulator suites need indigo_server and dynamic drivers"
+    },
+    {
+      "event_id": "3f56e3ce-4502-4a20-bd11-16d2b920e216",
+      "event": "task/progress",
+      "at": "2026-12-03T22:51:13.005301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Rerunning final recorded run: tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "e4335da8-844c-4136-9855-c8a433bb17ac",
+      "event": "task/progress",
+      "at": "2026-12-03T23:05:49.336168Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f3e4fd7e-c65b-4c0b-8884-60d818424e86",
+      "event": "task/progress",
+      "at": "2026-12-03T23:05:49.374445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e35c2841-66ee-44a6-88d7-53bc826c7da5",
+      "event": "task/progress",
+      "at": "2026-12-03T23:05:49.378926Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0f4ce972-dd49-48e4-828e-30f8ed7b2520",
+      "event": "ticket/note",
+      "at": "2026-12-03T23:08:54.534101Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer notes: (1) Pause is forwarded to the Scripting Agent only once the run reaches RUN_RUNNING (the Planner also forwards after the dispatch is confirmed); a pause requested in RUN_STARTING is forwarded at that transition. (2) While paused the unsafe hold does not end (its end may start SAFE); it ends at the first decision after the resume, as in the Planner where the paused step precedes the hold end. (3) GRACEFUL_STOP with nothing running while paused runs SHUTDOWN and stops at once; with a paused run it waits for the resume. (4) The automatic stop waits for the resume. (5) The recorded run of tools/run_driver_test.py agent_scheduler first failed 275/263 because the fresh worktree had no build/bin/indigo_server and no build/share/indigo/indigo_drivers (test_agent_scheduler_simulators and _two_servers need a top-level 'make all'); after 'make -j8 all' in the worktree the rerun recorded 285/285 OK. The script does not build these prerequisites itself.",
+      "tokens": null
+    },
+    {
+      "event_id": "9f0ed072-a384-44ef-9b05-bcb15e04245c",
+      "event": "task/progress",
+      "at": "2026-12-03T23:11:43.496705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "7597c594-b039-406a-a315-2f505bb741eb",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0b6aafcc-0fd9-411a-a554-ac89da1e8182",
+      "event": "check/passed",
+      "at": "2026-12-03T23:11:43.515685Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "bb7e2bd5e2aa23844ee5137f7981c953d5479fac",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "400a466c-db95-487a-bc5a-983baca6df1d",
+      "event": "task/progress",
+      "at": "2026-12-03T23:12:17.129562Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7aaa692a-717c-43e7-a8af-6de08b946aff",
+      "event": "review/started",
+      "at": "2026-12-03T23:12:17.130289Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "05d49337-80a1-42bc-8bef-496d619390ce",
+      "event": "task/progress",
+      "at": "2026-12-03T23:12:30.689348Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "text": "Reviewer started",
+      "attempt_id": "0072f02e-1a10-46d9-b8f9-1817d0604583",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c1c7e41c-6153-41a0-a022-72340933a8f1",
+      "event": "task/progress",
+      "at": "2026-12-03T23:14:45.398383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "text": "Building agent_scheduler and running the pause integration cases"
+    },
+    {
+      "event_id": "d320ae4a-7cf3-4fef-9039-7e321b741cc7",
+      "event": "task/progress",
+      "at": "2026-12-03T23:16:06.894275Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e2321a28-11fd-4cda-9129-67570e62e2dd",
+      "event": "review/passed",
+      "at": "2026-12-03T23:16:06.894925Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "bb7e2bd5e2aa23844ee5137f7981c953d5479fac"
+    },
+    {
+      "event_id": "625966a2-955d-405b-b83d-d691bc32672b",
+      "event": "ticket/note",
+      "at": "2026-12-03T23:23:22.691347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision after the passing review: add an integration test for a pause requested while the run is still in the starting phase (forwarded to the Scripting Agent at RUN_STARTING -> RUN_RUNNING, the sequence actually holds, resume continues). The task-list REASON of a paused hook row stays as it is.",
+      "tokens": null
+    },
+    {
+      "event_id": "9a5ede68-c20e-409d-9508-b56db3333cc3",
+      "event": "task/progress",
+      "at": "2026-12-03T23:23:54.491183Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Adding the test of a pause requested while the run is starting"
+    },
+    {
+      "event_id": "81e398ed-9f1f-46e6-8937-d3fed6afbd65",
+      "event": "task/progress",
+      "at": "2026-12-03T23:26:39.085546Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running flow check after adding the starting-phase pause test"
+    },
+    {
+      "event_id": "f7d5376d-d7d8-4e21-aa39-996991b48135",
+      "event": "task/progress",
+      "at": "2026-12-03T23:26:39.444618Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f71346d4-32d0-43a6-aea2-342b0c7e2642",
+      "event": "task/progress",
+      "at": "2026-12-03T23:26:39.483801Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bc97a66f-bfa9-48b4-8f51-4f2a1e436a0a",
+      "event": "task/progress",
+      "at": "2026-12-03T23:26:39.489878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "29123258-e59e-4166-956b-b8227a15fa59",
+      "event": "task/progress",
+      "at": "2026-12-03T23:32:29.506083Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1d71ad60-6ee2-4302-ae5d-60c6ed6e8ffa",
+      "event": "check/passed",
+      "at": "2026-12-03T23:32:29.511807Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1b7c453084ace45427da5eb5b411320d0a241d68",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "4f57f8af-8990-4c32-b23e-9b1185e103aa",
+      "event": "task/progress",
+      "at": "2026-12-03T23:32:35.780937Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Final recorded run: tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "3da2866f-3fad-4f7a-afe6-c17997f85747",
+      "event": "task/progress",
+      "at": "2026-12-03T23:46:45.392097Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "895f7275-f33a-4aa6-8e30-afb8be27c819",
+      "event": "task/progress",
+      "at": "2026-12-03T23:46:45.431036Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c2556801-5d5a-4e75-8c06-02c8f8985fe9",
+      "event": "task/progress",
+      "at": "2026-12-03T23:46:45.436845Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ed19b84b-b985-427e-a859-ded663f7da99",
+      "event": "task/progress",
+      "at": "2026-12-03T23:52:30.787165Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d6e8e076-c227-4cc2-bd23-b056096a208d",
+      "event": "check/passed",
+      "at": "2026-12-03T23:52:30.793148Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d0b148078ae2662ad9e07a31c7488638fcb7dc9f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5d7be0e7-4d54-45bc-96ae-05e43f83e2e7",
+      "event": "ticket/note",
+      "at": "2026-12-03T23:52:35.933107Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Added integration test pause_while_starting_reaches_the_sequence: the body starts its sequence by a 1.5 s timer, so the pause is answered while the run is RUN_STARTING. With forward_pause() at the STARTING->RUNNING transition commented out the test failed (timeout waiting for PAUSE_WAIT on the Scripting Agent; the sequence ran to 'Sequence finished'); restored, it passed 5/5 and in the recorded run 286/286 OK.",
+      "tokens": null
+    },
+    {
+      "event_id": "ec7fa82c-a7da-40cb-aead-b800eafb00a7",
+      "event": "task/progress",
+      "at": "2026-12-03T23:52:50.150627Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2f9e29e2-f4d4-4ce6-a3a0-19c238abf05e",
+      "event": "review/started",
+      "at": "2026-12-03T23:52:50.151309Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "4305a110-72a1-4dc0-bd40-8c6775c670af",
+      "event": "task/progress",
+      "at": "2026-12-03T23:53:02.868139Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "text": "Second reviewer started",
+      "attempt_id": "e3908df3-4b54-465c-858b-416c6a76d37c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e075c08f-6a42-43c8-b773-949ebcf90c13",
+      "event": "task/progress",
+      "at": "2026-12-03T23:54:11.116355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "text": "Running pause_while_starting_reaches_the_sequence 10x idle and 5x under CPU load"
+    },
+    {
+      "event_id": "dda59456-65bf-4125-9907-b75a58a4c8d0",
+      "event": "task/progress",
+      "at": "2026-12-03T23:56:52.860956Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5bdb1ffa-1ae6-4d0c-be57-84ff7fa925bc",
+      "event": "review/passed",
+      "at": "2026-12-03T23:56:52.861695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "86f34e6b-73eb-422c-b0b2-980d55e9cf7c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d0b148078ae2662ad9e07a31c7488638fcb7dc9f"
+    },
+    {
+      "event_id": "24fe3e32-9ccb-425e-bebb-833a801ffd43",
+      "event": "ticket/closed",
+      "at": "2026-12-04T07:52:15.562916Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-04T07:52:15.562864Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9521d4db3ba07dd167a24f458951d79078dbaf93"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d3d1697898888fb2906dc94c71d488727485d2e6",
+        "tree": "22e8058a2e11858876ff5a1e875b5cd655e8efa0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T22:34:22.647359Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d/22e8058a2e11-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d3d1697898888fb2906dc94c71d488727485d2e6",
+        "tree": "22e8058a2e11858876ff5a1e875b5cd655e8efa0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T22:40:55.182906Z",
+        "duration_s": 392.5,
+        "log": "/tmp/factory-flow/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d/22e8058a2e11-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "bb7e2bd5e2aa23844ee5137f7981c953d5479fac",
+        "tree": "7d346c85b20656aee799ab886270e10dd69bf0c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T23:05:49.373679Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d/7d346c85b206-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "bb7e2bd5e2aa23844ee5137f7981c953d5479fac",
+        "tree": "7d346c85b20656aee799ab886270e10dd69bf0c1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T23:11:43.460132Z",
+        "duration_s": 354.1,
+        "log": "/tmp/factory-flow/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d/7d346c85b206-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1b7c453084ace45427da5eb5b411320d0a241d68",
+        "tree": "0616f075ce2c71ebefd41aedc24790b8982b75bd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T23:26:39.482601Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d/0616f075ce2c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "1b7c453084ace45427da5eb5b411320d0a241d68",
+        "tree": "0616f075ce2c71ebefd41aedc24790b8982b75bd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T23:32:29.505091Z",
+        "duration_s": 350.0,
+        "log": "/tmp/factory-flow/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d/0616f075ce2c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d0b148078ae2662ad9e07a31c7488638fcb7dc9f",
+        "tree": "1dcba59c7e36e6c954ad7dc18a4d51e8244dccb1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T23:46:45.429779Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d/1dcba59c7e36-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d0b148078ae2662ad9e07a31c7488638fcb7dc9f",
+        "tree": "1dcba59c7e36e6c954ad7dc18a4d51e8244dccb1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-03T23:52:30.786073Z",
+        "duration_s": 345.4,
+        "log": "/tmp/factory-flow/4bdb0ae0-41ac-42b2-b132-a9363cdbd13d/1dcba59c7e36-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Reviewed git diff master...HEAD (bb7e2bd5e, no uncommitted changes) against the ticket and the Planner reference (set_paused, forward_pause, pause_exempt, pause_handler, hook_step/decide step 6). Gating: idle_paused sits after idle_stop_requested and idle_hold and before every step that can start STARTUP/NIGHT_START/RESUME/IDLE/SAFE or a task; all start_task callers were checked to be inside those later steps, so only SHUTDOWN (idle_stop_requested), UNSAFE (process_hold) and NIGHT_END (process_night_end) start while paused. Urgent preemption in process_running is gated by !paused; idle urgent selection is after idle_paused. The automatic stop (idle_all_finished) waits for the resume, GRACEFUL_STOP with nothing running stops at once, both matching the Planner. Hold end is deferred while paused, as in the Planner where step 6 precedes the hold. Forwarding: pause_forwarded is reset in start_task, set only in RUN_RUNNING for non-exempt kinds, so a pause in RUN_STARTING is forwarded at the transition; stop paths go through begin_stop/send_abort and Sequencer.js clears its own pause on abort/end/failure and on a new start, so a stale PAUSE_WAIT cannot leak into the next run; a late pause/resume after the sequence ended only leaves the Scripting Agent's property Alert until the next start (harmless). stop_scheduler clears the pause on every stop; not saved. Handlers run on the device queue (command_handler, pass); bus calls are not under mutexes. Docs (PROPERTIES.md, SCHEDULER.md, guide) match the code. Version 0x3D->0x3E. Ran the 9 pause integration cases from the worktree build: 9/9 pass. Low, non-blocking: (1) the forward at RUN_STARTING->RUN_RUNNING (pause requested while starting) is not exercised by any test; (2) a running non-exempt hook (e.g. IDLE) is paused on the Scripting Agent and CURRENT.REASON says paused, but its task row keeps REASON '-' because hook rows never carry a reason (asserted by the unit test) - acceptable but slightly narrower than 'the task list shows the run as paused'. The implementer's abort_by_hand timeout is explained by the pause being forwarded before step 0 turns Busy (the helper waits for step 0 Busy), a test-helper precondition, not a product defect.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "bb7e2bd5e2aa23844ee5137f7981c953d5479fac",
+        "tree": "7d346c85b20656aee799ab886270e10dd69bf0c1",
+        "at": "2026-12-03T23:16:06.894171Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Second review at d0b148078. Since the passing review at bb7e2bd5e only indigo_test/integration/test_agent_scheduler.c (new case pause_while_starting_reaches_the_sequence + sequence_step helper), SCHEDULER.md test list and the recorded run (README Testing line, TEST_SUMMARY.md) changed; driver sources and version unchanged. The new case is sound: RUN_STARTING->RUN_RUNNING requires a busy event of SEQUENCE_STATE (process_starting, exec.c ~889), and the body starts its sequence 1.5 s after reporting its result, so the assertions that SEQUENCE_STATE is not Busy and no 'Sequence paused' message exists when the pause is answered show the run was still starting; the implementer's mutation (forward call removed -> timeout) confirms the STARTING path is what is tested. The hold check is not vacuous (Sequencer.js updates STEP when the next step begins; without the pause steps 0->2 and the end would occur within the 2.5 s window), and same-run completion is proven by one 'Starting task', one 'Sequence paused' and the SUCCEEDED history row. Timing margins: 1.5 s between 'Starting task' and the sequence start versus START_TIMEOUT 3 s; forwarding within one 0.5 s tick of the busy event; 1.5 s settle for a 1 s step. Formatting follows AGENTS.md. Ran the case 10/10 idle and 5/5 with 12 CPU-bound loops on 6 cores, all passed. No findings.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "d0b148078ae2662ad9e07a31c7488638fcb7dc9f",
+        "tree": "1dcba59c7e36e6c954ad7dc18a4d51e8244dccb1",
+        "at": "2026-12-03T23:56:52.860855Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-03T23:08:54.533523Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer notes: (1) Pause is forwarded to the Scripting Agent only once the run reaches RUN_RUNNING (the Planner also forwards after the dispatch is confirmed); a pause requested in RUN_STARTING is forwarded at that transition. (2) While paused the unsafe hold does not end (its end may start SAFE); it ends at the first decision after the resume, as in the Planner where the paused step precedes the hold end. (3) GRACEFUL_STOP with nothing running while paused runs SHUTDOWN and stops at once; with a paused run it waits for the resume. (4) The automatic stop waits for the resume. (5) The recorded run of tools/run_driver_test.py agent_scheduler first failed 275/263 because the fresh worktree had no build/bin/indigo_server and no build/share/indigo/indigo_drivers (test_agent_scheduler_simulators and _two_servers need a top-level 'make all'); after 'make -j8 all' in the worktree the rerun recorded 285/285 OK. The script does not build these prerequisites itself.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T23:23:22.690267Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision after the passing review: add an integration test for a pause requested while the run is still in the starting phase (forwarded to the Scripting Agent at RUN_STARTING -> RUN_RUNNING, the sequence actually holds, resume continues). The task-list REASON of a paused hook row stays as it is.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-03T23:52:35.932425Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Added integration test pause_while_starting_reaches_the_sequence: the body starts its sequence by a 1.5 s timer, so the pause is answered while the run is RUN_STARTING. With forward_pause() at the STARTING->RUNNING transition commented out the test failed (timeout waiting for PAUSE_WAIT on the Scripting Agent; the sequence ran to 'Sequence finished'); restored, it passed 5/5 and in the recorded run 286/286 OK.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9521d4db3ba07dd167a24f458951d79078dbaf93",
+      "tree": "1dcba59c7e36e6c954ad7dc18a4d51e8244dccb1",
+      "base": "master",
+      "at": "2026-12-04T07:52:15.235059Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-03T22:22:23.378646Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-03T22:23:20.274476Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3396454.161,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 57,
+    "sha256": "344edca8b5949b315798ce701821a6d9635fafc21c761ba99e2e92e6516b51a7"
+  }
+}
