@@ -1,0 +1,378 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3ee4cd72-f2dc-4c60-b304-a15c18c47f26",
+  "revision": 14,
+  "title": "indigo_agent_scheduler: shorter planning strategy and flip penalty labels",
+  "description": "The labels of the Scheduler Agent planning strategy are too long and partly inaccurate (\"nearer their culmination\": VISIBILITY maximises the mean altitude relative to the target's highest altitude, which is not always at culmination). Owner-approved labels; item and property names unchanged; behaviour unchanged.\n\n1. indigo_drivers/agent_scheduler/indigo_agent_scheduler.c:\n   - COMPACT: \"Compact (start tasks as soon as they can run)\" -> \"Compact (prefer earlier start)\"\n   - VISIBILITY: \"Best visibility (plan runs nearer their culmination)\" -> \"Best visibility (prefer higher altitude)\"\n   - VISIBILITY_FLIP_PENALTY: \"Best visibility: meridian flip penalty (min)\" -> \"Meridian flip penalty (min)\"\n   - The property label \"Scheduling strategy\" stays.\n   - Bump DRIVER_VERSION (visible labels change).\n\n2. Documentation: update every place that quotes these labels or relies on them, in indigo_docs/INDIGO_SCHEDULER_GUIDE.md (e.g. \"INDIGO clients show VISIBILITY as \\\"Best visibility\\\"\" -> name both labels: COMPACT as \"Compact (prefer earlier start)\" and VISIBILITY as \"Best visibility (prefer higher altitude)\"), indigo_drivers/agent_scheduler/doc/SCHEDULER.md (settings and strategy rows; the flip penalty row must still say it applies to VISIBILITY / Best visibility only, since the label no longer says so) and indigo_docs/PROPERTIES.md (if it quotes labels). Where the docs describe VISIBILITY as planning runs \"near culmination\", make sure the wording matches what it does (highest mean altitude relative to the target's highest altitude) without rewriting unrelated text. Grep the repository (excluding .factory2/archive) for the old label strings and resolve every occurrence, including clients/web resources and tests if any assert on them.\n\n3. No README.md changes except the run record of the driver test run.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T08:18:00.697944Z",
+  "status": "closed",
+  "branch": "ticket/3ee4cd72-f2dc-4c60-b304-a15c18c47f26",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "de62995f-e766-4271-b416-cbf8d5e74c48",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "87749445-02ed-4213-a096-07f40461b679",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T08:18:10.747043Z",
+          "last_activity_at": "2026-12-05T08:36:20.892247Z",
+          "ended_at": "2026-12-05T08:36:20.892247Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1090145.204,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T08:18:10.747043Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3ee4cd72-f2dc-4c60-b304-a15c18c47f26"
+        },
+        {
+          "at": "2026-12-05T08:36:20.892247Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1090145.204,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "38e8dcfc-2f13-4f7e-ac62-28d86e3ff561",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d41730f7-3c5d-4c2d-a8a9-0f01727e96af",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T08:36:20.892293Z",
+          "last_activity_at": "2026-12-05T08:37:04.084939Z",
+          "ended_at": "2026-12-05T08:37:04.084939Z",
+          "outcome": {
+            "summary": "Pass. indigo_agent_scheduler.c:296-297 and 233 carry exactly the three owner-approved labels; item names, property label 'Scheduling strategy' and property names unchanged; DRIVER_VERSION 0x03000043 -> 0x03000044, matching the 3.0.0.68 run record. Docs checked against indigo_scheduler_run_quality (mean of 100*alt/transit_altitude clamped 0-100) and vis_run_gain (duration-weighted): SCHEDULER.md:28 and :534 wording is accurate; :549 still restricts the flip penalty to VISIBILITY; guide :422 names both labels; sandbox help is accurate enough for a one-line help. Unchanged matches (guide 36/372/1410 describe the ALTITUDE_WEIGHT score, guide 1711 describes COMPACT behaviour, SCHEDULER.md 1265 describes a test scenario) are correct to leave. git grep (excluding .factory2/archive) finds no remaining old label strings, no tests or web resources assert them. git diff --check clean; README.md change only the run record; TEST_SUMMARY.md row consistent with it. No defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 43192.646,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T08:36:20.892293Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T08:37:04.084939Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. indigo_agent_scheduler.c:296-297 and 233 carry exactly the three owner-approved labels; item names, property label 'Scheduling strategy' and property names unchanged; DRIVER_VERSION 0x03000043 -> 0x03000044, matching the 3.0.0.68 run record. Docs checked against indigo_scheduler_run_quality (mean of 100*alt/transit_altitude clamped 0-100) and vis_run_gain (duration-weighted): SCHEDULER.md:28 and :534 wording is accurate; :549 still restricts the flip penalty to VISIBILITY; guide :422 names both labels; sandbox help is accurate enough for a one-line help. Unchanged matches (guide 36/372/1410 describe the ALTITUDE_WEIGHT score, guide 1711 describes COMPACT behaviour, SCHEDULER.md 1265 describes a test scenario) are correct to leave. git grep (excluding .factory2/archive) finds no remaining old label strings, no tests or web resources assert them. git diff --check clean; README.md change only the run record; TEST_SUMMARY.md row consistent with it. No defects."
+        }
+      ],
+      "result": {
+        "summary": "Pass. indigo_agent_scheduler.c:296-297 and 233 carry exactly the three owner-approved labels; item names, property label 'Scheduling strategy' and property names unchanged; DRIVER_VERSION 0x03000043 -> 0x03000044, matching the 3.0.0.68 run record. Docs checked against indigo_scheduler_run_quality (mean of 100*alt/transit_altitude clamped 0-100) and vis_run_gain (duration-weighted): SCHEDULER.md:28 and :534 wording is accurate; :549 still restricts the flip penalty to VISIBILITY; guide :422 names both labels; sandbox help is accurate enough for a one-line help. Unchanged matches (guide 36/372/1410 describe the ALTITUDE_WEIGHT score, guide 1711 describes COMPACT behaviour, SCHEDULER.md 1265 describes a test scenario) are correct to leave. git grep (excluding .factory2/archive) finds no remaining old label strings, no tests or web resources assert them. git diff --check clean; README.md change only the run record; TEST_SUMMARY.md row consistent with it. No defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 43192.646,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "6de2bc69-b769-4d08-9b2b-4c70af909fda",
+      "event": "ticket/created",
+      "at": "2026-12-05T08:18:00.698758Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "77aae83b-910d-4735-892d-7e551723471b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T08:18:00.844780Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5cbe809d-8b7f-45b5-9795-4c5f60b86e51",
+      "event": "task/progress",
+      "at": "2026-12-05T08:18:10.747178Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de62995f-e766-4271-b416-cbf8d5e74c48",
+      "text": "Implementation started on branch ticket/3ee4cd72-f2dc-4c60-b304-a15c18c47f26"
+    },
+    {
+      "event_id": "cb849eb2-9633-4183-8600-c7f1e0922887",
+      "event": "ticket/started",
+      "at": "2026-12-05T08:18:10.748249Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3ee4cd72-f2dc-4c60-b304-a15c18c47f26",
+      "base": "master"
+    },
+    {
+      "event_id": "26f210ef-6f09-477c-ad7a-560fefd5682c",
+      "event": "task/progress",
+      "at": "2026-12-05T08:18:27.937380Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de62995f-e766-4271-b416-cbf8d5e74c48",
+      "text": "Implementer launched",
+      "attempt_id": "87749445-02ed-4213-a096-07f40461b679",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "21b9019b-6cd0-4bd6-9cbf-19b0ebffa0ae",
+      "event": "task/progress",
+      "at": "2026-12-05T08:18:56.512554Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de62995f-e766-4271-b416-cbf8d5e74c48",
+      "text": "Labels and docs edited; building worktree with make all"
+    },
+    {
+      "event_id": "d92f2f50-915f-4f66-9d99-e06efbcb3711",
+      "event": "task/progress",
+      "at": "2026-12-05T08:21:12.334715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de62995f-e766-4271-b416-cbf8d5e74c48",
+      "text": "Running python3 tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "c2b3b3f0-546d-49ee-85f5-89ffe7e7c03e",
+      "event": "task/progress",
+      "at": "2026-12-05T08:35:49.873255Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de62995f-e766-4271-b416-cbf8d5e74c48",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "71cce2fd-7162-4887-9df6-e73e4a299852",
+      "event": "task/progress",
+      "at": "2026-12-05T08:35:49.898487Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "de62995f-e766-4271-b416-cbf8d5e74c48",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "962fa768-2ba7-4599-9f23-8a21d4a0b668",
+      "event": "check/passed",
+      "at": "2026-12-05T08:35:49.904360Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9927bbfbac6efb57ca81e261dc04160ab65fe913",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b2b00386-9aa6-462b-884f-aeea2ac2f609",
+      "event": "task/progress",
+      "at": "2026-12-05T08:36:20.892364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38e8dcfc-2f13-4f7e-ac62-28d86e3ff561",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c48b08d6-b38a-42ec-a0fb-ebf821c2070f",
+      "event": "review/started",
+      "at": "2026-12-05T08:36:20.892961Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "078c6eef-db34-4c67-8739-6ada57265ab6",
+      "event": "task/progress",
+      "at": "2026-12-05T08:36:30.181330Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38e8dcfc-2f13-4f7e-ac62-28d86e3ff561",
+      "text": "Reviewer launched",
+      "attempt_id": "d41730f7-3c5d-4c2d-a8a9-0f01727e96af",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "56fa5fca-dda9-44ec-893b-4dc5d6a5663d",
+      "event": "task/progress",
+      "at": "2026-12-05T08:37:04.085021Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38e8dcfc-2f13-4f7e-ac62-28d86e3ff561",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "94e70b09-5396-4d22-b1bb-7820a6388b76",
+      "event": "review/passed",
+      "at": "2026-12-05T08:37:04.085632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "38e8dcfc-2f13-4f7e-ac62-28d86e3ff561",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9927bbfbac6efb57ca81e261dc04160ab65fe913"
+    },
+    {
+      "event_id": "2dc4371e-fe11-45af-806f-f46f3c8b7b90",
+      "event": "ticket/closed",
+      "at": "2026-12-05T08:49:20.391276Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T08:49:20.391250Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "363b1a120aa90acae633e040861e680c6ca11708"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9927bbfbac6efb57ca81e261dc04160ab65fe913",
+        "tree": "d1f602d5a29f48f68c87f919808b9b97f72f6a81",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T08:35:49.897769Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3ee4cd72-f2dc-4c60-b304-a15c18c47f26/d1f602d5a29f-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. indigo_agent_scheduler.c:296-297 and 233 carry exactly the three owner-approved labels; item names, property label 'Scheduling strategy' and property names unchanged; DRIVER_VERSION 0x03000043 -> 0x03000044, matching the 3.0.0.68 run record. Docs checked against indigo_scheduler_run_quality (mean of 100*alt/transit_altitude clamped 0-100) and vis_run_gain (duration-weighted): SCHEDULER.md:28 and :534 wording is accurate; :549 still restricts the flip penalty to VISIBILITY; guide :422 names both labels; sandbox help is accurate enough for a one-line help. Unchanged matches (guide 36/372/1410 describe the ALTITUDE_WEIGHT score, guide 1711 describes COMPACT behaviour, SCHEDULER.md 1265 describes a test scenario) are correct to leave. git grep (excluding .factory2/archive) finds no remaining old label strings, no tests or web resources assert them. git diff --check clean; README.md change only the run record; TEST_SUMMARY.md row consistent with it. No defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "9927bbfbac6efb57ca81e261dc04160ab65fe913",
+        "tree": "d1f602d5a29f48f68c87f919808b9b97f72f6a81",
+        "at": "2026-12-05T08:37:04.084915Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "363b1a120aa90acae633e040861e680c6ca11708",
+      "tree": "d1f602d5a29f48f68c87f919808b9b97f72f6a81",
+      "base": "master",
+      "at": "2026-12-05T08:49:20.131968Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T08:18:00.697944Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T08:18:00.844750Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1133337.85,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "49c8d964c050a8a627f83be0f5d3a30373e8fd5ed65c2ec56b3e35c3ca01a857"
+  }
+}
