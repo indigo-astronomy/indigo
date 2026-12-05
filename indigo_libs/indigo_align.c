@@ -744,87 +744,89 @@ bool indigo_polar_alignment_target_position(
 	return true;
 }
 
-static void _reestimate_polar_error(
-	const indigo_spherical_point_t *position,
-	const indigo_spherical_point_t *target_position,
-	double min_az, double max_az, double az_inc,
-	double min_alt, double max_alt, double alt_inc,
-	double *u, double *v
-) {
-	double min_distance = 1e9;
-	for (double c_az = min_az; c_az < max_az; c_az += az_inc) {
-		for (double c_alt = min_alt; c_alt < max_alt; c_alt += alt_inc) {
-			indigo_spherical_point_t tp;
-			indigo_polar_alignment_target_position(position, c_alt, c_az, &tp);
-			double distance = indigo_gc_distance_spherical(&tp, target_position);
-			if (distance < min_distance) {
-				min_distance = distance;
-				*v = c_az;
-				*u = c_alt;
-			}
-		}
-	}
+/* corrected position at (u, v) and its derivatives by u and v */
+static indigo_cartesian_point_t polar_error_jacobian(const indigo_spherical_point_t *position, double u, double v, double ju[3], double jv[3]) {
+	const double h = 1e-6;
+	indigo_spherical_point_t p = indigo_correct_polar_error(position, u, v);
+	indigo_spherical_point_t pu = indigo_correct_polar_error(position, u + h, v);
+	indigo_spherical_point_t pv = indigo_correct_polar_error(position, u, v + h);
+	indigo_cartesian_point_t c = indigo_spherical_to_cartesian(&p);
+	indigo_cartesian_point_t cu = indigo_spherical_to_cartesian(&pu);
+	indigo_cartesian_point_t cv = indigo_spherical_to_cartesian(&pv);
+	ju[0] = (cu.x - c.x) / h;
+	ju[1] = (cu.y - c.y) / h;
+	ju[2] = (cu.z - c.z) / h;
+	jv[0] = (cv.x - c.x) / h;
+	jv[1] = (cv.y - c.y) / h;
+	jv[2] = (cv.z - c.z) / h;
+	return c;
 }
 
-/* recalculates polar error for a given target position (if thelescope is aligned) and current position */
+/* smallest singular value of the jacobian */
+double indigo_polar_error_conditioning(const indigo_spherical_point_t *position, double u, double v) {
+	double ju[3], jv[3];
+	polar_error_jacobian(position, u, v, ju, jv);
+	double aa = ju[0] * ju[0] + ju[1] * ju[1] + ju[2] * ju[2];
+	double ab = ju[0] * jv[0] + ju[1] * jv[1] + ju[2] * jv[2];
+	double bb = jv[0] * jv[0] + jv[1] * jv[1] + jv[2] * jv[2];
+	return sqrt(fmax(0, (aa + bb - sqrt((aa - bb) * (aa - bb) + 4 * ab * ab)) / 2));
+}
+
+/* squared distance of the corrected position from the target */
+static double polar_error_residual(const indigo_spherical_point_t *position, const indigo_cartesian_point_t *target, double u, double v) {
+	indigo_spherical_point_t p = indigo_correct_polar_error(position, u, v);
+	indigo_cartesian_point_t c = indigo_spherical_to_cartesian(&p);
+	return (c.x - target->x) * (c.x - target->x) + (c.y - target->y) * (c.y - target->y) + (c.z - target->z) * (c.z - target->z);
+}
+
+/* recalculates polar error for a given target position (if the telescope is aligned) and current position;
+   damped Gauss-Newton from the previous estimate in *u and *v, other solutions can lie several degrees away */
 bool indigo_reestimate_polar_error(
 	const indigo_spherical_point_t *position,
 	const indigo_spherical_point_t *target_position,
 	double *u, double *v
 ) {
-	const double search_radius = PA_MAX_ERROR;
-	_reestimate_polar_error(
-		position,
-		target_position,
-		-search_radius * DEG2RAD,
-		 search_radius * DEG2RAD,
-		 0.2 * DEG2RAD,
-		-search_radius * DEG2RAD,
-		 search_radius * DEG2RAD,
-		 0.2 * DEG2RAD,
-		 u,
-		 v
-	 );
-	_reestimate_polar_error(
-		position,
-		target_position,
-		*v - .2 * DEG2RAD,
-		*v + .2 * DEG2RAD,
-		0.02 * DEG2RAD,
-		*u - .2 * DEG2RAD,
-		*u + .2 * DEG2RAD,
-		0.02 * DEG2RAD,
-		u,
-		v
-	);
-	_reestimate_polar_error(
-		position,
-		target_position,
-		*v - .02 * DEG2RAD,
-		*v + .02 * DEG2RAD,
-		0.002 * DEG2RAD,
-		*u - .02 * DEG2RAD,
-		*u + .02 * DEG2RAD,
-		0.002 * DEG2RAD,
-		u,
-		v
-	);
-	_reestimate_polar_error(
-		position,
-		target_position,
-		*v - .002 * DEG2RAD,
-		*v + .002 * DEG2RAD,
-		0.0002 * DEG2RAD,
-		*u - .002 * DEG2RAD,
-		*u + .002 * DEG2RAD,
-		0.0002 * DEG2RAD,
-		u,
-		v
-	);
-
-	if (fabs(*u * RAD2DEG) > search_radius * 0.95 || fabs(*v * RAD2DEG) > search_radius * 0.95) {
-		return false;
+	const double max_step = 1 * DEG2RAD;
+	if (!isfinite(*u) || !isfinite(*v) || fabs(*u * RAD2DEG) > PA_MAX_ERROR || fabs(*v * RAD2DEG) > PA_MAX_ERROR) {
+		*u = *v = 0;
 	}
-
-	return true;
+	indigo_cartesian_point_t t = indigo_spherical_to_cartesian(target_position);
+	for (int i = 0; i < 100; i++) {
+		double ju[3], jv[3];
+		indigo_cartesian_point_t c = polar_error_jacobian(position, *u, *v, ju, jv);
+		double r[3] = { c.x - t.x, c.y - t.y, c.z - t.z };
+		double aa = ju[0] * ju[0] + ju[1] * ju[1] + ju[2] * ju[2];
+		double ab = ju[0] * jv[0] + ju[1] * jv[1] + ju[2] * jv[2];
+		double bb = jv[0] * jv[0] + jv[1] * jv[1] + jv[2] * jv[2];
+		double ar = ju[0] * r[0] + ju[1] * r[1] + ju[2] * r[2];
+		double br = jv[0] * r[0] + jv[1] * r[1] + jv[2] * r[2];
+		double det = aa * bb - ab * ab;
+		if (det <= 0) {
+			break;
+		}
+		double du = (ab * br - bb * ar) / det;
+		double dv = (ab * ar - aa * br) / det;
+		double step = hypot(du, dv);
+		if (step > max_step) {
+			du *= max_step / step;
+			dv *= max_step / step;
+			step = max_step;
+		}
+		/* halve the step until the residual decreases */
+		double f = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
+		while (step > 1e-12 && polar_error_residual(position, &t, *u + du, *v + dv) >= f) {
+			du /= 2;
+			dv /= 2;
+			step /= 2;
+		}
+		if (step <= 1e-12) {
+			break;
+		}
+		*u += du;
+		*v += dv;
+		if (step < 1e-10) {
+			break;
+		}
+	}
+	return isfinite(*u) && isfinite(*v) && fabs(*u * RAD2DEG) <= PA_MAX_ERROR * 0.95 && fabs(*v * RAD2DEG) <= PA_MAX_ERROR * 0.95;
 }

@@ -524,6 +524,15 @@ static void populate_pa_state(indigo_device * device) {
 	indigo_send_message(device, IDLE_PROPERTY, "Altitude error: %+.2f', move %s (use altitude adjustment knob)", AGENT_PLATESOLVER_PA_STATE_ALT_ERROR_ITEM->number.value * 60, (AGENT_PLATESOLVER_PA_STATE_ALT_CORRECTION_UP_ITEM->number.value > 0) ? "Up" : "Down");
 }
 
+/* warn when one position does not determine the polar error at the previous or the new estimate */
+static void warn_if_poorly_determined(indigo_device *device, const indigo_spherical_point_t *position, double previous_alt_error, double previous_az_error) {
+	double conditioning = fmin(indigo_polar_error_conditioning(position, previous_alt_error, previous_az_error), indigo_polar_error_conditioning(position, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error));
+	if (conditioning < PA_MIN_CONDITIONING) {
+		AGENT_PLATESOLVER_PA_STATE_ACCURACY_WARNING_ITEM->number.value = 1;
+		indigo_send_message(device, BUSY_PROPERTY, "Warning: one frame at this declination does not determine the polar error reliably, restart polar alignment at a different declination");
+	}
+}
+
 static void to_jnow_if_not(indigo_device *device, double *ra, double *dec) {
 	/* if coordinates are in J2000 precess transform to JNow */
 	if (AGENT_PLATESOLVER_WCS_EPOCH_ITEM->number.value != 0) {
@@ -843,6 +852,7 @@ static void solve(indigo_platesolver_task *task) {
 			indigo_polar_alignment_target_position(&INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_reference3, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error, &target_position);
 			indigo_point_to_ra_dec(&target_position, lst_now, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_target_ra, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_target_dec);
 			populate_pa_state(device);
+			warn_if_poorly_determined(device, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_reference3, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error);
 			indigo_debug("%s(): state INDIGO_POLAR_ALIGN_REFERENCE_3 -> INDIGO_POLAR_ALIGN_IN_PROGRESS", __FUNCTION__);
 			AGENT_PLATESOLVER_PA_STATE_PROPERTY->state = INDIGO_OK_STATE;
 			AGENT_PLATESOLVER_PA_STATE_ITEM->number.value = INDIGO_POLAR_ALIGN_IN_PROGRESS;
@@ -868,18 +878,21 @@ static void solve(indigo_platesolver_task *task) {
 				position = position_raw;
 				reference_position = reference_position_raw;
 			}
+			double previous_alt_error = INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error;
+			double previous_az_error = INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error;
 			bool ok = indigo_reestimate_polar_error(&position, &reference_position, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error);
 			if (!ok) {
 				AGENT_PLATESOLVER_PA_STATE_PROPERTY->state = INDIGO_ALERT_STATE;
 				AGENT_PLATESOLVER_PA_STATE_ITEM->number.value = INDIGO_POLAR_ALIGN_IDLE;
 				indigo_update_property(device, AGENT_PLATESOLVER_PA_STATE_PROPERTY, NULL);
 				char message[256];
-				snprintf(message, sizeof(message), "Polar error exceeds the maximal error of %.0f°, align better and restart polar alignment", PA_MAX_ERROR);
+				snprintf(message, sizeof(message), "Polar error cannot be determined or exceeds the maximal error of %.0f°, align better and restart polar alignment", PA_MAX_ERROR);
 				process_failed(device, message);
 				return;
 			}
 			indigo_debug("%s(): CURRENT: LST=%f h", __FUNCTION__, lst_now);
 			populate_pa_state(device);
+			warn_if_poorly_determined(device, &position, previous_alt_error, previous_az_error);
 			indigo_debug("%s(): state INDIGO_POLAR_ALIGN_RECALCULATE -> INDIGO_POLAR_ALIGN_IN_PROGRESS", __FUNCTION__);
 			AGENT_PLATESOLVER_PA_STATE_PROPERTY->state = INDIGO_OK_STATE;
 			AGENT_PLATESOLVER_PA_STATE_ITEM->number.value = INDIGO_POLAR_ALIGN_IN_PROGRESS;

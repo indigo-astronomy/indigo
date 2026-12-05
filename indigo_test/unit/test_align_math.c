@@ -167,6 +167,59 @@ static void polar_alignment_recalculation_follows_the_polar_error(void) {
 	}
 }
 
+static void polar_alignment_recalculation_at_declination_41_keeps_the_right_solution(void) {
+	/* polar errors 5-9 degrees away also fit one position here */
+	const double lst = 22.86, dec = 41, ha_move = 20, alt_error = 0.95, az_error = 1.015;
+	indigo_spherical_point_t mount, reference[3];
+	for (int i = 0; i < 3; i++) {
+		indigo_ra_dec_to_point(fmod(lst + 1.6 - (2 - i) * ha_move / 15 + 24, 24), dec, lst, &mount);
+		reference[i] = indigo_apply_polar_error(&mount, alt_error * DEG2RAD, az_error * DEG2RAD);
+	}
+	double drift2, drift3, u, v;
+	ASSERT_TRUE(indigo_polar_alignment_error_3p(reference, reference + 1, reference + 2, &drift2, &drift3, &u, &v));
+	indigo_spherical_point_t target;
+	ASSERT_TRUE(indigo_polar_alignment_target_position(reference + 2, u, v, &target));
+	/* untouched, partly corrected, overshot and aligned */
+	const double remaining[][2] = { { 0.95, 1.015 }, { 0.3, 0.25 }, { -0.2, -0.3 }, { 0, 0 } };
+	for (int i = 0; i < 4; i++) {
+		indigo_spherical_point_t position = indigo_apply_polar_error(&mount, remaining[i][0] * DEG2RAD, remaining[i][1] * DEG2RAD);
+		ASSERT_TRUE(indigo_reestimate_polar_error(&position, &target, &u, &v));
+		/* the tolerance covers the error of the three point estimate */
+		ASSERT_NEAR(remaining[i][0] * 60, u * RAD2DEG * 60, 1.2);
+		ASSERT_NEAR(remaining[i][1] * 60, v * RAD2DEG * 60, 1.2);
+	}
+}
+
+static void polar_alignment_recalculation_needs_the_previous_estimate_and_damped_steps(void) {
+	/* the first case needs damped steps, the second one the previous estimate; the tolerance covers the error of the three point estimate */
+	const double lst = 10, ha_move = 20;
+	/* declination, hour angle, polar error before and after the adjustment */
+	const double cases[][6] = { { 42.394, -1.761, -0.331, -1.796, 0.059, 0.322 }, { 40.976, -2.324, -1.756, -0.096, -1.589, -0.087 } };
+	for (int c = 0; c < 2; c++) {
+		indigo_spherical_point_t mount, reference[3];
+		for (int i = 0; i < 3; i++) {
+			indigo_ra_dec_to_point(fmod(lst - cases[c][1] + (2 - i) * ha_move / 15 + 48, 24), cases[c][0], lst, &mount);
+			reference[i] = indigo_apply_polar_error(&mount, cases[c][2] * DEG2RAD, cases[c][3] * DEG2RAD);
+		}
+		double drift2, drift3, u, v;
+		ASSERT_TRUE(indigo_polar_alignment_error_3p(reference, reference + 1, reference + 2, &drift2, &drift3, &u, &v));
+		indigo_spherical_point_t target;
+		ASSERT_TRUE(indigo_polar_alignment_target_position(reference + 2, u, v, &target));
+		indigo_spherical_point_t position = indigo_apply_polar_error(&mount, cases[c][4] * DEG2RAD, cases[c][5] * DEG2RAD);
+		ASSERT_TRUE(indigo_reestimate_polar_error(&position, &target, &u, &v));
+		ASSERT_NEAR(cases[c][4] * 60, u * RAD2DEG * 60, 2);
+		ASSERT_NEAR(cases[c][5] * 60, v * RAD2DEG * 60, 2);
+	}
+}
+
+static void polar_error_conditioning_is_low_where_one_frame_cannot_tell(void) {
+	indigo_spherical_point_t equator, declination_40;
+	indigo_ra_dec_to_point(10, 5, 10, &equator);
+	indigo_ra_dec_to_point(8, 40, 10, &declination_40);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&equator, 0, 0) > PA_MIN_CONDITIONING);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&declination_40, 0, 0) < PA_MIN_CONDITIONING);
+}
+
 /* Longitude runs clockwise from the x axis, the inverse of indigo_spherical_to_cartesian(). */
 static void cartesian_axes_convert_to_their_own_direction(void) {
 	const double cases[][5] = {
@@ -369,6 +422,9 @@ int main(void) {
 		{ "proper_motion_in_one_axis_is_applied", proper_motion_in_one_axis_is_applied },
 		{ "polar_error_correction_inverts_its_application", polar_error_correction_inverts_its_application },
 		{ "polar_alignment_recalculation_follows_the_polar_error", polar_alignment_recalculation_follows_the_polar_error },
+		{ "polar_alignment_recalculation_at_declination_41_keeps_the_right_solution", polar_alignment_recalculation_at_declination_41_keeps_the_right_solution },
+		{ "polar_alignment_recalculation_needs_the_previous_estimate_and_damped_steps", polar_alignment_recalculation_needs_the_previous_estimate_and_damped_steps },
+		{ "polar_error_conditioning_is_low_where_one_frame_cannot_tell", polar_error_conditioning_is_low_where_one_frame_cannot_tell },
 		{ "parallactic_angle_matches_reference_values", parallactic_angle_matches_reference_values },
 		{ "parallactic_angle_is_zero_on_the_meridian", parallactic_angle_is_zero_on_the_meridian },
 		{ "derotation_rate_equals_parallactic_angle_rate", derotation_rate_equals_parallactic_angle_rate },
