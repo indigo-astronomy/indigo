@@ -33,6 +33,7 @@
 // Usage:
 //   build/benchmark/bench_scheduler_plan [label [nights [runs [lookahead]]]]
 //   build/benchmark/bench_scheduler_plan --examples file.json
+//   build/benchmark/bench_scheduler_plan --season [nights [weight ...]]
 //
 //   label   free-form name printed in the header, e.g. a branch name
 //   nights  random nights per run (default 1000)
@@ -65,6 +66,39 @@
 // file with the sun and target altitudes on the grid, from which
 // tools/scheduler_plan_charts.py draws the charts of the guide.
 //
+// With --season a season of consecutive nights (default 60) from 2026-11-19
+// at the same site is executed with every strategy at every LOOKAHEAD_WEIGHT
+// given (default 0 and 1), to measure what the lookahead buys when not all
+// work fits. The backlog is fixed and seeded: 60 tasks with @twilight
+// astronomical, @altitude > 20 to 34 and a fifth of high priority, each
+// needing 4 to 35 hours in runs of 30, 60 or 90 minutes (@repeat, back to back
+// or every 60 minutes): 20 targets at RA 19.5 to 23 h, most of which set into
+// the evening twilight within the season, 24 at RA 0.5 to 6.5 h, available
+// all season, and 16 at RA 11 to 14.5 h, rising into the morning. The work
+// exceeds the astronomical night of the season. Every night is executed as
+// in the random nights, from 12:48 UTC with the night hooks at the ends of the
+// scheduler's night (nautical, the agent's default) and the plan until the
+// night end hook. Before every night the sky data is rebuilt as the agent
+// does: the sky grid, the target grids and constraint tables and, with a
+// weight, the lookahead grid of 30 nights from the night start and the
+// runnable nights of every task (indigo_scheduler_lookahead_count()). The runs
+// left and the repeat delays carry over to the next night and a finished task
+// leaves the plan. The class of a task follows from the nights of the season
+// in which a run of it is eligible in the dark (indigo_scheduler_points_next()
+// on that night's grid): setting when it can run on the first night and not
+// on the last one, rising when not on the first night, all season otherwise.
+// A task with runs left whose last such night has passed when the season ends
+// is lost; one still able to run is unfinished. Reported per strategy and
+// weight: tasks completed, lost and unfinished, the setting tasks completed and
+// lost, the work done (runs and hours), the idle dark time (the astronomical
+// night, Sun below -18 degrees, not covered by a task run; hooks count as
+// idle) in total and per night, the mean and duration-weighted run quality,
+// meridian flips, constraint violations, plan changes and the plan time (mean,
+// p95, max, every plan of the season), then for every setting task its
+// runnable nights and, per strategy and weight, the night it was completed or
+// the runs left when its season ended. The weather is always clear. Only the
+// plan times and the total time of the season vary from run to run.
+//
 // The full task table follows: a night of 1024 random tasks (the task limit of
 // the agent, which the plan takes whole) executed with COMPACT and VISIBILITY,
 // once with every task able to run and once with 64 of them spread over the
@@ -85,10 +119,11 @@
 #include <indigo/indigo_bus.h>
 
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h"
+#include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_night.h"
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_plan.h"
 
-#define T_START			1795092480	// 2026-11-19 09:28 UTC
-#define T_NIGHT_START	1795104480	// 2026-11-19 12:48 UTC, the night start hook
+#define T_START			1795092480	// 2026-11-19 12:48 UTC
+#define T_NIGHT_START	1795104480	// 2026-11-19 16:08 UTC, the night start hook
 #define T_END				1795148340	// 2026-11-20 04:19 UTC, the night end hook
 #define LATITUDE		42
 #define LONGITUDE		23
@@ -282,18 +317,21 @@ static double full_plan_time, full_plan_max;
 static int full_plans;
 static bool full_timed;
 
-static night_result run_night(strategy kind, bool timed) {
+// the plan times of every plan of the season nights, in ms; NULL outside the season
+static double *season_samples;
+static int season_sample_count, season_sample_max;
+
+// one night executed from start, with the night start hook at night_start and the night end hook at end, the plan reaching end + 1; state holds the task runs left and the repeat delays and is updated by the runs made
+static night_result execute_night(strategy kind, bool timed, scheduler_plan_task *state, time_t start, time_t night_start, time_t end) {
 	night_result result = { 0 };
-	scheduler_plan_task state[MAX_TASKS];
-	memcpy(state, tasks, sizeof(tasks));
-	scheduler_plan_hook all_hooks[2] = { { T_NIGHT_START, 120, false }, { T_END, 120, false } };
+	scheduler_plan_hook all_hooks[2] = { { night_start, 120, false }, { end, 120, false } };
 	bool hook_done[2] = { false, false };
 	static scheduler_plan_run plan[MAX_RUNS], previous[MAX_RUNS];
 	int previous_count = 0;
 	bool have_previous = false;
 	time_t last_end[MAX_TASKS];
 	bool ran[MAX_TASKS] = { false };
-	time_t t = T_START;
+	time_t t = start;
 	executed_count = 0;
 	for (int step = 0; step < 200; step++) {
 		scheduler_plan_hook hooks[2];
@@ -308,12 +346,12 @@ static night_result run_night(strategy kind, bool timed) {
 		struct timespec plan_from, plan_to;
 		clock_gettime(CLOCK_MONOTONIC, &plan_from);
 		if (kind == STRATEGY_COMPACT) {
-			count = indigo_scheduler_plan_with_hooks(&sky, state, task_count, hooks, hook_count, t, T_END + 1, 1, 1, plan, MAX_RUNS);
+			count = indigo_scheduler_plan_with_hooks(&sky, state, task_count, hooks, hook_count, t, end + 1, 1, 1, plan, MAX_RUNS);
 		} else {
 			scheduler_plan_info info;
 			struct timespec from, to;
 			clock_gettime(CLOCK_MONOTONIC, &from);
-			count = indigo_scheduler_plan_visibility(&sky, state, task_count, hooks, hook_count, t, T_END + 1, 1, 1, kind == STRATEGY_VISIBILITY_FLIP ? &penalty_flip : NULL, have_previous ? previous : NULL, previous_count, plan, MAX_RUNS, &info);
+			count = indigo_scheduler_plan_visibility(&sky, state, task_count, hooks, hook_count, t, end + 1, 1, 1, kind == STRATEGY_VISIBILITY_FLIP ? &penalty_flip : NULL, have_previous ? previous : NULL, previous_count, plan, MAX_RUNS, &info);
 			clock_gettime(CLOCK_MONOTONIC, &to);
 			// the timing and the decisions are those of plain VISIBILITY
 			if (kind == STRATEGY_VISIBILITY) {
@@ -332,6 +370,9 @@ static night_result run_night(strategy kind, bool timed) {
 			full_plan_time += seconds;
 			full_plan_max = seconds > full_plan_max ? seconds : full_plan_max;
 			full_plans++;
+		}
+		if (season_samples != NULL && season_sample_count < season_sample_max) {
+			season_samples[season_sample_count++] = elapsed(&plan_from, &plan_to) * 1000;
 		}
 		if (have_previous && changed(previous, previous_count, plan, count)) {
 			result.changes++;
@@ -356,7 +397,7 @@ static night_result run_night(strategy kind, bool timed) {
 			int i = run->task;
 			time_t start = run->start;
 			const char *reason;
-			bool ok = start >= t && start < T_END + 1 && start >= state[i].available_from && indigo_scheduler_points_ok(&sky, &points[i], &headers[i], start, start + tasks[i].duration, &reason);
+			bool ok = start >= t && start < end + 1 && start >= state[i].available_from && indigo_scheduler_points_ok(&sky, &points[i], &headers[i], start, start + tasks[i].duration, &reason);
 			if (ran[i] && start < last_end[i] + headers[i].repeat_every * 60) {
 				ok = false;
 			}
@@ -394,6 +435,12 @@ static night_result run_night(strategy kind, bool timed) {
 		have_previous = true;
 	}
 	return result;
+}
+
+static night_result run_night(strategy kind, bool timed) {
+	scheduler_plan_task state[MAX_TASKS];
+	memcpy(state, tasks, sizeof(tasks));
+	return execute_night(kind, timed, state, T_START, T_NIGHT_START, T_END);
 }
 
 // the full task table: MAX_TASKS random tasks as random_night() makes them, of which every (MAX_TASKS / active)-th can run; the others are disabled, as the agent passes a disabled task to the plan; returns the count of tasks able to run
@@ -548,6 +595,269 @@ static bool write_examples(const char *path) {
 	return true;
 }
 
+// -------------------------------------------------------------------------------- the season
+
+#define SEASON_NIGHTS			60
+#define SEASON_MAX_NIGHTS	366
+#define SEASON_MAX_WEIGHTS	8
+#define SEASON_DAY				86400
+
+// a group of the season backlog: the right ascension range of its targets, the task count and the hours of work each task needs
+typedef struct {
+	const char *prefix;
+	double ra_from, ra_to;
+	int count;
+	int hours_from, hours_to;
+} season_group;
+
+// setting into the evening twilight within the season, available all season, rising into the morning; the class of every task is decided by its runnable nights, not by the group
+static const season_group season_groups[] = {
+	{ "S", 19.5, 23.0, 20, 4, 12 },
+	{ "A", 0.5, 6.5, 24, 15, 35 },
+	{ "R", 11.0, 14.5, 16, 6, 16 }
+};
+
+#define SEASON_GROUP_COUNT	(int)(sizeof(season_groups) / sizeof(season_groups[0]))
+
+// the scheduler's nights (nautical, as the agent's default night limit), with the night hooks at their ends, and the astronomical nights, in which the dark time is counted
+static time_t season_hook_start[SEASON_MAX_NIGHTS], season_hook_end[SEASON_MAX_NIGHTS];
+static time_t season_dark_start[SEASON_MAX_NIGHTS], season_dark_end[SEASON_MAX_NIGHTS];
+// the first and last night of the season in which a run of the task is eligible (-1 for none) and the count of such nights
+static int season_first[MAX_TASKS], season_last[MAX_TASKS], season_count[MAX_TASKS];
+
+// the result of one season of a strategy at one weight
+typedef struct {
+	night_result total;
+	int completed, lost, unfinished;
+	double idle;
+	int completed_night[MAX_TASKS];
+	int runs_left[MAX_TASKS];
+	double plan_mean, plan_p95, plan_max;
+} season_result;
+
+static season_result season_results[STRATEGY_COUNT][SEASON_MAX_WEIGHTS];
+
+// the backlog, seeded: every task needs runs of 30, 60 or 90 minutes, repeated back to back or every 60 minutes, a fifth of high priority
+static void season_backlog(void) {
+	task_count = 0;
+	random_state = 20261119;
+	lookahead_weight = 0;
+	static const int durations[] = { 30, 60, 90 };
+	for (int g = 0; g < SEASON_GROUP_COUNT; g++) {
+		const season_group *group = season_groups + g;
+		for (int k = 0; k < group->count; k++) {
+			char text[256];
+			double ra = group->ra_from + (random_next() % (int)((group->ra_to - group->ra_from) * 100)) / 100.0, dec = -5 + (random_next() % 6000) / 100.0;
+			int altitude = 20 + random_next() % 15;
+			int minutes = durations[random_next() % 3];
+			int hours = group->hours_from + random_next() % (group->hours_to - group->hours_from + 1);
+			int every = random_next() % 2 ? 0 : 60;
+			bool high = random_next() % 5 == 0;
+			int runs = hours * 60 / minutes;
+			snprintf(text, sizeof(text), "// @task %s%d\n// @target %.3f %.2f\n// @altitude > %d\n// @twilight astronomical\n// @repeat %d every %d\n%sx();\n", group->prefix, k, ra, dec, altitude, runs, every, high ? "// @priority high\n" : "");
+			add_task(text, minutes);
+		}
+	}
+}
+
+// the sky data of a night as the agent rebuilds it: the sky grid from the start of the plan, the target grids and constraint tables of the tasks, and with a weight the lookahead grid and the runnable nights of 30 nights from that night on; the lookahead grid starts at the night start, as the hourly rebuild of the agent has moved it there by the decisions of the night; it counts the same nights as a grid from the plan start, as both are after the local mean noon (10:28 UTC at longitude 23) at which the lookahead nights are separated
+static void season_sky(time_t start, time_t night_start, double weight, scheduler_plan_task *state) {
+	indigo_scheduler_sky_build(&sky, start, LATITUDE, LONGITUDE, 0);
+	if (weight > 0) {
+		indigo_scheduler_lookahead_build(&lookahead, night_start, LATITUDE, LONGITUDE, 0, 30);
+	}
+	for (int i = 0; i < task_count; i++) {
+		indigo_scheduler_target_build(&sky, &headers[i], &targets[i]);
+		indigo_scheduler_points_build(&sky, &targets[i], &headers[i], &points[i]);
+		if (state != NULL) {
+			state[i].lookahead = weight > 0 ? indigo_scheduler_lookahead_bonus(indigo_scheduler_lookahead_count(&lookahead, &sky, &headers[i], tasks[i].duration), weight) : 0;
+		}
+	}
+}
+
+// the nights and the nights of the season in which every task can run
+static void season_prepare(int nights) {
+	for (int i = 0; i < task_count; i++) {
+		season_first[i] = season_last[i] = -1;
+		season_count[i] = 0;
+	}
+	for (int n = 0; n < nights; n++) {
+		time_t start = T_START + (time_t)n * SEASON_DAY;
+		scheduler_nights scheduler, dark;
+		indigo_scheduler_nights_build(&scheduler, start, LATITUDE, LONGITUDE, 0, -12, 0, 0);
+		indigo_scheduler_nights_build(&dark, start, LATITUDE, LONGITUDE, 0, -18, 0, 0);
+		const scheduler_night *night = indigo_scheduler_night_next(&scheduler, start), *dark_night = indigo_scheduler_night_next(&dark, start);
+		if (night == NULL || dark_night == NULL) {
+			printf("no night after %ld\n", (long)start);
+			exit(0);
+		}
+		season_hook_start[n] = night->start;
+		season_hook_end[n] = night->end;
+		season_dark_start[n] = dark_night->start;
+		season_dark_end[n] = dark_night->end;
+		season_sky(start, 0, 0, NULL);
+		for (int i = 0; i < task_count; i++) {
+			const char *reason;
+			time_t t = indigo_scheduler_points_next(&sky, &points[i], &headers[i], season_hook_start[n], tasks[i].duration, season_hook_end[n], &reason);
+			if (t != 0 && t < season_dark_end[n]) {
+				season_first[i] = season_first[i] < 0 ? n : season_first[i];
+				season_last[i] = n;
+				season_count[i]++;
+			}
+		}
+	}
+}
+
+// the task runs of the night executed last inside its astronomical night, in seconds
+static double season_dark_covered(int n) {
+	double covered = 0;
+	for (int r = 0; r < executed_count; r++) {
+		time_t from = executed[r].start > season_dark_start[n] ? executed[r].start : season_dark_start[n];
+		time_t to = executed[r].end < season_dark_end[n] ? executed[r].end : season_dark_end[n];
+		covered += to > from ? to - from : 0;
+	}
+	return covered;
+}
+
+// a season executed night by night: the work left and the repeat delays carry over, a finished task leaves the plan; a task with work left whose last runnable night of the season has passed is lost
+static void run_season(strategy kind, double weight, int nights, season_result *result) {
+	static scheduler_plan_task state[MAX_TASKS];
+	memcpy(state, tasks, sizeof(tasks));
+	memset(result, 0, sizeof(*result));
+	for (int i = 0; i < task_count; i++) {
+		result->completed_night[i] = -1;
+	}
+	season_samples = samples;
+	season_sample_count = 0;
+	season_sample_max = MAX_SAMPLES;
+	for (int n = 0; n < nights; n++) {
+		time_t start = T_START + (time_t)n * SEASON_DAY;
+		season_sky(start, season_hook_start[n], weight, state);
+		night_result night = execute_night(kind, false, state, start, season_hook_start[n], season_hook_end[n]);
+		result->total.runs += night.runs;
+		result->total.quality += night.quality;
+		result->total.weighted += night.weighted;
+		result->total.duration += night.duration;
+		result->total.violations += night.violations;
+		result->total.changes += night.changes;
+		result->total.flips += night.flips;
+		result->idle += (season_dark_end[n] - season_dark_start[n]) - season_dark_covered(n);
+		for (int i = 0; i < task_count; i++) {
+			if (state[i].runs_left <= 0 && result->completed_night[i] < 0) {
+				result->completed_night[i] = n;
+				state[i].selectable = false;
+			}
+		}
+	}
+	season_samples = NULL;
+	for (int i = 0; i < task_count; i++) {
+		result->runs_left[i] = state[i].runs_left;
+		if (state[i].runs_left <= 0) {
+			result->completed++;
+		} else if (season_last[i] < nights - 1) {
+			result->lost++;
+		} else {
+			result->unfinished++;
+		}
+	}
+	if (season_sample_count > 0) {
+		qsort(samples, season_sample_count, sizeof(double), compare);
+		double sum = 0;
+		for (int i = 0; i < season_sample_count; i++) {
+			sum += samples[i];
+		}
+		result->plan_mean = sum / season_sample_count;
+		result->plan_p95 = samples[(int)(season_sample_count * 0.95)];
+		result->plan_max = samples[season_sample_count - 1];
+	}
+}
+
+// a task whose season ends within the nights simulated: it can run on the first night and not on the last one
+static bool season_setting(int i, int nights) {
+	return season_first[i] == 0 && season_last[i] < nights - 1;
+}
+
+static void season(int nights, const double *weights, int weight_count) {
+	struct timespec from, to;
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	season_backlog();
+	season_prepare(nights);
+	double dark = 0, demand = 0;
+	for (int n = 0; n < nights; n++) {
+		dark += season_dark_end[n] - season_dark_start[n];
+	}
+	int setting = 0, rising = 0, all = 0, never = 0;
+	for (int i = 0; i < task_count; i++) {
+		demand += (double)headers[i].repeat * tasks[i].duration;
+		if (season_first[i] < 0) {
+			never++;
+		} else if (season_setting(i, nights)) {
+			setting++;
+		} else if (season_first[i] > 0) {
+			rising++;
+		} else {
+			all++;
+		}
+	}
+	printf("Scheduler plan benchmark, season: %d nights from 2026-11-19, latitude %d, longitude %d, %d tasks (%d setting, %d rising, %d all season, %d never runnable), work %.1f h, astronomical night %.1f h (%.0f %% of the work)\n", nights, LATITUDE, LONGITUDE, task_count, setting, rising, all, never, demand / 3600, dark / 3600, demand > 0 ? dark / demand * 100 : 0);
+	for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
+		for (int w = 0; w < weight_count; w++) {
+			season_result *result = &season_results[kind][w];
+			run_season(kind, weights[w], nights, result);
+			int setting_completed = 0, setting_lost = 0;
+			for (int i = 0; i < task_count; i++) {
+				if (season_setting(i, nights)) {
+					setting_completed += result->runs_left[i] <= 0;
+					setting_lost += result->runs_left[i] > 0;
+				}
+			}
+			const night_result *total = &result->total;
+			printf("%-15s weight %-4g tasks completed %2d lost %2d unfinished %2d  setting completed %2d lost %2d  work %4d runs %6.1f h  idle %6.1f h (%5.1f min/night)  mean quality %5.1f %%  weighted quality %5.1f %%  flips %4d  violations %d  plan changes %4d\n", strategy_names[kind], weights[w], result->completed, result->lost, result->unfinished, setting_completed, setting_lost, total->runs, total->duration / 3600, result->idle / 3600, result->idle / 60 / nights, total->runs > 0 ? total->quality / total->runs : 0, total->duration > 0 ? total->weighted / total->duration : 0, total->flips, total->violations, total->changes);
+		}
+	}
+	// the plan times vary from run to run, they follow the deterministic results
+	for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
+		for (int w = 0; w < weight_count; w++) {
+			season_result *result = &season_results[kind][w];
+			printf("%-15s weight %-4g plan time (ms): mean %.2f p95 %.2f max %.2f\n", strategy_names[kind], weights[w], result->plan_mean, result->plan_p95, result->plan_max);
+		}
+	}
+	printf("setting targets: runnable nights of the season (first-last, count), then per strategy and weight the night the task was completed or the runs left when its season ended\n");
+	printf("%-5s %6s %6s %4s %10s %13s", "task", "RA", "Dec", "alt", "runs", "nights");
+	for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
+		for (int w = 0; w < weight_count; w++) {
+			char name[32];
+			snprintf(name, sizeof(name), "%s %g", kind == STRATEGY_COMPACT ? "C" : kind == STRATEGY_VISIBILITY ? "V" : "V10", weights[w]);
+			printf(" %9s", name);
+		}
+	}
+	printf("\n");
+	for (int i = 0; i < task_count; i++) {
+		if (!season_setting(i, nights)) {
+			continue;
+		}
+		char runs[16], range[16];
+		snprintf(runs, sizeof(runs), "%dx%d%s", headers[i].repeat, tasks[i].duration / 60, headers[i].priority_class == SCHEDULER_PRIORITY_HIGH ? "H" : "");
+		snprintf(range, sizeof(range), "%d-%d (%d)", season_first[i], season_last[i], season_count[i]);
+		printf("%-5s %6.2f %6.1f %4.0f %10s %13s", headers[i].name, headers[i].ra, headers[i].dec, headers[i].min_altitude, runs, range);
+		for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
+			for (int w = 0; w < weight_count; w++) {
+				const season_result *result = &season_results[kind][w];
+				char cell[16];
+				if (result->runs_left[i] <= 0) {
+					snprintf(cell, sizeof(cell), "n%d", result->completed_night[i]);
+				} else {
+					snprintf(cell, sizeof(cell), "lost %d", result->runs_left[i]);
+				}
+				printf(" %9s", cell);
+			}
+		}
+		printf("\n");
+	}
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	printf("season simulated in %.1f s\n", elapsed(&from, &to));
+}
+
 int main(int argc, char **argv) {
 	const char *label = argc > 1 ? argv[1] : "current";
 	int nights = argc > 2 ? atoi(argv[2]) : 1000;
@@ -561,6 +871,22 @@ int main(int argc, char **argv) {
 	}
 	indigo_scheduler_sky_build(&sky, T_START, LATITUDE, LONGITUDE, 0);
 	indigo_scheduler_lookahead_build(&lookahead, sky.start, LATITUDE, LONGITUDE, 0, 30);
+	if (argc > 1 && strcmp(argv[1], "--season") == 0) {
+		int season_nights = argc > 2 ? atoi(argv[2]) : SEASON_NIGHTS;
+		double weights[SEASON_MAX_WEIGHTS] = { 0, 1 };
+		int weight_count = 2;
+		if (season_nights <= 0 || season_nights > SEASON_MAX_NIGHTS) {
+			season_nights = SEASON_NIGHTS;
+		}
+		if (argc > 3) {
+			weight_count = 0;
+			for (int a = 3; a < argc && weight_count < SEASON_MAX_WEIGHTS; a++) {
+				weights[weight_count++] = atof(argv[a]);
+			}
+		}
+		season(season_nights, weights, weight_count);
+		return 0;
+	}
 	if (argc > 1 && strcmp(argv[1], "--examples") == 0) {
 		if (argc < 3) {
 			fprintf(stderr, "usage: %s --examples file.json\n", argv[0]);
