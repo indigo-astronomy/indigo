@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "ticket_id": "7ce4ca62-2294-49f5-abda-0e1631a7253f",
+  "revision": 18,
+  "title": "indigo_agent_scheduler: design of sky condition constraints (@transparency, @sky, @seeing, @conditions) in SCHEDULER.md",
+  "description": "Add a design section \"Sky condition constraints\" to indigo_drivers/agent_scheduler/doc/SCHEDULER.md, marked as planned (see Implementation phases). Documentation only; no code, property or test changes. PROPERTIES.md is not changed because nothing is implemented yet.\n\nBackground (professional schedulers): ESO VLT OBs (image quality, transparency photometric/clear/thin/thick cirrus, Moon, turbulence category, PWV), Gemini queue (IQ/CC/SB/WV percentile bins), SALT/CFHT queues, LCO, Rubin/ZTF (5-sigma depth from seeing, sky brightness, clouds), N.I.N.A. Target Scheduler (frame grading) and Voyager RoboTarget (SQM). Shared principles: quality separate from safety; constraints are upper limits in categories; limits are referred to the target (FWHM ~ airmass^0.6); measured conditions are not forecast (persistence assumption, replan on category change); good conditions go to the tasks that need them (matching); hysteresis and stale data; grading after the run; per-task policy when conditions deteriorate during a run.\n\nDesign to document:\n- @transparency photometric | clear | cirrus | any, ordered, a level accepts every better level; default clear. Source AUX_CLOUD through the Auxiliary Agent: CLEAR -> clear, CLOUDY -> cirrus, OVERCAST -> worse than cirrus (only any accepts it). No data (no sensor, Idle, stale) is treated as clear. photometric needs a source that reports it: (a) a stricter sky-temperature level above CLEAR in AUX_CLOUD (framework change), later (b) measured transparency from the imager (star count / zero point stability). Consequences: without a sensor nothing changes; with a sensor, tasks without the key wait while CLOUDY (upgrade note); a photometric task without such a source never runs, reason \"transparency: no data, assumed clear\".\n- @sky > mag: minimum measured sky brightness in mag/arcsec^2 from AUX_WEATHER.SKY_BRIGHTNESS (SQM, zenith); missing reading passes. Later: predicted moon sky brightness (Krisciunas-Schaefer) in the sky grid so @sky can be planned.\n- @seeing < arcsec: maximum expected FWHM at the task's target, from the latest measurement normalised to zenith (FWHM / X^0.6) and scaled to the target airmass; source Imager Agent FWHM x plate-solver pixel scale or a future seeing property; requires @target; missing reading passes.\n- @conditions continue | abort | grade (default continue): continue = today's behaviour; abort = handled like a preemption with @preempted; grade = run finishes, history stores medians of the conditions during the run, a run outside a limit for more than GRADE_TOLERANCE % does not count toward @repeat.\n- No @wind / @humidity: wind and dew stay with the unsafe hold.\n- All keys rejected with @priority hook like the other constraints.\n- Data path: the Auxiliary Agent publishes a combined AGENT_AUX_CONDITIONS vector (worst wins) next to AGENT_AUX_SAFETY; the scheduler observes only it.\n- Eligibility: measured constraints are checked at the decision (\"now\", held for CONDITIONS_HOLD minutes), not over the whole @duration and not in the sky grid / table of failing points; readings older than CONDITIONS_STALE count as missing.\n- Night plan: persistence assumption, recomputed when a condition changes category (debounced); lookahead count ignores measured constraints.\n- Score: matching term favouring the eligible task whose limits are closest to the current conditions.\n- Waiting reasons: e.g. \"transparency: cirrus, task requires clear\", \"sky 19.6 below 20.8 mag/arcsec2\", \"seeing 3.1\\\" above 2.5\\\"\", \"transparency: no data, assumed clear\", \"conditions hold 4 min\".\n- Settings: CONDITIONS_HOLD, CONDITIONS_STALE, GRADE_TOLERANCE.\n- Safety stays separate: quality limits never park or close; with no eligible task the IDLE hook runs.\n- Phases: 1 @transparency + @sky; 2 @seeing + matching term; 3 @conditions grade, predicted sky brightness, measured transparency.\nAdd the planned items to the Implementation phases list and the header keys table (marked planned) and include header examples (photometry, narrowband, broadband galaxy). Optionally update SCHEDULER_COMPARISON.md to reference the planned design.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T20:37:12.245380Z",
+  "status": "closed",
+  "branch": "ticket/7ce4ca62-2294-49f5-abda-0e1631a7253f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4e8e7231-c5c7-41fd-aac3-2b2cfab444f2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T20:38:48.653026Z",
+          "last_activity_at": "2026-12-05T20:42:19.301549Z",
+          "ended_at": "2026-12-05T20:42:19.301549Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 210648.523,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b523e8f9-3dd5-495c-9df4-c4eabb34c9ec",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-05T20:43:53.026896Z",
+          "last_activity_at": "2026-12-05T20:44:54.347479Z",
+          "ended_at": "2026-12-05T20:44:54.347479Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 61320.583,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T20:38:48.653026Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/7ce4ca62-2294-49f5-abda-0e1631a7253f"
+        },
+        {
+          "at": "2026-12-05T20:42:19.301549Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-05T20:43:53.026896Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-05T20:44:54.347479Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 271969.106,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "f2dd26f8-aefe-4eaa-bf79-168c873b93e6",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "dde66dd2-7a79-4654-ac5c-21429ee9c30f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-05T20:42:19.301592Z",
+          "last_activity_at": "2026-12-05T20:43:53.026806Z",
+          "ended_at": "2026-12-05T20:43:53.026806Z",
+          "outcome": {
+            "summary": "Doc-only design matches the ticket (all keys, defaults, AUX_CLOUD mapping, no data = clear, no @wind/@humidity, AGENT_AUX_CONDITIONS worst-wins, CONDITIONS_HOLD/STALE/GRADE_TOLERANCE, phases 9a-9c, three examples). Clearly marked planned; unknown-key rejection matches indigo_agent_scheduler_header.c:577. Anchors resolve; AUX_CLOUD, AUX_WEATHER.SKY_BRIGHTNESS, AGENT_AUX_SAFETY, FILTER_AUX_n_LIST, AGENT_IMAGER_STATS.FWHM, AGENT_PLATESOLVER_WCS.SCALE exist in PROPERTIES.md. FWHM/X^0.6 normalisation and mag/arcsec2 direction (brightest = lowest mag, worst wins) are correct. Example coordinates correct. Finding (must fix): SCHEDULER.md:944 and :962 state that a photometric task without a photometric source always waits with reason 'transparency: no data, assumed clear'. That only holds when there is no transparency reading. With a cloud sensor reporting CLEAR the doc's own table (line 926-927) gives transparency 'clear', so by the reason pattern of line 960 the reason is 'transparency: clear, task requires photometric' (and cirrus/worse for CLOUDY/OVERCAST). Correction: say the task never runs; the reason is 'transparency: no data, assumed clear' without a reading and 'transparency: <level>, task requires photometric' with one. Minor (optional): (a) settings table CONDITIONS_HOLD (around line 970) omits its use as the abort delay of @conditions abort described at line 977; add it. (b) SCHEDULER_COMPARISON.md:383 'A design of the sky condition constraints is planned' reads as if the design is not yet written; e.g. 'The planned design is described in ...'.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 93725.214,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b65dd602-37a8-450e-87db-1bbcc7323df5",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-05T20:44:54.347492Z",
+          "last_activity_at": "2026-12-05T20:44:54.347518Z",
+          "ended_at": "2026-12-05T20:44:54.347518Z",
+          "outcome": {
+            "summary": "Recheck of b4bc2dbd9 against master: the full diff matches the ticket, is clearly marked planned, anchors resolve and property names exist in PROPERTIES.md. Previous findings fixed: SCHEDULER.md:944 and the waiting reasons (962-963) now distinguish 'transparency: no data, assumed clear' (no reading) from 'transparency: <level>, task requires photometric' (cloud sensor reports a level); the CONDITIONS_HOLD row (972) covers the abort delay of @conditions abort; SCHEDULER_COMPARISON.md:383 reworded. No other changes since 346a3b1750; git diff --check clean. No remaining findings.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T20:42:19.301592Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T20:43:53.026806Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Doc-only design matches the ticket (all keys, defaults, AUX_CLOUD mapping, no data = clear, no @wind/@humidity, AGENT_AUX_CONDITIONS worst-wins, CONDITIONS_HOLD/STALE/GRADE_TOLERANCE, phases 9a-9c, three examples). Clearly marked planned; unknown-key rejection matches indigo_agent_scheduler_header.c:577. Anchors resolve; AUX_CLOUD, AUX_WEATHER.SKY_BRIGHTNESS, AGENT_AUX_SAFETY, FILTER_AUX_n_LIST, AGENT_IMAGER_STATS.FWHM, AGENT_PLATESOLVER_WCS.SCALE exist in PROPERTIES.md. FWHM/X^0.6 normalisation and mag/arcsec2 direction (brightest = lowest mag, worst wins) are correct. Example coordinates correct. Finding (must fix): SCHEDULER.md:944 and :962 state that a photometric task without a photometric source always waits with reason 'transparency: no data, assumed clear'. That only holds when there is no transparency reading. With a cloud sensor reporting CLEAR the doc's own table (line 926-927) gives transparency 'clear', so by the reason pattern of line 960 the reason is 'transparency: clear, task requires photometric' (and cirrus/worse for CLOUDY/OVERCAST). Correction: say the task never runs; the reason is 'transparency: no data, assumed clear' without a reading and 'transparency: <level>, task requires photometric' with one. Minor (optional): (a) settings table CONDITIONS_HOLD (around line 970) omits its use as the abort delay of @conditions abort described at line 977; add it. (b) SCHEDULER_COMPARISON.md:383 'A design of the sky condition constraints is planned' reads as if the design is not yet written; e.g. 'The planned design is described in ...'."
+        },
+        {
+          "at": "2026-12-05T20:44:54.347492Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T20:44:54.347518Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of b4bc2dbd9 against master: the full diff matches the ticket, is clearly marked planned, anchors resolve and property names exist in PROPERTIES.md. Previous findings fixed: SCHEDULER.md:944 and the waiting reasons (962-963) now distinguish 'transparency: no data, assumed clear' (no reading) from 'transparency: <level>, task requires photometric' (cloud sensor reports a level); the CONDITIONS_HOLD row (972) covers the abort delay of @conditions abort; SCHEDULER_COMPARISON.md:383 reworded. No other changes since 346a3b1750; git diff --check clean. No remaining findings."
+        }
+      ],
+      "result": {
+        "summary": "Recheck of b4bc2dbd9 against master: the full diff matches the ticket, is clearly marked planned, anchors resolve and property names exist in PROPERTIES.md. Previous findings fixed: SCHEDULER.md:944 and the waiting reasons (962-963) now distinguish 'transparency: no data, assumed clear' (no reading) from 'transparency: <level>, task requires photometric' (cloud sensor reports a level); the CONDITIONS_HOLD row (972) covers the abort delay of @conditions abort; SCHEDULER_COMPARISON.md:383 reworded. No other changes since 346a3b1750; git diff --check clean. No remaining findings.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 93725.24,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "910a0a62-cb80-47a5-955c-39a54288f264",
+      "event": "ticket/created",
+      "at": "2026-12-05T20:37:12.248202Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a71ca4fc-c67e-4b20-89eb-ee308bdf84ea",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T20:38:37.571736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "3990b059-f4bc-4289-b298-25023b3b6bc5",
+      "event": "task/progress",
+      "at": "2026-12-05T20:38:48.661538Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "text": "Implementation started on branch ticket/7ce4ca62-2294-49f5-abda-0e1631a7253f"
+    },
+    {
+      "event_id": "6f893b9f-3e87-4cdb-bd9f-722e3c582e36",
+      "event": "ticket/started",
+      "at": "2026-12-05T20:38:48.678103Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/7ce4ca62-2294-49f5-abda-0e1631a7253f",
+      "base": "master"
+    },
+    {
+      "event_id": "32760a94-e8e3-4bd1-a69c-1accf8a4d289",
+      "event": "task/progress",
+      "at": "2026-12-05T20:39:16.068318Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "text": "Implementer launched: writing the sky condition constraints design",
+      "attempt_id": "4e8e7231-c5c7-41fd-aac3-2b2cfab444f2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ce5f5948-545e-4d15-891c-b92704efd301",
+      "event": "task/progress",
+      "at": "2026-12-05T20:40:42.860855Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "text": "Writing the Sky condition constraints section in SCHEDULER.md"
+    },
+    {
+      "event_id": "c96d9249-64cf-4801-8b5f-7a391d01b1f0",
+      "event": "task/progress",
+      "at": "2026-12-05T20:41:56.962854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "af74d14a-de6c-44df-b1bd-cc003177589a",
+      "event": "task/progress",
+      "at": "2026-12-05T20:41:56.985171Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "919fe78d-c6b8-47b1-9e8e-bdd69db4c173",
+      "event": "check/passed",
+      "at": "2026-12-05T20:41:56.990151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "346a3b1750e029341e2505fa5c76f6520d2096c8",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c69e05b0-3596-42da-a6a2-948beb242275",
+      "event": "task/progress",
+      "at": "2026-12-05T20:42:19.301664Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f2dd26f8-aefe-4eaa-bf79-168c873b93e6",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ed02c870-fb06-4681-8e94-fa7eea32a0a3",
+      "event": "review/started",
+      "at": "2026-12-05T20:42:19.302288Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e7df28bc-3a6d-4b59-80a7-b127970c0c03",
+      "event": "task/progress",
+      "at": "2026-12-05T20:42:35.316166Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f2dd26f8-aefe-4eaa-bf79-168c873b93e6",
+      "text": "Reviewer launched",
+      "attempt_id": "dde66dd2-7a79-4654-ac5c-21429ee9c30f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e7df4643-0681-4d65-a762-5c421e95d4f7",
+      "event": "task/progress",
+      "at": "2026-12-05T20:43:53.026887Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f2dd26f8-aefe-4eaa-bf79-168c873b93e6",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "82368dc4-b4f2-4fd2-a5d1-68a2b05a3617",
+      "event": "task/progress",
+      "at": "2026-12-05T20:43:53.026924Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "e554c2f1-5c0b-4f45-8766-dc218bb00b9d",
+      "event": "review/changes_requested",
+      "at": "2026-12-05T20:43:53.027565Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f2dd26f8-aefe-4eaa-bf79-168c873b93e6",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "346a3b1750e029341e2505fa5c76f6520d2096c8"
+    },
+    {
+      "event_id": "0e6b6315-701c-4b09-806f-629c6f39e1e5",
+      "event": "task/progress",
+      "at": "2026-12-05T20:44:30.791552Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d533c701-6f63-4b3f-8f74-7825937118b1",
+      "event": "task/progress",
+      "at": "2026-12-05T20:44:30.805100Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d6722562-509d-4e4e-9052-78f9160bcb54",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1167e5b8-0fb7-4269-a59f-e94e170f892b",
+      "event": "check/passed",
+      "at": "2026-12-05T20:44:30.810015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b4bc2dbd929de34dc6cbab85d17ec5f700093503",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "ac6b5eec-7d92-422a-9951-e95e5a2eab17",
+      "event": "task/progress",
+      "at": "2026-12-05T20:44:54.347587Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f2dd26f8-aefe-4eaa-bf79-168c873b93e6",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6deb81f7-f5aa-414f-8a46-dec57fa06aa9",
+      "event": "review/passed",
+      "at": "2026-12-05T20:44:54.348267Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f2dd26f8-aefe-4eaa-bf79-168c873b93e6",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b4bc2dbd929de34dc6cbab85d17ec5f700093503"
+    },
+    {
+      "event_id": "6042ee88-4650-4504-ae1d-309962786405",
+      "event": "ticket/note",
+      "at": "2026-12-05T22:04:35.481515Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open points left for the implementation of the sky condition constraints (owner decision 2026-12-06: listed, not resolved in this ticket): 1) ranges and defaults of CONDITIONS_HOLD, CONDITIONS_STALE and GRADE_TOLERANCE; 2) value ranges of @sky and @seeing; 3) item names and PROPERTIES.md entry of AGENT_AUX_CONDITIONS; 4) form and weight of the matching term in the score; 5) @conditions abort aborts only after the limit failed for CONDITIONS_HOLD minutes without a break (implementer's addition); 6) a category change of sky brightness or seeing for replanning is a crossing of a limit of a stored task (implementer's choice); 7) the whole @conditions key, abort included, is in phase 9c; 8) the unplanned reason of a night-plan task that fails a measured limit is not specified; 9) the existing AUX_SKY classification (DARK/LIGHT/VERY_LIGHT) is not used by the design.",
+      "tokens": null
+    },
+    {
+      "event_id": "8a90f731-b5fc-4bf9-9cd7-0644481d9307",
+      "event": "ticket/closed",
+      "at": "2026-12-05T22:04:46.646906Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T22:04:46.646877Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ddcbe3c09b8257e52b6af5ebfe18eccd16cbbdce"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "346a3b1750e029341e2505fa5c76f6520d2096c8",
+        "tree": "9e8c4b657bbe53ac70ad60884a2d88c5baf278fb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T20:41:56.984292Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/7ce4ca62-2294-49f5-abda-0e1631a7253f/9e8c4b657bbe-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b4bc2dbd929de34dc6cbab85d17ec5f700093503",
+        "tree": "658da253007498cea7ff86eaffe9839074d5c660",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T20:44:30.804262Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/7ce4ca62-2294-49f5-abda-0e1631a7253f/658da2530074-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Doc-only design matches the ticket (all keys, defaults, AUX_CLOUD mapping, no data = clear, no @wind/@humidity, AGENT_AUX_CONDITIONS worst-wins, CONDITIONS_HOLD/STALE/GRADE_TOLERANCE, phases 9a-9c, three examples). Clearly marked planned; unknown-key rejection matches indigo_agent_scheduler_header.c:577. Anchors resolve; AUX_CLOUD, AUX_WEATHER.SKY_BRIGHTNESS, AGENT_AUX_SAFETY, FILTER_AUX_n_LIST, AGENT_IMAGER_STATS.FWHM, AGENT_PLATESOLVER_WCS.SCALE exist in PROPERTIES.md. FWHM/X^0.6 normalisation and mag/arcsec2 direction (brightest = lowest mag, worst wins) are correct. Example coordinates correct. Finding (must fix): SCHEDULER.md:944 and :962 state that a photometric task without a photometric source always waits with reason 'transparency: no data, assumed clear'. That only holds when there is no transparency reading. With a cloud sensor reporting CLEAR the doc's own table (line 926-927) gives transparency 'clear', so by the reason pattern of line 960 the reason is 'transparency: clear, task requires photometric' (and cirrus/worse for CLOUDY/OVERCAST). Correction: say the task never runs; the reason is 'transparency: no data, assumed clear' without a reading and 'transparency: <level>, task requires photometric' with one. Minor (optional): (a) settings table CONDITIONS_HOLD (around line 970) omits its use as the abort delay of @conditions abort described at line 977; add it. (b) SCHEDULER_COMPARISON.md:383 'A design of the sky condition constraints is planned' reads as if the design is not yet written; e.g. 'The planned design is described in ...'.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "346a3b1750e029341e2505fa5c76f6520d2096c8",
+        "tree": "9e8c4b657bbe53ac70ad60884a2d88c5baf278fb",
+        "at": "2026-12-05T20:43:53.026778Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Recheck of b4bc2dbd9 against master: the full diff matches the ticket, is clearly marked planned, anchors resolve and property names exist in PROPERTIES.md. Previous findings fixed: SCHEDULER.md:944 and the waiting reasons (962-963) now distinguish 'transparency: no data, assumed clear' (no reading) from 'transparency: <level>, task requires photometric' (cloud sensor reports a level); the CONDITIONS_HOLD row (972) covers the abort delay of @conditions abort; SCHEDULER_COMPARISON.md:383 reworded. No other changes since 346a3b1750; git diff --check clean. No remaining findings.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b4bc2dbd929de34dc6cbab85d17ec5f700093503",
+        "tree": "658da253007498cea7ff86eaffe9839074d5c660",
+        "at": "2026-12-05T20:44:54.347455Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-05T22:04:35.480840Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open points left for the implementation of the sky condition constraints (owner decision 2026-12-06: listed, not resolved in this ticket): 1) ranges and defaults of CONDITIONS_HOLD, CONDITIONS_STALE and GRADE_TOLERANCE; 2) value ranges of @sky and @seeing; 3) item names and PROPERTIES.md entry of AGENT_AUX_CONDITIONS; 4) form and weight of the matching term in the score; 5) @conditions abort aborts only after the limit failed for CONDITIONS_HOLD minutes without a break (implementer's addition); 6) a category change of sky brightness or seeing for replanning is a crossing of a limit of a stored task (implementer's choice); 7) the whole @conditions key, abort included, is in phase 9c; 8) the unplanned reason of a night-plan task that fails a measured limit is not specified; 9) the existing AUX_SKY classification (DARK/LIGHT/VERY_LIGHT) is not used by the design.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ddcbe3c09b8257e52b6af5ebfe18eccd16cbbdce",
+      "tree": "658da253007498cea7ff86eaffe9839074d5c660",
+      "base": "master",
+      "at": "2026-12-05T22:04:46.346730Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T20:37:12.245380Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T20:38:37.571700Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 365694.346,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 29,
+    "sha256": "7a65ebac83708f1da6cee192e509a4bafc3eabb824566566dbb05e190cc5059f"
+  }
+}
