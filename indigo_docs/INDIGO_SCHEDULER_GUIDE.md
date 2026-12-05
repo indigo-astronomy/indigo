@@ -328,7 +328,7 @@ Details: [Constraint rules](#constraint-rules), [Duration rules](#duration-rules
 The scheduler needs to know how long a run takes, to check the constraints and to plan the night. It takes the first available of these sources:
 
 1. **`set`**: `@duration` in the header, in minutes.
-2. **`measured`**: the real length of the last successful run.
+2. **`measured`**: the real length of the last successful run, without the time it was paused.
 3. **`estimated`**: an estimate computed from the sequence.
 4. **`default`**: 60 minutes.
 

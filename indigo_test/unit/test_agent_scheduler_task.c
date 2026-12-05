@@ -439,10 +439,11 @@ static void test_success_repeats_until_no_runs_are_left(void) {
 	ASSERT_EQ_INT(1500, task.measured);
 	ASSERT_EQ_INT(NOW + 30 * 60, task.delay_until);
 	task.state = TASK_RUNNING;
-	scheduler_task_finish_run(&task, true, NOW + 1800, NOW + 3000);
+	// a run started at NOW + 1800 and paused for 300 s is measured from NOW + 2100
+	scheduler_task_finish_run(&task, true, NOW + 1800 + 300, NOW + 3000);
 	ASSERT_EQ_INT(TASK_REPEAT, task.state);
 	ASSERT_EQ_INT(2, task.runs);
-	ASSERT_EQ_INT(1200, task.measured);
+	ASSERT_EQ_INT(900, task.measured);
 	ASSERT_EQ_INT(NOW + 3000 + 30 * 60, task.delay_until);
 	task.state = TASK_RUNNING;
 	outcome = scheduler_task_finish_run(&task, true, NOW + 5000, NOW + 5900);

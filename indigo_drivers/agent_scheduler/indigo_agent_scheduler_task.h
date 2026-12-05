@@ -221,7 +221,7 @@ extern scheduler_task_outcome scheduler_task_select(scheduler_task *task, bool e
  */
 extern scheduler_task_outcome scheduler_task_start(scheduler_task *task);
 
-/** The end of a run: a success counts the run and measures it from run_start, then DONE or REPEAT after @repeat every; a failure uses a retry and becomes RETRY after @retry after, or FAILED without retries left. A one-off urgent task leaves the list and is counted.
+/** The end of a run: a success counts the run and measures it from run_start, which the caller shifts by the paused seconds of the run, then DONE or REPEAT after @repeat every; a failure uses a retry and becomes RETRY after @retry after, or FAILED without retries left. A one-off urgent task leaves the list and is counted.
  */
 extern scheduler_task_outcome scheduler_task_finish_run(scheduler_task *task, bool success, time_t run_start, time_t now);
 

@@ -571,7 +571,9 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	check_run_end(device, task, now);
 	restore_context(device);
 	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
-	scheduler_task_outcome outcome = scheduler_task_finish_run(task, success, PRIVATE_DATA->run_start, now);
+	// the measured duration leaves out the pauses of the run, as AGENT_SCHEDULER_TASK_PROGRESS.ELAPSED does
+	time_t paused = PRIVATE_DATA->run_paused + (PRIVATE_DATA->run_pause_start != 0 ? now - PRIVATE_DATA->run_pause_start : 0);
+	scheduler_task_outcome outcome = scheduler_task_finish_run(task, success, PRIVATE_DATA->run_start + paused, now);
 	send_task_message(device, task, outcome.message, message);
 	set_phase(device, RUN_IDLE);
 	PRIVATE_DATA->current = -1;

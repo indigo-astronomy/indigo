@@ -8449,20 +8449,27 @@ static void additional_agent_instances_are_accepted(void) {
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Instance", 0, 5) >= 0);
 }
 
-static bool saved_configuration_contains(const char *text, double timeout) {
+// the saved configuration, NULL when it cannot be read
+static const char *saved_configuration(void) {
 	char path[512];
 	snprintf(path, sizeof(path), "%s/Scheduler_Agent.config", indigo_uni_config_folder());
+	static char content[1048576];
+	FILE *file = fopen(path, "rb");
+	if (file == NULL) {
+		return NULL;
+	}
+	size_t length = fread(content, 1, sizeof(content) - 1, file);
+	fclose(file);
+	content[length] = 0;
+	return content;
+}
+
+static bool saved_configuration_contains(const char *text, double timeout) {
 	double deadline = indigo_monotonic_time() + timeout;
 	while (indigo_monotonic_time() < deadline) {
-		static char content[1048576];
-		FILE *file = fopen(path, "rb");
-		if (file) {
-			size_t length = fread(content, 1, sizeof(content) - 1, file);
-			fclose(file);
-			content[length] = 0;
-			if (strstr(content, text)) {
-				return true;
-			}
+		const char *content = saved_configuration();
+		if (content && strstr(content, text)) {
+			return true;
 		}
 		indigo_usleep(10000);
 	}
@@ -9445,6 +9452,16 @@ static void task_progress_follows_a_run(void) {
 	ASSERT_NEAR(paused[0], values[0], 0);
 	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 20));
+	// the saved measured duration leaves out the pause of at least 4 s: about 3 s instead of 7 s
+	ASSERT_TRUE(saved_configuration_contains("state=DONE runs=1 ", 5));
+	const char *status = saved_configuration();
+	status = status ? strstr(status, "state=DONE runs=1 ") : NULL;
+	status = status ? strstr(status, "measured=") : NULL;
+	int measured = status ? atoi(status + strlen("measured=")) : -1;
+	if (measured < 2 || measured > 5) {
+		fprintf(stderr, "measured=%d\n", measured);
+	}
+	ASSERT_TRUE(measured >= 2 && measured <= 5);
 	bool idle = false;
 	for (int i = 0; i < 500 && !idle; i++) {
 		idle = task_progress(&state, values) && state == INDIGO_OK_STATE && values[0] == 0 && values[1] == 0 && values[2] == 0;

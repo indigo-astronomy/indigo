@@ -435,7 +435,7 @@ An estimation can run while another sequence is executing, because nothing is st
 
 Its upload succeeds with a warning that recommends an explicit `@duration`. The agent uses the measured duration once a run has succeeded, and the 60-minute default until then.
 
-**Measurement.** After every successful run, the agent records the actual time from start to end as the measured duration. Meridian flips, autofocus retries and slow downloads are not in the model, but they are part of the measured duration, so the scheduler learns the real duration after the first run. An edit of the task text discards the measured duration. Failed and preempted runs do not change it.
+**Measurement.** After every successful run, the agent records the actual time from start to end, without the time the run was paused by `AGENT_PAUSE_PROCESS`, as the measured duration. Meridian flips, autofocus retries and slow downloads are not in the model, but they are part of the measured duration, so the scheduler learns the real duration after the first run. An edit of the task text discards the measured duration. Failed and preempted runs do not change it.
 
 **Body requirement.** For estimation, the body runs up to its `start()` call, on every upload and edit. It must only build the sequence before `start()`: it must not change properties, set timers or send messages directly. Everything that acts on devices belongs in sequence steps. The agent cannot enforce this rule.
 
