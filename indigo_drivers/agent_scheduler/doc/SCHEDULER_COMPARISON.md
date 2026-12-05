@@ -380,4 +380,4 @@ INDIGO is level with ESO and Gemini and ahead of every other amateur tool. Its s
 2. **Per-filter constraints** and a **horizon profile**.
 3. **Mosaics** and **`@timeout`**.
 4. Optionally a **warning level** between safe and unsafe that stops new tasks but lets the running one finish.
-5. From the professional systems: **constraints on measured sky conditions** (seeing, transparency, sky brightness from an AUX sky quality or seeing monitor) and **feedback from data quality**, so that a run with poor frames is repeated.
+5. From the professional systems: **constraints on measured sky conditions** (seeing, transparency, sky brightness from an AUX sky quality or seeing monitor) and **feedback from data quality**, so that a run with poor frames is repeated. The planned design is described in [Sky condition constraints](SCHEDULER.md#sky-condition-constraints).
