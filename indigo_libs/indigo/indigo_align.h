@@ -59,6 +59,7 @@ INDIGO_EXTERN const double RAD2DEG;
 
 #define PA_MAX_ERROR           10.0
 #define PA_MAX_INITIAL_ERROR   3.5
+#define PA_MIN_CONDITIONING    0.05
 
 //#define DELTA_T          (34 + 32.184 + 0.477677)
 #define JD2000           2451545.0
@@ -349,7 +350,8 @@ INDIGO_EXTERN bool indigo_polar_alignment_error_3p(
 	double *v
 );
 
-/** recalculates polar error for a given target position (if thelescope is aligned) and current position
+/** recalculates polar error for a given target position (if the telescope is aligned) and current position;
+ *  u and v hold the previous estimate on input
  */
 INDIGO_EXTERN bool indigo_reestimate_polar_error(
 	const indigo_spherical_point_t *position,
@@ -357,6 +359,11 @@ INDIGO_EXTERN bool indigo_reestimate_polar_error(
 	double *u,
 	double *v
 );
+
+/** smallest singular value of the derivative of the corrected position by u and v;
+ *  below PA_MIN_CONDITIONING one position does not determine the polar error
+ */
+INDIGO_EXTERN double indigo_polar_error_conditioning(const indigo_spherical_point_t *position, double u, double v);
 
 /** calculates the position where the telescope sould point if properly polar aligned
  *  for the given position and polar errors
