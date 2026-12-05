@@ -1,0 +1,427 @@
+{
+  "schema_version": 1,
+  "ticket_id": "50d4f7cf-cc2d-4452-8eaf-9fc2bc074acb",
+  "revision": 18,
+  "title": "indigo_agent_scheduler: clearer labels and documentation of the runnable-nights lookahead settings",
+  "description": "The labels and documentation of the Scheduler Agent lookahead settings are hard to understand: \"good night\" is never defined and sounds like weather, \"lookahead\" names the mechanism rather than the effect, \"a thirtieth of it\" is only true at the default of 30 nights, and the steep shape of the bonus is not explained. Behaviour does not change.\n\nOwner-approved changes:\n\n1. Item labels in indigo_drivers/agent_scheduler/indigo_agent_scheduler.c (item names LOOKAHEAD_WEIGHT and LOOKAHEAD_NIGHTS unchanged):\n   - LOOKAHEAD_WEIGHT: \"Fewest good nights left weight\" -> \"Few runnable nights weight\"\n   - LOOKAHEAD_NIGHTS: \"Good nights counted ahead\" -> \"Nights checked for task runnability\"\n\n2. indigo_docs/INDIGO_SCHEDULER_GUIDE.md, Priorities section: replace the current \"lookahead bonus\" bullet and the paragraph that follows it (the coarse-grid paragraph) with this text, verbatim apart from Markdown fixes:\n\n   - The **few runnable nights bonus** helps tasks that are about to lose their chance. A *runnable night* of a task is a night in which at least one full run of the task can start in the dark, with all its constraints met for the whole run. The scheduler checks the coming nights (*Nights checked for task runnability*, 30 by default) and counts the runnable nights of each task with `@target`. The fewer runnable nights a task has left, the larger its bonus: one night left gives the full 100 points, two nights 50, five nights 20, thirty nights about 3. A target setting into the evening twilight, a season ending, or a `@window` closing this week therefore moves the task ahead. Tasks that stay runnable for weeks get almost nothing and keep their usual order. *Few runnable nights weight* scales the bonus, and 0 switches it off.\n\n   Adjust the surrounding guide text that refers to the \"lookahead bonus\" (for example \"A task without @target gets neither the altitude bonus nor the lookahead bonus\", the score formula section, the VISIBILITY paragraph) to the new name and the term \"runnable nights\"; the exact formula (weight x 100 / runnable nights left) stays in the guide's Score formula section and in SCHEDULER.md. The 30-minute grid details move out of the Priorities section; keep them in SCHEDULER.md (and optionally one sentence in the guide's Score formula section).\n\n3. Guide settings table rows:\n   | `LOOKAHEAD_WEIGHT` | Few runnable nights weight | — | 1 | 0–4 | How strongly tasks with few runnable nights left are preferred within their priority class. Under `VISIBILITY`, it also decides which runs go into the night when not all fit. 0 switches it off |\n   | `LOOKAHEAD_NIGHTS` | Nights checked for task runnability | nights | 30 | 1–60 | How many coming nights, tonight included, are checked to count a task's runnable nights |\n   (keep the table's existing column layout).\n\n4. indigo_drivers/agent_scheduler/doc/SCHEDULER.md and indigo_docs/PROPERTIES.md: use \"runnable night(s)\" instead of \"good night(s)\", with the definition once in SCHEDULER.md (\"a night in which at least one full run of the task can start in the dark with all its constraints met for the whole run: altitude or airmass, hour angle, twilight, Moon, nightly window, @window and the altitude limits\"); update the settings rows to the new labels. Code comments in the scheduler sources, tests and benchmark that use \"good nights\" may be updated to \"runnable nights\" for consistency; no identifier renames.\n\n5. Bump DRIVER_VERSION (visible labels change). No README.md changes except the run record of the driver test run.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T00:05:21.567581Z",
+  "status": "closed",
+  "branch": "ticket/50d4f7cf-cc2d-4452-8eaf-9fc2bc074acb",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "71f68aab-0059-46f5-93ff-e327d3944ead",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T00:11:18.439642Z",
+          "last_activity_at": "2026-12-05T00:37:56.409688Z",
+          "ended_at": "2026-12-05T00:37:56.409688Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1597970.046,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T00:11:18.439642Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/50d4f7cf-cc2d-4452-8eaf-9fc2bc074acb"
+        },
+        {
+          "at": "2026-12-05T00:37:56.409688Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1597970.046,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2205e412-dfd6-4147-b46b-1fc772ce28e5",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f605bba9-a47f-4f62-95d6-0cd06cdb6cfd",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T00:37:56.409722Z",
+          "last_activity_at": "2026-12-05T00:38:50.272850Z",
+          "ended_at": "2026-12-05T00:38:50.272850Z",
+          "outcome": {
+            "summary": "Pass. Labels in indigo_agent_scheduler.c:242-243 are exactly 'Few runnable nights weight' and 'Nights checked for task runnability'; item names unchanged; DRIVER_VERSION 0x03000042 -> 0x03000043, matching the 3.0.0.67 run record. Guide Priorities bullet matches the owner's verbatim text; numbers agree with 100/max(1,N) (1->100, 2->50, 5->20, 30->3.3 'about 3'); coarse-grid paragraph removed from Priorities and summarised in one sentence in the Score formula section; 'lookahead bonus' and 'good night(s)' gone from guide, SCHEDULER.md and PROPERTIES.md; runnable night defined once in SCHEDULER.md with the owner's constraint list; class-first, VISIBILITY effect, LOOKAHEAD_NIGHTS 1-60 default 30 and weight 0-4 default 1 match the code. Guide settings rows match the owner's wording; the Label column was dropped because the guide table has Item/Unit/Default/Range/Meaning only, which follows the owner's 'keep the table's existing column layout'; labels remain discoverable in the Priorities paragraph and in the SCHEDULER.md Meaning cells. Other edits are comments only plus the benchmark printf wording (output text of test tooling, no behaviour change); no identifier renames. git diff --check clean; README.md changes only the run record; TEST_SUMMARY.md regenerated. Observations, not defects: internal comments still say 'lookahead bonus' (indigo_agent_scheduler_plan.c:488, _plan.h:64,119, test_agent_scheduler_plan_differential.c:440), allowed by the ticket; the guide never states label-to-item-name pairs explicitly in one place (Priorities uses labels, the table uses item names).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 53863.128,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T00:37:56.409722Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T00:38:50.272850Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Labels in indigo_agent_scheduler.c:242-243 are exactly 'Few runnable nights weight' and 'Nights checked for task runnability'; item names unchanged; DRIVER_VERSION 0x03000042 -> 0x03000043, matching the 3.0.0.67 run record. Guide Priorities bullet matches the owner's verbatim text; numbers agree with 100/max(1,N) (1->100, 2->50, 5->20, 30->3.3 'about 3'); coarse-grid paragraph removed from Priorities and summarised in one sentence in the Score formula section; 'lookahead bonus' and 'good night(s)' gone from guide, SCHEDULER.md and PROPERTIES.md; runnable night defined once in SCHEDULER.md with the owner's constraint list; class-first, VISIBILITY effect, LOOKAHEAD_NIGHTS 1-60 default 30 and weight 0-4 default 1 match the code. Guide settings rows match the owner's wording; the Label column was dropped because the guide table has Item/Unit/Default/Range/Meaning only, which follows the owner's 'keep the table's existing column layout'; labels remain discoverable in the Priorities paragraph and in the SCHEDULER.md Meaning cells. Other edits are comments only plus the benchmark printf wording (output text of test tooling, no behaviour change); no identifier renames. git diff --check clean; README.md changes only the run record; TEST_SUMMARY.md regenerated. Observations, not defects: internal comments still say 'lookahead bonus' (indigo_agent_scheduler_plan.c:488, _plan.h:64,119, test_agent_scheduler_plan_differential.c:440), allowed by the ticket; the guide never states label-to-item-name pairs explicitly in one place (Priorities uses labels, the table uses item names)."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Labels in indigo_agent_scheduler.c:242-243 are exactly 'Few runnable nights weight' and 'Nights checked for task runnability'; item names unchanged; DRIVER_VERSION 0x03000042 -> 0x03000043, matching the 3.0.0.67 run record. Guide Priorities bullet matches the owner's verbatim text; numbers agree with 100/max(1,N) (1->100, 2->50, 5->20, 30->3.3 'about 3'); coarse-grid paragraph removed from Priorities and summarised in one sentence in the Score formula section; 'lookahead bonus' and 'good night(s)' gone from guide, SCHEDULER.md and PROPERTIES.md; runnable night defined once in SCHEDULER.md with the owner's constraint list; class-first, VISIBILITY effect, LOOKAHEAD_NIGHTS 1-60 default 30 and weight 0-4 default 1 match the code. Guide settings rows match the owner's wording; the Label column was dropped because the guide table has Item/Unit/Default/Range/Meaning only, which follows the owner's 'keep the table's existing column layout'; labels remain discoverable in the Priorities paragraph and in the SCHEDULER.md Meaning cells. Other edits are comments only plus the benchmark printf wording (output text of test tooling, no behaviour change); no identifier renames. git diff --check clean; README.md changes only the run record; TEST_SUMMARY.md regenerated. Observations, not defects: internal comments still say 'lookahead bonus' (indigo_agent_scheduler_plan.c:488, _plan.h:64,119, test_agent_scheduler_plan_differential.c:440), allowed by the ticket; the guide never states label-to-item-name pairs explicitly in one place (Priorities uses labels, the table uses item names).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 53863.128,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "1fad6ac9-15d8-4ccd-9bb5-bb221f3beda1",
+      "event": "ticket/created",
+      "at": "2026-12-05T00:05:21.568441Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "17781250-163c-40ca-9ce2-1999cf71fefc",
+      "event": "ticket/description_changed",
+      "at": "2026-12-05T00:11:08.453694Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "The labels and documentation of the Scheduler Agent lookahead settings are hard to understand: \"good night\" is never defined and sounds like weather, \"lookahead\" names the mechanism rather than the effect, \"a thirtieth of it\" is only true at the default of 30 nights, and the steep shape of the bonus is not explained.\n\nChange (owner-approved wording):\n- Item labels in indigo_drivers/agent_scheduler/indigo_agent_scheduler.c, item names unchanged:\n  - LOOKAHEAD_WEIGHT: \"Fewest good nights left weight\" -> \"Few runnable nights weight\"\n  - LOOKAHEAD_NIGHTS: \"Good nights counted ahead\" -> \"Nights checked for task runnability\"\n- Replace \"good night(s)\" with \"runnable night(s)\" in indigo_docs/INDIGO_SCHEDULER_GUIDE.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, indigo_docs/PROPERTIES.md (and code comments of the scheduler and its tests/benchmark where they use the term), defined once in each document:\n  \"A runnable night of a task is a night in which at least one full run of the task can start in the dark with all its constraints met for the whole run: altitude or airmass, hour angle, twilight, Moon, nightly window, @window and the altitude limits.\"\n- In the guide's Priorities section, explain the bonus as the \"few runnable nights bonus\": LOOKAHEAD_WEIGHT x 100 / runnable nights left, with the table 1->100, 2->50, 3->33, 5->20, 10->10, 30->3 at weight 1; state that it is large only for the last few runnable nights, that tasks runnable for weeks get almost nothing and keep their usual order, that it never lifts a task above a higher class, that under VISIBILITY it also decides which runs fill the night when not all fit, and that weight 0 switches it off. Drop \"a thirtieth of it\". Update the settings tables (guide and SCHEDULER.md) to the new labels/wording.\n- Behaviour unchanged. Bump DRIVER_VERSION (visible labels change). No README.md changes except the run record of the driver test run.",
+      "description": "The labels and documentation of the Scheduler Agent lookahead settings are hard to understand: \"good night\" is never defined and sounds like weather, \"lookahead\" names the mechanism rather than the effect, \"a thirtieth of it\" is only true at the default of 30 nights, and the steep shape of the bonus is not explained. Behaviour does not change.\n\nOwner-approved changes:\n\n1. Item labels in indigo_drivers/agent_scheduler/indigo_agent_scheduler.c (item names LOOKAHEAD_WEIGHT and LOOKAHEAD_NIGHTS unchanged):\n   - LOOKAHEAD_WEIGHT: \"Fewest good nights left weight\" -> \"Few runnable nights weight\"\n   - LOOKAHEAD_NIGHTS: \"Good nights counted ahead\" -> \"Nights checked for task runnability\"\n\n2. indigo_docs/INDIGO_SCHEDULER_GUIDE.md, Priorities section: replace the current \"lookahead bonus\" bullet and the paragraph that follows it (the coarse-grid paragraph) with this text, verbatim apart from Markdown fixes:\n\n   - The **few runnable nights bonus** helps tasks that are about to lose their chance. A *runnable night* of a task is a night in which at least one full run of the task can start in the dark, with all its constraints met for the whole run. The scheduler checks the coming nights (*Nights checked for task runnability*, 30 by default) and counts the runnable nights of each task with `@target`. The fewer runnable nights a task has left, the larger its bonus: one night left gives the full 100 points, two nights 50, five nights 20, thirty nights about 3. A target setting into the evening twilight, a season ending, or a `@window` closing this week therefore moves the task ahead. Tasks that stay runnable for weeks get almost nothing and keep their usual order. *Few runnable nights weight* scales the bonus, and 0 switches it off.\n\n   Adjust the surrounding guide text that refers to the \"lookahead bonus\" (for example \"A task without @target gets neither the altitude bonus nor the lookahead bonus\", the score formula section, the VISIBILITY paragraph) to the new name and the term \"runnable nights\"; the exact formula (weight x 100 / runnable nights left) stays in the guide's Score formula section and in SCHEDULER.md. The 30-minute grid details move out of the Priorities section; keep them in SCHEDULER.md (and optionally one sentence in the guide's Score formula section).\n\n3. Guide settings table rows:\n   | `LOOKAHEAD_WEIGHT` | Few runnable nights weight | — | 1 | 0–4 | How strongly tasks with few runnable nights left are preferred within their priority class. Under `VISIBILITY`, it also decides which runs go into the night when not all fit. 0 switches it off |\n   | `LOOKAHEAD_NIGHTS` | Nights checked for task runnability | nights | 30 | 1–60 | How many coming nights, tonight included, are checked to count a task's runnable nights |\n   (keep the table's existing column layout).\n\n4. indigo_drivers/agent_scheduler/doc/SCHEDULER.md and indigo_docs/PROPERTIES.md: use \"runnable night(s)\" instead of \"good night(s)\", with the definition once in SCHEDULER.md (\"a night in which at least one full run of the task can start in the dark with all its constraints met for the whole run: altitude or airmass, hour angle, twilight, Moon, nightly window, @window and the altitude limits\"); update the settings rows to the new labels. Code comments in the scheduler sources, tests and benchmark that use \"good nights\" may be updated to \"runnable nights\" for consistency; no identifier renames.\n\n5. Bump DRIVER_VERSION (visible labels change). No README.md changes except the run record of the driver test run."
+    },
+    {
+      "event_id": "7aeaa01d-6882-4001-bf51-d72e434e6763",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T00:11:08.575225Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "d279dbce-935b-4876-b35a-ccec637e9395",
+      "event": "task/progress",
+      "at": "2026-12-05T00:11:18.439799Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Implementation started on branch ticket/50d4f7cf-cc2d-4452-8eaf-9fc2bc074acb"
+    },
+    {
+      "event_id": "605e3c95-c358-4431-a412-394bd12191a5",
+      "event": "ticket/started",
+      "at": "2026-12-05T00:11:18.440950Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/50d4f7cf-cc2d-4452-8eaf-9fc2bc074acb",
+      "base": "master"
+    },
+    {
+      "event_id": "f7405bfa-4204-44c0-83c5-bfaa2aab4886",
+      "event": "task/progress",
+      "at": "2026-12-05T00:11:45.592659Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Implementer launched",
+      "attempt_id": "71f68aab-0059-46f5-93ff-e327d3944ead",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0a6c07e6-6029-46e2-8123-25a281a4d047",
+      "event": "task/progress",
+      "at": "2026-12-05T00:12:17.521202Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Editing labels, guide, SCHEDULER.md and PROPERTIES.md"
+    },
+    {
+      "event_id": "3c1165b7-ce0b-402f-b7ec-6efa8a200c00",
+      "event": "task/progress",
+      "at": "2026-12-05T00:12:49.693879Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Running driver test: tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "6ec66851-4011-4a18-b4da-4e8415091ac4",
+      "event": "task/progress",
+      "at": "2026-12-05T00:30:55.139347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "474c899d-96d6-4811-a0bc-09311d1518ff",
+      "event": "task/progress",
+      "at": "2026-12-05T00:30:55.184328Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "6bb332e8-6005-449f-9c9e-f7684c14c453",
+      "event": "task/progress",
+      "at": "2026-12-05T00:30:55.189142Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e12b980e-5922-4653-9027-a04e1e57a874",
+      "event": "task/progress",
+      "at": "2026-12-05T00:37:21.319784Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "40728947-0bba-4abf-8f95-bd019a915d9b",
+      "event": "check/passed",
+      "at": "2026-12-05T00:37:21.326334Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "82888c84f9fd5a9bbca10d875e7888609a3df87a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "95aa7a78-90eb-4d6b-8c45-57334ea9430c",
+      "event": "task/progress",
+      "at": "2026-12-05T00:37:30.545590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "131a1872-3e2a-482a-826f-01a588a13b65",
+      "text": "Implementation done: driver test 290/290 OK, flow check passed"
+    },
+    {
+      "event_id": "f5d6c506-1c2d-442e-8d1d-6d5131cc3ae0",
+      "event": "task/progress",
+      "at": "2026-12-05T00:37:56.409788Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2205e412-dfd6-4147-b46b-1fc772ce28e5",
+      "text": "Review started"
+    },
+    {
+      "event_id": "b7709de4-106f-40d0-b3ee-f947365f92cd",
+      "event": "review/started",
+      "at": "2026-12-05T00:37:56.410407Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "7e986ec1-78c5-43da-9fbc-4425f999e870",
+      "event": "task/progress",
+      "at": "2026-12-05T00:38:13.157502Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2205e412-dfd6-4147-b46b-1fc772ce28e5",
+      "text": "Reviewer launched",
+      "attempt_id": "f605bba9-a47f-4f62-95d6-0cd06cdb6cfd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "de27ee40-d30f-4967-9921-9af1c92ca217",
+      "event": "task/progress",
+      "at": "2026-12-05T00:38:50.273008Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2205e412-dfd6-4147-b46b-1fc772ce28e5",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "093e2cfc-cac5-4b5f-bf22-abf3e1a6829f",
+      "event": "review/passed",
+      "at": "2026-12-05T00:38:50.274453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2205e412-dfd6-4147-b46b-1fc772ce28e5",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "82888c84f9fd5a9bbca10d875e7888609a3df87a"
+    },
+    {
+      "event_id": "4f6ddca8-3443-4a46-8070-916c3d4c1b5c",
+      "event": "ticket/closed",
+      "at": "2026-12-05T00:41:13.610439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T00:41:13.610378Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "ea401384fa76391058419c6b0edaa9b18236dc0d"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "82888c84f9fd5a9bbca10d875e7888609a3df87a",
+        "tree": "cb8cd6bf0409cfa54b12e0c676c1d56ff220d072",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T00:30:55.183520Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/50d4f7cf-cc2d-4452-8eaf-9fc2bc074acb/cb8cd6bf0409-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "82888c84f9fd5a9bbca10d875e7888609a3df87a",
+        "tree": "cb8cd6bf0409cfa54b12e0c676c1d56ff220d072",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T00:37:21.317848Z",
+        "duration_s": 386.1,
+        "log": "/tmp/factory-flow/50d4f7cf-cc2d-4452-8eaf-9fc2bc074acb/cb8cd6bf0409-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Labels in indigo_agent_scheduler.c:242-243 are exactly 'Few runnable nights weight' and 'Nights checked for task runnability'; item names unchanged; DRIVER_VERSION 0x03000042 -> 0x03000043, matching the 3.0.0.67 run record. Guide Priorities bullet matches the owner's verbatim text; numbers agree with 100/max(1,N) (1->100, 2->50, 5->20, 30->3.3 'about 3'); coarse-grid paragraph removed from Priorities and summarised in one sentence in the Score formula section; 'lookahead bonus' and 'good night(s)' gone from guide, SCHEDULER.md and PROPERTIES.md; runnable night defined once in SCHEDULER.md with the owner's constraint list; class-first, VISIBILITY effect, LOOKAHEAD_NIGHTS 1-60 default 30 and weight 0-4 default 1 match the code. Guide settings rows match the owner's wording; the Label column was dropped because the guide table has Item/Unit/Default/Range/Meaning only, which follows the owner's 'keep the table's existing column layout'; labels remain discoverable in the Priorities paragraph and in the SCHEDULER.md Meaning cells. Other edits are comments only plus the benchmark printf wording (output text of test tooling, no behaviour change); no identifier renames. git diff --check clean; README.md changes only the run record; TEST_SUMMARY.md regenerated. Observations, not defects: internal comments still say 'lookahead bonus' (indigo_agent_scheduler_plan.c:488, _plan.h:64,119, test_agent_scheduler_plan_differential.c:440), allowed by the ticket; the guide never states label-to-item-name pairs explicitly in one place (Priorities uses labels, the table uses item names).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "82888c84f9fd5a9bbca10d875e7888609a3df87a",
+        "tree": "cb8cd6bf0409cfa54b12e0c676c1d56ff220d072",
+        "at": "2026-12-05T00:38:50.272803Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "ea401384fa76391058419c6b0edaa9b18236dc0d",
+      "tree": "cb8cd6bf0409cfa54b12e0c676c1d56ff220d072",
+      "base": "master",
+      "at": "2026-12-05T00:41:13.345782Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T00:05:21.567581Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T00:11:08.575192Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1651833.174,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "f05cc3df25dea38f3ddcc42f8b5131828ee9d76bf8a9bafce2f3e21984f0f171"
+  }
+}
