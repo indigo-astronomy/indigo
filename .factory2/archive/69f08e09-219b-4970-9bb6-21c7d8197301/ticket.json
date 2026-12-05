@@ -1,0 +1,637 @@
+{
+  "schema_version": 1,
+  "ticket_id": "69f08e09-219b-4970-9bb6-21c7d8197301",
+  "revision": 28,
+  "title": "indigo_agent_scheduler: leave paused time out of the measured task duration",
+  "description": "The measured duration of a task includes the time its run was paused by AGENT_PAUSE_PROCESS. scheduler_task_finish_run() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_task.c:237) sets task->measured = now - run_start for a successful run, and exec passes PRIVATE_DATA->run_start (indigo_agent_scheduler_exec.c:574). Since AGENT_SCHEDULER_TASK_PROGRESS (ticket 5ee5b06c) leaves paused time out of ELAPSED (PRIVATE_DATA->run_paused / run_pause_start, count_pause() in exec.c), a measured EXPECTED can include pauses that ELAPSED excludes, so the progress of the next run is too low and the planner books too much time for the task after a paused run.\n\nChange: the measured duration of a successful run leaves out its paused time, computed the same way as ELAPSED (run_paused plus the pause in progress, if the run ends while paused). Keep the pure function testable: either pass the paused seconds to scheduler_task_finish_run() or pass a run start shifted by them; do not duplicate the pause bookkeeping. Behaviour without a pause is unchanged.\n\nCheck whether other durations derived from run_start (for example the duration column of the history or timeline records) should also exclude pauses; if so, list them in the ticket and ask the owner before changing them, they are not part of this change by default.\n\nTests: a unit test of scheduler_task_finish_run() with paused seconds; an integration test (or an extension of task_progress_follows_a_run) that a paused successful run records a measured duration without the pause (DURATION column of the task list, source measured). Docs: SCHEDULER.md and the guide where the measured duration is described (\"the wall time of the last successful run\") say that paused time is left out. Bump DRIVER_VERSION. Final run with python3 tools/run_driver_test.py agent_scheduler.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T11:41:38.858096Z",
+  "status": "closed",
+  "branch": "ticket/69f08e09-219b-4970-9bb6-21c7d8197301",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "d0c53fb1-986e-47bb-b4fb-d194b4a40a55",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T11:42:11.554149Z",
+          "last_activity_at": "2026-12-05T12:10:22.542289Z",
+          "ended_at": "2026-12-05T12:10:22.542289Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1690988.14,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5c4fc003-55bb-4665-93db-9c9c4ce679ec",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-05T12:12:02.405334Z",
+          "last_activity_at": "2026-12-05T12:34:07.378436Z",
+          "ended_at": "2026-12-05T12:34:07.378436Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1324973.102,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T11:42:11.554149Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/69f08e09-219b-4970-9bb6-21c7d8197301"
+        },
+        {
+          "at": "2026-12-05T12:10:22.542289Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-05T12:12:02.405334Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-05T12:34:07.378436Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3015961.242,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "71cdf81e-25c9-4e20-88bc-9fc6b408cc5a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fda72756-0f11-42ed-ac9b-ba0ca9630266",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-05T12:10:22.542326Z",
+          "last_activity_at": "2026-12-05T12:12:02.405251Z",
+          "ended_at": "2026-12-05T12:12:02.405251Z",
+          "outcome": {
+            "summary": "Product change correct: finish_task() shifts run_start by run_paused plus the pause in progress, same formula as update_task_progress() (publish.c:687); hooks return before it, failures ignore run_start (measured only on success), urgent tasks share the path, the expire path (task.c:268) passes 0 and fails; check_run_end, begin_run_record and add_history still use the unshifted PRIVATE_DATA->run_start, so nothing else changes. Header comment, unit test (900 s after a 300 s pause), docs, DRIVER_VERSION 0x03000046 > 0x03000045, README/TEST_SUMMARY record all fine. One defect: indigo_test/integration/test_agent_scheduler.c:9450-9455 probes measured=2..5 with saved_configuration_contains(), which prints 'Timeout: the saved configuration does not contain measured=2' to stderr on every passing run (reproduced 3/3), a misleading failure line in test logs, and on a real failure it does not show the actual value. Fix: after the state=DONE runs=1 wait, read Scheduler_Agent.config once (small helper next to saved_configuration_contains), take the integer after 'measured=' in that status line, and ASSERT it is within 2..5 (printing the value on failure). Timing itself is reliable: the config is already saved when probed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 99862.925,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8a56a226-5bff-41f9-a4dd-ef952f5caabc",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-05T12:34:07.378447Z",
+          "last_activity_at": "2026-12-05T12:34:07.378471Z",
+          "ended_at": "2026-12-05T12:34:07.378471Z",
+          "outcome": {
+            "summary": "Re-review of 01e424d88: saved_configuration() factors out the file read; saved_configuration_contains() behaves as before (same path, buffer, polling, Timeout message). The static 1 MiB buffer has only these two single-threaded test callers, each consuming the result before the next call. task_progress_follows_a_run now reads measured= once from the state=DONE runs=1 line, asserts 2..5 and prints the value on failure; ran it twice, PASS with no Timeout lines on stderr. Only other changes are the README/TEST_SUMMARY run record (14:13, 3.0.0.70, 291/291). Minor note, not blocking: the single read is not retried, so a later in-place config rewrite (persist.c truncates and rewrites) overlapping that one read could fail spuriously; window is sub-millisecond after a debounced save.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T12:10:22.542326Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T12:12:02.405251Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Product change correct: finish_task() shifts run_start by run_paused plus the pause in progress, same formula as update_task_progress() (publish.c:687); hooks return before it, failures ignore run_start (measured only on success), urgent tasks share the path, the expire path (task.c:268) passes 0 and fails; check_run_end, begin_run_record and add_history still use the unshifted PRIVATE_DATA->run_start, so nothing else changes. Header comment, unit test (900 s after a 300 s pause), docs, DRIVER_VERSION 0x03000046 > 0x03000045, README/TEST_SUMMARY record all fine. One defect: indigo_test/integration/test_agent_scheduler.c:9450-9455 probes measured=2..5 with saved_configuration_contains(), which prints 'Timeout: the saved configuration does not contain measured=2' to stderr on every passing run (reproduced 3/3), a misleading failure line in test logs, and on a real failure it does not show the actual value. Fix: after the state=DONE runs=1 wait, read Scheduler_Agent.config once (small helper next to saved_configuration_contains), take the integer after 'measured=' in that status line, and ASSERT it is within 2..5 (printing the value on failure). Timing itself is reliable: the config is already saved when probed."
+        },
+        {
+          "at": "2026-12-05T12:34:07.378447Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T12:34:07.378471Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 01e424d88: saved_configuration() factors out the file read; saved_configuration_contains() behaves as before (same path, buffer, polling, Timeout message). The static 1 MiB buffer has only these two single-threaded test callers, each consuming the result before the next call. task_progress_follows_a_run now reads measured= once from the state=DONE runs=1 line, asserts 2..5 and prints the value on failure; ran it twice, PASS with no Timeout lines on stderr. Only other changes are the README/TEST_SUMMARY run record (14:13, 3.0.0.70, 291/291). Minor note, not blocking: the single read is not retried, so a later in-place config rewrite (persist.c truncates and rewrites) overlapping that one read could fail spuriously; window is sub-millisecond after a debounced save."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 01e424d88: saved_configuration() factors out the file read; saved_configuration_contains() behaves as before (same path, buffer, polling, Timeout message). The static 1 MiB buffer has only these two single-threaded test callers, each consuming the result before the next call. task_progress_follows_a_run now reads measured= once from the state=DONE runs=1 line, asserts 2..5 and prints the value on failure; ran it twice, PASS with no Timeout lines on stderr. Only other changes are the README/TEST_SUMMARY run record (14:13, 3.0.0.70, 291/291). Minor note, not blocking: the single read is not retried, so a later in-place config rewrite (persist.c truncates and rewrites) overlapping that one read could fail spuriously; window is sub-millisecond after a debounced save.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 99862.949,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e3c91bfe-7ace-4d60-9bce-c5d2456573f7",
+      "event": "ticket/created",
+      "at": "2026-12-05T11:41:38.858746Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "bf4a97f2-dbff-4648-9a85-33159a5022d0",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T11:42:00.909532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "17b1b12f-2f00-426b-bdaa-0166baaa8009",
+      "event": "task/progress",
+      "at": "2026-12-05T11:42:11.554317Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Implementation started on branch ticket/69f08e09-219b-4970-9bb6-21c7d8197301"
+    },
+    {
+      "event_id": "97007312-f12b-4240-acc6-47359d13fada",
+      "event": "ticket/started",
+      "at": "2026-12-05T11:42:11.555429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/69f08e09-219b-4970-9bb6-21c7d8197301",
+      "base": "master"
+    },
+    {
+      "event_id": "247e3efc-86f4-4e18-8d32-5028cc96337d",
+      "event": "task/progress",
+      "at": "2026-12-05T11:42:33.622184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Implementer launched",
+      "attempt_id": "d0c53fb1-986e-47bb-b4fb-d194b4a40a55",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "df695ef5-22a9-4739-8842-fb8475129530",
+      "event": "task/progress",
+      "at": "2026-12-05T11:44:59.600335Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Building the worktree with make all"
+    },
+    {
+      "event_id": "7e5681ff-0456-45e7-bbb5-20b3af5d5c14",
+      "event": "task/progress",
+      "at": "2026-12-05T11:48:01.886414Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Running tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "b2561aeb-3297-44b9-ad58-45d0378100d0",
+      "event": "task/progress",
+      "at": "2026-12-05T12:03:09.694129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Reproduced: without the fix the integration check fails; running flow check"
+    },
+    {
+      "event_id": "33350f7e-b321-40c4-8975-e8a84a90b61e",
+      "event": "task/progress",
+      "at": "2026-12-05T12:03:09.979402Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "016f5f3c-e6af-47a6-a7b4-bb0a4c7b65aa",
+      "event": "task/progress",
+      "at": "2026-12-05T12:03:10.016683Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "72f88e72-a057-414d-bf2b-d6537b71ec2f",
+      "event": "task/progress",
+      "at": "2026-12-05T12:03:10.021311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "54663e59-64ab-4c68-90bc-ff4f12663969",
+      "event": "task/progress",
+      "at": "2026-12-05T12:09:33.682527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "4455a76f-ee4a-4a76-8d50-74c50586dad6",
+      "event": "check/passed",
+      "at": "2026-12-05T12:09:33.687335Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "30bf701e166640b26ae932ccce79b9e3a2c273ab",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "c9913e23-7eea-4029-923e-a816dbed2cf6",
+      "event": "ticket/note",
+      "at": "2026-12-05T12:09:43.653863Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction: with the exec.c change reverted, the new check in task_progress_follows_a_run fails (saved measured is not 2..5 s after a 6 s wait with a >=4 s pause; old value ~7-8 s). With the fix it passes (measured=3). Final run_driver_test agent_scheduler 291/291 OK.",
+      "tokens": null
+    },
+    {
+      "event_id": "4be53cfd-41ed-45c8-a3aa-57c34af694c0",
+      "event": "task/progress",
+      "at": "2026-12-05T12:10:22.542393Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "71cdf81e-25c9-4e20-88bc-9fc6b408cc5a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6a0911d6-619f-4126-b5c1-0899315aae99",
+      "event": "review/started",
+      "at": "2026-12-05T12:10:22.542954Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "8ed69a5c-90ad-47c5-bbf3-8bd5ac13c65c",
+      "event": "task/progress",
+      "at": "2026-12-05T12:10:28.476000Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "71cdf81e-25c9-4e20-88bc-9fc6b408cc5a",
+      "text": "Reviewer launched",
+      "attempt_id": "fda72756-0f11-42ed-ac9b-ba0ca9630266",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2f9f655f-bf56-448a-b661-1a43ba255756",
+      "event": "task/progress",
+      "at": "2026-12-05T12:11:23.264729Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "71cdf81e-25c9-4e20-88bc-9fc6b408cc5a",
+      "text": "Running test_agent_scheduler task_progress_follows_a_run"
+    },
+    {
+      "event_id": "309fc683-85a5-48dd-977a-e124447b2b22",
+      "event": "task/progress",
+      "at": "2026-12-05T12:12:02.405325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "71cdf81e-25c9-4e20-88bc-9fc6b408cc5a",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "b9e039c3-f152-432a-8f9b-8d412b343a51",
+      "event": "task/progress",
+      "at": "2026-12-05T12:12:02.405362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "437ab1f3-ff9f-4111-8307-dddaea9559a0",
+      "event": "review/changes_requested",
+      "at": "2026-12-05T12:12:02.405978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "71cdf81e-25c9-4e20-88bc-9fc6b408cc5a",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "30bf701e166640b26ae932ccce79b9e3a2c273ab"
+    },
+    {
+      "event_id": "b0c52a6f-fb6e-4622-a52d-d067e57a8ab5",
+      "event": "ticket/note",
+      "at": "2026-12-05T12:13:17.840664Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Other run_start-derived times that include pauses (not changed, owner decision needed): the planned end of the running record run->end = run_start + task_duration (exec.c:388); check_run_end() planned end (exec.c:420), so a paused run that ends late counts as off-plan and replans; the running hook's expected_end (publish.c:240); the plan start after the running task (publish.c:564); running_start/running_end of the plan model (select.c:189-190, from indigo_agent_scheduler.c:70). History/timeline START/END are wall time (END is the actual end) and have no duration column.",
+      "tokens": null
+    },
+    {
+      "event_id": "56f7a3f0-e5fa-4f6e-ad3f-7063cf5b3848",
+      "event": "task/progress",
+      "at": "2026-12-05T12:13:17.964811Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Review fix done; rerunning tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "86d76ca5-fdcc-4ef6-8a9b-6e1e2d8ba1ce",
+      "event": "task/progress",
+      "at": "2026-12-05T12:26:57.520839Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Running flow check after the review fix"
+    },
+    {
+      "event_id": "c7479545-debb-4bcd-a5ce-b85f5677d572",
+      "event": "task/progress",
+      "at": "2026-12-05T12:26:57.862821Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f7a77790-3c14-41d8-9a9b-00e9c89d1d21",
+      "event": "task/progress",
+      "at": "2026-12-05T12:26:57.900696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3f82f1bf-1c00-4100-bd19-4e5639f25521",
+      "event": "task/progress",
+      "at": "2026-12-05T12:26:57.905742Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "11ea2f69-16b4-45fb-bd2d-78b5c59e2938",
+      "event": "task/progress",
+      "at": "2026-12-05T12:32:50.676458Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e24529b-b666-49f2-91fc-b3deebeb8498",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1e394124-8c1a-40c5-a79f-c90d08e9657f",
+      "event": "check/passed",
+      "at": "2026-12-05T12:32:50.681868Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "01e424d88b0c9b2c18e28bd8b89af0354a821181",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7d2e419a-44c3-415a-b26e-47af99ae06f5",
+      "event": "task/progress",
+      "at": "2026-12-05T12:34:07.378534Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "71cdf81e-25c9-4e20-88bc-9fc6b408cc5a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "699ad243-f99c-4a98-a1e8-6e06c75088a6",
+      "event": "review/passed",
+      "at": "2026-12-05T12:34:07.379223Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "71cdf81e-25c9-4e20-88bc-9fc6b408cc5a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "01e424d88b0c9b2c18e28bd8b89af0354a821181"
+    },
+    {
+      "event_id": "661b4ead-9110-4bc1-b4c8-aadbffe699a0",
+      "event": "ticket/closed",
+      "at": "2026-12-05T12:48:46.099655Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T12:48:46.099629Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "86a26cccccdf585c2ae73d9f052c49f90e461fcb"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "30bf701e166640b26ae932ccce79b9e3a2c273ab",
+        "tree": "12adb38d5519d249009098de751b916cf0195ee3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T12:03:10.015939Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/69f08e09-219b-4970-9bb6-21c7d8197301/12adb38d5519-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "30bf701e166640b26ae932ccce79b9e3a2c273ab",
+        "tree": "12adb38d5519d249009098de751b916cf0195ee3",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T12:09:33.681760Z",
+        "duration_s": 383.7,
+        "log": "/tmp/factory-flow/69f08e09-219b-4970-9bb6-21c7d8197301/12adb38d5519-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "01e424d88b0c9b2c18e28bd8b89af0354a821181",
+        "tree": "1af86d10f2d79fbf317cb1ea40af44403c06d759",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T12:26:57.899768Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/69f08e09-219b-4970-9bb6-21c7d8197301/1af86d10f2d7-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "01e424d88b0c9b2c18e28bd8b89af0354a821181",
+        "tree": "1af86d10f2d79fbf317cb1ea40af44403c06d759",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T12:32:50.675438Z",
+        "duration_s": 352.8,
+        "log": "/tmp/factory-flow/69f08e09-219b-4970-9bb6-21c7d8197301/1af86d10f2d7-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Product change correct: finish_task() shifts run_start by run_paused plus the pause in progress, same formula as update_task_progress() (publish.c:687); hooks return before it, failures ignore run_start (measured only on success), urgent tasks share the path, the expire path (task.c:268) passes 0 and fails; check_run_end, begin_run_record and add_history still use the unshifted PRIVATE_DATA->run_start, so nothing else changes. Header comment, unit test (900 s after a 300 s pause), docs, DRIVER_VERSION 0x03000046 > 0x03000045, README/TEST_SUMMARY record all fine. One defect: indigo_test/integration/test_agent_scheduler.c:9450-9455 probes measured=2..5 with saved_configuration_contains(), which prints 'Timeout: the saved configuration does not contain measured=2' to stderr on every passing run (reproduced 3/3), a misleading failure line in test logs, and on a real failure it does not show the actual value. Fix: after the state=DONE runs=1 wait, read Scheduler_Agent.config once (small helper next to saved_configuration_contains), take the integer after 'measured=' in that status line, and ASSERT it is within 2..5 (printing the value on failure). Timing itself is reliable: the config is already saved when probed.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "30bf701e166640b26ae932ccce79b9e3a2c273ab",
+        "tree": "12adb38d5519d249009098de751b916cf0195ee3",
+        "at": "2026-12-05T12:12:02.405226Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 01e424d88: saved_configuration() factors out the file read; saved_configuration_contains() behaves as before (same path, buffer, polling, Timeout message). The static 1 MiB buffer has only these two single-threaded test callers, each consuming the result before the next call. task_progress_follows_a_run now reads measured= once from the state=DONE runs=1 line, asserts 2..5 and prints the value on failure; ran it twice, PASS with no Timeout lines on stderr. Only other changes are the README/TEST_SUMMARY run record (14:13, 3.0.0.70, 291/291). Minor note, not blocking: the single read is not retried, so a later in-place config rewrite (persist.c truncates and rewrites) overlapping that one read could fail spuriously; window is sub-millisecond after a debounced save.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "01e424d88b0c9b2c18e28bd8b89af0354a821181",
+        "tree": "1af86d10f2d79fbf317cb1ea40af44403c06d759",
+        "at": "2026-12-05T12:34:07.378415Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-05T12:09:43.653320Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction: with the exec.c change reverted, the new check in task_progress_follows_a_run fails (saved measured is not 2..5 s after a 6 s wait with a >=4 s pause; old value ~7-8 s). With the fix it passes (measured=3). Final run_driver_test agent_scheduler 291/291 OK.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-05T12:13:17.840036Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Other run_start-derived times that include pauses (not changed, owner decision needed): the planned end of the running record run->end = run_start + task_duration (exec.c:388); check_run_end() planned end (exec.c:420), so a paused run that ends late counts as off-plan and replans; the running hook's expected_end (publish.c:240); the plan start after the running task (publish.c:564); running_start/running_end of the plan model (select.c:189-190, from indigo_agent_scheduler.c:70). History/timeline START/END are wall time (END is the actual end) and have no duration column.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "86a26cccccdf585c2ae73d9f052c49f90e461fcb",
+      "tree": "1af86d10f2d79fbf317cb1ea40af44403c06d759",
+      "base": "master",
+      "at": "2026-12-05T12:48:45.888795Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T11:41:38.858096Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T11:42:00.909484Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3115824.191,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 39,
+    "sha256": "140b5b242c265a85cfbe8bf541ffe73e355f7155f274f10df0437e8c0897518d"
+  }
+}
