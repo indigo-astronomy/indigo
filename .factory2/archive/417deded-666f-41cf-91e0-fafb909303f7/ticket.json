@@ -1,0 +1,568 @@
+{
+  "schema_version": 1,
+  "ticket_id": "417deded-666f-41cf-91e0-fafb909303f7",
+  "revision": 21,
+  "title": "indigo_agent_scheduler: AGENT_SCHEDULER_TASK_PROGRESS with PROGRESS only, published per whole percent",
+  "description": "Owner decision: AGENT_SCHEDULER_TASK_PROGRESS keeps only the PROGRESS item; ELAPSED and EXPECTED are removed. The property is published only when the whole percent changes (or its state changes), not every second as now, where ELAPSED changed every pass.\n\nBehaviour otherwise unchanged: PROGRESS = min(99, floor(100 * elapsed / expected)) with elapsed = time since run start without paused time (run_paused / run_pause_start, which also feed the measured duration and stay) and expected = task_duration(); Busy while a run is in progress, Ok with 0 when nothing runs.\n\nChange: indigo_libs/indigo/indigo_names.h (drop the ELAPSED and EXPECTED item names), indigo_agent_scheduler.c (property with 1 item), indigo_agent_scheduler_internal.h (item macros), indigo_agent_scheduler_publish.c (update_task_progress compares only state and PROGRESS), the integration test task_progress_follows_a_run (check PROGRESS only, including that it stands still while paused and that it is not republished more often than per percent), indigo_docs/PROPERTIES.md, INDIGO_SCHEDULER_GUIDE.md, doc/SCHEDULER.md and SCHEDULER_DATA_MODEL.md (one item, updated per whole percent; keep the note that the progress is only as good as the task's duration estimate or measurement). Bump DRIVER_VERSION. Final run with python3 tools/run_driver_test.py agent_scheduler. Keep the patch small.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T12:49:03.972892Z",
+  "status": "closed",
+  "branch": "ticket/417deded-666f-41cf-91e0-fafb909303f7",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a992b3b1-0f39-47e7-9fc3-b11a52397731",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T12:49:13.740424Z",
+          "last_activity_at": "2026-12-05T13:14:28.442864Z",
+          "ended_at": "2026-12-05T13:14:28.442864Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1514702.44,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ccaabec6-3358-40a6-add6-f27f2794c462",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-05T13:15:49.897733Z",
+          "last_activity_at": "2026-12-05T13:42:58.718897Z",
+          "ended_at": "2026-12-05T13:42:58.718897Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1628821.164,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T12:49:13.740424Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/417deded-666f-41cf-91e0-fafb909303f7"
+        },
+        {
+          "at": "2026-12-05T13:14:28.442864Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-05T13:15:49.897733Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-05T13:42:58.718897Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 3143523.604,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "19b4ee06-88df-4e64-bbd9-906361b338e2",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e8117a0b-9d6c-4a87-996c-62ca812c3ae3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-05T13:14:28.442944Z",
+          "last_activity_at": "2026-12-05T13:15:49.897649Z",
+          "ended_at": "2026-12-05T13:15:49.897649Z",
+          "outcome": {
+            "summary": "Code, docs, version (0x03000047 > 0x03000046), item macro index 0 / count 1, mutex use and README/TEST_SUMMARY record are correct; no tracked reference to ELAPSED/EXPECTED items remains. One defect: indigo_test/integration/test_agent_scheduler.c task_progress_follows_a_run, the bound 'revision - before <= progress + 2' cannot detect the behaviour the ticket removes. With @duration 1 (60 s) and whole-second elapsed, PROGRESS changes every second (0,1,3,5 at s=0..3), so the old per-second publishing (ELAPSED changing every second) gives about 4 updates at progress 5, well under the bound 7; the assertion passes for both old and new behaviour. revision() itself is sound (counts updates/defines/deletes of AGENT_SCHEDULER_TASK_PROGRESS on Scheduler Agent only; coalescing in publish_pending only lowers the count). Fix: check the per-percent publishing with a duration where one percent spans several seconds, e.g. a run with @duration 5 (300 s, 3 s per percent): after Busy, wait about 2.5 s, assert PROGRESS == 0 and revision delta <= 1 (only the Busy start; per-second publishing would give 3). Keep the 60 s run for the pause stand-still check, where 3 s of pause would be 5 % and is discriminating.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 81454.705,
+          "tokens": null
+        },
+        {
+          "attempt_id": "75dc4af0-c142-456c-9f64-f61ccfd6fed3",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-05T13:42:58.718908Z",
+          "last_activity_at": "2026-12-05T13:42:58.718931Z",
+          "ended_at": "2026-12-05T13:42:58.718931Z",
+          "outcome": {
+            "summary": "Re-review of c6d722bfb (test-only change). The loose bound is gone from task_progress_follows_a_run. The new case task_progress_is_published_per_percent catches the realistic regression: confirmed that indigo_update_property() (indigo_bus.c ~1229-1251) drops number updates that change neither the state nor any value, so the only regression a client can see is a finer value, and a fractional PROGRESS would be published within 1.5 s. Timing: run_start = time(NULL) is set in step_idle, and publish_views/publish_pending publish Busy in the same pass, so Busy is seen at most about 1 s after the second boundary run_start was truncated to, plus about 10 ms of polling. The check then comes at most about 2.6 s of whole-second elapsed time later, under the 3 s that 1 % of 300 s takes. The margin is about 0.4 s and is used up only if the test thread stalls more than about 0.4 s. Product code, docs, version and README/TEST_SUMMARY (292/292, 3.0.0.71) are consistent. I did not rerun the tests myself.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T13:14:28.442944Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T13:15:49.897649Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Code, docs, version (0x03000047 > 0x03000046), item macro index 0 / count 1, mutex use and README/TEST_SUMMARY record are correct; no tracked reference to ELAPSED/EXPECTED items remains. One defect: indigo_test/integration/test_agent_scheduler.c task_progress_follows_a_run, the bound 'revision - before <= progress + 2' cannot detect the behaviour the ticket removes. With @duration 1 (60 s) and whole-second elapsed, PROGRESS changes every second (0,1,3,5 at s=0..3), so the old per-second publishing (ELAPSED changing every second) gives about 4 updates at progress 5, well under the bound 7; the assertion passes for both old and new behaviour. revision() itself is sound (counts updates/defines/deletes of AGENT_SCHEDULER_TASK_PROGRESS on Scheduler Agent only; coalescing in publish_pending only lowers the count). Fix: check the per-percent publishing with a duration where one percent spans several seconds, e.g. a run with @duration 5 (300 s, 3 s per percent): after Busy, wait about 2.5 s, assert PROGRESS == 0 and revision delta <= 1 (only the Busy start; per-second publishing would give 3). Keep the 60 s run for the pause stand-still check, where 3 s of pause would be 5 % and is discriminating."
+        },
+        {
+          "at": "2026-12-05T13:42:58.718908Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T13:42:58.718931Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of c6d722bfb (test-only change). The loose bound is gone from task_progress_follows_a_run. The new case task_progress_is_published_per_percent catches the realistic regression: confirmed that indigo_update_property() (indigo_bus.c ~1229-1251) drops number updates that change neither the state nor any value, so the only regression a client can see is a finer value, and a fractional PROGRESS would be published within 1.5 s. Timing: run_start = time(NULL) is set in step_idle, and publish_views/publish_pending publish Busy in the same pass, so Busy is seen at most about 1 s after the second boundary run_start was truncated to, plus about 10 ms of polling. The check then comes at most about 2.6 s of whole-second elapsed time later, under the 3 s that 1 % of 300 s takes. The margin is about 0.4 s and is used up only if the test thread stalls more than about 0.4 s. Product code, docs, version and README/TEST_SUMMARY (292/292, 3.0.0.71) are consistent. I did not rerun the tests myself."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of c6d722bfb (test-only change). The loose bound is gone from task_progress_follows_a_run. The new case task_progress_is_published_per_percent catches the realistic regression: confirmed that indigo_update_property() (indigo_bus.c ~1229-1251) drops number updates that change neither the state nor any value, so the only regression a client can see is a finer value, and a fractional PROGRESS would be published within 1.5 s. Timing: run_start = time(NULL) is set in step_idle, and publish_views/publish_pending publish Busy in the same pass, so Busy is seen at most about 1 s after the second boundary run_start was truncated to, plus about 10 ms of polling. The check then comes at most about 2.6 s of whole-second elapsed time later, under the 3 s that 1 % of 300 s takes. The margin is about 0.4 s and is used up only if the test thread stalls more than about 0.4 s. Product code, docs, version and README/TEST_SUMMARY (292/292, 3.0.0.71) are consistent. I did not rerun the tests myself.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 81454.728,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "7c36677a-3d62-4b5f-aabd-ca5193c0cc6f",
+      "event": "ticket/created",
+      "at": "2026-12-05T12:49:03.973591Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ed6a7d92-6e9b-470c-998d-46bda4d1d35e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T12:49:04.141446Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "025be569-f539-4a22-8f87-a04cf2e6804c",
+      "event": "task/progress",
+      "at": "2026-12-05T12:49:13.740551Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Implementation started on branch ticket/417deded-666f-41cf-91e0-fafb909303f7"
+    },
+    {
+      "event_id": "c32a5f13-2c39-4aab-9818-0d5e175fef45",
+      "event": "ticket/started",
+      "at": "2026-12-05T12:49:13.741386Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/417deded-666f-41cf-91e0-fafb909303f7",
+      "base": "master"
+    },
+    {
+      "event_id": "3ec6a090-e452-4e3d-b95c-bf0b54927c88",
+      "event": "task/progress",
+      "at": "2026-12-05T12:49:13.952501Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Coordinator implements the small change directly",
+      "attempt_id": "a992b3b1-0f39-47e7-9fc3-b11a52397731",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "48e7f422-e4e9-43e3-b947-d75bb5cc4d4d",
+      "event": "task/progress",
+      "at": "2026-12-05T13:07:13.448360Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "67ee6129-2ae7-42e8-8bdc-de6524414ee3",
+      "event": "task/progress",
+      "at": "2026-12-05T13:07:13.490613Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b22931aa-c977-460f-9f43-70a866ad05d9",
+      "event": "task/progress",
+      "at": "2026-12-05T13:07:13.504737Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "fcecd1f3-6d8a-4cdd-95b9-71d8054191b3",
+      "event": "task/progress",
+      "at": "2026-12-05T13:14:05.323699Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5dc61983-2eb0-497c-8173-a959b6ccd46d",
+      "event": "check/passed",
+      "at": "2026-12-05T13:14:05.329801Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0ddc1c1aacffda83ba1f76fcadc0ba4b562854a4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "07b2b499-f079-4268-9aed-6d9115cf4673",
+      "event": "task/progress",
+      "at": "2026-12-05T13:14:28.443075Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19b4ee06-88df-4e64-bbd9-906361b338e2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "eb89f77c-eb78-4b87-a4ef-3f5db3f0a2f5",
+      "event": "review/started",
+      "at": "2026-12-05T13:14:28.443793Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "50abdbd1-9311-42f9-a515-6a4f5e8352f0",
+      "event": "task/progress",
+      "at": "2026-12-05T13:14:33.817948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19b4ee06-88df-4e64-bbd9-906361b338e2",
+      "text": "Reviewer launched",
+      "attempt_id": "e8117a0b-9d6c-4a87-996c-62ca812c3ae3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d5905561-dde3-4457-9da8-7b8a331d4717",
+      "event": "task/progress",
+      "at": "2026-12-05T13:15:21.374970Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19b4ee06-88df-4e64-bbd9-906361b338e2",
+      "text": "Running test_agent_scheduler task_progress_follows_a_run"
+    },
+    {
+      "event_id": "97a1b8fd-ddab-440e-972f-16f672638963",
+      "event": "task/progress",
+      "at": "2026-12-05T13:15:49.897725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19b4ee06-88df-4e64-bbd9-906361b338e2",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "adbd6f31-aa06-437e-8f56-a493a3785084",
+      "event": "task/progress",
+      "at": "2026-12-05T13:15:49.897761Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "55c76bfc-6313-4e88-be11-33c2b8bb6e70",
+      "event": "review/changes_requested",
+      "at": "2026-12-05T13:15:49.898375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19b4ee06-88df-4e64-bbd9-906361b338e2",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "0ddc1c1aacffda83ba1f76fcadc0ba4b562854a4"
+    },
+    {
+      "event_id": "390c3248-e65d-419e-b511-a254b733e727",
+      "event": "task/progress",
+      "at": "2026-12-05T13:35:50.594599Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "53cf8597-58ee-4426-8725-82e5c9fccdb0",
+      "event": "task/progress",
+      "at": "2026-12-05T13:35:50.634859Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f44032be-f32b-4681-88c2-9269c877f6c2",
+      "event": "task/progress",
+      "at": "2026-12-05T13:35:50.640208Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "97932f31-b27d-45e2-843c-90fac6df2313",
+      "event": "task/progress",
+      "at": "2026-12-05T13:42:24.307259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0976e276-02c5-4600-9bca-93e8b25fa1aa",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "9a408e74-8372-41ed-8313-b3cbbe9b8c1e",
+      "event": "check/passed",
+      "at": "2026-12-05T13:42:24.313739Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c6d722bfb662bd8be5eeb6cc9cb35090630e5eaa",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3ab242b5-bb3e-4a4f-a82e-28d1e5f46e72",
+      "event": "task/progress",
+      "at": "2026-12-05T13:42:58.718998Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19b4ee06-88df-4e64-bbd9-906361b338e2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "254aac91-dd32-4806-b033-417747b1bc8d",
+      "event": "review/passed",
+      "at": "2026-12-05T13:42:58.719669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "19b4ee06-88df-4e64-bbd9-906361b338e2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c6d722bfb662bd8be5eeb6cc9cb35090630e5eaa"
+    },
+    {
+      "event_id": "991cbb31-e322-4b09-a44a-f009f80d19b8",
+      "event": "ticket/closed",
+      "at": "2026-12-05T14:51:56.442213Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T14:51:56.442167Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "3a11e8ba469790f48bf85cfdf4e4b26f91ad9200"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0ddc1c1aacffda83ba1f76fcadc0ba4b562854a4",
+        "tree": "3989437751cc00b96375f43b3d5fde212c36f57f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T13:07:13.487117Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/417deded-666f-41cf-91e0-fafb909303f7/3989437751cc-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0ddc1c1aacffda83ba1f76fcadc0ba4b562854a4",
+        "tree": "3989437751cc00b96375f43b3d5fde212c36f57f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T13:14:05.322254Z",
+        "duration_s": 411.8,
+        "log": "/tmp/factory-flow/417deded-666f-41cf-91e0-fafb909303f7/3989437751cc-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c6d722bfb662bd8be5eeb6cc9cb35090630e5eaa",
+        "tree": "82ef75733b3672db041c304926b2ceae6fdb69dc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T13:35:50.633652Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/417deded-666f-41cf-91e0-fafb909303f7/82ef75733b36-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c6d722bfb662bd8be5eeb6cc9cb35090630e5eaa",
+        "tree": "82ef75733b3672db041c304926b2ceae6fdb69dc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T13:42:24.305818Z",
+        "duration_s": 393.7,
+        "log": "/tmp/factory-flow/417deded-666f-41cf-91e0-fafb909303f7/82ef75733b36-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code, docs, version (0x03000047 > 0x03000046), item macro index 0 / count 1, mutex use and README/TEST_SUMMARY record are correct; no tracked reference to ELAPSED/EXPECTED items remains. One defect: indigo_test/integration/test_agent_scheduler.c task_progress_follows_a_run, the bound 'revision - before <= progress + 2' cannot detect the behaviour the ticket removes. With @duration 1 (60 s) and whole-second elapsed, PROGRESS changes every second (0,1,3,5 at s=0..3), so the old per-second publishing (ELAPSED changing every second) gives about 4 updates at progress 5, well under the bound 7; the assertion passes for both old and new behaviour. revision() itself is sound (counts updates/defines/deletes of AGENT_SCHEDULER_TASK_PROGRESS on Scheduler Agent only; coalescing in publish_pending only lowers the count). Fix: check the per-percent publishing with a duration where one percent spans several seconds, e.g. a run with @duration 5 (300 s, 3 s per percent): after Busy, wait about 2.5 s, assert PROGRESS == 0 and revision delta <= 1 (only the Busy start; per-second publishing would give 3). Keep the 60 s run for the pause stand-still check, where 3 s of pause would be 5 % and is discriminating.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0ddc1c1aacffda83ba1f76fcadc0ba4b562854a4",
+        "tree": "3989437751cc00b96375f43b3d5fde212c36f57f",
+        "at": "2026-12-05T13:15:49.897624Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of c6d722bfb (test-only change). The loose bound is gone from task_progress_follows_a_run. The new case task_progress_is_published_per_percent catches the realistic regression: confirmed that indigo_update_property() (indigo_bus.c ~1229-1251) drops number updates that change neither the state nor any value, so the only regression a client can see is a finer value, and a fractional PROGRESS would be published within 1.5 s. Timing: run_start = time(NULL) is set in step_idle, and publish_views/publish_pending publish Busy in the same pass, so Busy is seen at most about 1 s after the second boundary run_start was truncated to, plus about 10 ms of polling. The check then comes at most about 2.6 s of whole-second elapsed time later, under the 3 s that 1 % of 300 s takes. The margin is about 0.4 s and is used up only if the test thread stalls more than about 0.4 s. Product code, docs, version and README/TEST_SUMMARY (292/292, 3.0.0.71) are consistent. I did not rerun the tests myself.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "c6d722bfb662bd8be5eeb6cc9cb35090630e5eaa",
+        "tree": "82ef75733b3672db041c304926b2ceae6fdb69dc",
+        "at": "2026-12-05T13:42:58.718876Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "3a11e8ba469790f48bf85cfdf4e4b26f91ad9200",
+      "tree": "82ef75733b3672db041c304926b2ceae6fdb69dc",
+      "base": "master",
+      "at": "2026-12-05T14:51:56.134490Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T12:49:03.972892Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T12:49:04.141394Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3224978.332,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 32,
+    "sha256": "cfb3209017482a1eb4e3b5a3c023f94fd328ed11ec188e70747c9e030e37752b"
+  }
+}
