@@ -1,0 +1,620 @@
+{
+  "schema_version": 1,
+  "ticket_id": "660b3dca-663a-4d80-b58f-b65deb5f95ba",
+  "revision": 32,
+  "title": "indigo_agent_scheduler: document task starvation under overload, report tasks without a run in the season benchmark",
+  "description": "Found in the review of ec52017b (60-night season simulation in indigo_test/benchmark/bench_scheduler_plan.c): S4, runnable on 49 of 60 nights, never runs under any setting (COMPACT, VISIBILITY, VISIBILITY with flip penalty, lookahead weight 0 and 1). Suspected cause: the altitude/visibility quality always prefers other targets that overlap S4, so it is starved; the lookahead (few runnable nights weight) does not help because S4 has many runnable nights.\n\nStep 1 (this ticket, before any product change): reproduce with the benchmark, report per night why S4 loses (which tasks win its windows, scores), confirm or refute the cause, and check whether a real-world setup can starve a task the same way. Step 2: propose to the owner one or two minimal fixes (for example a fairness/aging term for tasks not run for N runnable nights, or a tie rule), with their expected effect measured in the season simulation (S4 runs, quality/flip/lost cost). No product code change until the owner approves a proposal; then implement it with integration tests, docs (SCHEDULER.md, INDIGO_SCHEDULER_GUIDE.md, PROPERTIES.md if properties change), DRIVER_VERSION bump and final run_driver_test.py agent_scheduler.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T17:21:07.059689Z",
+  "status": "closed",
+  "branch": "ticket/660b3dca-663a-4d80-b58f-b65deb5f95ba",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5c060d27-bb51-42eb-9ccc-95555469e8c2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T17:21:16.629266Z",
+          "last_activity_at": "2026-12-05T19:21:52.239445Z",
+          "ended_at": "2026-12-05T19:21:52.239445Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 7235610.179,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T17:21:16.629266Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/660b3dca-663a-4d80-b58f-b65deb5f95ba"
+        },
+        {
+          "at": "2026-12-05T19:21:52.239445Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 7235610.179,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "32866ed1-b191-48fb-8fb4-bdd0ab463217",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b8702cdf-3985-4bc6-b152-d402c24e686d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T19:21:52.239478Z",
+          "last_activity_at": "2026-12-05T19:25:52.986265Z",
+          "ended_at": "2026-12-05T19:25:52.986265Z",
+          "outcome": {
+            "summary": "Diff matches owner's option 1 (no scheduler change). bench_scheduler_plan.c: zero_runs counts only tasks with season_first >= 0 (runnable some night) and runs_left still == @repeat; result is memset per run, so correct. Rebuilt and ran --season in the worktree: no run 14 (COMPACT w0/w1), 15 (VISIBILITY, VISIBILITY F=10 w0/w1); compared with a master build of the benchmark against the same library: every other season number and the setting-task table identical (only plan times differ). Header comment's ~140 % matches the printed 'astronomical night 71 % of the work'. Doc claims verified against indigo_scheduler_score()/indigo_scheduler_score_better() (indigo_agent_scheduler_plan.c:67-86, called from select.c:59-60,116-117): class base 0/1000/2000/3000 + level + setting term + altitude term relative to transit_altitude + lookahead, no aging term; class compared strictly first. No other doc describes the season line. Non-blocking nit: INDIGO_SCHEDULER_GUIDE.md:383 'Each start goes to the best class and score' describes COMPACT; VISIBILITY maximises plan quality, though the investigation showed the same winners there and the class still dominates, so the remedy holds.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 240746.787,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c8fb4885-dcb7-4220-9018-210093558d6c",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-05T20:00:10.740296Z",
+          "last_activity_at": "2026-12-05T20:00:10.740321Z",
+          "ended_at": "2026-12-05T20:00:10.740321Z",
+          "outcome": {
+            "summary": "Re-review after the nit fix (INDIGO_SCHEDULER_GUIDE.md:383). New sentence checked against the code: COMPACT compares class strictly first (indigo_scheduler_score_better, indigo_agent_scheduler_plan.c:84-86, used by select.c:116-117 and the plan simulation :300). VISIBILITY starts from the COMPACT runs, which class decides, and never drops a run of a higher class: only the previous-plan seed may leave out a COMPACT run, and only one whose class is not above a kept run (vis_previous_seed :1108-1152; SCHEDULER.md:942,948). It then adds left-out runs and reorders by summed quality J (vis_add_left_out :1023, vis_improve :1051, vis_better :1086). So 'the higher class wins first' holds for which runs get into the night, consistent with guide:437. A simplification remains: within a class VISIBILITY's runs are COMPACT's score choice plus quality-chosen additions, not purely 'best plan quality', and runs are ordered in time by quality rather than class (guide:437 says this). Not a defect. Bench and SCHEDULER.md unchanged since the previous pass.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T19:21:52.239478Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T19:25:52.986265Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Diff matches owner's option 1 (no scheduler change). bench_scheduler_plan.c: zero_runs counts only tasks with season_first >= 0 (runnable some night) and runs_left still == @repeat; result is memset per run, so correct. Rebuilt and ran --season in the worktree: no run 14 (COMPACT w0/w1), 15 (VISIBILITY, VISIBILITY F=10 w0/w1); compared with a master build of the benchmark against the same library: every other season number and the setting-task table identical (only plan times differ). Header comment's ~140 % matches the printed 'astronomical night 71 % of the work'. Doc claims verified against indigo_scheduler_score()/indigo_scheduler_score_better() (indigo_agent_scheduler_plan.c:67-86, called from select.c:59-60,116-117): class base 0/1000/2000/3000 + level + setting term + altitude term relative to transit_altitude + lookahead, no aging term; class compared strictly first. No other doc describes the season line. Non-blocking nit: INDIGO_SCHEDULER_GUIDE.md:383 'Each start goes to the best class and score' describes COMPACT; VISIBILITY maximises plan quality, though the investigation showed the same winners there and the class still dominates, so the remedy holds."
+        },
+        {
+          "at": "2026-12-05T20:00:10.740296Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T20:00:10.740321Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review after the nit fix (INDIGO_SCHEDULER_GUIDE.md:383). New sentence checked against the code: COMPACT compares class strictly first (indigo_scheduler_score_better, indigo_agent_scheduler_plan.c:84-86, used by select.c:116-117 and the plan simulation :300). VISIBILITY starts from the COMPACT runs, which class decides, and never drops a run of a higher class: only the previous-plan seed may leave out a COMPACT run, and only one whose class is not above a kept run (vis_previous_seed :1108-1152; SCHEDULER.md:942,948). It then adds left-out runs and reorders by summed quality J (vis_add_left_out :1023, vis_improve :1051, vis_better :1086). So 'the higher class wins first' holds for which runs get into the night, consistent with guide:437. A simplification remains: within a class VISIBILITY's runs are COMPACT's score choice plus quality-chosen additions, not purely 'best plan quality', and runs are ordered in time by quality rather than class (guide:437 says this). Not a defect. Bench and SCHEDULER.md unchanged since the previous pass."
+        }
+      ],
+      "result": {
+        "summary": "Re-review after the nit fix (INDIGO_SCHEDULER_GUIDE.md:383). New sentence checked against the code: COMPACT compares class strictly first (indigo_scheduler_score_better, indigo_agent_scheduler_plan.c:84-86, used by select.c:116-117 and the plan simulation :300). VISIBILITY starts from the COMPACT runs, which class decides, and never drops a run of a higher class: only the previous-plan seed may leave out a COMPACT run, and only one whose class is not above a kept run (vis_previous_seed :1108-1152; SCHEDULER.md:942,948). It then adds left-out runs and reorders by summed quality J (vis_add_left_out :1023, vis_improve :1051, vis_better :1086). So 'the higher class wins first' holds for which runs get into the night, consistent with guide:437. A simplification remains: within a class VISIBILITY's runs are COMPACT's score choice plus quality-chosen additions, not purely 'best plan quality', and runs are ordered in time by quality rather than class (guide:437 says this). Not a defect. Bench and SCHEDULER.md unchanged since the previous pass.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 240746.812,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e93d049a-3898-4a1b-baeb-83990025dd94",
+      "event": "ticket/created",
+      "at": "2026-12-05T17:21:07.060664Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "53bded4e-2d27-4dcf-89ef-41a0bebc51b3",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T17:21:07.190722Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a1673fcb-aa1f-4ada-8e85-75c22db738f1",
+      "event": "task/progress",
+      "at": "2026-12-05T17:21:16.629399Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Implementation started on branch ticket/660b3dca-663a-4d80-b58f-b65deb5f95ba"
+    },
+    {
+      "event_id": "9733bf51-02a1-420c-ab99-f0e9dff3427f",
+      "event": "ticket/started",
+      "at": "2026-12-05T17:21:16.630184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/660b3dca-663a-4d80-b58f-b65deb5f95ba",
+      "base": "master"
+    },
+    {
+      "event_id": "3a998499-0c02-4e40-99c0-4b6d924fffdb",
+      "event": "task/progress",
+      "at": "2026-12-05T17:21:32.916677Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Investigating why S4 never runs",
+      "attempt_id": "5c060d27-bb51-42eb-9ccc-95555469e8c2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "72a6771e-4ab9-4bb7-84f6-3662e637c3b2",
+      "event": "task/progress",
+      "at": "2026-12-05T17:21:50.711206Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Building worktree and season benchmark"
+    },
+    {
+      "event_id": "9b365072-cff4-4c32-96ae-bb71b91b3e99",
+      "event": "task/progress",
+      "at": "2026-12-05T17:30:21.204384Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Measuring prototype fixes in a scratch copy of the season benchmark"
+    },
+    {
+      "event_id": "b19b81de-8c0e-4dd2-a3b4-45ee771a827c",
+      "event": "ticket/note",
+      "at": "2026-12-05T17:35:46.405255Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Step 1-2 investigation (no product change; prototypes only in a scratch copy of bench_scheduler_plan.c, worktree clean).\nReproduction: bench_scheduler_plan --season 60 (weights 0 and 1): S4 (RA 21.21 Dec +31.1, alt>27, normal, 7x60, runnable nights 0-48) gets 0 runs under COMPACT, VISIBILITY and VISIBILITY F=10 at both weights. It is not unique: 14 (COMPACT) / 15 (VISIBILITY) tasks get zero runs per setting, 12 in every setting (S2 S4 S11 S19 A1 A7 A8 A16 R0 R6 R9 R13). Demand is 140 % of the dark time, so some tasks must get nothing.\nDiagnosis (instrumented every decision inside S4's window, which is the dusk slot 16:40 to 16:40+201..1 start minutes, shrinking to nothing at night 49): nights 0-23 the slot goes to high-priority tasks (S10 S1 S15 S17 S16 S9 S12 A0 A13; class 2000 beats 1000, strict). Nights 24-48 normal-class winners S0 S3 S7 S13 S14 S5 A23 A5 beat S4 by 5-30 score points. S4 is past transit at dusk all season and has transit altitude 79 deg, so its relative-altitude term is low (e.g. 58 % at 46 deg altitude) while lower-dec targets of the same RA have higher relative altitude AND set sooner (setting term). Example n29: S3 1213.1 (q 72.9, sets 130 min) vs S4 1195.8 (q 55.5, 120 min). At the end of its season (n42-48) rising A23 at 99 % relative altitude beats S4 (42 %, sets in 60 min) by ~10 points: altitude +57 vs setting -41. VISIBILITY gives the same winners in S4's windows (it maximises the same relative-altitude quality). Lookahead weight 1: S4's bonus is 3.3 until n30 and 12.5 at n48, but its competitors S14 S18 S6 also set and get similar bonuses, margins stay 1-30. Cause confirmed only partly: priority class decides the first 24 nights, the relative-altitude + setting terms the rest.\nBenchmark vs scheduler: the backlog is random (seeded), not a constructed stress case, but deliberately overloaded in the evening (20 S targets at RA 19.5-23 h compete for a dusk slot that shrinks to 0). A real user with a persistent overload can see the same: a ",
+      "tokens": null
+    },
+    {
+      "event_id": "7f420a66-1136-44a0-baba-53cdf62cfe29",
+      "event": "question/asked",
+      "at": "2026-12-05T17:36:20.542904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Which option: (1) no scheduler change - report zero-run tasks in the season benchmark and document starvation under overload with @priority as remedy; (2) option 1 plus an opt-in waiting bonus setting (default 0, e.g. +0.5 points per missed runnable night, capped); (3) other."
+    },
+    {
+      "event_id": "7ce6c482-aa99-4e5a-bbb2-b6a8cfc3d20b",
+      "event": "question/answered",
+      "at": "2026-12-05T19:18:44.615733Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner chose option 1: no scheduler change. Report the zero-run task count in the season benchmark output and document in INDIGO_SCHEDULER_GUIDE.md (and SCHEDULER.md if it has a matching section) that under overload a task beaten every night can get no runs, with @priority as the remedy."
+    },
+    {
+      "event_id": "34b063c6-03c7-4261-ad21-6fab147eb508",
+      "event": "task/progress",
+      "at": "2026-12-05T19:18:58.999334Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Implementing option 1: zero-run count in season benchmark and guide paragraph"
+    },
+    {
+      "event_id": "1f34c1c0-d1db-43c5-bc5e-70da5795b487",
+      "event": "task/progress",
+      "at": "2026-12-05T19:19:30.799745Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fec5d3ba-6296-4b7d-90d9-dc732423d60b",
+      "event": "task/progress",
+      "at": "2026-12-05T19:19:30.841285Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "bfb6f70e-1607-41d2-8512-3240b8a22664",
+      "event": "check/passed",
+      "at": "2026-12-05T19:19:30.848954Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b3fb56754ba804de1f2cef79b3775d22087a5268",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "9c484aa0-100e-4fbd-a874-259d55d419c0",
+      "event": "task/progress",
+      "at": "2026-12-05T19:19:38.446629Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Running bench_scheduler_plan --season (benchmark not covered by flow check)"
+    },
+    {
+      "event_id": "46bb970f-abcf-4152-b3b2-92d769a44f77",
+      "event": "task/progress",
+      "at": "2026-12-05T19:21:14.400884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "36b1e319-f259-4b22-b3e2-788cc632ca06",
+      "event": "task/progress",
+      "at": "2026-12-05T19:21:14.422120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d261a585-ca39-4974-a979-7c38394d9cd8",
+      "event": "check/passed",
+      "at": "2026-12-05T19:21:14.426760Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2cbc5952a2dbbdc8c3b69673d2ad41ab54b37494",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1283774c-1d97-44e2-a24b-30b0a287740e",
+      "event": "ticket/note",
+      "at": "2026-12-05T19:21:20.306176Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Option 1 implemented (owner's choice): bench_scheduler_plan.c season line reports 'no run N' per setting plus a header comment explaining the deliberate ~140 % overload; INDIGO_SCHEDULER_GUIDE.md Priorities gets 'When not every task fits' paragraph; SCHEDULER.md Selection step 6 notes there is no aging term. No scheduler code change, no DRIVER_VERSION bump. Benchmark is not covered by flow check (only whitespace selected, passed); ran bench_scheduler_plan --season by hand: no run 14 (COMPACT w0/w1), 15 (VISIBILITY and VISIBILITY F=10 w0/w1); all other season numbers unchanged from before (completed 37, lost 7/6, weighted quality and flips identical).",
+      "tokens": null
+    },
+    {
+      "event_id": "a29023e8-00ed-4801-9cce-7df8fe98a1e1",
+      "event": "task/progress",
+      "at": "2026-12-05T19:21:40.364279Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f42400c9-2a55-47fc-8ec5-4ed41d3ea0cb",
+      "event": "task/progress",
+      "at": "2026-12-05T19:21:40.387264Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "be9decc9-0535-4ffb-90d0-366d4803bfd4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c907eb37-1970-4261-a5cf-7a1a7b65ac5c",
+      "event": "check/passed",
+      "at": "2026-12-05T19:21:40.392467Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "2cbc5952a2dbbdc8c3b69673d2ad41ab54b37494",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "871d1ce5-8768-4c23-90da-3d54bb0056a2",
+      "event": "task/progress",
+      "at": "2026-12-05T19:21:52.239543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "32866ed1-b191-48fb-8fb4-bdd0ab463217",
+      "text": "Review started"
+    },
+    {
+      "event_id": "76274f63-1d3c-4af2-b4cb-a14f14044eaf",
+      "event": "review/started",
+      "at": "2026-12-05T19:21:52.240117Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "dbcd5b1e-bb24-4d70-89b4-4e858d9520dd",
+      "event": "task/progress",
+      "at": "2026-12-05T19:21:52.389752Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "32866ed1-b191-48fb-8fb4-bdd0ab463217",
+      "text": "Reviewer launched",
+      "attempt_id": "b8702cdf-3985-4bc6-b152-d402c24e686d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1ad05dd8-71ae-415b-86f8-e71b8d62fc6c",
+      "event": "task/progress",
+      "at": "2026-12-05T19:22:26.027253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "32866ed1-b191-48fb-8fb4-bdd0ab463217",
+      "text": "Building and running bench_scheduler_plan --season in worktree and master"
+    },
+    {
+      "event_id": "ffb8c04e-6487-4896-8181-893c2efc6ff3",
+      "event": "task/progress",
+      "at": "2026-12-05T19:25:52.986340Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "32866ed1-b191-48fb-8fb4-bdd0ab463217",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3f06d97a-d868-4fbb-8ad7-4160c3212c1b",
+      "event": "review/passed",
+      "at": "2026-12-05T19:25:52.987003Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "32866ed1-b191-48fb-8fb4-bdd0ab463217",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "2cbc5952a2dbbdc8c3b69673d2ad41ab54b37494"
+    },
+    {
+      "event_id": "a9b7dd1a-f0cf-4cd0-9d5a-ae6914a56472",
+      "event": "task/progress",
+      "at": "2026-12-05T19:59:32.614344Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7142dde1-a885-4148-90df-2aaad238ed47",
+      "event": "task/progress",
+      "at": "2026-12-05T19:59:32.639632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "edd1816c-d595-4677-a404-4abb5454a58a",
+      "event": "check/passed",
+      "at": "2026-12-05T19:59:32.644841Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4bacf78d121a464b8285e13e2a67d2e5dceb0281",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "37d88fb2-d01c-4365-99b9-0dcf562be3e4",
+      "event": "task/progress",
+      "at": "2026-12-05T20:00:10.740387Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "32866ed1-b191-48fb-8fb4-bdd0ab463217",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0cfc0556-e45d-4995-8cbe-301c59eb58ed",
+      "event": "review/passed",
+      "at": "2026-12-05T20:00:10.741067Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "32866ed1-b191-48fb-8fb4-bdd0ab463217",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4bacf78d121a464b8285e13e2a67d2e5dceb0281"
+    },
+    {
+      "event_id": "bf83b794-ce5b-4964-8b08-d05fb67538f0",
+      "event": "ticket/title_changed",
+      "at": "2026-12-05T20:00:50.136022Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: task S4 of the 60-night season simulation never runs under any strategy setting",
+      "title": "indigo_agent_scheduler: document task starvation under overload, report tasks without a run in the season benchmark"
+    },
+    {
+      "event_id": "8cfe5e50-dc4e-4444-be0f-744a261b0166",
+      "event": "ticket/closed",
+      "at": "2026-12-05T20:00:50.572264Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T20:00:50.572205Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4fc0ed01bbf483f9af7cf8b7f7244f9c2c32014e"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b3fb56754ba804de1f2cef79b3775d22087a5268",
+        "tree": "ee637d7deb80b45e3ec2c396398154da411375f9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T19:19:30.839722Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/660b3dca-663a-4d80-b58f-b65deb5f95ba/ee637d7deb80-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2cbc5952a2dbbdc8c3b69673d2ad41ab54b37494",
+        "tree": "c5525a1050d885c93992dc655dc6d2a7d9d4df96",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T19:21:40.386435Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/660b3dca-663a-4d80-b58f-b65deb5f95ba/c5525a1050d8-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4bacf78d121a464b8285e13e2a67d2e5dceb0281",
+        "tree": "2553ab708757ffd3fd9da56fd9b622ee5780b937",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T19:59:32.638376Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/660b3dca-663a-4d80-b58f-b65deb5f95ba/2553ab708757-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff matches owner's option 1 (no scheduler change). bench_scheduler_plan.c: zero_runs counts only tasks with season_first >= 0 (runnable some night) and runs_left still == @repeat; result is memset per run, so correct. Rebuilt and ran --season in the worktree: no run 14 (COMPACT w0/w1), 15 (VISIBILITY, VISIBILITY F=10 w0/w1); compared with a master build of the benchmark against the same library: every other season number and the setting-task table identical (only plan times differ). Header comment's ~140 % matches the printed 'astronomical night 71 % of the work'. Doc claims verified against indigo_scheduler_score()/indigo_scheduler_score_better() (indigo_agent_scheduler_plan.c:67-86, called from select.c:59-60,116-117): class base 0/1000/2000/3000 + level + setting term + altitude term relative to transit_altitude + lookahead, no aging term; class compared strictly first. No other doc describes the season line. Non-blocking nit: INDIGO_SCHEDULER_GUIDE.md:383 'Each start goes to the best class and score' describes COMPACT; VISIBILITY maximises plan quality, though the investigation showed the same winners there and the class still dominates, so the remedy holds.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "2cbc5952a2dbbdc8c3b69673d2ad41ab54b37494",
+        "tree": "c5525a1050d885c93992dc655dc6d2a7d9d4df96",
+        "at": "2026-12-05T19:25:52.986240Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review after the nit fix (INDIGO_SCHEDULER_GUIDE.md:383). New sentence checked against the code: COMPACT compares class strictly first (indigo_scheduler_score_better, indigo_agent_scheduler_plan.c:84-86, used by select.c:116-117 and the plan simulation :300). VISIBILITY starts from the COMPACT runs, which class decides, and never drops a run of a higher class: only the previous-plan seed may leave out a COMPACT run, and only one whose class is not above a kept run (vis_previous_seed :1108-1152; SCHEDULER.md:942,948). It then adds left-out runs and reorders by summed quality J (vis_add_left_out :1023, vis_improve :1051, vis_better :1086). So 'the higher class wins first' holds for which runs get into the night, consistent with guide:437. A simplification remains: within a class VISIBILITY's runs are COMPACT's score choice plus quality-chosen additions, not purely 'best plan quality', and runs are ordered in time by quality rather than class (guide:437 says this). Not a defect. Bench and SCHEDULER.md unchanged since the previous pass.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "4bacf78d121a464b8285e13e2a67d2e5dceb0281",
+        "tree": "2553ab708757ffd3fd9da56fd9b622ee5780b937",
+        "at": "2026-12-05T20:00:10.740271Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-05T17:35:46.404708Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Step 1-2 investigation (no product change; prototypes only in a scratch copy of bench_scheduler_plan.c, worktree clean).\nReproduction: bench_scheduler_plan --season 60 (weights 0 and 1): S4 (RA 21.21 Dec +31.1, alt>27, normal, 7x60, runnable nights 0-48) gets 0 runs under COMPACT, VISIBILITY and VISIBILITY F=10 at both weights. It is not unique: 14 (COMPACT) / 15 (VISIBILITY) tasks get zero runs per setting, 12 in every setting (S2 S4 S11 S19 A1 A7 A8 A16 R0 R6 R9 R13). Demand is 140 % of the dark time, so some tasks must get nothing.\nDiagnosis (instrumented every decision inside S4's window, which is the dusk slot 16:40 to 16:40+201..1 start minutes, shrinking to nothing at night 49): nights 0-23 the slot goes to high-priority tasks (S10 S1 S15 S17 S16 S9 S12 A0 A13; class 2000 beats 1000, strict). Nights 24-48 normal-class winners S0 S3 S7 S13 S14 S5 A23 A5 beat S4 by 5-30 score points. S4 is past transit at dusk all season and has transit altitude 79 deg, so its relative-altitude term is low (e.g. 58 % at 46 deg altitude) while lower-dec targets of the same RA have higher relative altitude AND set sooner (setting term). Example n29: S3 1213.1 (q 72.9, sets 130 min) vs S4 1195.8 (q 55.5, 120 min). At the end of its season (n42-48) rising A23 at 99 % relative altitude beats S4 (42 %, sets in 60 min) by ~10 points: altitude +57 vs setting -41. VISIBILITY gives the same winners in S4's windows (it maximises the same relative-altitude quality). Lookahead weight 1: S4's bonus is 3.3 until n30 and 12.5 at n48, but its competitors S14 S18 S6 also set and get similar bonuses, margins stay 1-30. Cause confirmed only partly: priority class decides the first 24 nights, the relative-altitude + setting terms the rest.\nBenchmark vs scheduler: the backlog is random (seeded), not a constructed stress case, but deliberately overloaded in the evening (20 S targets at RA 19.5-23 h compete for a dusk slot that shrinks to 0). A real user with a persistent overload can see the same: a high-dec target near lower-dec targets of the same RA is dominated on both terms every night; nothing in the score ages.\nPrototypes (season 60, weights 0/1, all strategies; base = completed 37, lost 7/6, weighted quality C 83.7/82.6 V 84.1/83.1 V10 83.8/82.8, flips C 98/77 V 109/88 V10 45/39, zero-run tasks 14-15, S4 runs 0):\nA) aging bonus +W points per runnable night without a run (reset on a run, cap 100), added to the score like the lookahead: W=0.5: S4 1-2 runs, completed 32, lost 7, WQ -0.4..-0.7, zero-run tasks 2. W=1: S4 3, completed 28-29, lost 7, WQ -0.8..-1.2. W=2: S4 3-4, completed 26-28, lost 8, WQ -1.6..-2.0. W=5: S4 6 (still lost), completed 26-29, lost 8, WQ -4. W=1 cap 20: S4 2-3, completed 29-31, lost 7. S4 never completes; completions drop 5-11.\nB) lookahead by runs needed (100*runs_left/good_nights, and the slack form 100/(good_nights-runs_left+1)): S4 still 0 runs, weight-1 completions drop to 12 resp. 29 - rejected.\nRecommendation: do nothing in the scheduler, adjust the benchmark report (count tasks with zero runs, explain that starvation is a property of overload) and document the remedy (@priority) in the guide; optionally offer A as an opt-in setting with default 0.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-05T19:21:20.305585Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Option 1 implemented (owner's choice): bench_scheduler_plan.c season line reports 'no run N' per setting plus a header comment explaining the deliberate ~140 % overload; INDIGO_SCHEDULER_GUIDE.md Priorities gets 'When not every task fits' paragraph; SCHEDULER.md Selection step 6 notes there is no aging term. No scheduler code change, no DRIVER_VERSION bump. Benchmark is not covered by flow check (only whitespace selected, passed); ran bench_scheduler_plan --season by hand: no run 14 (COMPACT w0/w1), 15 (VISIBILITY and VISIBILITY F=10 w0/w1); all other season numbers unchanged from before (completed 37, lost 7/6, weighted quality and flips identical).",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Which option: (1) no scheduler change - report zero-run tasks in the season benchmark and document starvation under overload with @priority as remedy; (2) option 1 plus an opt-in waiting bonus setting (default 0, e.g. +0.5 points per missed runnable night, capped); (3) other.",
+        "at": "2026-12-05T17:36:20.542332Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner chose option 1: no scheduler change. Report the zero-run task count in the season benchmark output and document in INDIGO_SCHEDULER_GUIDE.md (and SCHEDULER.md if it has a matching section) that under overload a task beaten every night can get no runs, with @priority as the remedy.",
+        "answered_at": "2026-12-05T19:18:44.614675Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "4fc0ed01bbf483f9af7cf8b7f7244f9c2c32014e",
+      "tree": "2553ab708757ffd3fd9da56fd9b622ee5780b937",
+      "base": "master",
+      "at": "2026-12-05T20:00:50.337748Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-05T17:21:07.059689Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T17:21:07.190676Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 7476356.991,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 40,
+    "sha256": "aeb85fbe0fa264c09df1b6dd433a029b88fa9aad7b47d7123d14e31fb02a57b4"
+  }
+}
