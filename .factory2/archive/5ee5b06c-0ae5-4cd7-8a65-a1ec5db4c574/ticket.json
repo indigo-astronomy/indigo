@@ -1,0 +1,498 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5ee5b06c-0ae5-4cd7-8a65-a1ec5db4c574",
+  "revision": 25,
+  "title": "indigo_agent_scheduler: AGENT_SCHEDULER_TASK_PROGRESS with the progress of the running task",
+  "description": "The Scheduler Agent shows no progress of the running task. The Sequencer step counter (SEQUENCE_STATE.STEP / PROGRESS) is not usable for this: one capture_batch of hours is a single step. Add a progress measure that is time based and exact for exposures.\n\nOwner decision: a new read-only number property AGENT_SCHEDULER_TASK_PROGRESS with exactly three items, in this order (PROGRESS last):\n- ELAPSED: active run time in seconds (wall time since the run start minus the time spent paused by AGENT_PAUSE_PROCESS)\n- EXPECTED: the expected duration of the run in seconds, task_duration() (source set / measured / estimated / default)\n- PROGRESS: percent of the running task run, 0-100\nState Busy while a run is in progress, Ok with zero values when nothing runs.\n\nPROGRESS (hybrid of exposure and time):\n  overhead = max(0, EXPECTED - EXPOSURE_TOTAL)\n  done     = EXPOSURE + min(max(0, ELAPSED - EXPOSURE), overhead)\n  PROGRESS = min(99, 100 * done / EXPECTED), and 100 when the run ends successfully\nwhere EXPOSURE and EXPOSURE_TOTAL are the exposure seconds elapsed and total published by the Sequencer in the items of SEQUENCE_STATE of the Scripting Agent (Sequencer.js updates EXPOSURE from AGENT_IMAGER_STATS during every frame). Without Sequencer exposure data (EXPOSURE_TOTAL 0 or not reported) PROGRESS = min(99, 100 * ELAPSED / EXPECTED). The exposure part is exact, the overhead part follows the clock capped at its expected share, so a long slew or focus cannot run ahead of the imaging. A run longer than expected stays at 99 until it ends.\n\nImplementation notes:\n- indigo_agent_scheduler_observe.c: read the EXPOSURE and EXPOSURE_TOTAL item values of SEQUENCE_STATE (today only its state is used); reset at the start of every run. No change to Sequencer.js or the Scripting Agent.\n- Track paused time of the current run for ELAPSED.\n- Keep the formula in a pure helper so it can be unit tested.\n- Update the property on Sequencer updates and on the scheduler timer, publish only on change; the progress of the current run only (no task list or timeline change in this ticket).\n- indigo_libs/indigo/indigo_names.h: property and item names; indigo_docs/PROPERTIES.md entry; indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_drivers/agent_scheduler/doc/SCHEDULER.md: a short Progress description (what the three items mean, how PROGRESS is computed, that its accuracy depends on where EXPECTED comes from). Bump DRIVER_VERSION.\n- Tests: unit tests of the helper (no exposure data, exposure only, overhead longer than expected, pause, run longer than expected, zero/default EXPECTED); integration test with the scripting simulator that the property is Busy and rises during a run, reaches 100 at a successful end and is Ok/zero when idle. Final run with python3 tools/run_driver_test.py agent_scheduler.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T10:04:08.500209Z",
+  "status": "closed",
+  "branch": "ticket/5ee5b06c-0ae5-4cd7-8a65-a1ec5db4c574",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4eb4a3f4-4f3a-4b9b-8ca0-9de3bd8f69de",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T10:08:23.820360Z",
+          "last_activity_at": "2026-12-05T11:12:23.484530Z",
+          "ended_at": "2026-12-05T11:12:23.484530Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3839664.17,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T10:08:23.820360Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5ee5b06c-0ae5-4cd7-8a65-a1ec5db4c574"
+        },
+        {
+          "at": "2026-12-05T11:12:23.484530Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3839664.17,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "a2d02781-2c19-498e-a745-68c3b0043d89",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "58b23c93-ead8-49f9-b8ec-cf6ff1b0a1c7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T11:12:23.484566Z",
+          "last_activity_at": "2026-12-05T11:14:47.355740Z",
+          "ended_at": "2026-12-05T11:14:47.355740Z",
+          "outcome": {
+            "summary": "Pass. Pause accounting (exec.c count_pause/set_paused/start_task) handles a pause during RUN_STARTING (phase != RUN_IDLE), a pause begun before the run (start_task resets the counters, then count_pause(PRIVATE_DATA->paused)), exempt UNSAFE/NIGHT_END/SHUTDOWN hooks (not counted, also when they start while paused), a run that ends while paused (phase idle gives Ok/0; a leftover pause start is reset by the next start_task), abort while paused (stop_scheduler -> set_paused(false) closes the interval harmlessly) and repeated pause requests (run_pause_start != 0 keeps the first start). The pass and set_paused both use time(NULL), so ELAPSED is constant during a pause. publish.c update_task_progress: Busy/Ok, values, min(99, floor) and change-only publish under property_mutex match the brief; task_duration() is clamped to 60..86400, so there is no division by zero. Property define/enumerate/detach and names are in place. Publish bits are in-memory only (unsigned mask, highest bit 9 + 2*5 + 1 = 20 < 32); nothing persists or tests them. DRIVER_VERSION 0x44 -> 0x45 matches 3.0.0.69 in README/TEST_SUMMARY (291/291, the only README change). PROPERTIES.md, the guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md match the code and state the dependence on the duration estimate. Test: Sequencer.execute_next holds the end of the sequence while paused, so the run stays Busy during the 4 s pause; whole-second values are compared after the pause has settled, with no rounding risk. Passed 3 of 3 runs by the reviewer. Out-of-scope note for the owner, not a defect of this ticket: task->measured (task.c:237, now - run_start) includes paused time, so a measured EXPECTED can include pauses that ELAPSED leaves out.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 143871.174,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T11:12:23.484566Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T11:14:47.355740Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Pause accounting (exec.c count_pause/set_paused/start_task) handles a pause during RUN_STARTING (phase != RUN_IDLE), a pause begun before the run (start_task resets the counters, then count_pause(PRIVATE_DATA->paused)), exempt UNSAFE/NIGHT_END/SHUTDOWN hooks (not counted, also when they start while paused), a run that ends while paused (phase idle gives Ok/0; a leftover pause start is reset by the next start_task), abort while paused (stop_scheduler -> set_paused(false) closes the interval harmlessly) and repeated pause requests (run_pause_start != 0 keeps the first start). The pass and set_paused both use time(NULL), so ELAPSED is constant during a pause. publish.c update_task_progress: Busy/Ok, values, min(99, floor) and change-only publish under property_mutex match the brief; task_duration() is clamped to 60..86400, so there is no division by zero. Property define/enumerate/detach and names are in place. Publish bits are in-memory only (unsigned mask, highest bit 9 + 2*5 + 1 = 20 < 32); nothing persists or tests them. DRIVER_VERSION 0x44 -> 0x45 matches 3.0.0.69 in README/TEST_SUMMARY (291/291, the only README change). PROPERTIES.md, the guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md match the code and state the dependence on the duration estimate. Test: Sequencer.execute_next holds the end of the sequence while paused, so the run stays Busy during the 4 s pause; whole-second values are compared after the pause has settled, with no rounding risk. Passed 3 of 3 runs by the reviewer. Out-of-scope note for the owner, not a defect of this ticket: task->measured (task.c:237, now - run_start) includes paused time, so a measured EXPECTED can include pauses that ELAPSED leaves out."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Pause accounting (exec.c count_pause/set_paused/start_task) handles a pause during RUN_STARTING (phase != RUN_IDLE), a pause begun before the run (start_task resets the counters, then count_pause(PRIVATE_DATA->paused)), exempt UNSAFE/NIGHT_END/SHUTDOWN hooks (not counted, also when they start while paused), a run that ends while paused (phase idle gives Ok/0; a leftover pause start is reset by the next start_task), abort while paused (stop_scheduler -> set_paused(false) closes the interval harmlessly) and repeated pause requests (run_pause_start != 0 keeps the first start). The pass and set_paused both use time(NULL), so ELAPSED is constant during a pause. publish.c update_task_progress: Busy/Ok, values, min(99, floor) and change-only publish under property_mutex match the brief; task_duration() is clamped to 60..86400, so there is no division by zero. Property define/enumerate/detach and names are in place. Publish bits are in-memory only (unsigned mask, highest bit 9 + 2*5 + 1 = 20 < 32); nothing persists or tests them. DRIVER_VERSION 0x44 -> 0x45 matches 3.0.0.69 in README/TEST_SUMMARY (291/291, the only README change). PROPERTIES.md, the guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md match the code and state the dependence on the duration estimate. Test: Sequencer.execute_next holds the end of the sequence while paused, so the run stays Busy during the 4 s pause; whole-second values are compared after the pause has settled, with no rounding risk. Passed 3 of 3 runs by the reviewer. Out-of-scope note for the owner, not a defect of this ticket: task->measured (task.c:237, now - run_start) includes paused time, so a measured EXPECTED can include pauses that ELAPSED leaves out.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 143871.174,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "aa838756-32d6-4c29-8859-d261443a698e",
+      "event": "ticket/created",
+      "at": "2026-12-05T10:04:08.501162Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4524f639-d2d8-4b53-8a9e-18eb7640d9b0",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T10:05:35.142451Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "3881d156-4771-4532-9632-f7b42279e2d7",
+      "event": "ticket/title_changed",
+      "at": "2026-12-05T10:06:42.299286Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: AGENT_SCHEDULER_PROGRESS with the progress of the running task",
+      "title": "indigo_agent_scheduler: AGENT_SCHEDULER_TASK_PROGRESS with the progress of the running task"
+    },
+    {
+      "event_id": "cf548564-b5ef-4949-a352-4cc09d234427",
+      "event": "ticket/description_changed",
+      "at": "2026-12-05T10:06:42.299313Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "The Scheduler Agent shows no progress of the running task. The Sequencer step counter (SEQUENCE_STATE.STEP / PROGRESS) is not usable for this: one capture_batch of hours is a single step. Add a progress measure that is time based and exact for exposures.\n\nOwner decision: a new read-only number property AGENT_SCHEDULER_PROGRESS with exactly three items:\n- PROGRESS: percent of the running task run, 0-100\n- ELAPSED: active run time in seconds (wall time since the run start minus the time spent paused by AGENT_PAUSE_PROCESS)\n- EXPECTED: the expected duration of the run in seconds, task_duration() (source set / measured / estimated / default)\nState Busy while a run is in progress, Ok with zero values when nothing runs.\n\nPROGRESS (hybrid of exposure and time):\n  overhead = max(0, EXPECTED - EXPOSURE_TOTAL)\n  done     = EXPOSURE + min(max(0, ELAPSED - EXPOSURE), overhead)\n  PROGRESS = min(99, 100 * done / EXPECTED), and 100 when the run ends successfully\nwhere EXPOSURE and EXPOSURE_TOTAL are the exposure seconds elapsed and total published by the Sequencer in the items of SEQUENCE_STATE of the Scripting Agent (Sequencer.js updates EXPOSURE from AGENT_IMAGER_STATS during every frame). Without Sequencer exposure data (EXPOSURE_TOTAL 0 or not reported) PROGRESS = min(99, 100 * ELAPSED / EXPECTED). The exposure part is exact, the overhead part follows the clock capped at its expected share, so a long slew or focus cannot run ahead of the imaging. A run longer than expected stays at 99 until it ends.\n\nImplementation notes:\n- indigo_agent_scheduler_observe.c: read the EXPOSURE and EXPOSURE_TOTAL item values of SEQUENCE_STATE (today only its state is used); reset at the start of every run. No change to Sequencer.js or the Scripting Agent.\n- Track paused time of the current run for ELAPSED.\n- Keep the formula in a pure helper so it can be unit tested.\n- Update the property on Sequencer updates and on the scheduler timer, publish only on change; the progress of the current run only (no task list or timeline change in this ticket).\n- indigo_libs/indigo/indigo_names.h: property and item names; indigo_docs/PROPERTIES.md entry; indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_drivers/agent_scheduler/doc/SCHEDULER.md: a short Progress description (what the three items mean, how PROGRESS is computed, that its accuracy depends on where EXPECTED comes from). Bump DRIVER_VERSION.\n- Tests: unit tests of the helper (no exposure data, exposure only, overhead longer than expected, pause, run longer than expected, zero/default EXPECTED); integration test with the scripting simulator that the property is Busy and rises during a run, reaches 100 at a successful end and is Ok/zero when idle. Final run with python3 tools/run_driver_test.py agent_scheduler.",
+      "description": "The Scheduler Agent shows no progress of the running task. The Sequencer step counter (SEQUENCE_STATE.STEP / PROGRESS) is not usable for this: one capture_batch of hours is a single step. Add a progress measure that is time based and exact for exposures.\n\nOwner decision: a new read-only number property AGENT_SCHEDULER_TASK_PROGRESS with exactly three items:\n- PROGRESS: percent of the running task run, 0-100\n- ELAPSED: active run time in seconds (wall time since the run start minus the time spent paused by AGENT_PAUSE_PROCESS)\n- EXPECTED: the expected duration of the run in seconds, task_duration() (source set / measured / estimated / default)\nState Busy while a run is in progress, Ok with zero values when nothing runs.\n\nPROGRESS (hybrid of exposure and time):\n  overhead = max(0, EXPECTED - EXPOSURE_TOTAL)\n  done     = EXPOSURE + min(max(0, ELAPSED - EXPOSURE), overhead)\n  PROGRESS = min(99, 100 * done / EXPECTED), and 100 when the run ends successfully\nwhere EXPOSURE and EXPOSURE_TOTAL are the exposure seconds elapsed and total published by the Sequencer in the items of SEQUENCE_STATE of the Scripting Agent (Sequencer.js updates EXPOSURE from AGENT_IMAGER_STATS during every frame). Without Sequencer exposure data (EXPOSURE_TOTAL 0 or not reported) PROGRESS = min(99, 100 * ELAPSED / EXPECTED). The exposure part is exact, the overhead part follows the clock capped at its expected share, so a long slew or focus cannot run ahead of the imaging. A run longer than expected stays at 99 until it ends.\n\nImplementation notes:\n- indigo_agent_scheduler_observe.c: read the EXPOSURE and EXPOSURE_TOTAL item values of SEQUENCE_STATE (today only its state is used); reset at the start of every run. No change to Sequencer.js or the Scripting Agent.\n- Track paused time of the current run for ELAPSED.\n- Keep the formula in a pure helper so it can be unit tested.\n- Update the property on Sequencer updates and on the scheduler timer, publish only on change; the progress of the current run only (no task list or timeline change in this ticket).\n- indigo_libs/indigo/indigo_names.h: property and item names; indigo_docs/PROPERTIES.md entry; indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_drivers/agent_scheduler/doc/SCHEDULER.md: a short Progress description (what the three items mean, how PROGRESS is computed, that its accuracy depends on where EXPECTED comes from). Bump DRIVER_VERSION.\n- Tests: unit tests of the helper (no exposure data, exposure only, overhead longer than expected, pause, run longer than expected, zero/default EXPECTED); integration test with the scripting simulator that the property is Busy and rises during a run, reaches 100 at a successful end and is Ok/zero when idle. Final run with python3 tools/run_driver_test.py agent_scheduler."
+    },
+    {
+      "event_id": "e21584ce-69e8-4bb8-b54e-e9e0e83daa81",
+      "event": "ticket/description_changed",
+      "at": "2026-12-05T10:07:37.628648Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "The Scheduler Agent shows no progress of the running task. The Sequencer step counter (SEQUENCE_STATE.STEP / PROGRESS) is not usable for this: one capture_batch of hours is a single step. Add a progress measure that is time based and exact for exposures.\n\nOwner decision: a new read-only number property AGENT_SCHEDULER_TASK_PROGRESS with exactly three items:\n- PROGRESS: percent of the running task run, 0-100\n- ELAPSED: active run time in seconds (wall time since the run start minus the time spent paused by AGENT_PAUSE_PROCESS)\n- EXPECTED: the expected duration of the run in seconds, task_duration() (source set / measured / estimated / default)\nState Busy while a run is in progress, Ok with zero values when nothing runs.\n\nPROGRESS (hybrid of exposure and time):\n  overhead = max(0, EXPECTED - EXPOSURE_TOTAL)\n  done     = EXPOSURE + min(max(0, ELAPSED - EXPOSURE), overhead)\n  PROGRESS = min(99, 100 * done / EXPECTED), and 100 when the run ends successfully\nwhere EXPOSURE and EXPOSURE_TOTAL are the exposure seconds elapsed and total published by the Sequencer in the items of SEQUENCE_STATE of the Scripting Agent (Sequencer.js updates EXPOSURE from AGENT_IMAGER_STATS during every frame). Without Sequencer exposure data (EXPOSURE_TOTAL 0 or not reported) PROGRESS = min(99, 100 * ELAPSED / EXPECTED). The exposure part is exact, the overhead part follows the clock capped at its expected share, so a long slew or focus cannot run ahead of the imaging. A run longer than expected stays at 99 until it ends.\n\nImplementation notes:\n- indigo_agent_scheduler_observe.c: read the EXPOSURE and EXPOSURE_TOTAL item values of SEQUENCE_STATE (today only its state is used); reset at the start of every run. No change to Sequencer.js or the Scripting Agent.\n- Track paused time of the current run for ELAPSED.\n- Keep the formula in a pure helper so it can be unit tested.\n- Update the property on Sequencer updates and on the scheduler timer, publish only on change; the progress of the current run only (no task list or timeline change in this ticket).\n- indigo_libs/indigo/indigo_names.h: property and item names; indigo_docs/PROPERTIES.md entry; indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_drivers/agent_scheduler/doc/SCHEDULER.md: a short Progress description (what the three items mean, how PROGRESS is computed, that its accuracy depends on where EXPECTED comes from). Bump DRIVER_VERSION.\n- Tests: unit tests of the helper (no exposure data, exposure only, overhead longer than expected, pause, run longer than expected, zero/default EXPECTED); integration test with the scripting simulator that the property is Busy and rises during a run, reaches 100 at a successful end and is Ok/zero when idle. Final run with python3 tools/run_driver_test.py agent_scheduler.",
+      "description": "The Scheduler Agent shows no progress of the running task. The Sequencer step counter (SEQUENCE_STATE.STEP / PROGRESS) is not usable for this: one capture_batch of hours is a single step. Add a progress measure that is time based and exact for exposures.\n\nOwner decision: a new read-only number property AGENT_SCHEDULER_TASK_PROGRESS with exactly three items, in this order (PROGRESS last):\n- EXPECTED: the expected duration of the run in seconds, task_duration() (source set / measured / estimated / default)\n- PROGRESS: percent of the running task run, 0-100\n- ELAPSED: active run time in seconds (wall time since the run start minus the time spent paused by AGENT_PAUSE_PROCESS)\nState Busy while a run is in progress, Ok with zero values when nothing runs.\n\nPROGRESS (hybrid of exposure and time):\n  overhead = max(0, EXPECTED - EXPOSURE_TOTAL)\n  done     = EXPOSURE + min(max(0, ELAPSED - EXPOSURE), overhead)\n  PROGRESS = min(99, 100 * done / EXPECTED), and 100 when the run ends successfully\nwhere EXPOSURE and EXPOSURE_TOTAL are the exposure seconds elapsed and total published by the Sequencer in the items of SEQUENCE_STATE of the Scripting Agent (Sequencer.js updates EXPOSURE from AGENT_IMAGER_STATS during every frame). Without Sequencer exposure data (EXPOSURE_TOTAL 0 or not reported) PROGRESS = min(99, 100 * ELAPSED / EXPECTED). The exposure part is exact, the overhead part follows the clock capped at its expected share, so a long slew or focus cannot run ahead of the imaging. A run longer than expected stays at 99 until it ends.\n\nImplementation notes:\n- indigo_agent_scheduler_observe.c: read the EXPOSURE and EXPOSURE_TOTAL item values of SEQUENCE_STATE (today only its state is used); reset at the start of every run. No change to Sequencer.js or the Scripting Agent.\n- Track paused time of the current run for ELAPSED.\n- Keep the formula in a pure helper so it can be unit tested.\n- Update the property on Sequencer updates and on the scheduler timer, publish only on change; the progress of the current run only (no task list or timeline change in this ticket).\n- indigo_libs/indigo/indigo_names.h: property and item names; indigo_docs/PROPERTIES.md entry; indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_drivers/agent_scheduler/doc/SCHEDULER.md: a short Progress description (what the three items mean, how PROGRESS is computed, that its accuracy depends on where EXPECTED comes from). Bump DRIVER_VERSION.\n- Tests: unit tests of the helper (no exposure data, exposure only, overhead longer than expected, pause, run longer than expected, zero/default EXPECTED); integration test with the scripting simulator that the property is Busy and rises during a run, reaches 100 at a successful end and is Ok/zero when idle. Final run with python3 tools/run_driver_test.py agent_scheduler."
+    },
+    {
+      "event_id": "e34d6773-8a45-4bfa-b2e8-91046e38da76",
+      "event": "ticket/description_changed",
+      "at": "2026-12-05T10:07:45.892447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "The Scheduler Agent shows no progress of the running task. The Sequencer step counter (SEQUENCE_STATE.STEP / PROGRESS) is not usable for this: one capture_batch of hours is a single step. Add a progress measure that is time based and exact for exposures.\n\nOwner decision: a new read-only number property AGENT_SCHEDULER_TASK_PROGRESS with exactly three items, in this order (PROGRESS last):\n- EXPECTED: the expected duration of the run in seconds, task_duration() (source set / measured / estimated / default)\n- PROGRESS: percent of the running task run, 0-100\n- ELAPSED: active run time in seconds (wall time since the run start minus the time spent paused by AGENT_PAUSE_PROCESS)\nState Busy while a run is in progress, Ok with zero values when nothing runs.\n\nPROGRESS (hybrid of exposure and time):\n  overhead = max(0, EXPECTED - EXPOSURE_TOTAL)\n  done     = EXPOSURE + min(max(0, ELAPSED - EXPOSURE), overhead)\n  PROGRESS = min(99, 100 * done / EXPECTED), and 100 when the run ends successfully\nwhere EXPOSURE and EXPOSURE_TOTAL are the exposure seconds elapsed and total published by the Sequencer in the items of SEQUENCE_STATE of the Scripting Agent (Sequencer.js updates EXPOSURE from AGENT_IMAGER_STATS during every frame). Without Sequencer exposure data (EXPOSURE_TOTAL 0 or not reported) PROGRESS = min(99, 100 * ELAPSED / EXPECTED). The exposure part is exact, the overhead part follows the clock capped at its expected share, so a long slew or focus cannot run ahead of the imaging. A run longer than expected stays at 99 until it ends.\n\nImplementation notes:\n- indigo_agent_scheduler_observe.c: read the EXPOSURE and EXPOSURE_TOTAL item values of SEQUENCE_STATE (today only its state is used); reset at the start of every run. No change to Sequencer.js or the Scripting Agent.\n- Track paused time of the current run for ELAPSED.\n- Keep the formula in a pure helper so it can be unit tested.\n- Update the property on Sequencer updates and on the scheduler timer, publish only on change; the progress of the current run only (no task list or timeline change in this ticket).\n- indigo_libs/indigo/indigo_names.h: property and item names; indigo_docs/PROPERTIES.md entry; indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_drivers/agent_scheduler/doc/SCHEDULER.md: a short Progress description (what the three items mean, how PROGRESS is computed, that its accuracy depends on where EXPECTED comes from). Bump DRIVER_VERSION.\n- Tests: unit tests of the helper (no exposure data, exposure only, overhead longer than expected, pause, run longer than expected, zero/default EXPECTED); integration test with the scripting simulator that the property is Busy and rises during a run, reaches 100 at a successful end and is Ok/zero when idle. Final run with python3 tools/run_driver_test.py agent_scheduler.",
+      "description": "The Scheduler Agent shows no progress of the running task. The Sequencer step counter (SEQUENCE_STATE.STEP / PROGRESS) is not usable for this: one capture_batch of hours is a single step. Add a progress measure that is time based and exact for exposures.\n\nOwner decision: a new read-only number property AGENT_SCHEDULER_TASK_PROGRESS with exactly three items, in this order (PROGRESS last):\n- ELAPSED: active run time in seconds (wall time since the run start minus the time spent paused by AGENT_PAUSE_PROCESS)\n- EXPECTED: the expected duration of the run in seconds, task_duration() (source set / measured / estimated / default)\n- PROGRESS: percent of the running task run, 0-100\nState Busy while a run is in progress, Ok with zero values when nothing runs.\n\nPROGRESS (hybrid of exposure and time):\n  overhead = max(0, EXPECTED - EXPOSURE_TOTAL)\n  done     = EXPOSURE + min(max(0, ELAPSED - EXPOSURE), overhead)\n  PROGRESS = min(99, 100 * done / EXPECTED), and 100 when the run ends successfully\nwhere EXPOSURE and EXPOSURE_TOTAL are the exposure seconds elapsed and total published by the Sequencer in the items of SEQUENCE_STATE of the Scripting Agent (Sequencer.js updates EXPOSURE from AGENT_IMAGER_STATS during every frame). Without Sequencer exposure data (EXPOSURE_TOTAL 0 or not reported) PROGRESS = min(99, 100 * ELAPSED / EXPECTED). The exposure part is exact, the overhead part follows the clock capped at its expected share, so a long slew or focus cannot run ahead of the imaging. A run longer than expected stays at 99 until it ends.\n\nImplementation notes:\n- indigo_agent_scheduler_observe.c: read the EXPOSURE and EXPOSURE_TOTAL item values of SEQUENCE_STATE (today only its state is used); reset at the start of every run. No change to Sequencer.js or the Scripting Agent.\n- Track paused time of the current run for ELAPSED.\n- Keep the formula in a pure helper so it can be unit tested.\n- Update the property on Sequencer updates and on the scheduler timer, publish only on change; the progress of the current run only (no task list or timeline change in this ticket).\n- indigo_libs/indigo/indigo_names.h: property and item names; indigo_docs/PROPERTIES.md entry; indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_drivers/agent_scheduler/doc/SCHEDULER.md: a short Progress description (what the three items mean, how PROGRESS is computed, that its accuracy depends on where EXPECTED comes from). Bump DRIVER_VERSION.\n- Tests: unit tests of the helper (no exposure data, exposure only, overhead longer than expected, pause, run longer than expected, zero/default EXPECTED); integration test with the scripting simulator that the property is Busy and rises during a run, reaches 100 at a successful end and is Ok/zero when idle. Final run with python3 tools/run_driver_test.py agent_scheduler."
+    },
+    {
+      "event_id": "80957b5b-e2b6-4952-aa86-29c367eb704b",
+      "event": "task/progress",
+      "at": "2026-12-05T10:08:23.820460Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Implementation started on branch ticket/5ee5b06c-0ae5-4cd7-8a65-a1ec5db4c574"
+    },
+    {
+      "event_id": "bd70ef8c-c1e8-456c-825b-2ba914a37500",
+      "event": "ticket/started",
+      "at": "2026-12-05T10:08:23.821244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5ee5b06c-0ae5-4cd7-8a65-a1ec5db4c574",
+      "base": "master"
+    },
+    {
+      "event_id": "637318d6-2e78-4f0e-80f0-c7d0d9885aaf",
+      "event": "task/progress",
+      "at": "2026-12-05T10:08:54.251557Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Implementer launched",
+      "attempt_id": "4eb4a3f4-4f3a-4b9b-8ca0-9de3bd8f69de",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b5f4b240-b7e0-4097-adf1-aea534a2ed1a",
+      "event": "task/progress",
+      "at": "2026-12-05T10:15:57.763347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Code and tests done; writing PROPERTIES.md, SCHEDULER.md and guide text"
+    },
+    {
+      "event_id": "9438ddc7-00fb-4b19-8412-b838cd2d2c7f",
+      "event": "task/progress",
+      "at": "2026-12-05T10:16:48.431764Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Running python3 tools/run_driver_test.py agent_scheduler (simulator, non-interactive)"
+    },
+    {
+      "event_id": "b320c63c-e2a9-4930-840b-f1b62de4f4d2",
+      "event": "task/progress",
+      "at": "2026-12-05T10:30:58.586725Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4fbfc33f-3224-4ea1-8fdb-281b0010827f",
+      "event": "task/progress",
+      "at": "2026-12-05T10:30:58.624658Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "780d6997-6f3c-4b58-9319-555c5216a1c6",
+      "event": "task/progress",
+      "at": "2026-12-05T10:30:58.629824Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ef751048-6454-4729-9c19-fd9d0ebb4290",
+      "event": "ticket/note",
+      "at": "2026-12-05T10:38:42.656777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner simplified the scope (2026-12-05): PROGRESS = min(99, floor(100 * ELAPSED / EXPECTED)), ELAPSED = wall seconds since the run start (paused time included), EXPECTED = task_duration() (set / measured / estimated / default). No Sequencer exposure observation, no pause accounting, no 100 % at the end: the property goes to Ok with zero values when the run ends. Only one integration test (task_progress_follows_a_run). The implementer's exposure/pause version was stopped and slimmed down by the coordinator.",
+      "tokens": null
+    },
+    {
+      "event_id": "5da3c6ee-07dd-4b4e-8b3a-4fd4817b0bdb",
+      "event": "task/progress",
+      "at": "2026-12-05T11:06:14.404060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Coordinator slimmed the change to elapsed/expected with pause exclusion; run_driver_test 291/291 OK"
+    },
+    {
+      "event_id": "504ebc73-2950-425e-8c2e-ac50abafc52d",
+      "event": "task/progress",
+      "at": "2026-12-05T11:06:14.751029Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3dc3af59-f5e3-4d92-9162-c9bf083601f5",
+      "event": "task/progress",
+      "at": "2026-12-05T11:06:14.793520Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "54f0858d-b221-4ba5-a057-34d1c7d9c9b6",
+      "event": "task/progress",
+      "at": "2026-12-05T11:06:14.808513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "913415ed-7932-4795-a26a-772056bf8806",
+      "event": "task/progress",
+      "at": "2026-12-05T11:12:16.161289Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "25e52e02-e99a-49b4-bb9a-bc1acdf1b4e7",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "82abb11e-18f1-4bcf-9f16-a211c75662ce",
+      "event": "check/passed",
+      "at": "2026-12-05T11:12:16.166687Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f3f521d6a2f13f6c3423f08299e4f6c08e28011e",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d10b4cd8-44be-44e0-bd8d-d58d9d3fc491",
+      "event": "task/progress",
+      "at": "2026-12-05T11:12:23.484631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a2d02781-2c19-498e-a745-68c3b0043d89",
+      "text": "Review started"
+    },
+    {
+      "event_id": "0076fbd6-1270-4b7c-b1ab-083fb1158267",
+      "event": "review/started",
+      "at": "2026-12-05T11:12:23.485259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ef744cef-babf-4371-99cb-57ab755f7f27",
+      "event": "task/progress",
+      "at": "2026-12-05T11:12:48.699477Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a2d02781-2c19-498e-a745-68c3b0043d89",
+      "text": "Reviewer launched",
+      "attempt_id": "58b23c93-ead8-49f9-b8ec-cf6ff1b0a1c7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7493d74a-543f-48d2-9fad-4b5bdcdf9478",
+      "event": "task/progress",
+      "at": "2026-12-05T11:14:08.615774Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a2d02781-2c19-498e-a745-68c3b0043d89",
+      "text": "Reviewer running task_progress_follows_a_run 3 times"
+    },
+    {
+      "event_id": "fa3370ed-beb2-4c5f-99c6-a6712b5da02f",
+      "event": "task/progress",
+      "at": "2026-12-05T11:14:47.355816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a2d02781-2c19-498e-a745-68c3b0043d89",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "bc8ec0f2-9df1-4822-b373-4652a4725e9e",
+      "event": "review/passed",
+      "at": "2026-12-05T11:14:47.356490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a2d02781-2c19-498e-a745-68c3b0043d89",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f3f521d6a2f13f6c3423f08299e4f6c08e28011e"
+    },
+    {
+      "event_id": "02744dec-eb4f-4f53-9ac8-07c3e1ceeb20",
+      "event": "ticket/closed",
+      "at": "2026-12-05T11:41:22.241135Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T11:41:22.241076Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "f4a302aa13351c01e438adea3041c2a8c007e28e"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f3f521d6a2f13f6c3423f08299e4f6c08e28011e",
+        "tree": "02693556ec82a77ebb1a477b7ab8c1021b05d4a9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T11:06:14.789858Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5ee5b06c-0ae5-4cd7-8a65-a1ec5db4c574/02693556ec82-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f3f521d6a2f13f6c3423f08299e4f6c08e28011e",
+        "tree": "02693556ec82a77ebb1a477b7ab8c1021b05d4a9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T11:12:16.160304Z",
+        "duration_s": 361.4,
+        "log": "/tmp/factory-flow/5ee5b06c-0ae5-4cd7-8a65-a1ec5db4c574/02693556ec82-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Pause accounting (exec.c count_pause/set_paused/start_task) handles a pause during RUN_STARTING (phase != RUN_IDLE), a pause begun before the run (start_task resets the counters, then count_pause(PRIVATE_DATA->paused)), exempt UNSAFE/NIGHT_END/SHUTDOWN hooks (not counted, also when they start while paused), a run that ends while paused (phase idle gives Ok/0; a leftover pause start is reset by the next start_task), abort while paused (stop_scheduler -> set_paused(false) closes the interval harmlessly) and repeated pause requests (run_pause_start != 0 keeps the first start). The pass and set_paused both use time(NULL), so ELAPSED is constant during a pause. publish.c update_task_progress: Busy/Ok, values, min(99, floor) and change-only publish under property_mutex match the brief; task_duration() is clamped to 60..86400, so there is no division by zero. Property define/enumerate/detach and names are in place. Publish bits are in-memory only (unsigned mask, highest bit 9 + 2*5 + 1 = 20 < 32); nothing persists or tests them. DRIVER_VERSION 0x44 -> 0x45 matches 3.0.0.69 in README/TEST_SUMMARY (291/291, the only README change). PROPERTIES.md, the guide, SCHEDULER.md and SCHEDULER_DATA_MODEL.md match the code and state the dependence on the duration estimate. Test: Sequencer.execute_next holds the end of the sequence while paused, so the run stays Busy during the 4 s pause; whole-second values are compared after the pause has settled, with no rounding risk. Passed 3 of 3 runs by the reviewer. Out-of-scope note for the owner, not a defect of this ticket: task->measured (task.c:237, now - run_start) includes paused time, so a measured EXPECTED can include pauses that ELAPSED leaves out.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f3f521d6a2f13f6c3423f08299e4f6c08e28011e",
+        "tree": "02693556ec82a77ebb1a477b7ab8c1021b05d4a9",
+        "at": "2026-12-05T11:14:47.355716Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-05T10:38:42.655689Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner simplified the scope (2026-12-05): PROGRESS = min(99, floor(100 * ELAPSED / EXPECTED)), ELAPSED = wall seconds since the run start (paused time included), EXPECTED = task_duration() (set / measured / estimated / default). No Sequencer exposure observation, no pause accounting, no 100 % at the end: the property goes to Ok with zero values when the run ends. Only one integration test (task_progress_follows_a_run). The implementer's exposure/pause version was stopped and slimmed down by the coordinator.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "f4a302aa13351c01e438adea3041c2a8c007e28e",
+      "tree": "02693556ec82a77ebb1a477b7ab8c1021b05d4a9",
+      "base": "master",
+      "at": "2026-12-05T11:41:21.941825Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T10:04:08.500209Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T10:05:35.142401Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3983535.344,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 32,
+    "sha256": "261e16f63f86191abecdb2fee6ac97eadce3204b25e35069fcb1069874965e78"
+  }
+}
