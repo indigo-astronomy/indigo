@@ -20,7 +20,7 @@ driver simulator {
 	label = "Camera Simulator";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 46;
+	version = 47;
 	multi_device_support = true;
 	include {
 		#include <limits.h>
@@ -134,7 +134,7 @@ driver simulator {
 				}
 				indigo_spherical_point_t point;
 				indigo_ra_dec_to_point(mount_ra, mount_dec, lst, &point);
-				indigo_spherical_point_t point_r = indigo_apply_polar_error(&point, ALT_POLAR_ERROR_ITEM->number.target * DEG2RAD, AZ_POLAR_ERROR_ITEM->number.target * DEG2RAD);
+				indigo_spherical_point_t point_r = indigo_apply_polar_error2(&point, LAT_ITEM->number.target * DEG2RAD, ALT_POLAR_ERROR_ITEM->number.target * DEG2RAD, AZ_POLAR_ERROR_ITEM->number.target * DEG2RAD);
 				indigo_point_to_ra_dec(&point_r, lst, &mount_ra, &mount_dec);
 				if (j2000) {
 					indigo_jnow_to_j2k(&mount_ra, &mount_dec);

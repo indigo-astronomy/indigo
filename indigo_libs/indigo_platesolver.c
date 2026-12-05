@@ -524,12 +524,12 @@ static void populate_pa_state(indigo_device * device) {
 	indigo_send_message(device, IDLE_PROPERTY, "Altitude error: %+.2f', move %s (use altitude adjustment knob)", AGENT_PLATESOLVER_PA_STATE_ALT_ERROR_ITEM->number.value * 60, (AGENT_PLATESOLVER_PA_STATE_ALT_CORRECTION_UP_ITEM->number.value > 0) ? "Up" : "Down");
 }
 
-/* warn when one position does not determine the polar error at the previous or the new estimate */
+/* warn when one position does not determine the polar error at the previous or the new estimate, near the prime vertical of the site */
 static void warn_if_poorly_determined(indigo_device *device, const indigo_spherical_point_t *position, double previous_alt_error, double previous_az_error) {
-	double conditioning = fmin(indigo_polar_error_conditioning(position, previous_alt_error, previous_az_error), indigo_polar_error_conditioning(position, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error));
+	double conditioning = fmin(indigo_polar_error_conditioning(position, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->geo_coordinates.d, previous_alt_error, previous_az_error), indigo_polar_error_conditioning(position, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->geo_coordinates.d, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error));
 	if (conditioning < PA_MIN_CONDITIONING) {
 		AGENT_PLATESOLVER_PA_STATE_ACCURACY_WARNING_ITEM->number.value = 1;
-		indigo_send_message(device, BUSY_PROPERTY, "Warning: one frame at this declination does not determine the polar error reliably, restart polar alignment at a different declination");
+		indigo_send_message(device, BUSY_PROPERTY, "Warning: the polar error estimate at this position is unreliable, use a position away from due east, due west and the zenith");
 	}
 }
 
@@ -849,7 +849,7 @@ static void solve(indigo_platesolver_task *task) {
 			indigo_debug("Initial polar error: %.2f degrees", INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_initial_error * 60);
 			// here we do not care about the refraction since we work with real coordinates
 			indigo_spherical_point_t target_position = {0,0,0};
-			indigo_polar_alignment_target_position(&INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_reference3, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error, &target_position);
+			indigo_polar_alignment_target_position2(&INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_reference3, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->geo_coordinates.d, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error, &target_position);
 			indigo_point_to_ra_dec(&target_position, lst_now, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_target_ra, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_target_dec);
 			populate_pa_state(device);
 			warn_if_poorly_determined(device, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_reference3, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error);
@@ -880,7 +880,7 @@ static void solve(indigo_platesolver_task *task) {
 			}
 			double previous_alt_error = INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error;
 			double previous_az_error = INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error;
-			bool ok = indigo_reestimate_polar_error(&position, &reference_position, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error);
+			bool ok = indigo_reestimate_polar_error2(&position, &reference_position, INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->geo_coordinates.d, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_alt_error, &INDIGO_PLATESOLVER_DEVICE_PRIVATE_DATA->pa_az_error);
 			if (!ok) {
 				AGENT_PLATESOLVER_PA_STATE_PROPERTY->state = INDIGO_ALERT_STATE;
 				AGENT_PLATESOLVER_PA_STATE_ITEM->number.value = INDIGO_POLAR_ALIGN_IDLE;

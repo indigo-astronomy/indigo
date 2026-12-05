@@ -216,8 +216,166 @@ static void polar_error_conditioning_is_low_where_one_frame_cannot_tell(void) {
 	indigo_spherical_point_t equator, declination_40;
 	indigo_ra_dec_to_point(10, 5, 10, &equator);
 	indigo_ra_dec_to_point(8, 40, 10, &declination_40);
-	ASSERT_TRUE(indigo_polar_error_conditioning(&equator, 0, 0) > PA_MIN_CONDITIONING);
-	ASSERT_TRUE(indigo_polar_error_conditioning(&declination_40, 0, 0) < PA_MIN_CONDITIONING);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&equator, 45 * DEG2RAD, 0, 0) > PA_MIN_CONDITIONING);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&declination_40, 45 * DEG2RAD, 0, 0) < PA_MIN_CONDITIONING);
+}
+
+/* angular distance, unlike acos() in indigo_gc_distance_spherical() defined for nearly identical points */
+static double separation(const indigo_spherical_point_t *p1, const indigo_spherical_point_t *p2) {
+	indigo_cartesian_point_t c1 = indigo_spherical_to_cartesian(p1);
+	indigo_cartesian_point_t c2 = indigo_spherical_to_cartesian(p2);
+	return indigo_gc_distance_cartesian(&c1, &c2);
+}
+
+static void polar_error_correction_at_latitude_inverts_its_application(void) {
+	const double latitudes[] = { 30, 42, 55, -33, 0, 89.5 };
+	const double points[][2] = { { 0.3, 0.1 }, { 5.2, 0.16 }, { 2.0, -0.7 }, { 4.0, 1.2 } };
+	const double errors[][2] = { { 0.8, -1.1 }, { -3, 2 }, { 5, 5 } };
+	for (int k = 0; k < 6; k++) {
+		for (int i = 0; i < 4; i++) {
+			for (int j = 0; j < 3; j++) {
+				indigo_spherical_point_t position = { points[i][0], points[i][1], 1 };
+				indigo_spherical_point_t seen = indigo_apply_polar_error2(&position, latitudes[k] * DEG2RAD, errors[j][0] * DEG2RAD, errors[j][1] * DEG2RAD);
+				indigo_spherical_point_t corrected = indigo_correct_polar_error2(&seen, latitudes[k] * DEG2RAD, errors[j][0] * DEG2RAD, errors[j][1] * DEG2RAD);
+				ASSERT_TRUE(isfinite(corrected.a) && isfinite(corrected.d));
+				ASSERT_NEAR(0, separation(&position, &corrected), 1e-7);
+			}
+		}
+	}
+}
+
+static void polar_error_at_latitude_turns_the_mount_about_the_zenith(void) {
+	/* the azimuth knob turns the mount about the zenith of the site and the altitude knob about the east-west axis,
+	   so the zenith stays put without an altitude error and due east without an azimuth error, in both hemispheres */
+	const double latitudes[] = { 30, 42, 45, 55, -33 };
+	for (int k = 0; k < 5; k++) {
+		double latitude = latitudes[k] * DEG2RAD;
+		indigo_spherical_point_t zenith = { 0, latitude, 1 };
+		indigo_spherical_point_t east = { 3 * M_PI / 2, 0, 1 };
+		indigo_spherical_point_t zenith_seen = indigo_apply_polar_error2(&zenith, latitude, 0, 1.5 * DEG2RAD);
+		indigo_spherical_point_t east_seen = indigo_apply_polar_error2(&east, latitude, 1.5 * DEG2RAD, 0);
+		ASSERT_NEAR(0, separation(&zenith, &zenith_seen) * RAD2DEG * 3600, 0.01);
+		ASSERT_NEAR(0, separation(&east, &east_seen) * RAD2DEG * 3600, 0.01);
+		/* the east-west tilt of the polar axis is the azimuth error the three point alignment measures */
+		indigo_spherical_point_t pole = { 0, M_PI / 2, 1 };
+		indigo_spherical_point_t pole_seen = indigo_apply_polar_error2(&pole, latitude, 0, 0.5 * DEG2RAD);
+		indigo_cartesian_point_t c = indigo_spherical_to_cartesian(&pole_seen);
+		ASSERT_NEAR(-0.5, asin(c.y) * RAD2DEG, 1e-4);
+	}
+	/* the latitude free model turns the mount about the zenith of latitude +45 */
+	indigo_spherical_point_t zenith_45 = { 0, 45 * DEG2RAD, 1 };
+	indigo_spherical_point_t zenith_33 = { 0, -33 * DEG2RAD, 1 };
+	indigo_spherical_point_t seen_45 = indigo_apply_polar_error(&zenith_45, 0, 1 * DEG2RAD);
+	indigo_spherical_point_t seen_33 = indigo_apply_polar_error(&zenith_33, 0, 1 * DEG2RAD);
+	ASSERT_TRUE(separation(&zenith_45, &seen_45) * RAD2DEG * 60 < 1);
+	ASSERT_TRUE(separation(&zenith_33, &seen_33) * RAD2DEG * 60 > 60);
+}
+
+static void polar_error_at_latitude_45_agrees_with_the_latitude_free_model(void) {
+	/* the same signs of u and v to the first order: 0.1 degree errors leave a difference of the order of 0.01' */
+	const double points[][2] = { { 0.3, 0.1 }, { 5.2, 0.16 }, { 2.0, -0.7 }, { 4.0, 1.2 } };
+	const double errors[][2] = { { 0.1, 0 }, { 0, 0.1 }, { 0.1, -0.1 }, { -0.07, -0.07 } };
+	for (int i = 0; i < 4; i++) {
+		for (int j = 0; j < 4; j++) {
+			indigo_spherical_point_t position = { points[i][0], points[i][1], 1 };
+			indigo_spherical_point_t seen = indigo_apply_polar_error2(&position, 45 * DEG2RAD, errors[j][0] * DEG2RAD, errors[j][1] * DEG2RAD);
+			indigo_spherical_point_t seen_latitude_free = indigo_apply_polar_error(&position, errors[j][0] * DEG2RAD, errors[j][1] * DEG2RAD);
+			ASSERT_TRUE(separation(&position, &seen) * RAD2DEG * 60 > 0.5);
+			ASSERT_NEAR(0, separation(&seen, &seen_latitude_free) * RAD2DEG * 60, 0.05);
+		}
+	}
+}
+
+/* three point alignment of a misaligned mount at a site of the given latitude, declination 30 degrees from the zenith towards the equator */
+static void three_point_alignment_at_latitude(double latitude, double alt_error, double az_error, indigo_spherical_point_t *mount, double *u, double *v, indigo_spherical_point_t *target) {
+	const double lst = 10, ha_move = 20;
+	double dec = latitude > 0 ? latitude - 30 : latitude + 30;
+	indigo_spherical_point_t reference[3];
+	for (int i = 0; i < 3; i++) {
+		indigo_ra_dec_to_point(fmod(lst + 1 - i * ha_move / 15 + 24, 24), dec, lst, mount);
+		reference[i] = indigo_apply_polar_error2(mount, latitude * DEG2RAD, alt_error * DEG2RAD, az_error * DEG2RAD);
+	}
+	double drift2, drift3;
+	ASSERT_TRUE(indigo_polar_alignment_error_3p(reference, reference + 1, reference + 2, &drift2, &drift3, u, v));
+	ASSERT_TRUE(indigo_polar_alignment_target_position2(reference + 2, latitude * DEG2RAD, *u, *v, target));
+}
+
+static void polar_alignment_target_at_latitude_is_where_the_aligned_mount_points(void) {
+	/* the latitude free model put the target 6' off at +42, 26-28' off at +30 and +55 and 109' at -33 */
+	const double latitudes[] = { 30, 42, 55, -33 };
+	for (int k = 0; k < 4; k++) {
+		indigo_spherical_point_t mount, target;
+		double u, v;
+		three_point_alignment_at_latitude(latitudes[k], 0.8, -1.1, &mount, &u, &v, &target);
+		/* the three point estimate itself is about 0.5' off */
+		ASSERT_NEAR(0.8 * 60, u * RAD2DEG * 60, 1);
+		ASSERT_NEAR(-1.1 * 60, v * RAD2DEG * 60, 1);
+		ASSERT_NEAR(0, separation(&target, &mount) * RAD2DEG * 60, 1.2);
+	}
+}
+
+static void polar_alignment_recalculation_at_latitude_follows_the_polar_error(void) {
+	/* recalculations while the error is corrected, against the position the aligned mount points to */
+	const double latitudes[] = { 30, 42, 55, -33 };
+	const double remaining[][2] = { { 0.24, -0.33 }, { 0.02, -0.03 }, { -0.1, 0.15 }, { 0, 0 } };
+	for (int k = 0; k < 4; k++) {
+		indigo_spherical_point_t mount, target;
+		double u, v;
+		three_point_alignment_at_latitude(latitudes[k], 0.8, -1.1, &mount, &u, &v, &target);
+		for (int i = 0; i < 4; i++) {
+			indigo_spherical_point_t position = indigo_apply_polar_error2(&mount, latitudes[k] * DEG2RAD, remaining[i][0] * DEG2RAD, remaining[i][1] * DEG2RAD);
+			ASSERT_TRUE(indigo_reestimate_polar_error2(&position, &mount, latitudes[k] * DEG2RAD, &u, &v));
+			ASSERT_NEAR(remaining[i][0] * 60, u * RAD2DEG * 60, 0.01);
+			ASSERT_NEAR(remaining[i][1] * 60, v * RAD2DEG * 60, 0.01);
+		}
+	}
+}
+
+static void polar_alignment_recalculation_near_the_zenith_keeps_the_right_solution(void) {
+	/* the case of #792 near the zenith of the site, where polar errors 5-10 degrees away also fit one position */
+	const double latitudes[] = { 45, -33 };
+	const double lst = 22.86, ha_move = 20, alt_error = 0.95, az_error = 1.015;
+	const double remaining[][2] = { { 0.95, 1.015 }, { 0.3, 0.25 }, { -0.2, -0.3 }, { 0, 0 } };
+	for (int k = 0; k < 2; k++) {
+		double latitude = latitudes[k] * DEG2RAD;
+		indigo_spherical_point_t mount, reference[3];
+		for (int i = 0; i < 3; i++) {
+			indigo_ra_dec_to_point(fmod(lst + 1.6 - (2 - i) * ha_move / 15 + 24, 24), latitudes[k] > 0 ? latitudes[k] - 4 : latitudes[k] + 4, lst, &mount);
+			reference[i] = indigo_apply_polar_error2(&mount, latitude, alt_error * DEG2RAD, az_error * DEG2RAD);
+		}
+		ASSERT_TRUE(indigo_polar_error_conditioning(&mount, latitude, 0, 0) < PA_MIN_CONDITIONING);
+		double drift2, drift3, u, v;
+		ASSERT_TRUE(indigo_polar_alignment_error_3p(reference, reference + 1, reference + 2, &drift2, &drift3, &u, &v));
+		for (int i = 0; i < 4; i++) {
+			indigo_spherical_point_t position = indigo_apply_polar_error2(&mount, latitude, remaining[i][0] * DEG2RAD, remaining[i][1] * DEG2RAD);
+			ASSERT_TRUE(indigo_reestimate_polar_error2(&position, &mount, latitude, &u, &v));
+			ASSERT_NEAR(remaining[i][0] * 60, u * RAD2DEG * 60, 0.01);
+			ASSERT_NEAR(remaining[i][1] * 60, v * RAD2DEG * 60, 0.01);
+		}
+	}
+}
+
+static void polar_alignment_recalculation_without_a_direction_fails(void) {
+	/* the zenith does not move with the azimuth error without an altitude error, the previous estimate must not come back as a new one */
+	indigo_spherical_point_t zenith = { 0, 30 * DEG2RAD, 1 };
+	indigo_spherical_point_t target = indigo_apply_polar_error2(&zenith, 30 * DEG2RAD, 0.2 * DEG2RAD, 0);
+	double u = 0, v = 0.4 * DEG2RAD;
+	ASSERT_TRUE(!indigo_reestimate_polar_error2(&zenith, &target, 30 * DEG2RAD, &u, &v));
+	ASSERT_NEAR(0, u, 1e-12);
+	ASSERT_NEAR(0.4 * DEG2RAD, v, 1e-12);
+}
+
+static void polar_error_conditioning_follows_the_zenith_of_the_site(void) {
+	/* low near the zenith, two hours east of the meridian at declination 40 it was low for every latitude before */
+	indigo_spherical_point_t zenith_30, zenith_33, declination_40;
+	indigo_ra_dec_to_point(10, 30, 10, &zenith_30);
+	indigo_ra_dec_to_point(12, -30, 10, &zenith_33);
+	indigo_ra_dec_to_point(12, 40, 10, &declination_40);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&zenith_30, 30 * DEG2RAD, 0, 0) < PA_MIN_CONDITIONING);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&declination_40, 30 * DEG2RAD, 0, 0) > 0.2);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&zenith_33, -33 * DEG2RAD, 0, 0) < PA_MIN_CONDITIONING);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&declination_40, -33 * DEG2RAD, 0, 0) > 0.5);
+	ASSERT_TRUE(indigo_polar_error_conditioning(&declination_40, 45 * DEG2RAD, 0, 0) < PA_MIN_CONDITIONING);
 }
 
 /* Longitude runs clockwise from the x axis, the inverse of indigo_spherical_to_cartesian(). */
@@ -425,6 +583,14 @@ int main(void) {
 		{ "polar_alignment_recalculation_at_declination_41_keeps_the_right_solution", polar_alignment_recalculation_at_declination_41_keeps_the_right_solution },
 		{ "polar_alignment_recalculation_needs_the_previous_estimate_and_damped_steps", polar_alignment_recalculation_needs_the_previous_estimate_and_damped_steps },
 		{ "polar_error_conditioning_is_low_where_one_frame_cannot_tell", polar_error_conditioning_is_low_where_one_frame_cannot_tell },
+		{ "polar_error_correction_at_latitude_inverts_its_application", polar_error_correction_at_latitude_inverts_its_application },
+		{ "polar_error_at_latitude_turns_the_mount_about_the_zenith", polar_error_at_latitude_turns_the_mount_about_the_zenith },
+		{ "polar_error_at_latitude_45_agrees_with_the_latitude_free_model", polar_error_at_latitude_45_agrees_with_the_latitude_free_model },
+		{ "polar_alignment_target_at_latitude_is_where_the_aligned_mount_points", polar_alignment_target_at_latitude_is_where_the_aligned_mount_points },
+		{ "polar_alignment_recalculation_at_latitude_follows_the_polar_error", polar_alignment_recalculation_at_latitude_follows_the_polar_error },
+		{ "polar_alignment_recalculation_near_the_zenith_keeps_the_right_solution", polar_alignment_recalculation_near_the_zenith_keeps_the_right_solution },
+		{ "polar_alignment_recalculation_without_a_direction_fails", polar_alignment_recalculation_without_a_direction_fails },
+		{ "polar_error_conditioning_follows_the_zenith_of_the_site", polar_error_conditioning_follows_the_zenith_of_the_site },
 		{ "parallactic_angle_matches_reference_values", parallactic_angle_matches_reference_values },
 		{ "parallactic_angle_is_zero_on_the_meridian", parallactic_angle_is_zero_on_the_meridian },
 		{ "derotation_rate_equals_parallactic_angle_rate", derotation_rate_equals_parallactic_angle_rate },

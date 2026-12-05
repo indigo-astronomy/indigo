@@ -542,6 +542,47 @@ indigo_spherical_point_t indigo_correct_polar_error(const indigo_spherical_point
 	return p;
 }
 
+/* site latitude limited where the zenith nearly coincides with the pole and v / cos(latitude) diverges */
+static double polar_error_latitude(double latitude) {
+	const double limit = 89 * DEG2RAD;
+	return fmax(-limit, fmin(limit, latitude));
+}
+
+/* right-handed rotation about the zenith (cos(latitude), 0, sin(latitude)) of a site, Rodrigues' formula */
+static indigo_cartesian_point_t rotate_about_zenith(const indigo_cartesian_point_t *point, double latitude, double angle) {
+	double kx = cos(latitude);
+	double kz = sin(latitude);
+	double sin_a = sin(angle);
+	double cos_a = cos(angle);
+	double dot = (kx * point->x + kz * point->z) * (1 - cos_a);
+	indigo_cartesian_point_t rpoint = { 0, 0, 0 };
+	rpoint.x = point->x * cos_a - kz * point->y * sin_a + kx * dot;
+	rpoint.y = point->y * cos_a + (kz * point->x - kx * point->z) * sin_a;
+	rpoint.z = point->z * cos_a + kx * point->y * sin_a + kz * dot;
+	return rpoint;
+}
+
+/* rotate coordinates using polar errors at a site of the given latitude: the azimuth knob turns the mount about the
+   zenith by v / cos(latitude), an east-west tilt v of the polar axis and a rotation of v * tan(latitude) about the pole,
+   the altitude knob about the east-west horizontal axis by u; at latitude +45 it agrees with indigo_apply_polar_error()
+   to the first order */
+indigo_spherical_point_t indigo_apply_polar_error2(const indigo_spherical_point_t *position, double latitude, double u, double v) {
+	latitude = polar_error_latitude(latitude);
+	indigo_cartesian_point_t position_h = indigo_spherical_to_cartesian(position);
+	indigo_cartesian_point_t position_h_z = rotate_about_zenith(&position_h, latitude, v / cos(latitude));
+	indigo_cartesian_point_t position_h_zy = indigo_cartesian_rotate_y(&position_h_z, u);
+	return indigo_cartesian_to_spherical(&position_h_zy);
+}
+
+/* derotate coordinates using polar errors at a site of the given latitude, the exact inverse of indigo_apply_polar_error2() */
+indigo_spherical_point_t indigo_correct_polar_error2(const indigo_spherical_point_t *position, double latitude, double u, double v) {
+	latitude = polar_error_latitude(latitude);
+	indigo_cartesian_point_t position_h = indigo_spherical_to_cartesian(position);
+	indigo_cartesian_point_t position_h_y = indigo_cartesian_rotate_y(&position_h, -u);
+	indigo_cartesian_point_t position_h_yz = rotate_about_zenith(&position_h_y, latitude, -v / cos(latitude));
+	return indigo_cartesian_to_spherical(&position_h_yz);
+}
+
 /* convert spherical point in radians to ha/ra dec in hours and degrees */
 void indigo_point_to_ra_dec(const indigo_spherical_point_t *spoint, const double lst, double *ra, double *dec) {
 	*ra  = lst - spoint->a * RAD2DEG / 15.0 ;
@@ -744,12 +785,33 @@ bool indigo_polar_alignment_target_position(
 	return true;
 }
 
+bool indigo_polar_alignment_target_position2(
+	const indigo_spherical_point_t *position,
+	const double latitude,
+	const double u,
+	const double v,
+	indigo_spherical_point_t *target_position
+) {
+	if (target_position == NULL) {
+		return false;
+	}
+	*target_position = indigo_correct_polar_error2(position, latitude, u, v);
+	return true;
+}
+
+/* polar error correction, latitude free or latitude aware */
+typedef indigo_spherical_point_t (*polar_error_correction)(const indigo_spherical_point_t *position, double latitude, double u, double v);
+
+static indigo_spherical_point_t correct_polar_error_latitude_free(const indigo_spherical_point_t *position, double latitude, double u, double v) {
+	return indigo_correct_polar_error(position, u, v);
+}
+
 /* corrected position at (u, v) and its derivatives by u and v */
-static indigo_cartesian_point_t polar_error_jacobian(const indigo_spherical_point_t *position, double u, double v, double ju[3], double jv[3]) {
+static indigo_cartesian_point_t polar_error_jacobian(polar_error_correction correct, const indigo_spherical_point_t *position, double latitude, double u, double v, double ju[3], double jv[3]) {
 	const double h = 1e-6;
-	indigo_spherical_point_t p = indigo_correct_polar_error(position, u, v);
-	indigo_spherical_point_t pu = indigo_correct_polar_error(position, u + h, v);
-	indigo_spherical_point_t pv = indigo_correct_polar_error(position, u, v + h);
+	indigo_spherical_point_t p = correct(position, latitude, u, v);
+	indigo_spherical_point_t pu = correct(position, latitude, u + h, v);
+	indigo_spherical_point_t pv = correct(position, latitude, u, v + h);
 	indigo_cartesian_point_t c = indigo_spherical_to_cartesian(&p);
 	indigo_cartesian_point_t cu = indigo_spherical_to_cartesian(&pu);
 	indigo_cartesian_point_t cv = indigo_spherical_to_cartesian(&pv);
@@ -763,9 +825,9 @@ static indigo_cartesian_point_t polar_error_jacobian(const indigo_spherical_poin
 }
 
 /* smallest singular value of the jacobian */
-double indigo_polar_error_conditioning(const indigo_spherical_point_t *position, double u, double v) {
+double indigo_polar_error_conditioning(const indigo_spherical_point_t *position, double latitude, double u, double v) {
 	double ju[3], jv[3];
-	polar_error_jacobian(position, u, v, ju, jv);
+	polar_error_jacobian(indigo_correct_polar_error2, position, latitude, u, v, ju, jv);
 	double aa = ju[0] * ju[0] + ju[1] * ju[1] + ju[2] * ju[2];
 	double ab = ju[0] * jv[0] + ju[1] * jv[1] + ju[2] * jv[2];
 	double bb = jv[0] * jv[0] + jv[1] * jv[1] + jv[2] * jv[2];
@@ -773,19 +835,16 @@ double indigo_polar_error_conditioning(const indigo_spherical_point_t *position,
 }
 
 /* squared distance of the corrected position from the target */
-static double polar_error_residual(const indigo_spherical_point_t *position, const indigo_cartesian_point_t *target, double u, double v) {
-	indigo_spherical_point_t p = indigo_correct_polar_error(position, u, v);
+static double polar_error_residual(polar_error_correction correct, const indigo_spherical_point_t *position, const indigo_cartesian_point_t *target, double latitude, double u, double v) {
+	indigo_spherical_point_t p = correct(position, latitude, u, v);
 	indigo_cartesian_point_t c = indigo_spherical_to_cartesian(&p);
 	return (c.x - target->x) * (c.x - target->x) + (c.y - target->y) * (c.y - target->y) + (c.z - target->z) * (c.z - target->z);
 }
 
-/* recalculates polar error for a given target position (if the telescope is aligned) and current position;
-   damped Gauss-Newton from the previous estimate in *u and *v, other solutions can lie several degrees away */
-bool indigo_reestimate_polar_error(
-	const indigo_spherical_point_t *position,
-	const indigo_spherical_point_t *target_position,
-	double *u, double *v
-) {
+/* damped Gauss-Newton from the previous estimate in *u and *v, other solutions can lie several degrees away;
+   fails when the first step finds no direction (nearly singular normal matrix) or no step decreasing the residual,
+   the previous estimate would be reported unchanged otherwise */
+static bool reestimate_polar_error(polar_error_correction correct, const indigo_spherical_point_t *position, const indigo_spherical_point_t *target_position, double latitude, double *u, double *v) {
 	const double max_step = 1 * DEG2RAD;
 	if (!isfinite(*u) || !isfinite(*v) || fabs(*u * RAD2DEG) > PA_MAX_ERROR || fabs(*v * RAD2DEG) > PA_MAX_ERROR) {
 		*u = *v = 0;
@@ -793,7 +852,7 @@ bool indigo_reestimate_polar_error(
 	indigo_cartesian_point_t t = indigo_spherical_to_cartesian(target_position);
 	for (int i = 0; i < 100; i++) {
 		double ju[3], jv[3];
-		indigo_cartesian_point_t c = polar_error_jacobian(position, *u, *v, ju, jv);
+		indigo_cartesian_point_t c = polar_error_jacobian(correct, position, latitude, *u, *v, ju, jv);
 		double r[3] = { c.x - t.x, c.y - t.y, c.z - t.z };
 		double aa = ju[0] * ju[0] + ju[1] * ju[1] + ju[2] * ju[2];
 		double ab = ju[0] * jv[0] + ju[1] * jv[1] + ju[2] * jv[2];
@@ -801,12 +860,20 @@ bool indigo_reestimate_polar_error(
 		double ar = ju[0] * r[0] + ju[1] * r[1] + ju[2] * r[2];
 		double br = jv[0] * r[0] + jv[1] * r[1] + jv[2] * r[2];
 		double det = aa * bb - ab * ab;
-		if (det <= 0) {
+		/* condition number of the jacobian above 1e6 */
+		if (!(det > 1e-12 * (aa + bb) * (aa + bb))) {
+			if (i == 0) {
+				return false;
+			}
 			break;
 		}
 		double du = (ab * br - bb * ar) / det;
 		double dv = (ab * ar - aa * br) / det;
 		double step = hypot(du, dv);
+		if (step < 1e-10) {
+			/* converged, the residual is at its minimum */
+			break;
+		}
 		if (step > max_step) {
 			du *= max_step / step;
 			dv *= max_step / step;
@@ -814,12 +881,15 @@ bool indigo_reestimate_polar_error(
 		}
 		/* halve the step until the residual decreases */
 		double f = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-		while (step > 1e-12 && polar_error_residual(position, &t, *u + du, *v + dv) >= f) {
+		while (step > 1e-12 && polar_error_residual(correct, position, &t, latitude, *u + du, *v + dv) >= f) {
 			du /= 2;
 			dv /= 2;
 			step /= 2;
 		}
 		if (step <= 1e-12) {
+			if (i == 0) {
+				return false;
+			}
 			break;
 		}
 		*u += du;
@@ -829,4 +899,23 @@ bool indigo_reestimate_polar_error(
 		}
 	}
 	return isfinite(*u) && isfinite(*v) && fabs(*u * RAD2DEG) <= PA_MAX_ERROR * 0.95 && fabs(*v * RAD2DEG) <= PA_MAX_ERROR * 0.95;
+}
+
+/* recalculates polar error for a given target position (if the telescope is aligned) and current position */
+bool indigo_reestimate_polar_error(
+	const indigo_spherical_point_t *position,
+	const indigo_spherical_point_t *target_position,
+	double *u, double *v
+) {
+	return reestimate_polar_error(correct_polar_error_latitude_free, position, target_position, 0, u, v);
+}
+
+/* recalculates polar error for a given target position (if the telescope is aligned) and current position at a site of the given latitude */
+bool indigo_reestimate_polar_error2(
+	const indigo_spherical_point_t *position,
+	const indigo_spherical_point_t *target_position,
+	double latitude,
+	double *u, double *v
+) {
+	return reestimate_polar_error(indigo_correct_polar_error2, position, target_position, latitude, u, v);
 }

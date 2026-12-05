@@ -59,6 +59,9 @@ INDIGO_EXTERN const double RAD2DEG;
 
 #define PA_MAX_ERROR           10.0
 #define PA_MAX_INITIAL_ERROR   3.5
+/* smallest singular value of the derivative of the position by the polar error, radians per radian: an error of the
+   position of 3" (plate solution, refraction) makes the polar error uncertain by up to 3" / 0.05 = 1' in its weakest
+   direction, the accuracy polar alignment aims at; it falls from 1 at 90 degrees from the prime vertical to 0 on it */
 #define PA_MIN_CONDITIONING    0.05
 
 //#define DELTA_T          (34 + 32.184 + 0.477677)
@@ -279,6 +282,7 @@ INDIGO_EXTERN indigo_cartesian_point_t indigo_cartesian_rotate_y(const indigo_ca
 INDIGO_EXTERN indigo_cartesian_point_t indigo_cartesian_rotate_z(const indigo_cartesian_point_t *point, double angle);
 
 /** rotate coordinates using polar errors
+ * deprecated: the model ignores the latitude and is right only at latitude +45 degrees, use indigo_apply_polar_error2()
  * possition->a = Hour angle in radians
  * possition->d = Declination in radians
  * possition->r = 1; (should be 1)
@@ -288,6 +292,7 @@ INDIGO_EXTERN indigo_cartesian_point_t indigo_cartesian_rotate_z(const indigo_ca
 INDIGO_EXTERN indigo_spherical_point_t indigo_apply_polar_error(const indigo_spherical_point_t *position, double u, double v);
 
 /** derotate coordinates using polar errors
+ * deprecated: the model ignores the latitude and is right only at latitude +45 degrees, use indigo_correct_polar_error2()
  * possition->a = Hour angle in radians
  * possition->d = Declination in radians
  * possition->r = 1; (should be 1)
@@ -295,6 +300,21 @@ INDIGO_EXTERN indigo_spherical_point_t indigo_apply_polar_error(const indigo_sph
  * v = angle in radians, Azimuth error.
  */
 INDIGO_EXTERN indigo_spherical_point_t indigo_correct_polar_error(const indigo_spherical_point_t *position, double u, double v);
+
+/** rotate coordinates using polar errors at a site of the given latitude, the sky seen by a misaligned mount
+ * position->a = Hour angle in radians
+ * position->d = Declination in radians
+ * position->r = 1; (should be 1)
+ * latitude = site latitude in radians, limited to +/-89 degrees
+ * u = angle in radians, Altitude error, a rotation about the east-west horizontal axis.
+ * v = angle in radians, Azimuth error as the east-west tilt of the polar axis measured by indigo_polar_alignment_error_3p(),
+ *     the mount is rotated about the zenith by v / cos(latitude)
+ */
+INDIGO_EXTERN indigo_spherical_point_t indigo_apply_polar_error2(const indigo_spherical_point_t *position, double latitude, double u, double v);
+
+/** derotate coordinates using polar errors at a site of the given latitude, the exact inverse of indigo_apply_polar_error2()
+ */
+INDIGO_EXTERN indigo_spherical_point_t indigo_correct_polar_error2(const indigo_spherical_point_t *position, double latitude, double u, double v);
 
 
 /** convert spherical point in radians to ha/ra dec in hours and degrees
@@ -352,6 +372,7 @@ INDIGO_EXTERN bool indigo_polar_alignment_error_3p(
 
 /** recalculates polar error for a given target position (if the telescope is aligned) and current position;
  *  u and v hold the previous estimate on input
+ *  deprecated: uses the latitude free model of indigo_correct_polar_error(), use indigo_reestimate_polar_error2()
  */
 INDIGO_EXTERN bool indigo_reestimate_polar_error(
 	const indigo_spherical_point_t *position,
@@ -360,16 +381,41 @@ INDIGO_EXTERN bool indigo_reestimate_polar_error(
 	double *v
 );
 
-/** smallest singular value of the derivative of the corrected position by u and v;
- *  below PA_MIN_CONDITIONING one position does not determine the polar error
+/** recalculates polar error for a given target position (if the telescope is aligned) and current position
+ *  at a site of the given latitude (radians); u and v hold the previous estimate on input;
+ *  returns false when the polar error cannot be determined from the previous estimate or exceeds PA_MAX_ERROR
  */
-INDIGO_EXTERN double indigo_polar_error_conditioning(const indigo_spherical_point_t *position, double u, double v);
+INDIGO_EXTERN bool indigo_reestimate_polar_error2(
+	const indigo_spherical_point_t *position,
+	const indigo_spherical_point_t *target_position,
+	double latitude,
+	double *u,
+	double *v
+);
+
+/** smallest singular value of the derivative of the corrected position by u and v at a site of the given latitude (radians);
+ *  below PA_MIN_CONDITIONING one position does not determine the polar error, which happens near the prime vertical,
+ *  the great circle through due east, the zenith and due west
+ */
+INDIGO_EXTERN double indigo_polar_error_conditioning(const indigo_spherical_point_t *position, double latitude, double u, double v);
 
 /** calculates the position where the telescope sould point if properly polar aligned
  *  for the given position and polar errors
+ *  deprecated: uses the latitude free model of indigo_correct_polar_error(), use indigo_polar_alignment_target_position2()
  */
 bool indigo_polar_alignment_target_position(
 	const indigo_spherical_point_t *position,
+	const double u,
+	const double v,
+	indigo_spherical_point_t *target_position
+);
+
+/** calculates the position where the telescope sould point if properly polar aligned
+ *  for the given position and polar errors at a site of the given latitude (radians)
+ */
+INDIGO_EXTERN bool indigo_polar_alignment_target_position2(
+	const indigo_spherical_point_t *position,
+	const double latitude,
 	const double u,
 	const double v,
 	indigo_spherical_point_t *target_position

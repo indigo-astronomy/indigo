@@ -54,7 +54,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300002E
+#define DRIVER_VERSION       0x0300002F
 #define DRIVER_NAME          "indigo_ccd_simulator"
 #define DRIVER_LABEL         "Camera Simulator"
 #define IMAGER_CCD_DEVICE_NAME "CCD Imager Simulator"
@@ -353,7 +353,7 @@ static void search_stars(indigo_device *device) {
 		}
 		indigo_spherical_point_t point;
 		indigo_ra_dec_to_point(mount_ra, mount_dec, lst, &point);
-		indigo_spherical_point_t point_r = indigo_apply_polar_error(&point, ALT_POLAR_ERROR_ITEM->number.target * DEG2RAD, AZ_POLAR_ERROR_ITEM->number.target * DEG2RAD);
+		indigo_spherical_point_t point_r = indigo_apply_polar_error2(&point, LAT_ITEM->number.target * DEG2RAD, ALT_POLAR_ERROR_ITEM->number.target * DEG2RAD, AZ_POLAR_ERROR_ITEM->number.target * DEG2RAD);
 		indigo_point_to_ra_dec(&point_r, lst, &mount_ra, &mount_dec);
 		if (j2000) {
 			indigo_jnow_to_j2k(&mount_ra, &mount_dec);
