@@ -79,7 +79,7 @@ Scheduler:
                                   night_end idle resume
   limit civil|nautical|astronomical
   strategy compact|visibility     COMPACT starts tasks as soon as they can run, VISIBILITY plans
-                                  the runs nearer their culmination and may wait for them
+                                  the runs at higher altitude and may wait for them
   set ITEM=VALUE ...              settings, for example set NIGHT_START_OFFSET=-30 IDLE_HOOK_DELAY=1
 Watching (new scheduler messages are printed after every command):
   status                          scheduler state, current task and the task list

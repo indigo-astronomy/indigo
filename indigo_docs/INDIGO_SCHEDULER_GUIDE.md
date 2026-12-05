@@ -419,7 +419,7 @@ See also: [Choosing a strategy](#choosing-a-strategy), [The night plan](#the-nig
 
 ### Choosing a strategy
 
-`AGENT_SCHEDULER_STRATEGY` decides how the scheduler uses the night. INDIGO clients show `VISIBILITY` as "Best visibility".
+`AGENT_SCHEDULER_STRATEGY` decides how the scheduler uses the night. INDIGO clients show `COMPACT` as "Compact (prefer earlier start)" and `VISIBILITY` as "Best visibility (prefer higher altitude)".
 
 - **`COMPACT`** starts the best task as soon as it can run. This is the default. The night fills from dusk, and the equipment is never idle while a task could run. `COMPACT` does not look ahead. With a short queue, all tasks run from dusk, even when a target would stand much higher later.
 - **`VISIBILITY`** plans the whole night first. It starts from the runs that `COMPACT` would make. Then it adds runs that `COMPACT` leaves out, where they still fit. Finally it moves the runs to the times when their targets stand highest. The plan may wait when waiting gives a better night.

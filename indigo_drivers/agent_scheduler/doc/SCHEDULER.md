@@ -25,7 +25,7 @@ The last column shows the INDIGO scheduler for comparison.
 | Feature | Ekos | SGP | N.I.N.A. Target Scheduler | Voyager RoboTarget | ACP Scheduler | INDIGO |
 |---|---|---|---|---|---|---|
 | Job unit | target + `.esq` sequence, job list `.esl` | target with events, sequence file | project → target → exposure plan (database) | set → target → shots | project → plan → observation (plan text files) | task text: `// @key` header + `Sequencer.js` body, stored in agent properties |
-| Selection | greedy, re-planned every second | list order | weighted score, re-planned per step | priority order | weighted efficiency score | score, selected only between tasks; a switch between COMPACT (greedy, start the best task now) and VISIBILITY (a night plan that places the runs nearer their culmination without planning fewer runs than COMPACT) |
+| Selection | greedy, re-planned every second | list order | weighted score, re-planned per step | priority order | weighted efficiency score | score, selected only between tasks; a switch between COMPACT (greedy, start the best task now) and VISIBILITY (a night plan that places the runs where their targets stand highest relative to their culmination altitude, without planning fewer runs than COMPACT) |
 | Priority | row order | none | one weighted rule | Very Low … First | per-user, normalized | urgent, high, normal, low class + level 0–100 |
 | Constraints | altitude, horizon, moon separation, twilight, weather | start/end time or altitude | altitude, horizon, meridian window, moon (Lorentzian), twilight per filter, minimum time span | altitude, HA window, moon phase and distance, Lorentzian | air mass, horizon, moon, dark time, checked at start and end | altitude, airmass, HA, moon separation (Lorentzian), moon illumination, twilight, time window, checked over the whole duration |
 | Completion | repeat N, until a time, loop | events done or end time | accepted frames reached | shots done | plan done, "best efforts" | sequence ends Ok; repeat N with interval |
@@ -531,7 +531,7 @@ All properties belong to the device "Scheduler Agent". Task storage follows the 
 | `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent folder of the task folders, empty for the folder the Imager Agent had when the scheduler started |
 | `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | Stored tasks used as hooks, each named by `#<id>` or by its name, see [Hooks](#hooks), [Night hooks](#night-hooks) and [Unsafe hold](#unsafe-hold) |
 | `AGENT_SCHEDULER_NIGHT` | switch | `CIVIL`, `NAUTICAL`, `ASTRONOMICAL` | The Sun altitude that bounds the scheduler's night for the night hooks |
-| `AGENT_SCHEDULER_STRATEGY` | switch | `COMPACT`, `VISIBILITY` | How the next task is chosen: `COMPACT` (default) starts the best eligible task at once, `VISIBILITY` follows a night plan that places the runs nearer their culmination, see [Strategies](#strategies) |
+| `AGENT_SCHEDULER_STRATEGY` | switch | `COMPACT`, `VISIBILITY` | How the next task is chosen: `COMPACT` (default) starts the best eligible task at once, `VISIBILITY` follows a night plan that places the runs where the mean altitude of their targets, relative to the culmination altitude, is highest, see [Strategies](#strategies) |
 | `AGENT_SCHEDULER_AGENTS` | text | `SCRIPTING`, `IMAGER`, `MOUNT`, `GUIDER`, `AUX`, `SOLVER` | The agents the scheduler works with, see [Agent configuration](#agent-configuration) |
 | `AGENT_SCHEDULER_<role>_AGENT_LIST` | switch | device names, `AUTOMATIC` first for the solver | Selectors of the agents of each role on the bus, which fill `AGENT_SCHEDULER_AGENTS`; `<role>` is `SCRIPTING`, `IMAGER`, `MOUNT`, `GUIDER`, `AUX` or `SOLVER` |
 | `AGENT_SCHEDULER_SAFETY_MISSING` | switch | `SAFE`, `UNSAFE` | How missing safety information counts, one of many: as safe (`SAFE`, default) or as unsafe, see [Unsafe hold](#unsafe-hold) |
@@ -546,7 +546,7 @@ All properties belong to the device "Scheduler Agent". Task storage follows the 
 | `START_TIMEOUT` | s | 10 | Time allowed for a started task's sequence to become Busy |
 | `SETTING_WEIGHT` | — | 1 | Weight of the setting-soonest score term, 0–4 |
 | `ALTITUDE_WEIGHT` | — | 1 | Weight of the altitude score term (the altitude relative to the target's culmination), 0–4 |
-| `VISIBILITY_FLIP_PENALTY` | min | 10 | Best visibility only: cost of one meridian flip in minutes of full-quality imaging, 0–120, 0 = off; ignored under COMPACT and while `MERIDIAN_FLIP.ENABLED` is 0 or missing, see [Meridian flips](#meridian-flips) |
+| `VISIBILITY_FLIP_PENALTY` | min | 10 | `VISIBILITY` (Best visibility) only: cost of one meridian flip in minutes of full-quality imaging, 0–120, 0 = off; ignored under COMPACT and while `MERIDIAN_FLIP.ENABLED` is 0 or missing, see [Meridian flips](#meridian-flips) |
 | `FRAME_OVERHEAD` | s | 10 | Time added per captured frame in the duration estimate |
 | `OPERATION_OVERHEAD` | s | 5 | Time added per unpark, dome unpark or guiding start in the duration estimate; the slow steps have their own durations in `AGENT_SCHEDULER_OPERATION_DURATIONS` |
 | `NIGHT_START_OFFSET` | min | 0 | Shift of the night start, −240 to 240, negative is earlier |
