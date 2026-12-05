@@ -1,0 +1,362 @@
+{
+  "schema_version": 1,
+  "ticket_id": "e7ecb101-af16-4833-bfe1-b4b195187e72",
+  "revision": 12,
+  "title": "indigo_agent_scheduler: stale overhead comment and guide SLEW example after the overhead move",
+  "description": "Follow-up to 09d49a35. 1) indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c:930: the comment 'like the overheads, the durations apply to the estimates made after the change' is stale, the overheads are now items of AGENT_SCHEDULER_OPERATION_DURATIONS itself; reword it. 2) indigo_docs/INDIGO_SCHEDULER_GUIDE.md:1448: the example FOCUS=240;SLEW=60 now sets SLEW to its new default (60 s), so it shows no change; use a non-default value (e.g. SLEW=90). Comment and documentation only: no behaviour change, no version bump, no test run needed beyond flow check.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T17:04:45.703807Z",
+  "status": "closed",
+  "branch": "ticket/e7ecb101-af16-4833-bfe1-b4b195187e72",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ce95f77c-d2f4-4ed4-8c8b-8109664e3c0b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "faf8213d-64fc-4fa1-8ace-2322ddd61acb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T17:08:18.268841Z",
+          "last_activity_at": "2026-12-05T17:08:29.708524Z",
+          "ended_at": "2026-12-05T17:08:29.708524Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 11439.683,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T17:08:18.268841Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/e7ecb101-af16-4833-bfe1-b4b195187e72"
+        },
+        {
+          "at": "2026-12-05T17:08:29.708524Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 11439.683,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "f477360e-c84d-4add-8834-44f876192fd1",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ef1f59ff-4e3f-4745-9a5b-8bf59f5ad015",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T17:08:29.708564Z",
+          "last_activity_at": "2026-12-05T17:08:45.153528Z",
+          "ended_at": "2026-12-05T17:08:45.153528Z",
+          "outcome": {
+            "summary": "Diff matches the ticket. Comment at indigo_agent_scheduler_commands.c:930 is accurate: FRAME_OVERHEAD/OPERATION_OVERHEAD are items of AGENT_SCHEDULER_OPERATION_DURATIONS (indigo_agent_scheduler.c:260-261) and are read at estimate time in indigo_agent_scheduler_exec.c:1009, so a change affects only later estimates. Guide example now FOCUS=240;SLEW=90: both differ from defaults (180, 60 per duration_defaults at indigo_agent_scheduler.c:256) and lie within 0-3600. No behaviour change, no version bump needed; whitespace check passed. No defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 15444.964,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T17:08:29.708564Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T17:08:45.153528Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Diff matches the ticket. Comment at indigo_agent_scheduler_commands.c:930 is accurate: FRAME_OVERHEAD/OPERATION_OVERHEAD are items of AGENT_SCHEDULER_OPERATION_DURATIONS (indigo_agent_scheduler.c:260-261) and are read at estimate time in indigo_agent_scheduler_exec.c:1009, so a change affects only later estimates. Guide example now FOCUS=240;SLEW=90: both differ from defaults (180, 60 per duration_defaults at indigo_agent_scheduler.c:256) and lie within 0-3600. No behaviour change, no version bump needed; whitespace check passed. No defects."
+        }
+      ],
+      "result": {
+        "summary": "Diff matches the ticket. Comment at indigo_agent_scheduler_commands.c:930 is accurate: FRAME_OVERHEAD/OPERATION_OVERHEAD are items of AGENT_SCHEDULER_OPERATION_DURATIONS (indigo_agent_scheduler.c:260-261) and are read at estimate time in indigo_agent_scheduler_exec.c:1009, so a change affects only later estimates. Guide example now FOCUS=240;SLEW=90: both differ from defaults (180, 60 per duration_defaults at indigo_agent_scheduler.c:256) and lie within 0-3600. No behaviour change, no version bump needed; whitespace check passed. No defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 15444.964,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "0f5f540d-8c72-4e05-9a3b-137e5dc6ea1c",
+      "event": "ticket/created",
+      "at": "2026-12-05T17:04:45.704952Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "137a72f9-fe35-4ea9-b019-ddd5317ba7a5",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T17:08:08.279757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "8591481b-6951-44b0-afbe-fd1e95883716",
+      "event": "task/progress",
+      "at": "2026-12-05T17:08:18.268987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ce95f77c-d2f4-4ed4-8c8b-8109664e3c0b",
+      "text": "Implementation started on branch ticket/e7ecb101-af16-4833-bfe1-b4b195187e72"
+    },
+    {
+      "event_id": "a2f54e52-7899-42d3-9e3c-8d579e2adc60",
+      "event": "ticket/started",
+      "at": "2026-12-05T17:08:18.270498Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/e7ecb101-af16-4833-bfe1-b4b195187e72",
+      "base": "master"
+    },
+    {
+      "event_id": "34fcf354-0551-46df-baf0-9eb417530877",
+      "event": "task/progress",
+      "at": "2026-12-05T17:08:18.509715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ce95f77c-d2f4-4ed4-8c8b-8109664e3c0b",
+      "text": "Coordinator applied the two-line comment and guide fix",
+      "attempt_id": "faf8213d-64fc-4fa1-8ace-2322ddd61acb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5a7b839b-cea7-426a-a289-819dd5613f59",
+      "event": "task/progress",
+      "at": "2026-12-05T17:08:19.422510Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ce95f77c-d2f4-4ed4-8c8b-8109664e3c0b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "10187279-ecd7-497e-8b04-6b344862a754",
+      "event": "task/progress",
+      "at": "2026-12-05T17:08:19.440544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ce95f77c-d2f4-4ed4-8c8b-8109664e3c0b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9b824a28-2147-4d83-ba34-5673f14e52f2",
+      "event": "check/passed",
+      "at": "2026-12-05T17:08:19.447285Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0b8b329df7c5b7f396077ecb43c5ac8a568ea1fa",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "151ba610-f742-489e-905c-17d54ce7c90e",
+      "event": "task/progress",
+      "at": "2026-12-05T17:08:29.708633Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f477360e-c84d-4add-8834-44f876192fd1",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6defc292-0a62-4908-a18e-4daa2cc614cc",
+      "event": "review/started",
+      "at": "2026-12-05T17:08:29.709220Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "35137c80-a0a5-48e2-a608-67a20aad4977",
+      "event": "task/progress",
+      "at": "2026-12-05T17:08:34.777944Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f477360e-c84d-4add-8834-44f876192fd1",
+      "text": "Reviewer launched",
+      "attempt_id": "ef1f59ff-4e3f-4745-9a5b-8bf59f5ad015",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "83f13e14-812b-41c6-b11e-80e008cf8ce2",
+      "event": "task/progress",
+      "at": "2026-12-05T17:08:45.153621Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f477360e-c84d-4add-8834-44f876192fd1",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0f175fda-260d-4212-9b4d-c4a2bd3144fc",
+      "event": "review/passed",
+      "at": "2026-12-05T17:08:45.154349Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f477360e-c84d-4add-8834-44f876192fd1",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0b8b329df7c5b7f396077ecb43c5ac8a568ea1fa"
+    },
+    {
+      "event_id": "0e46f69e-08a8-4077-83c4-a66663b8a825",
+      "event": "ticket/closed",
+      "at": "2026-12-05T17:11:36.093870Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T17:11:36.093792Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "5625c562aeaada6f4b72609fb4885600c7513c69"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0b8b329df7c5b7f396077ecb43c5ac8a568ea1fa",
+        "tree": "fd740a34648acdb4d5df3adfc5558110d2ba588b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T17:08:19.439828Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/e7ecb101-af16-4833-bfe1-b4b195187e72/fd740a34648a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff matches the ticket. Comment at indigo_agent_scheduler_commands.c:930 is accurate: FRAME_OVERHEAD/OPERATION_OVERHEAD are items of AGENT_SCHEDULER_OPERATION_DURATIONS (indigo_agent_scheduler.c:260-261) and are read at estimate time in indigo_agent_scheduler_exec.c:1009, so a change affects only later estimates. Guide example now FOCUS=240;SLEW=90: both differ from defaults (180, 60 per duration_defaults at indigo_agent_scheduler.c:256) and lie within 0-3600. No behaviour change, no version bump needed; whitespace check passed. No defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0b8b329df7c5b7f396077ecb43c5ac8a568ea1fa",
+        "tree": "fd740a34648acdb4d5df3adfc5558110d2ba588b",
+        "at": "2026-12-05T17:08:45.153487Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "5625c562aeaada6f4b72609fb4885600c7513c69",
+      "tree": "fd740a34648acdb4d5df3adfc5558110d2ba588b",
+      "base": "master",
+      "at": "2026-12-05T17:11:35.891521Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T17:04:45.703807Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T17:08:08.279697Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 26884.647,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 18,
+    "sha256": "188ce6c39df9fab8f833dc0078992fe20d0a9e6f8988483755d04bd26438e098"
+  }
+}
