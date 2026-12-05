@@ -1,0 +1,514 @@
+{
+  "schema_version": 1,
+  "ticket_id": "71e7859d-a1e1-4b22-a580-aaa9f6fac528",
+  "revision": 25,
+  "title": "indigo_align, indigo_platesolver, indigo_ccd_simulator: polar error model uses the site latitude, recalculation and target position no longer wrong away from latitude 45° (agent_platesolver 3.0.0.22, agent_astrometry 2.0.0.27, ccd_simulator 3.0.0.47) - #792",
+  "description": "Improve and complete contributor PR #793 (https://github.com/indigo-astronomy/indigo/pull/793, fixes #792: \"Recalculate PA error jumps to a wrong solution 5-10 deg away\"). Work on top of the PR branch (refs/pull/793/head) so the contributor's commits are kept.\n\nWhat the PR already does right (keep): indigo_reestimate_polar_error() starts from the previous estimate and refines it with damped Gauss-Newton steps (1 deg step cap, backtracking) instead of the blind +/-10 deg grid; indigo_polar_error_conditioning() + ACCURACY_WARNING where one frame cannot tell solutions apart; unit tests.\n\nRoot cause found during review (not addressed by the PR): the polar error model in indigo_apply_polar_error()/indigo_correct_polar_error() (indigo_libs/indigo_align.c) is latitude-free. Numerically, u rotates about the E-W axis (correct) but v rotates about the axis (1,0,1) of the HA/Dec frame, which is the zenith only at latitude +45 deg. The azimuth knob physically rotates the mount about the true zenith (cos lat, 0, sin lat), i.e. an E-W tilt v = A cos(lat) (what the 3-point drift formula measures, correctly) plus a rotation about the polar axis of v tan(lat). INDIGO uses v for the latter. The model was tuned empirically in Feb 2022 (commits 03f38d940, 03824a34e), close to 45 deg it looks right.\nMeasured with an independent model (scratch analysis): target error for 1 deg azimuth tilt, star at Dec 30 HA -1h: 0.5' at +45, 5' at +42, 15' at +35/+52, 22' at +30, 80-90' at -30/-35 (southern hemisphere has the polar-rotation term with the wrong sign). The PR's \"weak band Dec +25..+45, worst at +45 on the meridian\" is the prime vertical/zenith of a hard-coded 45 deg site; with the physical model the weak zone follows the observer's prime vertical and zenith (e.g. Dec 25-30 at lat +30, Dec -35..-30 at lat -35), so the PR's warning and its POLAR_ALIGNMENT.md sentence are wrong for most users. The CCD simulator renders with the same model (indigo_ccd_simulator.c, indigo_apply_polar_error), so simulator tests cannot reveal this.\n\nReference: N.I.N.A. Three Point Polar Alignment plugin (github.com/isbeorn/nina.plugin.polaralignment): ContinuousPolarErrorEstimator.cs (seeded Levenberg-Marquardt in a 2D state, backtracking line search, rejects condition number > 1e6) and TPAPAVM.cs PolarErrorDetermination (forward model in topocentric frame: rotation about local vertical by the azimuth change, then about the rotated horizontal axis by the altitude change; warning when the correction field is within 5 deg of due east/west).\n\nScope:\n1. Latitude-aware polar error model: azimuth correction about the true zenith, altitude about the E-W horizontal axis, valid in both hemispheres. Keep u, v meaning (alt error, E-W tilt as measured by indigo_polar_alignment_error_3p) so reported values and the 3-point code stay unchanged. Public API in indigo_align.h: add latitude-taking variants and keep the existing exported functions source/ABI compatible (deprecated) unless the owner decides otherwise.\n2. Use it in indigo_platesolver.c (target, recalculation, conditioning; latitude from geo_coordinates.d) and in ccd_simulator (LAT_ITEM) so the simulator renders the physical model.\n3. Keep the PR's seeded damped solver; conditioning warning computed with the physical model so it follows the observer's prime vertical/zenith. If the solver stalls (singular normal matrix / no decreasing step) do not silently report the previous estimate as new.\n4. Warning wording: do not tell the user to restart on every recalculation; say the estimate at this position is unreliable, suggest a position away from due east/west and the zenith. Justify PA_MIN_CONDITIONING in its comment.\n5. Fix POLAR_ALIGNMENT.md sentence (latitude-dependent weak zone instead of a fixed declination band); README files need owner approval and are not in scope.\n6. Tests in indigo_test/unit/test_align_math.c: recalculation and target position at several latitudes incl. southern (e.g. +30, +42, +55, -33), wrong-basin case from #792, conditioning follows latitude, apply/correct inverse with latitude, existing tests still pass.\n7. Version bumps: indigo_agent_platesolver, indigo_agent_astrometry, indigo_ccd_simulator.\nOut of scope (record as follow-up if worth it): exact 3-point plane fit like NINA instead of the small-angle drift formula; reporting the azimuth knob angle A = v / cos(lat) instead of the E-W tilt v.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-05T22:16:21.779533Z",
+  "status": "closed",
+  "branch": "ticket/71e7859d-a1e1-4b22-a580-aaa9f6fac528",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7b766a85-4093-492a-8f4a-0c9c279d01e1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T22:30:21.524490Z",
+          "last_activity_at": "2026-12-05T22:47:31.385383Z",
+          "ended_at": "2026-12-05T22:47:31.385383Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1029860.893,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T22:30:21.524490Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/71e7859d-a1e1-4b22-a580-aaa9f6fac528"
+        },
+        {
+          "at": "2026-12-05T22:47:31.385383Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 1029860.893,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "fe7a9c0f-07fe-4b77-abde-c0f1dcd50532",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cf0b9f9e-be04-4dd4-bf6e-9ad6372ebf47",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T22:47:31.385434Z",
+          "last_activity_at": "2026-12-05T22:50:22.562478Z",
+          "ended_at": "2026-12-05T22:50:22.562478Z",
+          "outcome": {
+            "summary": "Independent review of master...HEAD (3922e190e). Model: rotate_about_zenith is a correct Rodrigues rotation about (cos lat,0,sin lat) in the indigo_spherical_to_cartesian frame (+y = east); u is a rotation about the E-W axis (y). The pole's E-W shift is exactly -v at every latitude, the same sign as the old rotate_x(v), and the polar-axis term is v*tan(lat), v at +45. So u and v keep their meaning and sign in both hemispheres; an independent Python reproduction of the 3-point estimate gets u=+48', v=-66' back for 0.8/-1.1 deg at +30/+42/+55/-33. apply2/correct2 are exact inverses (Ry(u)Rz(A) vs Rz(-A)Ry(-u)). The latitude clamp at +/-89 is documented. Lat 0 gives a correct equatorial model. Python check of conditioning < 0.05 confirms the POLAR_ALIGNMENT.md figures: meridian +/-1.5..2.25 deg around dec=lat, 2h from the meridian +24..+29 at +30 and -31.75..-27 at -33, and the zone follows the prime vertical (HA 6h -> dec 0). The PA_MIN_CONDITIONING justification is right (3\"/0.05 = 1', max 1 at the N/S horizon points). Tests: the target tolerance of 1.2' against actual 0.31-0.98' (old model 6-109'); the zenith-fixed and east-fixed tests would fail on the old model; recalculation within 0.01'; the #792 case at conditioning < 0.05 in both hemispheres; the stall test leaves u and v unchanged. Simulator: regenerating the .driver with build/bin/indigo_generator reproduces the checked-in .c/.h/_main.c byte for byte; LAT_ITEM is in degrees and is converted with DEG2RAD. Versions bumped (simulator 46->47 / 0x2F, platesolver 0x03000022, astrometry 0x02000027). Platesolver passes geo_coordinates.d (radians, set from DEG2RAD*lat) everywhere. Formatting OK. Old apply/correct/reestimate/target_position keep their signatures. No defects requiring changes. Open points for the owner (not blocking): (1) indigo_polar_error_conditioning changed its signature (latitude added); this is acceptable only because it came from #793 and is in no release tag yet. (2) The stall change also affec",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 171177.044,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T22:47:31.385434Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T22:50:22.562478Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independent review of master...HEAD (3922e190e). Model: rotate_about_zenith is a correct Rodrigues rotation about (cos lat,0,sin lat) in the indigo_spherical_to_cartesian frame (+y = east); u is a rotation about the E-W axis (y). The pole's E-W shift is exactly -v at every latitude, the same sign as the old rotate_x(v), and the polar-axis term is v*tan(lat), v at +45. So u and v keep their meaning and sign in both hemispheres; an independent Python reproduction of the 3-point estimate gets u=+48', v=-66' back for 0.8/-1.1 deg at +30/+42/+55/-33. apply2/correct2 are exact inverses (Ry(u)Rz(A) vs Rz(-A)Ry(-u)). The latitude clamp at +/-89 is documented. Lat 0 gives a correct equatorial model. Python check of conditioning < 0.05 confirms the POLAR_ALIGNMENT.md figures: meridian +/-1.5..2.25 deg around dec=lat, 2h from the meridian +24..+29 at +30 and -31.75..-27 at -33, and the zone follows the prime vertical (HA 6h -> dec 0). The PA_MIN_CONDITIONING justification is right (3\"/0.05 = 1', max 1 at the N/S horizon points). Tests: the target tolerance of 1.2' against actual 0.31-0.98' (old model 6-109'); the zenith-fixed and east-fixed tests would fail on the old model; recalculation within 0.01'; the #792 case at conditioning < 0.05 in both hemispheres; the stall test leaves u and v unchanged. Simulator: regenerating the .driver with build/bin/indigo_generator reproduces the checked-in .c/.h/_main.c byte for byte; LAT_ITEM is in degrees and is converted with DEG2RAD. Versions bumped (simulator 46->47 / 0x2F, platesolver 0x03000022, astrometry 0x02000027). Platesolver passes geo_coordinates.d (radians, set from DEG2RAD*lat) everywhere. Formatting OK. Old apply/correct/reestimate/target_position keep their signatures. No defects requiring changes. Open points for the owner (not blocking): (1) indigo_polar_error_conditioning changed its signature (latitude added); this is acceptable only because it came from #793 and is in no release tag yet. (2) The stall change also affec"
+        }
+      ],
+      "result": {
+        "summary": "Independent review of master...HEAD (3922e190e). Model: rotate_about_zenith is a correct Rodrigues rotation about (cos lat,0,sin lat) in the indigo_spherical_to_cartesian frame (+y = east); u is a rotation about the E-W axis (y). The pole's E-W shift is exactly -v at every latitude, the same sign as the old rotate_x(v), and the polar-axis term is v*tan(lat), v at +45. So u and v keep their meaning and sign in both hemispheres; an independent Python reproduction of the 3-point estimate gets u=+48', v=-66' back for 0.8/-1.1 deg at +30/+42/+55/-33. apply2/correct2 are exact inverses (Ry(u)Rz(A) vs Rz(-A)Ry(-u)). The latitude clamp at +/-89 is documented. Lat 0 gives a correct equatorial model. Python check of conditioning < 0.05 confirms the POLAR_ALIGNMENT.md figures: meridian +/-1.5..2.25 deg around dec=lat, 2h from the meridian +24..+29 at +30 and -31.75..-27 at -33, and the zone follows the prime vertical (HA 6h -> dec 0). The PA_MIN_CONDITIONING justification is right (3\"/0.05 = 1', max 1 at the N/S horizon points). Tests: the target tolerance of 1.2' against actual 0.31-0.98' (old model 6-109'); the zenith-fixed and east-fixed tests would fail on the old model; recalculation within 0.01'; the #792 case at conditioning < 0.05 in both hemispheres; the stall test leaves u and v unchanged. Simulator: regenerating the .driver with build/bin/indigo_generator reproduces the checked-in .c/.h/_main.c byte for byte; LAT_ITEM is in degrees and is converted with DEG2RAD. Versions bumped (simulator 46->47 / 0x2F, platesolver 0x03000022, astrometry 0x02000027). Platesolver passes geo_coordinates.d (radians, set from DEG2RAD*lat) everywhere. Formatting OK. Old apply/correct/reestimate/target_position keep their signatures. No defects requiring changes. Open points for the owner (not blocking): (1) indigo_polar_error_conditioning changed its signature (latitude added); this is acceptable only because it came from #793 and is in no release tag yet. (2) The stall change also affec",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 171177.044,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "2f0057ba-2605-4545-a924-902cbc8a3d6e",
+      "event": "ticket/created",
+      "at": "2026-12-05T22:16:21.780187Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "409a4a8f-ffce-4975-bb71-7d91184015cd",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T22:30:10.447928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "650124cc-b495-441e-8b60-ac12c0bfc20e",
+      "event": "ticket/note",
+      "at": "2026-12-05T22:30:10.589166Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "PR #793 was merged to master as e029eedfb (merge 9bf61c6e6) before this ticket started; work on top of master, not on the PR branch. Owner accepted the API recommendation: add latitude-taking variants and keep the existing exported functions source/ABI compatible (deprecated).",
+      "tokens": null
+    },
+    {
+      "event_id": "cb642593-13c4-4464-9699-cbb7c24cb570",
+      "event": "task/progress",
+      "at": "2026-12-05T22:30:21.524583Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Implementation started on branch ticket/71e7859d-a1e1-4b22-a580-aaa9f6fac528"
+    },
+    {
+      "event_id": "b797566f-482f-4d76-b9b9-d1743569bce4",
+      "event": "ticket/started",
+      "at": "2026-12-05T22:30:21.525492Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/71e7859d-a1e1-4b22-a580-aaa9f6fac528",
+      "base": "master"
+    },
+    {
+      "event_id": "a385c04a-f562-4b4c-bf6f-20251adf364a",
+      "event": "task/progress",
+      "at": "2026-12-05T22:30:42.190751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Implementer launched",
+      "attempt_id": "7b766a85-4093-492a-8f4a-0c9c279d01e1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b10a7d99-b478-4595-b015-bfcbcca7d38d",
+      "event": "task/progress",
+      "at": "2026-12-05T22:31:16.039195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Implementer started: reading align code and callers",
+      "attempt_id": "7b766a85-4093-492a-8f4a-0c9c279d01e1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "c5db25cb-315e-44f5-bed3-239a93f67b7a",
+      "event": "task/progress",
+      "at": "2026-12-05T22:33:02.119329Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Writing reproduction test with a physical zenith-rotation sky model"
+    },
+    {
+      "event_id": "1535342d-f5de-4f6c-8c3f-4b2b570772e7",
+      "event": "task/progress",
+      "at": "2026-12-05T22:35:01.365456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Building libindigo in the worktree for scratch numeric checks"
+    },
+    {
+      "event_id": "70e2f20a-e1fd-4825-ba22-a89111503486",
+      "event": "task/progress",
+      "at": "2026-12-05T22:38:01.365140Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Running test_align_math locally (new tests)"
+    },
+    {
+      "event_id": "c9b1f086-c612-424f-981f-7a84c29f8485",
+      "event": "task/progress",
+      "at": "2026-12-05T22:39:41.989025Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Building ccd_simulator and agent_astrometry to verify they compile"
+    },
+    {
+      "event_id": "cee22538-ecfe-4542-9a0c-4c211b5cbf2f",
+      "event": "task/progress",
+      "at": "2026-12-05T22:40:04.264788Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5152bed4-68b4-488b-8450-43850073d90d",
+      "event": "task/progress",
+      "at": "2026-12-05T22:40:04.286543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5eff7b43-7dc2-4433-bbd3-6b38039d2209",
+      "event": "task/progress",
+      "at": "2026-12-05T22:40:04.291613Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "10994295-ebb6-40fb-9b67-3bf923a2f2b2",
+      "event": "ticket/note",
+      "at": "2026-12-05T22:43:17.214382Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (bugfixes rule): new tests in indigo_test/unit/test_align_math.c render the sky with the latitude-aware model indigo_apply_polar_error2() (its physical basis is checked separately: a pure azimuth error leaves the site zenith fixed and a pure altitude error leaves due east fixed at +30/+42/+45/+55/-33, the latitude-free model moves the zenith 83' at -33 for 1 deg). Running these tests with the latitude-free indigo_polar_alignment_target_position()/indigo_reestimate_polar_error() (scratch copy, only those calls swapped) fails 3 tests: target 27.9' from the aligned position at +30 (6.3' at +42, 25.8' at +55, 108.8' at -33 in a scratch run), recalculation 3.9' off at +30 for a 0.24 deg alt error, near-zenith #792 case 0.7' off. With indigo_polar_alignment_target_position2()/indigo_reestimate_polar_error2() all align math tests pass: target within 0.3-1.0' (the residual is the small-angle 3-point estimate, about 0.5', out of scope), recalculation against the exact target within 0.01', both hemispheres. Near the zenith (cond 0.03) a blind 0.2 deg grid still picks solutions 5-10 deg away with the physical model, the seeded solver keeps the right one at +45 and -33. Stall: from a seed where the jacobian is singular (zenith position, u = 0) the solver now returns false and leaves u, v unchanged instead of reporting the previous estimate.",
+      "tokens": null
+    },
+    {
+      "event_id": "8f9b5eb6-4763-459f-9509-19fb17404647",
+      "event": "task/progress",
+      "at": "2026-12-05T22:46:42.708115Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2bc2572d-f4d7-43f1-923d-7b8890ee5713",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c93f0e34-13d6-4111-8988-14bb23348f7b",
+      "event": "check/passed",
+      "at": "2026-12-05T22:46:42.713251Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3922e190e22eb00cc7e7b461c9cf3df22082e3f0",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7927b5b4-9592-4913-8ed7-802f6b5b93a7",
+      "event": "task/progress",
+      "at": "2026-12-05T22:47:31.385514Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fe7a9c0f-07fe-4b77-abde-c0f1dcd50532",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f7903ed4-54c9-4da9-a9ec-911a5f0f4974",
+      "event": "review/started",
+      "at": "2026-12-05T22:47:31.386305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f610b5c6-a775-419a-b452-77e087aaf187",
+      "event": "task/progress",
+      "at": "2026-12-05T22:47:35.219475Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fe7a9c0f-07fe-4b77-abde-c0f1dcd50532",
+      "text": "Reviewer launched",
+      "attempt_id": "cf0b9f9e-be04-4dd4-bf6e-9ad6372ebf47",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4beb7dc8-99a4-4230-8adb-d9b1c6c09c86",
+      "event": "task/progress",
+      "at": "2026-12-05T22:48:02.015486Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fe7a9c0f-07fe-4b77-abde-c0f1dcd50532",
+      "text": "Reviewer started: reading diff",
+      "attempt_id": "cf0b9f9e-be04-4dd4-bf6e-9ad6372ebf47",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0c36383f-d38b-4a74-81b7-757d8e362156",
+      "event": "task/progress",
+      "at": "2026-12-05T22:49:26.800727Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fe7a9c0f-07fe-4b77-abde-c0f1dcd50532",
+      "text": "Numeric check of conditioning zone and doc claims in Python"
+    },
+    {
+      "event_id": "d054ca58-39e9-4520-9ce2-f9abcd4a4585",
+      "event": "task/progress",
+      "at": "2026-12-05T22:50:22.562556Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fe7a9c0f-07fe-4b77-abde-c0f1dcd50532",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b84fa104-4915-4c11-afd5-88d570a727d9",
+      "event": "review/passed",
+      "at": "2026-12-05T22:50:22.563272Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "fe7a9c0f-07fe-4b77-abde-c0f1dcd50532",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3922e190e22eb00cc7e7b461c9cf3df22082e3f0"
+    },
+    {
+      "event_id": "fd094d52-83b5-41ab-b78b-fd57f8fbcc44",
+      "event": "ticket/note",
+      "at": "2026-12-05T22:56:02.913605Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on open points (2026-12-06): (1) exact 3-point plane fit -> follow-up ticket; (2) indigo_gc_distance_spherical() NaN for nearly identical points -> separate ticket; (3) a stalled recalculation (also through deprecated indigo_reestimate_polar_error) now returns false and the platesolver aborts polar alignment with ALERT 'Polar error cannot be determined or exceeds...' instead of silently repeating the previous estimate; softening it to a per-frame warning is out of scope - accepted as is; (4) missing site latitude (geo_coordinates.d = 0 treated as the equator, old model effectively +45) -> follow-up ticket; (5) indigo_polar_error_conditioning() signature change accepted, unreleased since #793; (6) no ccd_simulator run_driver_test.py run - dropped, no test mode requested.",
+      "tokens": null
+    },
+    {
+      "event_id": "4b58c9fc-8719-492a-9a85-9a82690759ea",
+      "event": "ticket/title_changed",
+      "at": "2026-12-05T22:56:17.750420Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_libs: latitude-aware polar error model and robust PA recalculation (improve PR #793, fixes #792)",
+      "title": "indigo_align, indigo_platesolver, indigo_ccd_simulator: polar error model uses the site latitude, recalculation and target position no longer wrong away from latitude 45° (agent_platesolver 3.0.0.22, agent_astrometry 2.0.0.27, ccd_simulator 3.0.0.47) - #792"
+    },
+    {
+      "event_id": "952fda7d-142e-41da-9666-8ac65ad87181",
+      "event": "ticket/closed",
+      "at": "2026-12-05T22:57:43.022355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T22:57:43.022316Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "79da428d5104434639de66c1cd71da1d40d45bcb"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3922e190e22eb00cc7e7b461c9cf3df22082e3f0",
+        "tree": "4423b9b8a1224d5d80ab404f096d68de556f8bc4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T22:40:04.285692Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/71e7859d-a1e1-4b22-a580-aaa9f6fac528/4423b9b8a122-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3922e190e22eb00cc7e7b461c9cf3df22082e3f0",
+        "tree": "4423b9b8a1224d5d80ab404f096d68de556f8bc4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T22:46:42.707301Z",
+        "duration_s": 398.4,
+        "log": "/tmp/factory-flow/71e7859d-a1e1-4b22-a580-aaa9f6fac528/4423b9b8a122-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of master...HEAD (3922e190e). Model: rotate_about_zenith is a correct Rodrigues rotation about (cos lat,0,sin lat) in the indigo_spherical_to_cartesian frame (+y = east); u is a rotation about the E-W axis (y). The pole's E-W shift is exactly -v at every latitude, the same sign as the old rotate_x(v), and the polar-axis term is v*tan(lat), v at +45. So u and v keep their meaning and sign in both hemispheres; an independent Python reproduction of the 3-point estimate gets u=+48', v=-66' back for 0.8/-1.1 deg at +30/+42/+55/-33. apply2/correct2 are exact inverses (Ry(u)Rz(A) vs Rz(-A)Ry(-u)). The latitude clamp at +/-89 is documented. Lat 0 gives a correct equatorial model. Python check of conditioning < 0.05 confirms the POLAR_ALIGNMENT.md figures: meridian +/-1.5..2.25 deg around dec=lat, 2h from the meridian +24..+29 at +30 and -31.75..-27 at -33, and the zone follows the prime vertical (HA 6h -> dec 0). The PA_MIN_CONDITIONING justification is right (3\"/0.05 = 1', max 1 at the N/S horizon points). Tests: the target tolerance of 1.2' against actual 0.31-0.98' (old model 6-109'); the zenith-fixed and east-fixed tests would fail on the old model; recalculation within 0.01'; the #792 case at conditioning < 0.05 in both hemispheres; the stall test leaves u and v unchanged. Simulator: regenerating the .driver with build/bin/indigo_generator reproduces the checked-in .c/.h/_main.c byte for byte; LAT_ITEM is in degrees and is converted with DEG2RAD. Versions bumped (simulator 46->47 / 0x2F, platesolver 0x03000022, astrometry 0x02000027). Platesolver passes geo_coordinates.d (radians, set from DEG2RAD*lat) everywhere. Formatting OK. Old apply/correct/reestimate/target_position keep their signatures. No defects requiring changes. Open points for the owner (not blocking): (1) indigo_polar_error_conditioning changed its signature (latitude added); this is acceptable only because it came from #793 and is in no release tag yet. (2) The stall change also affects the deprecated indigo_reestimate_polar_error(): a singular first step now returns false instead of true with unchanged values. In the platesolver that path aborts PA with the 'cannot be determined or exceeds' message, which is intended but ends the run rather than warning. (3) If the site latitude was never received, geo_coordinates.d = 0 and the model treats the site as equatorial (before it was effectively +45); a guard or warning for a missing latitude could be worth a follow-up.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3922e190e22eb00cc7e7b461c9cf3df22082e3f0",
+        "tree": "4423b9b8a1224d5d80ab404f096d68de556f8bc4",
+        "at": "2026-12-05T22:50:22.562451Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-05T22:30:10.588536Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "PR #793 was merged to master as e029eedfb (merge 9bf61c6e6) before this ticket started; work on top of master, not on the PR branch. Owner accepted the API recommendation: add latitude-taking variants and keep the existing exported functions source/ABI compatible (deprecated).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-05T22:43:17.213819Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (bugfixes rule): new tests in indigo_test/unit/test_align_math.c render the sky with the latitude-aware model indigo_apply_polar_error2() (its physical basis is checked separately: a pure azimuth error leaves the site zenith fixed and a pure altitude error leaves due east fixed at +30/+42/+45/+55/-33, the latitude-free model moves the zenith 83' at -33 for 1 deg). Running these tests with the latitude-free indigo_polar_alignment_target_position()/indigo_reestimate_polar_error() (scratch copy, only those calls swapped) fails 3 tests: target 27.9' from the aligned position at +30 (6.3' at +42, 25.8' at +55, 108.8' at -33 in a scratch run), recalculation 3.9' off at +30 for a 0.24 deg alt error, near-zenith #792 case 0.7' off. With indigo_polar_alignment_target_position2()/indigo_reestimate_polar_error2() all align math tests pass: target within 0.3-1.0' (the residual is the small-angle 3-point estimate, about 0.5', out of scope), recalculation against the exact target within 0.01', both hemispheres. Near the zenith (cond 0.03) a blind 0.2 deg grid still picks solutions 5-10 deg away with the physical model, the seeded solver keeps the right one at +45 and -33. Stall: from a seed where the jacobian is singular (zenith position, u = 0) the solver now returns false and leaves u, v unchanged instead of reporting the previous estimate.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-05T22:56:02.912941Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on open points (2026-12-06): (1) exact 3-point plane fit -> follow-up ticket; (2) indigo_gc_distance_spherical() NaN for nearly identical points -> separate ticket; (3) a stalled recalculation (also through deprecated indigo_reestimate_polar_error) now returns false and the platesolver aborts polar alignment with ALERT 'Polar error cannot be determined or exceeds...' instead of silently repeating the previous estimate; softening it to a per-frame warning is out of scope - accepted as is; (4) missing site latitude (geo_coordinates.d = 0 treated as the equator, old model effectively +45) -> follow-up ticket; (5) indigo_polar_error_conditioning() signature change accepted, unreleased since #793; (6) no ccd_simulator run_driver_test.py run - dropped, no test mode requested.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "79da428d5104434639de66c1cd71da1d40d45bcb",
+      "tree": "4423b9b8a1224d5d80ab404f096d68de556f8bc4",
+      "base": "master",
+      "at": "2026-12-05T22:57:42.800649Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-05T22:16:21.779533Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T22:30:10.447899Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1201037.937,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "c9ee100279521a7584ad81dfc9d1c890071d4aa0d61afea495e27737839788f4"
+  }
+}
