@@ -1445,7 +1445,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_SETTINGS.IDLE_CHECK_INTERV
 | `OPERATION_OVERHEAD` | 1 | Time added per unpark, dome unpark or guiding start |
 
 ```
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_OPERATION_DURATIONS.FOCUS=240;SLEW=60"
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_OPERATION_DURATIONS.FOCUS=240;SLEW=90"
 ```
 
 The scheduler saves its configuration and restores it when the server starts. This covers the agents of `AGENT_SCHEDULER_AGENTS`, the tasks with their task IDs, states and counters, the settings, the strategy, the data settings, the hooks, the night limit, `AGENT_SCHEDULER_SAFETY_MISSING`, the history length, the history window of the timeline, the next free task and event IDs, the urgent counters and the time of the last unsafe report. The history itself is kept in its own log file, see [The history](#the-history).

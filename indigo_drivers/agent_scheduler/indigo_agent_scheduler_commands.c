@@ -927,7 +927,7 @@ void command_handler(indigo_device *device, void *data) {
 	} else if (indigo_property_match_changeable(SETTINGS_PROPERTY, request)) {
 		change_settings(device, request, command->config_reader);
 	} else if (indigo_property_match_changeable(OPERATION_DURATIONS_PROPERTY, request)) {
-		// like the overheads, the durations apply to the estimates made after the change
+		// the durations and overheads apply to the estimates made after the change
 		indigo_property_copy_values(OPERATION_DURATIONS_PROPERTY, request, false);
 		OPERATION_DURATIONS_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, OPERATION_DURATIONS_PROPERTY, NULL);
