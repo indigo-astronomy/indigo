@@ -1077,7 +1077,7 @@ duration = exposure time + FRAME_OVERHEAD × frames + Σ (count × duration of e
 ```
 
 - Slow steps have their own approximate average durations in `AGENT_SCHEDULER_OPERATION_DURATIONS`, see [Settings](#settings): focusing, precise goto, slew, sync and center, mount park and home, dome slew, park, open and close, guiding calibration, enabling the cooler, a filter change and a rotator move.
-- Operations are the other steps that move or start equipment: unpark, dome unpark and guiding start. Each adds `OPERATION_OVERHEAD`.
+- Operations are the other steps that move or start equipment: unpark, dome unpark and guiding start. Each adds `OPERATION_OVERHEAD`. Both overheads are in `AGENT_SCHEDULER_OPERATION_DURATIONS` too.
 - A step inside `repeat()` counts once per iteration.
 - Three steps have no known length: `wait_until()`, `wait_until_solar_altitude_below()` and `wait_until_target_altitude_above()`. A sequence with one of them cannot be estimated.
 - An estimate that gets no answer within ten seconds also fails.
@@ -1409,8 +1409,6 @@ See also: [Tasks](#tasks).
 | `SETTING_WEIGHT` | — | 1 | 0–4 | How strongly tasks whose constraints end soon are preferred within a class. Under `VISIBILITY`, only for the `COMPACT` plan that `VISIBILITY` starts from, and for the fallbacks |
 | `ALTITUDE_WEIGHT` | — | 1 | 0–4 | How strongly targets near their culmination are preferred within a class. Under `VISIBILITY`, only for the `COMPACT` plan that `VISIBILITY` starts from, and for the fallbacks |
 | `VISIBILITY_FLIP_PENALTY` | min | 10 | 0–120 | `VISIBILITY` only: the minutes of full-quality imaging you give up to avoid one meridian flip. 0 switches the cost off. Ignored while the flip is disabled |
-| `FRAME_OVERHEAD` | s | 10 | 0–600 | Time added per frame in the duration estimate, for download, saving and dithering |
-| `OPERATION_OVERHEAD` | s | 5 | 0–3600 | Time added per unpark, dome unpark or guiding start in the duration estimate. The slow steps have their own durations, see below |
 | `NIGHT_START_OFFSET` | min | 0 | −240–240 | Shift of the start of the scheduler night. Negative is earlier |
 | `NIGHT_END_OFFSET` | min | 0 | −240–240 | Shift of the end of the scheduler night. Negative is earlier |
 | `SAFE_DELAY` | min | 10 | 0–1440 | How long the conditions must be safe without interruption before the unsafe hold ends or a waiting `START` begins. Steps of 0.1 |
@@ -1425,16 +1423,16 @@ A change with `MIN_ALTITUDE` at or above `MAX_ALTITUDE` is rejected with Alert a
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_SETTINGS.IDLE_CHECK_INTERVAL=10;IDLE_HOOK_DELAY=20"
 ```
 
-`AGENT_SCHEDULER_OPERATION_DURATIONS` holds the approximate average duration of each slow step for the duration estimate, in seconds, 0–3600. The scheduler does not learn them from the runs; set them to what your equipment takes. They are saved with the configuration.
+`AGENT_SCHEDULER_OPERATION_DURATIONS` holds the approximate average duration of each slow step for the duration estimate, in seconds, 0–3600, and the two overheads of the estimate. The scheduler does not learn them from the runs; set them to what your equipment takes. They are saved with the configuration.
 
 | Item | Default (s) | Step |
 |---|---|---|
 | `FOCUS` | 180 | `focus()`, `focus_ignore_failure()` |
-| `PRECISE_GOTO` | 150 | `precise_goto()` |
-| `SLEW` | 120 | `slew()` |
+| `PRECISE_GOTO` | 70 | `precise_goto()` |
+| `SLEW` | 60 | `slew()` |
 | `SYNC_CENTER` | 30 | `sync_center()` |
-| `PARK` | 120 | `park()` of the mount |
-| `HOME` | 120 | `home()` of the mount |
+| `PARK` | 80 | `park()` of the mount |
+| `HOME` | 80 | `home()` of the mount |
 | `DOME_SLEW` | 180 | `dome_slew()` |
 | `DOME_PARK` | 180 | `dome_park()` |
 | `DOME_OPEN` | 60 | `dome_open()` |
@@ -1443,6 +1441,8 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_SETTINGS.IDLE_CHECK_INTERV
 | `COOLER` | 300 | `enable_cooler()` |
 | `FILTER_CHANGE` | 5 | `select_filter()` |
 | `ROTATOR_GOTO` | 60 | `set_rotator_angle()` |
+| `FRAME_OVERHEAD` | 1 | Time added per frame, for download, saving and dithering, 0–600 |
+| `OPERATION_OVERHEAD` | 1 | Time added per unpark, dome unpark or guiding start |
 
 ```
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_OPERATION_DURATIONS.FOCUS=240;SLEW=60"
@@ -1764,7 +1764,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_TIMELINE_HISTORY_WINDOW` | number | `HOURS` | How many hours of history the timeline shows, `-1` all, `0` none |
 | `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Clear the history and empty its log file; asks for a confirmation |
 | `AGENT_SCHEDULER_SETTINGS` | number | see [Settings](#settings) | Settings |
-| `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | `FOCUS`, `PRECISE_GOTO`, `SLEW`, `SYNC_CENTER`, `PARK`, `HOME`, `DOME_SLEW`, `DOME_PARK`, `DOME_OPEN`, `DOME_CLOSE`, `CALIBRATE_GUIDING`, `COOLER`, `FILTER_CHANGE`, `ROTATOR_GOTO` | Average durations of the slow steps for the duration estimate, see [Settings](#settings) |
+| `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | `FOCUS`, `PRECISE_GOTO`, `SLEW`, `SYNC_CENTER`, `PARK`, `HOME`, `DOME_SLEW`, `DOME_PARK`, `DOME_OPEN`, `DOME_CLOSE`, `CALIBRATE_GUIDING`, `COOLER`, `FILTER_CHANGE`, `ROTATOR_GOTO`, `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` | Average durations of the slow steps and the overheads for the duration estimate, see [Settings](#settings) |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER` | What the scheduler sets on the Imager Agent for a run |
 | `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent folder of the task folders, empty for the folder of the Imager Agent |
 | `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | Hook tasks, by name or `#<id>` |

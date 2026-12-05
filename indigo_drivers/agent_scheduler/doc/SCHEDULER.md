@@ -424,7 +424,7 @@ Steps inside `repeat()` are counted once per iteration, because `repeat()` runs 
    duration = exposure + frames * FRAME_OVERHEAD + sum(count_i * duration_i) + operations * OPERATION_OVERHEAD + waits
    ```
 
-   `FRAME_OVERHEAD` covers download, saving, dithering and settling of one frame. `count_i` is the count of a slow step type and `duration_i` its approximate average duration in `AGENT_SCHEDULER_OPERATION_DURATIONS`. `OPERATION_OVERHEAD` is a typical time for one of the other equipment steps. The agent keeps the computed duration, so a change of `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` or an operation duration does not recompute existing estimates; it applies to the estimates made after it, for example after an upload or an edit.
+   `FRAME_OVERHEAD` covers download, saving, dithering and settling of one frame. `count_i` is the count of a slow step type and `duration_i` its approximate average duration in `AGENT_SCHEDULER_OPERATION_DURATIONS`. `OPERATION_OVERHEAD` is a typical time for one of the other equipment steps. Both overheads are items of `AGENT_SCHEDULER_OPERATION_DURATIONS` as well. The agent keeps the computed duration, so a change of `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` or an operation duration does not recompute existing estimates; it applies to the estimates made after it, for example after an upload or an edit.
 
 An estimation can run while another sequence is executing, because nothing is started.
 
@@ -527,7 +527,7 @@ All properties belong to the device "Scheduler Agent". Task storage follows the 
 | `AGENT_SCHEDULER_CLEAR_HISTORY` | switch | `CLEAR` | Empty the history log to its header line, remove all rows from `AGENT_SCHEDULER_HISTORY` and from the timeline and reset the urgent counters; the rows are deleted permanently, no copy is kept. The item carries the hint `warn_on_set:"Clear the history? All history entries are deleted permanently";` |
 | `AGENT_SCHEDULER_RESTORE_STATE` | text | `NEXT_TASK_ID`, `NEXT_EVENT_ID`, `URGENT_DONE`, `URGENT_FAILED`, `SAFETY` | Used only to restore the ID counters, the urgent counters and the safety state from the configuration; published with empty values, and changes from clients are rejected, see [Persistence](#persistence) |
 | `AGENT_SCHEDULER_SETTINGS` | number | see below | Scheduler settings |
-| `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | see below | Approximate average durations of the slow steps for the duration estimate, saved with the configuration |
+| `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | see below | Approximate average durations of the slow steps and the overheads for the duration estimate, saved with the configuration |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER` | What the agent sets on the Imager Agent for a run, any of many, see [Observation data](#observation-data) |
 | `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent folder of the task folders, empty for the folder the Imager Agent had when the scheduler started |
 | `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | Stored tasks used as hooks, each named by `#<id>` or by its name, see [Hooks](#hooks), [Night hooks](#night-hooks) and [Unsafe hold](#unsafe-hold) |
@@ -548,8 +548,6 @@ All properties belong to the device "Scheduler Agent". Task storage follows the 
 | `SETTING_WEIGHT` | — | 1 | Weight of the setting-soonest score term, 0–4 |
 | `ALTITUDE_WEIGHT` | — | 1 | Weight of the altitude score term (the altitude relative to the target's culmination), 0–4 |
 | `VISIBILITY_FLIP_PENALTY` | min | 10 | `VISIBILITY` (Best visibility) only: cost of one meridian flip in minutes of full-quality imaging, 0–120, 0 = off; ignored under COMPACT and while `MERIDIAN_FLIP.ENABLED` is 0 or missing, see [Meridian flips](#meridian-flips) |
-| `FRAME_OVERHEAD` | s | 10 | Time added per captured frame in the duration estimate |
-| `OPERATION_OVERHEAD` | s | 5 | Time added per unpark, dome unpark or guiding start in the duration estimate; the slow steps have their own durations in `AGENT_SCHEDULER_OPERATION_DURATIONS` |
 | `NIGHT_START_OFFSET` | min | 0 | Shift of the night start, −240 to 240, negative is earlier |
 | `NIGHT_END_OFFSET` | min | 0 | Shift of the night end, −240 to 240, negative is earlier |
 | `SAFE_DELAY` | min | 10 | Time the conditions must have been safe without interruption before the [unsafe hold](#unsafe-hold) ends or a postponed `START` begins, 0–1440 in steps of 0.1 |
@@ -558,16 +556,16 @@ All properties belong to the device "Scheduler Agent". Task storage follows the 
 | `LOOKAHEAD_WEIGHT` | — | 1 | Few runnable nights weight: weight of the lookahead score term (fewest runnable nights left), 0–4; 0 gives the plans and the selection without the lookahead, see [Selection](#selection) |
 | `LOOKAHEAD_NIGHTS` | nights | 30 | Nights checked for task runnability: the nights over which the runnable nights of a task are counted, 1–60 |
 
-`AGENT_SCHEDULER_OPERATION_DURATIONS` items, each 0–3600 s, user-set approximate averages that the agent does not learn from runs; a change applies to the estimates made after it:
+`AGENT_SCHEDULER_OPERATION_DURATIONS` items, each 0–3600 s (`FRAME_OVERHEAD` 0–600 s), user-set approximate averages that the agent does not learn from runs; a change applies to the estimates made after it:
 
 | Item | Default (s) | Step of `Sequencer.js` |
 |---|---|---|
 | `FOCUS` | 180 | `focus()`, `focus_ignore_failure()` |
-| `PRECISE_GOTO` | 150 | `precise_goto()` |
-| `SLEW` | 120 | `slew()` |
+| `PRECISE_GOTO` | 70 | `precise_goto()` |
+| `SLEW` | 60 | `slew()` |
 | `SYNC_CENTER` | 30 | `sync_center()` |
-| `PARK` | 120 | `park()` of the mount |
-| `HOME` | 120 | `home()` of the mount |
+| `PARK` | 80 | `park()` of the mount |
+| `HOME` | 80 | `home()` of the mount |
 | `DOME_SLEW` | 180 | `dome_slew()` |
 | `DOME_PARK` | 180 | `dome_park()` |
 | `DOME_OPEN` | 60 | `dome_open()` |
@@ -576,6 +574,8 @@ All properties belong to the device "Scheduler Agent". Task storage follows the 
 | `COOLER` | 300 | `enable_cooler()` |
 | `FILTER_CHANGE` | 5 | `select_filter()` |
 | `ROTATOR_GOTO` | 60 | `set_rotator_angle()` |
+| `FRAME_OVERHEAD` | 1 | Time added per captured frame |
+| `OPERATION_OVERHEAD` | 1 | Time added per unpark, dome unpark or guiding start, the steps without their own duration |
 
 **Requests.** Every change of a writable property is queued. The agent's handler acknowledges it with the property in the Busy state and completes it with Ok or Alert. Only the handler changes the properties; client enumerations receive copies. INDIGO does not publish an update that changes neither values nor state, so without the Busy state a client, and the configuration restore, would not see the result.
 
@@ -1262,7 +1262,7 @@ Phases 1 to 6 and 8 are implemented. Phase 7 is planned.
   - expiry, including a repeating task with some runs completed;
   - the night plan preview: expected order and times of several tasks with different windows and priorities, repeats, only planned runs listed with the run numbers they get, `unplanned` tasks with the reason in the task list, set when a task finds no room and cleared when it is planned again, never for a hook, a running or a finished task, and recomputation after an upload, an urgent submission and a task ending early;
   - `Sequence.prototype.estimate()` in the sequencer tests: every counted builder, the per-type counts of the slow steps, `repeat()` and the `unknown` flag;
-  - the duration: estimates for bodies with `repeat()`, captures, slow steps, operations and fixed waits; `AGENT_SCHEDULER_OPERATION_DURATIONS` with its defaults, a changed duration applying to the next estimate and saved with the configuration, `OPERATION_OVERHEAD` 5 s; a `Sequencer.js` without per-type counts counting all its operations with `OPERATION_OVERHEAD`; `UNKNOWN` for time and sky waits and for a loaded `Sequencer.js` without `estimate()`; a set `@duration` taking precedence; the measured duration replacing the estimate after a successful run and being discarded after an edit; no sequence started during estimation, also while another sequence runs;
+  - the duration: estimates for bodies with `repeat()`, captures, slow steps, operations and fixed waits; `AGENT_SCHEDULER_OPERATION_DURATIONS` with its defaults, a changed duration applying to the next estimate and saved with the configuration, `FRAME_OVERHEAD` and `OPERATION_OVERHEAD` 1 s; a `Sequencer.js` without per-type counts counting all its operations with `OPERATION_OVERHEAD`; `UNKNOWN` for time and sky waits and for a loaded `Sequencer.js` without `estimate()`; a set `@duration` taking precedence; the measured duration replacing the estimate after a successful run and being discarded after an edit; no sequence started during estimation, also while another sequence runs;
   - the run history: one row per finished run with the correct state and reason for success, failure, failed start, preemption and abort, the run ID, kind, priority and repeat columns for tasks, urgent tasks and hooks, the ISO times and the night, the same night in `SCHNIGHT` at a site longitude far from the time zone of the server, the rows written to the log, the history read from the log after a restart, the `stopped` event ended by the clean shutdown and the `hold` event of the unsafe hold, the newest rows of older nights with a partial last line of the log, `AGENT_SCHEDULER_HISTORY_LENGTH` with its default of 256, its limits and no `warn_on_change` hint, a reduction showing fewer entries with the log unchanged, a run at the length dropping the oldest entry while the log keeps every row, the length saved, a longer length reading the log again, the removed `HISTORY_QUERY`, `HISTORY_RESULT` and `NIGHTS` absent, 200 rows with the longest fields, the history surviving a delete and a rename, a run in progress written as `ABORTED` `agent stopped` at a clean shutdown, the next task and event IDs taken from the log after a restart with the configuration removed, and clearing, which empties the log at once without a copy, carries its `warn_on_set` hint and keeps the IDs of the cleared rows from being given again after a restart;
   - the timeline: the history rows followed by the active event and the running and planned runs of the plan, the window of 16 hours by default, `-1`, `0` and a saved value, an entry leaving the window while a task runs, and clearing;
   - the views as text tables: every view parsed back by its `HEADER` (a row by its ID or name, a value by the name of its column, a helper of the test), a reason with ` | ` cut to 511 bytes in the last column only, a run with the same row in the plan, the timeline and the history and `NEXT`, `LAST` and `CURRENT` naming it, `AGENT_SCHEDULER_TASKS` defined again only on an add and a delete and the plan, the timeline and the history never;

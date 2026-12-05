@@ -269,14 +269,14 @@ static void test_estimate_adds_the_slow_operation_durations(void) {
 	double values[ESTIMATE_VALUE_COUNT] = { 1, 600, 10, 2, 30, 0 };
 	int duration = -1;
 	// the default durations, each count is multiplied by the duration of its type
-	const double defaults[ESTIMATE_SLOW_COUNT] = { 180, 150, 120, 30, 120, 120, 180, 180, 60, 60, 180, 300, 5, 60 };
+	const double defaults[ESTIMATE_SLOW_COUNT] = { 180, 70, 60, 30, 80, 80, 180, 180, 60, 60, 180, 300, 5, 60 };
 	for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
 		values[ESTIMATE_SLOW_FIRST + i] = 1;
 	}
 	values[ESTIMATE_FOCUS] = 3;
 	values[ESTIMATE_FILTER_CHANGE] = 4;
 	ASSERT_EQ_INT(ESTIMATE_DURATION, estimate_result(true, true, true, values, 5, 20, defaults, &duration));
-	ASSERT_EQ_INT(600 + 10 * 5 + 2 * 20 + 30 + 3 * 180 + 150 + 120 + 30 + 120 + 120 + 180 + 180 + 60 + 60 + 180 + 300 + 4 * 5 + 60, duration);
+	ASSERT_EQ_INT(600 + 10 * 5 + 2 * 20 + 30 + 3 * 180 + 70 + 60 + 30 + 80 + 80 + 180 + 180 + 60 + 60 + 180 + 300 + 4 * 5 + 60, duration);
 	// every slow type has its own item: a single count of each type gives its own duration
 	for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
 		double single[ESTIMATE_VALUE_COUNT] = { 1, 0, 0, 0, 0, 0 };

@@ -1006,7 +1006,7 @@ static void process_estimation(indigo_device *device) {
 		for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
 			durations[i] = OPERATION_DURATIONS_PROPERTY->items[i].number.value;
 		}
-		estimate_outcome outcome = estimate_result(result, ok, counted, values, SETTINGS_FRAME_OVERHEAD_ITEM->number.value, SETTINGS_OPERATION_OVERHEAD_ITEM->number.value, durations, &duration);
+		estimate_outcome outcome = estimate_result(result, ok, counted, values, OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM->number.value, OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM->number.value, durations, &duration);
 		if (outcome == ESTIMATE_SCRIPT_ERROR) {
 			// the body cannot run, the task stays out of the schedule until it is edited or reset
 			task->script_error = true;

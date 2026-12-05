@@ -4314,10 +4314,10 @@ static void strategy_defaults_to_compact(void) {
 	// the settings have no DEFER item any more; the altitude limits follow SAFE_DELAY
 	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
 	REQUIRE(settings != NULL);
-	ASSERT_EQ_INT(16, settings->count);
+	ASSERT_EQ_INT(14, settings->count);
 	indigo_item *min_altitude = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME);
 	indigo_item *max_altitude = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME);
-	REQUIRE(min_altitude == settings->items + 12 && max_altitude == settings->items + 13);
+	REQUIRE(min_altitude == settings->items + 10 && max_altitude == settings->items + 11);
 	ASSERT_NEAR(20, min_altitude->number.value, 1e-9);
 	ASSERT_NEAR(0, min_altitude->number.min, 1e-9);
 	ASSERT_NEAR(90, min_altitude->number.max, 1e-9);
@@ -4336,7 +4336,7 @@ static void strategy_defaults_to_compact(void) {
 	// the lookahead follows the altitude limits: its weight 0-4, default 1, and the nights counted 1-60, default 30
 	indigo_item *lookahead_weight = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME);
 	indigo_item *lookahead_nights = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME);
-	REQUIRE(lookahead_weight == settings->items + 14 && lookahead_nights == settings->items + 15);
+	REQUIRE(lookahead_weight == settings->items + 12 && lookahead_nights == settings->items + 13);
 	ASSERT_NEAR(1, lookahead_weight->number.value, 1e-9);
 	ASSERT_NEAR(0, lookahead_weight->number.min, 1e-9);
 	ASSERT_NEAR(4, lookahead_weight->number.max, 1e-9);
@@ -5569,9 +5569,9 @@ static void views_parse_back_by_their_header(void) {
 }
 
 static void duration_estimated_measured_and_set(void) {
-	// 2 frames of 30 s with 10 s overhead each, one slew with 120 s, a 15 s wait: 215 s, 4 minutes
+	// 2 frames of 30 s with 1 s overhead each, one slew with 60 s, a 15 s wait: 137 s, 3 minutes
 	REQUIRE(upload("// @task Estimated\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.slew(1, 2); sequence.capture_batch(2, 30); sequence.wait(15); } else { sequence.wait(1); }\nsequence.start();\n"));
-	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h04 estimated", 15));
+	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h03 estimated", 15));
 	REQUIRE(upload("// @task Unknown\n// @priority low\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait_until_solar_altitude_below(91);\nsequence.start();\n"));
 	ASSERT_TRUE(wait_task("Unknown", "DURATION=1h00 default", 15));
 	ASSERT_TRUE(wait_message("The duration of task 'Unknown' cannot be estimated", 1, 5));
@@ -5587,7 +5587,7 @@ static void duration_estimated_measured_and_set(void) {
 	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h01 measured", 5));
 	// an edit discards the measurement and estimates again
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Estimated\nvar sequence = new Sequence(scheduler_task.name);\nsequence.capture_batch(10, 60);\nsequence.start();\n", INDIGO_OK_STATE, NULL));
-	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h12 estimated", 15));
+	ASSERT_TRUE(wait_task("Estimated", "DURATION=0h11 estimated", 15));
 }
 
 static bool set_operation_duration(const char *item, double value) {
@@ -5598,27 +5598,23 @@ static bool set_operation_duration(const char *item, double value) {
 	return wait_property_state(AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
 }
 
-// AGENT_SCHEDULER_OPERATION_DURATIONS: one item per slow step type with its default, OPERATION_OVERHEAD 5 s for the other steps; a change applies to the next estimate and is saved
+// AGENT_SCHEDULER_OPERATION_DURATIONS: one item per slow step type with its default, then FRAME_OVERHEAD 1 s and OPERATION_OVERHEAD 1 s for the other steps; a change applies to the next estimate and is saved
 static void operation_durations_in_the_estimate(void) {
-	static const char *names[] = { AGENT_SCHEDULER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_PRECISE_GOTO_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_SLEW_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_SYNC_CENTER_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_PARK_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_HOME_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_SLEW_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_PARK_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_OPEN_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_CLOSE_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_CALIBRATE_GUIDING_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_COOLER_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_FILTER_CHANGE_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_ROTATOR_GOTO_ITEM_NAME };
-	static const double defaults[] = { 180, 150, 120, 30, 120, 120, 180, 180, 60, 60, 180, 300, 5, 60 };
+	static const char *names[] = { AGENT_SCHEDULER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_PRECISE_GOTO_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_SLEW_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_SYNC_CENTER_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_PARK_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_HOME_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_SLEW_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_PARK_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_OPEN_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_DOME_CLOSE_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_CALIBRATE_GUIDING_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_COOLER_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_FILTER_CHANGE_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_ROTATOR_GOTO_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM_NAME, AGENT_SCHEDULER_OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM_NAME };
+	static const double defaults[] = { 180, 70, 60, 30, 80, 80, 180, 180, 60, 60, 180, 300, 5, 60, 1, 1 };
 	indigo_property *durations = snapshot(AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME);
 	REQUIRE(durations != NULL);
-	ASSERT_EQ_INT(14, durations->count);
+	ASSERT_EQ_INT(16, durations->count);
 	ASSERT_EQ_INT(INDIGO_RW_PERM, durations->perm);
-	for (int i = 0; i < 14 && i < durations->count; i++) {
+	for (int i = 0; i < 16 && i < durations->count; i++) {
 		ASSERT_STREQ(names[i], durations->items[i].name);
 		ASSERT_NEAR(defaults[i], durations->items[i].number.value, 1e-9);
 	}
 	indigo_release_property(durations);
-	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
-	REQUIRE(settings != NULL);
-	ASSERT_NEAR(5, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME)->number.value, 1e-9);
-	indigo_release_property(settings);
-	// 60 s exposure, 10 s frame overhead, a focus run of 180 s, a filter change of 5 s and an unpark of 5 s: 260 s, 5 minutes
+	// 60 s exposure, 1 s frame overhead, a focus run of 180 s, a filter change of 5 s and an unpark of 1 s: 247 s, 5 minutes
 	REQUIRE(upload("// @task Slow\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.focus(1); sequence.select_filter(\"L\"); sequence.unpark(); sequence.capture_batch(1, 60); } else { sequence.wait(1); }\nsequence.start();\n"));
 	ASSERT_TRUE(wait_task("Slow", "DURATION=0h05 estimated", 15));
-	// a focus run of 600 s gives 680 s, 12 minutes, for the next estimate; the known estimate stays
+	// a focus run of 600 s gives 667 s, 12 minutes, for the next estimate; the known estimate stays
 	REQUIRE(set_operation_duration(AGENT_SCHEDULER_OPERATION_DURATIONS_FOCUS_ITEM_NAME, 600));
 	REQUIRE(upload("// @task Slower\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.focus(1); sequence.select_filter(\"L\"); sequence.unpark(); sequence.capture_batch(1, 60); } else { sequence.wait(1); }\nsequence.start();\n"));
 	ASSERT_TRUE(wait_task("Slower", "DURATION=0h12 estimated", 15));
@@ -5642,7 +5638,7 @@ static void library_without_slow_counts_uses_the_operation_overhead(void) {
 	const char *values[] = { "var test_estimate = Sequence.prototype.estimate; Sequence.prototype.estimate = function() { var e = test_estimate.call(this); return { exposure: e.exposure, frames: e.frames, operations: e.operations + e.slow.SLEW + e.slow.FOCUS, waits: e.waits, unknown: e.unknown }; };" };
 	indigo_change_text_property(&observer, SCRIPTING_AGENT_NAME, AGENT_SCRIPTING_RUN_SCRIPT_PROPERTY_NAME, 1, items, values);
 	indigo_usleep(500000);
-	// 2 frames of 30 s with 10 s overhead each, a slew and a focus run of 5 s each, a 15 s wait: 105 s, 2 minutes
+	// 2 frames of 30 s with 1 s overhead each, a slew and a focus run of 1 s each, a 15 s wait: 79 s, 2 minutes
 	REQUIRE(upload("// @task Old counts\nvar sequence = new Sequence(scheduler_task.name);\nif (scheduler_task.estimate) { sequence.slew(1, 2); sequence.focus(1); sequence.capture_batch(2, 30); sequence.wait(15); } else { sequence.wait(1); }\nsequence.start();\n"));
 	ASSERT_TRUE(wait_task("Old counts", "DURATION=0h02 estimated", 15));
 }

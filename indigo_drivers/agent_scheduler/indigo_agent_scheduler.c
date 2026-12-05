@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000047
+#define DRIVER_VERSION 0x03000048
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -227,7 +227,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		}
 		indigo_init_number_item(TASK_PROGRESS_PROGRESS_ITEM, AGENT_SCHEDULER_TASK_PROGRESS_PROGRESS_ITEM_NAME, "Progress (%)", 0, 100, 1, 0);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_SETTINGS
-		SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME, SCHEDULER_GROUP, "Scheduler settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 16);
+		SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME, SCHEDULER_GROUP, "Scheduler settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 14);
 		if (SETTINGS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -238,8 +238,6 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(SETTINGS_ALTITUDE_WEIGHT_ITEM, AGENT_SCHEDULER_SETTINGS_ALTITUDE_WEIGHT_ITEM_NAME, "Altitude weight", 0, 4, 0.1, 1);
 		indigo_init_number_item(SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM, AGENT_SCHEDULER_SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM_NAME, "Meridian flip penalty (min)", 0, 120, 1, 10);
 		indigo_init_number_item(SETTINGS_IDLE_HOOK_DELAY_ITEM, AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, "Idle hook delay (min)", 0, 1440, 1, 30);
-		indigo_init_number_item(SETTINGS_FRAME_OVERHEAD_ITEM, AGENT_SCHEDULER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, "Estimate overhead per frame (s)", 0, 600, 1, 10);
-		indigo_init_number_item(SETTINGS_OPERATION_OVERHEAD_ITEM, AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, "Estimate overhead per operation (s)", 0, 3600, 1, 5);
 		indigo_init_number_item(SETTINGS_NIGHT_START_OFFSET_ITEM, AGENT_SCHEDULER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, "Night start offset (min)", -SCHEDULER_NIGHT_OFFSET_LIMIT, SCHEDULER_NIGHT_OFFSET_LIMIT, 1, 0);
 		indigo_init_number_item(SETTINGS_NIGHT_END_OFFSET_ITEM, AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, "Night end offset (min)", -SCHEDULER_NIGHT_OFFSET_LIMIT, SCHEDULER_NIGHT_OFFSET_LIMIT, 1, 0);
 		indigo_init_number_item(SETTINGS_SAFE_DELAY_ITEM, AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, "Safe delay (min)", 0, 1440, 0.1, 10);
@@ -249,16 +247,18 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(SETTINGS_LOOKAHEAD_NIGHTS_ITEM, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME, "Nights checked for task runnability", 1, SCHEDULER_LOOKAHEAD_MAX_NIGHTS, 1, 30);
 		set_altitude_limits(device);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_OPERATION_DURATIONS
-		// the items follow the slow step counts of SCHEDULER_ESTIMATE from ESTIMATE_SLOW_FIRST
-		OPERATION_DURATIONS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME, SCHEDULER_GROUP, "Estimate durations of slow operations", INDIGO_OK_STATE, INDIGO_RW_PERM, ESTIMATE_SLOW_COUNT);
+		// the items follow the slow step counts of SCHEDULER_ESTIMATE from ESTIMATE_SLOW_FIRST, then the two estimate overheads
+		OPERATION_DURATIONS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME, SCHEDULER_GROUP, "Estimate durations and overheads", INDIGO_OK_STATE, INDIGO_RW_PERM, ESTIMATE_SLOW_COUNT + 2);
 		if (OPERATION_DURATIONS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		static const char *duration_labels[ESTIMATE_SLOW_COUNT] = { "Focus (s)", "Precise goto (s)", "Slew (s)", "Sync and center (s)", "Mount park (s)", "Mount home (s)", "Dome slew (s)", "Dome park (s)", "Dome open (s)", "Dome close (s)", "Guiding calibration (s)", "Cooler (s)", "Filter change (s)", "Rotator goto (s)" };
-		static const double duration_defaults[ESTIMATE_SLOW_COUNT] = { 180, 150, 120, 30, 120, 120, 180, 180, 60, 60, 180, 300, 5, 60 };
+		static const double duration_defaults[ESTIMATE_SLOW_COUNT] = { 180, 70, 60, 30, 80, 80, 180, 180, 60, 60, 180, 300, 5, 60 };
 		for (int i = 0; i < ESTIMATE_SLOW_COUNT; i++) {
 			indigo_init_number_item(OPERATION_DURATIONS_PROPERTY->items + i, estimate_value_names[ESTIMATE_SLOW_FIRST + i], duration_labels[i], 0, 3600, 1, duration_defaults[i]);
 		}
+		indigo_init_number_item(OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM, AGENT_SCHEDULER_OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM_NAME, "Estimate overhead per frame (s)", 0, 600, 1, 1);
+		indigo_init_number_item(OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM, AGENT_SCHEDULER_OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM_NAME, "Estimate overhead per operation (s)", 0, 3600, 1, 1);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_DATA
 		DATA_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_SCHEDULER_DATA_PROPERTY_NAME, SCHEDULER_GROUP, "Observation data", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 3);
 		if (DATA_PROPERTY == NULL) {
