@@ -111,6 +111,10 @@
 #define CURRENT_PROPERTY					(PRIVATE_DATA->current_property)
 #define CURRENT_CURRENT_ITEM			(CURRENT_PROPERTY->items + 0)
 #define CURRENT_REASON_ITEM				(CURRENT_PROPERTY->items + 1)
+#define TASK_PROGRESS_PROPERTY		(PRIVATE_DATA->task_progress_property)
+#define TASK_PROGRESS_ELAPSED_ITEM	(TASK_PROGRESS_PROPERTY->items + 0)
+#define TASK_PROGRESS_EXPECTED_ITEM	(TASK_PROGRESS_PROPERTY->items + 1)
+#define TASK_PROGRESS_PROGRESS_ITEM	(TASK_PROGRESS_PROPERTY->items + 2)
 #define SETTINGS_PROPERTY					(PRIVATE_DATA->settings_property)
 #define SETTINGS_IDLE_CHECK_ITEM	(SETTINGS_PROPERTY->items + 0)
 #define SETTINGS_STOP_TIMEOUT_ITEM	(SETTINGS_PROPERTY->items + 1)
@@ -214,11 +218,12 @@ typedef enum {
 	PUBLISH_TASK_LIST_UPDATE = 1 << 2,
 	PUBLISH_STATE = 1 << 3,
 	PUBLISH_CURRENT = 1 << 4,
-	PUBLISH_HISTORY = 1 << 5,
-	PUBLISH_PLAN = 1 << 6,
-	PUBLISH_TIMELINE = 1 << 7,
+	PUBLISH_TASK_PROGRESS = 1 << 5,
+	PUBLISH_HISTORY = 1 << 6,
+	PUBLISH_PLAN = 1 << 7,
+	PUBLISH_TIMELINE = 1 << 8,
 	// two bits per role, define and update, from PUBLISH_SELECTORS on
-	PUBLISH_SELECTORS = 1 << 8
+	PUBLISH_SELECTORS = 1 << 9
 } publish_bit;
 
 #define PUBLISH_SELECTOR_DEFINE(role)	(PUBLISH_SELECTORS << (2 * (role)))
@@ -259,6 +264,7 @@ typedef struct {
 	indigo_property *pause_process_property;
 	indigo_property *state_property;
 	indigo_property *current_property;
+	indigo_property *task_progress_property;
 	indigo_property *settings_property;
 	indigo_property *operation_durations_property;
 	indigo_property *data_property;
@@ -370,6 +376,9 @@ typedef struct {
 	run_phase phase;
 	run_kind kind;
 	time_t run_start;
+	// AGENT_SCHEDULER_TASK_PROGRESS.ELAPSED leaves out the pauses of the current run: the seconds of the pauses that ended and the start of the pause in progress, 0 for none
+	time_t run_paused;
+	time_t run_pause_start;
 	// the run number of the run ID "#<task ID>.<run>" of the current run, taken from the task's next run number at the start
 	int run_id;
 	int current;

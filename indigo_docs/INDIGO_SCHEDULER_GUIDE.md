@@ -1482,10 +1482,21 @@ Its items count the tasks:
 | `CURRENT` | The run in progress, its run ID and the task or hook name, for example `#12.2 Orion Nebula`; empty when none runs |
 | `REASON` | Why nothing runs now. When the tasks only wait for their constraints, or `VISIBILITY` waits for a better time, it names the next planned run and its start time, or says `no task can run tonight`; why each task waits is in the task list |
 
+`AGENT_SCHEDULER_TASK_PROGRESS` says how far the running task or hook has come. It is Busy while a run is in progress and Ok with all values 0 when nothing runs:
+
+| Item | Meaning |
+|---|---|
+| `ELAPSED` | Seconds since the run started, without the time the scheduler was paused |
+| `EXPECTED` | The expected duration of the run in seconds, the `DURATION` of the task list |
+| `PROGRESS` | `ELAPSED` as a percentage of `EXPECTED`, at most 99 |
+
+The progress is only as good as the task's duration estimate or measurement: it compares the time since the start with `EXPECTED` and does not follow the steps of the sequence. With `@duration` or the measured duration of an earlier run it is close, with an estimate it is as good as the estimate, and with the default of 60 min it is only a rough guide. A run that takes longer than expected stays at 99 % until it ends.
+
 ```
 indigo_prop_tool get_state "Scheduler Agent.AGENT_SCHEDULER_STATE"
 indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_STATE.DONE;FAILED;URGENT_DONE;URGENT_FAILED;TOTAL"
 indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_CURRENT.CURRENT;REASON"
+indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_TASK_PROGRESS.ELAPSED;EXPECTED;PROGRESS"
 ```
 
 See also: [Starting, stopping and restarting](#starting-stopping-and-restarting).
@@ -1750,6 +1761,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_ABORT_PROCESS` | switch | `ABORT` | Abort the running task and stop the scheduler. Busy until the scheduler has stopped |
 | `AGENT_SCHEDULER_STATE` | number | `DONE`, `FAILED`, `URGENT_DONE`, `URGENT_FAILED`, `TOTAL` | Scheduler state and task counters |
 | `AGENT_SCHEDULER_CURRENT` | text | `CURRENT`, `REASON` | What runs now, by run ID and name, and why nothing runs |
+| `AGENT_SCHEDULER_TASK_PROGRESS` | number, read-only | `ELAPSED`, `EXPECTED`, `PROGRESS` | The progress of the running task or hook |
 | `AGENT_SCHEDULER_TASKS` | text, read-only | `HEADER`, one per task | The task list, see [Views](#views) |
 | `AGENT_SCHEDULER_PLAN` | text, read-only | `HEADER`, `NIGHT`, `ENTRIES` | The night plan |
 | `AGENT_SCHEDULER_TIMELINE` | text, read-only | `HEADER`, `ENTRIES` | The recent history, the running run and the night plan, oldest first |

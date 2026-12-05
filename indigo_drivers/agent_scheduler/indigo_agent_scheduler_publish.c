@@ -97,6 +97,9 @@ void publish_pending(indigo_device *device) {
 	if (mask & PUBLISH_CURRENT) {
 		indigo_update_property(device, CURRENT_PROPERTY, NULL);
 	}
+	if (mask & PUBLISH_TASK_PROGRESS) {
+		indigo_update_property(device, TASK_PROGRESS_PROPERTY, NULL);
+	}
 	if (mask & PUBLISH_HISTORY) {
 		indigo_update_property(device, HISTORY_PROPERTY, NULL);
 	}
@@ -675,6 +678,28 @@ static void update_current(indigo_device *device) {
 	}
 }
 
+// SCHEDULER.md "Progress": Busy with the time since the start of the running task or hook without its pauses, its expected duration and their ratio, at most 99 %; Ok with zero values when nothing runs
+static void update_task_progress(indigo_device *device, time_t now) {
+	indigo_property_state state = INDIGO_OK_STATE;
+	double elapsed = 0, expected = 0, progress = 0;
+	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current >= 0) {
+		state = INDIGO_BUSY_STATE;
+		time_t paused = PRIVATE_DATA->run_paused + (PRIVATE_DATA->run_pause_start != 0 ? now - PRIVATE_DATA->run_pause_start : 0);
+		elapsed = fmax(0, (double)(now - PRIVATE_DATA->run_start - paused));
+		expected = task_duration(PRIVATE_DATA->tasks + PRIVATE_DATA->current, NULL);
+		progress = fmin(99, floor(100 * elapsed / expected));
+	}
+	if (TASK_PROGRESS_PROPERTY->state != state || TASK_PROGRESS_ELAPSED_ITEM->number.value != elapsed || TASK_PROGRESS_EXPECTED_ITEM->number.value != expected || TASK_PROGRESS_PROGRESS_ITEM->number.value != progress) {
+		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
+		TASK_PROGRESS_PROPERTY->state = state;
+		TASK_PROGRESS_ELAPSED_ITEM->number.value = elapsed;
+		TASK_PROGRESS_EXPECTED_ITEM->number.value = expected;
+		TASK_PROGRESS_PROGRESS_ITEM->number.value = progress;
+		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+		publish(device, PUBLISH_TASK_PROGRESS);
+	}
+}
+
 // the NIGHT item of the plan: "<night date> | dusk <time> | dawn <time> | plan end <time>", a time not known is "-"; empty before the first plan
 static void plan_night_text(indigo_device *device, char *text, size_t size) {
 	char start[SCHEDULER_ISO_SIZE] = "-", end[SCHEDULER_ISO_SIZE] = "-", plan_end[SCHEDULER_ISO_SIZE];
@@ -699,6 +724,7 @@ void publish_views(indigo_device *device, time_t now) {
 	build_task_list(device, &model);
 	update_counters(device);
 	update_current(device);
+	update_task_progress(device, now);
 	char night[INDIGO_VALUE_SIZE];
 	plan_night_text(device, night, sizeof(night));
 	if (set_view_text(device, PLAN_NIGHT_ITEM, night)) {

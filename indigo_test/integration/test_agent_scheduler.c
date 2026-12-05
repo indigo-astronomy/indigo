@@ -9400,6 +9400,59 @@ static void urgent_task_is_held_while_paused(void) {
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
+// -------------------------------------------------------------------------------- Task progress
+
+// the values of AGENT_SCHEDULER_TASK_PROGRESS: ELAPSED, EXPECTED, PROGRESS; false when it is not defined
+static bool task_progress(indigo_property_state *state, double values[3]) {
+	indigo_property *property = snapshot(AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME);
+	bool found = property != NULL && property->count == 3;
+	if (found) {
+		*state = property->state;
+		for (int i = 0; i < 3; i++) {
+			values[i] = property->items[i].number.value;
+		}
+	}
+	indigo_release_property(property);
+	return found;
+}
+
+// Ok with zero values while nothing runs; Busy during a run with the seconds since its start, the expected duration (@duration 1 is 60 s) and their ratio in percent; Ok with zero values after the end
+static void task_progress_follows_a_run(void) {
+	indigo_property_state state = INDIGO_IDLE_STATE;
+	double values[3] = { -1, -1, -1 };
+	REQUIRE(task_progress(&state, values));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, state);
+	ASSERT_TRUE(values[0] == 0 && values[1] == 0 && values[2] == 0);
+	REQUIRE(upload("// @task Work\n// @duration 1\n" BODY_WAIT(6)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	bool busy = false;
+	for (int i = 0; i < 1500 && !busy; i++) {
+		busy = task_progress(&state, values) && state == INDIGO_BUSY_STATE && values[0] >= 3;
+		indigo_usleep(10000);
+	}
+	REQUIRE(busy);
+	ASSERT_NEAR(60, values[1], 0);
+	ASSERT_NEAR(floor(100 * values[0] / 60), values[2], 1);
+	// ELAPSED stands still while the scheduler is paused
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
+	indigo_usleep(1000000);
+	double paused[3] = { 0 };
+	REQUIRE(task_progress(&state, paused));
+	indigo_usleep(3000000);
+	REQUIRE(task_progress(&state, values));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state);
+	ASSERT_NEAR(paused[0], values[0], 0);
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 20));
+	bool idle = false;
+	for (int i = 0; i < 500 && !idle; i++) {
+		idle = task_progress(&state, values) && state == INDIGO_OK_STATE && values[0] == 0 && values[1] == 0 && values[2] == 0;
+		indigo_usleep(10000);
+	}
+	ASSERT_TRUE(idle);
+}
+
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
@@ -9669,6 +9722,7 @@ static const indigo_test_case cases[] = {
 	{ "abort_while_paused", abort_while_paused },
 	{ "urgent_task_is_held_while_paused", urgent_task_is_held_while_paused },
 	{ "pause_while_starting_reaches_the_sequence", pause_while_starting_reaches_the_sequence },
+	{ "task_progress_follows_a_run", task_progress_follows_a_run },
 };
 
 static const char *case_filter = NULL;

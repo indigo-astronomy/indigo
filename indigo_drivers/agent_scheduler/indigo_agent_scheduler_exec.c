@@ -336,7 +336,19 @@ void stop_scheduler(indigo_device *device, indigo_property_state state, const ch
 }
 
 // AGENT_PAUSE_PROCESS is Busy with PAUSE_WAIT on while the scheduler is paused, Ok with it off otherwise
+// the pauses of the current run are left out of AGENT_SCHEDULER_TASK_PROGRESS.ELAPSED; a hook exempt from the pause goes on, so its time counts
+static void count_pause(indigo_device *device, bool paused) {
+	time_t now = time(NULL);
+	if (paused && PRIVATE_DATA->run_pause_start == 0 && PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current >= 0 && !scheduler_pause_exempt(PRIVATE_DATA->kind)) {
+		PRIVATE_DATA->run_pause_start = now;
+	} else if (!paused && PRIVATE_DATA->run_pause_start != 0) {
+		PRIVATE_DATA->run_paused += now - PRIVATE_DATA->run_pause_start;
+		PRIVATE_DATA->run_pause_start = 0;
+	}
+}
+
 void set_paused(indigo_device *device, bool paused, const char *message) {
+	count_pause(device, paused);
 	PRIVATE_DATA->paused = paused;
 	PAUSE_PROCESS_WAIT_ITEM->sw.value = paused;
 	PAUSE_PROCESS_PROPERTY->state = paused ? INDIGO_BUSY_STATE : INDIGO_OK_STATE;
@@ -670,11 +682,14 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->current = slot;
 	PRIVATE_DATA->kind = kind;
 	PRIVATE_DATA->run_start = time(NULL);
+	PRIVATE_DATA->run_paused = PRIVATE_DATA->run_pause_start = 0;
 	// every start, of a task or a hook, takes the next run number of the task; it is saved with the status at the end of the run
 	PRIVATE_DATA->run_id = task->next_run++;
 	begin_run_record(device, task, kind);
 	apply_context(device, task);
 	set_phase(device, RUN_STARTING);
+	// a run that starts while the scheduler is paused is paused from its start, except a hook exempt from the pause
+	count_pause(device, PRIVATE_DATA->paused);
 	PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTINGS_START_TIMEOUT_ITEM->number.value;
 	PRIVATE_DATA->due.plan_dirty = true;
 	set_reason(device, "");
