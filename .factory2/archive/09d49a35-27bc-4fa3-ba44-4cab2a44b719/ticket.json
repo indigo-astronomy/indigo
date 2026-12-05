@@ -1,0 +1,506 @@
+{
+  "schema_version": 1,
+  "ticket_id": "09d49a35-27bc-4fa3-ba44-4cab2a44b719",
+  "revision": 23,
+  "title": "indigo_agent_scheduler: estimate overheads in AGENT_SCHEDULER_OPERATION_DURATIONS, new default operation durations",
+  "description": "Owner decision: the two estimate overheads move from AGENT_SCHEDULER_SETTINGS to AGENT_SCHEDULER_OPERATION_DURATIONS, and some default durations change. Behaviour of the estimate formula is otherwise unchanged (estimate = exposure + frames x FRAME_OVERHEAD + operations x OPERATION_OVERHEAD + waits + sum of slow steps x their durations).\n\n1. Move FRAME_OVERHEAD and OPERATION_OVERHEAD (item names unchanged) from AGENT_SCHEDULER_SETTINGS to AGENT_SCHEDULER_OPERATION_DURATIONS (they are saved with the configuration there, like the other durations). Rename the item-name macros in indigo_libs/indigo/indigo_names.h to the AGENT_SCHEDULER_OPERATION_DURATIONS_..._ITEM_NAME pattern; adjust the item counts and index macros of both properties in indigo_agent_scheduler_internal.h and indigo_agent_scheduler.c, and every reader (estimate in indigo_agent_scheduler_exec.c, change handling in indigo_agent_scheduler_commands.c, persistence if any).\n2. New defaults:\n   - FRAME_OVERHEAD: 1 s (was 10)\n   - OPERATION_OVERHEAD: 1 s (was 5)\n   - SLEW: 60 s (was 120)\n   - PRECISE_GOTO: 70 s (was 150)\n   - PARK (mount): 80 s (was 120)\n   - HOME (mount): 80 s (was 120)\n   Ranges stay as they are.\n3. Update the tests that refer to these items or depend on the defaults (unit and integration, including expected estimate values), the benchmark if it uses them, indigo_docs/PROPERTIES.md (both property rows), indigo_docs/INDIGO_SCHEDULER_GUIDE.md and indigo_drivers/agent_scheduler/doc/SCHEDULER.md (settings tables, the estimate formula, the defaults listed in prose).\n4. A saved configuration from before the change still holds FRAME_OVERHEAD and OPERATION_OVERHEAD under AGENT_SCHEDULER_SETTINGS; they are then ignored and the new defaults apply. Note this in the ticket report; no migration code unless the owner asks.\n5. Bump DRIVER_VERSION. Final run with python3 tools/run_driver_test.py agent_scheduler. Keep the patch focused.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T13:34:00.651533Z",
+  "status": "closed",
+  "branch": "ticket/09d49a35-27bc-4fa3-ba44-4cab2a44b719",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1b5b897a-0554-4e35-ba10-fc05e33c8737",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T14:52:11.690569Z",
+          "last_activity_at": "2026-12-05T15:27:30.479390Z",
+          "ended_at": "2026-12-05T15:27:30.479390Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2118788.821,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T14:52:11.690569Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/09d49a35-27bc-4fa3-ba44-4cab2a44b719"
+        },
+        {
+          "at": "2026-12-05T15:27:30.479390Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2118788.821,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "8513a9ee-b5b5-4358-85e5-b869eea38a4d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b213e776-f9dc-4b3e-ac9f-3301ee8073b9",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T15:27:30.479423Z",
+          "last_activity_at": "2026-12-05T15:28:40.450239Z",
+          "ended_at": "2026-12-05T15:28:40.450239Z",
+          "outcome": {
+            "summary": "Pass. Items moved correctly: AGENT_SCHEDULER_SETTINGS count 16->14 with index macros 7..13 contiguous and matching init order; AGENT_SCHEDULER_OPERATION_DURATIONS count ESTIMATE_SLOW_COUNT+2 with FRAME_OVERHEAD/OPERATION_OVERHEAD at ESTIMATE_SLOW_COUNT and +1; the duration loop in exec.c still reads only the first ESTIMATE_SLOW_COUNT items. Defaults verified: FRAME_OVERHEAD 1, OPERATION_OVERHEAD 1, PRECISE_GOTO 70, SLEW 60, PARK 80, HOME 80; ranges unchanged (0-600, 0-3600, 0-3600). Every reader updated (exec.c estimate; commands.c generic copy handler covers both; persist.c saves the whole property; no UI, benchmark or other references). Item-name macros renamed in indigo_names.h, values unchanged. Test expectation changes recomputed and correct (137 s->0h03, 610 s->0h11, 247 s->0h05, 667 s->0h12, 79 s->0h02); unit defaults sum updated. Docs (PROPERTIES.md both rows, guide, SCHEDULER.md) consistent. DRIVER_VERSION 0x47->0x48. Reran operation_durations_in_the_estimate, duration_estimated_measured_and_set, library_without_slow_counts_uses_the_operation_overhead, strategy_defaults_to_compact: all pass. Nits, not blocking: commands.c:930 comment 'like the overheads, the durations apply...' is now slightly stale since the overheads are in this property; guide example 'FOCUS=240;SLEW=60' (INDIGO_SCHEDULER_GUIDE.md:1448) now sets SLEW to its default.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 69970.816,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T15:27:30.479423Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-05T15:28:40.450239Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Items moved correctly: AGENT_SCHEDULER_SETTINGS count 16->14 with index macros 7..13 contiguous and matching init order; AGENT_SCHEDULER_OPERATION_DURATIONS count ESTIMATE_SLOW_COUNT+2 with FRAME_OVERHEAD/OPERATION_OVERHEAD at ESTIMATE_SLOW_COUNT and +1; the duration loop in exec.c still reads only the first ESTIMATE_SLOW_COUNT items. Defaults verified: FRAME_OVERHEAD 1, OPERATION_OVERHEAD 1, PRECISE_GOTO 70, SLEW 60, PARK 80, HOME 80; ranges unchanged (0-600, 0-3600, 0-3600). Every reader updated (exec.c estimate; commands.c generic copy handler covers both; persist.c saves the whole property; no UI, benchmark or other references). Item-name macros renamed in indigo_names.h, values unchanged. Test expectation changes recomputed and correct (137 s->0h03, 610 s->0h11, 247 s->0h05, 667 s->0h12, 79 s->0h02); unit defaults sum updated. Docs (PROPERTIES.md both rows, guide, SCHEDULER.md) consistent. DRIVER_VERSION 0x47->0x48. Reran operation_durations_in_the_estimate, duration_estimated_measured_and_set, library_without_slow_counts_uses_the_operation_overhead, strategy_defaults_to_compact: all pass. Nits, not blocking: commands.c:930 comment 'like the overheads, the durations apply...' is now slightly stale since the overheads are in this property; guide example 'FOCUS=240;SLEW=60' (INDIGO_SCHEDULER_GUIDE.md:1448) now sets SLEW to its default."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Items moved correctly: AGENT_SCHEDULER_SETTINGS count 16->14 with index macros 7..13 contiguous and matching init order; AGENT_SCHEDULER_OPERATION_DURATIONS count ESTIMATE_SLOW_COUNT+2 with FRAME_OVERHEAD/OPERATION_OVERHEAD at ESTIMATE_SLOW_COUNT and +1; the duration loop in exec.c still reads only the first ESTIMATE_SLOW_COUNT items. Defaults verified: FRAME_OVERHEAD 1, OPERATION_OVERHEAD 1, PRECISE_GOTO 70, SLEW 60, PARK 80, HOME 80; ranges unchanged (0-600, 0-3600, 0-3600). Every reader updated (exec.c estimate; commands.c generic copy handler covers both; persist.c saves the whole property; no UI, benchmark or other references). Item-name macros renamed in indigo_names.h, values unchanged. Test expectation changes recomputed and correct (137 s->0h03, 610 s->0h11, 247 s->0h05, 667 s->0h12, 79 s->0h02); unit defaults sum updated. Docs (PROPERTIES.md both rows, guide, SCHEDULER.md) consistent. DRIVER_VERSION 0x47->0x48. Reran operation_durations_in_the_estimate, duration_estimated_measured_and_set, library_without_slow_counts_uses_the_operation_overhead, strategy_defaults_to_compact: all pass. Nits, not blocking: commands.c:930 comment 'like the overheads, the durations apply...' is now slightly stale since the overheads are in this property; guide example 'FOCUS=240;SLEW=60' (INDIGO_SCHEDULER_GUIDE.md:1448) now sets SLEW to its default.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 69970.816,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "65ac31ea-b4a4-4731-b9b1-93b5a322c2f1",
+      "event": "ticket/created",
+      "at": "2026-12-05T13:34:00.652312Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2d7afa8f-3f8f-4601-bc9e-d1cd52fb0c35",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T13:34:00.795776Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7eaa93a9-8aa1-4536-95ef-bde179ab43e9",
+      "event": "task/progress",
+      "at": "2026-12-05T14:52:11.690684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Implementation started on branch ticket/09d49a35-27bc-4fa3-ba44-4cab2a44b719"
+    },
+    {
+      "event_id": "e49da88d-3451-4495-903f-8eb579a650de",
+      "event": "ticket/started",
+      "at": "2026-12-05T14:52:11.691311Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/09d49a35-27bc-4fa3-ba44-4cab2a44b719",
+      "base": "master"
+    },
+    {
+      "event_id": "21de1343-bda4-4372-8e55-e41b12259bae",
+      "event": "task/progress",
+      "at": "2026-12-05T14:52:29.326619Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Implementer launched",
+      "attempt_id": "1b5b897a-0554-4e35-ba10-fc05e33c8737",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6a30d239-3b80-4f3f-89f7-2b36682f63a8",
+      "event": "task/progress",
+      "at": "2026-12-05T14:55:57.951531Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Code, tests and docs edited; running flow check"
+    },
+    {
+      "event_id": "0838b7d3-4f67-4eb0-b334-9c26cc5c1077",
+      "event": "task/progress",
+      "at": "2026-12-05T14:55:58.811920Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "19fef10a-3b84-4d0c-a4e2-28c7fea74ec9",
+      "event": "task/progress",
+      "at": "2026-12-05T14:55:58.850163Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8811b7c6-bea2-41df-8ea6-6bab2f7a4721",
+      "event": "task/progress",
+      "at": "2026-12-05T14:55:58.854840Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "919cae5c-db61-40e1-a859-ccfd56936119",
+      "event": "task/progress",
+      "at": "2026-12-05T15:03:51.031808Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "07c4d747-d1df-43ce-ba13-0f38e1acab15",
+      "event": "check/passed",
+      "at": "2026-12-05T15:03:51.037580Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3348fd105942372aa1a615ef8bff7d2c9e87d2c3",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7bdb2377-6e95-4027-a30b-f71307412bfb",
+      "event": "task/progress",
+      "at": "2026-12-05T15:04:04.357783Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Final recorded run: tools/run_driver_test.py agent_scheduler"
+    },
+    {
+      "event_id": "74eb139e-fe9e-489a-b5e9-5423946fd99f",
+      "event": "task/progress",
+      "at": "2026-12-05T15:20:57.337601Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "28efcabf-3a0e-47da-8017-605244bd039e",
+      "event": "task/progress",
+      "at": "2026-12-05T15:20:57.376935Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "82a8821a-dfa7-4d0e-954f-506b44d046b7",
+      "event": "task/progress",
+      "at": "2026-12-05T15:20:57.382065Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c1f129ec-16d6-41fc-be53-cecd271970b4",
+      "event": "task/progress",
+      "at": "2026-12-05T15:26:48.036891Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "77aa9b66-1a87-48de-ad5f-b7ab44d97ea6",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "310ccdf1-b36a-4665-b6bd-35d9642b35cb",
+      "event": "check/passed",
+      "at": "2026-12-05T15:26:48.041632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1dc2472fdcdb8b705aa5a18890c49ca722fb734f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "b6245de5-da14-4bf3-887e-49c7a7de82e9",
+      "event": "task/progress",
+      "at": "2026-12-05T15:27:30.479486Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8513a9ee-b5b5-4358-85e5-b869eea38a4d",
+      "text": "Review started"
+    },
+    {
+      "event_id": "258c1c43-44c3-4978-8d86-ffbe37be5127",
+      "event": "review/started",
+      "at": "2026-12-05T15:27:30.480056Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "08b6042d-ff08-424b-8128-02226fde4ba6",
+      "event": "task/progress",
+      "at": "2026-12-05T15:27:34.488695Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8513a9ee-b5b5-4358-85e5-b869eea38a4d",
+      "text": "Reviewer launched",
+      "attempt_id": "b213e776-f9dc-4b3e-ac9f-3301ee8073b9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f0b731f1-ec22-437a-b8ca-d6d1c847f323",
+      "event": "task/progress",
+      "at": "2026-12-05T15:28:19.811944Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8513a9ee-b5b5-4358-85e5-b869eea38a4d",
+      "text": "Running targeted scheduler integration cases (durations, settings)"
+    },
+    {
+      "event_id": "1a76e7df-e454-417d-a2ef-204a34c0bc65",
+      "event": "task/progress",
+      "at": "2026-12-05T15:28:40.450315Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8513a9ee-b5b5-4358-85e5-b869eea38a4d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0b7b179e-a576-4329-8b99-639c573edc58",
+      "event": "review/passed",
+      "at": "2026-12-05T15:28:40.450955Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8513a9ee-b5b5-4358-85e5-b869eea38a4d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1dc2472fdcdb8b705aa5a18890c49ca722fb734f"
+    },
+    {
+      "event_id": "feb22b89-e262-43d8-8dfc-eaaa1fee9691",
+      "event": "ticket/note",
+      "at": "2026-12-05T17:02:42.843560Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Compatibility: a configuration saved before this change holds FRAME_OVERHEAD and OPERATION_OVERHEAD under AGENT_SCHEDULER_SETTINGS; they are ignored and the new 1 s defaults in AGENT_SCHEDULER_OPERATION_DURATIONS apply. No migration code. Owner committed as-is; open observations not addressed here: agent_planner keeps its own overheads/durations with the old defaults; commands.c:930 comment and guide example SLEW=60 (now the default) slightly stale.",
+      "tokens": null
+    },
+    {
+      "event_id": "9f881478-628e-46bf-aaff-de2b5d738e49",
+      "event": "ticket/closed",
+      "at": "2026-12-05T17:02:43.407018Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-05T17:02:43.406985Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "68180527c9a76ecb740474cfc9695b9fb0b8659f"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3348fd105942372aa1a615ef8bff7d2c9e87d2c3",
+        "tree": "ba3e934c40e04764c672a89e21928c319f209698",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T14:55:58.849464Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/09d49a35-27bc-4fa3-ba44-4cab2a44b719/ba3e934c40e0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3348fd105942372aa1a615ef8bff7d2c9e87d2c3",
+        "tree": "ba3e934c40e04764c672a89e21928c319f209698",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T15:03:51.030311Z",
+        "duration_s": 472.2,
+        "log": "/tmp/factory-flow/09d49a35-27bc-4fa3-ba44-4cab2a44b719/ba3e934c40e0-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1dc2472fdcdb8b705aa5a18890c49ca722fb734f",
+        "tree": "df4e96b84022b00e3e1a2589ef06320d4049f7f6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T15:20:57.376022Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/09d49a35-27bc-4fa3-ba44-4cab2a44b719/df4e96b84022-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "1dc2472fdcdb8b705aa5a18890c49ca722fb734f",
+        "tree": "df4e96b84022b00e3e1a2589ef06320d4049f7f6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-05T15:26:48.036085Z",
+        "duration_s": 350.7,
+        "log": "/tmp/factory-flow/09d49a35-27bc-4fa3-ba44-4cab2a44b719/df4e96b84022-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Items moved correctly: AGENT_SCHEDULER_SETTINGS count 16->14 with index macros 7..13 contiguous and matching init order; AGENT_SCHEDULER_OPERATION_DURATIONS count ESTIMATE_SLOW_COUNT+2 with FRAME_OVERHEAD/OPERATION_OVERHEAD at ESTIMATE_SLOW_COUNT and +1; the duration loop in exec.c still reads only the first ESTIMATE_SLOW_COUNT items. Defaults verified: FRAME_OVERHEAD 1, OPERATION_OVERHEAD 1, PRECISE_GOTO 70, SLEW 60, PARK 80, HOME 80; ranges unchanged (0-600, 0-3600, 0-3600). Every reader updated (exec.c estimate; commands.c generic copy handler covers both; persist.c saves the whole property; no UI, benchmark or other references). Item-name macros renamed in indigo_names.h, values unchanged. Test expectation changes recomputed and correct (137 s->0h03, 610 s->0h11, 247 s->0h05, 667 s->0h12, 79 s->0h02); unit defaults sum updated. Docs (PROPERTIES.md both rows, guide, SCHEDULER.md) consistent. DRIVER_VERSION 0x47->0x48. Reran operation_durations_in_the_estimate, duration_estimated_measured_and_set, library_without_slow_counts_uses_the_operation_overhead, strategy_defaults_to_compact: all pass. Nits, not blocking: commands.c:930 comment 'like the overheads, the durations apply...' is now slightly stale since the overheads are in this property; guide example 'FOCUS=240;SLEW=60' (INDIGO_SCHEDULER_GUIDE.md:1448) now sets SLEW to its default.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "1dc2472fdcdb8b705aa5a18890c49ca722fb734f",
+        "tree": "df4e96b84022b00e3e1a2589ef06320d4049f7f6",
+        "at": "2026-12-05T15:28:40.450214Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-05T17:02:42.842917Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Compatibility: a configuration saved before this change holds FRAME_OVERHEAD and OPERATION_OVERHEAD under AGENT_SCHEDULER_SETTINGS; they are ignored and the new 1 s defaults in AGENT_SCHEDULER_OPERATION_DURATIONS apply. No migration code. Owner committed as-is; open observations not addressed here: agent_planner keeps its own overheads/durations with the old defaults; commands.c:930 comment and guide example SLEW=60 (now the default) slightly stale.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "68180527c9a76ecb740474cfc9695b9fb0b8659f",
+      "tree": "df4e96b84022b00e3e1a2589ef06320d4049f7f6",
+      "base": "master",
+      "at": "2026-12-05T17:02:43.077992Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T13:34:00.651533Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T13:34:00.795740Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2188759.637,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 29,
+    "sha256": "485b61470ecd69969a41956f36b9ef9b231ec4d798bb3f35856228e79c90dda7"
+  }
+}
