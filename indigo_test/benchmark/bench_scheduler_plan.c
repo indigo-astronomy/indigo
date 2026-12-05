@@ -89,15 +89,25 @@
 // on the last one, rising when not on the first night, all season otherwise.
 // A task with runs left whose last such night has passed when the season ends
 // is lost; one still able to run is unfinished. Reported per strategy and
-// weight: tasks completed, lost and unfinished, the setting tasks completed and
-// lost, the work done (runs and hours), the idle dark time (the astronomical
-// night, Sun below -18 degrees, not covered by a task run; hooks count as
-// idle) in total and per night, the mean and duration-weighted run quality,
+// weight: tasks completed, lost and unfinished, the tasks that got no run at
+// all in the season, the setting tasks completed and lost, the work done (runs
+// and hours), the idle dark time (the astronomical night, Sun below -18
+// degrees, not covered by a task run; hooks count as idle) in total and per
+// night, the mean and duration-weighted run quality,
 // meridian flips, constraint violations, plan changes and the plan time (mean,
 // p95, max, every plan of the season), then for every setting task its
 // runnable nights and, per strategy and weight, the night it was completed or
 // the runs left when its season ended. The weather is always clear. Only the
 // plan times and the total time of the season vary from run to run.
+//
+// The backlog is overloaded on purpose, its work is about 140 % of the dark
+// time, so some tasks must lose. Every start goes to the best class and score
+// and nothing grows for a task that keeps waiting, so a task beaten at every
+// start gets no run at all; with this backlog 14 to 15 tasks do, for example
+// S4, a high declination target past the meridian at dusk next to lower
+// targets of the same right ascension. This is the expected result of the
+// overload, not a defect; a user makes such a task run by raising its
+// @priority.
 //
 // The full task table follows: a night of 1024 random tasks (the task limit of
 // the agent, which the plan takes whole) executed with COMPACT and VISIBILITY,
@@ -628,7 +638,7 @@ static int season_first[MAX_TASKS], season_last[MAX_TASKS], season_count[MAX_TAS
 // the result of one season of a strategy at one weight
 typedef struct {
 	night_result total;
-	int completed, lost, unfinished;
+	int completed, lost, unfinished, zero_runs;
 	double idle;
 	int completed_night[MAX_TASKS];
 	int runs_left[MAX_TASKS];
@@ -752,6 +762,9 @@ static void run_season(strategy kind, double weight, int nights, season_result *
 	season_samples = NULL;
 	for (int i = 0; i < task_count; i++) {
 		result->runs_left[i] = state[i].runs_left;
+		if (season_first[i] >= 0 && state[i].runs_left == headers[i].repeat) {
+			result->zero_runs++;
+		}
 		if (state[i].runs_left <= 0) {
 			result->completed++;
 		} else if (season_last[i] < nights - 1) {
@@ -812,7 +825,7 @@ static void season(int nights, const double *weights, int weight_count) {
 				}
 			}
 			const night_result *total = &result->total;
-			printf("%-15s weight %-4g tasks completed %2d lost %2d unfinished %2d  setting completed %2d lost %2d  work %4d runs %6.1f h  idle %6.1f h (%5.1f min/night)  mean quality %5.1f %%  weighted quality %5.1f %%  flips %4d  violations %d  plan changes %4d\n", strategy_names[kind], weights[w], result->completed, result->lost, result->unfinished, setting_completed, setting_lost, total->runs, total->duration / 3600, result->idle / 3600, result->idle / 60 / nights, total->runs > 0 ? total->quality / total->runs : 0, total->duration > 0 ? total->weighted / total->duration : 0, total->flips, total->violations, total->changes);
+			printf("%-15s weight %-4g tasks completed %2d lost %2d unfinished %2d  no run %2d  setting completed %2d lost %2d  work %4d runs %6.1f h  idle %6.1f h (%5.1f min/night)  mean quality %5.1f %%  weighted quality %5.1f %%  flips %4d  violations %d  plan changes %4d\n", strategy_names[kind], weights[w], result->completed, result->lost, result->unfinished, result->zero_runs, setting_completed, setting_lost, total->runs, total->duration / 3600, result->idle / 3600, result->idle / 60 / nights, total->runs > 0 ? total->quality / total->runs : 0, total->duration > 0 ? total->weighted / total->duration : 0, total->flips, total->violations, total->changes);
 		}
 	}
 	// the plan times vary from run to run, they follow the deterministic results

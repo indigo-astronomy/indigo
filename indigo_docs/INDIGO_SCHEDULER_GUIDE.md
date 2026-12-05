@@ -380,6 +380,8 @@ Even at the highest weights, the bonuses never lift a task into a higher class.
 
 **Equal scores.** When two tasks have the same score, the task with the lower task ID wins, that is the older task. To prefer a task, raise its `@priority` level.
 
+**When not every task fits.** If your tasks need more dark time than the nights give, some tasks must wait. In both strategies the higher class wins first; within a class COMPACT picks the best score and VISIBILITY the best plan quality. Nothing grows for a task that keeps waiting, so a task that keeps losing can get no runs at all, night after night. A typical case is a high-declination target that is already past the meridian at dusk, next to lower-declination targets at the same right ascension. They set sooner, so their setting bonus is larger. They also stand closer to their own culmination altitude, so their altitude bonus is larger. To make sure such a task runs, raise its `@priority` level, or its class when the level is not enough.
+
 **A bonus is not a condition.** Bonuses only rank the tasks that can run now. A task with no bonus still starts when it has the best score, or when it is the only task that can run. Only the constraints decide whether a task can run.
 
 **Urgent tasks.** The class `urgent` works differently. The level of an urgent task is ignored.
