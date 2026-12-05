@@ -112,9 +112,7 @@
 #define CURRENT_CURRENT_ITEM			(CURRENT_PROPERTY->items + 0)
 #define CURRENT_REASON_ITEM				(CURRENT_PROPERTY->items + 1)
 #define TASK_PROGRESS_PROPERTY		(PRIVATE_DATA->task_progress_property)
-#define TASK_PROGRESS_ELAPSED_ITEM	(TASK_PROGRESS_PROPERTY->items + 0)
-#define TASK_PROGRESS_EXPECTED_ITEM	(TASK_PROGRESS_PROPERTY->items + 1)
-#define TASK_PROGRESS_PROGRESS_ITEM	(TASK_PROGRESS_PROPERTY->items + 2)
+#define TASK_PROGRESS_PROGRESS_ITEM	(TASK_PROGRESS_PROPERTY->items + 0)
 #define SETTINGS_PROPERTY					(PRIVATE_DATA->settings_property)
 #define SETTINGS_IDLE_CHECK_ITEM	(SETTINGS_PROPERTY->items + 0)
 #define SETTINGS_STOP_TIMEOUT_ITEM	(SETTINGS_PROPERTY->items + 1)
@@ -376,7 +374,7 @@ typedef struct {
 	run_phase phase;
 	run_kind kind;
 	time_t run_start;
-	// AGENT_SCHEDULER_TASK_PROGRESS.ELAPSED leaves out the pauses of the current run: the seconds of the pauses that ended and the start of the pause in progress, 0 for none
+	// AGENT_SCHEDULER_TASK_PROGRESS and the measured duration leave out the pauses of the current run: the seconds of the pauses that ended and the start of the pause in progress, 0 for none
 	time_t run_paused;
 	time_t run_pause_start;
 	// the run number of the run ID "#<task ID>.<run>" of the current run, taken from the task's next run number at the start

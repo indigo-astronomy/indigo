@@ -336,7 +336,7 @@ void stop_scheduler(indigo_device *device, indigo_property_state state, const ch
 }
 
 // AGENT_PAUSE_PROCESS is Busy with PAUSE_WAIT on while the scheduler is paused, Ok with it off otherwise
-// the pauses of the current run are left out of AGENT_SCHEDULER_TASK_PROGRESS.ELAPSED; a hook exempt from the pause goes on, so its time counts
+// the pauses of the current run are left out of AGENT_SCHEDULER_TASK_PROGRESS and the measured duration; a hook exempt from the pause goes on, so its time counts
 static void count_pause(indigo_device *device, bool paused) {
 	time_t now = time(NULL);
 	if (paused && PRIVATE_DATA->run_pause_start == 0 && PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current >= 0 && !scheduler_pause_exempt(PRIVATE_DATA->kind)) {
@@ -571,7 +571,7 @@ static void finish_task(indigo_device *device, bool success, const char *message
 	check_run_end(device, task, now);
 	restore_context(device);
 	add_history(device, task, success ? RESULT_SUCCEEDED : RESULT_FAILED, message);
-	// the measured duration leaves out the pauses of the run, as AGENT_SCHEDULER_TASK_PROGRESS.ELAPSED does
+	// the measured duration leaves out the pauses of the run, as AGENT_SCHEDULER_TASK_PROGRESS does
 	time_t paused = PRIVATE_DATA->run_paused + (PRIVATE_DATA->run_pause_start != 0 ? now - PRIVATE_DATA->run_pause_start : 0);
 	scheduler_task_outcome outcome = scheduler_task_finish_run(task, success, PRIVATE_DATA->run_start + paused, now);
 	send_task_message(device, task, outcome.message, message);

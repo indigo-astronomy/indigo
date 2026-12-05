@@ -228,7 +228,7 @@ From the agent, the whole timeline right after the `GRACEFUL_STOP` of the exampl
 | Property | Data model |
 |---|---|
 | `AGENT_SCHEDULER_CURRENT` | `CURRENT` is the running run by its run ID and name, `#42.2 Orion Nebula`, empty when nothing runs |
-| `AGENT_SCHEDULER_TASK_PROGRESS` | `ELAPSED`, `EXPECTED` and `PROGRESS` of the running run, all 0 when nothing runs; not saved, see SCHEDULER.md "Progress" |
+| `AGENT_SCHEDULER_TASK_PROGRESS` | `PROGRESS` of the running run, 0 when nothing runs; not saved, see SCHEDULER.md "Progress" |
 | `AGENT_SCHEDULER_TASK_NAME`, `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_HOOKS` | accept `#42` or a name |
 | `AGENT_SCHEDULER_TASK_COMMAND` | `RESET`, `ENABLE`, `DISABLE`, `RESET_ALL`, `DELETE_ALL`; ties are broken by the task ID |
 | `AGENT_SCHEDULER_ADD_TASK` | `STATUS` carries the saved status with `id` and `next_run`, section 6.1; clients leave it empty |

@@ -9409,47 +9409,45 @@ static void urgent_task_is_held_while_paused(void) {
 
 // -------------------------------------------------------------------------------- Task progress
 
-// the values of AGENT_SCHEDULER_TASK_PROGRESS: ELAPSED, EXPECTED, PROGRESS; false when it is not defined
-static bool task_progress(indigo_property_state *state, double values[3]) {
+// the PROGRESS of AGENT_SCHEDULER_TASK_PROGRESS and its state; false when it is not defined
+static bool task_progress(indigo_property_state *state, double *progress) {
 	indigo_property *property = snapshot(AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME);
-	bool found = property != NULL && property->count == 3;
+	bool found = property != NULL && property->count == 1;
 	if (found) {
 		*state = property->state;
-		for (int i = 0; i < 3; i++) {
-			values[i] = property->items[i].number.value;
-		}
+		*progress = property->items[0].number.value;
 	}
 	indigo_release_property(property);
 	return found;
 }
 
-// Ok with zero values while nothing runs; Busy during a run with the seconds since its start, the expected duration (@duration 1 is 60 s) and their ratio in percent; Ok with zero values after the end
+// Ok with 0 while nothing runs; Busy during a run with the time since its start in whole percent of the expected duration (@duration 1 is 60 s), standing still while paused and published only when the percent changes; Ok with 0 after the end
 static void task_progress_follows_a_run(void) {
 	indigo_property_state state = INDIGO_IDLE_STATE;
-	double values[3] = { -1, -1, -1 };
-	REQUIRE(task_progress(&state, values));
+	double progress = -1;
+	REQUIRE(task_progress(&state, &progress));
 	ASSERT_EQ_INT(INDIGO_OK_STATE, state);
-	ASSERT_TRUE(values[0] == 0 && values[1] == 0 && values[2] == 0);
+	ASSERT_NEAR(0, progress, 0);
 	REQUIRE(upload("// @task Work\n// @duration 1\n" BODY_WAIT(6)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	// 3 s of 60 s is 5 %
 	bool busy = false;
 	for (int i = 0; i < 1500 && !busy; i++) {
-		busy = task_progress(&state, values) && state == INDIGO_BUSY_STATE && values[0] >= 3;
+		busy = task_progress(&state, &progress) && state == INDIGO_BUSY_STATE && progress >= 5;
 		indigo_usleep(10000);
 	}
 	REQUIRE(busy);
-	ASSERT_NEAR(60, values[1], 0);
-	ASSERT_NEAR(floor(100 * values[0] / 60), values[2], 1);
-	// ELAPSED stands still while the scheduler is paused
+	ASSERT_TRUE(progress <= 10);
+	// PROGRESS stands still while the scheduler is paused
 	char message[INDIGO_VALUE_SIZE];
 	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
 	indigo_usleep(1000000);
-	double paused[3] = { 0 };
-	REQUIRE(task_progress(&state, paused));
+	double paused = -1;
+	REQUIRE(task_progress(&state, &paused));
 	indigo_usleep(3000000);
-	REQUIRE(task_progress(&state, values));
+	REQUIRE(task_progress(&state, &progress));
 	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state);
-	ASSERT_NEAR(paused[0], values[0], 0);
+	ASSERT_NEAR(paused, progress, 0);
 	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 20));
 	// the saved measured duration leaves out the pause of at least 4 s: about 3 s instead of 7 s
@@ -9464,10 +9462,31 @@ static void task_progress_follows_a_run(void) {
 	ASSERT_TRUE(measured >= 2 && measured <= 5);
 	bool idle = false;
 	for (int i = 0; i < 500 && !idle; i++) {
-		idle = task_progress(&state, values) && state == INDIGO_OK_STATE && values[0] == 0 && values[1] == 0 && values[2] == 0;
+		idle = task_progress(&state, &progress) && state == INDIGO_OK_STATE && progress == 0;
 		indigo_usleep(10000);
 	}
 	ASSERT_TRUE(idle);
+}
+
+// the property is published when the whole percent changes, not every pass: with @duration 5 (300 s) one percent lasts 3 s, so within 1.5 s after the Busy start PROGRESS stays 0 and nothing is published, where a fractional or per-second value would publish at least once (the bus drops updates without a change)
+static void task_progress_is_published_per_percent(void) {
+	REQUIRE(upload("// @task Slow\n// @duration 5\n" BODY_WAIT(3)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	indigo_property_state state = INDIGO_IDLE_STATE;
+	double progress = -1;
+	bool busy = false;
+	for (int i = 0; i < 1500 && !busy; i++) {
+		busy = task_progress(&state, &progress) && state == INDIGO_BUSY_STATE;
+		indigo_usleep(10000);
+	}
+	REQUIRE(busy);
+	unsigned before = revision(AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME);
+	indigo_usleep(1500000);
+	REQUIRE(task_progress(&state, &progress));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, state);
+	ASSERT_NEAR(0, progress, 0);
+	ASSERT_EQ_INT(0, (int)(revision(AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME) - before));
+	ASSERT_TRUE(wait_message("Task 'Slow' completed", 1, 20));
 }
 
 static const indigo_test_case cases[] = {
@@ -9740,6 +9759,7 @@ static const indigo_test_case cases[] = {
 	{ "urgent_task_is_held_while_paused", urgent_task_is_held_while_paused },
 	{ "pause_while_starting_reaches_the_sequence", pause_while_starting_reaches_the_sequence },
 	{ "task_progress_follows_a_run", task_progress_follows_a_run },
+	{ "task_progress_is_published_per_percent", task_progress_is_published_per_percent },
 };
 
 static const char *case_filter = NULL;

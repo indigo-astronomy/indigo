@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000046
+#define DRIVER_VERSION 0x03000047
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -221,12 +221,10 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_text_item(CURRENT_CURRENT_ITEM, AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME, "Running task", "");
 		indigo_init_text_item(CURRENT_REASON_ITEM, AGENT_SCHEDULER_CURRENT_REASON_ITEM_NAME, "Waiting because", "");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_TASK_PROGRESS
-		TASK_PROGRESS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME, SCHEDULER_GROUP, "Task progress", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
+		TASK_PROGRESS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME, SCHEDULER_GROUP, "Task progress", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
 		if (TASK_PROGRESS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
-		indigo_init_number_item(TASK_PROGRESS_ELAPSED_ITEM, AGENT_SCHEDULER_TASK_PROGRESS_ELAPSED_ITEM_NAME, "Elapsed (s)", 0, 1000000, 1, 0);
-		indigo_init_number_item(TASK_PROGRESS_EXPECTED_ITEM, AGENT_SCHEDULER_TASK_PROGRESS_EXPECTED_ITEM_NAME, "Expected (s)", 0, MAX_DURATION, 1, 0);
 		indigo_init_number_item(TASK_PROGRESS_PROGRESS_ITEM, AGENT_SCHEDULER_TASK_PROGRESS_PROGRESS_ITEM_NAME, "Progress (%)", 0, 100, 1, 0);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_SETTINGS
 		SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME, SCHEDULER_GROUP, "Scheduler settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 16);
