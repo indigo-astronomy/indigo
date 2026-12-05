@@ -74,7 +74,7 @@ const scheduler_task_points *task_points(const scheduler_task *task) {
 	return task->sky != NULL ? &task->sky->points : &no_sky.points;
 }
 
-// the good nights of a task with sky data, -1 without
+// the runnable nights of a task with sky data, -1 without
 int task_good_nights(const scheduler_task *task) {
 	return task->sky != NULL ? task->sky->good_nights : -1;
 }

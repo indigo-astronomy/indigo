@@ -4209,7 +4209,7 @@ static bool started_before(const char *first, const char *second) {
 
 static void sky_bonuses_order_equal_priorities(void) {
 	set_site(0, 17.11);
-	// the good nights left of targets placed by the clock depend on the date; the lookahead bonus is tested in test_agent_scheduler_plan
+	// the runnable nights left of targets placed by the clock depend on the date; the lookahead bonus is tested in test_agent_scheduler_plan
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME, 0));
 	// both 30 degrees high; Rising sets in 10 hours, Setting in 2 hours and has the larger setting bonus
 	REQUIRE(upload_placed("Rising", -4, 0, "// @priority normal 70\n// @duration 5\n"));

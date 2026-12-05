@@ -365,11 +365,9 @@ A task without `@priority` is `normal 50`. A class without a level, such as `@pr
 
 - The **setting bonus** is largest for a task whose constraints will stop holding soonest. Examples are a target that is about to set and a window that is about to close.
 - The **altitude bonus** is largest for a target at its culmination. It compares the target's altitude now with the highest altitude that target reaches at your site. A low southern target at culmination therefore gets the same bonus as a high northern target at culmination.
-- The **lookahead bonus** is largest for a task with few good nights left. The scheduler counts, for each task with `@target`, the nights of the next 30 (`LOOKAHEAD_NIGHTS`) in which the task can run for its duration with all its constraints: altitude and airmass, hour angle, twilight, Moon, nightly window, the end of `@window` and the altitude limits. A task with one good night left gets the full bonus. A task that can run every night gets a thirtieth of it. A target that will soon be lost behind the Sun, or a window that closes this week, therefore goes before a target that stays well placed for weeks.
+- The **few runnable nights bonus** helps tasks that are about to lose their chance. A *runnable night* of a task is a night in which at least one full run of the task can start in the dark, with all its constraints met for the whole run. The scheduler checks the coming nights (*Nights checked for task runnability*, 30 by default) and counts the runnable nights of each task with `@target`. The fewer runnable nights a task has left, the larger its bonus: one night left gives the full 100 points, two nights 50, five nights 20, thirty nights about 3. A target setting into the evening twilight, a season ending, or a `@window` closing this week therefore moves the task ahead. Tasks that stay runnable for weeks get almost nothing and keep their usual order. *Few runnable nights weight* scales the bonus, and 0 switches it off.
 
-A task without `@target` gets neither the altitude bonus nor the lookahead bonus.
-
-The good nights are counted on a coarse grid of 30 minutes, once an hour, after a change of the site or the altitude limits, and when a task is uploaded or edited. They do not slow down the decisions. The coarse count is generous rather than strict. It never misses a night in which the task can start in the dark, except a run shorter than 30 minutes that falls between two grid points. It may count a night in which the constraints hold up to an hour less than the run needs. With `@twilight none` it may also count a night in which the run can start only up to 30 minutes after sunrise.
+A task without `@target` gets neither the altitude bonus nor the few runnable nights bonus.
 
 **Example.** Two `normal` tasks can run at 21:00. Task A is `normal 60` and its target stays up all night. Task B is `normal 40`, and its target is near culmination and sets in an hour. Task B has the higher score and starts first.
 
@@ -1107,7 +1105,7 @@ score = level + SETTING_WEIGHT × setting + ALTITUDE_WEIGHT × altitude + LOOKAH
 - `level` is 0-100, default 50.
 - `setting` is 100 when the task's constraints stop holding now. It falls linearly to 0 for constraints that hold 12 hours or more.
 - `altitude` is the target's altitude now in percent of its culmination altitude, at most 100. It is 0 for a task without `@target` and for a target below the horizon.
-- `lookahead` is 100 divided by the good nights left, at least 1, see [Priorities](#priorities). A night counts when a run of the task's duration can start in it with the Sun below the horizon and all constraints holding over the run. The nights are the next `LOOKAHEAD_NIGHTS` (default 30), the current one included, each from one local noon to the next. It is 0 for a task without `@target` and while the site is unknown.
+- `lookahead` is the few runnable nights bonus, 100 divided by the runnable nights left, at least 1, see [Priorities](#priorities). A night is a runnable night when a run of the task's duration can start in it with the Sun below the horizon and all constraints holding over the run. The runnable nights are counted on a 30-minute grid, generously rather than strictly, once an hour, after a change of the site, the altitude limits or `LOOKAHEAD_NIGHTS`, and when a task is uploaded or edited, so they do not slow down the decisions. The nights are the next `LOOKAHEAD_NIGHTS` (default 30), the current one included, each from one local noon to the next. It is 0 for a task without `@target` and while the site is unknown.
 - `SETTING_WEIGHT`, `ALTITUDE_WEIGHT` and `LOOKAHEAD_WEIGHT` are 0-4, default 1.
 
 The class is compared first: any `high` task wins over any `normal` task, whatever the scores. Each class also adds 1000 points to the score of the class below: `low` 0, `normal` 1000, `high` 2000. Level and bonuses add up to 1300 points at the highest weights, but the class still decides first.
@@ -1137,7 +1135,7 @@ See also: [Priorities](#priorities).
 
 **The weights under `VISIBILITY`.** `SETTING_WEIGHT` and `ALTITUDE_WEIGHT` do not move runs. They shape the `COMPACT` plan that `VISIBILITY` starts from. They also rank the tasks whenever the scheduler falls back to `COMPACT`.
 
-`LOOKAHEAD_WEIGHT` also shapes that `COMPACT` plan. In addition, `VISIBILITY` counts the lookahead bonus of a task as extra quality of each of its runs. The bonus is the same at every start time, so it does not move runs either. When not all runs fit into the night, it lets the tasks with the fewest good nights left in first. It never makes `VISIBILITY` plan fewer runs than `COMPACT`.
+`LOOKAHEAD_WEIGHT` also shapes that `COMPACT` plan. In addition, `VISIBILITY` counts the few runnable nights bonus of a task as extra quality of each of its runs. The bonus is the same at every start time, so it does not move runs either. When not all runs fit into the night, it lets the tasks with the fewest runnable nights left in first. It never makes `VISIBILITY` plan fewer runs than `COMPACT`.
 
 **Fallbacks to `COMPACT`.** The scheduler uses the `COMPACT` plan in these cases:
 
@@ -1418,8 +1416,8 @@ See also: [Tasks](#tasks).
 | `SAFE_DELAY` | min | 10 | 0–1440 | How long the conditions must be safe without interruption before the unsafe hold ends or a waiting `START` begins. Steps of 0.1 |
 | `MIN_ALTITUDE` | ° | 20 | 0–90 | The lowest altitude of every task with `@target`. A higher `@altitude` of a task wins. See [Constraints](#constraints) |
 | `MAX_ALTITUDE` | ° | 90 | 0–90 | The highest altitude of every task with `@target`. 90 is no ceiling |
-| `LOOKAHEAD_WEIGHT` | — | 1 | 0–4 | How strongly tasks with few good nights left are preferred within a class. Under `VISIBILITY`, it also decides which runs fill the night when not all fit. 0 switches the lookahead off |
-| `LOOKAHEAD_NIGHTS` | nights | 30 | 1–60 | How many nights ahead the good nights of a task are counted |
+| `LOOKAHEAD_WEIGHT` | — | 1 | 0–4 | How strongly tasks with few runnable nights left are preferred within their priority class. Under `VISIBILITY`, it also decides which runs go into the night when not all fit. 0 switches it off |
+| `LOOKAHEAD_NIGHTS` | nights | 30 | 1–60 | How many coming nights, tonight included, are checked to count a task's runnable nights |
 
 A change with `MIN_ALTITUDE` at or above `MAX_ALTITUDE` is rejected with Alert and a message, and the settings keep their old values.
 

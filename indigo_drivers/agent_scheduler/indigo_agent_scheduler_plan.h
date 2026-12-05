@@ -120,7 +120,7 @@ extern double indigo_scheduler_score(const scheduler_sky_grid *sky, const schedu
  */
 extern bool indigo_scheduler_score_better(int class_a, double a, int class_b, double b);
 
-/** The lookahead bonus of a task, in score points: weight x 100 / good_nights, the good nights of indigo_scheduler_lookahead_count() (at least 1, so a task with no good night found on the coarse grid gets the full bonus), and 0 for a weight of 0 or less or a count of -1 (no @target, no site).
+/** The lookahead bonus of a task, in score points: weight x 100 / good_nights, the runnable nights of indigo_scheduler_lookahead_count() (at least 1, so a task with no runnable night found on the coarse grid gets the full bonus), and 0 for a weight of 0 or less or a count of -1 (no @target, no site).
  */
 extern double indigo_scheduler_lookahead_bonus(int good_nights, double weight);
 

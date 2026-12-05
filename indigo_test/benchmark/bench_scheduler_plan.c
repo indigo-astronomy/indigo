@@ -38,7 +38,7 @@
 //   nights  random nights per run (default 1000)
 //   runs    repetitions of the whole set, for the plan timing (default 1)
 //   lookahead  LOOKAHEAD_WEIGHT of the tasks (default 0, the plans without the
-//           lookahead): every task gets the bonus of its good nights within 30
+//           lookahead): every task gets the bonus of its runnable nights within 30
 //           nights, as the agent computes it
 //
 // The nights are at latitude 42, longitude 23 on 2026-11-19, with 3 to 10
@@ -73,7 +73,7 @@
 // highest task index among them, the runs executed, the plans and their time
 // (mean and max) and, for VISIBILITY, how the plans were decided. Last, the
 // cost of the hourly rebuild of the sky data of the 1024 tasks: the target
-// grids and constraint tables, the lookahead grid of 30 nights and the good
+// grids and constraint tables, the lookahead grid of 30 nights and the runnable
 // nights of every task (indigo_scheduler_lookahead_count()), mean of 5 builds.
 
 #include <math.h>
@@ -443,7 +443,7 @@ static void print_full_table(void) {
 	}
 }
 
-// the hourly rebuild of the sky data of the full task table, in ms: the target grids and constraint tables, the lookahead grid and the good nights
+// the hourly rebuild of the sky data of the full task table, in ms: the target grids and constraint tables, the lookahead grid and the runnable nights
 static void print_rebuild_cost(void) {
 	full_table_night(MAX_TASKS);
 	double tables = 0, grid = 0, counts = 0;
@@ -467,7 +467,7 @@ static void print_rebuild_cost(void) {
 		grid += elapsed(&b, &c);
 		counts += elapsed(&c, &d);
 	}
-	printf("sky data rebuild of %d tasks (ms, mean of 5): target grids and tables %.1f, lookahead grid of 30 nights %.1f, good nights %.1f (mean %.1f nights)\n", task_count, tables / 5 * 1000, grid / 5 * 1000, counts / 5 * 1000, (double)good / task_count);
+	printf("sky data rebuild of %d tasks (ms, mean of 5): target grids and tables %.1f, lookahead grid of 30 nights %.1f, runnable nights %.1f (mean %.1f nights)\n", task_count, tables / 5 * 1000, grid / 5 * 1000, counts / 5 * 1000, (double)good / task_count);
 }
 
 static int compare(const void *a, const void *b) {

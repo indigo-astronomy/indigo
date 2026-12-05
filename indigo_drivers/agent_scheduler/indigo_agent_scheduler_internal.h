@@ -390,7 +390,7 @@ typedef struct {
 	scheduler_publication publication;
 	scheduler_views_built views_built;
 	scheduler_sky_grid sky;
-	// the Sun and the Moon over LOOKAHEAD_NIGHTS nights from the sky grid start, rebuilt with the sky grid, for the good nights of the tasks
+	// the Sun and the Moon over LOOKAHEAD_NIGHTS nights from the sky grid start, rebuilt with the sky grid, for the runnable nights of the tasks
 	scheduler_lookahead_grid lookahead;
 	char reason[INDIGO_VALUE_SIZE];
 	// the reason names the plan's next task run and follows every new plan until another reason replaces it

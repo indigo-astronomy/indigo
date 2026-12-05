@@ -113,7 +113,7 @@ typedef enum {
 typedef struct {
 	scheduler_target_grid target;
 	scheduler_task_points points;
-	// the good nights of indigo_scheduler_lookahead_count() at the last rebuild, -1 when not known
+	// the runnable nights of indigo_scheduler_lookahead_count() at the last rebuild, -1 when not known
 	int good_nights;
 } scheduler_task_sky;
 

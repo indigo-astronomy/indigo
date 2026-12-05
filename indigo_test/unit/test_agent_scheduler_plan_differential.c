@@ -29,7 +29,7 @@
 // or after a change of the tasks. Both must return the same runs, starts and
 // decision, bit for bit; the test also checks that every treatment of the
 // previous plan and every result was reached. Every task gets the lookahead
-// bonus the agent computes from its good nights (indigo_scheduler_lookahead_count()
+// bonus the agent computes from its runnable nights (indigo_scheduler_lookahead_count()
 // on a 30-night grid) at LOOKAHEAD_WEIGHT 0, so the lookahead code runs and must
 // leave the plans unchanged. The same nights at the default weight 1 must change the
 // VISIBILITY values and keep the guarantee that a plan with fewer runs than COMPACT is only a kept
