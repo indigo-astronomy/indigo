@@ -1,0 +1,1295 @@
+{
+  "schema_version": 1,
+  "ticket_id": "048f1330-0dba-4273-b6e2-e788da8b659f",
+  "revision": 60,
+  "title": "indigo_server: rotator support on the WebGUI Mount page",
+  "description": "Reported on the forum (https://bb.cloudmakers.eu/viewtopic.php?p=11266#p11266, INDIGO 3.0-11, ZWO CAA): a rotator can be selected and used through the Mount Agent in INDIGO A1, but the WebGUI Mount page offers no rotator at all.\n\nVerified by reading the source on master: Mount Agent publishes FILTER_ROTATOR_LIST (indigo_drivers/agent_mount/indigo_agent_mount.c, FILTER_ROTATOR_LIST_PROPERTY->hidden = false) and uses it for field derotation (AGENT_MOUNT_ENABLE_FIELD_DEROTATION item), while indigo_server/resource/mount.html hard-codes only the FILTER_MOUNT_LIST, FILTER_DOME_LIST, FILTER_GPS_LIST and FILTER_JOYSTICK_LIST selectors and contains no rotator or derotation control. The gap is in the web page, not in any rotator driver, and affects every rotator.\n\nScope: bring rotator support on the WebGUI Mount page to the extent offered by INDIGO A1 for the Mount Agent:\n- rotator selection (FILTER_ROTATOR_LIST); trivial on its own\n- display of the current rotator angle and its state\n- manual rotator control (goto/sync of position, relative move, abort, as far as the agent exposes them)\n- field derotation enable/disable and its status indication\n\nUse INDIGO A1 as the functional reference for which properties and controls are shown and how they behave. Keep the page consistent with the existing dome/GPS/joystick sections and hide the rotator controls when no rotator is selected. Regenerate the embedded resource data (mount.html.data) as the repository convention requires. No agent or driver changes are expected; if the agent turns out not to expose something needed by the page, report it instead of extending the agent within this ticket.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-01T20:49:42.660452Z",
+  "status": "closed",
+  "branch": "ticket/048f1330-0dba-4273-b6e2-e788da8b659f",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e6031822-8f32-4184-9b42-6aed13e0c26f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T19:19:26.674288Z",
+          "last_activity_at": "2026-12-06T20:09:24.476305Z",
+          "ended_at": "2026-12-06T20:09:24.476305Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 2997802.017,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ee974c84-0755-4185-8ff2-0c520c8e6832",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-06T20:11:02.049041Z",
+          "last_activity_at": "2026-12-06T20:13:30.590531Z",
+          "ended_at": "2026-12-06T20:13:30.590531Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 148541.49,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T19:19:26.674288Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/048f1330-0dba-4273-b6e2-e788da8b659f"
+        },
+        {
+          "at": "2026-12-06T20:09:24.476305Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-06T20:11:02.049041Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-06T20:13:30.590531Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3146343.507,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ac1aeef3-7662-47da-b491-659b5ff1442c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T19:19:34.048842Z",
+          "last_activity_at": "2026-12-06T19:32:58.228336Z",
+          "ended_at": "2026-12-06T19:32:58.228336Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 804179.494,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T19:19:34.048842Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-06T19:32:58.228336Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 804179.494,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "title": "Mockup",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f20660c4-d95d-4943-922d-26b070d898fe",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "failed",
+          "started_at": "2026-12-06T19:32:58.321422Z",
+          "last_activity_at": "2026-12-06T19:48:38.801974Z",
+          "ended_at": "2026-12-06T19:48:38.801974Z",
+          "outcome": {
+            "summary": "Never put an input field and read-only chips in the same row; put the angle/derotation chips and the 'Angle or step' input on separate rows.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 940480.552,
+          "tokens": null
+        },
+        {
+          "attempt_id": "e63bd819-828a-46a6-ae25-3e82509977ff",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-06T19:56:54.092182Z",
+          "last_activity_at": "2026-12-06T19:56:54.092208Z",
+          "ended_at": "2026-12-06T19:56:54.092208Z",
+          "outcome": {
+            "summary": "Order the rows: input field first, then the read-only chips, then the buttons.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ba96e9c6-5131-4695-be87-fc7d1dce3e9b",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-06T19:59:42.801338Z",
+          "last_activity_at": "2026-12-06T19:59:42.801359Z",
+          "ended_at": "2026-12-06T19:59:42.801359Z",
+          "outcome": {
+            "summary": "Approved mockup.png",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.021,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T19:32:58.321422Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Mockup started"
+        },
+        {
+          "at": "2026-12-06T19:48:38.801974Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Never put an input field and read-only chips in the same row; put the angle/derotation chips and the 'Angle or step' input on separate rows."
+        },
+        {
+          "at": "2026-12-06T19:56:54.092182Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Mockup presented"
+        },
+        {
+          "at": "2026-12-06T19:56:54.092208Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Order the rows: input field first, then the read-only chips, then the buttons."
+        },
+        {
+          "at": "2026-12-06T19:59:42.801338Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Mockup presented"
+        },
+        {
+          "at": "2026-12-06T19:59:42.801359Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved mockup.png"
+        }
+      ],
+      "result": {
+        "summary": "Approved mockup.png",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "mockup",
+      "action": "implement",
+      "workflow_step": "mockup/implement",
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 940480.599,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "39b3c43e-9214-4b11-8224-68b95ec67a23",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "failed",
+          "started_at": "2026-12-06T20:09:24.476460Z",
+          "last_activity_at": "2026-12-06T20:11:02.048882Z",
+          "ended_at": "2026-12-06T20:11:02.048882Z",
+          "outcome": {
+            "summary": "Blocking: indigo_server/resource/mount.html:248 adds top-level 'var rotatorMotion = Vue.reactive(...)'. The existing browser-script regression indigo_test/unit/test_mount_manual_motion.js (make -C indigo_test test-mount-manual-motion) evaluates the page <script> in a node vm without Vue and now fails 18 of 22 tests with 'ReferenceError: Vue is not defined' (master: 22/22 pass). Fix: keep the motion-button state on the reactive INDIGO object as imager.html does (INDIGO.imagerFocuserMotionButton/State/Active), or otherwise avoid evaluating Vue at script load; then rerun node --test unit/test_mount_manual_motion.js. The configured 'unit' check does not run this target, so flow check did not catch it. Rest reviewed OK: property/item names (ROTATOR_POSITION/POSITION, ROTATOR_ON_POSITION_SET GOTO/SYNC sent before value, ROTATOR_RELATIVE_MOVE/RELATIVE_MOVE, ROTATOR_ABORT_MOTION/ABORT_MOTION, AGENT_PROCESS_FEATURES/ENABLE_FIELD_DEROTATION, AGENT_MOUNT_STATE/FIELD_DEROTATION) match indigo_names.h and the agent; layout matches the approved mockup and owner row rules; hiding per v-if is correct; no hard-coded URLs; git diff --check clean. Minor/non-blocking: rotatorPrefillValue relies on a 100 ms setTimeout for the input to render. The scheduler unit failure is in a C test that does not read mount.html; unrelated to this change.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 97572.422,
+          "tokens": null
+        },
+        {
+          "attempt_id": "28ecb163-0d9d-4cfc-a42a-6f6747e32da4",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-06T20:13:30.590706Z",
+          "last_activity_at": "2026-12-06T20:13:56.324640Z",
+          "ended_at": "2026-12-06T20:13:56.324640Z",
+          "outcome": {
+            "summary": "Re-review of tree a544e3029580: the blocking finding is fixed. Rotator motion-button state now lives on the reactive root INDIGO instance (indigo.js data(): rotatorMotionButton/State/Active), mirroring imager.html's focuser pattern; no Vue access at script load. Prefill uses INDIGO.$nextTick (INDIGO is the app.mount() root proxy; the filter publishes the selected FILTER_ROTATOR_LIST item before mirrored ROTATOR_* properties are defined, so the input is rendered by then). Reran node --test: test_mount_manual_motion.js 22/22, test_indigo_js_formatting.js 16/16, test_imager_download.js 18/18; git diff --check clean. Earlier verified items (property/item names, message order, layout per mockup and owner row rules, hiding, validation) unchanged. No new findings.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 25733.934,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T20:09:24.476460Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T20:11:02.048882Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Blocking: indigo_server/resource/mount.html:248 adds top-level 'var rotatorMotion = Vue.reactive(...)'. The existing browser-script regression indigo_test/unit/test_mount_manual_motion.js (make -C indigo_test test-mount-manual-motion) evaluates the page <script> in a node vm without Vue and now fails 18 of 22 tests with 'ReferenceError: Vue is not defined' (master: 22/22 pass). Fix: keep the motion-button state on the reactive INDIGO object as imager.html does (INDIGO.imagerFocuserMotionButton/State/Active), or otherwise avoid evaluating Vue at script load; then rerun node --test unit/test_mount_manual_motion.js. The configured 'unit' check does not run this target, so flow check did not catch it. Rest reviewed OK: property/item names (ROTATOR_POSITION/POSITION, ROTATOR_ON_POSITION_SET GOTO/SYNC sent before value, ROTATOR_RELATIVE_MOVE/RELATIVE_MOVE, ROTATOR_ABORT_MOTION/ABORT_MOTION, AGENT_PROCESS_FEATURES/ENABLE_FIELD_DEROTATION, AGENT_MOUNT_STATE/FIELD_DEROTATION) match indigo_names.h and the agent; layout matches the approved mockup and owner row rules; hiding per v-if is correct; no hard-coded URLs; git diff --check clean. Minor/non-blocking: rotatorPrefillValue relies on a 100 ms setTimeout for the input to render. The scheduler unit failure is in a C test that does not read mount.html; unrelated to this change."
+        },
+        {
+          "at": "2026-12-06T20:13:30.590706Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T20:13:56.324640Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of tree a544e3029580: the blocking finding is fixed. Rotator motion-button state now lives on the reactive root INDIGO instance (indigo.js data(): rotatorMotionButton/State/Active), mirroring imager.html's focuser pattern; no Vue access at script load. Prefill uses INDIGO.$nextTick (INDIGO is the app.mount() root proxy; the filter publishes the selected FILTER_ROTATOR_LIST item before mirrored ROTATOR_* properties are defined, so the input is rendered by then). Reran node --test: test_mount_manual_motion.js 22/22, test_indigo_js_formatting.js 16/16, test_imager_download.js 18/18; git diff --check clean. Earlier verified items (property/item names, message order, layout per mockup and owner row rules, hiding, validation) unchanged. No new findings."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of tree a544e3029580: the blocking finding is fixed. Rotator motion-button state now lives on the reactive root INDIGO instance (indigo.js data(): rotatorMotionButton/State/Active), mirroring imager.html's focuser pattern; no Vue access at script load. Prefill uses INDIGO.$nextTick (INDIGO is the app.mount() root proxy; the filter publishes the selected FILTER_ROTATOR_LIST item before mirrored ROTATOR_* properties are defined, so the input is rendered by then). Reran node --test: test_mount_manual_motion.js 22/22, test_indigo_js_formatting.js 16/16, test_imager_download.js 18/18; git diff --check clean. Earlier verified items (property/item names, message order, layout per mockup and owner row rules, hiding, validation) unchanged. No new findings.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 123306.356,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3bd1fda5-a82a-4996-90e7-c8fc18f57546",
+      "event": "ticket/created",
+      "at": "2026-12-01T20:49:42.661818Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "full-ui"
+    },
+    {
+      "event_id": "97ba717c-5816-4488-aed5-229be4979e99",
+      "event": "ticket/confirmed",
+      "at": "2026-12-01T20:49:58.786490Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "full-ui",
+      "corrected": null
+    },
+    {
+      "event_id": "c31e4284-56c4-487e-b5a9-1ced7b03ddc4",
+      "event": "task/progress",
+      "at": "2026-12-06T19:19:26.674566Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Implementation started on branch ticket/048f1330-0dba-4273-b6e2-e788da8b659f"
+    },
+    {
+      "event_id": "d19dddcc-6ce9-42db-93dc-81c1cf20a2ba",
+      "event": "ticket/started",
+      "at": "2026-12-06T19:19:26.676175Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/048f1330-0dba-4273-b6e2-e788da8b659f",
+      "base": "master"
+    },
+    {
+      "event_id": "20cb5524-4488-403d-9e58-813e0b71a72c",
+      "event": "task/progress",
+      "at": "2026-12-06T19:19:34.049028Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544",
+      "text": "Design started"
+    },
+    {
+      "event_id": "b7da138f-da57-4f50-82ea-a04b6c0bb36f",
+      "event": "stage/started",
+      "at": "2026-12-06T19:19:34.050143Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544"
+    },
+    {
+      "event_id": "54319d9b-f3cf-4aff-8fdd-a6fe0d9e7bd8",
+      "event": "task/progress",
+      "at": "2026-12-06T19:19:38.194822Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544",
+      "text": "Design worker launched",
+      "attempt_id": "ac1aeef3-7662-47da-b491-659b5ff1442c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2ef33ed7-4d1e-4dc1-a521-2ee91192d90d",
+      "event": "task/progress",
+      "at": "2026-12-06T19:19:55.097325Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544",
+      "text": "Reading Mount Agent rotator properties and mount.html",
+      "attempt_id": "ac1aeef3-7662-47da-b491-659b5ff1442c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c80bcc87-afb5-484d-8f9a-541e5cc5c1c2",
+      "event": "task/progress",
+      "at": "2026-12-06T19:22:46.101345Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544",
+      "text": "Writing design.md for the Mount page rotator section"
+    },
+    {
+      "event_id": "2a42d9e2-6668-40c4-8628-d9916af58c0b",
+      "event": "task/progress",
+      "at": "2026-12-06T19:23:48.041656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544",
+      "text": "design.md written; returning to coordinator"
+    },
+    {
+      "event_id": "b3f9ce19-e092-45b7-8e36-655c6fc1742a",
+      "event": "stage/presented",
+      "at": "2026-12-06T19:24:08.018809Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "1981828a-86b0-4075-a0ae-5da6281293eb",
+      "event": "task/progress",
+      "at": "2026-12-06T19:32:58.228413Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "ef7c127a-a5ff-4102-801d-2d6b47324615",
+      "event": "stage/approved",
+      "at": "2026-12-06T19:32:58.230036Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "32994ae1-ca1c-4ee1-b6d7-2dce23c5d544",
+      "file": "design.md"
+    },
+    {
+      "event_id": "501a80f1-3752-4bad-a2c0-194267c96f84",
+      "event": "task/progress",
+      "at": "2026-12-06T19:32:58.321623Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Mockup started"
+    },
+    {
+      "event_id": "16352aaa-c1ac-4203-a8db-5f995b9dee2f",
+      "event": "stage/started",
+      "at": "2026-12-06T19:32:58.322876Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "mockup",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613"
+    },
+    {
+      "event_id": "0542042d-e10d-4857-afca-0826d95b6151",
+      "event": "task/progress",
+      "at": "2026-12-06T19:33:03.713512Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Mockup worker launched",
+      "attempt_id": "f20660c4-d95d-4943-922d-26b070d898fe",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "457ec56a-f55e-4150-83cc-f794413a02f8",
+      "event": "task/progress",
+      "at": "2026-12-06T19:33:22.213195Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Building static mockup of the Mount page rotator card",
+      "attempt_id": "f20660c4-d95d-4943-922d-26b070d898fe",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "0e02036f-ec25-4128-8c3a-e15f1e4e25c9",
+      "event": "task/progress",
+      "at": "2026-12-06T19:45:17.781922Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "mockup.png written from live simulators; helper processes stopped"
+    },
+    {
+      "event_id": "60b1b2e5-9c9f-40b6-9ac8-3db22775ebd9",
+      "event": "stage/presented",
+      "at": "2026-12-06T19:45:36.239955Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "mockup",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "9ed242b4-d1e7-4719-ae34-895054855929",
+      "event": "task/progress",
+      "at": "2026-12-06T19:48:38.802058Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Mockup returned by the owner"
+    },
+    {
+      "event_id": "0c7a3b0a-cf48-4cb3-8032-8294df3676b8",
+      "event": "stage/returned",
+      "at": "2026-12-06T19:48:38.803439Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "mockup",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "739f615e-6782-43c3-a827-946955a773a5",
+      "event": "ticket/note",
+      "at": "2026-12-06T19:48:38.895992Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner UI rule (mockup review): never put an input field and read-only chips (indigo-show-* bubbles) in the same row; read-only chips go on their own row, the input on another.",
+      "tokens": null
+    },
+    {
+      "event_id": "284095b4-ca41-49cc-b2fb-965ba6b994d3",
+      "event": "task/progress",
+      "at": "2026-12-06T19:48:51.115883Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Reworking mockup: chips row, separate input row, then command row"
+    },
+    {
+      "event_id": "65d7290b-763a-4e03-8364-327d465da26d",
+      "event": "task/progress",
+      "at": "2026-12-06T19:50:38.462319Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Reworked mockup.png: chips, input and commands on separate rows; processes stopped"
+    },
+    {
+      "event_id": "722e1ac8-e89d-418c-a68b-c59bc7dc3866",
+      "event": "stage/presented",
+      "at": "2026-12-06T19:50:48.567888Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "mockup",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "1a15458e-d2df-4716-b064-296b0a2aa94e",
+      "event": "task/progress",
+      "at": "2026-12-06T19:56:54.092265Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Mockup returned by the owner"
+    },
+    {
+      "event_id": "66101267-c445-4e7b-a4ea-e5ef28f56c54",
+      "event": "stage/returned",
+      "at": "2026-12-06T19:56:54.093912Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "mockup",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "a1c1418c-a343-4a7a-8872-f928450931a6",
+      "event": "ticket/note",
+      "at": "2026-12-06T19:56:54.181282Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner UI rule (second mockup review): the input field row comes first, the read-only chips row below it, then the command buttons.",
+      "tokens": null
+    },
+    {
+      "event_id": "22af6464-8725-4810-9373-bcb3da74bc37",
+      "event": "task/progress",
+      "at": "2026-12-06T19:57:01.184609Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Reworking mockup: input row first, then chips row, then command row"
+    },
+    {
+      "event_id": "db9fe14e-4121-453b-ba1c-93b50b19c1e8",
+      "event": "task/progress",
+      "at": "2026-12-06T19:58:40.024970Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Reworked mockup.png: input row, chips row, command row; processes stopped"
+    },
+    {
+      "event_id": "f906dd2c-fd7e-4aad-943b-194c8c1b93a7",
+      "event": "stage/presented",
+      "at": "2026-12-06T19:58:48.703894Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "mockup",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "2ee049f6-2e2e-4678-8b61-8db2be9e8665",
+      "event": "task/progress",
+      "at": "2026-12-06T19:59:42.801407Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "text": "Mockup approved: mockup.png"
+    },
+    {
+      "event_id": "d901254a-2883-4752-ba25-d7151331cd6a",
+      "event": "stage/approved",
+      "at": "2026-12-06T19:59:42.802598Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "mockup",
+      "task_id": "614d3657-b69a-468b-84e4-a9e97bd34613",
+      "file": "mockup.png"
+    },
+    {
+      "event_id": "5f5d93e9-1679-4f15-b998-c66020f8c382",
+      "event": "task/progress",
+      "at": "2026-12-06T19:59:43.030822Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Implementer launched",
+      "attempt_id": "e6031822-8f32-4184-9b42-6aed13e0c26f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e1422e27-e1ce-47fe-96f8-a866e1619154",
+      "event": "task/progress",
+      "at": "2026-12-06T20:00:26.295372Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Implementer launched; porting the rotator card into mount.html",
+      "attempt_id": "e6031822-8f32-4184-9b42-6aed13e0c26f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "ce443edd-60b6-4bbd-b950-ba608ff14375",
+      "event": "task/progress",
+      "at": "2026-12-06T20:01:21.183439Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a372ff3d-0275-4f5f-9d36-fe353456d4df",
+      "event": "task/progress",
+      "at": "2026-12-06T20:01:21.207168Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c44525d3-135f-4ec9-817b-3d8491768df6",
+      "event": "task/progress",
+      "at": "2026-12-06T20:01:21.209626Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "69956b05-fde8-4a38-af31-abbe494eb95f",
+      "event": "task/progress",
+      "at": "2026-12-06T20:02:55.290104Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "f4c6211e-94cb-4d8a-a7be-5de9113e1f99",
+      "event": "check/failed",
+      "at": "2026-12-06T20:02:55.292498Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "0de247bab73b5deeae7596b6dd38e1861a92c451",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "595c53ae-dd3b-42d1-ae89-c55cacd841a0",
+      "event": "task/progress",
+      "at": "2026-12-06T20:03:27.278259Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Unit check fails only in scheduler plan differential (baseline); building server for manual test"
+    },
+    {
+      "event_id": "f37990ba-8d59-4b0e-822e-e29cea751e78",
+      "event": "ticket/note",
+      "at": "2026-12-06T20:08:48.832456Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Implementer verification (mount.html rotator card, tree 8e9e2adec925). Checks: whitespace passed; unit failed only in test_agent_scheduler_plan_differential FAIL visibility_matches_reference (deterministic, reproduced twice by running the binary directly; this ticket changes only indigo_server/resource/mount.html, which no unit test builds or reads, so it is a baseline failure unrelated to the change). mount.html.data regenerated cleanly with make -C indigo_server resource/mount.html.data and the server rebuilt; nothing generated is tracked. Manual check: worktree indigo_server on port 7655, scratch HOME, indigo_agent_mount + mount, rotator (Field Rotator Simulator) and rotator_falcon simulators (Falcon on the host-side PTY simulator), page driven in headless Chrome over CDP. Verified: no rotator -> only the selector; selection shows input (prefilled with the angle rounded to 2 decimals), angle chip, derot chip, Goto/Sync/derotation toggle/Stop, layout per approved mockup (input row, chip row, command row); no CW/CCW for the simulator (no ROTATOR_RELATIVE_MOVE); goto 120 -> goto button busy, angle follows; Stop aborts the rotator only (ROTATOR_POSITION Alert, goto button alert, mount unaffected); sync 10 sets angle without motion, next goto moves again; non-numeric input ignored; derotation: off -> enabled while parked = waiting (button ok) -> unparked+tracking = active, angle follows parallactic angle, status bar 'Field derotation is active' -> tracking off = waiting -> disabled = off; rotator Alert during derotation = failed (button alert-state); toggle hidden without a mount (Stop then right-aligned); Falcon: CW/CCW shown, CW 15 and CCW 5 move by +15/-5 deg with the pressed button busy; deselect hides controls and removes mirrored properties; reselect and page reload prefill the current angle; rotator disconnect while selected hides the controls (agent deselects it); light theme and 400 px width render correctly; no console errors or exceptions. All started proce",
+      "tokens": null
+    },
+    {
+      "event_id": "29a5f8ac-41e0-4275-8499-1bd652a97581",
+      "event": "task/progress",
+      "at": "2026-12-06T20:08:48.938483Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Manual browser verification done and recorded in a note; handing back"
+    },
+    {
+      "event_id": "2f58449d-70b7-458c-91e6-8b429fc8b972",
+      "event": "task/progress",
+      "at": "2026-12-06T20:09:24.476530Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6cefaf62-48f7-4291-9304-9c6f1edf52e3",
+      "event": "review/started",
+      "at": "2026-12-06T20:09:24.478080Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "1e0217fe-02f3-446a-80d5-80a9508e9f70",
+      "event": "task/progress",
+      "at": "2026-12-06T20:09:36.284982Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "text": "Reviewer launched",
+      "attempt_id": "39b3c43e-9214-4b11-8224-68b95ec67a23",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "83c104aa-27d4-419b-ba97-ceff58295d87",
+      "event": "task/progress",
+      "at": "2026-12-06T20:09:42.053791Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "text": "Reviewing mount.html rotator card diff against design and agent source",
+      "attempt_id": "39b3c43e-9214-4b11-8224-68b95ec67a23",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "554ef847-6963-48a3-97a9-eb6b103f2903",
+      "event": "task/progress",
+      "at": "2026-12-06T20:11:02.049030Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "410165bf-7e9a-4ac5-8cd0-b8732661513e",
+      "event": "task/progress",
+      "at": "2026-12-06T20:11:02.049071Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "bea7955b-a42a-4440-8ea7-e502baea15fe",
+      "event": "review/changes_requested",
+      "at": "2026-12-06T20:11:02.051066Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "0de247bab73b5deeae7596b6dd38e1861a92c451"
+    },
+    {
+      "event_id": "0b4a0786-12db-41c6-a958-a5e290c030b8",
+      "event": "task/progress",
+      "at": "2026-12-06T20:11:02.155617Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "text": "Review recorded: changes (Vue.reactive breaks test_mount_manual_motion.js)"
+    },
+    {
+      "event_id": "46e48fd6-468a-4536-a6b8-726a822b39b7",
+      "event": "task/progress",
+      "at": "2026-12-06T20:11:57.542159Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Review fixes: motion state on INDIGO data, nextTick prefill; re-verifying in browser"
+    },
+    {
+      "event_id": "3a42e34f-9efb-4aa5-af23-2aa8f0710372",
+      "event": "ticket/note",
+      "at": "2026-12-06T20:12:22.551517Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision: ignore the failing unit test test_agent_scheduler_plan_differential (visibility_matches_reference); it is unrelated to this ticket (the C test binary is built from master-identical sources, only mount.html differs).",
+      "tokens": null
+    },
+    {
+      "event_id": "cc02ea7d-b323-4ca7-8b94-c2a37f01dcb4",
+      "event": "task/progress",
+      "at": "2026-12-06T20:13:06.870614Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "35240a1f-d38d-4f3b-849c-0587fb950147",
+      "event": "task/progress",
+      "at": "2026-12-06T20:13:06.894789Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0a87cbc7-4b9a-49a2-9e57-8447ae214bd7",
+      "event": "check/passed",
+      "at": "2026-12-06T20:13:06.897670Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b8b152a8a5583ae189a1e39e6e19ea4a53234273",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a306143b-2459-41af-b75d-b33f5f86d557",
+      "event": "task/progress",
+      "at": "2026-12-06T20:13:07.121193Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Check command-1 started: make -C indigo_test test-mount-manual-motion"
+    },
+    {
+      "event_id": "2a61def3-5070-4ca2-9938-2b2723ca9794",
+      "event": "task/progress",
+      "at": "2026-12-06T20:13:07.255890Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "711a0281-3238-4a44-95b6-232d3a8a6869",
+      "event": "check/passed",
+      "at": "2026-12-06T20:13:07.258982Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "b8b152a8a5583ae189a1e39e6e19ea4a53234273",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "150b5103-3b22-4e08-95f8-2170a5033355",
+      "event": "ticket/note",
+      "at": "2026-12-06T20:13:14.408009Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Correction to the earlier implementer note: it wrongly said no test reads mount.html. indigo_test/unit/test_mount_manual_motion.js (make -C indigo_test test-mount-manual-motion) loads the page script in a Node vm without Vue; the first version's top-level Vue.reactive() broke 18 of its 22 tests. Review fixes on tree a544e3029580: the rotator motion-button state now lives in the INDIGO app data (rotatorMotionButton/State/Active declared in indigo_server/resource/indigo.js data(), the same pattern as imagerFocuserMotion*), and the angle prefill uses INDIGO.$nextTick (as astrometry.html does) instead of a fixed 100 ms timeout. Results: test-mount-manual-motion 22/22 passed (direct node run and flow check --command), test_indigo_js_formatting.js 16/16, test_imager_download.js 18/18, flow check --check whitespace passed. The configured unit check was not rerun (unrelated scheduler baseline failure). Browser re-check against the simulators (worktree server on port 7655, scratch HOME, headless Chrome): selection shows the card and prefills the angle; Goto busy then alert after Stop (rotator only); Sync 7.5 without motion; Falcon CW 12 and CCW 4 with the pressed button busy and position 0->12->8; reselect and page reload prefill 7.5; deselect hides the controls; no console errors. All started processes stopped; indigo_server_m1 untouched.",
+      "tokens": null
+    },
+    {
+      "event_id": "58ae53d2-22b6-4024-b01a-8f90a5e0fd1f",
+      "event": "task/progress",
+      "at": "2026-12-06T20:13:14.519639Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "285243fb-4e00-4216-b8f5-bb9fa5927db4",
+      "text": "Review fixes done; checks whitespace and test-mount-manual-motion passed"
+    },
+    {
+      "event_id": "ab6f5add-26e1-4f02-80cf-b9fe5e6f90b7",
+      "event": "task/progress",
+      "at": "2026-12-06T20:13:30.590914Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "text": "Review started"
+    },
+    {
+      "event_id": "fc9b3bf9-35d5-433d-9501-0523a6f6e1fa",
+      "event": "review/started",
+      "at": "2026-12-06T20:13:30.592816Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "96e25219-230d-4f9d-beb3-28e586c62c8a",
+      "event": "task/progress",
+      "at": "2026-12-06T20:13:56.324762Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4eb39ead-7bd3-4f89-bc15-2f0b23d0e04e",
+      "event": "review/passed",
+      "at": "2026-12-06T20:13:56.326716Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b8b152a8a5583ae189a1e39e6e19ea4a53234273"
+    },
+    {
+      "event_id": "f9627922-f0d7-49fa-a804-38501e2065fd",
+      "event": "task/progress",
+      "at": "2026-12-06T20:13:56.437613Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "238ca1bc-aa43-442f-8ffd-f76628e0f2fd",
+      "text": "Re-review recorded: pass (node page tests 22/16/18 pass)"
+    },
+    {
+      "event_id": "aad139d6-10fd-4457-af52-429bd476a3af",
+      "event": "ticket/note",
+      "at": "2026-12-06T20:14:44.752413Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note only): after a rotator-only Stop while field derotation is enabled, the Mount Agent does not command the rotator again; AGENT_MOUNT_STATE.FIELD_DEROTATION stays Alert ('failed') until derotation is toggled or the rotator reports Ok again. Agent behaviour (indigo_agent_mount.c), contradicts design section 1.3; not changed in this ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "f9433748-d46b-4843-8ea5-f75cab0201d3",
+      "event": "ticket/note",
+      "at": "2026-12-06T20:14:44.871153Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note only): indigo_filter.c refuses to select a rotator already connected directly by another client ('busy or in use and can not be selected'), and disconnecting the selected rotator makes the agent deselect it. Not changed in this ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "5af2eac8-7748-40a9-8c9a-cb4e4c362161",
+      "event": "ticket/note",
+      "at": "2026-12-06T20:14:44.985191Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note only): the Node page tests in indigo_test/unit (test-mount-manual-motion and the other *.js tests) are not part of the configured 'unit' Factory check, so the round-1 regression was not caught by flow check. Adding them to the check configuration is left for later.",
+      "tokens": null
+    },
+    {
+      "event_id": "d1cb38ca-7f9d-44da-8523-3dd18bcb99ad",
+      "event": "ticket/note",
+      "at": "2026-12-06T20:14:45.088473Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Open point (owner: note only): not covered - no comparison with INDIGO A1 (source not available), no hardware test, no automated WebGUI test; verification was manual in headless Chrome against the mount/rotator/dome simulators and the Falcon serial simulator.",
+      "tokens": null
+    },
+    {
+      "event_id": "cfbd4f95-a868-4d0c-8138-50debaedfdc5",
+      "event": "ticket/note",
+      "at": "2026-12-06T20:14:45.188740Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision: close manually. flow close refuses because the configured 'unit' check fails on the unrelated test_agent_scheduler_plan_differential/visibility_matches_reference, which the owner told us to ignore. Product commit landed by fast-forward on master; page tests rerun on master.",
+      "tokens": null
+    },
+    {
+      "event_id": "24ca0a60-5c20-425f-9c18-bbb50cdc5b9e",
+      "event": "ticket/closed",
+      "at": "2026-12-06T20:15:08.150760Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Owner-authorized manual close: product commit 9e993e0af landed on master by fast-forward; design and mockup approved, code review passed (tree a544e3029580); whitespace and test-mount-manual-motion checks passed; Node page tests rerun on master (22/22, 16/16, 18/18). flow close refused only because the configured unit check fails on the unrelated test_agent_scheduler_plan_differential, which the owner told us to ignore.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-06T20:15:08.150645Z",
+    "reason": "Owner-authorized manual close: product commit 9e993e0af landed on master by fast-forward; design and mockup approved, code review passed (tree a544e3029580); whitespace and test-mount-manual-motion checks passed; Node page tests rerun on master (22/22, 16/16, 18/18). flow close refused only because the configured unit check fails on the unrelated test_agent_scheduler_plan_differential, which the owner told us to ignore.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "full-ui",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0de247bab73b5deeae7596b6dd38e1861a92c451",
+        "tree": "8e9e2adec925a74e797e36dbb451af390e1965fd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T20:01:21.206066Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/048f1330-0dba-4273-b6e2-e788da8b659f/8e9e2adec925-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0de247bab73b5deeae7596b6dd38e1861a92c451",
+        "tree": "8e9e2adec925a74e797e36dbb451af390e1965fd",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-06T20:02:55.288925Z",
+        "duration_s": 94.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/048f1330-0dba-4273-b6e2-e788da8b659f/8e9e2adec925-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b8b152a8a5583ae189a1e39e6e19ea4a53234273",
+        "tree": "a544e30295804842f28b458606cc68b889ea9ebc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T20:13:06.893491Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/048f1330-0dba-4273-b6e2-e788da8b659f/a544e3029580-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-mount-manual-motion",
+        "commit": "b8b152a8a5583ae189a1e39e6e19ea4a53234273",
+        "tree": "a544e30295804842f28b458606cc68b889ea9ebc",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T20:13:07.254489Z",
+        "duration_s": 0.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/048f1330-0dba-4273-b6e2-e788da8b659f/a544e3029580-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Blocking: indigo_server/resource/mount.html:248 adds top-level 'var rotatorMotion = Vue.reactive(...)'. The existing browser-script regression indigo_test/unit/test_mount_manual_motion.js (make -C indigo_test test-mount-manual-motion) evaluates the page <script> in a node vm without Vue and now fails 18 of 22 tests with 'ReferenceError: Vue is not defined' (master: 22/22 pass). Fix: keep the motion-button state on the reactive INDIGO object as imager.html does (INDIGO.imagerFocuserMotionButton/State/Active), or otherwise avoid evaluating Vue at script load; then rerun node --test unit/test_mount_manual_motion.js. The configured 'unit' check does not run this target, so flow check did not catch it. Rest reviewed OK: property/item names (ROTATOR_POSITION/POSITION, ROTATOR_ON_POSITION_SET GOTO/SYNC sent before value, ROTATOR_RELATIVE_MOVE/RELATIVE_MOVE, ROTATOR_ABORT_MOTION/ABORT_MOTION, AGENT_PROCESS_FEATURES/ENABLE_FIELD_DEROTATION, AGENT_MOUNT_STATE/FIELD_DEROTATION) match indigo_names.h and the agent; layout matches the approved mockup and owner row rules; hiding per v-if is correct; no hard-coded URLs; git diff --check clean. Minor/non-blocking: rotatorPrefillValue relies on a 100 ms setTimeout for the input to render. The scheduler unit failure is in a C test that does not read mount.html; unrelated to this change.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "0de247bab73b5deeae7596b6dd38e1861a92c451",
+        "tree": "8e9e2adec925a74e797e36dbb451af390e1965fd",
+        "at": "2026-12-06T20:11:02.048678Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of tree a544e3029580: the blocking finding is fixed. Rotator motion-button state now lives on the reactive root INDIGO instance (indigo.js data(): rotatorMotionButton/State/Active), mirroring imager.html's focuser pattern; no Vue access at script load. Prefill uses INDIGO.$nextTick (INDIGO is the app.mount() root proxy; the filter publishes the selected FILTER_ROTATOR_LIST item before mirrored ROTATOR_* properties are defined, so the input is rendered by then). Reran node --test: test_mount_manual_motion.js 22/22, test_indigo_js_formatting.js 16/16, test_imager_download.js 18/18; git diff --check clean. Earlier verified items (property/item names, message order, layout per mockup and owner row rules, hiding, validation) unchanged. No new findings.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "b8b152a8a5583ae189a1e39e6e19ea4a53234273",
+        "tree": "a544e30295804842f28b458606cc68b889ea9ebc",
+        "at": "2026-12-06T20:13:56.324453Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "6206ce5aa6b6eb3990ca5fb8d6a7654d34bdd9b16c28c6a0dd60a5041347fb2c",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-06T19:32:58.227063Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "approved": false,
+        "text": "Never put an input field and read-only chips in the same row; put the angle/derotation chips and the 'Angle or step' input on separate rows.",
+        "sha256": "d77ad55608fbd2c492e3ccc1cbaecf3a3d1a495c280333c28f73562789e1c6f2",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-06T19:48:38.800863Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "approved": false,
+        "text": "Order the rows: input field first, then the read-only chips, then the buttons.",
+        "sha256": "6ed11353095836c74d374cff0c8359acb33e35e51a541d1d76e71b74be9462fa",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-06T19:56:54.090936Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "approved": true,
+        "text": "",
+        "sha256": "c4698c3a2f01be3bfefb3f86ef32108f88ab7bf0d740db20a3c7750a5e5b9aa1",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-06T19:59:42.800204Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-06T19:48:38.894697Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner UI rule (mockup review): never put an input field and read-only chips (indigo-show-* bubbles) in the same row; read-only chips go on their own row, the input on another.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T19:56:54.179871Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner UI rule (second mockup review): the input field row comes first, the read-only chips row below it, then the command buttons.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T20:08:48.830586Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Implementer verification (mount.html rotator card, tree 8e9e2adec925). Checks: whitespace passed; unit failed only in test_agent_scheduler_plan_differential FAIL visibility_matches_reference (deterministic, reproduced twice by running the binary directly; this ticket changes only indigo_server/resource/mount.html, which no unit test builds or reads, so it is a baseline failure unrelated to the change). mount.html.data regenerated cleanly with make -C indigo_server resource/mount.html.data and the server rebuilt; nothing generated is tracked. Manual check: worktree indigo_server on port 7655, scratch HOME, indigo_agent_mount + mount, rotator (Field Rotator Simulator) and rotator_falcon simulators (Falcon on the host-side PTY simulator), page driven in headless Chrome over CDP. Verified: no rotator -> only the selector; selection shows input (prefilled with the angle rounded to 2 decimals), angle chip, derot chip, Goto/Sync/derotation toggle/Stop, layout per approved mockup (input row, chip row, command row); no CW/CCW for the simulator (no ROTATOR_RELATIVE_MOVE); goto 120 -> goto button busy, angle follows; Stop aborts the rotator only (ROTATOR_POSITION Alert, goto button alert, mount unaffected); sync 10 sets angle without motion, next goto moves again; non-numeric input ignored; derotation: off -> enabled while parked = waiting (button ok) -> unparked+tracking = active, angle follows parallactic angle, status bar 'Field derotation is active' -> tracking off = waiting -> disabled = off; rotator Alert during derotation = failed (button alert-state); toggle hidden without a mount (Stop then right-aligned); Falcon: CW/CCW shown, CW 15 and CCW 5 move by +15/-5 deg with the pressed button busy; deselect hides controls and removes mirrored properties; reselect and page reload prefill the current angle; rotator disconnect while selected hides the controls (agent deselects it); light theme and 400 px width render correctly; no console errors or exceptions. All started processes (server 7318/7321, Falcon simulator, headless Chrome) stopped; owner's indigo_server_m1 untouched. Observation: after a rotator-only Stop with derotation enabled the agent does not re-command the rotator (design 1.3 expected it would); the light stays Alert (derot 'failed') until derotation is toggled or the rotator next reports Ok. Not automated: no WebGUI test harness exists (design section 5).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T20:12:22.549888Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision: ignore the failing unit test test_agent_scheduler_plan_differential (visibility_matches_reference); it is unrelated to this ticket (the C test binary is built from master-identical sources, only mount.html differs).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T20:13:14.406168Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Correction to the earlier implementer note: it wrongly said no test reads mount.html. indigo_test/unit/test_mount_manual_motion.js (make -C indigo_test test-mount-manual-motion) loads the page script in a Node vm without Vue; the first version's top-level Vue.reactive() broke 18 of its 22 tests. Review fixes on tree a544e3029580: the rotator motion-button state now lives in the INDIGO app data (rotatorMotionButton/State/Active declared in indigo_server/resource/indigo.js data(), the same pattern as imagerFocuserMotion*), and the angle prefill uses INDIGO.$nextTick (as astrometry.html does) instead of a fixed 100 ms timeout. Results: test-mount-manual-motion 22/22 passed (direct node run and flow check --command), test_indigo_js_formatting.js 16/16, test_imager_download.js 18/18, flow check --check whitespace passed. The configured unit check was not rerun (unrelated scheduler baseline failure). Browser re-check against the simulators (worktree server on port 7655, scratch HOME, headless Chrome): selection shows the card and prefills the angle; Goto busy then alert after Stop (rotator only); Sync 7.5 without motion; Falcon CW 12 and CCW 4 with the pressed button busy and position 0->12->8; reselect and page reload prefill 7.5; deselect hides the controls; no console errors. All started processes stopped; indigo_server_m1 untouched.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T20:14:44.750358Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note only): after a rotator-only Stop while field derotation is enabled, the Mount Agent does not command the rotator again; AGENT_MOUNT_STATE.FIELD_DEROTATION stays Alert ('failed') until derotation is toggled or the rotator reports Ok again. Agent behaviour (indigo_agent_mount.c), contradicts design section 1.3; not changed in this ticket.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T20:14:44.869243Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note only): indigo_filter.c refuses to select a rotator already connected directly by another client ('busy or in use and can not be selected'), and disconnecting the selected rotator makes the agent deselect it. Not changed in this ticket.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T20:14:44.983466Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note only): the Node page tests in indigo_test/unit (test-mount-manual-motion and the other *.js tests) are not part of the configured 'unit' Factory check, so the round-1 regression was not caught by flow check. Adding them to the check configuration is left for later.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T20:14:45.086778Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Open point (owner: note only): not covered - no comparison with INDIGO A1 (source not available), no hardware test, no automated WebGUI test; verification was manual in headless Chrome against the mount/rotator/dome simulators and the Falcon serial simulator.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T20:14:45.187085Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision: close manually. flow close refuses because the configured 'unit' check fails on the unrelated test_agent_scheduler_plan_differential/visibility_matches_reference, which the owner told us to ignore. Product commit landed by fast-forward on master; page tests rerun on master.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-06T19:24:08.017623Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-06T19:45:36.238473Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-06T19:50:48.566613Z"
+      },
+      {
+        "stage": "mockup",
+        "file": "mockup.png",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-06T19:58:48.702549Z"
+      }
+    ]
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "full-ui",
+    "at": "2026-12-01T20:49:42.660452Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-01T20:49:58.786328Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 5014309.956,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 8
+    }
+  },
+  "journal": {
+    "entries": 86,
+    "sha256": "cfec4f3ed166a7ed0e5a8b517f7dde93f856418d87ea30aa4eb44f7c5432fe00"
+  }
+}
