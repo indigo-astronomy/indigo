@@ -140,6 +140,58 @@
 									</div>
 								</div>
 							</template>
+							<template v-if="findProperty('Mount Agent', 'FILTER_ROTATOR_LIST') != null">
+								<div class="card p-1 m-1 mt-2 bg-light">
+									<div class="card-body d-flex flex-wrap">
+										<indigo-select-item :property="findProperty('Mount Agent', 'FILTER_ROTATOR_LIST')"></indigo-select-item>
+										<template v-if="window.rotatorSelected()">
+											<div v-if="findProperty('Mount Agent', 'ROTATOR_POSITION') != null" class="input-group p-1 w-100" data-bs-toggle="tooltip" title="Angle or step">
+												<div class="input-group-text input-label ok-state">∠</div>
+												<input id="rotator_value" type="text" value="0" class="form-control input-right">
+											</div>
+											<indigo-show-number v-if="findProperty('Mount Agent', 'ROTATOR_POSITION') != null" :property="findProperty('Mount Agent', 'ROTATOR_POSITION')" :name="'POSITION'" :icon="'angle'" :tooltip="'Rotator angle'"></indigo-show-number>
+											<div class="p-1 w-25" data-bs-toggle="tooltip" title="Field derotation">
+												<div class="indigo-chip indigo-readonly-chip w-100 d-flex align-items-center">
+													<span class="indigo-chip-icon">derot</span>
+													<span class="indigo-chip-value">{{window.rotatorDerotationLabel()}}</span>
+												</div>
+											</div>
+											<div class="d-flex p-1 w-100 indigo-command-row">
+												<button v-if="findProperty('Mount Agent', 'ROTATOR_RELATIVE_MOVE') != null" id="rotator_ccw_button" class="btn btn-svg" :class="window.rotatorMotionButtonClass('CCW')" onclick="rotatorMoveCCW()" data-bs-toggle="tooltip" title="Rotate counter-clockwise">
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+														<path d="M16,5A11,11,0,1,1,5.25,18.3a1.5,1.5,0,0,1,2.93-.64A8,8,0,1,0,10.4,10.4L13,13H5V5l3.28,3.28A10.95,10.95,0,0,1,16,5Z"/>
+													</svg>
+												</button>
+												<button v-if="findProperty('Mount Agent', 'ROTATOR_RELATIVE_MOVE') != null" id="rotator_cw_button" class="btn btn-svg" :class="window.rotatorMotionButtonClass('CW')" onclick="rotatorMoveCW()" data-bs-toggle="tooltip" title="Rotate clockwise">
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+														<path d="M16,5A11,11,0,1,0,26.75,18.3a1.5,1.5,0,0,0-2.93-.64A8,8,0,1,1,21.6,10.4L19,13h8V5l-3.28,3.28A10.95,10.95,0,0,0,16,5Z"/>
+													</svg>
+												</button>
+												<button v-if="findProperty('Mount Agent', 'ROTATOR_POSITION') != null" id="rotator_goto_button" class="btn btn-svg" :class="window.rotatorMotionButtonClass('GOTO')" onclick="rotatorGoto()" data-bs-toggle="tooltip" title="Goto angle">
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+														<path d="M24.8175,16.86432,9.503,25.77667A1,1,0,0,1,8,24.91235V7.08765a1,1,0,0,1,1.503-.86432L24.8175,15.13568A1.00006,1.00006,0,0,1,24.8175,16.86432Z"/>
+													</svg>
+												</button>
+												<button v-if="findProperty('Mount Agent', 'ROTATOR_POSITION') != null" id="rotator_sync_button" class="btn btn-svg" :class="window.rotatorMotionButtonClass('SYNC')" onclick="rotatorSync()" data-bs-toggle="tooltip" title="Sync angle">
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+														<path d="M28.28717,17.1308l-5.76758,1.05835a.5.5,0,0,0-.2633.84533l.94043.94043L21.999,21.17236A3.6605,3.6605,0,0,1,20,22H18V11.44366a4.00005,4.00005,0,1,0-4,0V22H12a3.66355,3.66355,0,0,1-2-.82812L8.80316,19.975l.94055-.94056a.5.5,0,0,0-.2633-.84533L3.71283,17.1308a.5.5,0,0,0-.582.582l1.05835,5.76758a.5.5,0,0,0,.84533.2633l.94043-.94043,1.196,1.19623A7.49326,7.49326,0,0,0,12,26h1.6l2.00958,2.512a.5.5,0,0,0,.78088,0L18.4,26H20a7.49066,7.49066,0,0,0,4.82812-2L26.025,22.80316l.94056.94055a.5.5,0,0,0,.84533-.2633l1.05835-5.76758A.5.5,0,0,0,28.28717,17.1308ZM16,9a1,1,0,1,1,1-1A1.001,1.001,0,0,1,16,9Z"/>
+													</svg>
+												</button>
+												<indigo-status-button v-if="window.mountSelected() && findProperty('Mount Agent', 'AGENT_PROCESS_FEATURES') != null" :property="findProperty('Mount Agent', 'AGENT_PROCESS_FEATURES')" active-item="ENABLE_FIELD_DEROTATION" :status-class="window.rotatorDerotationButtonClass()" :active-action="window.rotatorDisableDerotation" :inactive-action="window.rotatorEnableDerotation" class="ms-auto" data-bs-toggle="tooltip" title="Field derotation">
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+														<path d="M16,4a12,12,0,0,0-11.6,8.9,1.5,1.5,0,0,0,2.9.78A9,9,0,0,1,23.5,11H21a1,1,0,0,0-.7,1.7l4,4a1,1,0,0,0,1.4,0l2-2V12.5A12,12,0,0,0,16,4ZM27.6,19.1a1.5,1.5,0,0,0-2.9-.78A9,9,0,0,1,8.5,21H11a1,1,0,0,0,.7-1.7l-4-4a1,1,0,0,0-1.4,0l-2,2v2.2A12,12,0,0,0,27.6,19.1ZM16,12.5A3.5,3.5,0,1,0,19.5,16,3.5,3.5,0,0,0,16,12.5Z"/>
+													</svg>
+												</indigo-status-button>
+												<button v-if="findProperty('Mount Agent', 'ROTATOR_ABORT_MOTION') != null" class="btn btn-svg idle-state" :class="window.mountSelected() ? '' : 'ms-auto'" onclick="rotatorStop()" data-bs-toggle="tooltip" title="Stop rotator">
+													<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+														<path d="M25,8V24a1,1,0,0,1-1,1H8a1,1,0,0,1-1-1V8A1,1,0,0,1,8,7H24A1,1,0,0,1,25,8Z"/>
+													</svg>
+												</button>
+											</div>
+										</template>
+									</div>
+								</div>
+							</template>
 							<template v-if="findProperty('Mount Agent', 'FILTER_GPS_LIST') != null">
 								<div class="card p-1 m-1 mt-2 bg-light">
 									<div class="card-body d-flex flex-wrap">
@@ -192,6 +244,7 @@
 			var targetExposureTime = 0;
 			var repeatExposure = false
 			var mountStartProcessItem = null;
+			var rotatorMotionResetTimer = null;
 
 		guiSetup();
 		window.addEventListener("load", init, false);
@@ -313,6 +366,170 @@
 						return false;
 					var property = INDIGO.devices["Mount Agent"]["FILTER_DOME_LIST"];
 					return property != null && property.items.length > 0 && !property.items[0].value;
+				}
+
+				function rotatorSelected() {
+					if (INDIGO == null || INDIGO.devices["Mount Agent"] == null)
+						return false;
+					var property = INDIGO.devices["Mount Agent"]["FILTER_ROTATOR_LIST"];
+					return property != null && property.items.length > 0 && !property.items[0].value;
+				}
+
+				function rotatorDerotationEnabled() {
+					var property = INDIGO.findProperty("Mount Agent", "AGENT_PROCESS_FEATURES");
+					if (property == null)
+						return false;
+					var item = property.item("ENABLE_FIELD_DEROTATION");
+					return item != null && item.value;
+				}
+
+				function rotatorDerotationLight() {
+					return mountStateItemValue("FIELD_DEROTATION");
+				}
+
+				function rotatorDerotationLabel() {
+					if (!rotatorDerotationEnabled())
+						return "off";
+					var light = rotatorDerotationLight();
+					if (light == "Ok")
+						return "active";
+					if (light == "Alert")
+						return "failed";
+					return "waiting";
+				}
+
+				function rotatorDerotationButtonClass() {
+					if (rotatorDerotationLight() == "Alert")
+						return "alert-state";
+					return rotatorDerotationEnabled() ? "ok-state" : "idle-state";
+				}
+
+				function rotatorMotionButtonClass(buttonName) {
+					if (INDIGO == null)
+						return "idle-state";
+					var state = null;
+					if (INDIGO.rotatorMotionButton == buttonName) {
+						state = INDIGO.rotatorMotionState;
+					} else if (INDIGO.rotatorMotionButton == null && buttonName == "GOTO") {
+						var property = INDIGO.findProperty("Mount Agent", "ROTATOR_POSITION");
+						if (property != null)
+							state = property.state;
+					}
+					if (state == "Busy")
+						return "busy-state";
+					if (state == "Alert")
+						return "alert-state";
+					return "idle-state";
+				}
+
+				function rotatorClearMotionButton() {
+					if (rotatorMotionResetTimer != null) {
+						clearTimeout(rotatorMotionResetTimer);
+						rotatorMotionResetTimer = null;
+					}
+					if (INDIGO == null)
+						return;
+					INDIGO.rotatorMotionButton = null;
+					INDIGO.rotatorMotionState = "Idle";
+					INDIGO.rotatorMotionActive = false;
+				}
+
+				function rotatorSetMotionButton(buttonName) {
+					if (rotatorMotionResetTimer != null)
+						clearTimeout(rotatorMotionResetTimer);
+					if (INDIGO == null)
+						return;
+					INDIGO.rotatorMotionButton = buttonName;
+					INDIGO.rotatorMotionState = "Busy";
+					INDIGO.rotatorMotionActive = false;
+					rotatorMotionResetTimer = setTimeout(function() {
+						if (INDIGO != null && !INDIGO.rotatorMotionActive)
+							rotatorClearMotionButton();
+					}, 1000);
+				}
+
+				function rotatorUpdateMotionButton(property) {
+					if (INDIGO == null || INDIGO.rotatorMotionButton == null)
+						return;
+					var propertyName = (INDIGO.rotatorMotionButton == "CW" || INDIGO.rotatorMotionButton == "CCW") ? "ROTATOR_RELATIVE_MOVE" : "ROTATOR_POSITION";
+					if (property.name != propertyName)
+						return;
+					if (property.state == "Busy" || property.state == "Alert") {
+						if (rotatorMotionResetTimer != null) {
+							clearTimeout(rotatorMotionResetTimer);
+							rotatorMotionResetTimer = null;
+						}
+						INDIGO.rotatorMotionActive = true;
+						INDIGO.rotatorMotionState = property.state;
+					} else {
+						rotatorClearMotionButton();
+					}
+				}
+
+				function rotatorValue() {
+					var input = document.getElementById("rotator_value");
+					if (input == null)
+						return null;
+					var value = parseFloat(input.value);
+					return isFinite(value) ? value : null;
+				}
+
+				function rotatorSetPosition(mode) {
+					var value = rotatorValue();
+					if (value == null)
+						return;
+					var values = {};
+					values[mode] = true;
+					rotatorSetMotionButton(mode);
+					changeProperty("Mount Agent", "ROTATOR_ON_POSITION_SET", values);
+					changeProperty("Mount Agent", "ROTATOR_POSITION", { "POSITION": value });
+				}
+
+				function rotatorGoto() {
+					rotatorSetPosition("GOTO");
+				}
+
+				function rotatorSync() {
+					rotatorSetPosition("SYNC");
+				}
+
+				function rotatorMoveRelative(buttonName, sign) {
+					var value = rotatorValue();
+					if (value == null)
+						return;
+					rotatorSetMotionButton(buttonName);
+					changeProperty("Mount Agent", "ROTATOR_RELATIVE_MOVE", { "RELATIVE_MOVE": sign * value });
+				}
+
+				function rotatorMoveCCW() {
+					rotatorMoveRelative("CCW", -1);
+				}
+
+				function rotatorMoveCW() {
+					rotatorMoveRelative("CW", 1);
+				}
+
+				function rotatorStop() {
+					changeProperty("Mount Agent", "ROTATOR_ABORT_MOTION", { "ABORT_MOTION": true });
+				}
+
+				function rotatorEnableDerotation() {
+					changeProperty("Mount Agent", "AGENT_PROCESS_FEATURES", { "ENABLE_FIELD_DEROTATION": true });
+				}
+
+				function rotatorDisableDerotation() {
+					changeProperty("Mount Agent", "AGENT_PROCESS_FEATURES", { "ENABLE_FIELD_DEROTATION": false });
+				}
+
+				function rotatorPrefillValue(property) {
+					if (INDIGO == null || typeof INDIGO.$nextTick != "function")
+						return;
+					INDIGO.$nextTick(function() {
+						var input = document.getElementById("rotator_value");
+						var item = property.item("POSITION");
+						if (input != null && item != null)
+							input.value = Number(item.value.toFixed(2));
+					});
 				}
 
 				function gpsSelected() {
@@ -454,6 +671,10 @@
 						updateMountCurrentCoordinates(property);
 					if (mountPropertyIsTargetCoordinates(property))
 						updateMountTargetCoordinates(property);
+					if (property.name == "ROTATOR_POSITION")
+						rotatorPrefillValue(property);
+					if (property.name == "FILTER_ROTATOR_LIST")
+						rotatorClearMotionButton();
 					if (property.name == "DOME_SLAVING") {
 						values = {};
 						values["ENABLED"] = true;
@@ -470,6 +691,10 @@
 					if (property.device == "Mount Agent") {
 						if (property.name == "AGENT_START_PROCESS" && property.state != "Busy" && property.state != "Alert")
 							mountStartProcessItem = null;
+						if (property.name == "ROTATOR_POSITION" || property.name == "ROTATOR_RELATIVE_MOVE")
+							rotatorUpdateMotionButton(property);
+						if (property.name == "FILTER_ROTATOR_LIST")
+							rotatorClearMotionButton();
 						if (property.name == "GEOGRAPHIC_COORDINATES" && property.state == "Ok") {
 							INDIGO.geoCoordinates = {
 							latitude: property.item("LATITUDE").value,
