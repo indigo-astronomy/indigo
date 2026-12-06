@@ -20,12 +20,16 @@
 
 // Auxiliary Agent integration tests with the Weather Station Simulator of aux_simulator as the AUX_WEATHER_SAFETY source:
 // AGENT_AUX_SAFETY follows the selected source, passes on its reason with the device name appended, reports a lost source
-// and combines several sources worst-wins. The second source is a minimal weather device of this test.
+// and combines several sources worst-wins. The agent's AUX_CLOUD follows the worst cloud level of the sources and its AUX_WEATHER
+// is the union of the sources' readings, with the lowest SKY_BRIGHTNESS and the highest SEEING; a source in ALERT is stale. The second source is a minimal
+// weather device of this test or the SQM Simulator of aux_simulator.
 
 #include <pthread.h>
+#include <math.h>
 #include <unistd.h>
 
 #include <indigo/indigo_driver.h>
+#include <indigo/indigo_aux_driver.h>
 #include <indigo_drivers/aux_simulator/indigo_aux_simulator.h>
 #include <indigo_drivers/agent_auxiliary/indigo_agent_auxiliary.h>
 
@@ -44,6 +48,7 @@
 
 #define WEATHER_NAME	"Weather Station Simulator"
 #define STANDIN_NAME	"Weather Stand-in"
+#define SQM_NAME	"SQM Simulator"
 
 static const simulator_driver_case agent = { .label = AUX_AGENT_NAME, .driver_name = "indigo_agent_auxiliary", .device_name = AUX_AGENT_NAME, .entry = indigo_agent_auxiliary };
 
@@ -60,6 +65,49 @@ static indigo_result recording_send_message(indigo_client *client, indigo_device
 		pthread_mutex_unlock(&message_mutex);
 	}
 	return simulator_client_send_message(client, device, property, message);
+}
+
+static int weather_define_count;
+static int weather_defined_item_count;
+static char weather_defined_items[32][INDIGO_NAME_SIZE];
+
+// Records every definition of the agent's AUX_WEATHER with its items, also those an enumeration sends.
+static indigo_result recording_define_property(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (!strcmp(property->device, AUX_AGENT_NAME) && !strcmp(property->name, AUX_WEATHER_PROPERTY_NAME)) {
+		pthread_mutex_lock(&message_mutex);
+		weather_define_count++;
+		weather_defined_item_count = property->count;
+		for (int i = 0; i < property->count && i < ARRAY_SIZE(weather_defined_items); i++) {
+			INDIGO_COPY_NAME(weather_defined_items[i], property->items[i].name);
+		}
+		pthread_mutex_unlock(&message_mutex);
+	}
+	return simulator_client_define_property(client, device, property, message);
+}
+
+static int weather_defines(void) {
+	pthread_mutex_lock(&message_mutex);
+	int count = weather_define_count;
+	pthread_mutex_unlock(&message_mutex);
+	return count;
+}
+
+static bool weather_defined_with(const char **names, int count) {
+	pthread_mutex_lock(&message_mutex);
+	bool match = weather_defined_item_count == count;
+	for (int i = 0; match && i < count; i++) {
+		match = !strcmp(weather_defined_items[i], names[i]);
+	}
+	pthread_mutex_unlock(&message_mutex);
+	return match;
+}
+
+// Enumerates the agent's properties, all of them for an empty name; the agent answers synchronously.
+static void enumerate_agent(const char *name) {
+	indigo_property *selector = indigo_init_text_property(NULL, AUX_AGENT_NAME, name, "", "", INDIGO_OK_STATE, INDIGO_RO_PERM, 0);
+	selector->type = 0;
+	indigo_enumerate_properties(&simulator_test_client, selector);
+	indigo_release_property(selector);
 }
 
 static atomic_bool weather_disconnected;
@@ -135,13 +183,124 @@ static bool wait_for_safety(indigo_property_state state, indigo_property_state s
 	return false;
 }
 
+static const char *cloud_levels[] = { AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME };
+
+static bool cloud_matches(indigo_property_state state, int level) {
+	indigo_property *property = find_cached_property(AUX_CLOUD_PROPERTY_NAME);
+	if (property == NULL || property->state != state || property->count != ARRAY_SIZE(cloud_levels)) {
+		return false;
+	}
+	for (int i = 0; i < ARRAY_SIZE(cloud_levels); i++) {
+		if (strcmp(property->items[i].name, cloud_levels[i]) || property->items[i].light.value != (i == level ? INDIGO_OK_STATE : INDIGO_IDLE_STATE)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Waits for the property state of the agent's AUX_CLOUD and its level, the index in cloud_levels lit OK with all other items IDLE, or -1 for all IDLE.
+static bool wait_for_cloud(indigo_property_state state, int level) {
+	for (int i = 0; i < 100; i++) {
+		if (cloud_matches(state, level)) {
+			return true;
+		}
+		indigo_usleep(50000);
+	}
+	indigo_property *property = find_cached_property(AUX_CLOUD_PROPERTY_NAME);
+	fprintf(stderr, "    %s is state %d with %d items, expected state %d and level %d\n", AUX_CLOUD_PROPERTY_NAME, property ? (int)property->state : -1, property ? property->count : -1, state, level);
+	for (int i = 0; property != NULL && i < property->count; i++) {
+		fprintf(stderr, "      %s %d\n", property->items[i].name, property->items[i].light.value);
+	}
+	return false;
+}
+
+static bool weather_items_match(const char **names, int count) {
+	indigo_property *property = find_cached_property(AUX_WEATHER_PROPERTY_NAME);
+	if (count == 0) {
+		return property == NULL;
+	}
+	if (property == NULL || property->type != INDIGO_NUMBER_VECTOR || property->perm != INDIGO_RO_PERM || property->state != INDIGO_OK_STATE || property->count != count) {
+		return false;
+	}
+	for (int i = 0; i < count; i++) {
+		if (strcmp(property->items[i].name, names[i])) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// The agent's AUX_WEATHER has these items, in this order, and this state.
+static bool weather_items_match_state(const char **names, int count, indigo_property_state state) {
+	indigo_property *property = find_cached_property(AUX_WEATHER_PROPERTY_NAME);
+	if (property == NULL || property->state != state || property->count != count) {
+		return false;
+	}
+	for (int i = 0; i < count; i++) {
+		if (strcmp(property->items[i].name, names[i])) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Waits for the agent's AUX_WEATHER to be defined with exactly these items in this order, or to be deleted for a zero count.
+static bool wait_for_weather_items(const char **names, int count) {
+	for (int i = 0; i < 100; i++) {
+		if (weather_items_match(names, count)) {
+			return true;
+		}
+		indigo_usleep(50000);
+	}
+	indigo_property *property = find_cached_property(AUX_WEATHER_PROPERTY_NAME);
+	fprintf(stderr, "    %s is %s with %d items, expected %d items\n", AUX_WEATHER_PROPERTY_NAME, property ? "defined" : "not defined", property ? property->count : 0, count);
+	for (int i = 0; property != NULL && i < property->count; i++) {
+		fprintf(stderr, "      %s\n", property->items[i].name);
+	}
+	return false;
+}
+
+static bool wait_for_weather_value(const char *item, double value) {
+	indigo_item *found = NULL;
+	for (int i = 0; i < 100; i++) {
+		found = find_cached_item(AUX_WEATHER_PROPERTY_NAME, item);
+		if (found != NULL && fabs(found->number.value - value) < 1e-6) {
+			return true;
+		}
+		indigo_usleep(50000);
+	}
+	fprintf(stderr, "    %s.%s is %g, expected %g\n", AUX_WEATHER_PROPERTY_NAME, item, found ? found->number.value : NAN, value);
+	return false;
+}
+
+static bool wait_for_weather_state(indigo_property_state state) {
+	indigo_property *property = NULL;
+	for (int i = 0; i < 100; i++) {
+		property = find_cached_property(AUX_WEATHER_PROPERTY_NAME);
+		if (property != NULL && property->state == state) {
+			return true;
+		}
+		indigo_usleep(50000);
+	}
+	fprintf(stderr, "    %s state is %d, expected %d\n", AUX_WEATHER_PROPERTY_NAME, property ? (int)property->state : -1, state);
+	return false;
+}
+
+// The AUX_WEATHER items of the Weather Station Simulator, in its order.
+static const char *weather_station_items[] = { AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_HUMIDITY_ITEM_NAME, AUX_WEATHER_WIND_SPEED_ITEM_NAME, AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, AUX_WEATHER_PRESSURE_ITEM_NAME, AUX_WEATHER_RAIN_ITEM_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, AUX_WEATHER_SEEING_ITEM_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME };
+
 // -------------------------------------------------------------------------------- Second source
 
 static indigo_property *standin_safety;
+static indigo_property *standin_cloud;
+static indigo_property *standin_weather;
 
 static indigo_result standin_enumerate(indigo_device *device, indigo_client *client, indigo_property *property) {
-	if (IS_CONNECTED && indigo_property_match(standin_safety, property)) {
-		indigo_define_property(device, standin_safety, NULL);
+	indigo_property *properties[] = { standin_safety, standin_cloud, standin_weather };
+	for (int i = 0; IS_CONNECTED && i < ARRAY_SIZE(properties); i++) {
+		if (indigo_property_match(properties[i], property)) {
+			indigo_define_property(device, properties[i], NULL);
+		}
 	}
 	return indigo_device_enumerate_properties(device, client, property);
 }
@@ -156,10 +315,13 @@ static indigo_result standin_change(indigo_device *device, indigo_client *client
 	if (indigo_property_match(CONNECTION_PROPERTY, property)) {
 		indigo_property_copy_values(CONNECTION_PROPERTY, property, false);
 		CONNECTION_PROPERTY->state = INDIGO_OK_STATE;
-		if (IS_CONNECTED) {
-			indigo_define_property(device, standin_safety, NULL);
-		} else {
-			indigo_delete_property(device, standin_safety, NULL);
+		indigo_property *properties[] = { standin_safety, standin_cloud, standin_weather };
+		for (int i = 0; i < ARRAY_SIZE(properties); i++) {
+			if (IS_CONNECTED) {
+				indigo_define_property(device, properties[i], NULL);
+			} else {
+				indigo_delete_property(device, properties[i], NULL);
+			}
 		}
 		indigo_update_property(device, CONNECTION_PROPERTY, NULL);
 		return INDIGO_OK;
@@ -185,6 +347,27 @@ static void standin_set(indigo_property_state rain, const char *reason) {
 	}
 }
 
+// Publishes the cloud level of the stand-in, the index in cloud_levels, or all levels IDLE with an ALERT property for -1, as indigo_aux_set_condition() does.
+static void standin_set_cloud(int level) {
+	for (int i = 0; i < standin_cloud->count; i++) {
+		standin_cloud->items[i].light.value = i == level ? INDIGO_OK_STATE : INDIGO_IDLE_STATE;
+	}
+	standin_cloud->state = level < 0 ? INDIGO_ALERT_STATE : INDIGO_OK_STATE;
+	indigo_update_property(&standin, standin_cloud, NULL);
+}
+
+static void standin_set_weather(const char *item, double value) {
+	indigo_item *found = indigo_get_item(standin_weather, item);
+	found->number.value = found->number.target = value;
+	indigo_update_property(&standin, standin_weather, NULL);
+}
+
+// Publishes a property of the stand-in with a new state and unchanged lights or values, as a driver whose sensor stops answering.
+static void standin_set_state(indigo_property *property, indigo_property_state state) {
+	property->state = state;
+	indigo_update_property(&standin, property, NULL);
+}
+
 // -------------------------------------------------------------------------------- Helpers
 
 static bool start(bool with_standin) {
@@ -193,6 +376,8 @@ static bool start(bool with_standin) {
 	pthread_mutex_lock(&message_mutex);
 	*safety_message = 0;
 	safety_message_count = 0;
+	weather_define_count = 0;
+	weather_defined_item_count = 0;
 	pthread_mutex_unlock(&message_mutex);
 	if (indigo_start() != INDIGO_OK || indigo_attach_client(&simulator_test_client) != INDIGO_OK) {
 		return false;
@@ -207,6 +392,16 @@ static bool start(bool with_standin) {
 		indigo_init_light_item(standin_safety->items + 2, AUX_WEATHER_SAFETY_RAIN_ITEM_NAME, "Rain", INDIGO_OK_STATE);
 		indigo_init_light_item(standin_safety->items + 3, AUX_WEATHER_SAFETY_WIND_ITEM_NAME, "Wind", INDIGO_IDLE_STATE);
 		indigo_init_light_item(standin_safety->items + 4, AUX_WEATHER_SAFETY_HUMIDITY_ITEM_NAME, "Humidity", INDIGO_IDLE_STATE);
+		// A cloud sensor at CLEAR and a few readings, one of them (SKY_BORTLE_CLASS) not reported by the Weather Station Simulator.
+		standin_cloud = indigo_init_light_property(NULL, STANDIN_NAME, AUX_CLOUD_PROPERTY_NAME, AUX_WEATHER_GROUP, "Cloud condition", INDIGO_OK_STATE, 4);
+		for (int i = 0; i < ARRAY_SIZE(cloud_levels); i++) {
+			indigo_init_light_item(standin_cloud->items + i, cloud_levels[i], cloud_levels[i], i == 1 ? INDIGO_OK_STATE : INDIGO_IDLE_STATE);
+		}
+		standin_weather = indigo_init_number_property(NULL, STANDIN_NAME, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_GROUP, "Weather", INDIGO_OK_STATE, INDIGO_RO_PERM, 4);
+		indigo_init_number_item(standin_weather->items + 0, AUX_WEATHER_TEMPERATURE_ITEM_NAME, "Temperature [C]", -50, 60, 0, 25);
+		indigo_init_number_item(standin_weather->items + 1, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "Sky brightness [mag/arcsec^2]", 0, 25, 0, 21.3);
+		indigo_init_number_item(standin_weather->items + 2, AUX_WEATHER_SEEING_ITEM_NAME, "Seeing (FWHM) [arcsec]", 0.1, 20, 0, 1.5);
+		indigo_init_number_item(standin_weather->items + 3, AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME, "Bortle class", 1, 9, 1, 3);
 		if (indigo_attach_device(&standin) != INDIGO_OK) {
 			return false;
 		}
@@ -222,13 +417,16 @@ static void stop(bool with_standin) {
 	}
 	indigo_agent_auxiliary(INDIGO_DRIVER_SHUTDOWN, NULL);
 	indigo_change_switch_property_1(&simulator_test_client, WEATHER_NAME, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true);
+	indigo_change_switch_property_1(&simulator_test_client, SQM_NAME, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true);
 	for (int i = 0; i < 50 && indigo_aux_simulator(INDIGO_DRIVER_SHUTDOWN, NULL) == INDIGO_BUSY; i++) {
 		indigo_usleep(100000);
 	}
 	if (with_standin) {
 		indigo_detach_device(&standin);
 		indigo_release_property(standin_safety);
-		standin_safety = NULL;
+		indigo_release_property(standin_cloud);
+		indigo_release_property(standin_weather);
+		standin_safety = standin_cloud = standin_weather = NULL;
 	}
 	indigo_detach_client(&simulator_test_client);
 	indigo_stop();
@@ -371,22 +569,299 @@ cleanup:
 	stop(true);
 }
 
+static void conditions_follow_source(void) {
+	CHECK_TRUE(start(false));
+	// Without a selected source AUX_CLOUD is IDLE and AUX_WEATHER is not defined.
+	CHECK_TRUE(wait_for_cloud(INDIGO_IDLE_STATE, -1));
+	CHECK_TRUE(wait_for_weather_items(NULL, 0));
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, WEATHER_NAME));
+	// The simulator's sky temperature of -15 C is below the CLEAR threshold of -10 C.
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 1));
+	CHECK_TRUE(wait_for_weather_items(weather_station_items, ARRAY_SIZE(weather_station_items)));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 10));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 21));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 2));
+	// Every level of the simulator is passed on.
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, -25));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 0));
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, -5));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, 5));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 3));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, 5));
+	// A new reading of the single source is passed on without a change of the items.
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SEEING_ITEM_NAME, 3.5));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 3.5));
+	CHECK_TRUE(weather_items_match(weather_station_items, ARRAY_SIZE(weather_station_items)));
+	// A deselected source is lost: AUX_CLOUD turns ALERT with all levels IDLE and AUX_WEATHER is deleted.
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, FILTER_DEVICE_LIST_NONE_ITEM_NAME));
+	CHECK_TRUE(wait_for_cloud(INDIGO_ALERT_STATE, -1));
+	CHECK_TRUE(wait_for_weather_items(NULL, 0));
+	CHECK_TRUE(wait_for_weather_disconnected());
+	// A newly selected source restores both.
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, WEATHER_NAME));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 3));
+	CHECK_TRUE(wait_for_weather_items(weather_station_items, ARRAY_SIZE(weather_station_items)));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 3.5));
+cleanup:
+	stop(false);
+}
+
+static void conditions_lost_on_disconnect(void) {
+	CHECK_TRUE(start(false));
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, WEATHER_NAME));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 1));
+	CHECK_TRUE(wait_for_weather_items(weather_station_items, ARRAY_SIZE(weather_station_items)));
+	CHECK_EQ_INT(INDIGO_OK, indigo_change_switch_property_1(&simulator_test_client, WEATHER_NAME, CONNECTION_PROPERTY_NAME, CONNECTION_DISCONNECTED_ITEM_NAME, true));
+	CHECK_TRUE(wait_for_cloud(INDIGO_ALERT_STATE, -1));
+	CHECK_TRUE(wait_for_weather_items(NULL, 0));
+cleanup:
+	stop(false);
+}
+
+static void two_sources_cloud_worst_wins(void) {
+	CHECK_TRUE(start(true));
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, WEATHER_NAME));
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, STANDIN_NAME));
+	// Both sources are CLEAR.
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 1));
+	// The stand-in turning CLOUDY makes the agent CLOUDY.
+	standin_set_cloud(2);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	// The simulator turning OVERCAST is worse.
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, 5));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 3));
+	// The simulator turning PHOTOMETRIC leaves the stand-in's CLOUDY.
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, -25));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	// A source without a valid reading (all levels IDLE) does not count.
+	standin_set_cloud(-1);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 0));
+	standin_set_cloud(3);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 3));
+	// Losing one of two sources keeps the level of the other.
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, FILTER_DEVICE_LIST_NONE_ITEM_NAME));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 0));
+cleanup:
+	stop(true);
+}
+
+static void two_sources_weather_union(void) {
+	const char *union_items[] = { AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_HUMIDITY_ITEM_NAME, AUX_WEATHER_WIND_SPEED_ITEM_NAME, AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, AUX_WEATHER_PRESSURE_ITEM_NAME, AUX_WEATHER_RAIN_ITEM_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, AUX_WEATHER_SEEING_ITEM_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME, AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME };
+	CHECK_TRUE(start(true));
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, WEATHER_NAME));
+	CHECK_TRUE(wait_for_weather_items(weather_station_items, ARRAY_SIZE(weather_station_items)));
+	// The stand-in adds SKY_BORTLE_CLASS after the items of the first slot, so the property is redefined.
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, STANDIN_NAME));
+	CHECK_TRUE(wait_for_weather_items(union_items, ARRAY_SIZE(union_items)));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME, 3));
+	// TEMPERATURE comes from the first slot (10 C), not from the stand-in (25 C).
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 10));
+	// SKY_BRIGHTNESS is the lowest value, the brightest sky: the simulator's 21 against the stand-in's 21.3.
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 21));
+	standin_set_weather(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 19.5);
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 19.5));
+	// SEEING is the highest value, the worst seeing: the simulator's 2 against the stand-in's 1.5.
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 2));
+	standin_set_weather(AUX_WEATHER_SEEING_ITEM_NAME, 4.2);
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 4.2));
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SEEING_ITEM_NAME, 5.5));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 5.5));
+	// A change of the stand-in's TEMPERATURE does not reach the agent; the simulator's does.
+	standin_set_weather(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 30);
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_TEMPERATURE_ITEM_NAME, 12));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 12));
+	CHECK_TRUE(weather_items_match(union_items, ARRAY_SIZE(union_items)));
+	// Losing the stand-in drops its item and its values.
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, FILTER_DEVICE_LIST_NONE_ITEM_NAME));
+	CHECK_TRUE(wait_for_weather_items(weather_station_items, ARRAY_SIZE(weather_station_items)));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 21));
+cleanup:
+	stop(true);
+}
+
+static void weather_union_in_slot_order(void) {
+	// The SQM Simulator reports SKY_BRIGHTNESS, SKY_TEMPERATURE (its sensor) and SKY_BORTLE_CLASS; in the first slot its items come first.
+	const char *union_items[] = { AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME, AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_HUMIDITY_ITEM_NAME, AUX_WEATHER_WIND_SPEED_ITEM_NAME, AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, AUX_WEATHER_PRESSURE_ITEM_NAME, AUX_WEATHER_RAIN_ITEM_NAME, AUX_WEATHER_SEEING_ITEM_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME };
+	CHECK_TRUE(start(false));
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, SQM_NAME));
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, WEATHER_NAME));
+	CHECK_TRUE(wait_for_weather_items(union_items, ARRAY_SIZE(union_items)));
+	// SKY_TEMPERATURE comes from the first slot, the SQM (10 C), not from the weather station (-15 C).
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, 10));
+	// SKY_BRIGHTNESS is the lowest value: the weather station's 21 against the SQM's 21.5, then the SQM's 20.2.
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 21));
+	CHECK_EQ_INT(INDIGO_OK, indigo_change_number_property_1(&simulator_test_client, SQM_NAME, "X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 20.2));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 20.2));
+	// The SQM has no cloud sensor, so AUX_CLOUD comes from the weather station alone.
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 1));
+cleanup:
+	stop(false);
+}
+
+static const char *standin_weather_union_items[] = { AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_HUMIDITY_ITEM_NAME, AUX_WEATHER_WIND_SPEED_ITEM_NAME, AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, AUX_WEATHER_PRESSURE_ITEM_NAME, AUX_WEATHER_RAIN_ITEM_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, AUX_WEATHER_SEEING_ITEM_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME, AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME };
+
+static void weather_enumerated_with_sources(void) {
+	CHECK_TRUE(start(true));
+	// Without a source an enumeration, by name or of the whole agent, does not define AUX_WEATHER.
+	enumerate_agent(AUX_WEATHER_PROPERTY_NAME);
+	enumerate_agent("");
+	CHECK_EQ_INT(0, weather_defines());
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, WEATHER_NAME));
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, STANDIN_NAME));
+	CHECK_TRUE(wait_for_weather_items(standin_weather_union_items, ARRAY_SIZE(standin_weather_union_items)));
+	// With sources an enumeration defines the combined AUX_WEATHER again, by name and with the whole agent.
+	int defines = weather_defines();
+	enumerate_agent(AUX_WEATHER_PROPERTY_NAME);
+	CHECK_EQ_INT(defines + 1, weather_defines());
+	CHECK_TRUE(weather_defined_with(standin_weather_union_items, ARRAY_SIZE(standin_weather_union_items)));
+	enumerate_agent("");
+	CHECK_EQ_INT(defines + 2, weather_defines());
+	CHECK_TRUE(weather_defined_with(standin_weather_union_items, ARRAY_SIZE(standin_weather_union_items)));
+	// An enumeration of another property does not define it.
+	enumerate_agent(AUX_CLOUD_PROPERTY_NAME);
+	CHECK_EQ_INT(defines + 2, weather_defines());
+	// After the last source is gone an enumeration does not define it either.
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, FILTER_DEVICE_LIST_NONE_ITEM_NAME));
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, FILTER_DEVICE_LIST_NONE_ITEM_NAME));
+	CHECK_TRUE(wait_for_weather_items(NULL, 0));
+	defines = weather_defines();
+	enumerate_agent(AUX_WEATHER_PROPERTY_NAME);
+	enumerate_agent("");
+	CHECK_EQ_INT(defines, weather_defines());
+cleanup:
+	stop(true);
+}
+
+static void source_deletes_weather_only(void) {
+	const char *standin_items[] = { AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, AUX_WEATHER_SEEING_ITEM_NAME, AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME };
+	CHECK_TRUE(start(true));
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, WEATHER_NAME));
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, STANDIN_NAME));
+	CHECK_TRUE(wait_for_weather_items(standin_weather_union_items, ARRAY_SIZE(standin_weather_union_items)));
+	// The stand-in is CLOUDY, worse than the simulator's CLEAR, so the agent's level shows that its AUX_CLOUD still counts.
+	standin_set_cloud(2);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	// The connected stand-in deletes only AUX_WEATHER: the agent redefines AUX_WEATHER without its items and values.
+	indigo_delete_property(&standin, standin_weather, NULL);
+	CHECK_TRUE(wait_for_weather_items(weather_station_items, ARRAY_SIZE(weather_station_items)));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 21));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	// Defined again, its items come back.
+	indigo_define_property(&standin, standin_weather, NULL);
+	CHECK_TRUE(wait_for_weather_items(standin_weather_union_items, ARRAY_SIZE(standin_weather_union_items)));
+	// With the stand-in as the only source, deleting its AUX_WEATHER deletes the agent's; AUX_CLOUD stays OK at the stand-in's level.
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, FILTER_DEVICE_LIST_NONE_ITEM_NAME));
+	CHECK_TRUE(wait_for_weather_items(standin_items, ARRAY_SIZE(standin_items)));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	indigo_delete_property(&standin, standin_weather, NULL);
+	CHECK_TRUE(wait_for_weather_items(NULL, 0));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	// The stand-in is still connected and selected: its AUX_CLOUD changes still reach the agent.
+	standin_set_cloud(3);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 3));
+	indigo_define_property(&standin, standin_weather, NULL);
+	CHECK_TRUE(wait_for_weather_items(standin_items, ARRAY_SIZE(standin_items)));
+cleanup:
+	stop(true);
+}
+
+static void stale_source_alone(void) {
+	const char *standin_items[] = { AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, AUX_WEATHER_SEEING_ITEM_NAME, AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME };
+	CHECK_TRUE(start(true));
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, STANDIN_NAME));
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 1));
+	CHECK_TRUE(wait_for_weather_items(standin_items, ARRAY_SIZE(standin_items)));
+	CHECK_TRUE(wait_for_weather_state(INDIGO_OK_STATE));
+	// An ALERT source does not vote, even with a level still lit: AUX_CLOUD turns ALERT with all levels IDLE.
+	standin_set_cloud(2);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	standin_set_state(standin_cloud, INDIGO_ALERT_STATE);
+	CHECK_TRUE(wait_for_cloud(INDIGO_ALERT_STATE, -1));
+	// Its readings are the only ones, so AUX_WEATHER shows them and turns ALERT.
+	standin_set_state(standin_weather, INDIGO_ALERT_STATE);
+	CHECK_TRUE(wait_for_weather_state(INDIGO_ALERT_STATE));
+	CHECK_TRUE(weather_items_match_state(standin_items, ARRAY_SIZE(standin_items), INDIGO_ALERT_STATE));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 21.3));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 25));
+	// Recovery brings both back to OK.
+	standin_set_state(standin_cloud, INDIGO_OK_STATE);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 2));
+	standin_set_state(standin_weather, INDIGO_OK_STATE);
+	CHECK_TRUE(wait_for_weather_state(INDIGO_OK_STATE));
+	CHECK_TRUE(wait_for_weather_items(standin_items, ARRAY_SIZE(standin_items)));
+cleanup:
+	stop(true);
+}
+
+static void stale_source_next_to_healthy(void) {
+	// The stand-in in the first slot, so its items come first and its values win while it is healthy.
+	const char *union_items[] = { AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, AUX_WEATHER_SEEING_ITEM_NAME, AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME, AUX_WEATHER_HUMIDITY_ITEM_NAME, AUX_WEATHER_WIND_SPEED_ITEM_NAME, AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, AUX_WEATHER_PRESSURE_ITEM_NAME, AUX_WEATHER_RAIN_ITEM_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME };
+	CHECK_TRUE(start(true));
+	CHECK_TRUE(select_source(FILTER_AUX_1_LIST_PROPERTY_NAME, STANDIN_NAME));
+	CHECK_TRUE(select_source(FILTER_AUX_2_LIST_PROPERTY_NAME, WEATHER_NAME));
+	CHECK_TRUE(wait_for_weather_items(union_items, ARRAY_SIZE(union_items)));
+	standin_set_weather(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 19.5);
+	standin_set_weather(AUX_WEATHER_SEEING_ITEM_NAME, 4.2);
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 25));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 19.5));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 4.2));
+	CHECK_TRUE(wait_for_weather_state(INDIGO_OK_STATE));
+	// The stand-in OVERCAST is worse than the simulator's CLEAR; turned ALERT it no longer votes and the simulator's level is shown.
+	standin_set_cloud(3);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 3));
+	standin_set_state(standin_cloud, INDIGO_ALERT_STATE);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 1));
+	// The stand-in's readings turned ALERT give way to the healthy simulator: TEMPERATURE from the second slot, its higher
+	// SKY_BRIGHTNESS and its lower SEEING. SKY_BORTLE_CLASS only the stand-in reports, so its stale value stays and the property is ALERT.
+	standin_set_state(standin_weather, INDIGO_ALERT_STATE);
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 10));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 21));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 2));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME, 3));
+	CHECK_TRUE(wait_for_weather_state(INDIGO_ALERT_STATE));
+	CHECK_TRUE(weather_items_match_state(union_items, ARRAY_SIZE(union_items), INDIGO_ALERT_STATE));
+	// Readings of the healthy source still reach the agent.
+	CHECK_TRUE(change_weather_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_TEMPERATURE_ITEM_NAME, 12));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 12));
+	// Recovery of the stand-in restores its values, its level and the OK states.
+	standin_set_state(standin_weather, INDIGO_OK_STATE);
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME, 25));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 19.5));
+	CHECK_TRUE(wait_for_weather_value(AUX_WEATHER_SEEING_ITEM_NAME, 4.2));
+	CHECK_TRUE(wait_for_weather_state(INDIGO_OK_STATE));
+	standin_set_state(standin_cloud, INDIGO_OK_STATE);
+	CHECK_TRUE(wait_for_cloud(INDIGO_OK_STATE, 3));
+cleanup:
+	stop(true);
+}
+
 int main(void) {
 	if (!indigo_test_use_private_home()) {
 		return 1;
 	}
 	setvbuf(stdout, NULL, _IONBF, 0);
-	alarm(120);
+	alarm(240);
 	simulator_test_client.send_message = recording_send_message;
 	simulator_test_client.update_property = tracking_update_property;
+	simulator_test_client.define_property = recording_define_property;
 	const indigo_test_case tests[] = {
 		{ "safety_follows_source", safety_follows_source },
 		{ "source_lost_on_deselect", source_lost_on_deselect },
 		{ "source_lost_on_disconnect", source_lost_on_disconnect },
 		{ "two_sources_worst_wins", two_sources_worst_wins },
-		{ "source_change_without_reason", source_change_without_reason }
+		{ "source_change_without_reason", source_change_without_reason },
+		{ "conditions_follow_source", conditions_follow_source },
+		{ "conditions_lost_on_disconnect", conditions_lost_on_disconnect },
+		{ "two_sources_cloud_worst_wins", two_sources_cloud_worst_wins },
+		{ "two_sources_weather_union", two_sources_weather_union },
+		{ "weather_union_in_slot_order", weather_union_in_slot_order },
+		{ "weather_enumerated_with_sources", weather_enumerated_with_sources },
+		{ "source_deletes_weather_only", source_deletes_weather_only },
+		{ "stale_source_alone", stale_source_alone },
+		{ "stale_source_next_to_healthy", stale_source_next_to_healthy }
 	};
-	int result = indigo_run_tests("Auxiliary Agent safety integration tests", tests, ARRAY_SIZE(tests));
+	int result = indigo_run_tests("Auxiliary Agent safety and conditions integration tests", tests, ARRAY_SIZE(tests));
 	indigo_test_remove_private_home();
 	return result;
 }

@@ -20,10 +20,12 @@
 
 // Auxiliary Agent integration tests: the AGENT_AUX_SAFETY light property is defined on attach, enumerated on request and
 // deleted with the agent. Without a selected safety source the property and all its lights stay IDLE; the combination of
-// the sources is covered by test_agent_auxiliary_simulator.c.
+// the sources is covered by test_agent_auxiliary_simulator.c. Without a source AUX_CLOUD is defined IDLE with all levels IDLE and
+// AUX_WEATHER is not defined.
 
 #include <unistd.h>
 
+#include <indigo/indigo_aux_driver.h>
 #include <indigo_drivers/agent_auxiliary/indigo_agent_auxiliary.h>
 
 #include "simulator_test_common.h"
@@ -60,6 +62,24 @@ static void assert_safety_property_shape(void) {
 	}
 }
 
+static void assert_conditions_without_source(void) {
+	indigo_property *property = find_cached_property(AUX_CLOUD_PROPERTY_NAME);
+	ASSERT_TRUE(property != NULL);
+	if (property != NULL) {
+		ASSERT_EQ_INT(INDIGO_LIGHT_VECTOR, property->type);
+		ASSERT_EQ_INT(INDIGO_RO_PERM, property->perm);
+		ASSERT_EQ_INT(INDIGO_IDLE_STATE, property->state);
+		ASSERT_STREQ(AUX_WEATHER_GROUP, property->group);
+		const char *items[] = { AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME };
+		ASSERT_EQ_INT(ARRAY_SIZE(items), property->count);
+		for (int i = 0; property->count == ARRAY_SIZE(items) && i < ARRAY_SIZE(items); i++) {
+			ASSERT_STREQ(items[i], property->items[i].name);
+			ASSERT_EQ_INT(INDIGO_IDLE_STATE, property->items[i].light.value);
+		}
+	}
+	ASSERT_TRUE(find_cached_property(AUX_WEATHER_PROPERTY_NAME) == NULL);
+}
+
 static void start_agent(void) {
 	reset_simulator_context(&agent);
 	atomic_store(&safety_delete_count, 0);
@@ -81,6 +101,16 @@ static void safety_defined_on_attach(void) {
 	// The client is attached before the agent, so this is the definition published by attach, not by an enumeration.
 	assert_safety_property_shape();
 	assert_defined_property(FILTER_AUX_1_LIST_PROPERTY_NAME);
+	stop_agent();
+}
+
+static void conditions_without_source(void) {
+	start_agent();
+	assert_conditions_without_source();
+	// An enumeration defines AUX_CLOUD again and still no AUX_WEATHER.
+	reset_simulator_context(&agent);
+	enumerate_simulator_device();
+	assert_conditions_without_source();
 	stop_agent();
 }
 
@@ -123,7 +153,8 @@ int main(void) {
 	const indigo_test_case tests[] = {
 		{ "safety_defined_on_attach", safety_defined_on_attach },
 		{ "safety_enumerated_on_request", safety_enumerated_on_request },
-		{ "safety_deleted_with_agent", safety_deleted_with_agent }
+		{ "safety_deleted_with_agent", safety_deleted_with_agent },
+		{ "conditions_without_source", conditions_without_source }
 	};
 	int result = indigo_run_tests("Auxiliary Agent integration tests", tests, ARRAY_SIZE(tests));
 	indigo_test_remove_private_home();

@@ -921,7 +921,7 @@ They share these principles, which this design follows:
 - The value ranges of `@sky` and `@seeing` are fixed when they are implemented.
 - There is no `@wind` and no `@humidity`. Wind and dew are safety matters and stay with the [unsafe hold](#unsafe-hold).
 
-**Transparency.** The transparency comes from `AUX_CLOUD` of the aux devices selected in the Auxiliary Agent, whose light shows the current level of the cloud sensor. Its levels are, best first, `PHOTOMETRIC`, `CLEAR`, `CLOUDY` (labelled "Cloudy (cirrus)") and `OVERCAST`, classified by `AUX_CLOUD_THRESHOLDS` in the device's units, which the aux base class keeps in the order `PHOTOMETRIC` < `CLEAR` < `CLOUDY`, see the Auxiliary properties section of [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#auxiliary-properties):
+**Transparency.** The transparency comes from `AUX_CLOUD` of the Auxiliary Agent, which combines `AUX_CLOUD` of the aux devices selected in it; the light shows the current level of the cloud sensors. Its levels are, best first, `PHOTOMETRIC`, `CLEAR`, `CLOUDY` (labelled "Cloudy (cirrus)") and `OVERCAST`, classified by `AUX_CLOUD_THRESHOLDS` in the device's units, which the aux base class keeps in the order `PHOTOMETRIC` < `CLEAR` < `CLOUDY`, see the Auxiliary properties section of [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#auxiliary-properties):
 
 | `AUX_CLOUD` | Transparency | Accepted by |
 |---|---|---|
@@ -944,7 +944,7 @@ Missing data is assumed clear, not photometric.
 - With a cloud sensor, a task without `@transparency` waits while the sky is `CLOUDY` or `OVERCAST`. This changes the behaviour of existing tasks after an upgrade, and the release notes must say so; a task that should run through thin clouds needs `@transparency cirrus` or `any`.
 - A `photometric` task runs only while a cloud sensor reports `PHOTOMETRIC`; without a cloud sensor it never runs. Its reason is `transparency: no data, assumed clear` while there is no reading, and `transparency: <level>, task requires photometric`, for example `transparency: clear, task requires photometric`, while a cloud sensor reports a level.
 
-**Data path.** The Auxiliary Agent publishes a planned property `AGENT_AUX_CONDITIONS` next to `AGENT_AUX_SAFETY`. It combines the transparency and the sky brightness of the aux devices selected in `FILTER_AUX_1_LIST` to `FILTER_AUX_4_LIST`, worst wins: the worst transparency level and the brightest sky (the lowest mag/arcsec²). The scheduler observes only `AGENT_AUX_CONDITIONS` of the agent named in `AGENT_SCHEDULER_AGENTS.AUX`, never the aux devices themselves. The seeing comes from the Imager Agent: the FWHM of its latest frame (`FWHM` of `AGENT_IMAGER_STATS`) multiplied by the pixel scale of the latest plate solution, or from `SEEING` of `AUX_WEATHER` (FWHM in arcseconds), the standard item of a seeing monitor, when an aux device reports it. The item names of `AGENT_AUX_CONDITIONS` are fixed when it is implemented, together with its entry in `PROPERTIES.md`. The Weather Station Simulator of `indigo_aux_simulator` reports all four `AUX_CLOUD` levels, `SKY_BRIGHTNESS` and `SEEING` of `AUX_WEATHER`, set through `X_SIMULATION_PARAMETERS`, and can serve as the source in tests.
+**Data path.** The Auxiliary Agent publishes `AUX_CLOUD` and `AUX_WEATHER` next to `AGENT_AUX_SAFETY`, combined from the aux devices selected in its `FILTER_AUX_1_LIST` to `FILTER_AUX_4_LIST`, see the Auxiliary agent section of [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#auxiliary-agent): `AUX_CLOUD` is the worst level of the sources, and `AUX_WEATHER` is the union of their readings, with the lowest `SKY_BRIGHTNESS` (the brightest sky) and the highest `SEEING` (the worst seeing) of the sources. The scheduler observes only these two properties of the agent named in `AGENT_SCHEDULER_AGENTS.AUX`, never the aux devices themselves: the transparency from `AUX_CLOUD` and the sky brightness from `SKY_BRIGHTNESS` of `AUX_WEATHER`. `AUX_WEATHER` is not defined while no selected device reports it, which counts as a missing reading. The seeing comes from the Imager Agent: the FWHM of its latest frame (`FWHM` of `AGENT_IMAGER_STATS`) multiplied by the pixel scale of the latest plate solution, or from `SEEING` of the agent's `AUX_WEATHER` (FWHM in arcseconds), the standard item of a seeing monitor, when a selected aux device reports it. The Weather Station Simulator of `indigo_aux_simulator` reports all four `AUX_CLOUD` levels, `SKY_BRIGHTNESS` and `SEEING` of `AUX_WEATHER`, set through `X_SIMULATION_PARAMETERS`, and can serve as the source in tests.
 
 **Seeing at the target.** The latest FWHM is normalised to the zenith with the airmass at which it was measured, `FWHM_zenith = FWHM / X_measured^0.6`, and scaled to the airmass of the task's target, `FWHM_target = FWHM_zenith × X_target^0.6`. `@seeing` compares `FWHM_target` with its limit. A target low in the sky therefore needs better seeing than one near the zenith.
 
@@ -984,7 +984,7 @@ Missing data is assumed clear, not photometric.
 
 **Phases.**
 
-1. Phase 9a: `@transparency` and `@sky`, `AGENT_AUX_CONDITIONS` in the Auxiliary Agent, `CONDITIONS_HOLD` and `CONDITIONS_STALE`.
+1. Phase 9a: `@transparency` and `@sky` from `AUX_CLOUD` and `AUX_WEATHER` of the Auxiliary Agent, `CONDITIONS_HOLD` and `CONDITIONS_STALE`.
 2. Phase 9b: `@seeing` and the matching term of the score.
 3. Phase 9c: `@conditions` with `grade` and `GRADE_TOLERANCE`, the predicted sky brightness of the Moon (Krisciunas–Schaefer model) in the sky grid, so that `@sky` can be planned like the sky constraints, and the measured transparency from the imager.
 
@@ -1367,7 +1367,7 @@ Phases 1 to 6 and 8 are implemented. Phases 7 and 9 are planned.
    - a GCN/VOEvent bridge that writes `AGENT_SCHEDULER_URGENT_TASK`.
 8. Internal structure: the agent split into pure, unit-tested modules and bus-side files, with one decision point, the publication at the end of a pass and the transition tables in the code, and the library taken from the Scripting Agent's embedded `Sequencer.js`, as described in [Implementation](#implementation). The property API, the behaviour and the saved configuration did not change.
 9. Sky condition constraints, as described in [Sky condition constraints](#sky-condition-constraints):
-   - 9a: `@transparency` and `@sky`, the combined `AGENT_AUX_CONDITIONS` of the Auxiliary Agent, `CONDITIONS_HOLD` and `CONDITIONS_STALE`;
+   - 9a: `@transparency` and `@sky` from the combined `AUX_CLOUD` and `AUX_WEATHER` of the Auxiliary Agent, `CONDITIONS_HOLD` and `CONDITIONS_STALE`;
    - 9b: `@seeing` and the matching term of the score;
    - 9c: `@conditions` with `grade` and `GRADE_TOLERANCE`, the predicted sky brightness of the Moon in the sky grid, and the transparency measured by the imager.
 

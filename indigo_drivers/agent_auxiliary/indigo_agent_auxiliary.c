@@ -24,7 +24,7 @@
  \file indigo_agent_auxiliary.c
  */
 
-#define DRIVER_VERSION 0x03000007
+#define DRIVER_VERSION 0x03000008
 #define DRIVER_NAME	"indigo_agent_auxiliary"
 
 #include <stdlib.h>
@@ -38,6 +38,7 @@
 
 #include <indigo/indigo_driver_xml.h>
 #include <indigo/indigo_filter.h>
+#include <indigo/indigo_aux_driver.h>
 
 #include "indigo_agent_auxiliary.h"
 
@@ -49,6 +50,11 @@
 
 #define AUX_SAFETY_SLOT_COUNT									(INDIGO_FILTER_AUX_4_INDEX - INDIGO_FILTER_AUX_1_INDEX + 1)
 #define AUX_SAFETY_CONDITION_COUNT						4
+
+#define AGENT_AUX_CLOUD_PROPERTY							(DEVICE_PRIVATE_DATA->agent_cloud_property)
+#define AGENT_AUX_WEATHER_PROPERTY						(DEVICE_PRIVATE_DATA->agent_weather_property)
+
+#define AUX_CLOUD_LEVEL_COUNT									4
 
 typedef struct {
 	indigo_property *agent_safety_property;
@@ -65,11 +71,18 @@ typedef struct {
 	// the last published message used a reason written by the agent for the source, and that message
 	bool reason_written[AUX_SAFETY_SLOT_COUNT];
 	char published_message[INDIGO_VALUE_SIZE];
+	// AUX_CLOUD and AUX_WEATHER combined from the selected aux devices; AUX_WEATHER is NULL while no source defines it
+	indigo_property *agent_cloud_property;
+	indigo_property *agent_weather_property;
+	bool cloud_has_source;
 } auxiliary_agent_private_data;
 
 static const char *condition_item_names[AUX_SAFETY_CONDITION_COUNT] = { AUX_WEATHER_SAFETY_CLOUDS_ITEM_NAME, AUX_WEATHER_SAFETY_RAIN_ITEM_NAME, AUX_WEATHER_SAFETY_WIND_ITEM_NAME, AUX_WEATHER_SAFETY_HUMIDITY_ITEM_NAME };
 
 static const char *condition_labels[AUX_SAFETY_CONDITION_COUNT] = { "clouds", "rain", "wind", "humidity" };
+
+// AUX_CLOUD levels, best first
+static const char *cloud_level_names[AUX_CLOUD_LEVEL_COUNT] = { AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME };
 
 // -------------------------------------------------------------------------------- Weather safety
 
@@ -104,8 +117,8 @@ static int source_slot(indigo_device *device, const char *name) {
 	return -1;
 }
 
-// AUX_WEATHER_SAFETY of the device selected in the slot, once its selection is complete
-static indigo_property *safety_source(indigo_device *device, int slot) {
+// The property of the device selected in the slot, once its selection is complete
+static indigo_property *slot_source(indigo_device *device, int slot, const char *property_name) {
 	int index = INDIGO_FILTER_AUX_1_INDEX + slot;
 	char *name = FILTER_DEVICE_CONTEXT->device_name[index];
 	if (*name == 0 || FILTER_DEVICE_CONTEXT->filter_device_list_properties[index]->state != INDIGO_OK_STATE || source_slot(device, name) != slot) {
@@ -113,7 +126,7 @@ static indigo_property *safety_source(indigo_device *device, int slot) {
 	}
 	for (int i = 0; i < INDIGO_FILTER_MAX_CACHED_PROPERTIES; i++) {
 		indigo_property *cached = FILTER_DEVICE_CONTEXT->device_property_cache[i];
-		if (cached != NULL && !strcmp(cached->device, name) && !strcmp(cached->name, AUX_WEATHER_SAFETY_PROPERTY_NAME)) {
+		if (cached != NULL && !strcmp(cached->device, name) && !strcmp(cached->name, property_name)) {
 			return cached;
 		}
 	}
@@ -160,7 +173,7 @@ static void compute_safety(indigo_device *device, bool reason_arrived) {
 	bool unsafe_changed = false;
 	int source_count = 0;
 	for (int slot = 0; slot < AUX_SAFETY_SLOT_COUNT; slot++) {
-		indigo_property *source = sources[slot] = safety_source(device, slot);
+		indigo_property *source = sources[slot] = slot_source(device, slot, AUX_WEATHER_SAFETY_PROPERTY_NAME);
 		indigo_property_state light = INDIGO_IDLE_STATE;
 		if (source != NULL) {
 			source_count++;
@@ -231,6 +244,145 @@ static bool safety_relevant(indigo_client *client, indigo_device *device, indigo
 	return device != FILTER_CLIENT_CONTEXT->device && (*property->name == 0 || !strcmp(property->name, AUX_WEATHER_SAFETY_PROPERTY_NAME) || !strcmp(property->name, CONNECTION_PROPERTY_NAME));
 }
 
+// -------------------------------------------------------------------------------- Weather conditions
+
+// AUX_CLOUD: the worst level lit OK in any source not in ALERT (a source in ALERT is stale and does not vote); IDLE until a source
+// is selected, OK with a source not in ALERT, ALERT with all items IDLE when every source is in ALERT or the last one is lost
+static void compute_cloud(indigo_device *device) {
+	int source_count = 0;
+	int valid_count = 0;
+	int level = -1;
+	for (int slot = 0; slot < AUX_SAFETY_SLOT_COUNT; slot++) {
+		indigo_property *source = slot_source(device, slot, AUX_CLOUD_PROPERTY_NAME);
+		if (source != NULL && source->type == INDIGO_LIGHT_VECTOR) {
+			source_count++;
+			if (source->state == INDIGO_ALERT_STATE) {
+				continue;
+			}
+			valid_count++;
+			for (int i = level + 1; i < AUX_CLOUD_LEVEL_COUNT; i++) {
+				if (source_item_light(source, cloud_level_names[i]) == INDIGO_OK_STATE) {
+					level = i;
+				}
+			}
+		}
+	}
+	bool lost = source_count == 0 && DEVICE_PRIVATE_DATA->cloud_has_source;
+	DEVICE_PRIVATE_DATA->cloud_has_source = source_count > 0;
+	indigo_property_state state = valid_count > 0 ? INDIGO_OK_STATE : (source_count > 0 || lost ? INDIGO_ALERT_STATE : AGENT_AUX_CLOUD_PROPERTY->state);
+	bool changed = AGENT_AUX_CLOUD_PROPERTY->state != state;
+	for (int i = 0; i < AUX_CLOUD_LEVEL_COUNT; i++) {
+		indigo_property_state light = i == level ? INDIGO_OK_STATE : INDIGO_IDLE_STATE;
+		changed = changed || AGENT_AUX_CLOUD_PROPERTY->items[i].light.value != light;
+		AGENT_AUX_CLOUD_PROPERTY->items[i].light.value = light;
+	}
+	AGENT_AUX_CLOUD_PROPERTY->state = state;
+	if (changed) {
+		indigo_update_property(device, AGENT_AUX_CLOUD_PROPERTY, NULL);
+	}
+}
+
+// The value of the item among the sources in ALERT (stale) or not in ALERT: from the first slot that reports it, except SKY_BRIGHTNESS
+// (the lowest value, the brightest sky) and SEEING (the highest value, the worst seeing); false if none of them reports it
+static bool weather_item_value(indigo_property **sources, const char *name, bool stale, double *value) {
+	bool found = false;
+	for (int slot = 0; slot < AUX_SAFETY_SLOT_COUNT; slot++) {
+		indigo_item *item = sources[slot] != NULL && (sources[slot]->state == INDIGO_ALERT_STATE) == stale ? indigo_get_item(sources[slot], name) : NULL;
+		if (item == NULL) {
+			continue;
+		}
+		if (!found) {
+			*value = item->number.value;
+		} else if (!strcmp(name, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME)) {
+			*value = fmin(*value, item->number.value);
+		} else if (!strcmp(name, AUX_WEATHER_SEEING_ITEM_NAME)) {
+			*value = fmax(*value, item->number.value);
+		}
+		found = true;
+	}
+	return found;
+}
+
+// AUX_WEATHER: the union of the items of the sources in slot order of first appearance, each value from the sources not in ALERT
+// and only without such a source from the sources in ALERT, which makes the property ALERT; NULL without an item
+static indigo_property *combine_weather(indigo_device *device) {
+	indigo_property *sources[AUX_SAFETY_SLOT_COUNT];
+	int capacity = 0;
+	for (int slot = 0; slot < AUX_SAFETY_SLOT_COUNT; slot++) {
+		sources[slot] = slot_source(device, slot, AUX_WEATHER_PROPERTY_NAME);
+		if (sources[slot] != NULL && sources[slot]->type == INDIGO_NUMBER_VECTOR) {
+			capacity += sources[slot]->count;
+		} else {
+			sources[slot] = NULL;
+		}
+	}
+	if (capacity == 0) {
+		return NULL;
+	}
+	indigo_property *combined = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_GROUP, "Weather", INDIGO_OK_STATE, INDIGO_RO_PERM, capacity);
+	combined->count = 0;
+	for (int slot = 0; slot < AUX_SAFETY_SLOT_COUNT; slot++) {
+		for (int i = 0; sources[slot] != NULL && i < sources[slot]->count; i++) {
+			indigo_item *source_item = sources[slot]->items + i;
+			indigo_item *item = indigo_get_item(combined, source_item->name);
+			if (item == NULL) {
+				memcpy(combined->items + combined->count++, source_item, sizeof(indigo_item));
+			}
+		}
+	}
+	for (int i = 0; i < combined->count; i++) {
+		indigo_item *item = combined->items + i;
+		if (!weather_item_value(sources, item->name, false, &item->number.value)) {
+			weather_item_value(sources, item->name, true, &item->number.value);
+			combined->state = INDIGO_ALERT_STATE;
+		}
+		item->number.target = item->number.value;
+	}
+	return combined;
+}
+
+// Publishes the combined AUX_WEATHER: defined with the first source, deleted and redefined when the set of items changes, deleted without a source
+static void compute_weather(indigo_device *device) {
+	indigo_property *combined = combine_weather(device);
+	indigo_property *published = AGENT_AUX_WEATHER_PROPERTY;
+	bool same_items = combined != NULL && combined->count > 0 && published != NULL && published->count == combined->count;
+	for (int i = 0; same_items && i < combined->count; i++) {
+		same_items = !strcmp(published->items[i].name, combined->items[i].name);
+	}
+	if (same_items) {
+		if (published->state != combined->state || memcmp(published->items, combined->items, combined->count * sizeof(indigo_item))) {
+			published->state = combined->state;
+			memcpy(published->items, combined->items, combined->count * sizeof(indigo_item));
+			indigo_update_property(device, published, NULL);
+		}
+		indigo_release_property(combined);
+		return;
+	}
+	if (published != NULL) {
+		indigo_delete_property(device, published, NULL);
+		indigo_release_property(published);
+		AGENT_AUX_WEATHER_PROPERTY = NULL;
+	}
+	if (combined != NULL && combined->count > 0) {
+		AGENT_AUX_WEATHER_PROPERTY = combined;
+		indigo_define_property(device, combined, NULL);
+	} else if (combined != NULL) {
+		indigo_release_property(combined);
+	}
+}
+
+// Combines AUX_CLOUD and AUX_WEATHER of the selected aux devices and publishes them at once when they change.
+static void compute_conditions(indigo_device *device) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->safety_mutex);
+	compute_cloud(device);
+	compute_weather(device);
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->safety_mutex);
+}
+
+static bool conditions_relevant(indigo_client *client, indigo_device *device, indigo_property *property) {
+	return device != FILTER_CLIENT_CONTEXT->device && (*property->name == 0 || !strcmp(property->name, AUX_CLOUD_PROPERTY_NAME) || !strcmp(property->name, AUX_WEATHER_PROPERTY_NAME) || !strcmp(property->name, CONNECTION_PROPERTY_NAME));
+}
+
 // -------------------------------------------------------------------------------- INDIGO agent device implementation
 
 static bool validate_related_agent(indigo_device *device, indigo_property *info_property, int mask) {
@@ -260,6 +412,13 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_light_item(AGENT_AUX_SAFETY_CONDITION_ITEMS + 1, AGENT_AUX_SAFETY_RAIN_ITEM_NAME, "Rain", INDIGO_IDLE_STATE);
 		indigo_init_light_item(AGENT_AUX_SAFETY_CONDITION_ITEMS + 2, AGENT_AUX_SAFETY_WIND_ITEM_NAME, "Wind", INDIGO_IDLE_STATE);
 		indigo_init_light_item(AGENT_AUX_SAFETY_CONDITION_ITEMS + 3, AGENT_AUX_SAFETY_HUMIDITY_ITEM_NAME, "Humidity", INDIGO_IDLE_STATE);
+		// -------------------------------------------------------------------------------- Weather conditions, combined from AUX_CLOUD and AUX_WEATHER of the selected aux devices
+		AGENT_AUX_CLOUD_PROPERTY = indigo_init_light_property(NULL, device->name, AUX_CLOUD_PROPERTY_NAME, AUX_WEATHER_GROUP, "Cloud condition", INDIGO_IDLE_STATE, AUX_CLOUD_LEVEL_COUNT);
+		indigo_init_light_item(AGENT_AUX_CLOUD_PROPERTY->items + 0, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, "Photometric", INDIGO_IDLE_STATE);
+		indigo_init_light_item(AGENT_AUX_CLOUD_PROPERTY->items + 1, AUX_CLOUD_CLEAR_ITEM_NAME, "Clear", INDIGO_IDLE_STATE);
+		indigo_init_light_item(AGENT_AUX_CLOUD_PROPERTY->items + 2, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (cirrus)", INDIGO_IDLE_STATE);
+		indigo_init_light_item(AGENT_AUX_CLOUD_PROPERTY->items + 3, AUX_CLOUD_OVERCAST_ITEM_NAME, "Overcast", INDIGO_IDLE_STATE);
+		AGENT_AUX_WEATHER_PROPERTY = NULL;
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->safety_mutex, NULL);
 		// --------------------------------------------------------------------------------
 		CONFIG_PROPERTY->hidden = true;
@@ -277,6 +436,12 @@ static indigo_result agent_enumerate_properties(indigo_device *device, indigo_cl
 		return INDIGO_OK;
 	}
 	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_AUX_SAFETY_PROPERTY);
+	INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_AUX_CLOUD_PROPERTY);
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->safety_mutex);
+	if (AGENT_AUX_WEATHER_PROPERTY != NULL) {
+		INDIGO_DEFINE_MATCHING_PROPERTY(AGENT_AUX_WEATHER_PROPERTY);
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->safety_mutex);
 	return indigo_filter_enumerate_properties(device, client, property);
 }
 
@@ -285,6 +450,11 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_cancel_pending_handlers(device);
 	indigo_cancel_all_timers(device);
 	indigo_release_property(AGENT_AUX_SAFETY_PROPERTY);
+	indigo_release_property(AGENT_AUX_CLOUD_PROPERTY);
+	if (AGENT_AUX_WEATHER_PROPERTY != NULL) {
+		indigo_release_property(AGENT_AUX_WEATHER_PROPERTY);
+		AGENT_AUX_WEATHER_PROPERTY = NULL;
+	}
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->safety_mutex);
 	INDIGO_DEVICE_DETACH_LOG(DRIVER_NAME, device->name);
 	return indigo_filter_device_detach(device);
@@ -295,6 +465,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 	for (int index = INDIGO_FILTER_AUX_1_INDEX; index <= INDIGO_FILTER_AUX_4_INDEX; index++) {
 		if (indigo_property_match(FILTER_DEVICE_CONTEXT->filter_device_list_properties[index], property)) {
 			compute_safety(device, false);
+			compute_conditions(device);
 			break;
 		}
 	}
@@ -308,6 +479,9 @@ static indigo_result agent_define_property(indigo_client *client, indigo_device 
 	if (safety_relevant(client, device, property)) {
 		compute_safety(FILTER_CLIENT_CONTEXT->device, false);
 	}
+	if (conditions_relevant(client, device, property)) {
+		compute_conditions(FILTER_CLIENT_CONTEXT->device);
+	}
 	return result;
 }
 
@@ -316,6 +490,9 @@ static indigo_result agent_update_property(indigo_client *client, indigo_device 
 	if (safety_relevant(client, device, property)) {
 		compute_safety(FILTER_CLIENT_CONTEXT->device, false);
 	}
+	if (conditions_relevant(client, device, property)) {
+		compute_conditions(FILTER_CLIENT_CONTEXT->device);
+	}
 	return result;
 }
 
@@ -323,6 +500,9 @@ static indigo_result agent_delete_property(indigo_client *client, indigo_device 
 	indigo_result result = indigo_filter_delete_property(client, device, property, message);
 	if (safety_relevant(client, device, property)) {
 		compute_safety(FILTER_CLIENT_CONTEXT->device, false);
+	}
+	if (conditions_relevant(client, device, property)) {
+		compute_conditions(FILTER_CLIENT_CONTEXT->device);
 	}
 	return result;
 }
