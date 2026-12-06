@@ -1,0 +1,378 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5af5382e-9068-494e-8c3f-28af9f8fea7c",
+  "revision": 14,
+  "title": "AUX_WEATHER in the Weather group in all drivers",
+  "description": "Owner request 2026-12-06: every driver that defines AUX_WEATHER puts it in the \"Weather\" group (AUX_WEATHER_GROUP from indigo_libs/indigo/indigo_aux_driver.h where the driver includes it, otherwise the literal \"Weather\"). Today it is elsewhere in: aux_astromechanics (AUX_MAIN_GROUP), aux_sqm (AUX_GROUP), aux_ppb (AUX_GROUP), aux_upb (AUX_GROUP), aux_usbdp (AUX_GROUP), aux_upb3 (POWERBOX_GROUP), aux_simulator (\"Main\" for the powerbox, weather station and SQM devices), aux_skyalert (\"Info\"), mount_lx200 (\"Info\"). Re-check with grep for AUX_WEATHER_PROPERTY_NAME in all driver directories (indigo_drivers, indigo_linux_drivers, indigo_mac_drivers, indigo_optional_drivers), excluding the off-limits drivers ccd_apogee, mount_asi, mount_mxhd, system_ascol and externals. Drivers already using a \"Weather\" group stay unchanged. Only the group argument changes; edit .driver sources where they exist and regenerate with the unchanged generator; bump each changed driver's version. Owner: simple one-line change, keep review and testing light: build each changed driver and run its existing simulator test only if a test asserts on the group; adjust such asserts. Update indigo_docs/PROPERTIES.md only if it documents the group.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-06T09:50:09.542531Z",
+  "status": "closed",
+  "branch": "ticket/5af5382e-9068-494e-8c3f-28af9f8fea7c",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "07ee6fc0-f235-4efc-b466-08a748954e5c",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0d581bb6-fd3b-4bdf-8781-36ef5e8589f2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T09:50:20.799098Z",
+          "last_activity_at": "2026-12-06T09:52:59.162052Z",
+          "ended_at": "2026-12-06T09:52:59.162052Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 158362.954,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T09:50:20.799098Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5af5382e-9068-494e-8c3f-28af9f8fea7c"
+        },
+        {
+          "at": "2026-12-06T09:52:59.162052Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 158362.954,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "3d47bd14-e13c-4512-a6bc-21eef0982469",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "daa7e02e-8144-434b-9f10-3362b60e28fe",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T09:52:59.162094Z",
+          "last_activity_at": "2026-12-06T09:53:30.129845Z",
+          "ended_at": "2026-12-06T09:53:30.129845Z",
+          "outcome": {
+            "summary": "Light review: 18 files, only the AUX_WEATHER group argument and version change per driver (9 drivers, aux_simulator x3 devices). .driver and generated .c agree; .driver version matches the bumped hex DRIVER_VERSION in each, all one above master. Every changed .c includes indigo_aux_driver.h, which defines AUX_WEATHER_GROUP \"Weather\". No off-limits driver touched. git grep of AUX_WEATHER_PROPERTY_NAME across driver dirs: the remaining definers (cloudwatcher, mgbox, svbpowerbox, wbplusv3, wbprov3, system_alpaca weather) use a local WEATHER_GROUP \"Weather\"; nothing in linux/mac/optional driver dirs. No test asserts on the group. No build run.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 30967.751,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T09:52:59.162094Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T09:53:30.129845Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Light review: 18 files, only the AUX_WEATHER group argument and version change per driver (9 drivers, aux_simulator x3 devices). .driver and generated .c agree; .driver version matches the bumped hex DRIVER_VERSION in each, all one above master. Every changed .c includes indigo_aux_driver.h, which defines AUX_WEATHER_GROUP \"Weather\". No off-limits driver touched. git grep of AUX_WEATHER_PROPERTY_NAME across driver dirs: the remaining definers (cloudwatcher, mgbox, svbpowerbox, wbplusv3, wbprov3, system_alpaca weather) use a local WEATHER_GROUP \"Weather\"; nothing in linux/mac/optional driver dirs. No test asserts on the group. No build run."
+        }
+      ],
+      "result": {
+        "summary": "Light review: 18 files, only the AUX_WEATHER group argument and version change per driver (9 drivers, aux_simulator x3 devices). .driver and generated .c agree; .driver version matches the bumped hex DRIVER_VERSION in each, all one above master. Every changed .c includes indigo_aux_driver.h, which defines AUX_WEATHER_GROUP \"Weather\". No off-limits driver touched. git grep of AUX_WEATHER_PROPERTY_NAME across driver dirs: the remaining definers (cloudwatcher, mgbox, svbpowerbox, wbplusv3, wbprov3, system_alpaca weather) use a local WEATHER_GROUP \"Weather\"; nothing in linux/mac/optional driver dirs. No test asserts on the group. No build run.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 30967.751,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "0b4227ec-bd29-4a29-a649-50b4be86f632",
+      "event": "ticket/created",
+      "at": "2026-12-06T09:50:09.543330Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "cf1a5d2d-fc46-4031-b980-8a17e901269e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-06T09:50:09.673183Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "865d7c6a-b0a6-466b-98d4-99d9272e6df4",
+      "event": "task/progress",
+      "at": "2026-12-06T09:50:20.799220Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "07ee6fc0-f235-4efc-b466-08a748954e5c",
+      "text": "Implementation started on branch ticket/5af5382e-9068-494e-8c3f-28af9f8fea7c"
+    },
+    {
+      "event_id": "5a09a0d9-2ae1-44ef-bcbd-63f89b3f3e9c",
+      "event": "ticket/started",
+      "at": "2026-12-06T09:50:20.799999Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5af5382e-9068-494e-8c3f-28af9f8fea7c",
+      "base": "master"
+    },
+    {
+      "event_id": "b3ee6a5d-2bc9-41fa-ba56-b1eeffa0b434",
+      "event": "task/progress",
+      "at": "2026-12-06T09:50:35.767326Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "07ee6fc0-f235-4efc-b466-08a748954e5c",
+      "text": "Implementer launched",
+      "attempt_id": "0d581bb6-fd3b-4bdf-8781-36ef5e8589f2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "dabd87b8-75c5-4306-80de-16bbb896b46b",
+      "event": "task/progress",
+      "at": "2026-12-06T09:50:53.844978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "07ee6fc0-f235-4efc-b466-08a748954e5c",
+      "text": "Editing AUX_WEATHER group in 9 .driver sources"
+    },
+    {
+      "event_id": "928eed81-9931-4f3f-9b83-02fa0d502eae",
+      "event": "task/progress",
+      "at": "2026-12-06T09:52:09.406518Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "07ee6fc0-f235-4efc-b466-08a748954e5c",
+      "text": "Regenerating and building the 9 changed drivers"
+    },
+    {
+      "event_id": "76dec457-8b1a-40a9-9340-1c430483612d",
+      "event": "task/progress",
+      "at": "2026-12-06T09:52:34.914904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "07ee6fc0-f235-4efc-b466-08a748954e5c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "53455037-36f9-4d91-86c0-e0726c0a012e",
+      "event": "task/progress",
+      "at": "2026-12-06T09:52:34.952164Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "07ee6fc0-f235-4efc-b466-08a748954e5c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "67d17dfe-7f69-434b-8448-590a25a993e0",
+      "event": "check/passed",
+      "at": "2026-12-06T09:52:34.956859Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "32a8b110555aab795f76e310eb5900593d80452d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "1a70a6bc-f10a-4f9d-a4e6-5ffe23ef40b0",
+      "event": "task/progress",
+      "at": "2026-12-06T09:52:59.162162Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3d47bd14-e13c-4512-a6bc-21eef0982469",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6006e56b-c208-49ec-9c6c-3fcd05036328",
+      "event": "review/started",
+      "at": "2026-12-06T09:52:59.162732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "dd26ba2a-cb57-4ee0-a0fb-a073e51bb988",
+      "event": "task/progress",
+      "at": "2026-12-06T09:53:05.381318Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3d47bd14-e13c-4512-a6bc-21eef0982469",
+      "text": "Reviewer launched",
+      "attempt_id": "daa7e02e-8144-434b-9f10-3362b60e28fe",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "80a3140c-a60a-4f57-878c-ea17806d202a",
+      "event": "task/progress",
+      "at": "2026-12-06T09:53:30.129929Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3d47bd14-e13c-4512-a6bc-21eef0982469",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a76a151e-897f-4706-ad98-303181f5c212",
+      "event": "review/passed",
+      "at": "2026-12-06T09:53:30.130546Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3d47bd14-e13c-4512-a6bc-21eef0982469",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "32a8b110555aab795f76e310eb5900593d80452d"
+    },
+    {
+      "event_id": "b873fc3e-1c1b-46bb-ae31-1383c14e11a4",
+      "event": "ticket/closed",
+      "at": "2026-12-06T10:34:59.811822Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-06T10:34:59.811787Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "2c479c60afb74ad660763af4da9a4f40f3989d48"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "32a8b110555aab795f76e310eb5900593d80452d",
+        "tree": "b74129efc9ff4d6c3f1a933eb06fb824bf4c82d4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T09:52:34.951469Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5af5382e-9068-494e-8c3f-28af9f8fea7c/b74129efc9ff-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Light review: 18 files, only the AUX_WEATHER group argument and version change per driver (9 drivers, aux_simulator x3 devices). .driver and generated .c agree; .driver version matches the bumped hex DRIVER_VERSION in each, all one above master. Every changed .c includes indigo_aux_driver.h, which defines AUX_WEATHER_GROUP \"Weather\". No off-limits driver touched. git grep of AUX_WEATHER_PROPERTY_NAME across driver dirs: the remaining definers (cloudwatcher, mgbox, svbpowerbox, wbplusv3, wbprov3, system_alpaca weather) use a local WEATHER_GROUP \"Weather\"; nothing in linux/mac/optional driver dirs. No test asserts on the group. No build run.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "32a8b110555aab795f76e310eb5900593d80452d",
+        "tree": "b74129efc9ff4d6c3f1a933eb06fb824bf4c82d4",
+        "at": "2026-12-06T09:53:30.129816Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "2c479c60afb74ad660763af4da9a4f40f3989d48",
+      "tree": "b74129efc9ff4d6c3f1a933eb06fb824bf4c82d4",
+      "base": "master",
+      "at": "2026-12-06T10:34:59.507372Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-06T09:50:09.542531Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-06T09:50:09.673143Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 189330.705,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "b01bcb53c3c73e0ea68e653d3a74367351adb527a1a437b637214f5fa010179d"
+  }
+}
