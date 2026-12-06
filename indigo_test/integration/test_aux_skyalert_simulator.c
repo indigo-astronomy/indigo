@@ -326,6 +326,22 @@ static bool wait_for_update_after(const char *property_name, unsigned int revisi
 	return false;
 }
 
+// Waits for a poll that publishes the property in the given state. The generic helper gives up after ten
+// seconds, which a wait started right after one poll for the next one cannot outlast: the next poll is
+// scheduled ten seconds after the previous one has also read and classified its record.
+static bool wait_for_poll_state_after(const char *property_name, indigo_property_state state, unsigned int revision) {
+	for (int i = 0; i < (SKYALERT_POLL_SECONDS + 5) * 10; i++) {
+		indigo_property *property = find_cached_property(property_name);
+		if (property != NULL && property_revision(property_name) > revision && property->state == state) {
+			return true;
+		}
+		indigo_usleep(100000);
+	}
+	indigo_property *property = find_cached_property(property_name);
+	fprintf(stderr, "%s was not published in state %d by a poll, state is %d\n", property_name, state, property ? property->state : -1);
+	return false;
+}
+
 static bool connected_properties_published(bool expected) {
 	for (int i = 0; i < ARRAY_SIZE(skyalert_connected_properties); i++) {
 		if ((find_cached_property(skyalert_connected_properties[i]) != NULL) != expected) {
@@ -475,19 +491,19 @@ static void an_unreadable_field_alerts_only_its_property(void) {
 	unsigned int weather_revision = property_revision(AUX_WEATHER_PROPERTY_NAME);
 	unsigned int info_revision = property_revision(AUX_INFO_PROPERTY_NAME);
 	SERIAL_CHECK_TRUE(arm_fault(&simulator, "garbage", "5"));
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, weather_revision));
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_INFO_PROPERTY_NAME, INDIGO_OK_STATE, info_revision));
+	SERIAL_CHECK_TRUE(wait_for_poll_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, weather_revision));
+	SERIAL_CHECK_TRUE(wait_for_poll_state_after(AUX_INFO_PROPERTY_NAME, INDIGO_OK_STATE, info_revision));
 	SERIAL_CHECK_TRUE(weather_is(AUX_WEATHER_HUMIDITY_ITEM_NAME, 66.3));
 	SERIAL_CHECK_TRUE(weather_is(AUX_WEATHER_PRESSURE_ITEM_NAME, 1017.9183));
 	SERIAL_CHECK_TRUE(context.connected);
 	weather_revision = property_revision(AUX_WEATHER_PROPERTY_NAME);
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_OK_STATE, weather_revision));
+	SERIAL_CHECK_TRUE(wait_for_poll_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_OK_STATE, weather_revision));
 	// The sky brightness belongs to the info property.
 	weather_revision = property_revision(AUX_WEATHER_PROPERTY_NAME);
 	info_revision = property_revision(AUX_INFO_PROPERTY_NAME);
 	SERIAL_CHECK_TRUE(arm_fault(&simulator, "infinite", "4"));
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_INFO_PROPERTY_NAME, INDIGO_ALERT_STATE, info_revision));
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_OK_STATE, weather_revision));
+	SERIAL_CHECK_TRUE(wait_for_poll_state_after(AUX_INFO_PROPERTY_NAME, INDIGO_ALERT_STATE, info_revision));
+	SERIAL_CHECK_TRUE(wait_for_poll_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_OK_STATE, weather_revision));
 	SERIAL_CHECK_TRUE(context.connected);
 cleanup:
 	if (online) {
@@ -537,11 +553,11 @@ static void a_failed_poll_is_reported_and_polling_stops_on_disconnect(void) {
 	unsigned int weather_revision = property_revision(AUX_WEATHER_PROPERTY_NAME);
 	unsigned int info_revision = property_revision(AUX_INFO_PROPERTY_NAME);
 	SERIAL_CHECK_TRUE(arm_fault(&simulator, "header", "*"));
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, weather_revision));
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_INFO_PROPERTY_NAME, INDIGO_ALERT_STATE, info_revision));
+	SERIAL_CHECK_TRUE(wait_for_poll_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, weather_revision));
+	SERIAL_CHECK_TRUE(wait_for_poll_state_after(AUX_INFO_PROPERTY_NAME, INDIGO_ALERT_STATE, info_revision));
 	SERIAL_CHECK_TRUE(context.connected);
 	weather_revision = property_revision(AUX_WEATHER_PROPERTY_NAME);
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_OK_STATE, weather_revision));
+	SERIAL_CHECK_TRUE(wait_for_poll_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_OK_STATE, weather_revision));
 	disconnect_serial_device(&skyalert);
 	SERIAL_CHECK_TRUE(connected_properties_published(false));
 	clear_events(&simulator);
