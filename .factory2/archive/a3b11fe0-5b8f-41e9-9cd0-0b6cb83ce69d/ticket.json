@@ -1,0 +1,423 @@
+{
+  "schema_version": 1,
+  "ticket_id": "a3b11fe0-5b8f-41e9-9cd0-0b6cb83ce69d",
+  "revision": 18,
+  "title": "indigo_aux_skyalert: two simulator tests fail on master (an_unreadable_field_alerts_only_its_property, a_failed_poll_is_reported_and_polling_stops_on_disconnect)",
+  "description": "indigo_test/integration/test_aux_skyalert_simulator.c: the cases an_unreadable_field_alerts_only_its_property and a_failed_poll_is_reported_and_polling_stops_on_disconnect fail on master (observed on 6e5be00d7 and again after 6fa07e2dd; both check the AUX_WEATHER state after injected faults). Reproduce, find whether the driver (indigo_drivers/aux_skyalert, .driver source + regenerated output) or the test/simulator is wrong against the driver's documented behaviour in indigo_docs/PROPERTIES.md and its README, fix the cause (driver fix => version bump, regenerate; test fix only with evidence that the expectation is obsolete), and run the full skyalert simulator test until all cases pass. Record the reproduction and the result after the fix in a ticket note.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-06T08:40:57.196103Z",
+  "status": "closed",
+  "branch": "ticket/a3b11fe0-5b8f-41e9-9cd0-0b6cb83ce69d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "20f51fdf-bf00-44a4-b9e0-3b9f1d6bf2d5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "df71a0c7-2f7c-4a8d-949f-2387edca10c0",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T08:41:34.117781Z",
+          "last_activity_at": "2026-12-06T08:51:50.914074Z",
+          "ended_at": "2026-12-06T08:51:50.914074Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 616796.293,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T08:41:34.117781Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/a3b11fe0-5b8f-41e9-9cd0-0b6cb83ce69d"
+        },
+        {
+          "at": "2026-12-06T08:51:50.914074Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 616796.293,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "a1ad171c-3d85-4ebd-97dc-c922c52a252b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e35faf85-c251-4a61-af5e-3f81c6ff1949",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T08:51:50.914111Z",
+          "last_activity_at": "2026-12-06T09:00:54.904290Z",
+          "ended_at": "2026-12-06T09:00:54.904290Z",
+          "outcome": {
+            "summary": "Root cause confirmed from the driver source: on_timer (indigo_aux_skyalert.driver:221-235) reads the record, publishes AUX_WEATHER/AUX_INFO, classifies and only then schedules the next poll with indigo_execute_handler_in(device, 10, ...), so successive publications are 10 s plus read/classify time apart. The generic wait_for_property_state_after() (simulator_test_common.h:390) waits 100 x 100 ms, about the same as one period; in both cases the revision is taken at or just before a poll publish and the expected state can only come from the following poll, so it times out. No driver defect: a missed or late poll, or a poll that never republishes OK, would still fail the new 15 s window, while the poll after next (~20 s) cannot satisfy it. The new wait_for_poll_state_after() mirrors wait_for_update_after() (same (SKYALERT_POLL_SECONDS + 5) * 10 bound, revision + state predicate identical to the generic helper, diagnostic on failure); it is bounded and deterministic. No expectation changed: same properties, states and value checks. No version bump needed (test-only). Ran build/integration/test_aux_skyalert_simulator twice in the worktree: 15/15 PASS both times, 'all tests passed'. Out of scope: transport_loss_is_reported_and_reconnect_recovers (test file line 612) still uses the 10 s generic wait for the next poll after stopping the simulator and has the same margin; it passed in both runs.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 543990.179,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T08:51:50.914111Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T09:00:54.904290Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Root cause confirmed from the driver source: on_timer (indigo_aux_skyalert.driver:221-235) reads the record, publishes AUX_WEATHER/AUX_INFO, classifies and only then schedules the next poll with indigo_execute_handler_in(device, 10, ...), so successive publications are 10 s plus read/classify time apart. The generic wait_for_property_state_after() (simulator_test_common.h:390) waits 100 x 100 ms, about the same as one period; in both cases the revision is taken at or just before a poll publish and the expected state can only come from the following poll, so it times out. No driver defect: a missed or late poll, or a poll that never republishes OK, would still fail the new 15 s window, while the poll after next (~20 s) cannot satisfy it. The new wait_for_poll_state_after() mirrors wait_for_update_after() (same (SKYALERT_POLL_SECONDS + 5) * 10 bound, revision + state predicate identical to the generic helper, diagnostic on failure); it is bounded and deterministic. No expectation changed: same properties, states and value checks. No version bump needed (test-only). Ran build/integration/test_aux_skyalert_simulator twice in the worktree: 15/15 PASS both times, 'all tests passed'. Out of scope: transport_loss_is_reported_and_reconnect_recovers (test file line 612) still uses the 10 s generic wait for the next poll after stopping the simulator and has the same margin; it passed in both runs."
+        }
+      ],
+      "result": {
+        "summary": "Root cause confirmed from the driver source: on_timer (indigo_aux_skyalert.driver:221-235) reads the record, publishes AUX_WEATHER/AUX_INFO, classifies and only then schedules the next poll with indigo_execute_handler_in(device, 10, ...), so successive publications are 10 s plus read/classify time apart. The generic wait_for_property_state_after() (simulator_test_common.h:390) waits 100 x 100 ms, about the same as one period; in both cases the revision is taken at or just before a poll publish and the expected state can only come from the following poll, so it times out. No driver defect: a missed or late poll, or a poll that never republishes OK, would still fail the new 15 s window, while the poll after next (~20 s) cannot satisfy it. The new wait_for_poll_state_after() mirrors wait_for_update_after() (same (SKYALERT_POLL_SECONDS + 5) * 10 bound, revision + state predicate identical to the generic helper, diagnostic on failure); it is bounded and deterministic. No expectation changed: same properties, states and value checks. No version bump needed (test-only). Ran build/integration/test_aux_skyalert_simulator twice in the worktree: 15/15 PASS both times, 'all tests passed'. Out of scope: transport_loss_is_reported_and_reconnect_recovers (test file line 612) still uses the 10 s generic wait for the next poll after stopping the simulator and has the same margin; it passed in both runs.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 543990.179,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b05699fd-6f68-45a0-a036-711cab3787d7",
+      "event": "ticket/created",
+      "at": "2026-12-06T08:40:57.196736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "38287c7d-241a-41bf-afe6-6fb3aed544df",
+      "event": "ticket/confirmed",
+      "at": "2026-12-06T08:41:23.412285Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "217c19d9-2d1e-42b3-8572-35551c43e4a0",
+      "event": "task/progress",
+      "at": "2026-12-06T08:41:34.117917Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "20f51fdf-bf00-44a4-b9e0-3b9f1d6bf2d5",
+      "text": "Implementation started on branch ticket/a3b11fe0-5b8f-41e9-9cd0-0b6cb83ce69d"
+    },
+    {
+      "event_id": "97656331-5525-4b82-b5d0-8715402aaea8",
+      "event": "ticket/started",
+      "at": "2026-12-06T08:41:34.118896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/a3b11fe0-5b8f-41e9-9cd0-0b6cb83ce69d",
+      "base": "master"
+    },
+    {
+      "event_id": "f77c476d-8b55-48ed-a33b-d4d36a85012f",
+      "event": "task/progress",
+      "at": "2026-12-06T08:42:03.354274Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "20f51fdf-bf00-44a4-b9e0-3b9f1d6bf2d5",
+      "text": "Implementer launched",
+      "attempt_id": "df71a0c7-2f7c-4a8d-949f-2387edca10c0",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "80096e68-0e9a-4862-a80a-975c6cfa39be",
+      "event": "task/progress",
+      "at": "2026-12-06T08:42:26.427626Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "20f51fdf-bf00-44a4-b9e0-3b9f1d6bf2d5",
+      "text": "Building library, driver and skyalert simulator test to reproduce"
+    },
+    {
+      "event_id": "4ea5e46a-2af6-48e6-b376-357b2b4bd991",
+      "event": "task/progress",
+      "at": "2026-12-06T08:43:37.604840Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "20f51fdf-bf00-44a4-b9e0-3b9f1d6bf2d5",
+      "text": "Running test_aux_skyalert_simulator (reproduction)"
+    },
+    {
+      "event_id": "9facbc14-6747-499d-b893-7c289f27846c",
+      "event": "task/progress",
+      "at": "2026-12-06T08:47:46.236804Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "20f51fdf-bf00-44a4-b9e0-3b9f1d6bf2d5",
+      "text": "Running test_aux_skyalert_simulator after the poll-aware wait fix"
+    },
+    {
+      "event_id": "87eae3f0-f925-4ce3-a7e9-1cc70d8cfa0a",
+      "event": "ticket/note",
+      "at": "2026-12-06T08:51:32.124403Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (worktree at 12f7c77b9, build/integration/test_aux_skyalert_simulator): 13 PASS, 2 FAIL - an_unreadable_field_alerts_only_its_property at line 484 and a_failed_poll_is_reported_and_polling_stops_on_disconnect at line 544, both wait_for_property_state_after(AUX_WEATHER, OK, revision) taken right after the fault poll. Root cause: test timing, not the driver. The generic helper (simulator_test_common.h) waits 100 x 100 ms = 10 s, while the driver (documented 10 s poll) publishes AUX_WEATHER, then runs skyalert_classify() (added in b4da07918) and only then schedules the next poll 10 s later, which also reads the record first; a wait started right after one poll for the next one therefore needs more than 10 s and times out. Driver behaviour matches PROPERTIES.md/README (fault poll ALERT, next poll OK), so no driver change and no version bump. Fix: test-local wait_for_poll_state_after() with the (SKYALERT_POLL_SECONDS + 5) s window already used by wait_for_update_after(); used for every poll-driven state wait in the two cases (the fault waits were also racy when the fault was armed right after a poll). Expectations unchanged. Result after fix: 15/15 PASS, 'all tests passed'.",
+      "tokens": null
+    },
+    {
+      "event_id": "9cfd6e95-4ea9-48ba-b591-b797edc9b663",
+      "event": "task/progress",
+      "at": "2026-12-06T08:51:32.394354Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "20f51fdf-bf00-44a4-b9e0-3b9f1d6bf2d5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "53bcb43f-9211-4546-9dd4-6c65c444bdd2",
+      "event": "task/progress",
+      "at": "2026-12-06T08:51:32.408068Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "20f51fdf-bf00-44a4-b9e0-3b9f1d6bf2d5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "81a66376-b463-4c0c-97cf-9861605c587e",
+      "event": "check/passed",
+      "at": "2026-12-06T08:51:32.412803Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4f8b7419ee95b0459f04ae9ebd457e109d129a85",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "5e26d0b6-4494-45db-aaec-b196aba4b7d3",
+      "event": "task/progress",
+      "at": "2026-12-06T08:51:50.914178Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a1ad171c-3d85-4ebd-97dc-c922c52a252b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ef474d73-e71e-476b-8834-44a7e882ea48",
+      "event": "review/started",
+      "at": "2026-12-06T08:51:50.914741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "26fe1780-2ee0-40c9-b0b5-dbf6a77c75b8",
+      "event": "task/progress",
+      "at": "2026-12-06T08:52:11.006948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a1ad171c-3d85-4ebd-97dc-c922c52a252b",
+      "text": "Reviewer launched",
+      "attempt_id": "e35faf85-c251-4a61-af5e-3f81c6ff1949",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d2b69015-de33-4b73-80c3-1efc2407a08c",
+      "event": "task/progress",
+      "at": "2026-12-06T08:53:03.039779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a1ad171c-3d85-4ebd-97dc-c922c52a252b",
+      "text": "Building and running test_aux_skyalert_simulator (2 runs)"
+    },
+    {
+      "event_id": "e3f86a53-7378-4e0a-a7fe-2676ba76756a",
+      "event": "task/progress",
+      "at": "2026-12-06T09:00:54.904374Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a1ad171c-3d85-4ebd-97dc-c922c52a252b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "341b177a-ced0-426e-85c7-719f698ae472",
+      "event": "review/passed",
+      "at": "2026-12-06T09:00:54.905701Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a1ad171c-3d85-4ebd-97dc-c922c52a252b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4f8b7419ee95b0459f04ae9ebd457e109d129a85"
+    },
+    {
+      "event_id": "754f7e92-f5ad-4e48-9815-10afbbee4ce7",
+      "event": "ticket/note",
+      "at": "2026-12-06T09:03:31.902914Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-06, open points recorded: transport_loss_is_reported_and_reconnect_recovers (test_aux_skyalert_simulator.c:612) still uses the generic 10 s wait for the next 10 s poll (thin margin, passed twice); other simulator suites using the generic 10 s helper against 10 s driver polls may have the same race (not surveyed); the AUX_INFO OK wait in an_unreadable_field_alerts_only_its_property can be met by the poll before the fault (pre-existing weak check).",
+      "tokens": null
+    },
+    {
+      "event_id": "7ba5e051-5e48-4eb3-acf9-94bbae7941b4",
+      "event": "ticket/closed",
+      "at": "2026-12-06T09:03:34.130434Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-06T09:03:34.130387Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e04b82d7bd4192a0a86a5f2ec26f198c1a96acc6"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4f8b7419ee95b0459f04ae9ebd457e109d129a85",
+        "tree": "397756dc5c5ef57237f68316f56423770e6d8401",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T08:51:32.407351Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/a3b11fe0-5b8f-41e9-9cd0-0b6cb83ce69d/397756dc5c5e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Root cause confirmed from the driver source: on_timer (indigo_aux_skyalert.driver:221-235) reads the record, publishes AUX_WEATHER/AUX_INFO, classifies and only then schedules the next poll with indigo_execute_handler_in(device, 10, ...), so successive publications are 10 s plus read/classify time apart. The generic wait_for_property_state_after() (simulator_test_common.h:390) waits 100 x 100 ms, about the same as one period; in both cases the revision is taken at or just before a poll publish and the expected state can only come from the following poll, so it times out. No driver defect: a missed or late poll, or a poll that never republishes OK, would still fail the new 15 s window, while the poll after next (~20 s) cannot satisfy it. The new wait_for_poll_state_after() mirrors wait_for_update_after() (same (SKYALERT_POLL_SECONDS + 5) * 10 bound, revision + state predicate identical to the generic helper, diagnostic on failure); it is bounded and deterministic. No expectation changed: same properties, states and value checks. No version bump needed (test-only). Ran build/integration/test_aux_skyalert_simulator twice in the worktree: 15/15 PASS both times, 'all tests passed'. Out of scope: transport_loss_is_reported_and_reconnect_recovers (test file line 612) still uses the 10 s generic wait for the next poll after stopping the simulator and has the same margin; it passed in both runs.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "4f8b7419ee95b0459f04ae9ebd457e109d129a85",
+        "tree": "397756dc5c5ef57237f68316f56423770e6d8401",
+        "at": "2026-12-06T09:00:54.904259Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-06T08:51:32.123877Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (worktree at 12f7c77b9, build/integration/test_aux_skyalert_simulator): 13 PASS, 2 FAIL - an_unreadable_field_alerts_only_its_property at line 484 and a_failed_poll_is_reported_and_polling_stops_on_disconnect at line 544, both wait_for_property_state_after(AUX_WEATHER, OK, revision) taken right after the fault poll. Root cause: test timing, not the driver. The generic helper (simulator_test_common.h) waits 100 x 100 ms = 10 s, while the driver (documented 10 s poll) publishes AUX_WEATHER, then runs skyalert_classify() (added in b4da07918) and only then schedules the next poll 10 s later, which also reads the record first; a wait started right after one poll for the next one therefore needs more than 10 s and times out. Driver behaviour matches PROPERTIES.md/README (fault poll ALERT, next poll OK), so no driver change and no version bump. Fix: test-local wait_for_poll_state_after() with the (SKYALERT_POLL_SECONDS + 5) s window already used by wait_for_update_after(); used for every poll-driven state wait in the two cases (the fault waits were also racy when the fault was armed right after a poll). Expectations unchanged. Result after fix: 15/15 PASS, 'all tests passed'.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T09:03:31.902306Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-06, open points recorded: transport_loss_is_reported_and_reconnect_recovers (test_aux_skyalert_simulator.c:612) still uses the generic 10 s wait for the next 10 s poll (thin margin, passed twice); other simulator suites using the generic 10 s helper against 10 s driver polls may have the same race (not surveyed); the AUX_INFO OK wait in an_unreadable_field_alerts_only_its_property can be met by the poll before the fault (pre-existing weak check).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e04b82d7bd4192a0a86a5f2ec26f198c1a96acc6",
+      "tree": "397756dc5c5ef57237f68316f56423770e6d8401",
+      "base": "master",
+      "at": "2026-12-06T09:03:34.019750Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-06T08:40:57.196103Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-06T08:41:23.412225Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1160786.472,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "855fd355c463d342aca97f8e6a2e00f41a2bc502153bd3bb4b0bc448c756d8db"
+  }
+}
