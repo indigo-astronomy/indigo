@@ -34,7 +34,7 @@
    Pressure -> AUX_WEATHER.ATMOSPHERIC_PRESSURE [hPa]      SkyTemperature -> AUX_WEATHER.SKY_TEMPERATURE [C]
    WindSpeed -> AUX_WEATHER.WIND_SPEED [m/s]               SkyQuality -> AUX_WEATHER.SKY_BRIGHTNESS [mag/arcsec2]
    WindGust -> AUX_WEATHER.X_WIND_GUST [m/s]               SkyBrightness -> AUX_WEATHER.X_SKY_ILLUMINANCE [lux]
-   StarFWHM -> AUX_WEATHER.X_STAR_FWHM [arcsec]
+   StarFWHM -> AUX_WEATHER.SEEING [arcsec]
 
  The INDIGO item SKY_BRIGHTNESS is a sky quality in mag/arcsec2, which is the Alpaca SkyQuality; the Alpaca SkyBrightness is an
  illuminance in lux and has no standard item. AUX_WEATHER.SKY_BORTLE_CLASS is derived from SkyQuality like in the SQM drivers.
@@ -72,7 +72,6 @@
 #define X_RAIN_RATE_ITEM_NAME								"X_RAIN_RATE"
 #define X_CLOUD_COVER_ITEM_NAME							"X_CLOUD_COVER"
 #define X_SKY_ILLUMINANCE_ITEM_NAME					"X_SKY_ILLUMINANCE"
-#define X_STAR_FWHM_ITEM_NAME								"X_STAR_FWHM"
 
 // The members that need a request of their own are read on every WEATHER_POLL_DIVIDER-th poll tick.
 #define WEATHER_POLL_DIVIDER								10
@@ -99,7 +98,7 @@ static const weather_sensor weather_sensors[] = {
 	{ "SkyTemperature", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, "Sky temperature [°C]", "%.1f", -200, 100 },
 	{ "SkyQuality", AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "Sky brightness [mag/arcsec²]", "%.2f", 0, 30 },
 	{ "SkyBrightness", X_SKY_ILLUMINANCE_ITEM_NAME, "Sky illuminance [lux]", "%g", 0, 200000 },
-	{ "StarFWHM", X_STAR_FWHM_ITEM_NAME, "Star FWHM [arcsec]", "%.2f", 0, 100 }
+	{ "StarFWHM", AUX_WEATHER_SEEING_ITEM_NAME, "Star FWHM [arcsec]", "%.2f", 0, 100 }
 };
 
 #define WEATHER_SENSOR_COUNT								((int)(sizeof(weather_sensors) / sizeof(weather_sensors[0])))

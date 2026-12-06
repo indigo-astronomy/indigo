@@ -134,11 +134,11 @@ static void weather_properties(void) {
 	SA_CHECK(weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME) == 14.7 && weather_value(AUX_WEATHER_HUMIDITY_ITEM_NAME) == 58 && weather_value(AUX_WEATHER_DEWPOINT_ITEM_NAME) == 6.3 && weather_value(AUX_WEATHER_PRESSURE_ITEM_NAME) == 1013.2);
 	SA_CHECK(weather_value(AUX_WEATHER_WIND_SPEED_ITEM_NAME) == 2.6 && weather_value("X_WIND_GUST") == 4.8 && weather_value(AUX_WEATHER_WIND_DIRECTION_ITEM_NAME) == 245 && weather_value("X_RAIN_RATE") == 1.25);
 	SA_CHECK(weather_value("X_CLOUD_COVER") == 12.5 && weather_value(AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME) == -18.4 && weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME) == 20.6 && weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME) == 4.5);
-	SA_CHECK(weather_value("X_SKY_ILLUMINANCE") == 0.02 && weather_value("X_STAR_FWHM") == 2.3 && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_RAIN_ITEM_NAME));
+	SA_CHECK(weather_value("X_SKY_ILLUMINANCE") == 0.02 && weather_value(AUX_WEATHER_SEEING_ITEM_NAME) == 2.3 && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_RAIN_ITEM_NAME));
 	SA_CHECK(weather_item_is(AUX_WEATHER_TEMPERATURE_ITEM_NAME, "Ambient temperature [\xC2\xB0""C]", -100, 100, "%.1f") && weather_item_is(AUX_WEATHER_PRESSURE_ITEM_NAME, "Atmospheric pressure [hPa]", 0, 2000, "%.1f"));
 	SA_CHECK(weather_item_is(AUX_WEATHER_WIND_SPEED_ITEM_NAME, "Wind speed [m/s]", 0, 200, "%.1f") && weather_item_is("X_WIND_GUST", "Wind gust [m/s]", 0, 200, "%.1f") && weather_item_is("X_RAIN_RATE", "Rain rate [mm/h]", 0, 1000, "%.2f"));
 	SA_CHECK(weather_item_is("X_CLOUD_COVER", "Cloud cover [%]", 0, 100, "%.1f") && weather_item_is(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "Sky brightness [mag/arcsec\xC2\xB2]", 0, 30, "%.2f") && weather_item_is("X_SKY_ILLUMINANCE", "Sky illuminance [lux]", 0, 200000, "%g"));
-	SA_CHECK(weather_item_is("X_STAR_FWHM", "Star FWHM [arcsec]", 0, 100, "%.2f") && weather_item_is(AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, "Sky temperature [\xC2\xB0""C]", -200, 100, "%.1f") && weather_item_is(AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, "Wind direction [\xC2\xB0]", 0, 360, "%.0f"));
+	SA_CHECK(weather_item_is(AUX_WEATHER_SEEING_ITEM_NAME, "Star FWHM [arcsec]", 0, 100, "%.2f") && weather_item_is(AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, "Sky temperature [\xC2\xB0""C]", -200, 100, "%.1f") && weather_item_is(AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, "Wind direction [\xC2\xB0]", 0, 360, "%.0f"));
 	// the descriptions of the sensors, under the names of their items
 	SA_CHECK(sa_item_count(sa_device, WEATHER_SENSORS) == 13 && sa_perm(sa_device, WEATHER_SENSORS) == INDIGO_RO_PERM);
 	SA_CHECK(!strcmp(sa_text(sa_device, WEATHER_SENSORS, AUX_WEATHER_TEMPERATURE_ITEM_NAME), "Simulated Temperature sensor") && !strcmp(sa_text(sa_device, WEATHER_SENSORS, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME), "Simulated SkyQuality sensor"));
@@ -190,7 +190,7 @@ static void weather_optional_sensors(void) {
 	SA_CHECK(weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME) == 14.7 && weather_value(AUX_WEATHER_HUMIDITY_ITEM_NAME) == 58 && weather_value("X_WIND_GUST") == 4.8 && weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME) == 20.6 && weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME) == 4.5);
 	SA_CHECK(!sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_PRESSURE_ITEM_NAME) && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_WIND_SPEED_ITEM_NAME) && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, "X_RAIN_RATE") && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, "X_CLOUD_COVER"));
 	SA_CHECK(!sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME) && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_WIND_DIRECTION_ITEM_NAME) && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME));
-	SA_CHECK(!sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, "X_SKY_ILLUMINANCE") && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, "X_STAR_FWHM") && !sa_has_item(sa_device, WEATHER_SENSORS, AUX_WEATHER_PRESSURE_ITEM_NAME) && sa_has_item(sa_device, WEATHER_SENSORS, "X_WIND_GUST"));
+	SA_CHECK(!sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, "X_SKY_ILLUMINANCE") && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SEEING_ITEM_NAME) && !sa_has_item(sa_device, WEATHER_SENSORS, AUX_WEATHER_PRESSURE_ITEM_NAME) && sa_has_item(sa_device, WEATHER_SENSORS, "X_WIND_GUST"));
 	SA_CHECK(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_OK_STATE && sa_defined(sa_device, WEATHER_PERIOD) && sa_defined(sa_device, WEATHER_REFRESH) && sa_defined(sa_device, WEATHER_AGE));
 	// every sensor was asked for once; the description is read for the ones the device has
 	SA_CHECK(weather_reads() == 13 && weather_count("GET", "sensordescription") == 4 && !weather_asked("sensordescription", "SensorName=Pressure"));
@@ -238,7 +238,7 @@ static void weather_polling(void) {
 	SA_CHECK(weather_value(AUX_WEATHER_WIND_SPEED_ITEM_NAME) == 13.5 && weather_value("X_WIND_GUST") == 21 && weather_value(AUX_WEATHER_WIND_DIRECTION_ITEM_NAME) == 37 && weather_value("X_RAIN_RATE") == 1.25);
 	SA_CHECK(sa_device_state(0, "observingconditions", 0, "RainRate=12.5&CloudCover=100&SkyTemperature=-41.5&SkyQuality=17.9&SkyBrightness=1250&StarFWHM=4.75"));
 	SA_CHECK(SA_WAIT(weather_value("X_RAIN_RATE") == 12.5 && weather_value("X_CLOUD_COVER") == 100 && weather_value(AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME) == -41.5 && weather_value(AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME) == 17.9, SA_TIMEOUT));
-	SA_CHECK(weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME) == 8 && weather_value("X_SKY_ILLUMINANCE") == 1250 && weather_value("X_STAR_FWHM") == 4.75 && weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME) == -7.25);
+	SA_CHECK(weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME) == 8 && weather_value("X_SKY_ILLUMINANCE") == 1250 && weather_value(AUX_WEATHER_SEEING_ITEM_NAME) == 4.75 && weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME) == -7.25);
 	SA_CHECK(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_OK_STATE && weather_reads() == 13);
 	// values that do not change are not published again
 	unsigned revision = sa_revision(sa_device, AUX_WEATHER_PROPERTY_NAME);
@@ -405,7 +405,7 @@ static void weather_connect_failures(void) {
 	SA_CHECK(sa_put(0, WEATHER_ERROR, "Member=skytemperature&ErrorNumber=1026&ErrorMessage=No%20reading%20yet"));
 	SA_CHECK(sa_fault(0, "GET", WEATHER_API "starfwhm", "http-status", "Value=400&Message=Unknown%20member") && sa_fault(0, "GET", WEATHER_API "sensordescription", "ascom-error", "Value=1279&Skip=1"));
 	SA_CHECK(sa_connect(sa_device) && sa_item_count(sa_device, AUX_WEATHER_PROPERTY_NAME) == 13 && sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_ALERT_STATE);
-	SA_CHECK(sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME) && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, "X_STAR_FWHM") && sa_item_count(sa_device, WEATHER_SENSORS) == 12);
+	SA_CHECK(sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME) && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SEEING_ITEM_NAME) && sa_item_count(sa_device, WEATHER_SENSORS) == 12);
 	SA_CHECK(!strcmp(sa_text(sa_device, WEATHER_SENSORS, AUX_WEATHER_TEMPERATURE_ITEM_NAME), "Simulated Temperature sensor") && !strcmp(sa_text(sa_device, WEATHER_SENSORS, AUX_WEATHER_HUMIDITY_ITEM_NAME), "") && !strcmp(sa_text(sa_device, WEATHER_SENSORS, AUX_WEATHER_DEWPOINT_ITEM_NAME), "Simulated DewPoint sensor"));
 	SA_CHECK(sa_put(0, WEATHER_ERROR, "Member=skytemperature&ErrorNumber=0") && SA_WAIT(sa_state(sa_device, AUX_WEATHER_PROPERTY_NAME) == INDIGO_OK_STATE && weather_value(AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME) == -18.4, 2 * SA_TIMEOUT));
 	SA_CHECK(weather_count("GET", "starfwhm") == 1);
@@ -462,11 +462,11 @@ static void weather_lifecycle(void) {
 	// the device changes while the proxy is disconnected: fewer sensors, then other ones, then none. Every connection shows what
 	// the device has now, with the items in the order of the class.
 	SA_CHECK(sa_device_state(0, "observingconditions", 0, "Sensors=StarFWHM%7CTemperature&Temperature=21.5") && sa_connect(sa_device));
-	SA_CHECK(sa_item_count(sa_device, AUX_WEATHER_PROPERTY_NAME) == 2 && !strcmp(sa_item_name(sa_device, AUX_WEATHER_PROPERTY_NAME, 0), AUX_WEATHER_TEMPERATURE_ITEM_NAME) && !strcmp(sa_item_name(sa_device, AUX_WEATHER_PROPERTY_NAME, 1), "X_STAR_FWHM"));
-	SA_CHECK(weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME) == 21.5 && weather_value("X_STAR_FWHM") == 2.3 && sa_item_count(sa_device, WEATHER_SENSORS) == 2);
+	SA_CHECK(sa_item_count(sa_device, AUX_WEATHER_PROPERTY_NAME) == 2 && !strcmp(sa_item_name(sa_device, AUX_WEATHER_PROPERTY_NAME, 0), AUX_WEATHER_TEMPERATURE_ITEM_NAME) && !strcmp(sa_item_name(sa_device, AUX_WEATHER_PROPERTY_NAME, 1), AUX_WEATHER_SEEING_ITEM_NAME));
+	SA_CHECK(weather_value(AUX_WEATHER_TEMPERATURE_ITEM_NAME) == 21.5 && weather_value(AUX_WEATHER_SEEING_ITEM_NAME) == 2.3 && sa_item_count(sa_device, WEATHER_SENSORS) == 2);
 	SA_CHECK(sa_disconnect(sa_device) && sa_device_state(0, "observingconditions", 0, "Sensors=SkyQuality%7CHumidity%7CCloudCover%7CWindSpeed&SkyQuality=18.2") && sa_connect(sa_device));
 	SA_CHECK(sa_item_count(sa_device, AUX_WEATHER_PROPERTY_NAME) == 5 && !strcmp(sa_item_name(sa_device, AUX_WEATHER_PROPERTY_NAME, 0), AUX_WEATHER_HUMIDITY_ITEM_NAME) && !strcmp(sa_item_name(sa_device, AUX_WEATHER_PROPERTY_NAME, 4), AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME));
-	SA_CHECK(weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME) == 7 && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_TEMPERATURE_ITEM_NAME) && !sa_has_item(sa_device, WEATHER_SENSORS, "X_STAR_FWHM"));
+	SA_CHECK(weather_value(AUX_WEATHER_SKY_BORTLE_CLASS_ITEM_NAME) == 7 && !sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_TEMPERATURE_ITEM_NAME) && !sa_has_item(sa_device, WEATHER_SENSORS, AUX_WEATHER_SEEING_ITEM_NAME));
 	SA_CHECK(sa_device_state(0, "observingconditions", 0, "WindSpeed=31.5") && SA_WAIT(weather_value(AUX_WEATHER_WIND_SPEED_ITEM_NAME) == 31.5, SA_TIMEOUT));
 	SA_CHECK(sa_disconnect(sa_device) && sa_device_state(0, "observingconditions", 0, "Sensors=") && sa_connect(sa_device) && !sa_defined(sa_device, AUX_WEATHER_PROPERTY_NAME) && !sa_defined(sa_device, WEATHER_REFRESH) && sa_defined(sa_device, WEATHER_PERIOD));
 	SA_CHECK(sa_disconnect(sa_device) && sa_device_state(0, "observingconditions", 0, "Sensors=Temperature%7CHumidity%7CDewPoint") && sa_connect(sa_device) && sa_item_count(sa_device, AUX_WEATHER_PROPERTY_NAME) == 3 && sa_defined(sa_device, WEATHER_REFRESH) && sa_defined(sa_device, WEATHER_AGE));

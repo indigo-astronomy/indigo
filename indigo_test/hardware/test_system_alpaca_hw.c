@@ -2496,7 +2496,7 @@ static const hw_sensor hw_sensors[] = {
 	{ AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, "skytemperature", -100, 60 },
 	{ AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "skyquality", -5, 30 },
 	{ "X_SKY_ILLUMINANCE", "skybrightness", 0, 200000 },
-	{ "X_STAR_FWHM", "starfwhm", 0, 60 }
+	{ AUX_WEATHER_SEEING_ITEM_NAME, "starfwhm", 0, 60 }
 };
 
 static void hw_weather_sensors(hw_device *device) {

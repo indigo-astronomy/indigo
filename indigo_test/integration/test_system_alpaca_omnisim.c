@@ -1056,7 +1056,7 @@ static void omnisim_weather(void) {
 	SA_CHECK(omni_attach_connect(WEATHER_LABEL));
 	SA_CHECK(omni_interface_version(sa_device) == 2);
 	SA_CHECK(omni_state_has("observingconditions", "CloudCover,DewPoint,Humidity,Pressure,RainRate,SkyBrightness,SkyQuality,SkyTemperature,StarFWHM,Temperature,WindDirection,WindSpeed,WindGust"));
-	static const char *items[] = { AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_HUMIDITY_ITEM_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME, AUX_WEATHER_PRESSURE_ITEM_NAME, AUX_WEATHER_WIND_SPEED_ITEM_NAME, AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, "X_WIND_GUST", "X_RAIN_RATE", "X_CLOUD_COVER", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "X_SKY_ILLUMINANCE", "X_STAR_FWHM" };
+	static const char *items[] = { AUX_WEATHER_TEMPERATURE_ITEM_NAME, AUX_WEATHER_HUMIDITY_ITEM_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME, AUX_WEATHER_PRESSURE_ITEM_NAME, AUX_WEATHER_WIND_SPEED_ITEM_NAME, AUX_WEATHER_WIND_DIRECTION_ITEM_NAME, "X_WIND_GUST", "X_RAIN_RATE", "X_CLOUD_COVER", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "X_SKY_ILLUMINANCE", AUX_WEATHER_SEEING_ITEM_NAME };
 	static const char *members[] = { "temperature", "humidity", "dewpoint", "pressure", "windspeed", "winddirection", "windgust", "rainrate", "cloudcover", "skytemperature", "skyquality", "skybrightness", "starfwhm" };
 	for (int i = 0; i < 13; i++) {
 		SA_CHECK(sa_has_item(sa_device, AUX_WEATHER_PROPERTY_NAME, items[i]));
