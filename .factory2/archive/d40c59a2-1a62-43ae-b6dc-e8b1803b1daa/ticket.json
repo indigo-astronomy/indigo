@@ -1,0 +1,462 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d40c59a2-1a62-43ae-b6dc-e8b1803b1daa",
+  "revision": 19,
+  "title": "indigo_server: Web GUI Script page delete (trash can) button does not delete the script",
+  "description": "Reported by a user: the trash can (Delete script) button on the Web GUI Script page does nothing, while deleting a script through the agent's AGENT_SCRIPTING_DELETE_SCRIPT property works.\n\nVerified by reading the source on master (not reproduced at runtime): deleteScript() in indigo_server/resource/indigo.js sends values[property.name] = true, e.g. { AGENT_SCRIPTING_SCRIPT_03: true }; changeProperty() turns a boolean value into a newSwitchVector. The agent (indigo_drivers/agent_scripting/indigo_agent_scripting.c) defines AGENT_SCRIPTING_DELETE_SCRIPT as a text property with a single item NAME holding the script name and matches it against each script's NAME item. Type and item name both differ, so the request never matches and the script stays.\n\nFix: in deleteScript() send values['NAME'] = this.scriptPropertyName(property), so changeProperty() sends a newTextVector with NAME = the script name. Web resource only; no agent or driver change. Verify in the Web GUI against a running server (create a script, delete it with the trash can button, the script disappears from the list and from AGENT_SCRIPTING_EXECUTE_SCRIPT) and check the existing on-load/on-unload flags of the remaining scripts are still correct.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-06T19:18:25.005321Z",
+  "status": "closed",
+  "branch": "ticket/d40c59a2-1a62-43ae-b6dc-e8b1803b1daa",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "60634bec-4c9f-4033-ae79-e0cf3ebedb89",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2639cfc8-ed49-4247-95da-521301dd09d3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T19:18:44.353985Z",
+          "last_activity_at": "2026-12-06T19:22:26.113993Z",
+          "ended_at": "2026-12-06T19:22:26.113993Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 221760.008,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T19:18:44.353985Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/d40c59a2-1a62-43ae-b6dc-e8b1803b1daa"
+        },
+        {
+          "at": "2026-12-06T19:22:26.113993Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 221760.008,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "b586086b-e276-4a33-9523-aee404cec431",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "69b24bee-a0b8-4339-bf3b-4477d84d7591",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T19:22:26.114138Z",
+          "last_activity_at": "2026-12-06T19:23:14.303627Z",
+          "ended_at": "2026-12-06T19:23:14.303627Z",
+          "outcome": {
+            "summary": "Pass. The one-line fix in indigo_server/resource/indigo.js:143-144 (deleteScript) now sends { NAME: scriptPropertyName(property) }. Because the value is a string, changeProperty() (indigo.js:374-382) emits a newTextVector, which matches what the agent defines: AGENT_SCRIPTING_DELETE_SCRIPT is a text property with a single item NAME (indigo_agent_scripting.c:1164,1168; indigo_names.h:1512). scriptPropertyName() (indigo.js:107-114) returns the value of the script property's NAME item, which is exactly what the handler compares with strcmp against AGENT_SCRIPTING_SCRIPT_NAME_ITEM(j) (indigo_agent_scripting.c:1447). The label fallback is unreachable because script properties always have a NAME item. Two scripts cannot share a name: the agent rejects duplicates when a script is added (indigo_agent_scripting.c:1360-1373) and when one is renamed (:1496-1504), so deleting by name is unambiguous. The saveScript() call before deleting cannot change the name that is sent. The Delete button is disabled while scriptDirty (script.html:28), so saveScript() returns early at indigo.js:97-98 without sending anything, and deleteScript() captures the property before that call in any case. No other web resource builds AGENT_SCRIPTING_DELETE_SCRIPT requests: grep over indigo_server/resource finds only indigo.js:145 and the script.html:28 button. indigo.js.data is generated at build time and is not checked in. Before-and-after runtime evidence is in the ticket notes. There is no automated test of the web UI, and no unit test can cover indigo.js. The unit-check failure in test_agent_scheduler_plan_differential is unrelated, since the only changed file is indigo.js. Whitespace check passed.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 48189.489,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T19:22:26.114138Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T19:23:14.303627Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. The one-line fix in indigo_server/resource/indigo.js:143-144 (deleteScript) now sends { NAME: scriptPropertyName(property) }. Because the value is a string, changeProperty() (indigo.js:374-382) emits a newTextVector, which matches what the agent defines: AGENT_SCRIPTING_DELETE_SCRIPT is a text property with a single item NAME (indigo_agent_scripting.c:1164,1168; indigo_names.h:1512). scriptPropertyName() (indigo.js:107-114) returns the value of the script property's NAME item, which is exactly what the handler compares with strcmp against AGENT_SCRIPTING_SCRIPT_NAME_ITEM(j) (indigo_agent_scripting.c:1447). The label fallback is unreachable because script properties always have a NAME item. Two scripts cannot share a name: the agent rejects duplicates when a script is added (indigo_agent_scripting.c:1360-1373) and when one is renamed (:1496-1504), so deleting by name is unambiguous. The saveScript() call before deleting cannot change the name that is sent. The Delete button is disabled while scriptDirty (script.html:28), so saveScript() returns early at indigo.js:97-98 without sending anything, and deleteScript() captures the property before that call in any case. No other web resource builds AGENT_SCRIPTING_DELETE_SCRIPT requests: grep over indigo_server/resource finds only indigo.js:145 and the script.html:28 button. indigo.js.data is generated at build time and is not checked in. Before-and-after runtime evidence is in the ticket notes. There is no automated test of the web UI, and no unit test can cover indigo.js. The unit-check failure in test_agent_scheduler_plan_differential is unrelated, since the only changed file is indigo.js. Whitespace check passed."
+        }
+      ],
+      "result": {
+        "summary": "Pass. The one-line fix in indigo_server/resource/indigo.js:143-144 (deleteScript) now sends { NAME: scriptPropertyName(property) }. Because the value is a string, changeProperty() (indigo.js:374-382) emits a newTextVector, which matches what the agent defines: AGENT_SCRIPTING_DELETE_SCRIPT is a text property with a single item NAME (indigo_agent_scripting.c:1164,1168; indigo_names.h:1512). scriptPropertyName() (indigo.js:107-114) returns the value of the script property's NAME item, which is exactly what the handler compares with strcmp against AGENT_SCRIPTING_SCRIPT_NAME_ITEM(j) (indigo_agent_scripting.c:1447). The label fallback is unreachable because script properties always have a NAME item. Two scripts cannot share a name: the agent rejects duplicates when a script is added (indigo_agent_scripting.c:1360-1373) and when one is renamed (:1496-1504), so deleting by name is unambiguous. The saveScript() call before deleting cannot change the name that is sent. The Delete button is disabled while scriptDirty (script.html:28), so saveScript() returns early at indigo.js:97-98 without sending anything, and deleteScript() captures the property before that call in any case. No other web resource builds AGENT_SCRIPTING_DELETE_SCRIPT requests: grep over indigo_server/resource finds only indigo.js:145 and the script.html:28 button. indigo.js.data is generated at build time and is not checked in. Before-and-after runtime evidence is in the ticket notes. There is no automated test of the web UI, and no unit test can cover indigo.js. The unit-check failure in test_agent_scheduler_plan_differential is unrelated, since the only changed file is indigo.js. Whitespace check passed.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 48189.489,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4665bea5-446b-45b4-95ec-dcda3594cf2a",
+      "event": "ticket/created",
+      "at": "2026-12-06T19:18:25.006682Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "5730a9c0-a0a2-4556-aa20-2dc42a30b04f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-06T19:18:38.418663Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "75af27e1-de29-4b23-b3d8-58e1b191db48",
+      "event": "task/progress",
+      "at": "2026-12-06T19:18:44.354244Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "60634bec-4c9f-4033-ae79-e0cf3ebedb89",
+      "text": "Implementation started on branch ticket/d40c59a2-1a62-43ae-b6dc-e8b1803b1daa"
+    },
+    {
+      "event_id": "2ef12529-df2f-49c3-a2ea-ebe74caf2346",
+      "event": "ticket/started",
+      "at": "2026-12-06T19:18:44.355930Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/d40c59a2-1a62-43ae-b6dc-e8b1803b1daa",
+      "base": "master"
+    },
+    {
+      "event_id": "31179ccd-ed74-4d70-86d5-baf832f99d5f",
+      "event": "task/progress",
+      "at": "2026-12-06T19:18:50.189016Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "60634bec-4c9f-4033-ae79-e0cf3ebedb89",
+      "text": "Coordinator implements: reproducing the delete-button failure on a local server",
+      "attempt_id": "2639cfc8-ed49-4247-95da-521301dd09d3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d5348556-029a-4865-af93-d374245863d7",
+      "event": "ticket/note",
+      "at": "2026-12-06T19:19:29.097582Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction before the fix (master build of Dec 1, indigo_server -p 17624 with indigo_agent_scripting, HOME redirected to a scratch dir): added scripts DelTestA and DelTestB, selected DelTestA in script.html and clicked the trash can button. AGENT_SCRIPTING_DELETE_SCRIPT stayed Ok and both AGENT_SCRIPTING_SCRIPT_0/1 remained, i.e. the script was not deleted. Sending changeProperty('Scripting Agent', 'AGENT_SCRIPTING_DELETE_SCRIPT', { NAME: 'DelTestA' }) from the same page deleted it, confirming the request shape is the cause.",
+      "tokens": null
+    },
+    {
+      "event_id": "883558dc-22df-43e8-8cb5-706a603c314e",
+      "event": "task/progress",
+      "at": "2026-12-06T19:19:38.108440Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "60634bec-4c9f-4033-ae79-e0cf3ebedb89",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "5f850b03-bcd4-4ece-94bb-a5b0eff5414d",
+      "event": "task/progress",
+      "at": "2026-12-06T19:19:38.132318Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "60634bec-4c9f-4033-ae79-e0cf3ebedb89",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "11b5cc6f-5d41-4d39-88e7-845b2a8fbf14",
+      "event": "task/progress",
+      "at": "2026-12-06T19:19:38.134016Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "60634bec-4c9f-4033-ae79-e0cf3ebedb89",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "b7a12f1d-d86e-40df-abc6-5e73dcb9d664",
+      "event": "task/progress",
+      "at": "2026-12-06T19:21:09.633400Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "60634bec-4c9f-4033-ae79-e0cf3ebedb89",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "a0f20d36-fbfd-44a4-8065-70d43bf6c700",
+      "event": "check/failed",
+      "at": "2026-12-06T19:21:09.635384Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "2fa4f6d01b7d8b0c0e1c1b5177cdfc418175c1dc",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "8ca84429-9db8-4adc-8cff-e89964785e37",
+      "event": "task/progress",
+      "at": "2026-12-06T19:21:41.814656Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "60634bec-4c9f-4033-ae79-e0cf3ebedb89",
+      "text": "Building indigo_server and agent_scripting in the worktree for GUI verification"
+    },
+    {
+      "event_id": "c9a82ff1-d024-4c90-a4d1-40b0b16c89ed",
+      "event": "ticket/note",
+      "at": "2026-12-06T19:22:26.025232Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Verification after the fix (indigo_server and indigo_agent_scripting built from the ticket worktree, -p 17624, HOME redirected to a scratch dir; served /indigo.js contains the fix): added DelTestA/B/C, set ON_LOAD on SCRIPT_2 (C) and ON_UNLOAD on SCRIPT_0 (A), selected DelTestB in script.html and clicked the trash can button. AGENT_SCRIPTING_DELETE_SCRIPT Ok; SCRIPT_1 removed from the list and from AGENT_SCRIPTING_EXECUTE_SCRIPT; ON_LOAD still SCRIPT_2 only and ON_UNLOAD still SCRIPT_0 only. Configured check 'unit' fails on this tree only in test_agent_scheduler_plan_differential/visibility_matches_reference (4 of 1497 plans differ); deterministic on rerun and unrelated: the tree differs from master only in indigo_server/resource/indigo.js, which no unit test compiles. Pre-existing on master.",
+      "tokens": null
+    },
+    {
+      "event_id": "27c84140-b15a-4f48-bd3e-528cc5bd2853",
+      "event": "task/progress",
+      "at": "2026-12-06T19:22:26.114204Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b586086b-e276-4a33-9523-aee404cec431",
+      "text": "Review started"
+    },
+    {
+      "event_id": "315d543b-728c-4022-bb42-cff8951262bf",
+      "event": "review/started",
+      "at": "2026-12-06T19:22:26.115287Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "b3d8afa6-e91f-4cb6-b261-1d2a4c088d99",
+      "event": "task/progress",
+      "at": "2026-12-06T19:22:37.869307Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b586086b-e276-4a33-9523-aee404cec431",
+      "text": "Reviewer started",
+      "attempt_id": "69b24bee-a0b8-4339-bf3b-4477d84d7591",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d542cf84-88e5-4b88-ad19-96f1dab30062",
+      "event": "task/progress",
+      "at": "2026-12-06T19:23:14.303775Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b586086b-e276-4a33-9523-aee404cec431",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0b7518ad-6ab7-4d9c-83f5-61ef5f94740b",
+      "event": "review/passed",
+      "at": "2026-12-06T19:23:14.305479Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b586086b-e276-4a33-9523-aee404cec431",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "2fa4f6d01b7d8b0c0e1c1b5177cdfc418175c1dc"
+    },
+    {
+      "event_id": "122207cc-99c1-4c3c-99cc-18d13e3f8305",
+      "event": "question/asked",
+      "at": "2026-12-06T19:23:33.081517Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Before closing: (1) flow close is blocked because the configured unit check failed on this tree, only in test_agent_scheduler_plan_differential/visibility_matches_reference, which is pre-existing on master and unrelated to indigo.js. How should the ticket be landed? (2) Open points from review: the trash can deletes immediately without confirmation (unchanged behaviour, now actually effective); the label fallback in scriptPropertyName() is unreachable for script properties. For each: resolve here, note, or drop?"
+    },
+    {
+      "event_id": "1c0e98d6-3fb3-42ad-b78a-7512823cfccb",
+      "event": "question/answered",
+      "at": "2026-12-06T19:46:37.744982Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner: close manually (merge-tree product commit on master, then ticket close, no push), because the unit check failure is pre-existing on master and unrelated. Confirmation dialog for the trash can: record as a note. Unreachable label fallback in scriptPropertyName(): drop."
+    },
+    {
+      "event_id": "87cf0624-78b1-4a62-8aa1-210712a85c84",
+      "event": "ticket/note",
+      "at": "2026-12-06T19:46:37.832454Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Follow-up idea (not done here, owner decision 2026-12-06): the Script page trash can deletes a script immediately and irreversibly without a confirmation prompt; now that the button works, a confirmation dialog may be worth adding in a separate ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "a48b2d7d-0e73-4394-8fd9-f69e39452450",
+      "event": "ticket/closed",
+      "at": "2026-12-06T19:46:52.828614Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Owner-approved manual close: fix landed on master as 53ee4c887 (merge-tree, no push). Code review passed; GUI before/after verification in notes. flow close was blocked only by the pre-existing, unrelated unit failure test_agent_scheduler_plan_differential/visibility_matches_reference on master.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-06T19:46:52.828495Z",
+    "reason": "Owner-approved manual close: fix landed on master as 53ee4c887 (merge-tree, no push). Code review passed; GUI before/after verification in notes. flow close was blocked only by the pre-existing, unrelated unit failure test_agent_scheduler_plan_differential/visibility_matches_reference on master.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "2fa4f6d01b7d8b0c0e1c1b5177cdfc418175c1dc",
+        "tree": "10cd5bfc1a81abac067b7c384f8c456e5f9b3a2f",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T19:19:38.131639Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d40c59a2-1a62-43ae-b6dc-e8b1803b1daa/10cd5bfc1a81-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "2fa4f6d01b7d8b0c0e1c1b5177cdfc418175c1dc",
+        "tree": "10cd5bfc1a81abac067b7c384f8c456e5f9b3a2f",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-06T19:21:09.632479Z",
+        "duration_s": 91.5,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/d40c59a2-1a62-43ae-b6dc-e8b1803b1daa/10cd5bfc1a81-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. The one-line fix in indigo_server/resource/indigo.js:143-144 (deleteScript) now sends { NAME: scriptPropertyName(property) }. Because the value is a string, changeProperty() (indigo.js:374-382) emits a newTextVector, which matches what the agent defines: AGENT_SCRIPTING_DELETE_SCRIPT is a text property with a single item NAME (indigo_agent_scripting.c:1164,1168; indigo_names.h:1512). scriptPropertyName() (indigo.js:107-114) returns the value of the script property's NAME item, which is exactly what the handler compares with strcmp against AGENT_SCRIPTING_SCRIPT_NAME_ITEM(j) (indigo_agent_scripting.c:1447). The label fallback is unreachable because script properties always have a NAME item. Two scripts cannot share a name: the agent rejects duplicates when a script is added (indigo_agent_scripting.c:1360-1373) and when one is renamed (:1496-1504), so deleting by name is unambiguous. The saveScript() call before deleting cannot change the name that is sent. The Delete button is disabled while scriptDirty (script.html:28), so saveScript() returns early at indigo.js:97-98 without sending anything, and deleteScript() captures the property before that call in any case. No other web resource builds AGENT_SCRIPTING_DELETE_SCRIPT requests: grep over indigo_server/resource finds only indigo.js:145 and the script.html:28 button. indigo.js.data is generated at build time and is not checked in. Before-and-after runtime evidence is in the ticket notes. There is no automated test of the web UI, and no unit test can cover indigo.js. The unit-check failure in test_agent_scheduler_plan_differential is unrelated, since the only changed file is indigo.js. Whitespace check passed.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "2fa4f6d01b7d8b0c0e1c1b5177cdfc418175c1dc",
+        "tree": "10cd5bfc1a81abac067b7c384f8c456e5f9b3a2f",
+        "at": "2026-12-06T19:23:14.303406Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-06T19:19:29.096339Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction before the fix (master build of Dec 1, indigo_server -p 17624 with indigo_agent_scripting, HOME redirected to a scratch dir): added scripts DelTestA and DelTestB, selected DelTestA in script.html and clicked the trash can button. AGENT_SCRIPTING_DELETE_SCRIPT stayed Ok and both AGENT_SCRIPTING_SCRIPT_0/1 remained, i.e. the script was not deleted. Sending changeProperty('Scripting Agent', 'AGENT_SCRIPTING_DELETE_SCRIPT', { NAME: 'DelTestA' }) from the same page deleted it, confirming the request shape is the cause.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T19:22:26.024060Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Verification after the fix (indigo_server and indigo_agent_scripting built from the ticket worktree, -p 17624, HOME redirected to a scratch dir; served /indigo.js contains the fix): added DelTestA/B/C, set ON_LOAD on SCRIPT_2 (C) and ON_UNLOAD on SCRIPT_0 (A), selected DelTestB in script.html and clicked the trash can button. AGENT_SCRIPTING_DELETE_SCRIPT Ok; SCRIPT_1 removed from the list and from AGENT_SCRIPTING_EXECUTE_SCRIPT; ON_LOAD still SCRIPT_2 only and ON_UNLOAD still SCRIPT_0 only. Configured check 'unit' fails on this tree only in test_agent_scheduler_plan_differential/visibility_matches_reference (4 of 1497 plans differ); deterministic on rerun and unrelated: the tree differs from master only in indigo_server/resource/indigo.js, which no unit test compiles. Pre-existing on master.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T19:46:37.831258Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Follow-up idea (not done here, owner decision 2026-12-06): the Script page trash can deletes a script immediately and irreversibly without a confirmation prompt; now that the button works, a confirmation dialog may be worth adding in a separate ticket.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Before closing: (1) flow close is blocked because the configured unit check failed on this tree, only in test_agent_scheduler_plan_differential/visibility_matches_reference, which is pre-existing on master and unrelated to indigo.js. How should the ticket be landed? (2) Open points from review: the trash can deletes immediately without confirmation (unchanged behaviour, now actually effective); the label fallback in scriptPropertyName() is unreachable for script properties. For each: resolve here, note, or drop?",
+        "at": "2026-12-06T19:23:33.080269Z",
+        "actor": "human/Peter Polakovic",
+        "answer": "Owner: close manually (merge-tree product commit on master, then ticket close, no push), because the unit check failure is pre-existing on master and unrelated. Confirmation dialog for the trash can: record as a note. Unreachable label fallback in scriptPropertyName(): drop.",
+        "answered_at": "2026-12-06T19:46:37.743723Z",
+        "answered_by": "human/Peter Polakovic"
+      }
+    ],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-06T19:18:25.005321Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-06T19:18:38.418523Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 269949.497,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 26,
+    "sha256": "9926e202e0dfa8f7ad4eb3aef9e0073279f50c6fe211a4fe84ce3698ded74a62"
+  }
+}
