@@ -1,0 +1,749 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5c0c49e2-af46-4402-b888-6f4137272289",
+  "revision": 39,
+  "title": "indigo_test: end-to-end polar alignment tests through the Platesolver Agent at several latitudes",
+  "description": "Owner request (2026-12-06): add end-to-end polar alignment tests that run the Platesolver Agent (indigo_agent_platesolver, native solver) with the installed native indexes ($INDIGO_CACHE_BASE/solver, default ~/.indigo/solver; all index-*deg-*.isix files are installed on the owner's machine), the CCD simulator rendering the polar error (SIMULATION_SETUP ALT_POLAR_ERROR / AZ_POLAR_ERROR, latitude-aware model since ticket 71e7859d-a1e1-4b22-a580-aaa9f6fac528), the mount simulator and the Imager and Mount agents, at more latitudes than the single existing end-to-end case.\n\nExisting coverage: indigo_test/unit/test_align_math.c (math at several latitudes); indigo_test/integration/test_agent_astrometry.c (fake solver, process flow); indigo_test/integration/test_agent_astrometry_solver.c polar_alignment() (Astrometry Agent with astrometry.net, latitude 48.15 only, Dec 5 just past the meridian, northern hemisphere) - use it as the pattern (pinned LST through the longitude so the case does not depend on the time of day, iterate recalculation while correcting the simulator error by 0.7 of the measurement, measured error within 0.5' every step, aligned below 1'). indigo_test/integration/test_agent_platesolver_simulator.c shows how the native indexes are located and selected (AGENT_PLATESOLVER_USE_INDEX).\n\nScope:\n1. Full align-and-recalculate runs through the Platesolver Agent at several latitudes in both hemispheres, e.g. +62, +48, +30, +10, -15, -33, -50, each with a start position away from the site's weak zone (prime vertical: due east/west and the zenith); choose the frame size/scale so an installed index fits.\n2. In every step: measured ALT/AZ errors match the simulator setting within a justified tolerance; the process converges below 1'; ALT_CORRECTION_UP and AZ_CORRECTION_CW hints agree with the sign of the simulator error and the hemisphere; ACCURACY_WARNING stays 0 outside the weak zone.\n3. At least one run in each hemisphere started inside the weak zone (near the site's zenith) that expects ACCURACY_WARNING = 1 and the unreliable-position message.\n4. Skip cleanly with a clear message when a needed index is not installed (zero executed cases are not success: report it). Keep the runtime reasonable; it may be a separate make target like test-agent-astrometry-solver if it is too slow for the routine suite, following indigo_test/AGENTS.md.\n5. New files go into indigo.xcodeproj groups and indigo_test/Makefile; no product code change unless a test reveals a defect (then report it to the coordinator before fixing, scope approval needed).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-05T23:43:51.658853Z",
+  "status": "closed",
+  "branch": "ticket/5c0c49e2-af46-4402-b888-6f4137272289",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2bbb5967-4ffa-4201-95ae-b3b39a3a30a4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-05T23:47:25.084546Z",
+          "last_activity_at": "2026-12-06T00:33:55.591720Z",
+          "ended_at": "2026-12-06T00:33:55.591720Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2790507.174,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T23:47:25.084546Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5c0c49e2-af46-4402-b888-6f4137272289"
+        },
+        {
+          "at": "2026-12-06T00:33:55.591720Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2790507.174,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4e84cf4c-e760-4190-a461-ec74b4dd41e1",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T00:33:55.591753Z",
+          "last_activity_at": "2026-12-06T00:39:20.632640Z",
+          "ended_at": "2026-12-06T00:39:20.632640Z",
+          "outcome": {
+            "summary": "Pass. Independent run from the worktree: make -C indigo_test test-agent-platesolver-polar-alignment 9/9 cases passed in 211 s (7 latitudes CALCULATE + 4 RECALCULATE steps each, converged; weak zone +48/-33 ACCURACY_WARNING 1 with the unreliable-position message). Max observed measured-vs-simulator gap about 0.45' alt / 0.35' az against the accepted 1.25'/0.6' tolerances; tolerance derivation (linear sum of the 3p sensitivities at 2.5\" per reference) checked arithmetically. Hint checks match populate_pa_state (UP = alt>0 north, alt<0 south; CW = az>0) and both values are exercised per hemisphere. ACCURACY_WARNING 0 plus absence of the message asserted every step outside the weak zone. LST pinned through the longitude. Missing index verified with an empty INDIGO_CACHE_BASE: clear message, exit 77, plan 9 recorded with no pass, so make and run_driver_test.py both report failure, nothing downloaded. Private HOME per forked case removed, no leftover processes. Makefile rule mirrors test-agent-platesolver-simulator, added to OPT_IN_DRIVER_TESTS (name matches test_agent_platesolver_<kind>). Xcode: file reference + group child only, unique ID, no build phase, no .factory2 reference. Formatting: one-line calls, no blank lines in function bodies, header matches neighbouring tests. Minor, non-blocking: main() ends with 'return executed ? result : 2;' where executed is always > 0 (dead branch); setup() has the REQUIRE + ASSERT_TRUE double count of a failure, harmless. Test build products cleaned with test-clean.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 325040.887,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a4a33ab4-510a-4e6b-a687-678498e30c35",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "low"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T00:49:11.391475Z",
+          "last_activity_at": "2026-12-06T00:49:41.021028Z",
+          "ended_at": "2026-12-06T00:49:41.021028Z",
+          "outcome": {
+            "summary": "Re-review at f106b8a6e. git diff master touches exactly indigo.xcodeproj/project.pbxproj (file reference plus integration group entry), indigo_test/Makefile (OPT_IN_DRIVER_TESTS entry, build rule, phony target test-agent-platesolver-polar-alignment) and the new indigo_test/integration/test_agent_platesolver_polar_alignment.c. There is no AGENTS.md change: the only difference from the previously reviewed 602816898 is the removed indigo_test/AGENTS.md line. Nothing depends on that line. The test header (lines 21-43) and the Makefile comment document the target, its prerequisites and exit 77 on their own. tools/run_driver_test.py selects the suite by name from OPT_IN_DRIVER_TESTS (test_<driver>_<kind>, lines 216-227), not from AGENTS.md. The full test file was re-read: the cases, tolerances, hint/sign checks, weak zone expectations, index skip and fork loop are unchanged from the passed candidate and are sound. git diff --check is clean. The owner-accepted open points (tolerances, unseeded noise, own fork loop, exit 77 semantics, dead branch at line 629, double-counted helper failures) were not reopened. No new defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 29629.553,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T00:33:55.591753Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T00:39:20.632640Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Independent run from the worktree: make -C indigo_test test-agent-platesolver-polar-alignment 9/9 cases passed in 211 s (7 latitudes CALCULATE + 4 RECALCULATE steps each, converged; weak zone +48/-33 ACCURACY_WARNING 1 with the unreliable-position message). Max observed measured-vs-simulator gap about 0.45' alt / 0.35' az against the accepted 1.25'/0.6' tolerances; tolerance derivation (linear sum of the 3p sensitivities at 2.5\" per reference) checked arithmetically. Hint checks match populate_pa_state (UP = alt>0 north, alt<0 south; CW = az>0) and both values are exercised per hemisphere. ACCURACY_WARNING 0 plus absence of the message asserted every step outside the weak zone. LST pinned through the longitude. Missing index verified with an empty INDIGO_CACHE_BASE: clear message, exit 77, plan 9 recorded with no pass, so make and run_driver_test.py both report failure, nothing downloaded. Private HOME per forked case removed, no leftover processes. Makefile rule mirrors test-agent-platesolver-simulator, added to OPT_IN_DRIVER_TESTS (name matches test_agent_platesolver_<kind>). Xcode: file reference + group child only, unique ID, no build phase, no .factory2 reference. Formatting: one-line calls, no blank lines in function bodies, header matches neighbouring tests. Minor, non-blocking: main() ends with 'return executed ? result : 2;' where executed is always > 0 (dead branch); setup() has the REQUIRE + ASSERT_TRUE double count of a failure, harmless. Test build products cleaned with test-clean."
+        },
+        {
+          "at": "2026-12-06T00:49:11.391475Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T00:49:41.021028Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review at f106b8a6e. git diff master touches exactly indigo.xcodeproj/project.pbxproj (file reference plus integration group entry), indigo_test/Makefile (OPT_IN_DRIVER_TESTS entry, build rule, phony target test-agent-platesolver-polar-alignment) and the new indigo_test/integration/test_agent_platesolver_polar_alignment.c. There is no AGENTS.md change: the only difference from the previously reviewed 602816898 is the removed indigo_test/AGENTS.md line. Nothing depends on that line. The test header (lines 21-43) and the Makefile comment document the target, its prerequisites and exit 77 on their own. tools/run_driver_test.py selects the suite by name from OPT_IN_DRIVER_TESTS (test_<driver>_<kind>, lines 216-227), not from AGENTS.md. The full test file was re-read: the cases, tolerances, hint/sign checks, weak zone expectations, index skip and fork loop are unchanged from the passed candidate and are sound. git diff --check is clean. The owner-accepted open points (tolerances, unseeded noise, own fork loop, exit 77 semantics, dead branch at line 629, double-counted helper failures) were not reopened. No new defects."
+        }
+      ],
+      "result": {
+        "summary": "Re-review at f106b8a6e. git diff master touches exactly indigo.xcodeproj/project.pbxproj (file reference plus integration group entry), indigo_test/Makefile (OPT_IN_DRIVER_TESTS entry, build rule, phony target test-agent-platesolver-polar-alignment) and the new indigo_test/integration/test_agent_platesolver_polar_alignment.c. There is no AGENTS.md change: the only difference from the previously reviewed 602816898 is the removed indigo_test/AGENTS.md line. Nothing depends on that line. The test header (lines 21-43) and the Makefile comment document the target, its prerequisites and exit 77 on their own. tools/run_driver_test.py selects the suite by name from OPT_IN_DRIVER_TESTS (test_<driver>_<kind>, lines 216-227), not from AGENTS.md. The full test file was re-read: the cases, tolerances, hint/sign checks, weak zone expectations, index skip and fork loop are unchanged from the passed candidate and are sound. git diff --check is clean. The owner-accepted open points (tolerances, unseeded noise, own fork loop, exit 77 semantics, dead branch at line 629, double-counted helper failures) were not reopened. No new defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 354670.44,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "73c72ab9-5b86-40aa-a462-3cf5c3af8604",
+      "event": "ticket/created",
+      "at": "2026-12-05T23:43:51.659779Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "771077bb-c151-47e3-947b-8a171c1001df",
+      "event": "ticket/confirmed",
+      "at": "2026-12-05T23:47:14.766720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "189bf6a1-d327-4bc4-846b-eb8cecb9b8e1",
+      "event": "task/progress",
+      "at": "2026-12-05T23:47:25.084682Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Implementation started on branch ticket/5c0c49e2-af46-4402-b888-6f4137272289"
+    },
+    {
+      "event_id": "f1fd45a2-e02b-48f1-a40e-8cad673cacaa",
+      "event": "ticket/started",
+      "at": "2026-12-05T23:47:25.085493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5c0c49e2-af46-4402-b888-6f4137272289",
+      "base": "master"
+    },
+    {
+      "event_id": "29dd8dab-59a2-45bb-ab15-7d4013765441",
+      "event": "task/progress",
+      "at": "2026-12-05T23:47:25.286006Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Implementer launched",
+      "attempt_id": "2bbb5967-4ffa-4201-95ae-b3b39a3a30a4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "bdab973f-def8-4229-9e08-74a33f2fb188",
+      "event": "task/progress",
+      "at": "2026-12-05T23:47:49.150775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Implementer started: reading test patterns and polar alignment code",
+      "attempt_id": "2bbb5967-4ffa-4201-95ae-b3b39a3a30a4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "223ef92e-5eea-463d-be53-713838f19a6a",
+      "event": "task/progress",
+      "at": "2026-12-05T23:51:31.771259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Writing test_agent_platesolver_polar_alignment.c (7 latitudes + 2 weak-zone runs)"
+    },
+    {
+      "event_id": "d2344d57-df3a-4a11-84ca-ddb7722e6d3f",
+      "event": "task/progress",
+      "at": "2026-12-05T23:53:31.168973Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Running test_agent_platesolver_polar_alignment, case latitude +48"
+    },
+    {
+      "event_id": "d144dd61-8545-4cbc-8660-54535564c4f8",
+      "event": "task/progress",
+      "at": "2026-12-05T23:55:09.063371Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Diagnostic run of all cases with a loose tolerance to measure the bias per latitude"
+    },
+    {
+      "event_id": "c86ab5c2-b6ee-4247-8a1e-ff0c8ccc782c",
+      "event": "task/progress",
+      "at": "2026-12-05T23:59:38.500510Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Diagnostic: native solver centre accuracy on guider simulator frames (platesolver simulator test)"
+    },
+    {
+      "event_id": "26678e33-9da4-4e85-9839-bc3f17441218",
+      "event": "task/progress",
+      "at": "2026-12-06T00:16:04.692632Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Running make test-agent-platesolver-polar-alignment (run 1)"
+    },
+    {
+      "event_id": "cd3db2ac-84d3-4efb-9aca-d1a95e3fbfb8",
+      "event": "ticket/note",
+      "at": "2026-12-06T00:16:20.744928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer finding (accuracy of the three point estimate, no product code changed): with the native solver and the CCD Guider Simulator (12\"/px) the measured ALT/AZ error differs from the simulator setting by a deterministic offset that the 3-point estimate sets and every recalculation inherits (the recalculation is measured against the target position computed from the 3-point estimate). Evidence (test_agent_platesolver_polar_alignment, LST pinned 9.35 h, HA move 20): initial errors ~1.1-1.4 deg gave offsets up to alt -1.06'/az +0.31' at lat +62 (true residual 1.57' when the agent reported 0.67'), -0.35'/+0.74' at -15; at ~0.5 deg initial error alt offsets up to -1.0' at +30; at 2.8 deg initial error -4.2' at +62 (second order part grows with the square of the initial error, documented note 2 in POLAR_ALIGNMENT.md recommends repeating above 3 deg). Sensitivity of indigo_polar_alignment_error_3p at this geometry: 2\" in the Dec of reference 1/2/3 moves the alt error by 0.23'/0.50'/0.27' and az by 0.16'/0.23'/0.07', so 1-2\" solver centre errors explain ~1'. Not treated as a defect; tests use ~0.75 deg initial errors and tolerances alt 1.25' / az 0.6' derived from this sensitivity. Open point for the owner: accept these tolerances, or improve the estimate (larger HA move, more references, nonlinear 3-point fit) in a separate ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "d946361c-9e51-48ba-9b84-c4f2a8bfede1",
+      "event": "task/progress",
+      "at": "2026-12-06T00:20:03.251085Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Check command-1 started: make -C indigo_test test-agent-platesolver-polar-alignment"
+    },
+    {
+      "event_id": "39f9bd74-eea4-43d1-97ab-a54278f2fcd6",
+      "event": "task/progress",
+      "at": "2026-12-06T00:23:33.931037Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "12773817-6145-436f-918a-d6c5e88ed9a9",
+      "event": "check/passed",
+      "at": "2026-12-06T00:23:33.948553Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "60281689879618e737d1c3bdbe23712155158f17",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "d4897796-d0cf-4e6e-ba01-47a27a2f01a7",
+      "event": "task/progress",
+      "at": "2026-12-06T00:23:45.554774Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4358354c-1e2f-4bb7-a9d1-bc6c3c305467",
+      "event": "task/progress",
+      "at": "2026-12-06T00:23:45.596954Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "fcdc224c-0475-4fdb-9c90-a0faf4bbbce2",
+      "event": "task/progress",
+      "at": "2026-12-06T00:23:45.608393Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "14b4ec33-06a5-4a2c-b1b2-5c26cbdd796b",
+      "event": "task/progress",
+      "at": "2026-12-06T00:30:27.172650Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fb358365-213b-49be-bf3e-a201fb787497",
+      "event": "check/passed",
+      "at": "2026-12-06T00:30:27.178262Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "60281689879618e737d1c3bdbe23712155158f17",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "977447d1-0ab1-4219-9310-aa960db6d9e2",
+      "event": "task/progress",
+      "at": "2026-12-06T00:30:46.288295Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "318868e8-03b3-4965-b02b-17e0fc172b0e",
+      "text": "Implementation done: 9/9 cases passed in two runs (211 s each), plain flow check passed"
+    },
+    {
+      "event_id": "5deb3453-b729-4dc6-9057-4d9048c64522",
+      "event": "question/answered",
+      "at": "2026-12-06T00:33:55.170669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner accepted the 1.25' altitude / 0.6' azimuth tolerances and the ~0.75 deg initial errors; send the tests to review and add the measured offsets as evidence to ticket 973394eb (exact 3-point fit)."
+    },
+    {
+      "event_id": "f905e9e1-9e8a-41cc-ab13-4dab16a511c9",
+      "event": "ticket/note",
+      "at": "2026-12-06T00:33:55.324690Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision (2026-12-06): accept the 1.25' altitude / 0.6' azimuth tolerances and the ~0.75 deg initial errors; evidence added to ticket 973394eb-3ee6-40dc-8b7b-8c578dc59515.",
+      "tokens": null
+    },
+    {
+      "event_id": "f81e0ed4-a88e-474e-b523-70b6753edc05",
+      "event": "task/progress",
+      "at": "2026-12-06T00:33:55.591818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Review started"
+    },
+    {
+      "event_id": "bbf9e038-4b4f-46a8-825b-190cb5363cca",
+      "event": "review/started",
+      "at": "2026-12-06T00:33:55.592410Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "bbf8be41-eb84-45bf-b0b0-8f3f48ed2e71",
+      "event": "task/progress",
+      "at": "2026-12-06T00:33:55.741302Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Reviewer launched",
+      "attempt_id": "4e84cf4c-e760-4190-a461-ec74b4dd41e1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7b988ac8-a921-4021-958d-9ba82d97f85c",
+      "event": "task/progress",
+      "at": "2026-12-06T00:34:15.289553Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Reviewing diff of polar alignment e2e tests",
+      "attempt_id": "4e84cf4c-e760-4190-a461-ec74b4dd41e1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5c1ef349-0a85-4a85-8e46-bdb8f9d0b2d9",
+      "event": "task/progress",
+      "at": "2026-12-06T00:35:04.269434Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Running make test-agent-platesolver-polar-alignment in the worktree"
+    },
+    {
+      "event_id": "ab744a3f-8909-4d9a-baf2-dc07f03f1c60",
+      "event": "task/progress",
+      "at": "2026-12-06T00:39:20.632718Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f55ddacb-acba-4192-ad8e-f0e3c2395ca9",
+      "event": "review/passed",
+      "at": "2026-12-06T00:39:20.633391Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "60281689879618e737d1c3bdbe23712155158f17"
+    },
+    {
+      "event_id": "21a771d1-b4df-458a-ae8f-6ef6ea653cf6",
+      "event": "ticket/note",
+      "at": "2026-12-06T00:42:03.125232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on review open points (2026-12-06), recorded as notes, no change: (1) simulator noise is unseeded rand(), runs are near but not exactly deterministic; margins ~2.7x alt / 1.7x az, only 0.22' on the final below-1' check at +62. (2) the suite uses its own fork() loop like the other agent suites instead of parallel_case_runner from indigo_test/AGENTS.md. (3) exit 77 means 'indexes missing' here, while indigo_test/AGENTS.md describes 77 as filtered run with no case; still reported as a failure. (4) cosmetic: dead branch 'return executed ? result : 2;' at test_agent_platesolver_polar_alignment.c:629 and helper failures counted twice (REQUIRE + ASSERT_TRUE). AGENTS.md: the indigo_test/AGENTS.md line is removed from the ticket change and committed separately as a factory: commit after the close (commit-split rule).",
+      "tokens": null
+    },
+    {
+      "event_id": "731f9b72-bb60-4a61-8c0d-a685d2d6e015",
+      "event": "task/progress",
+      "at": "2026-12-06T00:42:09.413260Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c8dafab4-2764-41e5-a8b7-82597ce13afc",
+      "event": "task/progress",
+      "at": "2026-12-06T00:42:09.451588Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0e0e4b38-07a3-4849-bbc8-563f40cb559d",
+      "event": "task/progress",
+      "at": "2026-12-06T00:42:09.457199Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "17426aba-b831-446c-af1e-56e4bb19003e",
+      "event": "task/progress",
+      "at": "2026-12-06T00:48:51.106211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "42c9ccfc-52a5-404d-87db-488779d88b6c",
+      "event": "check/passed",
+      "at": "2026-12-06T00:48:51.111528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f106b8a6e1c76a128f62debfa4c233d0ca4769e4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "820951eb-ee65-43ff-b183-4a8150631ef3",
+      "event": "task/progress",
+      "at": "2026-12-06T00:49:06.830405Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Re-review launched after removing the indigo_test/AGENTS.md line",
+      "attempt_id": "4e84cf4c-e760-4190-a461-ec74b4dd41e1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e9a97bc9-39b9-4966-bb8f-dbd8668cf936",
+      "event": "task/progress",
+      "at": "2026-12-06T00:49:11.391555Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8dc2393d-63f5-498c-85fc-d77e557a14ad",
+      "event": "review/started",
+      "at": "2026-12-06T00:49:11.392219Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "e337a5f5-1095-4ee3-a460-5d6c30f6d821",
+      "event": "task/progress",
+      "at": "2026-12-06T00:49:20.780517Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Re-reviewing tree after AGENTS.md line removal",
+      "attempt_id": "a4a33ab4-510a-4e6b-a687-678498e30c35",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "low"
+      }
+    },
+    {
+      "event_id": "e9e8cf66-c3b5-4d60-93a9-a8282d1ce46b",
+      "event": "task/progress",
+      "at": "2026-12-06T00:49:41.021105Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a1038e79-85be-4336-8a5d-78ce2be1a2ab",
+      "event": "review/passed",
+      "at": "2026-12-06T00:49:41.021816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e27ca382-014e-4793-9e95-123b3d0b4f30",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f106b8a6e1c76a128f62debfa4c233d0ca4769e4"
+    },
+    {
+      "event_id": "d354b256-27af-4416-8cb6-fd15e4af71a6",
+      "event": "ticket/closed",
+      "at": "2026-12-06T01:01:17.276468Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-06T01:01:17.276442Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "54771a7f5bafbc986753b04f7f8666d226522929"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-platesolver-polar-alignment",
+        "commit": "60281689879618e737d1c3bdbe23712155158f17",
+        "tree": "814fea1e34a0c3bf2fd9a2acf27adc6e6b02ce62",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T00:23:33.927364Z",
+        "duration_s": 210.7,
+        "log": "/tmp/factory-flow/5c0c49e2-af46-4402-b888-6f4137272289/814fea1e34a0-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "60281689879618e737d1c3bdbe23712155158f17",
+        "tree": "814fea1e34a0c3bf2fd9a2acf27adc6e6b02ce62",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T00:23:45.596128Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5c0c49e2-af46-4402-b888-6f4137272289/814fea1e34a0-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "60281689879618e737d1c3bdbe23712155158f17",
+        "tree": "814fea1e34a0c3bf2fd9a2acf27adc6e6b02ce62",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T00:30:27.170380Z",
+        "duration_s": 401.6,
+        "log": "/tmp/factory-flow/5c0c49e2-af46-4402-b888-6f4137272289/814fea1e34a0-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f106b8a6e1c76a128f62debfa4c233d0ca4769e4",
+        "tree": "c1470896764a4e77cb03d423bee930c9452d7c22",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T00:42:09.450579Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5c0c49e2-af46-4402-b888-6f4137272289/c1470896764a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f106b8a6e1c76a128f62debfa4c233d0ca4769e4",
+        "tree": "c1470896764a4e77cb03d423bee930c9452d7c22",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T00:48:51.105143Z",
+        "duration_s": 401.6,
+        "log": "/tmp/factory-flow/5c0c49e2-af46-4402-b888-6f4137272289/c1470896764a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Independent run from the worktree: make -C indigo_test test-agent-platesolver-polar-alignment 9/9 cases passed in 211 s (7 latitudes CALCULATE + 4 RECALCULATE steps each, converged; weak zone +48/-33 ACCURACY_WARNING 1 with the unreliable-position message). Max observed measured-vs-simulator gap about 0.45' alt / 0.35' az against the accepted 1.25'/0.6' tolerances; tolerance derivation (linear sum of the 3p sensitivities at 2.5\" per reference) checked arithmetically. Hint checks match populate_pa_state (UP = alt>0 north, alt<0 south; CW = az>0) and both values are exercised per hemisphere. ACCURACY_WARNING 0 plus absence of the message asserted every step outside the weak zone. LST pinned through the longitude. Missing index verified with an empty INDIGO_CACHE_BASE: clear message, exit 77, plan 9 recorded with no pass, so make and run_driver_test.py both report failure, nothing downloaded. Private HOME per forked case removed, no leftover processes. Makefile rule mirrors test-agent-platesolver-simulator, added to OPT_IN_DRIVER_TESTS (name matches test_agent_platesolver_<kind>). Xcode: file reference + group child only, unique ID, no build phase, no .factory2 reference. Formatting: one-line calls, no blank lines in function bodies, header matches neighbouring tests. Minor, non-blocking: main() ends with 'return executed ? result : 2;' where executed is always > 0 (dead branch); setup() has the REQUIRE + ASSERT_TRUE double count of a failure, harmless. Test build products cleaned with test-clean.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "60281689879618e737d1c3bdbe23712155158f17",
+        "tree": "814fea1e34a0c3bf2fd9a2acf27adc6e6b02ce62",
+        "at": "2026-12-06T00:39:20.632614Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review at f106b8a6e. git diff master touches exactly indigo.xcodeproj/project.pbxproj (file reference plus integration group entry), indigo_test/Makefile (OPT_IN_DRIVER_TESTS entry, build rule, phony target test-agent-platesolver-polar-alignment) and the new indigo_test/integration/test_agent_platesolver_polar_alignment.c. There is no AGENTS.md change: the only difference from the previously reviewed 602816898 is the removed indigo_test/AGENTS.md line. Nothing depends on that line. The test header (lines 21-43) and the Makefile comment document the target, its prerequisites and exit 77 on their own. tools/run_driver_test.py selects the suite by name from OPT_IN_DRIVER_TESTS (test_<driver>_<kind>, lines 216-227), not from AGENTS.md. The full test file was re-read: the cases, tolerances, hint/sign checks, weak zone expectations, index skip and fork loop are unchanged from the passed candidate and are sound. git diff --check is clean. The owner-accepted open points (tolerances, unseeded noise, own fork loop, exit 77 semantics, dead branch at line 629, double-counted helper failures) were not reopened. No new defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f106b8a6e1c76a128f62debfa4c233d0ca4769e4",
+        "tree": "c1470896764a4e77cb03d423bee930c9452d7c22",
+        "at": "2026-12-06T00:49:41.021004Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-06T00:16:20.744391Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer finding (accuracy of the three point estimate, no product code changed): with the native solver and the CCD Guider Simulator (12\"/px) the measured ALT/AZ error differs from the simulator setting by a deterministic offset that the 3-point estimate sets and every recalculation inherits (the recalculation is measured against the target position computed from the 3-point estimate). Evidence (test_agent_platesolver_polar_alignment, LST pinned 9.35 h, HA move 20): initial errors ~1.1-1.4 deg gave offsets up to alt -1.06'/az +0.31' at lat +62 (true residual 1.57' when the agent reported 0.67'), -0.35'/+0.74' at -15; at ~0.5 deg initial error alt offsets up to -1.0' at +30; at 2.8 deg initial error -4.2' at +62 (second order part grows with the square of the initial error, documented note 2 in POLAR_ALIGNMENT.md recommends repeating above 3 deg). Sensitivity of indigo_polar_alignment_error_3p at this geometry: 2\" in the Dec of reference 1/2/3 moves the alt error by 0.23'/0.50'/0.27' and az by 0.16'/0.23'/0.07', so 1-2\" solver centre errors explain ~1'. Not treated as a defect; tests use ~0.75 deg initial errors and tolerances alt 1.25' / az 0.6' derived from this sensitivity. Open point for the owner: accept these tolerances, or improve the estimate (larger HA move, more references, nonlinear 3-point fit) in a separate ticket.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T00:33:55.324065Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision (2026-12-06): accept the 1.25' altitude / 0.6' azimuth tolerances and the ~0.75 deg initial errors; evidence added to ticket 973394eb-3ee6-40dc-8b7b-8c578dc59515.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T00:42:03.124570Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on review open points (2026-12-06), recorded as notes, no change: (1) simulator noise is unseeded rand(), runs are near but not exactly deterministic; margins ~2.7x alt / 1.7x az, only 0.22' on the final below-1' check at +62. (2) the suite uses its own fork() loop like the other agent suites instead of parallel_case_runner from indigo_test/AGENTS.md. (3) exit 77 means 'indexes missing' here, while indigo_test/AGENTS.md describes 77 as filtered run with no case; still reported as a failure. (4) cosmetic: dead branch 'return executed ? result : 2;' at test_agent_platesolver_polar_alignment.c:629 and helper failures counted twice (REQUIRE + ASSERT_TRUE). AGENTS.md: the indigo_test/AGENTS.md line is removed from the ticket change and committed separately as a factory: commit after the close (commit-split rule).",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": null,
+        "at": "2026-12-06T00:33:55.170013Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner accepted the 1.25' altitude / 0.6' azimuth tolerances and the ~0.75 deg initial errors; send the tests to review and add the measured offsets as evidence to ticket 973394eb (exact 3-point fit).",
+        "answered_at": "2026-12-06T00:33:55.170013Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "54771a7f5bafbc986753b04f7f8666d226522929",
+      "tree": "c1470896764a4e77cb03d423bee930c9452d7c22",
+      "base": "master",
+      "at": "2026-12-06T01:01:17.134502Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-05T23:43:51.658853Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-05T23:47:14.766687Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 3145177.614,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 49,
+    "sha256": "b6fb9d58dbda603b9edc4c48a71ee582851369c794ca9dd096bd871dddc115ce"
+  }
+}
