@@ -26,7 +26,7 @@ driver usbdp {
 	label = "USB Dewpoint";
 	author = "Rumen G. Bogdanovski <rumenastro@gmail.com>";
 	copyright = "Copyright (c) 2019-2026 Rumen G. Bogdanovski";
-	version = 16;
+	version = 17;
 	serial;
 	define {
 		#define AUX_GROUP "Auxiliary"
@@ -504,7 +504,7 @@ driver usbdp {
 		}
 		number AUX_WEATHER {
 			name = AUX_WEATHER_PROPERTY_NAME;
-			group = AUX_GROUP;
+			group = AUX_WEATHER_GROUP;
 			label = "Weather info";
 			perm = INDIGO_RO_PERM;
 			item AUX_WEATHER_TEMPERATURE {

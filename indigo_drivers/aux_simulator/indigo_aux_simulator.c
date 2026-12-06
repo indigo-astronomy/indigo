@@ -35,7 +35,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000004
+#define DRIVER_VERSION       0x03000005
 #define DRIVER_NAME          "indigo_aux_simulator"
 #define DRIVER_LABEL         "Auxiliary Simulators"
 #define POWERBOX_DEVICE_NAME "PowerBox Simulator"
@@ -461,7 +461,7 @@ static indigo_result powerbox_attach(indigo_device *device) {
 		indigo_init_number_item(PB_INFO_VOLTAGE_ITEM, AUX_INFO_VOLTAGE_ITEM_NAME, "Voltage [V]", 0, 20, 0, 12.5);
 		indigo_init_number_item(PB_INFO_CURRENT_ITEM, AUX_INFO_CURRENT_ITEM_NAME, "Current [A]", 0, 30, 0, 0);
 		indigo_init_number_item(PB_INFO_POWER_ITEM, AUX_INFO_POWER_ITEM_NAME, "Power [W]", 0, 600, 0, 0);
-		PB_WEATHER_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, "Main", "Environment", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
+		PB_WEATHER_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_GROUP, "Environment", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
 		if (PB_WEATHER_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -652,7 +652,7 @@ static indigo_result weather_attach(indigo_device *device) {
 		indigo_init_number_item(WX_INPUT_SKY_TEMPERATURE_ITEM, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, "Sky temperature [C]", -100, 60, 0, -15);
 		indigo_init_number_item(WX_INPUT_SKY_BRIGHTNESS_ITEM, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "Sky brightness [mag/arcsec^2]", 0, 25, 0, 21);
 		indigo_init_number_item(WX_INPUT_SEEING_ITEM, AUX_WEATHER_SEEING_ITEM_NAME, "Seeing (FWHM) [arcsec]", 0.1, 20, 0, 2);
-		WX_WEATHER_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, "Main", "Weather", INDIGO_OK_STATE, INDIGO_RO_PERM, 10);
+		WX_WEATHER_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_GROUP, "Weather", INDIGO_OK_STATE, INDIGO_RO_PERM, 10);
 		if (WX_WEATHER_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -805,7 +805,7 @@ static indigo_result sqm_attach(indigo_device *device) {
 		}
 		indigo_init_number_item(SQM_INPUT_BRIGHTNESS_ITEM, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "Sky brightness [mag/arcsec^2]", 0, 25, 0, 21.5);
 		indigo_init_number_item(SQM_INPUT_TEMPERATURE_ITEM, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, "Sensor temperature [C]", -50, 100, 0, 10);
-		SQM_WEATHER_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, "Main", "Sky quality", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
+		SQM_WEATHER_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_GROUP, "Sky quality", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
 		if (SQM_WEATHER_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}

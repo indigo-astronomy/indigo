@@ -22,7 +22,7 @@ driver simulator {
 	label = "Auxiliary Simulators";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2026 CloudMakers, s. r. o.";
-	version = 4;
+	version = 5;
 	multi_device_support = true;
 	data {
 		bool cover_open;
@@ -407,7 +407,7 @@ driver simulator {
 		}
 		number PB_WEATHER {
 			name = AUX_WEATHER_PROPERTY_NAME;
-			group = "Main";
+			group = AUX_WEATHER_GROUP;
 			label = "Environment";
 			perm = INDIGO_RO_PERM;
 			item PB_TEMPERATURE {
@@ -538,7 +538,7 @@ driver simulator {
 		}
 		number WX_WEATHER {
 			name = AUX_WEATHER_PROPERTY_NAME;
-			group = "Main";
+			group = AUX_WEATHER_GROUP;
 			label = "Weather";
 			perm = INDIGO_RO_PERM;
 			item WX_TEMPERATURE {
@@ -733,7 +733,7 @@ driver simulator {
 		}
 		number SQM_WEATHER {
 			name = AUX_WEATHER_PROPERTY_NAME;
-			group = "Main";
+			group = AUX_WEATHER_GROUP;
 			label = "Sky quality";
 			perm = INDIGO_RO_PERM;
 			item SQM_BRIGHTNESS {

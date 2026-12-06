@@ -32,7 +32,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000017
+#define DRIVER_VERSION       0x03000018
 #define DRIVER_NAME          "indigo_aux_sqm"
 #define DRIVER_LABEL         "Unihedron SQM"
 #define AUX_DEVICE_NAME      "Unihedron SQM"
@@ -197,7 +197,7 @@ static indigo_result aux_attach(indigo_device *device) {
 		indigo_init_number_item(X_AUX_SENSOR_COUNTS_ITEM, X_AUX_SENSOR_COUNTS_ITEM_NAME, "SQM sensor period [counts]", 0, 0, 0, 0);
 		strcpy(X_AUX_SENSOR_COUNTS_ITEM->number.format, "%.0f");
 		indigo_init_number_item(X_AUX_SENSOR_PERIOD_ITEM, X_AUX_SENSOR_PERIOD_ITEM_NAME, "SQM sensor period [sec]", 0, 0, 0, 0);
-		AUX_WEATHER_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, AUX_GROUP, "Sky quality", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
+		AUX_WEATHER_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_GROUP, "Sky quality", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
 		if (AUX_WEATHER_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}

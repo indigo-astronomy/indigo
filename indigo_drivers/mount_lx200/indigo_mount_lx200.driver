@@ -23,7 +23,7 @@ driver lx200 {
 	label = "LX200 Mount";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2016-2026 CloudMakers, s. r. o.";
-	version = 98;
+	version = 99;
 	serial {
 		configurable_speed = true;
 		// NYX_TEMPLATE_INDEX - Pegasus Astro NYX mount
@@ -5879,7 +5879,7 @@ driver lx200 {
 		}
 		number AUX_WEATHER {
 			name = AUX_WEATHER_PROPERTY_NAME;
-			group = "Info";
+			group = AUX_WEATHER_GROUP;
 			label = "Weather info";
 			perm = INDIGO_RO_PERM;
 			hidden = true;
