@@ -1,0 +1,1127 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ab3909fa-d861-4eed-8877-488673bdc5ca",
+  "revision": 62,
+  "title": "indigo_libs, indigo_aux_cloudwatcher, indigo_aux_skyalert, indigo_aux_simulator: AUX_CLOUD PHOTOMETRIC level, simulator SKY_BRIGHTNESS and SEEING",
+  "description": "Owner request (2026-12-06), groundwork for the planned scheduler sky condition constraints (indigo_drivers/agent_scheduler/doc/SCHEDULER.md, \"Sky condition constraints\"):\n\n1. AUX_CLOUD gets a fourth level for photometric conditions. The levels, best first: PHOTOMETRIC, CLEAR, CLOUDY (cirrus), OVERCAST. Framework: aux base class (indigo_libs/indigo_aux_driver.c, indigo_libs/indigo/indigo_aux_driver.h, indigo_libs/indigo/indigo_names.h): new item AUX_CLOUD.PHOTOMETRIC and a matching user-configurable threshold item in AUX_CLOUD_THRESHOLDS (sky temperature in the device's units, PHOTOMETRIC below CLEAR below CLOUDY), saved by CONFIG like the other thresholds, with the base-class threshold validation/order rules extended accordingly. AUX_WEATHER_SAFETY is unchanged (clouds unsafe at OVERCAST). Keep the item macros (AUX_CLOUD_CLEAR_ITEM etc.) valid for existing drivers; check every user of AUX_CLOUD item indices and of indigo_aux_set_condition()/indigo_aux_evaluate_weather_safety() for the changed item count.\n2. Every driver that publishes AUX_CLOUD reports the new level with its own default photometric threshold: aux_cloudwatcher, aux_skyalert and aux_simulator (the only AUX_CLOUD drivers on master; re-check with grep, excluding the off-limits drivers). Edit .driver sources where they exist and regenerate; bump each driver version.\n3. aux_simulator reports AUX_WEATHER.SKY_BRIGHTNESS in mag/arcsec2 and AUX_WEATHER.SEEING in arcseconds (FWHM). Both are user-configurable through the simulator's existing input property X_SIMULATION_PARAMETERS, like its other weather values. SEEING is a new standard AUX_WEATHER item: add AUX_WEATHER_SEEING_ITEM_NAME \"SEEING\" to indigo_names.h.\n\nDocumentation: update indigo_docs/PROPERTIES.md (AUX_CLOUD, AUX_CLOUD_THRESHOLDS, AUX_WEATHER items, the aux_cloudwatcher, aux_skyalert and aux_simulator sections). Tests: extend the existing unit/integration tests of the aux base class and the three drivers for the new level, its threshold and the simulator's SKY_BRIGHTNESS/SEEING. Do not modify README.md files without owner approval.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-06T00:31:41.025280Z",
+  "status": "closed",
+  "branch": "ticket/ab3909fa-d861-4eed-8877-488673bdc5ca",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "22267706-d305-455e-9c87-d045f3ff65e3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T00:34:26.344960Z",
+          "last_activity_at": "2026-12-06T01:06:04.012909Z",
+          "ended_at": "2026-12-06T01:06:04.012909Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1897667.949,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3b5327fb-7b57-470c-ba54-ffe7383c2ca9",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-06T01:16:11.512866Z",
+          "last_activity_at": "2026-12-06T01:43:54.985784Z",
+          "ended_at": "2026-12-06T01:43:54.985784Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1663472.918,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T00:34:26.344960Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/ab3909fa-d861-4eed-8877-488673bdc5ca"
+        },
+        {
+          "at": "2026-12-06T01:06:04.012909Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-06T01:16:11.512866Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-06T01:43:54.985784Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3561140.867,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e33419a9-8de5-4bc0-8e6f-d40af6f79f3a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-06T01:06:04.012942Z",
+          "last_activity_at": "2026-12-06T01:16:11.512779Z",
+          "ended_at": "2026-12-06T01:16:11.512779Z",
+          "outcome": {
+            "summary": "1) indigo_drivers/aux_cloudwatcher/indigo_aux_cloudwatcher.driver:636 (.c:808) and indigo_drivers/aux_skyalert/indigo_aux_skyalert.driver:127 (.c:165): PHOTOMETRIC is tested first (best level wins), so with a CLEAR threshold below the new PHOTOMETRIC default the driver reports PHOTOMETRIC for readings its own CLEAR threshold calls CLOUDY. This is the normal upgrade path: an existing CONFIG saved AUX_CLOUD_THRESHOLDS with only CLEAR/CLOUDY, PHOTOMETRIC is loaded at its default (-25 cloudwatcher, -30 skyalert); e.g. cloudwatcher with saved CLEAR=-30 and reading -27 was CLOUDY before and is PHOTOMETRIC now - a false photometric verdict the planned scheduler constraint would trust. It also contradicts aux_simulator, which applies worst-level-wins (indigo_aux_simulator.driver:76-86). Correction: report PHOTOMETRIC only when the reading also qualifies as CLEAR (e.g. inside the CLEAR branch: reading <= PHOTOMETRIC ? PHOTOMETRIC : CLEAR, or evaluate worst level first as the simulator does), so CLEAR/CLOUDY/OVERCAST results of an old configuration are unchanged; regenerate, document the rule in the cloudwatcher/skyalert PROPERTIES.md sections, and add a case per driver with PHOTOMETRIC above CLEAR. Verified otherwise: no other users of AUX_CLOUD/AUX_CLOUD_THRESHOLD indices outside the three drivers and tests (git grep over C/H/JS/HTML/PY/.driver; agent_auxiliary, server resources, tools, off-limits drivers have none); base threshold change copies by name and works with 3 items; safety uses AUX_CLOUD_OVERCAST_ITEM and the CLOUDY threshold, unchanged; simulator X_SIMULATION_PARAMETERS 9 items map by index onto AUX_WEATHER items 0-8 with DEWPOINT at 9; regenerating all three .driver files with the unchanged generator reproduces the checked-in .c/.h/_main.c byte for byte; versions bumped (cloudwatcher 18->19, skyalert 11->12, simulator 3->4); MIGRATION_STATUS counts (32, 22) match the case lists and are required by indigo_drivers/AGENTS.md:108, Comment column untouched; no READM",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 607499.837,
+          "tokens": null
+        },
+        {
+          "attempt_id": "bc845916-b050-44ef-b9a8-a56aa7680413",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-06T01:43:54.985812Z",
+          "last_activity_at": "2026-12-06T01:43:54.985867Z",
+          "ended_at": "2026-12-06T01:43:54.985867Z",
+          "outcome": {
+            "summary": "Recheck of the whole diff master...HEAD (36de75f4f). Previous finding resolved: cloudwatcher (.driver:636) and skyalert (.driver:127) now report PHOTOMETRIC only inside the CLEAR branch, so an old CONFIG without PHOTOMETRIC or a PHOTOMETRIC threshold above CLEAR keeps CLEAR/CLOUDY/OVERCAST unchanged; consistent with aux_simulator worst-level-wins. PROPERTIES.md base-class, cloudwatcher, skyalert and simulator sections describe the rule. New tests photometric_threshold_above_clear (cloudwatcher, skyalert) and weather_cloud_thresholds_out_of_order (simulator) exercise the out-of-order case and the boundary. The skyalert threshold_changes_reclassify_at_once change is a legitimate expectation change, not a weakening: its old step relied on PHOTOMETRIC -19 above CLEAR -20 being PHOTOMETRIC, exactly the behaviour removed; it now moves CLEAR to -19 (checks CLEAR), then PHOTOMETRIC to -19 (checks PHOTOMETRIC), back to -30 (checks CLEAR) and CLEAR back to -20 (checks CLOUDY), with more assertions than before and the same safety message count. Unchanged generator reproduces all three drivers' .c/.h/_main.c byte for byte; versions remain bumped over master (19/12/4); MIGRATION_STATUS counts 33/23/17 match the case lists, Comment column untouched; git diff --check clean; no README changes. Reviewer runs: test_aux_math pass, test_aux_simulator 23/23, test_aux_cloudwatcher_simulator all pass, test_aux_skyalert_simulator 13/15 with only the two baseline failures (an_unreadable_field_alerts_only_its_property, a_failed_poll_is_reported_and_polling_stops_on_disconnect; AUX_WEATHER state after injected faults, recorded on master in the ticket note).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.055,
+          "tokens": null
+        },
+        {
+          "attempt_id": "41125e28-ebb5-4d01-86f9-fdcf233ce389",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T07:53:14.503348Z",
+          "last_activity_at": "2026-12-06T08:02:03.681059Z",
+          "ended_at": "2026-12-06T08:02:03.681059Z",
+          "outcome": {
+            "summary": "Recheck of the whole diff master...HEAD (350d27f31) after the owner-approved cirrus label and AUX_CLOUD_THRESHOLDS order enforcement. No defect against the recorded owner decisions. Verified: CLOUDY item names unchanged, labels 'Cloudy (cirrus)' in base light/threshold items and driver threshold labels, PROPERTIES.md updated; indigo_aux_admit_cloud_thresholds_change (indigo_aux_driver.c:217) resolves the resulting values by item name, so a CONFIG saved before this change (CLEAR and CLOUDY only) is detected correctly as a request without PHOTOMETRIC, and a new CONFIG (all three items) is checked as sent; refusal goes through indigo_reject_change (ALERT, all items forced, values kept); BUSY early return is consistent with INDIGO_COPY_VALUES_PROCESS_CHANGE dropping the request. Called from indigo_aux_change_property only for AUX_CLOUD_THRESHOLDS (cloudwatcher uses this path) and from the on_change_request blocks of skyalert and simulator, which do not fall through to the base, so no double admission. on_change_request is an existing generator block (indigo_generator.c, used by aux_mgbox/aux_ppb/cloudwatcher); generator unchanged and regenerating all three .driver files reproduces the checked-in .c/.h/_main.c byte for byte; git diff --check clean. Reworked tests are legitimate contract changes: safety cases now lower CLEAR before moving CLOUDY below it (order now required), skyalert CLEAR -19 -> -18 because PHOTOMETRIC -19 must be strictly below CLEAR, out-of-order classification tests replaced by refusal/old-config/multi-item order tests with stronger assertions (values kept after refusal, PHOTOMETRIC moved to CLEAR-1, CLEAR>=CLOUDY refused, BUSY passthrough). Reviewer runs: test_aux_math 13/13, test_aux_simulator 23/23, test_aux_cloudwatcher_simulator 33/33, test_aux_skyalert_simulator 13/15 with only the two baseline failures (now lines 484/544). OPEN POINTS FOR THE OWNER (decision needed, not implementer defects): (1) a saved config with CLEAR >= CLOUDY (legal and m",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 529177.711,
+          "tokens": null
+        },
+        {
+          "attempt_id": "13bf8889-88b3-44f7-9758-9b690b0832fd",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T08:23:55.954781Z",
+          "last_activity_at": "2026-12-06T08:33:51.932504Z",
+          "ended_at": "2026-12-06T08:33:51.932504Z",
+          "outcome": {
+            "summary": "Final round: pass. Verified: admit function (indigo_aux_driver.c:217-250) enforces PHOTOMETRIC < CLEAR < CLOUDY, refuses with ALERT/old values, lowers a missing PHOTOMETRIC to max(CLEAR-1, min); every AUX_CLOUD_THRESHOLDS change path goes through it (base class for cloudwatcher and the other aux_simulator devices, generated on_change_request before INDIGO_COPY_VALUES_PROCESS_CHANGE in skyalert/simulator; no direct value writes elsewhere). Flat chains: cloudwatcher/skyalert <=, simulator <, matching PROPERTIES.md. Simulator X_SIMULATION_PARAMETERS order matches AUX_WEATHER, DEWPOINT last. Unchanged generator reproduces all 9 generated files byte-identically. Versions bumped (19/12/4). MIGRATION_STATUS counts match case lists (33, 23, 15+2 transport=17). No README/off-limits/generator changes. Tests: test_aux_math pass, test_aux_simulator pass, test_aux_cloudwatcher_simulator 33/33 pass, test_aux_skyalert_simulator 13/15 (the two known master baseline failures). Open point for the owner (not a blocking defect, conflicts with the AGENTS rule that request values are framework-validated): admit compares raw request values, but indigo_property_copy_values clamps to [min,max] afterwards, so an out-of-range request (e.g. cloudwatcher CLEAR=250, CLOUDY=300, max 80) passes admission and ends with equal thresholds; fix would be to clamp each requested value to its item range inside the admit function. Minor test gap: the clamp of the lowered PHOTOMETRIC at the item minimum is untested.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 595977.723,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T01:06:04.012942Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T01:16:11.512779Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "1) indigo_drivers/aux_cloudwatcher/indigo_aux_cloudwatcher.driver:636 (.c:808) and indigo_drivers/aux_skyalert/indigo_aux_skyalert.driver:127 (.c:165): PHOTOMETRIC is tested first (best level wins), so with a CLEAR threshold below the new PHOTOMETRIC default the driver reports PHOTOMETRIC for readings its own CLEAR threshold calls CLOUDY. This is the normal upgrade path: an existing CONFIG saved AUX_CLOUD_THRESHOLDS with only CLEAR/CLOUDY, PHOTOMETRIC is loaded at its default (-25 cloudwatcher, -30 skyalert); e.g. cloudwatcher with saved CLEAR=-30 and reading -27 was CLOUDY before and is PHOTOMETRIC now - a false photometric verdict the planned scheduler constraint would trust. It also contradicts aux_simulator, which applies worst-level-wins (indigo_aux_simulator.driver:76-86). Correction: report PHOTOMETRIC only when the reading also qualifies as CLEAR (e.g. inside the CLEAR branch: reading <= PHOTOMETRIC ? PHOTOMETRIC : CLEAR, or evaluate worst level first as the simulator does), so CLEAR/CLOUDY/OVERCAST results of an old configuration are unchanged; regenerate, document the rule in the cloudwatcher/skyalert PROPERTIES.md sections, and add a case per driver with PHOTOMETRIC above CLEAR. Verified otherwise: no other users of AUX_CLOUD/AUX_CLOUD_THRESHOLD indices outside the three drivers and tests (git grep over C/H/JS/HTML/PY/.driver; agent_auxiliary, server resources, tools, off-limits drivers have none); base threshold change copies by name and works with 3 items; safety uses AUX_CLOUD_OVERCAST_ITEM and the CLOUDY threshold, unchanged; simulator X_SIMULATION_PARAMETERS 9 items map by index onto AUX_WEATHER items 0-8 with DEWPOINT at 9; regenerating all three .driver files with the unchanged generator reproduces the checked-in .c/.h/_main.c byte for byte; versions bumped (cloudwatcher 18->19, skyalert 11->12, simulator 3->4); MIGRATION_STATUS counts (32, 22) match the case lists and are required by indigo_drivers/AGENTS.md:108, Comment column untouched; no READM"
+        },
+        {
+          "at": "2026-12-06T01:43:54.985812Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T01:43:54.985867Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the whole diff master...HEAD (36de75f4f). Previous finding resolved: cloudwatcher (.driver:636) and skyalert (.driver:127) now report PHOTOMETRIC only inside the CLEAR branch, so an old CONFIG without PHOTOMETRIC or a PHOTOMETRIC threshold above CLEAR keeps CLEAR/CLOUDY/OVERCAST unchanged; consistent with aux_simulator worst-level-wins. PROPERTIES.md base-class, cloudwatcher, skyalert and simulator sections describe the rule. New tests photometric_threshold_above_clear (cloudwatcher, skyalert) and weather_cloud_thresholds_out_of_order (simulator) exercise the out-of-order case and the boundary. The skyalert threshold_changes_reclassify_at_once change is a legitimate expectation change, not a weakening: its old step relied on PHOTOMETRIC -19 above CLEAR -20 being PHOTOMETRIC, exactly the behaviour removed; it now moves CLEAR to -19 (checks CLEAR), then PHOTOMETRIC to -19 (checks PHOTOMETRIC), back to -30 (checks CLEAR) and CLEAR back to -20 (checks CLOUDY), with more assertions than before and the same safety message count. Unchanged generator reproduces all three drivers' .c/.h/_main.c byte for byte; versions remain bumped over master (19/12/4); MIGRATION_STATUS counts 33/23/17 match the case lists, Comment column untouched; git diff --check clean; no README changes. Reviewer runs: test_aux_math pass, test_aux_simulator 23/23, test_aux_cloudwatcher_simulator all pass, test_aux_skyalert_simulator 13/15 with only the two baseline failures (an_unreadable_field_alerts_only_its_property, a_failed_poll_is_reported_and_polling_stops_on_disconnect; AUX_WEATHER state after injected faults, recorded on master in the ticket note)."
+        },
+        {
+          "at": "2026-12-06T07:53:14.503348Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T08:02:03.681059Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Recheck of the whole diff master...HEAD (350d27f31) after the owner-approved cirrus label and AUX_CLOUD_THRESHOLDS order enforcement. No defect against the recorded owner decisions. Verified: CLOUDY item names unchanged, labels 'Cloudy (cirrus)' in base light/threshold items and driver threshold labels, PROPERTIES.md updated; indigo_aux_admit_cloud_thresholds_change (indigo_aux_driver.c:217) resolves the resulting values by item name, so a CONFIG saved before this change (CLEAR and CLOUDY only) is detected correctly as a request without PHOTOMETRIC, and a new CONFIG (all three items) is checked as sent; refusal goes through indigo_reject_change (ALERT, all items forced, values kept); BUSY early return is consistent with INDIGO_COPY_VALUES_PROCESS_CHANGE dropping the request. Called from indigo_aux_change_property only for AUX_CLOUD_THRESHOLDS (cloudwatcher uses this path) and from the on_change_request blocks of skyalert and simulator, which do not fall through to the base, so no double admission. on_change_request is an existing generator block (indigo_generator.c, used by aux_mgbox/aux_ppb/cloudwatcher); generator unchanged and regenerating all three .driver files reproduces the checked-in .c/.h/_main.c byte for byte; git diff --check clean. Reworked tests are legitimate contract changes: safety cases now lower CLEAR before moving CLOUDY below it (order now required), skyalert CLEAR -19 -> -18 because PHOTOMETRIC -19 must be strictly below CLEAR, out-of-order classification tests replaced by refusal/old-config/multi-item order tests with stronger assertions (values kept after refusal, PHOTOMETRIC moved to CLEAR-1, CLEAR>=CLOUDY refused, BUSY passthrough). Reviewer runs: test_aux_math 13/13, test_aux_simulator 23/23, test_aux_cloudwatcher_simulator 33/33, test_aux_skyalert_simulator 13/15 with only the two baseline failures (now lines 484/544). OPEN POINTS FOR THE OWNER (decision needed, not implementer defects): (1) a saved config with CLEAR >= CLOUDY (legal and m"
+        },
+        {
+          "at": "2026-12-06T08:23:55.954781Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T08:33:51.932504Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Final round: pass. Verified: admit function (indigo_aux_driver.c:217-250) enforces PHOTOMETRIC < CLEAR < CLOUDY, refuses with ALERT/old values, lowers a missing PHOTOMETRIC to max(CLEAR-1, min); every AUX_CLOUD_THRESHOLDS change path goes through it (base class for cloudwatcher and the other aux_simulator devices, generated on_change_request before INDIGO_COPY_VALUES_PROCESS_CHANGE in skyalert/simulator; no direct value writes elsewhere). Flat chains: cloudwatcher/skyalert <=, simulator <, matching PROPERTIES.md. Simulator X_SIMULATION_PARAMETERS order matches AUX_WEATHER, DEWPOINT last. Unchanged generator reproduces all 9 generated files byte-identically. Versions bumped (19/12/4). MIGRATION_STATUS counts match case lists (33, 23, 15+2 transport=17). No README/off-limits/generator changes. Tests: test_aux_math pass, test_aux_simulator pass, test_aux_cloudwatcher_simulator 33/33 pass, test_aux_skyalert_simulator 13/15 (the two known master baseline failures). Open point for the owner (not a blocking defect, conflicts with the AGENTS rule that request values are framework-validated): admit compares raw request values, but indigo_property_copy_values clamps to [min,max] afterwards, so an out-of-range request (e.g. cloudwatcher CLEAR=250, CLOUDY=300, max 80) passes admission and ends with equal thresholds; fix would be to clamp each requested value to its item range inside the admit function. Minor test gap: the clamp of the lowered PHOTOMETRIC at the item minimum is untested."
+        }
+      ],
+      "result": {
+        "summary": "Final round: pass. Verified: admit function (indigo_aux_driver.c:217-250) enforces PHOTOMETRIC < CLEAR < CLOUDY, refuses with ALERT/old values, lowers a missing PHOTOMETRIC to max(CLEAR-1, min); every AUX_CLOUD_THRESHOLDS change path goes through it (base class for cloudwatcher and the other aux_simulator devices, generated on_change_request before INDIGO_COPY_VALUES_PROCESS_CHANGE in skyalert/simulator; no direct value writes elsewhere). Flat chains: cloudwatcher/skyalert <=, simulator <, matching PROPERTIES.md. Simulator X_SIMULATION_PARAMETERS order matches AUX_WEATHER, DEWPOINT last. Unchanged generator reproduces all 9 generated files byte-identically. Versions bumped (19/12/4). MIGRATION_STATUS counts match case lists (33, 23, 15+2 transport=17). No README/off-limits/generator changes. Tests: test_aux_math pass, test_aux_simulator pass, test_aux_cloudwatcher_simulator 33/33 pass, test_aux_skyalert_simulator 13/15 (the two known master baseline failures). Open point for the owner (not a blocking defect, conflicts with the AGENTS rule that request values are framework-validated): admit compares raw request values, but indigo_property_copy_values clamps to [min,max] afterwards, so an out-of-range request (e.g. cloudwatcher CLEAR=250, CLOUDY=300, max 80) passes admission and ends with equal thresholds; fix would be to clamp each requested value to its item range inside the admit function. Minor test gap: the clamp of the lowered PHOTOMETRIC at the item minimum is untested.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1732655.326,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d6057bf8-d04f-42bc-88a7-4c505c7801ff",
+      "event": "ticket/created",
+      "at": "2026-12-06T00:31:41.025949Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "5daea6ee-cdae-42b6-a2a4-e55f34aba16e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-06T00:34:15.958532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "65a8c5e1-bd79-4d0c-9380-9420a1697386",
+      "event": "task/progress",
+      "at": "2026-12-06T00:34:26.345096Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Implementation started on branch ticket/ab3909fa-d861-4eed-8877-488673bdc5ca"
+    },
+    {
+      "event_id": "9643a4e6-92a1-4779-ac4e-05831705289d",
+      "event": "ticket/started",
+      "at": "2026-12-06T00:34:26.345854Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/ab3909fa-d861-4eed-8877-488673bdc5ca",
+      "base": "master"
+    },
+    {
+      "event_id": "4c784c2a-ed70-48ab-a766-8b441f3a7185",
+      "event": "task/progress",
+      "at": "2026-12-06T00:34:44.880887Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Implementer launched",
+      "attempt_id": "22267706-d305-455e-9c87-d045f3ff65e3",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cf5b49fc-0de1-41d9-b233-6a32c6cff65d",
+      "event": "task/progress",
+      "at": "2026-12-06T00:36:59.392516Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Adding AUX_CLOUD PHOTOMETRIC level and threshold to the aux base class"
+    },
+    {
+      "event_id": "4f0b2a5d-92a5-4d7b-ad58-9098a42d69a7",
+      "event": "task/progress",
+      "at": "2026-12-06T00:40:49.820948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Running integration test test_aux_simulator"
+    },
+    {
+      "event_id": "65f0a38a-0c73-4cf4-b371-09436077978f",
+      "event": "task/progress",
+      "at": "2026-12-06T00:43:29.245160Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Running integration test test_aux_cloudwatcher_simulator"
+    },
+    {
+      "event_id": "cb9d42ac-cfba-469b-86e0-e38f8fd961e6",
+      "event": "task/progress",
+      "at": "2026-12-06T00:47:00.717426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Running integration test test_aux_skyalert_simulator"
+    },
+    {
+      "event_id": "da385ad1-9566-40be-aa6e-3ec7a33d7fda",
+      "event": "task/progress",
+      "at": "2026-12-06T00:54:11.851426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Checking skyalert fault-recovery failures against a baseline build of master"
+    },
+    {
+      "event_id": "7ee594c2-53ac-4a39-84f2-6e9acdc7e3c5",
+      "event": "ticket/note",
+      "at": "2026-12-06T00:58:28.568032Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Baseline: test_aux_skyalert_simulator cases an_unreadable_field_alerts_only_its_property (line 479) and a_failed_poll_is_reported_and_polling_stops_on_disconnect (line 539) fail identically on unmodified master (6e5be00d7) built in a separate worktree; they are pre-existing and unrelated to the AUX_CLOUD change. The other 12 skyalert cases pass.",
+      "tokens": null
+    },
+    {
+      "event_id": "b339c0ef-28da-48eb-8bbb-97612d207040",
+      "event": "task/progress",
+      "at": "2026-12-06T00:58:34.324095Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "400d3c0b-90a0-4f67-b710-2e499a5b226c",
+      "event": "task/progress",
+      "at": "2026-12-06T00:58:34.345679Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "330c57b3-5d52-4eca-8eb8-a092d768f50f",
+      "event": "task/progress",
+      "at": "2026-12-06T00:58:34.350296Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e6e36c38-3714-4d7e-bcfb-3591827bda0e",
+      "event": "task/progress",
+      "at": "2026-12-06T01:05:15.036855Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "dcf6872c-4670-4098-bc58-069aee5b10ba",
+      "event": "check/passed",
+      "at": "2026-12-06T01:05:15.042785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "496112ed9cf59d212be9733ff6db4a2eeaed79ae",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "497b0334-1ddc-434d-bce9-cef3ee20f29e",
+      "event": "task/progress",
+      "at": "2026-12-06T01:06:04.013010Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Review started"
+    },
+    {
+      "event_id": "99626604-f887-4125-8376-5fe2e80c2265",
+      "event": "review/started",
+      "at": "2026-12-06T01:06:04.013562Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "7fe32bd3-8fb7-44ec-853c-9dc3d9d6e225",
+      "event": "task/progress",
+      "at": "2026-12-06T01:06:23.190919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Reviewer launched",
+      "attempt_id": "e33419a9-8de5-4bc0-8e6f-d40af6f79f3a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1f3d4f61-c6b7-454f-a69c-97b141b2b19a",
+      "event": "task/progress",
+      "at": "2026-12-06T01:07:25.355696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Regenerating the three .driver files in scratch to compare with checked-in output"
+    },
+    {
+      "event_id": "3dfeb7b3-838b-493c-bc84-5344464c0df5",
+      "event": "task/progress",
+      "at": "2026-12-06T01:08:11.108841Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Building lib, 3 aux drivers and running aux unit/integration tests"
+    },
+    {
+      "event_id": "57204be1-cf7c-4bc2-9817-e56fb667593d",
+      "event": "task/progress",
+      "at": "2026-12-06T01:16:11.512858Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "76947bec-195a-49b9-8e1a-99682e91aa17",
+      "event": "task/progress",
+      "at": "2026-12-06T01:16:11.512896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "c0740ebe-e933-4941-a44a-02080f4c2520",
+      "event": "review/changes_requested",
+      "at": "2026-12-06T01:16:11.513528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "496112ed9cf59d212be9733ff6db4a2eeaed79ae"
+    },
+    {
+      "event_id": "84032024-9788-424b-ad4a-8ab60ac43e5f",
+      "event": "task/progress",
+      "at": "2026-12-06T01:16:57.650971Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Review fix: PHOTOMETRIC only when the reading also qualifies as CLEAR"
+    },
+    {
+      "event_id": "d8bf1578-6183-447a-b6d0-637deb8925ff",
+      "event": "task/progress",
+      "at": "2026-12-06T01:17:48.536006Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Running aux_simulator and skyalert integration tests after the review fix"
+    },
+    {
+      "event_id": "e3331196-e740-418d-ba1a-a9b3a47e0b58",
+      "event": "task/progress",
+      "at": "2026-12-06T01:29:10.113871Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1b0e6ddd-e7c0-45c1-b4d8-a69f21293c6d",
+      "event": "task/progress",
+      "at": "2026-12-06T01:29:10.191581Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "def3ef55-8076-46d3-a896-7a626a02625a",
+      "event": "task/progress",
+      "at": "2026-12-06T01:29:10.198597Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7d2d6927-5a9a-4077-b648-6b4c72c88b21",
+      "event": "task/progress",
+      "at": "2026-12-06T01:35:07.115452Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ebbb44a7-3b05-4db6-9a03-a18e2e280338",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "fd3765b3-c83a-49e8-a50f-1221873cf56c",
+      "event": "check/passed",
+      "at": "2026-12-06T01:35:07.120812Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "36de75f4ff17229ff44c8fe7cbfd2c9dd5f414cb",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "668ee49a-d52c-4c0f-b0c0-ecc7d1e41660",
+      "event": "task/progress",
+      "at": "2026-12-06T01:35:46.939026Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Re-reviewing fixes for PHOTOMETRIC ordering"
+    },
+    {
+      "event_id": "8f8cceae-8c99-4f79-a3b2-8e75879eda56",
+      "event": "task/progress",
+      "at": "2026-12-06T01:36:06.309040Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Rebuilding and running aux unit/integration tests on the fixed tree"
+    },
+    {
+      "event_id": "542a7caf-9cd8-4ebb-8e08-ffc1b56487fe",
+      "event": "task/progress",
+      "at": "2026-12-06T01:43:54.986040Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a4e164ab-f8c1-492e-abb9-6b2e19887251",
+      "event": "review/passed",
+      "at": "2026-12-06T01:43:54.987890Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "36de75f4ff17229ff44c8fe7cbfd2c9dd5f414cb"
+    },
+    {
+      "event_id": "8dba1ea3-d56a-4e8d-9e41-4ef5ea2bd691",
+      "event": "ticket/note",
+      "at": "2026-12-06T07:29:02.361156Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-06: keep the item name CLOUDY in AUX_CLOUD and AUX_CLOUD_THRESHOLDS, change the label to 'Cloudy (cirrus)' (threshold label accordingly, e.g. 'Cloudy (cirrus) (below)' in each driver's wording). The order PHOTOMETRIC < CLEAR < CLOUDY is meant to be guaranteed; enforcement is being clarified with the owner.",
+      "tokens": null
+    },
+    {
+      "event_id": "248e8ed7-3eb5-4517-baf6-117ea39421e5",
+      "event": "ticket/note",
+      "at": "2026-12-06T07:30:50.031909Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-06: enforce the threshold order PHOTOMETRIC < CLEAR < CLOUDY for AUX_CLOUD_THRESHOLDS only (other threshold properties unchanged). A change request whose resulting values break the order is rejected (ALERT, old values kept, message). Exception for configurations saved before the PHOTOMETRIC item existed: when PHOTOMETRIC is not in the request and would break the order, it is lowered to the CLEAR value instead of rejecting, so saved CLEAR/CLOUDY (the cloud safety threshold) are never lost.",
+      "tokens": null
+    },
+    {
+      "event_id": "ef2b99ee-fffa-4934-b91d-0749283c9796",
+      "event": "task/progress",
+      "at": "2026-12-06T07:32:39.097449Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner decision: enforcing PHOTOMETRIC < CLEAR < CLOUDY in AUX_CLOUD_THRESHOLDS"
+    },
+    {
+      "event_id": "aec30516-9cae-4681-826c-acbb4f121c3b",
+      "event": "task/progress",
+      "at": "2026-12-06T07:35:20.574130Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running aux unit and the three aux integration tests after threshold order enforcement"
+    },
+    {
+      "event_id": "12523956-9811-4f7e-96d4-c908f0e5c429",
+      "event": "task/progress",
+      "at": "2026-12-06T07:46:28.173837Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c0e85bde-cec5-490a-89d3-015bc945a5a0",
+      "event": "task/progress",
+      "at": "2026-12-06T07:46:28.197161Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "86e23b70-18ee-4c8d-b654-3c4a28e94504",
+      "event": "task/progress",
+      "at": "2026-12-06T07:46:28.204106Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ebb9a071-4020-4a84-895a-85851ab2be40",
+      "event": "task/progress",
+      "at": "2026-12-06T07:52:33.268738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "16db8d22-5f90-435a-9989-a17f49fb491e",
+      "event": "check/passed",
+      "at": "2026-12-06T07:52:33.274922Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "350d27f31c8fbcb668b94c147a23b26d60fa4ff5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8acdea47-112f-4451-9a07-2b22cb521583",
+      "event": "task/progress",
+      "at": "2026-12-06T07:53:08.914216Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Re-reviewing cirrus label and cloud threshold order enforcement"
+    },
+    {
+      "event_id": "c93012e0-3509-4b69-841e-8b7972f5d0d4",
+      "event": "task/progress",
+      "at": "2026-12-06T07:53:14.503431Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6b22106f-7b23-4a90-a4f4-6b3903527e0d",
+      "event": "review/started",
+      "at": "2026-12-06T07:53:14.504131Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b676da09-aca3-4009-930d-47b459dfbc90",
+      "event": "task/progress",
+      "at": "2026-12-06T07:54:17.788452Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Running aux unit/integration tests on tree with order enforcement"
+    },
+    {
+      "event_id": "bc4d96c4-343e-4bed-8cac-dccbc70df4a1",
+      "event": "task/progress",
+      "at": "2026-12-06T07:54:55.835652Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Fresh reviewer launched for the label and order-enforcement round",
+      "attempt_id": "41125e28-ebb5-4d01-86f9-fdcf233ce389",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "46b40830-1be7-400f-affe-57b3992bbf7b",
+      "event": "task/progress",
+      "at": "2026-12-06T07:56:02.463801Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Regenerating the three drivers in a scratch dir to compare with checked-in output"
+    },
+    {
+      "event_id": "557726c1-d918-4e6a-96c5-a3a0415a4c93",
+      "event": "task/progress",
+      "at": "2026-12-06T07:56:40.134355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Running test_aux_math, test_aux_simulator, cloudwatcher and skyalert simulator tests"
+    },
+    {
+      "event_id": "e57ddd04-718b-41ff-b4a2-717ce6955be8",
+      "event": "task/progress",
+      "at": "2026-12-06T08:02:03.681134Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "481b7412-5bc8-476a-b360-a805c530afb8",
+      "event": "review/passed",
+      "at": "2026-12-06T08:02:03.682178Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "350d27f31c8fbcb668b94c147a23b26d60fa4ff5"
+    },
+    {
+      "event_id": "7adcbcb2-1ec3-4c6d-b71a-7f69d6e7782c",
+      "event": "ticket/note",
+      "at": "2026-12-06T08:08:55.971153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-06: (2) PHOTOMETRIC lowered to CLEAR - 1 (clamped at the item minimum) is accepted. (3) Remove the now unreachable 'PHOTOMETRIC only if also CLEAR' nesting in aux_cloudwatcher and aux_skyalert, the order is guaranteed by the base class. (4) Default PHOTOMETRIC thresholds confirmed: base class -25, aux_cloudwatcher -25 (sky temperature), aux_skyalert -30 (sky minus ambient), aux_simulator -20. (5) Follow-ups outside this ticket, recorded here: SCHEDULER.md still says AUX_CLOUD has no photometric level; system_alpaca could publish StarFWHM as the standard AUX_WEATHER.SEEING instead of X_STAR_FWHM; the two aux_skyalert simulator tests an_unreadable_field_alerts_only_its_property and a_failed_poll_is_reported_and_polling_stops_on_disconnect fail on master too; external clients reading AUX_CLOUD items by index see them shifted (nothing in this repository does).",
+      "tokens": null
+    },
+    {
+      "event_id": "336e78a3-916c-447d-ad09-81b11c8299f4",
+      "event": "task/progress",
+      "at": "2026-12-06T08:09:24.981134Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner decision: plain ordered cloud classification in the three drivers"
+    },
+    {
+      "event_id": "38c41e66-56e9-470a-8b56-dfb26b904700",
+      "event": "ticket/note",
+      "at": "2026-12-06T08:12:10.609492Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-06: (1) a saved configuration with CLEAR >= CLOUDY is highly unlikely; keep the current behaviour (refused at load, defaults stay), no change.",
+      "tokens": null
+    },
+    {
+      "event_id": "939c6ea9-fa36-4238-917f-3fe40b11adda",
+      "event": "task/progress",
+      "at": "2026-12-06T08:17:33.623153Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "12b431d8-5017-4dac-b640-81cffbd57457",
+      "event": "task/progress",
+      "at": "2026-12-06T08:17:33.663918Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "601ede49-ceb2-4971-8b6b-f8cc7713a18b",
+      "event": "task/progress",
+      "at": "2026-12-06T08:17:33.671302Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e2569c9a-0eaf-4dcb-a966-96e0527172e1",
+      "event": "task/progress",
+      "at": "2026-12-06T08:23:27.286822Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c7e7625f-57af-4f32-a72b-de2f6704ab54",
+      "event": "check/passed",
+      "at": "2026-12-06T08:23:27.293471Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c337420f43fcb56a4bfe1e55239a983c0745e36f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8501da20-beda-450a-a140-655c4662c824",
+      "event": "task/progress",
+      "at": "2026-12-06T08:23:55.954944Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Review started"
+    },
+    {
+      "event_id": "36863f24-a9d3-4b1b-aef9-d5fed2fe82a6",
+      "event": "review/started",
+      "at": "2026-12-06T08:23:55.955992Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "56c2d94d-bb2e-4156-9f32-bfc1c6966635",
+      "event": "task/progress",
+      "at": "2026-12-06T08:24:16.617565Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Reviewer launched for the final round",
+      "attempt_id": "13bf8889-88b3-44f7-9758-9b690b0832fd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "46c2dd9d-0a9b-4849-b04b-e1ceedfbdbf1",
+      "event": "task/progress",
+      "at": "2026-12-06T08:25:24.203848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Regenerating drivers in scratch and comparing with checked-in output"
+    },
+    {
+      "event_id": "a7b4dbde-d4bb-42d4-9e05-015b8bc6f3bc",
+      "event": "task/progress",
+      "at": "2026-12-06T08:25:54.852375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Building and running aux tests: math, simulator, cloudwatcher, skyalert"
+    },
+    {
+      "event_id": "54139bac-975d-43e0-bca2-25e24dcab400",
+      "event": "task/progress",
+      "at": "2026-12-06T08:33:51.932633Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c1904ded-2a86-40c7-9340-192fbed75bdc",
+      "event": "review/passed",
+      "at": "2026-12-06T08:33:51.934159Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b743cc84-c45c-4684-93fd-56dcb698efbe",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c337420f43fcb56a4bfe1e55239a983c0745e36f"
+    },
+    {
+      "event_id": "06fa23ae-59df-428a-9e30-d3d3046f010c",
+      "event": "ticket/note",
+      "at": "2026-12-06T08:38:50.450100Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-06, final review open points recorded, not resolved here: (1) indigo_aux_admit_cloud_thresholds_change() compares the requested values as sent; indigo_property_copy_values() clamps them to the item ranges afterwards, so an out-of-range request (e.g. cloudwatcher CLEAR=250, CLOUDY=300, max 80) can end with CLEAR == CLOUDY; safety unaffected (OVERCAST uses CLOUDY only); left as is per the repository rule that the framework validates values reaching change_property. (2) No test covers the clamp of the lowered PHOTOMETRIC at the item minimum.",
+      "tokens": null
+    },
+    {
+      "event_id": "bee90e78-dc58-40c3-8a73-6a020bb38c89",
+      "event": "ticket/closed",
+      "at": "2026-12-06T08:38:51.075946Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-06T08:38:51.075905Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6fa07e2dd04568a1da16b0dde42fb9672fee164e"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "496112ed9cf59d212be9733ff6db4a2eeaed79ae",
+        "tree": "2ee870256855870036316ae7dc9faf419a47e23c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T00:58:34.344961Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ab3909fa-d861-4eed-8877-488673bdc5ca/2ee870256855-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "496112ed9cf59d212be9733ff6db4a2eeaed79ae",
+        "tree": "2ee870256855870036316ae7dc9faf419a47e23c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T01:05:15.033498Z",
+        "duration_s": 400.7,
+        "log": "/tmp/factory-flow/ab3909fa-d861-4eed-8877-488673bdc5ca/2ee870256855-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "36de75f4ff17229ff44c8fe7cbfd2c9dd5f414cb",
+        "tree": "e3e68e588497368b13434a6173d5b4efc1e48377",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T01:29:10.190111Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/ab3909fa-d861-4eed-8877-488673bdc5ca/e3e68e588497-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "36de75f4ff17229ff44c8fe7cbfd2c9dd5f414cb",
+        "tree": "e3e68e588497368b13434a6173d5b4efc1e48377",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T01:35:07.114489Z",
+        "duration_s": 356.9,
+        "log": "/tmp/factory-flow/ab3909fa-d861-4eed-8877-488673bdc5ca/e3e68e588497-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "350d27f31c8fbcb668b94c147a23b26d60fa4ff5",
+        "tree": "993004c4865d36205c421dfc36326d4753e6b589",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T07:46:28.196047Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ab3909fa-d861-4eed-8877-488673bdc5ca/993004c4865d-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "350d27f31c8fbcb668b94c147a23b26d60fa4ff5",
+        "tree": "993004c4865d36205c421dfc36326d4753e6b589",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T07:52:33.267375Z",
+        "duration_s": 365.1,
+        "log": "/tmp/factory-flow/ab3909fa-d861-4eed-8877-488673bdc5ca/993004c4865d-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c337420f43fcb56a4bfe1e55239a983c0745e36f",
+        "tree": "633e399a5b75237a36528dc3e8ad18b4921951f4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T08:17:33.662336Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ab3909fa-d861-4eed-8877-488673bdc5ca/633e399a5b75-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c337420f43fcb56a4bfe1e55239a983c0745e36f",
+        "tree": "633e399a5b75237a36528dc3e8ad18b4921951f4",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T08:23:27.285464Z",
+        "duration_s": 353.6,
+        "log": "/tmp/factory-flow/ab3909fa-d861-4eed-8877-488673bdc5ca/633e399a5b75-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "1) indigo_drivers/aux_cloudwatcher/indigo_aux_cloudwatcher.driver:636 (.c:808) and indigo_drivers/aux_skyalert/indigo_aux_skyalert.driver:127 (.c:165): PHOTOMETRIC is tested first (best level wins), so with a CLEAR threshold below the new PHOTOMETRIC default the driver reports PHOTOMETRIC for readings its own CLEAR threshold calls CLOUDY. This is the normal upgrade path: an existing CONFIG saved AUX_CLOUD_THRESHOLDS with only CLEAR/CLOUDY, PHOTOMETRIC is loaded at its default (-25 cloudwatcher, -30 skyalert); e.g. cloudwatcher with saved CLEAR=-30 and reading -27 was CLOUDY before and is PHOTOMETRIC now - a false photometric verdict the planned scheduler constraint would trust. It also contradicts aux_simulator, which applies worst-level-wins (indigo_aux_simulator.driver:76-86). Correction: report PHOTOMETRIC only when the reading also qualifies as CLEAR (e.g. inside the CLEAR branch: reading <= PHOTOMETRIC ? PHOTOMETRIC : CLEAR, or evaluate worst level first as the simulator does), so CLEAR/CLOUDY/OVERCAST results of an old configuration are unchanged; regenerate, document the rule in the cloudwatcher/skyalert PROPERTIES.md sections, and add a case per driver with PHOTOMETRIC above CLEAR. Verified otherwise: no other users of AUX_CLOUD/AUX_CLOUD_THRESHOLD indices outside the three drivers and tests (git grep over C/H/JS/HTML/PY/.driver; agent_auxiliary, server resources, tools, off-limits drivers have none); base threshold change copies by name and works with 3 items; safety uses AUX_CLOUD_OVERCAST_ITEM and the CLOUDY threshold, unchanged; simulator X_SIMULATION_PARAMETERS 9 items map by index onto AUX_WEATHER items 0-8 with DEWPOINT at 9; regenerating all three .driver files with the unchanged generator reproduces the checked-in .c/.h/_main.c byte for byte; versions bumped (cloudwatcher 18->19, skyalert 11->12, simulator 3->4); MIGRATION_STATUS counts (32, 22) match the case lists and are required by indigo_drivers/AGENTS.md:108, Comment column untouched; no README changes. Tests run by reviewer: test_aux_math pass, test_aux_simulator pass, test_aux_cloudwatcher_simulator pass, test_aux_skyalert_simulator 12/14 with the two baseline failures at lines 479/539 (AUX_WEATHER state after injected faults, code paths not touched by the diff).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "496112ed9cf59d212be9733ff6db4a2eeaed79ae",
+        "tree": "2ee870256855870036316ae7dc9faf419a47e23c",
+        "at": "2026-12-06T01:16:11.512753Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Recheck of the whole diff master...HEAD (36de75f4f). Previous finding resolved: cloudwatcher (.driver:636) and skyalert (.driver:127) now report PHOTOMETRIC only inside the CLEAR branch, so an old CONFIG without PHOTOMETRIC or a PHOTOMETRIC threshold above CLEAR keeps CLEAR/CLOUDY/OVERCAST unchanged; consistent with aux_simulator worst-level-wins. PROPERTIES.md base-class, cloudwatcher, skyalert and simulator sections describe the rule. New tests photometric_threshold_above_clear (cloudwatcher, skyalert) and weather_cloud_thresholds_out_of_order (simulator) exercise the out-of-order case and the boundary. The skyalert threshold_changes_reclassify_at_once change is a legitimate expectation change, not a weakening: its old step relied on PHOTOMETRIC -19 above CLEAR -20 being PHOTOMETRIC, exactly the behaviour removed; it now moves CLEAR to -19 (checks CLEAR), then PHOTOMETRIC to -19 (checks PHOTOMETRIC), back to -30 (checks CLEAR) and CLEAR back to -20 (checks CLOUDY), with more assertions than before and the same safety message count. Unchanged generator reproduces all three drivers' .c/.h/_main.c byte for byte; versions remain bumped over master (19/12/4); MIGRATION_STATUS counts 33/23/17 match the case lists, Comment column untouched; git diff --check clean; no README changes. Reviewer runs: test_aux_math pass, test_aux_simulator 23/23, test_aux_cloudwatcher_simulator all pass, test_aux_skyalert_simulator 13/15 with only the two baseline failures (an_unreadable_field_alerts_only_its_property, a_failed_poll_is_reported_and_polling_stops_on_disconnect; AUX_WEATHER state after injected faults, recorded on master in the ticket note).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "36de75f4ff17229ff44c8fe7cbfd2c9dd5f414cb",
+        "tree": "e3e68e588497368b13434a6173d5b4efc1e48377",
+        "at": "2026-12-06T01:43:54.985735Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Recheck of the whole diff master...HEAD (350d27f31) after the owner-approved cirrus label and AUX_CLOUD_THRESHOLDS order enforcement. No defect against the recorded owner decisions. Verified: CLOUDY item names unchanged, labels 'Cloudy (cirrus)' in base light/threshold items and driver threshold labels, PROPERTIES.md updated; indigo_aux_admit_cloud_thresholds_change (indigo_aux_driver.c:217) resolves the resulting values by item name, so a CONFIG saved before this change (CLEAR and CLOUDY only) is detected correctly as a request without PHOTOMETRIC, and a new CONFIG (all three items) is checked as sent; refusal goes through indigo_reject_change (ALERT, all items forced, values kept); BUSY early return is consistent with INDIGO_COPY_VALUES_PROCESS_CHANGE dropping the request. Called from indigo_aux_change_property only for AUX_CLOUD_THRESHOLDS (cloudwatcher uses this path) and from the on_change_request blocks of skyalert and simulator, which do not fall through to the base, so no double admission. on_change_request is an existing generator block (indigo_generator.c, used by aux_mgbox/aux_ppb/cloudwatcher); generator unchanged and regenerating all three .driver files reproduces the checked-in .c/.h/_main.c byte for byte; git diff --check clean. Reworked tests are legitimate contract changes: safety cases now lower CLEAR before moving CLOUDY below it (order now required), skyalert CLEAR -19 -> -18 because PHOTOMETRIC -19 must be strictly below CLEAR, out-of-order classification tests replaced by refusal/old-config/multi-item order tests with stronger assertions (values kept after refusal, PHOTOMETRIC moved to CLEAR-1, CLEAR>=CLOUDY refused, BUSY passthrough). Reviewer runs: test_aux_math 13/13, test_aux_simulator 23/23, test_aux_cloudwatcher_simulator 33/33, test_aux_skyalert_simulator 13/15 with only the two baseline failures (now lines 484/544). OPEN POINTS FOR THE OWNER (decision needed, not implementer defects): (1) a saved config with CLEAR >= CLOUDY (legal and meaningful before; e.g. CLEAR == CLOUDY gives a binary clear/overcast split) is now refused at load: both saved values are lost, the property stays ALERT, and the cloud safety limit falls back to the driver default CLOUDY (cloudwatcher 0, skyalert -10, simulator 0). For cloudwatcher/skyalert the effective unsafe limit before was the saved CLEAR (reading above CLEAR was OVERCAST), so e.g. saved CLEAR=CLOUDY=-10 on cloudwatcher was unsafe above -10 and is now unsafe only above 0 - less conservative. This follows the letter of the owner note (only PHOTOMETRIC is adjusted) but contradicts its stated aim that saved CLEAR/CLOUDY are never lost. Possible resolution if the owner wants: for a request without PHOTOMETRIC, keep CLOUDY and move CLEAR (and PHOTOMETRIC) below it instead of refusing. (2) The owner note says PHOTOMETRIC is lowered 'to the CLEAR value'; the implementation uses CLEAR - 1 (clamped at the item minimum) because the order is strict; confirm. (3) With the order enforced, the 'PHOTOMETRIC only inside the CLEAR branch' classification in cloudwatcher/skyalert is unreachable defensive code; harmless, keep or drop on owner's choice.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "350d27f31c8fbcb668b94c147a23b26d60fa4ff5",
+        "tree": "993004c4865d36205c421dfc36326d4753e6b589",
+        "at": "2026-12-06T08:02:03.681030Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Final round: pass. Verified: admit function (indigo_aux_driver.c:217-250) enforces PHOTOMETRIC < CLEAR < CLOUDY, refuses with ALERT/old values, lowers a missing PHOTOMETRIC to max(CLEAR-1, min); every AUX_CLOUD_THRESHOLDS change path goes through it (base class for cloudwatcher and the other aux_simulator devices, generated on_change_request before INDIGO_COPY_VALUES_PROCESS_CHANGE in skyalert/simulator; no direct value writes elsewhere). Flat chains: cloudwatcher/skyalert <=, simulator <, matching PROPERTIES.md. Simulator X_SIMULATION_PARAMETERS order matches AUX_WEATHER, DEWPOINT last. Unchanged generator reproduces all 9 generated files byte-identically. Versions bumped (19/12/4). MIGRATION_STATUS counts match case lists (33, 23, 15+2 transport=17). No README/off-limits/generator changes. Tests: test_aux_math pass, test_aux_simulator pass, test_aux_cloudwatcher_simulator 33/33 pass, test_aux_skyalert_simulator 13/15 (the two known master baseline failures). Open point for the owner (not a blocking defect, conflicts with the AGENTS rule that request values are framework-validated): admit compares raw request values, but indigo_property_copy_values clamps to [min,max] afterwards, so an out-of-range request (e.g. cloudwatcher CLEAR=250, CLOUDY=300, max 80) passes admission and ends with equal thresholds; fix would be to clamp each requested value to its item range inside the admit function. Minor test gap: the clamp of the lowered PHOTOMETRIC at the item minimum is untested.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "c337420f43fcb56a4bfe1e55239a983c0745e36f",
+        "tree": "633e399a5b75237a36528dc3e8ad18b4921951f4",
+        "at": "2026-12-06T08:33:51.932461Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-06T00:58:28.567474Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Baseline: test_aux_skyalert_simulator cases an_unreadable_field_alerts_only_its_property (line 479) and a_failed_poll_is_reported_and_polling_stops_on_disconnect (line 539) fail identically on unmodified master (6e5be00d7) built in a separate worktree; they are pre-existing and unrelated to the AUX_CLOUD change. The other 12 skyalert cases pass.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T07:29:02.359586Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-06: keep the item name CLOUDY in AUX_CLOUD and AUX_CLOUD_THRESHOLDS, change the label to 'Cloudy (cirrus)' (threshold label accordingly, e.g. 'Cloudy (cirrus) (below)' in each driver's wording). The order PHOTOMETRIC < CLEAR < CLOUDY is meant to be guaranteed; enforcement is being clarified with the owner.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T07:30:50.031213Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-06: enforce the threshold order PHOTOMETRIC < CLEAR < CLOUDY for AUX_CLOUD_THRESHOLDS only (other threshold properties unchanged). A change request whose resulting values break the order is rejected (ALERT, old values kept, message). Exception for configurations saved before the PHOTOMETRIC item existed: when PHOTOMETRIC is not in the request and would break the order, it is lowered to the CLEAR value instead of rejecting, so saved CLEAR/CLOUDY (the cloud safety threshold) are never lost.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T08:08:55.970367Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-06: (2) PHOTOMETRIC lowered to CLEAR - 1 (clamped at the item minimum) is accepted. (3) Remove the now unreachable 'PHOTOMETRIC only if also CLEAR' nesting in aux_cloudwatcher and aux_skyalert, the order is guaranteed by the base class. (4) Default PHOTOMETRIC thresholds confirmed: base class -25, aux_cloudwatcher -25 (sky temperature), aux_skyalert -30 (sky minus ambient), aux_simulator -20. (5) Follow-ups outside this ticket, recorded here: SCHEDULER.md still says AUX_CLOUD has no photometric level; system_alpaca could publish StarFWHM as the standard AUX_WEATHER.SEEING instead of X_STAR_FWHM; the two aux_skyalert simulator tests an_unreadable_field_alerts_only_its_property and a_failed_poll_is_reported_and_polling_stops_on_disconnect fail on master too; external clients reading AUX_CLOUD items by index see them shifted (nothing in this repository does).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T08:12:10.608596Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-06: (1) a saved configuration with CLEAR >= CLOUDY is highly unlikely; keep the current behaviour (refused at load, defaults stay), no change.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-06T08:38:50.448907Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-06, final review open points recorded, not resolved here: (1) indigo_aux_admit_cloud_thresholds_change() compares the requested values as sent; indigo_property_copy_values() clamps them to the item ranges afterwards, so an out-of-range request (e.g. cloudwatcher CLEAR=250, CLOUDY=300, max 80) can end with CLEAR == CLOUDY; safety unaffected (OVERCAST uses CLOUDY only); left as is per the repository rule that the framework validates values reaching change_property. (2) No test covers the clamp of the lowered PHOTOMETRIC at the item minimum.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6fa07e2dd04568a1da16b0dde42fb9672fee164e",
+      "tree": "633e399a5b75237a36528dc3e8ad18b4921951f4",
+      "base": "master",
+      "at": "2026-12-06T08:38:50.821643Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-06T00:31:41.025280Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-06T00:34:15.958498Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5293796.193,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 81,
+    "sha256": "5e7c6097e5954b5e836b77763618560e4a04af79be32e0a2e288a16afef6b329"
+  }
+}
