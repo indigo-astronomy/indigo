@@ -1,0 +1,385 @@
+{
+  "schema_version": 1,
+  "ticket_id": "7dac4ced-47d2-4aca-a183-72747d3bb0d1",
+  "revision": 14,
+  "title": "indigo_agent_scheduler: SCHEDULER.md sky condition design, AUX_CLOUD now has a PHOTOMETRIC level",
+  "description": "The planned design 'Sky condition constraints' in indigo_drivers/agent_scheduler/doc/SCHEDULER.md (and its planned keys / phases text, and the link in SCHEDULER_COMPARISON.md if affected) still says AUX_CLOUD has no photometric level and lists a stricter AUX_CLOUD level as a future framework change. Commit 6fa07e2dd added AUX_CLOUD.PHOTOMETRIC (levels PHOTOMETRIC, CLEAR, CLOUDY labelled 'Cloudy (cirrus)', OVERCAST; thresholds kept in the order PHOTOMETRIC < CLEAR < CLOUDY by the aux base class) in aux_cloudwatcher, aux_skyalert and aux_simulator, and the simulator now reports AUX_WEATHER.SKY_BRIGHTNESS and the standard AUX_WEATHER.SEEING (arcsec). Update the design text: mapping PHOTOMETRIC -> photometric, CLEAR -> clear, CLOUDY -> cirrus, OVERCAST -> only any; photometric source option (a) is now available; no data still counts as clear; mention SEEING as the standard seeing item source and the simulator as a test source where relevant. Documentation only; keep the design otherwise unchanged and still marked planned. See indigo_docs/PROPERTIES.md for the delivered properties.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-06T08:40:56.939697Z",
+  "status": "closed",
+  "branch": "ticket/7dac4ced-47d2-4aca-a183-72747d3bb0d1",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "451e1ed3-f043-48cd-93d0-aa0cdeca91c1",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "88aa67e8-a7b4-4e01-8131-23be5873116e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T08:41:13.345849Z",
+          "last_activity_at": "2026-12-06T08:43:20.239285Z",
+          "ended_at": "2026-12-06T08:43:20.239285Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 126893.436,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T08:41:13.345849Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/7dac4ced-47d2-4aca-a183-72747d3bb0d1"
+        },
+        {
+          "at": "2026-12-06T08:43:20.239285Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 126893.436,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "99a10450-e907-495a-b1d4-0eaee8ad26b2",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "629c3804-e3c4-4eda-ace7-886ce29af0c2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T08:43:20.239339Z",
+          "last_activity_at": "2026-12-06T08:44:15.359748Z",
+          "ended_at": "2026-12-06T08:44:15.359748Z",
+          "outcome": {
+            "summary": "Doc-only diff to SCHEDULER.md Sky condition constraints verified against PROPERTIES.md (Auxiliary properties, aux_simulator, cloudwatcher, skyalert) and indigo_aux_simulator.c: AUX_CLOUD levels PHOTOMETRIC/CLEAR/CLOUDY ('Cloudy (cirrus)')/OVERCAST, threshold order PHOTOMETRIC < CLEAR < CLOUDY enforced by the base class, mapping PHOTOMETRIC->photometric, CLEAR->clear, CLOUDY->cirrus, OVERCAST->any only, no data still clear, source (a) now available in the three drivers, standard AUX_WEATHER.SEEING (arcsec FWHM), simulator SKY_BRIGHTNESS/SEEING via X_SIMULATION_PARAMETERS. Section still planned (phase 9), keys/phases/waiting reasons unchanged and consistent; no stale text elsewhere in SCHEDULER.md, SCHEDULER_COMPARISON.md or INDIGO_SCHEDULER_GUIDE.md; anchor PROPERTIES.md#auxiliary-properties and relative path resolve. Non-blocking: 'reports all four AUX_CLOUD levels, SKY_BRIGHTNESS and SEEING ..., set through X_SIMULATION_PARAMETERS' could suggest the cloud level is set directly (it follows SKY_TEMPERATURE). Out of scope: Data path says the scheduler observes only AGENT_AUX_CONDITIONS, which combines transparency and sky brightness only, so how an aux SEEING reading reaches the scheduler is unspecified (pre-existing ambiguity).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 55120.409,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T08:43:20.239339Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T08:44:15.359748Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Doc-only diff to SCHEDULER.md Sky condition constraints verified against PROPERTIES.md (Auxiliary properties, aux_simulator, cloudwatcher, skyalert) and indigo_aux_simulator.c: AUX_CLOUD levels PHOTOMETRIC/CLEAR/CLOUDY ('Cloudy (cirrus)')/OVERCAST, threshold order PHOTOMETRIC < CLEAR < CLOUDY enforced by the base class, mapping PHOTOMETRIC->photometric, CLEAR->clear, CLOUDY->cirrus, OVERCAST->any only, no data still clear, source (a) now available in the three drivers, standard AUX_WEATHER.SEEING (arcsec FWHM), simulator SKY_BRIGHTNESS/SEEING via X_SIMULATION_PARAMETERS. Section still planned (phase 9), keys/phases/waiting reasons unchanged and consistent; no stale text elsewhere in SCHEDULER.md, SCHEDULER_COMPARISON.md or INDIGO_SCHEDULER_GUIDE.md; anchor PROPERTIES.md#auxiliary-properties and relative path resolve. Non-blocking: 'reports all four AUX_CLOUD levels, SKY_BRIGHTNESS and SEEING ..., set through X_SIMULATION_PARAMETERS' could suggest the cloud level is set directly (it follows SKY_TEMPERATURE). Out of scope: Data path says the scheduler observes only AGENT_AUX_CONDITIONS, which combines transparency and sky brightness only, so how an aux SEEING reading reaches the scheduler is unspecified (pre-existing ambiguity)."
+        }
+      ],
+      "result": {
+        "summary": "Doc-only diff to SCHEDULER.md Sky condition constraints verified against PROPERTIES.md (Auxiliary properties, aux_simulator, cloudwatcher, skyalert) and indigo_aux_simulator.c: AUX_CLOUD levels PHOTOMETRIC/CLEAR/CLOUDY ('Cloudy (cirrus)')/OVERCAST, threshold order PHOTOMETRIC < CLEAR < CLOUDY enforced by the base class, mapping PHOTOMETRIC->photometric, CLEAR->clear, CLOUDY->cirrus, OVERCAST->any only, no data still clear, source (a) now available in the three drivers, standard AUX_WEATHER.SEEING (arcsec FWHM), simulator SKY_BRIGHTNESS/SEEING via X_SIMULATION_PARAMETERS. Section still planned (phase 9), keys/phases/waiting reasons unchanged and consistent; no stale text elsewhere in SCHEDULER.md, SCHEDULER_COMPARISON.md or INDIGO_SCHEDULER_GUIDE.md; anchor PROPERTIES.md#auxiliary-properties and relative path resolve. Non-blocking: 'reports all four AUX_CLOUD levels, SKY_BRIGHTNESS and SEEING ..., set through X_SIMULATION_PARAMETERS' could suggest the cloud level is set directly (it follows SKY_TEMPERATURE). Out of scope: Data path says the scheduler observes only AGENT_AUX_CONDITIONS, which combines transparency and sky brightness only, so how an aux SEEING reading reaches the scheduler is unspecified (pre-existing ambiguity).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 55120.409,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "05b1f242-b068-439f-a300-3b1e6b1722b7",
+      "event": "ticket/created",
+      "at": "2026-12-06T08:40:56.940346Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "f5eb8253-7b6f-46d7-835a-90f5b36edd73",
+      "event": "ticket/confirmed",
+      "at": "2026-12-06T08:41:03.381158Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "88a7ed19-1082-4543-970b-b27c69747d88",
+      "event": "task/progress",
+      "at": "2026-12-06T08:41:13.345960Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "451e1ed3-f043-48cd-93d0-aa0cdeca91c1",
+      "text": "Implementation started on branch ticket/7dac4ced-47d2-4aca-a183-72747d3bb0d1"
+    },
+    {
+      "event_id": "1f6d4fb5-e595-4fdd-bb24-a88da51959ec",
+      "event": "ticket/started",
+      "at": "2026-12-06T08:41:13.346696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/7dac4ced-47d2-4aca-a183-72747d3bb0d1",
+      "base": "master"
+    },
+    {
+      "event_id": "b14e78f1-1fe4-451d-adb6-29be26f8c4f5",
+      "event": "task/progress",
+      "at": "2026-12-06T08:42:03.391518Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "451e1ed3-f043-48cd-93d0-aa0cdeca91c1",
+      "text": "Implementer launched",
+      "attempt_id": "88aa67e8-a7b4-4e01-8131-23be5873116e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6ba30bbb-9d94-4016-bb5a-b03b2dbeaddd",
+      "event": "task/progress",
+      "at": "2026-12-06T08:43:00.313895Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "451e1ed3-f043-48cd-93d0-aa0cdeca91c1",
+      "text": "Running flow check on SCHEDULER.md update"
+    },
+    {
+      "event_id": "3dd31c77-8b1b-4e0c-9f93-678e92015b4b",
+      "event": "task/progress",
+      "at": "2026-12-06T08:43:01.270484Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "451e1ed3-f043-48cd-93d0-aa0cdeca91c1",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "218bc41e-b3f9-45db-a449-d3e2818faf88",
+      "event": "task/progress",
+      "at": "2026-12-06T08:43:01.301252Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "451e1ed3-f043-48cd-93d0-aa0cdeca91c1",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "040da428-b51a-44a4-a83d-a53fc1367123",
+      "event": "check/passed",
+      "at": "2026-12-06T08:43:01.309510Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f6f49d2bcfceffa0c2f6f251cb74d1eca24f7daa",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "5468f945-e010-4f50-9e7f-15e95fd5161b",
+      "event": "task/progress",
+      "at": "2026-12-06T08:43:20.239421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99a10450-e907-495a-b1d4-0eaee8ad26b2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "612df99f-c186-4b9e-8bca-f0dcc7239ad3",
+      "event": "review/started",
+      "at": "2026-12-06T08:43:20.240108Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f2ba1b20-dfde-459c-b279-9b2f090176a1",
+      "event": "task/progress",
+      "at": "2026-12-06T08:43:34.316848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99a10450-e907-495a-b1d4-0eaee8ad26b2",
+      "text": "Reviewer launched",
+      "attempt_id": "629c3804-e3c4-4eda-ace7-886ce29af0c2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "679fa184-2744-453c-8974-94fede8557d9",
+      "event": "task/progress",
+      "at": "2026-12-06T08:44:15.359828Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99a10450-e907-495a-b1d4-0eaee8ad26b2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f463c717-54e4-4d17-93a8-df76249a7cc2",
+      "event": "review/passed",
+      "at": "2026-12-06T08:44:15.360454Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "99a10450-e907-495a-b1d4-0eaee8ad26b2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f6f49d2bcfceffa0c2f6f251cb74d1eca24f7daa"
+    },
+    {
+      "event_id": "da546ce0-9ef3-4d92-ab32-68b22591ea67",
+      "event": "ticket/note",
+      "at": "2026-12-06T09:03:31.581638Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-06, open points recorded: (1) SCHEDULER.md Data path sentence about the simulator can be read as if the AUX_CLOUD level were set directly; it follows the simulated SKY_TEMPERATURE and the thresholds. (2) The design does not yet say how an aux SEEING reading reaches the scheduler (AGENT_AUX_CONDITIONS or directly) nor at which airmass a seeing-monitor value is taken; decide when phase 9b is designed.",
+      "tokens": null
+    },
+    {
+      "event_id": "810b6969-ff19-4e8b-9e41-873b61de959a",
+      "event": "ticket/closed",
+      "at": "2026-12-06T09:03:32.385433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-06T09:03:32.385407Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4b57713ba56bbf066b66f5662c1d3b031f4bcbf7"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f6f49d2bcfceffa0c2f6f251cb74d1eca24f7daa",
+        "tree": "e63d06518e9ef983d8d824ed9ee96094dc29d7a1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T08:43:01.298782Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/7dac4ced-47d2-4aca-a183-72747d3bb0d1/e63d06518e9e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Doc-only diff to SCHEDULER.md Sky condition constraints verified against PROPERTIES.md (Auxiliary properties, aux_simulator, cloudwatcher, skyalert) and indigo_aux_simulator.c: AUX_CLOUD levels PHOTOMETRIC/CLEAR/CLOUDY ('Cloudy (cirrus)')/OVERCAST, threshold order PHOTOMETRIC < CLEAR < CLOUDY enforced by the base class, mapping PHOTOMETRIC->photometric, CLEAR->clear, CLOUDY->cirrus, OVERCAST->any only, no data still clear, source (a) now available in the three drivers, standard AUX_WEATHER.SEEING (arcsec FWHM), simulator SKY_BRIGHTNESS/SEEING via X_SIMULATION_PARAMETERS. Section still planned (phase 9), keys/phases/waiting reasons unchanged and consistent; no stale text elsewhere in SCHEDULER.md, SCHEDULER_COMPARISON.md or INDIGO_SCHEDULER_GUIDE.md; anchor PROPERTIES.md#auxiliary-properties and relative path resolve. Non-blocking: 'reports all four AUX_CLOUD levels, SKY_BRIGHTNESS and SEEING ..., set through X_SIMULATION_PARAMETERS' could suggest the cloud level is set directly (it follows SKY_TEMPERATURE). Out of scope: Data path says the scheduler observes only AGENT_AUX_CONDITIONS, which combines transparency and sky brightness only, so how an aux SEEING reading reaches the scheduler is unspecified (pre-existing ambiguity).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f6f49d2bcfceffa0c2f6f251cb74d1eca24f7daa",
+        "tree": "e63d06518e9ef983d8d824ed9ee96094dc29d7a1",
+        "at": "2026-12-06T08:44:15.359720Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-06T09:03:31.580877Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-06, open points recorded: (1) SCHEDULER.md Data path sentence about the simulator can be read as if the AUX_CLOUD level were set directly; it follows the simulated SKY_TEMPERATURE and the thresholds. (2) The design does not yet say how an aux SEEING reading reaches the scheduler (AGENT_AUX_CONDITIONS or directly) nor at which airmass a seeing-monitor value is taken; decide when phase 9b is designed.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "4b57713ba56bbf066b66f5662c1d3b031f4bcbf7",
+      "tree": "e63d06518e9ef983d8d824ed9ee96094dc29d7a1",
+      "base": "master",
+      "at": "2026-12-06T09:03:32.181333Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-06T08:40:56.939697Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-06T08:41:03.381131Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 182013.845,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "d0f113dfacc06d39d7f689151be7a842f780cc55f2dc0566de3eece6eca3b684"
+  }
+}
