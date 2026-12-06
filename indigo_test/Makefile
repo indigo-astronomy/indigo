@@ -443,7 +443,8 @@ OPT_IN_DRIVER_TESTS = $(INTEGRATION_BUILD)/test_aux_dragonfly_simulator \
 	$(INTEGRATION_BUILD)/test_system_alpaca_http \
 	$(INTEGRATION_BUILD)/test_system_alpaca_simulator \
 	$(INTEGRATION_BUILD)/test_agent_astrometry_solver \
-	$(INTEGRATION_BUILD)/test_agent_platesolver_simulator
+	$(INTEGRATION_BUILD)/test_agent_platesolver_simulator \
+	$(INTEGRATION_BUILD)/test_agent_platesolver_polar_alignment
 
 test-integration: check-lib $(INTEGRATION_TESTS)
 	@executed=0; \
@@ -2912,6 +2913,19 @@ $(INTEGRATION_BUILD)/test_agent_platesolver_simulator: integration/test_agent_pl
 .PHONY: test-agent-platesolver-simulator
 test-agent-platesolver-simulator: check-lib $(INTEGRATION_BUILD)/test_agent_platesolver_simulator
 	$(INTEGRATION_BUILD)/test_agent_platesolver_simulator
+
+# End-to-end three point polar alignment through the production Platesolver Agent with its native solver, the
+# Imager and Mount agents and the CCD and mount simulators at sites of several latitudes in both hemispheres,
+# including one weak zone run per hemisphere. Opt-in: the 2° and 5° indexes must already be installed in the
+# persistent cache $INDIGO_CACHE_BASE/solver (default ~/.indigo/solver); nothing is downloaded.
+PLATESOLVER_POLAR_ALIGNMENT_ARCHIVES = $(BUILD_DRIVERS)/indigo_agent_platesolver.a $(BUILD_DRIVERS)/indigo_agent_imager.a $(BUILD_DRIVERS)/indigo_agent_mount.a $(BUILD_DRIVERS)/indigo_ccd_simulator.a $(BUILD_DRIVERS)/indigo_mount_simulator.a
+
+$(INTEGRATION_BUILD)/test_agent_platesolver_polar_alignment: integration/test_agent_platesolver_polar_alignment.c test_runner.h $(PLATESOLVER_POLAR_ALIGNMENT_ARCHIVES) | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(PLATESOLVER_POLAR_ALIGNMENT_ARCHIVES) $(TEST_LDFLAGS) -lindigocat
+
+.PHONY: test-agent-platesolver-polar-alignment
+test-agent-platesolver-polar-alignment: check-lib $(INTEGRATION_BUILD)/test_agent_platesolver_polar_alignment
+	$(INTEGRATION_BUILD)/test_agent_platesolver_polar_alignment
 
 # The production Astrometry agent with the real astrometry.net solver, the Imager, Guider and Mount agents
 # and the CCD and mount simulators. Opt-in: it needs solve-field and image2xy installed and

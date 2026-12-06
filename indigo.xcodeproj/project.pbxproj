@@ -5978,6 +5978,7 @@
 		C0DE20261025000000000E31 /* test_test_runner.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_test_runner.c; sourceTree = "<group>"; };
 		C0DE2026102509324000000001 /* test_ccd_ptp_hw.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_ptp_hw.c; sourceTree = "<group>"; };
 		C0DE20261027A00100000002 /* test_agent_platesolver_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_platesolver_simulator.c; sourceTree = "<group>"; };
+		C0DE20261206A00100000001 /* test_agent_platesolver_polar_alignment.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_platesolver_polar_alignment.c; sourceTree = "<group>"; };
 		C0DE20261029A10000000001 /* compare_solvers.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = compare_solvers.py; sourceTree = "<group>"; };
 		C0DE20261101000000000314 /* test_harness_verdicts.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = test_harness_verdicts.py; sourceTree = "<group>"; };
 		C0DE20261101204146000001 /* test_agent_platesolver.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_agent_platesolver.c; sourceTree = "<group>"; };
@@ -14604,6 +14605,7 @@
 				C0DE20260928A00100000001 /* test_agent_astrometry_solver.c */,
 				C0DE20261101204146000001 /* test_agent_platesolver.c */,
 				C0DE20261027A00100000002 /* test_agent_platesolver_simulator.c */,
+				C0DE20261206A00100000001 /* test_agent_platesolver_polar_alignment.c */,
 				59609683178A3025966FEEB9 /* test_indigo_solver_tool.c */,
 				A4C1E0B52F0A6D3E00AA51F7 /* test_agent_auxiliary.c */,
 				C0DE20261123A00100000001 /* test_agent_auxiliary_simulator.c */,
