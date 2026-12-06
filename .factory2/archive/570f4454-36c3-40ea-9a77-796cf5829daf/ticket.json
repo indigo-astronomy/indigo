@@ -1,0 +1,401 @@
+{
+  "schema_version": 1,
+  "ticket_id": "570f4454-36c3-40ea-9a77-796cf5829daf",
+  "revision": 16,
+  "title": "indigo_system_alpaca: publish ObservingConditions StarFWHM as the standard AUX_WEATHER.SEEING",
+  "description": "The Alpaca ObservingConditions client (indigo_drivers/system_alpaca/indigo_system_alpaca_weather.c) publishes StarFWHM as the driver-specific AUX_WEATHER.X_STAR_FWHM [arcsec]. Commit 6fa07e2dd added the standard item AUX_WEATHER_SEEING_ITEM_NAME \"SEEING\" (FWHM in arcsec) to indigo_names.h. Replace X_STAR_FWHM with the standard SEEING item (same unit, no conversion), remove the X_STAR_FWHM name, update the file header mapping comment, bump the driver version, update indigo_docs/PROPERTIES.md (system_alpaca section and any custom-property list) and the existing system_alpaca tests (fake Alpaca device / integration tests under indigo_test) that check the weather items.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-06T08:40:57.067044Z",
+  "status": "closed",
+  "branch": "ticket/570f4454-36c3-40ea-9a77-796cf5829daf",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "98e895c8-8b8d-4f55-b256-9682b08758bf",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "32e8e807-e4ce-410f-b955-7d3dfa69bd78",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T08:41:23.184860Z",
+          "last_activity_at": "2026-12-06T08:45:16.141429Z",
+          "ended_at": "2026-12-06T08:45:16.141429Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 232956.569,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T08:41:23.184860Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/570f4454-36c3-40ea-9a77-796cf5829daf"
+        },
+        {
+          "at": "2026-12-06T08:45:16.141429Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 232956.569,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "d0ca969b-95d1-45fa-9224-52063fce5b11",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "886ed47f-2c2b-43af-869d-c953aeb8832a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-06T08:45:16.141462Z",
+          "last_activity_at": "2026-12-06T08:46:27.445343Z",
+          "ended_at": "2026-12-06T08:46:27.445343Z",
+          "outcome": {
+            "summary": "StarFWHM now maps to standard AUX_WEATHER.SEEING (AUX_WEATHER_SEEING_ITEM_NAME, indigo_names.h:925), same unit/range/format; X_STAR_FWHM define and header comment updated; no X_STAR_FWHM left in the tree (git grep, archive excluded). DRIVER_VERSION 0x03000005 -> 0x03000006 in indigo_system_alpaca_private.h (the real one). PROPERTIES.md system_alpaca section lists SEEING as standard, X_STAR_FWHM removed; standard AUX_WEATHER table already has SEEING. MIGRATION_STATUS.md untouched (correct, no migration). Tests updated in weather_cases.h (value, item metadata, absence, ordering, polling), omnisim and hw tests; driver, simulator, omnisim and hw test binaries build without warnings. INDIGO_TEST_CASE_FILTER=weather test_system_alpaca_simulator: 12 run, 12 passed, 0 failed. No defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 71303.881,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-06T08:45:16.141462Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-06T08:46:27.445343Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "StarFWHM now maps to standard AUX_WEATHER.SEEING (AUX_WEATHER_SEEING_ITEM_NAME, indigo_names.h:925), same unit/range/format; X_STAR_FWHM define and header comment updated; no X_STAR_FWHM left in the tree (git grep, archive excluded). DRIVER_VERSION 0x03000005 -> 0x03000006 in indigo_system_alpaca_private.h (the real one). PROPERTIES.md system_alpaca section lists SEEING as standard, X_STAR_FWHM removed; standard AUX_WEATHER table already has SEEING. MIGRATION_STATUS.md untouched (correct, no migration). Tests updated in weather_cases.h (value, item metadata, absence, ordering, polling), omnisim and hw tests; driver, simulator, omnisim and hw test binaries build without warnings. INDIGO_TEST_CASE_FILTER=weather test_system_alpaca_simulator: 12 run, 12 passed, 0 failed. No defects."
+        }
+      ],
+      "result": {
+        "summary": "StarFWHM now maps to standard AUX_WEATHER.SEEING (AUX_WEATHER_SEEING_ITEM_NAME, indigo_names.h:925), same unit/range/format; X_STAR_FWHM define and header comment updated; no X_STAR_FWHM left in the tree (git grep, archive excluded). DRIVER_VERSION 0x03000005 -> 0x03000006 in indigo_system_alpaca_private.h (the real one). PROPERTIES.md system_alpaca section lists SEEING as standard, X_STAR_FWHM removed; standard AUX_WEATHER table already has SEEING. MIGRATION_STATUS.md untouched (correct, no migration). Tests updated in weather_cases.h (value, item metadata, absence, ordering, polling), omnisim and hw tests; driver, simulator, omnisim and hw test binaries build without warnings. INDIGO_TEST_CASE_FILTER=weather test_system_alpaca_simulator: 12 run, 12 passed, 0 failed. No defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 71303.881,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "07f0cb06-323a-4846-89ea-be00e6d245e9",
+      "event": "ticket/created",
+      "at": "2026-12-06T08:40:57.067680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "4ec942b7-df06-4378-a552-9d5b961084ae",
+      "event": "ticket/confirmed",
+      "at": "2026-12-06T08:41:13.591436Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2ab187a5-6066-4c32-902b-83d768cffc9b",
+      "event": "task/progress",
+      "at": "2026-12-06T08:41:23.184986Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "98e895c8-8b8d-4f55-b256-9682b08758bf",
+      "text": "Implementation started on branch ticket/570f4454-36c3-40ea-9a77-796cf5829daf"
+    },
+    {
+      "event_id": "cea5e48c-3042-4e15-ab0e-f30481ce00c1",
+      "event": "ticket/started",
+      "at": "2026-12-06T08:41:23.185879Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/570f4454-36c3-40ea-9a77-796cf5829daf",
+      "base": "master"
+    },
+    {
+      "event_id": "427eddd1-76ac-4a21-90f2-3ed90080a1d8",
+      "event": "task/progress",
+      "at": "2026-12-06T08:42:04.514448Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "98e895c8-8b8d-4f55-b256-9682b08758bf",
+      "text": "Implementer launched",
+      "attempt_id": "32e8e807-e4ce-410f-b955-7d3dfa69bd78",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e3e0fd29-31d9-422a-b48f-d31c0a78a434",
+      "event": "task/progress",
+      "at": "2026-12-06T08:42:34.090848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "98e895c8-8b8d-4f55-b256-9682b08758bf",
+      "text": "Replacing X_STAR_FWHM with AUX_WEATHER.SEEING in driver, tests and PROPERTIES.md"
+    },
+    {
+      "event_id": "b8094c20-662d-4e68-9354-7e7bc15af2ae",
+      "event": "task/progress",
+      "at": "2026-12-06T08:44:00.538091Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "98e895c8-8b8d-4f55-b256-9682b08758bf",
+      "text": "Running system_alpaca simulator tests (weather filter) and compiling omnisim/hw tests"
+    },
+    {
+      "event_id": "4d7dffa7-e667-47ff-b014-aa25d52c0448",
+      "event": "task/progress",
+      "at": "2026-12-06T08:44:56.984163Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "98e895c8-8b8d-4f55-b256-9682b08758bf",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f9bd6aa1-71a3-401e-bf37-4422e0ff16d9",
+      "event": "task/progress",
+      "at": "2026-12-06T08:44:57.005416Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "98e895c8-8b8d-4f55-b256-9682b08758bf",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b7e11646-8739-42cf-b5b1-9b5a27b79523",
+      "event": "check/passed",
+      "at": "2026-12-06T08:44:57.010700Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b7d8da8415c01cae51e4129658a86ea88bd3e56b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "ede2b159-387d-4922-9efc-9703ce7e23ac",
+      "event": "task/progress",
+      "at": "2026-12-06T08:45:16.141528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d0ca969b-95d1-45fa-9224-52063fce5b11",
+      "text": "Review started"
+    },
+    {
+      "event_id": "489db46b-1762-457f-83c5-7d0303940b3b",
+      "event": "review/started",
+      "at": "2026-12-06T08:45:16.142073Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "821adedc-9df8-4ca1-ad3b-c9fc2a1f10b8",
+      "event": "task/progress",
+      "at": "2026-12-06T08:45:29.578042Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d0ca969b-95d1-45fa-9224-52063fce5b11",
+      "text": "Reviewer launched",
+      "attempt_id": "886ed47f-2c2b-43af-869d-c953aeb8832a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1f6245c2-83d5-4e29-af18-8d9734064935",
+      "event": "task/progress",
+      "at": "2026-12-06T08:45:48.571090Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d0ca969b-95d1-45fa-9224-52063fce5b11",
+      "text": "Building system_alpaca and running weather cases of its simulator test"
+    },
+    {
+      "event_id": "7f0bc425-81e3-4ada-896a-2d1f17898471",
+      "event": "task/progress",
+      "at": "2026-12-06T08:46:27.445419Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d0ca969b-95d1-45fa-9224-52063fce5b11",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "e4d75301-9862-407d-9aa6-b98b5de8ab0f",
+      "event": "review/passed",
+      "at": "2026-12-06T08:46:27.446035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d0ca969b-95d1-45fa-9224-52063fce5b11",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b7d8da8415c01cae51e4129658a86ea88bd3e56b"
+    },
+    {
+      "event_id": "2a3e0efc-95c4-4e03-96c1-9351bf297a0c",
+      "event": "ticket/note",
+      "at": "2026-12-06T09:03:31.743561Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-06, open point recorded: the SEEING item label stays 'Star FWHM [arcsec]' (aux_simulator uses 'Seeing (FWHM) [arcsec]'); clients reading AUX_WEATHER.X_STAR_FWHM from system_alpaca must switch to SEEING.",
+      "tokens": null
+    },
+    {
+      "event_id": "04e2e8fa-fe27-4689-a4fe-41a7a1ae0d85",
+      "event": "ticket/closed",
+      "at": "2026-12-06T09:03:33.236388Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-06T09:03:33.236361Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "f73414706931bcfd7ae8081a26a5d62437e2b8ee"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b7d8da8415c01cae51e4129658a86ea88bd3e56b",
+        "tree": "045b68f240593743fa9ed998331b22bcf2584bb2",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-06T08:44:57.004707Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/570f4454-36c3-40ea-9a77-796cf5829daf/045b68f24059-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "StarFWHM now maps to standard AUX_WEATHER.SEEING (AUX_WEATHER_SEEING_ITEM_NAME, indigo_names.h:925), same unit/range/format; X_STAR_FWHM define and header comment updated; no X_STAR_FWHM left in the tree (git grep, archive excluded). DRIVER_VERSION 0x03000005 -> 0x03000006 in indigo_system_alpaca_private.h (the real one). PROPERTIES.md system_alpaca section lists SEEING as standard, X_STAR_FWHM removed; standard AUX_WEATHER table already has SEEING. MIGRATION_STATUS.md untouched (correct, no migration). Tests updated in weather_cases.h (value, item metadata, absence, ordering, polling), omnisim and hw tests; driver, simulator, omnisim and hw test binaries build without warnings. INDIGO_TEST_CASE_FILTER=weather test_system_alpaca_simulator: 12 run, 12 passed, 0 failed. No defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b7d8da8415c01cae51e4129658a86ea88bd3e56b",
+        "tree": "045b68f240593743fa9ed998331b22bcf2584bb2",
+        "at": "2026-12-06T08:46:27.445319Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-06T09:03:31.742752Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-06, open point recorded: the SEEING item label stays 'Star FWHM [arcsec]' (aux_simulator uses 'Seeing (FWHM) [arcsec]'); clients reading AUX_WEATHER.X_STAR_FWHM from system_alpaca must switch to SEEING.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "f73414706931bcfd7ae8081a26a5d62437e2b8ee",
+      "tree": "045b68f240593743fa9ed998331b22bcf2584bb2",
+      "base": "master",
+      "at": "2026-12-06T09:03:33.123749Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-06T08:40:57.067044Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-06T08:41:13.591399Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 304260.45,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 22,
+    "sha256": "91882f23634189364a2efb0435f103deef4198b8cff31f68d5826c884c80a0f7"
+  }
+}
