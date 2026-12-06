@@ -111,21 +111,25 @@ extern "C" {
  */
 #define AUX_RAIN_DRY_ITEM												(AUX_RAIN_PROPERTY->items+2)
 
-/** AUX_CLOUD property pointer, property is optional (hidden by default), read-only light vector, the item of the current level is OK, the other items IDLE.
+/** AUX_CLOUD property pointer, property is optional (hidden by default), read-only light vector with the levels PHOTOMETRIC, CLEAR, CLOUDY and OVERCAST (best first), the item of the current level is OK, the other items IDLE.
  */
 #define AUX_CLOUD_PROPERTY											(AUX_CONTEXT->aux_cloud_property)
 
+/** AUX_CLOUD.PHOTOMETRIC property item pointer.
+ */
+#define AUX_CLOUD_PHOTOMETRIC_ITEM							(AUX_CLOUD_PROPERTY->items+0)
+
 /** AUX_CLOUD.CLEAR property item pointer.
  */
-#define AUX_CLOUD_CLEAR_ITEM										(AUX_CLOUD_PROPERTY->items+0)
+#define AUX_CLOUD_CLEAR_ITEM										(AUX_CLOUD_PROPERTY->items+1)
 
 /** AUX_CLOUD.CLOUDY property item pointer.
  */
-#define AUX_CLOUD_CLOUDY_ITEM										(AUX_CLOUD_PROPERTY->items+1)
+#define AUX_CLOUD_CLOUDY_ITEM										(AUX_CLOUD_PROPERTY->items+2)
 
 /** AUX_CLOUD.OVERCAST property item pointer.
  */
-#define AUX_CLOUD_OVERCAST_ITEM									(AUX_CLOUD_PROPERTY->items+2)
+#define AUX_CLOUD_OVERCAST_ITEM									(AUX_CLOUD_PROPERTY->items+3)
 
 /** AUX_SKY property pointer, property is optional (hidden by default), read-only light vector, the item of the current level is OK, the other items IDLE.
  */
@@ -183,13 +187,17 @@ extern "C" {
  */
 #define AUX_CLOUD_THRESHOLDS_PROPERTY						(AUX_CONTEXT->aux_cloud_thresholds_property)
 
+/** AUX_CLOUD_THRESHOLDS.PHOTOMETRIC property item pointer.
+ */
+#define AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM		(AUX_CLOUD_THRESHOLDS_PROPERTY->items+0)
+
 /** AUX_CLOUD_THRESHOLDS.CLEAR property item pointer.
  */
-#define AUX_CLOUD_CLEAR_THRESHOLD_ITEM					(AUX_CLOUD_THRESHOLDS_PROPERTY->items+0)
+#define AUX_CLOUD_CLEAR_THRESHOLD_ITEM					(AUX_CLOUD_THRESHOLDS_PROPERTY->items+1)
 
 /** AUX_CLOUD_THRESHOLDS.CLOUDY property item pointer.
  */
-#define AUX_CLOUD_CLOUDY_THRESHOLD_ITEM					(AUX_CLOUD_THRESHOLDS_PROPERTY->items+1)
+#define AUX_CLOUD_CLOUDY_THRESHOLD_ITEM					(AUX_CLOUD_THRESHOLDS_PROPERTY->items+2)
 
 /** AUX_SKY_THRESHOLDS property pointer, property is optional (hidden by default), property change request is fully handled by indigo_aux_change_property, saved by CONFIG.
  */
@@ -282,6 +290,20 @@ INDIGO_EXTERN float indigo_aux_sky_bortle(double sky_brightness);
  * @param level item of the current level, used only with INDIGO_OK_STATE
  */
 INDIGO_EXTERN void indigo_aux_set_condition(indigo_property *property, indigo_property_state state, indigo_item *level);
+
+/** Admit a change request of AUX_CLOUD_THRESHOLDS before its values are copied.
+ *
+ * The resulting thresholds must be in the order PHOTOMETRIC < CLEAR < CLOUDY. A request without the PHOTOMETRIC item,
+ * such as a configuration saved before the PHOTOMETRIC level existed, is applied with PHOTOMETRIC moved just below
+ * CLEAR (1 below it, not under the item minimum) when the current value would break the order. A request breaking the
+ * order is refused with indigo_reject_change() and the property keeps its values. A request to a BUSY property is
+ * left to the caller, which drops it.
+ * indigo_aux_change_property() calls it; a driver handling AUX_CLOUD_THRESHOLDS itself calls it first and returns if refused.
+ * @param device aux device
+ * @param property change request
+ * @return false if the request was refused, true if it may be copied
+ */
+INDIGO_EXTERN bool indigo_aux_admit_cloud_thresholds_change(indigo_device *device, indigo_property *property);
 
 /** Weather safety conditions, one per condition item of AUX_WEATHER_SAFETY.
  */

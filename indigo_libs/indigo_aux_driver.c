@@ -79,10 +79,15 @@ indigo_result indigo_aux_attach(indigo_device *device, const char* driver_name, 
 				return INDIGO_FAILED;
 			}
 			// -------------------------------------------------------------------------------- AUX_CLOUD
-			AUX_CLOUD_PROPERTY = aux_init_condition_property(device, AUX_CLOUD_PROPERTY_NAME, "Cloud condition", AUX_CLOUD_CLEAR_ITEM_NAME, "Clear", AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy", AUX_CLOUD_OVERCAST_ITEM_NAME, "Overcast");
+			AUX_CLOUD_PROPERTY = indigo_init_light_property(NULL, device->name, AUX_CLOUD_PROPERTY_NAME, AUX_WEATHER_GROUP, "Cloud condition", INDIGO_IDLE_STATE, 4);
 			if (AUX_CLOUD_PROPERTY == NULL) {
 				return INDIGO_FAILED;
 			}
+			AUX_CLOUD_PROPERTY->hidden = true;
+			indigo_init_light_item(AUX_CLOUD_PHOTOMETRIC_ITEM, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, "Photometric", INDIGO_IDLE_STATE);
+			indigo_init_light_item(AUX_CLOUD_CLEAR_ITEM, AUX_CLOUD_CLEAR_ITEM_NAME, "Clear", INDIGO_IDLE_STATE);
+			indigo_init_light_item(AUX_CLOUD_CLOUDY_ITEM, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (cirrus)", INDIGO_IDLE_STATE);
+			indigo_init_light_item(AUX_CLOUD_OVERCAST_ITEM, AUX_CLOUD_OVERCAST_ITEM_NAME, "Overcast", INDIGO_IDLE_STATE);
 			// -------------------------------------------------------------------------------- AUX_SKY
 			AUX_SKY_PROPERTY = aux_init_condition_property(device, AUX_SKY_PROPERTY_NAME, "Sky condition", AUX_SKY_DARK_ITEM_NAME, "Dark", AUX_SKY_LIGHT_ITEM_NAME, "Light", AUX_SKY_VERY_LIGHT_ITEM_NAME, "Very light");
 			if (AUX_SKY_PROPERTY == NULL) {
@@ -104,10 +109,14 @@ indigo_result indigo_aux_attach(indigo_device *device, const char* driver_name, 
 				return INDIGO_FAILED;
 			}
 			// -------------------------------------------------------------------------------- AUX_CLOUD_THRESHOLDS
-			AUX_CLOUD_THRESHOLDS_PROPERTY = aux_init_thresholds_property(device, AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, "Cloud thresholds (sky temperature °C)", AUX_CLOUD_CLEAR_ITEM_NAME, "Clear (below)", -15, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (below)", 0, -200, 200);
+			AUX_CLOUD_THRESHOLDS_PROPERTY = indigo_init_number_property(NULL, device->name, AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_THRESHOLDS_GROUP, "Cloud thresholds (sky temperature °C)", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
 			if (AUX_CLOUD_THRESHOLDS_PROPERTY == NULL) {
 				return INDIGO_FAILED;
 			}
+			AUX_CLOUD_THRESHOLDS_PROPERTY->hidden = true;
+			indigo_init_number_item(AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, "Photometric (below)", -200, 200, 0, -25);
+			indigo_init_number_item(AUX_CLOUD_CLEAR_THRESHOLD_ITEM, AUX_CLOUD_CLEAR_ITEM_NAME, "Clear (below)", -200, 200, 0, -15);
+			indigo_init_number_item(AUX_CLOUD_CLOUDY_THRESHOLD_ITEM, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (cirrus) (below)", -200, 200, 0, 0);
 			// -------------------------------------------------------------------------------- AUX_SKY_THRESHOLDS
 			AUX_SKY_THRESHOLDS_PROPERTY = aux_init_thresholds_property(device, AUX_SKY_THRESHOLDS_PROPERTY_NAME, "Sky darkness thresholds", AUX_SKY_DARK_ITEM_NAME, "Dark", 0, AUX_SKY_LIGHT_ITEM_NAME, "Light", 0, 0, 100000);
 			if (AUX_SKY_THRESHOLDS_PROPERTY == NULL) {
@@ -176,6 +185,9 @@ indigo_result indigo_aux_change_property(indigo_device *device, indigo_client *c
 		// -------------------------------------------------------------------------------- AUX_*_THRESHOLDS
 		for (int i = 0; i < (int)(sizeof(thresholds) / sizeof(thresholds[0])); i++) {
 			if (indigo_property_match_changeable(thresholds[i], property)) {
+				if (thresholds[i] == AUX_CLOUD_THRESHOLDS_PROPERTY && !indigo_aux_admit_cloud_thresholds_change(device, property)) {
+					return INDIGO_OK;
+				}
 				indigo_property_copy_values(thresholds[i], property, false);
 				thresholds[i]->state = INDIGO_OK_STATE;
 				indigo_update_property(device, thresholds[i], NULL);
@@ -200,6 +212,41 @@ indigo_result indigo_aux_detach(indigo_device *device) {
 	indigo_release_property(AUX_SKY_THRESHOLDS_PROPERTY);
 	indigo_release_property(AUX_WEATHER_SAFETY_PROPERTY);
 	return indigo_device_detach(device);
+}
+
+bool indigo_aux_admit_cloud_thresholds_change(indigo_device *device, indigo_property *property) {
+	assert(device != NULL);
+	assert(property != NULL);
+	if (AUX_CLOUD_THRESHOLDS_PROPERTY->state == INDIGO_BUSY_STATE) {
+		// The change branch of the driver drops a request to a BUSY property.
+		return true;
+	}
+	double photometric = AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.value;
+	double clear = AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value;
+	double cloudy = AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->number.value;
+	bool photometric_requested = false;
+	for (int i = 0; i < property->count; i++) {
+		indigo_item *item = property->items + i;
+		if (!strcmp(item->name, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME)) {
+			photometric = item->number.value;
+			photometric_requested = true;
+		} else if (!strcmp(item->name, AUX_CLOUD_CLEAR_ITEM_NAME)) {
+			clear = item->number.value;
+		} else if (!strcmp(item->name, AUX_CLOUD_CLOUDY_ITEM_NAME)) {
+			cloudy = item->number.value;
+		}
+	}
+	if (!photometric_requested && photometric >= clear) {
+		// A configuration saved before the PHOTOMETRIC level existed has CLEAR and CLOUDY only: they are applied and PHOTOMETRIC
+		// moves just below CLEAR.
+		photometric = fmax(clear - 1, AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.min);
+	}
+	if (!(photometric < clear && clear < cloudy)) {
+		indigo_reject_change(device, AUX_CLOUD_THRESHOLDS_PROPERTY, "Cloud thresholds must be PHOTOMETRIC < CLEAR < CLOUDY");
+		return false;
+	}
+	AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.value = AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.target = photometric;
+	return true;
 }
 
 void indigo_aux_set_condition(indigo_property *property, indigo_property_state state, indigo_item *level) {

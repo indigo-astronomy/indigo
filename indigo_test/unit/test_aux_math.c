@@ -230,6 +230,119 @@ static void condition_without_reading_or_sensor_has_no_level(void) {
 	}
 }
 
+// AUX_CLOUD has the levels PHOTOMETRIC, CLEAR, CLOUDY and OVERCAST, best first, and AUX_CLOUD_THRESHOLDS one
+// threshold per level below OVERCAST in the same order; the item macros name the matching items.
+static void cloud_condition_has_a_photometric_level(void) {
+	indigo_device storage = { .name = "Aux base class unit device" };
+	indigo_device *device = &storage;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_aux_attach(device, "aux-test", 1, INDIGO_INTERFACE_AUX_WEATHER));
+	ASSERT_EQ_INT(4, AUX_CLOUD_PROPERTY->count);
+	ASSERT_TRUE(AUX_CLOUD_PROPERTY->hidden);
+	ASSERT_STREQ(AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM->name);
+	ASSERT_STREQ(AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM->name);
+	ASSERT_STREQ(AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM->name);
+	ASSERT_STREQ(AUX_CLOUD_OVERCAST_ITEM_NAME, AUX_CLOUD_OVERCAST_ITEM->name);
+	ASSERT_STREQ("Cloudy (cirrus)", AUX_CLOUD_CLOUDY_ITEM->label);
+	ASSERT_TRUE(AUX_CLOUD_PHOTOMETRIC_ITEM == AUX_CLOUD_PROPERTY->items + 0);
+	ASSERT_TRUE(AUX_CLOUD_OVERCAST_ITEM == AUX_CLOUD_PROPERTY->items + 3);
+	ASSERT_EQ_INT(3, AUX_CLOUD_THRESHOLDS_PROPERTY->count);
+	ASSERT_TRUE(AUX_CLOUD_THRESHOLDS_PROPERTY->hidden);
+	ASSERT_EQ_INT(INDIGO_RW_PERM, AUX_CLOUD_THRESHOLDS_PROPERTY->perm);
+	ASSERT_STREQ(AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->name);
+	ASSERT_STREQ(AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLEAR_THRESHOLD_ITEM->name);
+	ASSERT_STREQ(AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->name);
+	ASSERT_STREQ("Cloudy (cirrus) (below)", AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->label);
+	ASSERT_NEAR(-25, AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.value, 0);
+	ASSERT_NEAR(-15, AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value, 0);
+	ASSERT_NEAR(0, AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->number.value, 0);
+	ASSERT_TRUE(AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.value < AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value);
+	ASSERT_TRUE(AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value < AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->number.value);
+	indigo_aux_set_condition(AUX_CLOUD_PROPERTY, INDIGO_OK_STATE, AUX_CLOUD_PHOTOMETRIC_ITEM);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, AUX_CLOUD_PHOTOMETRIC_ITEM->light.value);
+	ASSERT_EQ_INT(INDIGO_IDLE_STATE, AUX_CLOUD_CLEAR_ITEM->light.value);
+	ASSERT_EQ_INT(INDIGO_IDLE_STATE, AUX_CLOUD_CLOUDY_ITEM->light.value);
+	ASSERT_EQ_INT(INDIGO_IDLE_STATE, AUX_CLOUD_OVERCAST_ITEM->light.value);
+	indigo_aux_set_condition(AUX_CLOUD_PROPERTY, INDIGO_OK_STATE, AUX_CLOUD_OVERCAST_ITEM);
+	ASSERT_EQ_INT(INDIGO_IDLE_STATE, AUX_CLOUD_PHOTOMETRIC_ITEM->light.value);
+	ASSERT_EQ_INT(INDIGO_OK_STATE, AUX_CLOUD_OVERCAST_ITEM->light.value);
+	indigo_aux_detach(device);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
+static indigo_property *cloud_thresholds_request(indigo_device *device, int count, const char **names, const double *values) {
+	indigo_property *request = indigo_init_number_property(NULL, device->name, AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, NULL, NULL, INDIGO_OK_STATE, INDIGO_RW_PERM, count);
+	for (int i = 0; i < count; i++) {
+		indigo_init_number_item(request->items + i, names[i], NULL, -200, 200, 0, values[i]);
+	}
+	return request;
+}
+
+static bool cloud_thresholds_are(indigo_device *device, double photometric, double clear, double cloudy) {
+	return AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.value == photometric && AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value == clear && AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->number.value == cloudy;
+}
+
+// The cloud thresholds must stay in the order PHOTOMETRIC < CLEAR < CLOUDY: an ordered request is admitted, one breaking
+// the order (equal values included) is refused with ALERT and the old values; a request without PHOTOMETRIC, as from a
+// configuration saved before the level existed, is admitted with PHOTOMETRIC moved 1 below CLEAR when needed.
+static void cloud_thresholds_order_is_enforced(void) {
+	indigo_device storage = { .name = "Aux base class unit device" };
+	indigo_device *device = &storage;
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_aux_attach(device, "aux-test", 1, INDIGO_INTERFACE_AUX_WEATHER));
+	const char *all[] = { AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME };
+	const char *saved[] = { AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME };
+	// An ordered request is admitted; the caller copies it.
+	indigo_property *request = cloud_thresholds_request(device, 3, all, (const double[]){ -30, -20, -5 });
+	ASSERT_TRUE(indigo_aux_admit_cloud_thresholds_change(device, request));
+	ASSERT_EQ_INT(INDIGO_OK_STATE, AUX_CLOUD_THRESHOLDS_PROPERTY->state);
+	indigo_property_copy_values(AUX_CLOUD_THRESHOLDS_PROPERTY, request, false);
+	ASSERT_TRUE(cloud_thresholds_are(device, -30, -20, -5));
+	indigo_release_property(request);
+	// CLOUDY at or below CLEAR is refused, the values stay.
+	request = cloud_thresholds_request(device, 1, (const char *[]){ AUX_CLOUD_CLOUDY_ITEM_NAME }, (const double[]){ -25 });
+	ASSERT_FALSE(indigo_aux_admit_cloud_thresholds_change(device, request));
+	ASSERT_EQ_INT(INDIGO_ALERT_STATE, AUX_CLOUD_THRESHOLDS_PROPERTY->state);
+	ASSERT_TRUE(cloud_thresholds_are(device, -30, -20, -5));
+	indigo_release_property(request);
+	request = cloud_thresholds_request(device, 3, all, (const double[]){ -30, -20, -20 });
+	ASSERT_FALSE(indigo_aux_admit_cloud_thresholds_change(device, request));
+	ASSERT_TRUE(cloud_thresholds_are(device, -30, -20, -5));
+	indigo_release_property(request);
+	// An explicit PHOTOMETRIC at or above CLEAR is refused.
+	request = cloud_thresholds_request(device, 1, all, (const double[]){ -20 });
+	ASSERT_FALSE(indigo_aux_admit_cloud_thresholds_change(device, request));
+	ASSERT_TRUE(cloud_thresholds_are(device, -30, -20, -5));
+	indigo_release_property(request);
+	// A saved configuration without PHOTOMETRIC keeps its CLEAR and CLOUDY, PHOTOMETRIC moves below CLEAR.
+	AUX_CLOUD_THRESHOLDS_PROPERTY->state = INDIGO_OK_STATE;
+	request = cloud_thresholds_request(device, 2, saved, (const double[]){ -35, -10 });
+	ASSERT_TRUE(indigo_aux_admit_cloud_thresholds_change(device, request));
+	indigo_property_copy_values(AUX_CLOUD_THRESHOLDS_PROPERTY, request, false);
+	ASSERT_TRUE(cloud_thresholds_are(device, -36, -35, -10));
+	indigo_release_property(request);
+	// PHOTOMETRIC below CLEAR already is kept.
+	request = cloud_thresholds_request(device, 2, saved, (const double[]){ -15, 0 });
+	ASSERT_TRUE(indigo_aux_admit_cloud_thresholds_change(device, request));
+	indigo_property_copy_values(AUX_CLOUD_THRESHOLDS_PROPERTY, request, false);
+	ASSERT_TRUE(cloud_thresholds_are(device, -36, -15, 0));
+	indigo_release_property(request);
+	// A saved CLEAR not below CLOUDY is still refused.
+	request = cloud_thresholds_request(device, 2, saved, (const double[]){ 0, 0 });
+	ASSERT_FALSE(indigo_aux_admit_cloud_thresholds_change(device, request));
+	ASSERT_TRUE(cloud_thresholds_are(device, -36, -15, 0));
+	indigo_release_property(request);
+	// A BUSY property is left to the caller, which drops the request.
+	AUX_CLOUD_THRESHOLDS_PROPERTY->state = INDIGO_BUSY_STATE;
+	request = cloud_thresholds_request(device, 1, (const char *[]){ AUX_CLOUD_CLOUDY_ITEM_NAME }, (const double[]){ -50 });
+	ASSERT_TRUE(indigo_aux_admit_cloud_thresholds_change(device, request));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, AUX_CLOUD_THRESHOLDS_PROPERTY->state);
+	ASSERT_TRUE(cloud_thresholds_are(device, -36, -15, 0));
+	indigo_release_property(request);
+	indigo_aux_detach(device);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
 int main(void) {
 	const indigo_test_case tests[] = {
 		{ "dewpoint_matches_magnus_reference_values", dewpoint_matches_magnus_reference_values },
@@ -242,7 +355,9 @@ int main(void) {
 		{ "weather_safety_reports_changed_reasons", weather_safety_reports_changed_reasons },
 		{ "weather_safety_ignores_missing_items", weather_safety_ignores_missing_items },
 		{ "condition_level_is_the_only_ok_light", condition_level_is_the_only_ok_light },
-		{ "condition_without_reading_or_sensor_has_no_level", condition_without_reading_or_sensor_has_no_level }
+		{ "condition_without_reading_or_sensor_has_no_level", condition_without_reading_or_sensor_has_no_level },
+		{ "cloud_condition_has_a_photometric_level", cloud_condition_has_a_photometric_level },
+		{ "cloud_thresholds_order_is_enforced", cloud_thresholds_order_is_enforced }
 	};
 	return indigo_run_tests("aux math unit tests", tests, (int)(sizeof(tests) / sizeof(tests[0])));
 }

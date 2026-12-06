@@ -62,6 +62,17 @@ static bool change_number(const char *property, const char *item, double value) 
 	return indigo_change_number_property_1(&simulator_test_client, context.driver_case->device_name, property, item, value) == INDIGO_OK && wait_for_property_state_after(property, INDIGO_OK_STATE, revision);
 }
 
+static bool refuse_number(const char *property, const char *item, double value) {
+	unsigned revision = property_revision(property);
+	return indigo_change_number_property_1(&simulator_test_client, context.driver_case->device_name, property, item, value) == INDIGO_OK && wait_for_property_state_after(property, INDIGO_ALERT_STATE, revision);
+}
+
+// Moves all three cloud thresholds in one request, which keeps them in order where single changes could not.
+static bool change_cloud_thresholds(double photometric, double clear, double cloudy) {
+	unsigned revision = property_revision(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME);
+	return indigo_change_number_property(&simulator_test_client, context.driver_case->device_name, AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, 3, (const char *[]){ AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME }, (const double[]){ photometric, clear, cloudy }) == INDIGO_OK && wait_for_property_state_after(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, INDIGO_OK_STATE, revision);
+}
+
 static char safety_message[INDIGO_VALUE_SIZE];
 static atomic_int safety_message_count;
 
@@ -211,6 +222,86 @@ cleanup:
 	stop_serial_driver(&weather);
 }
 
+// AUX_CLOUD has four levels, best first; a sky temperature below the PHOTOMETRIC threshold (-20 C) is PHOTOMETRIC and safe.
+static void weather_cloud_levels(void) {
+	SERIAL_CHECK_TRUE(start_serial_driver(&weather, NULL));
+	indigo_property *cloud = find_cached_property(AUX_CLOUD_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(cloud != NULL && cloud->count == 4);
+	const char *levels[] = { AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME };
+	for (int i = 0; i < ARRAY_SIZE(levels); i++) {
+		SERIAL_CHECK_TRUE(!strcmp(levels[i], cloud->items[i].name));
+	}
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -20, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -10, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, 0, 0));
+	SERIAL_CHECK_TRUE(change_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, -25));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME));
+	SERIAL_CHECK_TRUE(safety_lights_are(INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE));
+	// The threshold itself is not PHOTOMETRIC: the levels are below their thresholds.
+	SERIAL_CHECK_TRUE(change_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, -20));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME));
+	// A changed PHOTOMETRIC threshold reclassifies the current reading at once.
+	SERIAL_CHECK_TRUE(change_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -15));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME));
+	SERIAL_CHECK_TRUE(change_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -20));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME));
+	SERIAL_CHECK_TRUE(change_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, -5));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME));
+	SERIAL_CHECK_TRUE(change_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, 0));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(INDIGO_ALERT_STATE, safety_light(AUX_WEATHER_SAFETY_CLOUDS_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(0, context.update_without_define_count);
+cleanup:
+	stop_serial_driver(&weather);
+}
+
+// The cloud thresholds must stay PHOTOMETRIC < CLEAR < CLOUDY: a change breaking the order is refused with ALERT, the
+// old values and no reclassification; a change without PHOTOMETRIC keeps its CLEAR and CLOUDY and moves PHOTOMETRIC
+// 1 below CLEAR when needed; several thresholds may move in one ordered request.
+static void weather_cloud_thresholds_order(void) {
+	SERIAL_CHECK_TRUE(start_serial_driver(&weather, NULL));
+	SERIAL_CHECK_TRUE(refuse_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -5));
+	SERIAL_CHECK_TRUE(refuse_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -10));
+	SERIAL_CHECK_TRUE(refuse_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, -10));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -20, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -10, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, 0, 0));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME));
+	SERIAL_CHECK_TRUE(change_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -25));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -26, 0));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME));
+	SERIAL_CHECK_TRUE(change_cloud_thresholds(-40, -30, -20));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME));
+	SERIAL_CHECK_EQ_INT(0, context.update_without_define_count);
+cleanup:
+	stop_serial_driver(&weather);
+}
+
+// The simulated sky brightness and seeing are reported in AUX_WEATHER and kept over a reconnect.
+static void weather_sky_brightness_and_seeing(void) {
+	SERIAL_CHECK_TRUE(start_serial_driver(&weather, NULL));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 21, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SEEING_ITEM_NAME, 2, 0));
+	indigo_item *seeing = find_cached_item("X_SIMULATION_PARAMETERS", AUX_WEATHER_SEEING_ITEM_NAME);
+	SERIAL_CHECK_TRUE(seeing != NULL && seeing->number.min == 0.1 && seeing->number.max == 20);
+	indigo_item *brightness = find_cached_item("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME);
+	SERIAL_CHECK_TRUE(brightness != NULL && brightness->number.min == 0 && brightness->number.max == 25);
+	SERIAL_CHECK_TRUE(change_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 18.5));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 18.5, 0));
+	SERIAL_CHECK_TRUE(change_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_SEEING_ITEM_NAME, 3.5));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SEEING_ITEM_NAME, 3.5, 0));
+	// The other readings and the dew point keep their places.
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, -15, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_DEWPOINT_ITEM_NAME, 2.58, 0.03));
+	disconnect_serial_device(&weather);
+	SERIAL_CHECK_TRUE(connect_serial_device(&weather, NULL));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, 18.5, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SEEING_ITEM_NAME, 3.5, 0));
+	SERIAL_CHECK_EQ_INT(0, context.update_without_define_count);
+cleanup:
+	stop_serial_driver(&weather);
+}
+
 static void weather_safety_each_condition(void) {
 	struct {
 		const char *input;
@@ -329,7 +420,7 @@ static void weather_safety_thresholds_take_effect(void) {
 	SERIAL_CHECK_TRUE(condition_is(AUX_RAIN_PROPERTY_NAME, AUX_RAIN_RAINING_ITEM_NAME));
 	SERIAL_CHECK_TRUE(last_safety_message_is("Unsafe: rain 0.0 mm/h at 0.0 mm/h"));
 	SERIAL_CHECK_TRUE(change_number(AUX_RAIN_THRESHOLDS_PROPERTY_NAME, AUX_RAIN_RAINING_ITEM_NAME, 1));
-	SERIAL_CHECK_TRUE(change_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, -20));
+	SERIAL_CHECK_TRUE(change_cloud_thresholds(-40, -30, -20));
 	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME));
 	SERIAL_CHECK_TRUE(last_safety_message_is("Unsafe: clouds -15.0 C above -20.0 C"));
 	SERIAL_CHECK_TRUE(change_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, 0));
@@ -426,6 +517,7 @@ static void weather_thresholds_saved_by_config(void) {
 	SERIAL_CHECK_TRUE(start_serial_driver(&weather, NULL));
 	online = true;
 	SERIAL_CHECK_TRUE(change_number(AUX_WIND_THRESHOLDS_PROPERTY_NAME, AUX_WIND_STRONG_ITEM_NAME, 7.5));
+	SERIAL_CHECK_TRUE(change_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -22));
 	SERIAL_CHECK_TRUE(save_configuration());
 	stop_serial_driver(&weather);
 	online = false;
@@ -433,11 +525,13 @@ static void weather_thresholds_saved_by_config(void) {
 	online = true;
 	// The bus loads the configuration when it attaches the device, and the thresholds are defined while disconnected.
 	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WIND_THRESHOLDS_PROPERTY_NAME, AUX_WIND_STRONG_ITEM_NAME, 7.5, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -22, 0));
 	// The restored threshold classifies the readings: 7.5 m/s is now STRONG.
 	SERIAL_CHECK_TRUE(change_number("X_SIMULATION_PARAMETERS", AUX_WEATHER_WIND_SPEED_ITEM_NAME, 8));
 	SERIAL_CHECK_TRUE(condition_is(AUX_WIND_PROPERTY_NAME, AUX_WIND_STRONG_ITEM_NAME));
 	// Leave the saved configuration at the default for the following cases.
 	SERIAL_CHECK_TRUE(change_number(AUX_WIND_THRESHOLDS_PROPERTY_NAME, AUX_WIND_STRONG_ITEM_NAME, 10));
+	SERIAL_CHECK_TRUE(change_number(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -20));
 	SERIAL_CHECK_TRUE(save_configuration());
 cleanup:
 	if (online) {
@@ -572,6 +666,9 @@ int main(void) {
 		{ "lifecycle_and_interfaces", lifecycle_and_interfaces },
 		{ "powerbox_outputs_and_telemetry", powerbox_outputs_and_telemetry },
 		{ "weather_readings_and_conditions", weather_readings_and_conditions },
+		{ "weather_cloud_levels", weather_cloud_levels },
+		{ "weather_sky_brightness_and_seeing", weather_sky_brightness_and_seeing },
+		{ "weather_cloud_thresholds_order", weather_cloud_thresholds_order },
 		{ "weather_safety_each_condition", weather_safety_each_condition },
 		{ "weather_safety_reasons", weather_safety_reasons },
 		{ "weather_safety_follows_connection", weather_safety_follows_connection },

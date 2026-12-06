@@ -299,6 +299,11 @@ static bool change_threshold(const char *property, const char *item, double valu
 	return indigo_change_number_property_1(&simulator_test_client, skyalert.device_name, property, item, value) == INDIGO_OK && wait_for_property_state_after(property, INDIGO_OK_STATE, revision);
 }
 
+static bool refuse_threshold(const char *property, const char *item, double value) {
+	unsigned revision = property_revision(property);
+	return indigo_change_number_property_1(&simulator_test_client, skyalert.device_name, property, item, value) == INDIGO_OK && wait_for_property_state_after(property, INDIGO_ALERT_STATE, revision);
+}
+
 static bool threshold_is(const char *property_name, const char *item_name, double value, double min, double max) {
 	indigo_item *item = find_cached_item(property_name, item_name);
 	if (item == NULL || item->number.value != value || item->number.min != min || item->number.max != max) {
@@ -639,6 +644,7 @@ static void conditions_and_safety_at_the_default_thresholds(void) {
 	SERIAL_CHECK_TRUE(bring_up_serial_driver(&skyalert));
 	online = true;
 	enumerate_simulator_device();
+	SERIAL_CHECK_TRUE(threshold_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -30, -200, 200));
 	SERIAL_CHECK_TRUE(threshold_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -20, -200, 200));
 	SERIAL_CHECK_TRUE(threshold_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, -10, -200, 200));
 	SERIAL_CHECK_TRUE(threshold_is(AUX_RAIN_THRESHOLDS_PROPERTY_NAME, AUX_RAIN_RAINING_ITEM_NAME, 800, 0, 1024));
@@ -671,7 +677,7 @@ cleanup:
 	stop_external_serial_simulator(&simulator);
 }
 
-// Every condition goes through its three levels as the readings change from poll to poll, and the verdict
+// Every condition goes through its levels as the readings change from poll to poll, and the verdict
 // names each unsafe condition: the raw rain and wind readings by name only, the others with value and limit.
 static void condition_levels_follow_the_readings(void) {
 	external_serial_simulator simulator = { 0 };
@@ -711,6 +717,12 @@ static void condition_levels_follow_the_readings(void) {
 	SERIAL_CHECK_TRUE(condition_is(AUX_SKY_PROPERTY_NAME, AUX_SKY_VERY_LIGHT_ITEM_NAME, INDIGO_OK_STATE));
 	SERIAL_CHECK_TRUE(condition_is(AUX_HUMIDITY_PROPERTY_NAME, AUX_HUMIDITY_DRY_ITEM_NAME, INDIGO_OK_STATE));
 	SERIAL_CHECK_TRUE(condition_is(AUX_WIND_PROPERTY_NAME, AUX_WIND_CALM_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(safety_is(INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE));
+	// The cloud measure has a fourth level: -25 - 10 = -35 C is at most the PHOTOMETRIC threshold, still safe.
+	revision = property_revision(AUX_CLOUD_PROPERTY_NAME);
+	SERIAL_CHECK_TRUE(set_readings(&simulator, LINE_SKY_TEMPERATURE, "-25", NULL));
+	SERIAL_CHECK_TRUE(wait_for_update_after(AUX_CLOUD_PROPERTY_NAME, revision));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, INDIGO_OK_STATE));
 	SERIAL_CHECK_TRUE(safety_is(INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE));
 	SERIAL_CHECK_EQ_INT(2, safety_message_count);
 cleanup:
@@ -808,6 +820,9 @@ static void threshold_changes_reclassify_at_once(void) {
 	SERIAL_CHECK_TRUE(start_serial_driver(&skyalert, simulator.port));
 	online = true;
 	SERIAL_CHECK_TRUE(safety_message_is(1, "Safe: all conditions within limits"));
+	// CLEAR must stay below CLOUDY; the -19 C cloud measure stays CLOUDY, so no new reason.
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -30));
+	SERIAL_CHECK_EQ_INT(1, safety_message_count);
 	static const struct {
 		const char *property;
 		const char *item;
@@ -843,7 +858,54 @@ static void threshold_changes_reclassify_at_once(void) {
 	SERIAL_CHECK_TRUE(condition_is(AUX_SKY_PROPERTY_NAME, AUX_SKY_LIGHT_ITEM_NAME, INDIGO_OK_STATE));
 	SERIAL_CHECK_TRUE(change_threshold(AUX_SKY_THRESHOLDS_PROPERTY_NAME, AUX_SKY_DARK_ITEM_NAME, 850));
 	SERIAL_CHECK_TRUE(condition_is(AUX_SKY_PROPERTY_NAME, AUX_SKY_DARK_ITEM_NAME, INDIGO_OK_STATE));
+	// The CLEAR and PHOTOMETRIC thresholds reclassify the -19.0 C cloud measure at once; all these levels are safe, so no new reason.
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -18));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -19));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -30));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -20));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE));
 	SERIAL_CHECK_EQ_INT(ARRAY_SIZE(steps) + 1, safety_message_count);
+cleanup:
+	if (online) {
+		stop_serial_driver(&skyalert);
+	}
+	stop_external_serial_simulator(&simulator);
+}
+
+// The cloud thresholds must stay PHOTOMETRIC < CLEAR < CLOUDY: a change breaking the order is refused with ALERT, the
+// old values and no reclassification; a change without PHOTOMETRIC, as from a configuration saved before the level
+// existed, keeps its CLEAR and CLOUDY and moves PHOTOMETRIC 1 below CLEAR when needed.
+static void cloud_thresholds_order(void) {
+	external_serial_simulator simulator = { 0 };
+	bool online = false;
+	safety_message_count = 0;
+	SERIAL_CHECK_TRUE(start_skyalert(&simulator, NULL));
+	SERIAL_CHECK_TRUE(set_readings(&simulator, LINE_TEMPERATURE, "20", LINE_SKY_BRIGHTNESS, "800", NULL));
+	SERIAL_CHECK_TRUE(start_serial_driver(&skyalert, simulator.port));
+	online = true;
+	SERIAL_CHECK_TRUE(safety_message_is(1, "Safe: all conditions within limits"));
+	// The cloud measure is 1 - 20 = -19 C, CLOUDY.
+	SERIAL_CHECK_TRUE(refuse_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -15));
+	SERIAL_CHECK_TRUE(refuse_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, -25));
+	SERIAL_CHECK_TRUE(threshold_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -30, -200, 200));
+	SERIAL_CHECK_TRUE(threshold_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -20, -200, 200));
+	SERIAL_CHECK_TRUE(threshold_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, -10, -200, 200));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(safety_is(INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE));
+	// CLEAR -30 alone is applied and PHOTOMETRIC follows it down.
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -30));
+	SERIAL_CHECK_TRUE(threshold_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -31, -200, 200));
+	SERIAL_CHECK_TRUE(threshold_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -30, -200, 200));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE));
+	// An ordered change with PHOTOMETRIC is applied as sent and reclassifies at once.
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -15));
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -19));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(1, safety_message_count);
 cleanup:
 	if (online) {
 		stop_serial_driver(&skyalert);
@@ -887,6 +949,7 @@ int main(void) {
 		{ "condition_levels_follow_the_readings", condition_levels_follow_the_readings },
 		{ "sensor_presence_failures_and_reconnect", sensor_presence_failures_and_reconnect },
 		{ "threshold_changes_reclassify_at_once", threshold_changes_reclassify_at_once },
+		{ "cloud_thresholds_order", cloud_thresholds_order },
 		{ "thresholds_saved_by_config", thresholds_saved_by_config }
 	};
 	// The thresholds are saved by CONFIG and loaded on attach, so a run uses a private home and neither

@@ -32,7 +32,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x0300000B
+#define DRIVER_VERSION       0x0300000C
 #define DRIVER_NAME          "indigo_aux_skyalert"
 #define DRIVER_LABEL         "Interactive Astronomy SkyAlert"
 #define AUX_DEVICE_NAME      "Interactive Astronomy SkyAlert"
@@ -162,6 +162,9 @@ static void skyalert_classify(indigo_device *device) {
 	double wind = AUX_WEATHER_WIND_SPEED_ITEM->number.value;
 	if (!cloud_valid) {
 		indigo_aux_set_condition(AUX_CLOUD_PROPERTY, cloud_seen ? INDIGO_ALERT_STATE : INDIGO_IDLE_STATE, NULL);
+	} else if (cloud <= AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.value) {
+		// The base class keeps the thresholds in the order PHOTOMETRIC < CLEAR < CLOUDY.
+		indigo_aux_set_condition(AUX_CLOUD_PROPERTY, INDIGO_OK_STATE, AUX_CLOUD_PHOTOMETRIC_ITEM);
 	} else if (cloud <= AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value) {
 		indigo_aux_set_condition(AUX_CLOUD_PROPERTY, INDIGO_OK_STATE, AUX_CLOUD_CLEAR_ITEM);
 	} else if (cloud <= AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->number.value) {
@@ -458,8 +461,9 @@ static indigo_result aux_attach(indigo_device *device) {
 		AUX_CLOUD_THRESHOLDS_PROPERTY->hidden = false;
 		//+ aux.AUX_CLOUD_THRESHOLDS.on_attach
 		INDIGO_COPY_VALUE(AUX_CLOUD_THRESHOLDS_PROPERTY->label, "Cloud thresholds (sky - ambient temperature) [C]");
+		indigo_init_number_item(AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, "Photometric (at most)", -200, 200, 0, -30);
 		indigo_init_number_item(AUX_CLOUD_CLEAR_THRESHOLD_ITEM, AUX_CLOUD_CLEAR_ITEM_NAME, "Clear (at most)", -200, 200, 0, -20);
-		indigo_init_number_item(AUX_CLOUD_CLOUDY_THRESHOLD_ITEM, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (at most)", -200, 200, 0, -10);
+		indigo_init_number_item(AUX_CLOUD_CLOUDY_THRESHOLD_ITEM, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (cirrus) (at most)", -200, 200, 0, -10);
 		//- aux.AUX_CLOUD_THRESHOLDS.on_attach
 		AUX_SKY_THRESHOLDS_PROPERTY->hidden = false;
 		//+ aux.AUX_SKY_THRESHOLDS.on_attach
@@ -495,6 +499,11 @@ static indigo_result aux_change_property(indigo_device *device, indigo_client *c
 		INDIGO_COPY_VALUES_PROCESS_CHANGE(AUX_RAIN_THRESHOLDS_PROPERTY, aux_rain_thresholds_handler);
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(AUX_CLOUD_THRESHOLDS_PROPERTY, property)) {
+		//+ aux.AUX_CLOUD_THRESHOLDS.on_change_request
+		if (!indigo_aux_admit_cloud_thresholds_change(device, property)) {
+			return INDIGO_OK;
+		}
+		//- aux.AUX_CLOUD_THRESHOLDS.on_change_request
 		INDIGO_COPY_VALUES_PROCESS_CHANGE(AUX_CLOUD_THRESHOLDS_PROPERTY, aux_cloud_thresholds_handler);
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(AUX_SKY_THRESHOLDS_PROPERTY, property)) {

@@ -40,7 +40,7 @@
 
 #pragma mark - Common definitions
 
-#define DRIVER_VERSION       0x03000012
+#define DRIVER_VERSION       0x03000013
 #define DRIVER_NAME          "indigo_aux_cloudwatcher"
 #define DRIVER_LABEL         "AAG CloudWatcher"
 #define AUX_DEVICE_NAME      "AAG CloudWatcher"
@@ -805,7 +805,10 @@ static void cloudwatcher_process_data(indigo_device *device, const cloudwatcher_
 	float k4 = X_SKY_CORRECTION_K4_ITEM->number.value;
 	float k5 = X_SKY_CORRECTION_K5_ITEM->number.value;
 	X_SENSOR_SKY_TEMPERATURE_ITEM->number.value = AUX_WEATHER_SKY_TEMPERATURE_ITEM->number.value = sky_temperature - ((k1 / 100.0) * (ir_sensor_temperature - k2 / 10.0) + (k3 / 100.0) * pow(exp(k4 / 1000 * ir_sensor_temperature), (k5 / 100.0)));
-	if (AUX_WEATHER_SKY_TEMPERATURE_ITEM->number.value <= AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value) {
+	// The base class keeps the thresholds in the order PHOTOMETRIC < CLEAR < CLOUDY.
+	if (AUX_WEATHER_SKY_TEMPERATURE_ITEM->number.value <= AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.value) {
+		indigo_aux_set_condition(AUX_CLOUD_PROPERTY, INDIGO_OK_STATE, AUX_CLOUD_PHOTOMETRIC_ITEM);
+	} else if (AUX_WEATHER_SKY_TEMPERATURE_ITEM->number.value <= AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value) {
 		indigo_aux_set_condition(AUX_CLOUD_PROPERTY, INDIGO_OK_STATE, AUX_CLOUD_CLEAR_ITEM);
 	} else if (AUX_WEATHER_SKY_TEMPERATURE_ITEM->number.value <= AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->number.value) {
 		indigo_aux_set_condition(AUX_CLOUD_PROPERTY, INDIGO_OK_STATE, AUX_CLOUD_CLOUDY_ITEM);
@@ -1353,8 +1356,9 @@ static indigo_result aux_attach(indigo_device *device) {
 		//+ aux.AUX_CLOUD_THRESHOLDS.on_attach
 		INDIGO_COPY_NAME(AUX_CLOUD_THRESHOLDS_PROPERTY->group, THRESHOLDS_GROUP);
 		INDIGO_COPY_VALUE(AUX_CLOUD_THRESHOLDS_PROPERTY->label, "Cloud thresholds (°C)");
+		indigo_init_number_item(AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, "Photometric (less than)", -200, 80, 0, -25);
 		indigo_init_number_item(AUX_CLOUD_CLEAR_THRESHOLD_ITEM, AUX_CLOUD_CLEAR_ITEM_NAME, "Clear (less than)", -200, 80, 0, -15);
-		indigo_init_number_item(AUX_CLOUD_CLOUDY_THRESHOLD_ITEM, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (less than)", -200, 80, 0, 0);
+		indigo_init_number_item(AUX_CLOUD_CLOUDY_THRESHOLD_ITEM, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (cirrus) (less than)", -200, 80, 0, 0);
 		//- aux.AUX_CLOUD_THRESHOLDS.on_attach
 		AUX_SKY_THRESHOLDS_PROPERTY->hidden = false;
 		//+ aux.AUX_SKY_THRESHOLDS.on_attach

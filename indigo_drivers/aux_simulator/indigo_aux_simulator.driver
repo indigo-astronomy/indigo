@@ -22,7 +22,7 @@ driver simulator {
 	label = "Auxiliary Simulators";
 	author = "Peter Polakovic <peter.polakovic@cloudmakers.eu>";
 	copyright = "Copyright (c) 2026 CloudMakers, s. r. o.";
-	version = 3;
+	version = 4;
 	multi_device_support = true;
 	data {
 		bool cover_open;
@@ -63,6 +63,7 @@ driver simulator {
 			return 0;
 		}
 		static void weather_refresh(indigo_device *device, bool publish) {
+			// X_SIMULATION_PARAMETERS lists the simulated readings in the item order of AUX_WEATHER.
 			for (int i = 0; i < WX_INPUT_PROPERTY->count; i++) {
 				WX_WEATHER_PROPERTY->items[i].number.value = WX_INPUT_PROPERTY->items[i].number.value;
 			}
@@ -72,17 +73,26 @@ driver simulator {
 			double gamma = log(fmax(humidity, 0.1) / 100) + 17.62 * temperature / (243.12 + temperature);
 			WX_DEWPOINT_ITEM->number.value = 243.12 * gamma / (17.62 - gamma);
 			double sky_temperature = WX_SKY_TEMPERATURE_ITEM->number.value;
-			int severity[INDIGO_AUX_SAFETY_CONDITION_COUNT];
-			// As in aux_cloudwatcher: CLEAR below the CLEAR threshold, CLOUDY below the CLOUDY one, OVERCAST otherwise.
-			severity[INDIGO_AUX_SAFETY_CLOUDS] = weather_severity(sky_temperature, AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->number.value, AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value);
-			severity[INDIGO_AUX_SAFETY_RAIN] = weather_severity(WX_RAIN_ITEM->number.value, AUX_RAIN_RAINING_THRESHOLD_ITEM->number.value, AUX_RAIN_WET_THRESHOLD_ITEM->number.value);
-			severity[INDIGO_AUX_SAFETY_WIND] = weather_severity(WX_WIND_SPEED_ITEM->number.value, AUX_WIND_STRONG_THRESHOLD_ITEM->number.value, AUX_WIND_MODERATE_THRESHOLD_ITEM->number.value);
-			severity[INDIGO_AUX_SAFETY_HUMIDITY] = weather_severity(humidity, AUX_HUMIDITY_HUMID_THRESHOLD_ITEM->number.value, AUX_HUMIDITY_NORMAL_THRESHOLD_ITEM->number.value);
-			// AUX_CLOUD lists the best level first, the other classifications the worst level first.
-			indigo_property *conditions[] = { AUX_CLOUD_PROPERTY, AUX_RAIN_PROPERTY, AUX_WIND_PROPERTY, AUX_HUMIDITY_PROPERTY };
-			for (int i = 0; i < INDIGO_AUX_SAFETY_CONDITION_COUNT; i++) {
-				int selected = i == INDIGO_AUX_SAFETY_CLOUDS ? severity[i] : 2 - severity[i];
-				indigo_aux_set_condition(conditions[i], INDIGO_OK_STATE, conditions[i]->items + selected);
+			// PHOTOMETRIC below the PHOTOMETRIC threshold, CLEAR below the CLEAR one, CLOUDY below the CLOUDY one, OVERCAST otherwise;
+			// the base class keeps the thresholds in the order PHOTOMETRIC < CLEAR < CLOUDY.
+			indigo_item *cloud = AUX_CLOUD_OVERCAST_ITEM;
+			if (sky_temperature < AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM->number.value) {
+				cloud = AUX_CLOUD_PHOTOMETRIC_ITEM;
+			} else if (sky_temperature < AUX_CLOUD_CLEAR_THRESHOLD_ITEM->number.value) {
+				cloud = AUX_CLOUD_CLEAR_ITEM;
+			} else if (sky_temperature < AUX_CLOUD_CLOUDY_THRESHOLD_ITEM->number.value) {
+				cloud = AUX_CLOUD_CLOUDY_ITEM;
+			}
+			indigo_aux_set_condition(AUX_CLOUD_PROPERTY, INDIGO_OK_STATE, cloud);
+			// The other classifications list the worst level first.
+			int severity[] = {
+				weather_severity(WX_RAIN_ITEM->number.value, AUX_RAIN_RAINING_THRESHOLD_ITEM->number.value, AUX_RAIN_WET_THRESHOLD_ITEM->number.value),
+				weather_severity(WX_WIND_SPEED_ITEM->number.value, AUX_WIND_STRONG_THRESHOLD_ITEM->number.value, AUX_WIND_MODERATE_THRESHOLD_ITEM->number.value),
+				weather_severity(humidity, AUX_HUMIDITY_HUMID_THRESHOLD_ITEM->number.value, AUX_HUMIDITY_NORMAL_THRESHOLD_ITEM->number.value)
+			};
+			indigo_property *conditions[] = { AUX_RAIN_PROPERTY, AUX_WIND_PROPERTY, AUX_HUMIDITY_PROPERTY };
+			for (int i = 0; i < (int)(sizeof(conditions) / sizeof(conditions[0])); i++) {
+				indigo_aux_set_condition(conditions[i], INDIGO_OK_STATE, conditions[i]->items + 2 - severity[i]);
 			}
 			WX_WEATHER_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_property *properties[] = { WX_WEATHER_PROPERTY, AUX_WIND_PROPERTY, AUX_RAIN_PROPERTY, AUX_CLOUD_PROPERTY, AUX_HUMIDITY_PROPERTY };
@@ -509,6 +519,22 @@ driver simulator {
 				max = 60;
 				step = 0;
 			}
+			item WX_INPUT_SKY_BRIGHTNESS {
+				name = AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME;
+				label = "Sky brightness [mag/arcsec^2]";
+				value = 21;
+				min = 0;
+				max = 25;
+				step = 0;
+			}
+			item WX_INPUT_SEEING {
+				name = AUX_WEATHER_SEEING_ITEM_NAME;
+				label = "Seeing (FWHM) [arcsec]";
+				value = 2;
+				min = 0.1;
+				max = 20;
+				step = 0;
+			}
 		}
 		number WX_WEATHER {
 			name = AUX_WEATHER_PROPERTY_NAME;
@@ -571,6 +597,22 @@ driver simulator {
 				max = 60;
 				step = 0;
 			}
+			item WX_SKY_BRIGHTNESS {
+				name = AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME;
+				label = "Sky brightness [mag/arcsec^2]";
+				value = 21;
+				min = 0;
+				max = 25;
+				step = 0;
+			}
+			item WX_SEEING {
+				name = AUX_WEATHER_SEEING_ITEM_NAME;
+				label = "Seeing (FWHM) [arcsec]";
+				value = 2;
+				min = 0.1;
+				max = 20;
+				step = 0;
+			}
 			item WX_DEWPOINT {
 				name = AUX_WEATHER_DEWPOINT_ITEM_NAME;
 				label = "Dew point [C]";
@@ -599,8 +641,14 @@ driver simulator {
 			hidden = false;
 			on_attach {
 				INDIGO_COPY_VALUE(AUX_CLOUD_THRESHOLDS_PROPERTY->label, "Cloud thresholds (sky temperature) [C]");
+				indigo_init_number_item(AUX_CLOUD_PHOTOMETRIC_THRESHOLD_ITEM, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, "Photometric (below)", -200, 200, 0, -20);
 				indigo_init_number_item(AUX_CLOUD_CLEAR_THRESHOLD_ITEM, AUX_CLOUD_CLEAR_ITEM_NAME, "Clear (below)", -200, 200, 0, -10);
-				indigo_init_number_item(AUX_CLOUD_CLOUDY_THRESHOLD_ITEM, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (below)", -200, 200, 0, 0);
+				indigo_init_number_item(AUX_CLOUD_CLOUDY_THRESHOLD_ITEM, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (cirrus) (below)", -200, 200, 0, 0);
+			}
+			on_change_request {
+				if (!indigo_aux_admit_cloud_thresholds_change(device, property)) {
+					return INDIGO_OK;
+				}
 			}
 			on_change {
 				if (IS_CONNECTED) {

@@ -235,6 +235,11 @@ static bool change_threshold(const char *property, const char *item, double valu
 	return indigo_change_number_property_1(&simulator_test_client, primary.device_name, property, item, value) == INDIGO_OK && wait_for_property_state_after(property, INDIGO_OK_STATE, revision);
 }
 
+static bool refuse_threshold(const char *property, const char *item, double value) {
+	unsigned revision = property_revision(property);
+	return indigo_change_number_property_1(&simulator_test_client, primary.device_name, property, item, value) == INDIGO_OK && wait_for_property_state_after(property, INDIGO_ALERT_STATE, revision);
+}
+
 // The first complete reading of every profile lands on AUX_WEATHER last, so
 // waiting for it gates all of the converted values of one polling cycle.
 static bool first_reading(void) {
@@ -571,6 +576,8 @@ static void weather_safety_each_condition(void) {
 	};
 	SERIAL_CHECK_TRUE(bring_up_serial_driver(&primary));
 	enumerate_simulator_device();
+	// CLEAR must stay below CLOUDY.
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -30));
 	for (int i = 0; i < ARRAY_SIZE(cases); i++) {
 		fprintf(stderr, "    condition %s\n", cases[i].safety_item);
 		SERIAL_CHECK_TRUE(change_threshold(cases[i].property, cases[i].item, cases[i].unsafe));
@@ -600,6 +607,8 @@ cleanup:
 static void weather_safety_back_to_safe(void) {
 	SERIAL_CHECK_TRUE(bring_up_serial_driver(&primary));
 	enumerate_simulator_device();
+	// CLEAR must stay below CLOUDY.
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -30));
 	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, -20));
 	SERIAL_CHECK_TRUE(connect_serial_device(&primary, aux_simulator.port));
 	SERIAL_CHECK_TRUE(first_reading());
@@ -730,6 +739,55 @@ cleanup:
 	aux_stop(&primary);
 }
 
+// The PHOTOMETRIC level is below CLEAR (-25 C by default); a corrected sky temperature at or below its threshold
+// is PHOTOMETRIC, which is safe. The normal profile reads -12.9 C.
+static void photometric_cloud_level(void) {
+	SERIAL_CHECK_TRUE(bring_up_serial_driver(&primary));
+	enumerate_simulator_device();
+	SERIAL_CHECK_TRUE(number_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -25, .001));
+	SERIAL_CHECK_TRUE(number_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -15, .001));
+	SERIAL_CHECK_TRUE(number_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, 0, .001));
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -10));
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -12));
+	SERIAL_CHECK_TRUE(connect_serial_device(&primary, aux_simulator.port));
+	SERIAL_CHECK_TRUE(first_reading());
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(4, find_cached_property(AUX_CLOUD_PROPERTY_NAME)->count);
+	SERIAL_CHECK_TRUE(safety_lights_are(INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE));
+	disconnect_serial_device(&primary);
+	// Just above the PHOTOMETRIC threshold the sky is CLEAR.
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -13));
+	SERIAL_CHECK_TRUE(connect_serial_device(&primary, aux_simulator.port));
+	SERIAL_CHECK_TRUE(first_reading());
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(0, context.update_without_define_count);
+cleanup:
+	aux_stop(&primary);
+}
+
+// The cloud thresholds must stay PHOTOMETRIC < CLEAR < CLOUDY: a change breaking the order is refused with ALERT and the
+// old values; a change without PHOTOMETRIC, as from a configuration saved before the level existed, keeps its CLEAR and
+// CLOUDY and moves PHOTOMETRIC 1 below CLEAR when needed.
+static void cloud_thresholds_order(void) {
+	SERIAL_CHECK_TRUE(bring_up_serial_driver(&primary));
+	enumerate_simulator_device();
+	SERIAL_CHECK_TRUE(refuse_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -10));
+	SERIAL_CHECK_TRUE(refuse_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, -15));
+	SERIAL_CHECK_TRUE(number_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -25, .001));
+	SERIAL_CHECK_TRUE(number_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -15, .001));
+	SERIAL_CHECK_TRUE(number_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, 0, .001));
+	SERIAL_CHECK_TRUE(change_threshold(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -30));
+	SERIAL_CHECK_TRUE(number_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -31, .001));
+	SERIAL_CHECK_TRUE(number_is(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -30, .001));
+	// The -12.9 C reading is CLOUDY by the new CLEAR threshold.
+	SERIAL_CHECK_TRUE(connect_serial_device(&primary, aux_simulator.port));
+	SERIAL_CHECK_TRUE(first_reading());
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(0, context.update_without_define_count);
+cleanup:
+	aux_stop(&primary);
+}
+
 // The unsafe humidity level defaults to 95 %, above the NORMAL level.
 static void humidity_threshold_defaults(void) {
 	SERIAL_CHECK_TRUE(bring_up_serial_driver(&primary));
@@ -792,6 +850,8 @@ int main(void) {
 		{ "weather_safety_humidity_presence_unknown", weather_safety_humidity_presence_unknown, "rh-first-lost" },
 		{ "weather_safety_anemometer_unknown_fitted", weather_safety_anemometer_unknown_fitted, "anemometer-late" },
 		{ "weather_safety_anemometer_unknown_absent", weather_safety_anemometer_unknown_absent, "anemometer-late-absent" },
+		{ "photometric_cloud_level", photometric_cloud_level, "normal" },
+		{ "cloud_thresholds_order", cloud_thresholds_order, "normal" },
 		{ "humidity_threshold_defaults", humidity_threshold_defaults, "normal" },
 		{ "thresholds_saved_by_config", thresholds_saved_by_config, "normal" },
 	};
