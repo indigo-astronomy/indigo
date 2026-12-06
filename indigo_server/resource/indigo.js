@@ -139,8 +139,9 @@ var app = Vue.createApp({
 				return;
 			if (!this.saveScript())
 				return;
+			/* AGENT_SCRIPTING_DELETE_SCRIPT is a text property; its NAME item selects the script by name. */
 			var values = {};
-			values[property.name] = true;
+			values['NAME'] = this.scriptPropertyName(property);
 			changeProperty('Scripting Agent', 'AGENT_SCRIPTING_DELETE_SCRIPT', values);
 			this.newScript();
 		},
