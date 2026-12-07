@@ -1,0 +1,413 @@
+{
+  "schema_version": 1,
+  "ticket_id": "87b32997-b733-4ed6-8f48-2a39100ed8d4",
+  "revision": 17,
+  "title": "indigo_aux_simulator: test that the Weather Station Simulator reports a clear, safe sky at its defaults",
+  "description": "Owner decision (2026-12-07): with its default settings, the Weather Station Simulator of indigo_aux_simulator must report CLEAR in AUX_CLOUD, not CLOUDY.\n\nFinding from scheduler ticket 7c344f70: at the defaults the simulator reports CLOUDY, so with the new scheduler @transparency (default clear) every scheduler task without the key waits. The implementer explained it as the default sky temperature -15 C against a CLEAR threshold of -15 C. The .driver source, however, initialises the thresholds to PHOTOMETRIC -20, CLEAR -10, CLOUDY 0 and the sky temperature (WX_INPUT_SKY_TEMPERATURE / WX_SKY_TEMPERATURE) to -15, which would be CLEAR. Investigate what is actually published at the defaults: a threshold initialisation overridden by the aux base class, the admit function, the order of attach and config load, or a different default.\n\nFix it in indigo_aux_simulator.driver so that a fresh start without a saved config reports CLEAR, with AUX_WEATHER_SAFETY safe. Keep PHOTOMETRIC reachable through X_SIMULATION_PARAMETERS. Regenerate with the unchanged indigo_generator and bump the version. Update PROPERTIES.md if a documented default changes. No README.md changes.\n\nTests: add or adjust a case in indigo_test/integration/test_aux_simulator.c asserting CLEAR at the defaults, and keep the scheduler and auxiliary agent suites that use the simulator green. Final run via python3 tools/run_driver_test.py aux_simulator (non-interactive simulator mode) per AGENTS.md; it records the README Testing line and TEST_SUMMARY.md, which is the allowed README change.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T11:40:02.593430Z",
+  "status": "closed",
+  "branch": "ticket/87b32997-b733-4ed6-8f48-2a39100ed8d4",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "scheduler_conditions"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "df138df4-6867-4121-82e5-480e1e4b7a43",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6d514835-35b6-48da-9003-888069548cd9",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T11:40:17.707709Z",
+          "last_activity_at": "2026-12-07T11:48:16.193867Z",
+          "ended_at": "2026-12-07T11:48:16.193867Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 478486.158,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T11:40:17.707709Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/87b32997-b733-4ed6-8f48-2a39100ed8d4"
+        },
+        {
+          "at": "2026-12-07T11:48:16.193867Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 478486.158,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "3db2009a-0d27-4cee-bec9-ea27743676a0",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1bede4e2-38e8-42d6-8a7c-ed4f0bfc2b2c",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T11:48:16.193924Z",
+          "last_activity_at": "2026-12-07T11:49:44.368523Z",
+          "ended_at": "2026-12-07T11:49:44.368523Z",
+          "outcome": {
+            "summary": "Verified independently: .driver and generated .c set thresholds -20/-10/0 in AUX_CLOUD_THRESHOLDS on_attach (overrides base -25/-15/0) and sky temperature -15 for input and reading, so defaults give CLEAR; classification uses strict below, -15 < -10 is CLEAR. A saved config would only restore thresholds the user saved, not a fresh start. New test weather_default_sky_is_clear asserts sky -15, all three thresholds, AUX_CLOUD CLEAR, safety OK and lights OK on a fresh private home; it fails if thresholds or defaults revert to base values. Reran test_aux_simulator: all pass. Diff is only that test, one README Testing line (23/23 -> 24/24 recorded by run_driver_test.py) and the matching TEST_SUMMARY.md row; no version bump is correct as no driver behavior changed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 88174.599,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T11:48:16.193924Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T11:49:44.368523Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Verified independently: .driver and generated .c set thresholds -20/-10/0 in AUX_CLOUD_THRESHOLDS on_attach (overrides base -25/-15/0) and sky temperature -15 for input and reading, so defaults give CLEAR; classification uses strict below, -15 < -10 is CLEAR. A saved config would only restore thresholds the user saved, not a fresh start. New test weather_default_sky_is_clear asserts sky -15, all three thresholds, AUX_CLOUD CLEAR, safety OK and lights OK on a fresh private home; it fails if thresholds or defaults revert to base values. Reran test_aux_simulator: all pass. Diff is only that test, one README Testing line (23/23 -> 24/24 recorded by run_driver_test.py) and the matching TEST_SUMMARY.md row; no version bump is correct as no driver behavior changed."
+        }
+      ],
+      "result": {
+        "summary": "Verified independently: .driver and generated .c set thresholds -20/-10/0 in AUX_CLOUD_THRESHOLDS on_attach (overrides base -25/-15/0) and sky temperature -15 for input and reading, so defaults give CLEAR; classification uses strict below, -15 < -10 is CLEAR. A saved config would only restore thresholds the user saved, not a fresh start. New test weather_default_sky_is_clear asserts sky -15, all three thresholds, AUX_CLOUD CLEAR, safety OK and lights OK on a fresh private home; it fails if thresholds or defaults revert to base values. Reran test_aux_simulator: all pass. Diff is only that test, one README Testing line (23/23 -> 24/24 recorded by run_driver_test.py) and the matching TEST_SUMMARY.md row; no version bump is correct as no driver behavior changed.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 88174.599,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ed508602-e457-46cf-96a3-1df15884f20c",
+      "event": "ticket/created",
+      "at": "2026-12-07T11:40:02.594076Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "514aa3c3-b850-43a5-9b61-07cd301da84b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T11:40:07.757230Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "318f41de-d59d-4da3-b8ef-6162c8f83766",
+      "event": "task/progress",
+      "at": "2026-12-07T11:40:17.707872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "df138df4-6867-4121-82e5-480e1e4b7a43",
+      "text": "Implementation started on branch ticket/87b32997-b733-4ed6-8f48-2a39100ed8d4"
+    },
+    {
+      "event_id": "a3b0c1dd-d5ec-4156-8ceb-ce6aa5eb9748",
+      "event": "ticket/started",
+      "at": "2026-12-07T11:40:17.708919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/87b32997-b733-4ed6-8f48-2a39100ed8d4",
+      "base": "scheduler_conditions"
+    },
+    {
+      "event_id": "3b5f5837-be85-49d8-b581-23d204ba9ecb",
+      "event": "task/progress",
+      "at": "2026-12-07T11:40:26.904836Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "df138df4-6867-4121-82e5-480e1e4b7a43",
+      "text": "Implementer launched",
+      "attempt_id": "6d514835-35b6-48da-9003-888069548cd9",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e72ee35a-09b4-4dc2-8b97-7b52baa71e63",
+      "event": "task/progress",
+      "at": "2026-12-07T11:41:05.907532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "df138df4-6867-4121-82e5-480e1e4b7a43",
+      "text": "Reproducing: building and running test_aux_simulator at baseline"
+    },
+    {
+      "event_id": "a115ff8f-5554-4c8c-ba44-db6b40b499e0",
+      "event": "task/progress",
+      "at": "2026-12-07T11:46:39.933819Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "df138df4-6867-4121-82e5-480e1e4b7a43",
+      "text": "Recorded run: tools/run_driver_test.py aux_simulator"
+    },
+    {
+      "event_id": "d9418bf0-5f49-46a7-8c32-7dfeb2486208",
+      "event": "ticket/note",
+      "at": "2026-12-07T11:47:54.298391Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (implementer): the CLOUDY report does not reproduce. Baseline f6521cb21 (scheduler_conditions == master), version 3.0.0.5: (a) test_aux_simulator weather_readings_and_conditions already asserted CLEAR at the defaults and passed 23/23; (b) a private indigo_server (-c- -w-, empty HOME) with aux_simulator + agent_auxiliary published Weather Station Simulator AUX_CLOUD=CLEAR, AUX_CLOUD_THRESHOLDS -20/-10/0, AUX_WEATHER_SAFETY all OK, and Auxiliary Agent AUX_CLOUD=CLEAR, AGENT_AUX_SAFETY SAFE after selecting it in FILTER_AUX_1_LIST. Root cause of the report: the scheduler implementer did not run the simulator (its note says so) and inferred CLOUDY from the aux base-class defaults in indigo_libs/indigo_aux_driver.c:117-119 (PHOTOMETRIC -25, CLEAR -15, CLOUDY 0), which the simulator's AUX_CLOUD_THRESHOLDS on_attach replaces with -20/-10/0 since version 3 (b4da07918). -15 C with CLEAR -15 would be CLOUDY, hence the comment in run_scheduler_simulators.py. No driver defect, so no .driver change, regeneration or version bump (AGENTS.md bumps only fixed drivers). Change: dedicated case weather_default_sky_is_clear in indigo_test/integration/test_aux_simulator.c (fresh private home: sky -15 C, thresholds -20/-10/0, AUX_CLOUD CLEAR, AUX_WEATHER_SAFETY OK with all lights OK). Recorded run: tools/run_driver_test.py aux_simulator 24/24 OK.",
+      "tokens": null
+    },
+    {
+      "event_id": "b407bde9-d177-43f8-bf02-d6e6b16e6a73",
+      "event": "task/progress",
+      "at": "2026-12-07T11:47:54.627439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "df138df4-6867-4121-82e5-480e1e4b7a43",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0dad7dc0-8525-403b-b5fc-c94a2c0abf7b",
+      "event": "task/progress",
+      "at": "2026-12-07T11:47:54.640822Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "df138df4-6867-4121-82e5-480e1e4b7a43",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b248995c-3fdb-43ec-b019-1987bfa4ecda",
+      "event": "check/passed",
+      "at": "2026-12-07T11:47:54.645700Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "abcb15bc05ccb9666774870a7ddaf5ac479fc651",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "74bdea65-e40b-43be-b1d2-a738fcb4428d",
+      "event": "task/progress",
+      "at": "2026-12-07T11:48:16.194034Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3db2009a-0d27-4cee-bec9-ea27743676a0",
+      "text": "Review started"
+    },
+    {
+      "event_id": "74a60bd2-cc45-4044-a1b6-7d31b038a911",
+      "event": "review/started",
+      "at": "2026-12-07T11:48:16.194732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f260b04f-61df-46ec-a3e7-b8da790f6061",
+      "event": "task/progress",
+      "at": "2026-12-07T11:48:19.942880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3db2009a-0d27-4cee-bec9-ea27743676a0",
+      "text": "Reviewer launched",
+      "attempt_id": "1bede4e2-38e8-42d6-8a7c-ed4f0bfc2b2c",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "621e25ca-1e37-4d34-9c4d-e0b86641a007",
+      "event": "task/progress",
+      "at": "2026-12-07T11:48:36.240046Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3db2009a-0d27-4cee-bec9-ea27743676a0",
+      "text": "Running test_aux_simulator build and suite"
+    },
+    {
+      "event_id": "ee407087-5c7c-4af8-9a78-9c4a4e959b60",
+      "event": "task/progress",
+      "at": "2026-12-07T11:49:44.368599Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3db2009a-0d27-4cee-bec9-ea27743676a0",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "71271253-0444-4fd7-8b72-6a7833ad1b8e",
+      "event": "review/passed",
+      "at": "2026-12-07T11:49:44.369215Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3db2009a-0d27-4cee-bec9-ea27743676a0",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "abcb15bc05ccb9666774870a7ddaf5ac479fc651"
+    },
+    {
+      "event_id": "3c84ec04-c624-4c84-a9b0-7e662bfc66fc",
+      "event": "ticket/title_changed",
+      "at": "2026-12-07T11:51:32.661850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_aux_simulator: the Weather Station Simulator must report a clear sky at its default settings",
+      "title": "indigo_aux_simulator: test that the Weather Station Simulator reports a clear, safe sky at its defaults"
+    },
+    {
+      "event_id": "74972e2f-8def-4eb6-9aa2-bcb347e7f389",
+      "event": "ticket/closed",
+      "at": "2026-12-07T11:51:44.091035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T11:51:44.090979Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "00ef3cfdb0dde9ac8d0db2f89b0874ff1c9b0254"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_conditions",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "abcb15bc05ccb9666774870a7ddaf5ac479fc651",
+        "tree": "0da70960abb8b002befa0e26d7647db58b35d43c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T11:47:54.640101Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/87b32997-b733-4ed6-8f48-2a39100ed8d4/0da70960abb8-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Verified independently: .driver and generated .c set thresholds -20/-10/0 in AUX_CLOUD_THRESHOLDS on_attach (overrides base -25/-15/0) and sky temperature -15 for input and reading, so defaults give CLEAR; classification uses strict below, -15 < -10 is CLEAR. A saved config would only restore thresholds the user saved, not a fresh start. New test weather_default_sky_is_clear asserts sky -15, all three thresholds, AUX_CLOUD CLEAR, safety OK and lights OK on a fresh private home; it fails if thresholds or defaults revert to base values. Reran test_aux_simulator: all pass. Diff is only that test, one README Testing line (23/23 -> 24/24 recorded by run_driver_test.py) and the matching TEST_SUMMARY.md row; no version bump is correct as no driver behavior changed.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "abcb15bc05ccb9666774870a7ddaf5ac479fc651",
+        "tree": "0da70960abb8b002befa0e26d7647db58b35d43c",
+        "at": "2026-12-07T11:49:44.368498Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-07T11:47:54.297837Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (implementer): the CLOUDY report does not reproduce. Baseline f6521cb21 (scheduler_conditions == master), version 3.0.0.5: (a) test_aux_simulator weather_readings_and_conditions already asserted CLEAR at the defaults and passed 23/23; (b) a private indigo_server (-c- -w-, empty HOME) with aux_simulator + agent_auxiliary published Weather Station Simulator AUX_CLOUD=CLEAR, AUX_CLOUD_THRESHOLDS -20/-10/0, AUX_WEATHER_SAFETY all OK, and Auxiliary Agent AUX_CLOUD=CLEAR, AGENT_AUX_SAFETY SAFE after selecting it in FILTER_AUX_1_LIST. Root cause of the report: the scheduler implementer did not run the simulator (its note says so) and inferred CLOUDY from the aux base-class defaults in indigo_libs/indigo_aux_driver.c:117-119 (PHOTOMETRIC -25, CLEAR -15, CLOUDY 0), which the simulator's AUX_CLOUD_THRESHOLDS on_attach replaces with -20/-10/0 since version 3 (b4da07918). -15 C with CLEAR -15 would be CLOUDY, hence the comment in run_scheduler_simulators.py. No driver defect, so no .driver change, regeneration or version bump (AGENTS.md bumps only fixed drivers). Change: dedicated case weather_default_sky_is_clear in indigo_test/integration/test_aux_simulator.c (fresh private home: sky -15 C, thresholds -20/-10/0, AUX_CLOUD CLEAR, AUX_WEATHER_SAFETY OK with all lights OK). Recorded run: tools/run_driver_test.py aux_simulator 24/24 OK.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "00ef3cfdb0dde9ac8d0db2f89b0874ff1c9b0254",
+      "tree": "0da70960abb8b002befa0e26d7647db58b35d43c",
+      "base": "scheduler_conditions",
+      "at": "2026-12-07T11:51:43.898580Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T11:40:02.593430Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T11:40:07.757201Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 566660.757,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 23,
+    "sha256": "750cdee36dc1ea5306578e251992655d2f8a69949465efb1eb846994d3a3d1f3"
+  }
+}
