@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "aba9cb4d-b1e5-4898-9158-8bbcfaa5fdc3",
+  "revision": 1,
+  "title": "Guider Agent: streaming acquisition and dark frame subtraction",
+  "description": "Add streaming acquisition and dark frame subtraction to the Guider Agent (indigo_drivers/agent_guider/indigo_agent_guider.c).\n\nMotivation: forum thread \"MCP Agent\" (https://bb.cloudmakers.eu/viewtopic.php?t=1416, post p=11278). A user with an SBIG ST-7XE and an AO-7 (move settles in about 10 ms) built his own AO agent with streaming and dark subtraction, because the Guider Agent loop is too slow for fast AO correction and warm pixels on a small guide sensor (TC211) confuse the star detector. The Guider Agent now drives AO through AGENT_GUIDER_OUTPUT (GUIDER / AO / BOTH), so both features belong there.\n\nCurrent state (source inspection):\n- capture_frame() (around line 917) requests one CCD_EXPOSURE per guiding cycle; the agent never uses CCD_STREAMING. Per-frame overhead of exposure start, download and BLOB transfer limits the loop rate.\n- The agent has no dark frame handling. Star selection (indigo_find_stars_precise_clipped) and the centroid/donuts digests run on the raw frame, so hot or warm pixels can be selected as stars or bias the centroid.\n\nRequested behavior:\n1. Streaming: an optional acquisition mode in which the guiding, and at least the AO guiding loop, consumes frames from CCD_STREAMING of the selected camera instead of single exposures, with frame-by-frame correction. Define how calibration, preview, dithering, settle detection, abort and camera disconnect behave in this mode; fall back to single exposures when the camera has no CCD_STREAMING. Corrections must not queue up behind frames (drop or skip stale frames rather than accumulate latency).\n2. Darks: acquiring a master dark for the current exposure, binning and frame (shutter closed where the camera supports CCD_FRAME_TYPE DARK; otherwise ask the user to cover the scope), storing it per camera/exposure/binning, subtracting it from each guiding frame before star detection and digest, and invalidating it when exposure, binning, frame size or camera change. Expose its state and a way to clear it.\n3. Property additions follow the repository rules: names with the AGENT_GUIDER_ prefix, update indigo_docs/PROPERTIES.md in the same change, and bump the agent version.\n\nTests: extend indigo_test/integration/test_agent_guider.c (CCD simulator, AO simulator) to cover streaming guiding with GUIDER, AO and BOTH outputs, fallback without CCD_STREAMING, abort and disconnect during streaming, dark acquisition, invalidation on parameter change, and that a frame with injected hot pixels selects the real star only with the dark applied.\n\nOpen design points for the design stage: whether streaming applies to GUIDER output (mount pulse durations usually exceed frame intervals) or only to AO; dark storage (memory only or persisted to disk); whether dark acquisition is a new AGENT_START_PROCESS item or a separate property; measured loop rate target, to be reported with simulator timings.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-06T19:45:30.118296Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "ba749397-2145-473c-9ae2-33024262b7a5",
+      "event": "ticket/created",
+      "at": "2026-12-06T19:45:30.119003Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "full"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "high",
+  "flow": {
+    "profile": "full"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "full",
+    "at": "2026-12-06T19:45:30.118296Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "073878e7de6d431187fddcc91274fe495ab458d02e90a5bed6a57988e760e510"
+  }
+}

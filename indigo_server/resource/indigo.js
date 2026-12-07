@@ -24,6 +24,9 @@ var app = Vue.createApp({
 			imagerFocuserMotionButton: null,
 			imagerFocuserMotionState: "Idle",
 			imagerFocuserMotionActive: false,
+			rotatorMotionButton: null,
+			rotatorMotionState: "Idle",
+			rotatorMotionActive: false,
 			currentCoordinates: null,
 			targetCoordinates: null,
 			objectCoordinates: null,
@@ -139,8 +142,9 @@ var app = Vue.createApp({
 				return;
 			if (!this.saveScript())
 				return;
+			/* AGENT_SCRIPTING_DELETE_SCRIPT is a text property; its NAME item selects the script by name. */
 			var values = {};
-			values[property.name] = true;
+			values['NAME'] = this.scriptPropertyName(property);
 			changeProperty('Scripting Agent', 'AGENT_SCRIPTING_DELETE_SCRIPT', values);
 			this.newScript();
 		},
