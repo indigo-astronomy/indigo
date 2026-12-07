@@ -33,3 +33,4 @@ Driver is developed and tested with:
 ## Testing
 
 - 2026-10-19 09:53 3.0.0.10 mac arm64 fake SDK 14/14 OK
+- 2026-12-07 06:50 3.0.0.10 linux x64 fake SDK 14/14 OK

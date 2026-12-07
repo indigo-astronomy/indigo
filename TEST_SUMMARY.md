@@ -81,6 +81,7 @@
 |  | 2026-10-25 03:16 | 3.0.0.7 | linux x64 | simulator | 30 / 30 | ✅ OK |
 |  | 2026-11-02 18:49 | 3.0.0.8 | mac arm64 | simulator | 30 / 30 | ✅ OK |
 | aux_joystick | 2026-10-19 09:53 | 3.0.0.10 | mac arm64 | fake SDK | 14 / 14 | ✅ OK |
+|  | 2026-12-07 06:50 | 3.0.0.10 | linux x64 | fake SDK | 14 / 14 | ✅ OK |
 | aux_mgbox | 2026-09-27 07:47 | 3.0.0.13 | linux x64 | simulator | 35 / 35 | ✅ OK |
 |  | 2026-09-27 20:51 | 3.0.0.13 | mac arm64 | simulator | 35 / 35 | ✅ OK |
 | aux_ppb | 2026-09-27 06:05 | 3.0.0.31 | linux x64 | simulator | 32 / 32 | ✅ OK |
