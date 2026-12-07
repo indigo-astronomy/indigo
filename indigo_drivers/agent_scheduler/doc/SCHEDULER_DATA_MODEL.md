@@ -60,7 +60,7 @@ The agent keeps one record store. A record is a run or an event:
 | `state` | `PLANNED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `PREEMPTED`, `ABORTED`, `UNSAFE`; for events `ACTIVE`, `ENDED` |
 | `done`, `repeat` | `<done>/<repeat>`: the successful runs of the task's repeat count, before a planned or running run and after a finished one; none (`-`) for hooks and events |
 | `quality` | the run quality of the strategies in percent: expected for a planned or running run, achieved for a finished one (the expected one when the sky grid no longer covers its start); none (`-`) without `@target` |
-| `reason` | the free text: the failure reason, `by <urgent task>`, `deleted`, `unsafe conditions`, `did not stop in time`, `agent stopped`, `meridian flip` for a planned run, the reason of an event; at most 511 bytes, tabs and line breaks become spaces |
+| `reason` | the free text: the failure reason, `by <urgent task>`, the failed sky condition of a run aborted by `@conditions abort` such as `transparency: cirrus, task requires clear`, `deleted`, `unsafe conditions`, `did not stop in time`, `agent stopped`, `meridian flip` for a planned run, the reason of an event; at most 511 bytes, tabs and line breaks become spaces |
 
 The store has four parts:
 

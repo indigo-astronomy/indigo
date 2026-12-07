@@ -165,6 +165,23 @@ double indigo_scheduler_flip_loss(const scheduler_sky_grid *sky, const scheduler
 	return flip->penalty + wait;
 }
 
+// the measured seeing allows a start: the airmass of the target at the start is within the limit of the current zenith seeing, which the plan assumes to persist
+static bool seeing_ok(const plan_context *ctx, int i, time_t start) {
+	const scheduler_plan_task *task = ctx->tasks + i;
+	if (task->seeing_airmass <= 0) {
+		return true;
+	}
+	double airmass = scheduler_conditions_airmass(ctx->sky, task->target, task->header, start);
+	return airmass <= 0 || airmass <= task->seeing_airmass;
+}
+
+// a run of the task may start: the sky constraints hold for its duration and the measured seeing allows the start
+static bool start_ok(const plan_context *ctx, int i, time_t start) {
+	const char *reason;
+	const scheduler_plan_task *task = ctx->tasks + i;
+	return indigo_scheduler_points_ok(ctx->sky, task->points, task->header, start, start + task->duration, &reason) && seeing_ok(ctx, i, start);
+}
+
 static void init_context(plan_context *ctx, const scheduler_sky_grid *sky, const scheduler_plan_task *tasks, int count, const scheduler_plan_hook *hooks, int hook_count, time_t now, time_t end, double setting_weight, double altitude_weight) {
 	ctx->sky = sky;
 	ctx->tasks = tasks;
@@ -195,7 +212,7 @@ static int init_state(const plan_context *ctx, plan_state *state, scheduler_plan
 	const scheduler_plan_hook *hooks = ctx->hooks;
 	time_t now = ctx->now;
 	for (int i = 0; i < ctx->count; i++) {
-		state->runs_left[i] = tasks[i].selectable ? tasks[i].runs_left : 0;
+		state->runs_left[i] = tasks[i].selectable && !tasks[i].conditions_blocked ? tasks[i].runs_left : 0;
 		state->available_from[i] = tasks[i].available_from;
 		state->urgent_order[i] = state->available_from[i] > now ? ctx->requeue_base + (unsigned long)(state->available_from[i] - now) : tasks[i].urgent_order;
 	}
@@ -285,6 +302,10 @@ static int simulate(const plan_context *ctx, plan_state *state, scheduler_plan_r
 					ctx->ineligible_from[i] = t;
 					ctx->ineligible_until[i] = start > 0 ? start : ctx->end + 1;
 				}
+				continue;
+			}
+			// the seeing changes with the airmass of the target, the search for the next start goes on at the next step
+			if (!seeing_ok(ctx, i, t)) {
 				continue;
 			}
 			// the same order as the scheduler: urgent tasks as submitted, then the highest score, ties to the earlier task
@@ -512,8 +533,7 @@ static void vis_table(vis_context *vc, int i) {
 	double best = VIS_NONE;
 	for (int g = 0; g < vc->minutes; g++) {
 		time_t start = vc->base + (time_t)g * VIS_STEP;
-		const char *reason;
-		vc->ok[i][g] = start < ctx->end && indigo_scheduler_points_ok(ctx->sky, task->points, task->header, start, start + task->duration, &reason);
+		vc->ok[i][g] = start < ctx->end && start_ok(ctx, i, start);
 		vc->value[i][g] = 0;
 		if (vc->ok[i][g] || urgent) {
 			vc->value[i][g] = vis_run_gain(ctx, i, start);
@@ -1185,9 +1205,8 @@ static void vis_starts(const vis_context *vc, const vis_order *order, time_t *st
 		}
 		if (target < grid && (run->pin >= 0 || grid - grid_x < VIS_STEP)) {
 			time_t from = seen[i] ? last_end[i] + task->header->repeat_every * 60 : vc->state->available_from[i];
-			const char *reason;
 			// an urgent run keeps its COMPACT start whatever the constraints say; another run does not start earlier into a meridian flip its whole minute avoids
-			if (target >= from && target < ctx->end && (run->pin >= 0 || (indigo_scheduler_points_ok(ctx->sky, task->points, task->header, target, target + task->duration, &reason) && indigo_scheduler_flip_loss(ctx->sky, task->target, task->header, target, task->duration, ctx->flip) <= indigo_scheduler_flip_loss(ctx->sky, task->target, task->header, grid, task->duration, ctx->flip)))) {
+			if (target >= from && target < ctx->end && (run->pin >= 0 || (start_ok(ctx, i, target) && indigo_scheduler_flip_loss(ctx->sky, task->target, task->header, target, task->duration, ctx->flip) <= indigo_scheduler_flip_loss(ctx->sky, task->target, task->header, grid, task->duration, ctx->flip)))) {
 				start = target;
 			}
 		}
@@ -1225,8 +1244,7 @@ static bool vis_exact_starts(const vis_context *vc, const vis_order *order, time
 				return false;
 			}
 		}
-		const char *reason;
-		if (start < from || start >= ctx->end || !indigo_scheduler_points_ok(ctx->sky, task->points, task->header, start, start + task->duration, &reason)) {
+		if (start < from || start >= ctx->end || !start_ok(ctx, i, start)) {
 			return false;
 		}
 		seen[i] = true;

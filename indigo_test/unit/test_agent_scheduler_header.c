@@ -356,6 +356,48 @@ static void test_hook_priority_rejects_scheduling_keys(void) {
 	ASSERT_TRUE(parse("// @task A\n// @priority low\n// @repeat 2\n// @retry 1\n// @twilight civil\n" BODY));
 }
 
+// the measured sky conditions: @transparency, @sky, @seeing and @conditions, their defaults and ranges
+static void test_sky_condition_keys(void) {
+	ASSERT_TRUE(parse("// @task A\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_TRANSPARENCY_CLEAR, header.transparency);
+	ASSERT_FALSE(header.has_sky);
+	ASSERT_FALSE(header.has_seeing);
+	ASSERT_FALSE(header.conditions_abort);
+	ASSERT_TRUE(parse("// @task A\n// @transparency photometric\n// @sky > 20.5\n// @seeing < 1.5\n// @conditions abort\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_TRANSPARENCY_PHOTOMETRIC, header.transparency);
+	ASSERT_TRUE(header.has_sky);
+	ASSERT_NEAR(20.5, header.min_sky, 1e-9);
+	ASSERT_TRUE(header.has_seeing);
+	ASSERT_NEAR(1.5, header.max_seeing, 1e-9);
+	ASSERT_TRUE(header.conditions_abort);
+	ASSERT_TRUE(parse("// @task A\n// @TRANSPARENCY Cirrus\n// @sky >=0\n// @seeing <=5\n// @Conditions CONTINUE\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_TRANSPARENCY_CIRRUS, header.transparency);
+	ASSERT_NEAR(0, header.min_sky, 1e-9);
+	ASSERT_NEAR(5, header.max_seeing, 1e-9);
+	ASSERT_FALSE(header.conditions_abort);
+	ASSERT_TRUE(parse("// @task A\n// @transparency any\n// @sky > 25\n// @seeing < 0\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_TRANSPARENCY_ANY, header.transparency);
+	ASSERT_NEAR(25, header.min_sky, 1e-9);
+	// @seeing does not require @target
+	ASSERT_FALSE(header.has_target);
+	assert_rejected("// @task A\n// @transparency overcast\n" BODY, "line 2: @transparency: expected 'photometric', 'clear', 'cirrus' or 'any'");
+	assert_rejected("// @task A\n// @transparency clear cirrus\n" BODY, "line 2: @transparency: expected");
+	assert_rejected("// @task A\n// @sky 20\n" BODY, "line 2: @sky: expected '> mag' with mag/arcsec2 0-25");
+	assert_rejected("// @task A\n// @sky < 20\n" BODY, "line 2: @sky: expected");
+	assert_rejected("// @task A\n// @sky > 25.1\n" BODY, "line 2: @sky: expected");
+	assert_rejected("// @task A\n// @sky > -1\n" BODY, "line 2: @sky: expected");
+	assert_rejected("// @task A\n// @seeing > 2\n" BODY, "line 2: @seeing: expected '< arcsec' with arcsec 0-5");
+	assert_rejected("// @task A\n// @seeing < 5.5\n" BODY, "line 2: @seeing: expected");
+	assert_rejected("// @task A\n// @seeing < 2 3\n" BODY, "line 2: @seeing: expected");
+	assert_rejected("// @task A\n// @conditions stop\n" BODY, "line 2: @conditions: expected 'continue' or 'abort'");
+	assert_rejected("// @task A\n// @sky > 20\n// @sky > 21\n" BODY, "line 3: @sky: repeated key");
+	// a hook rejects them like the other constraints
+	assert_rejected("// @task A\n// @priority hook\n// @transparency any\n" BODY, "line 3: @transparency: not allowed with @priority hook");
+	assert_rejected("// @task A\n// @priority hook\n// @sky > 20\n" BODY, "line 3: @sky: not allowed with @priority hook");
+	assert_rejected("// @task A\n// @priority hook\n// @seeing < 2\n" BODY, "line 3: @seeing: not allowed with @priority hook");
+	assert_rejected("// @task A\n// @conditions abort\n// @priority hook\n" BODY, "line 3: @conditions: not allowed with @priority hook");
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "minimal_task_defaults", test_minimal_task_defaults },
@@ -373,6 +415,7 @@ int main(void) {
 		{ "data_header_keys", test_data_header_keys },
 		{ "hook_priority_class", test_hook_priority_class },
 		{ "hook_priority_rejects_scheduling_keys", test_hook_priority_rejects_scheduling_keys },
+		{ "sky_condition_keys", test_sky_condition_keys },
 	};
 	return indigo_run_tests("test_agent_scheduler_header", cases, sizeof(cases) / sizeof(cases[0]));
 }

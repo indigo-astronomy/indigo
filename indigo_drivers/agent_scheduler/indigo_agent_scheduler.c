@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000048
+#define DRIVER_VERSION 0x03000049
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -69,6 +69,8 @@ void build_model(indigo_device *device, scheduler_model *model) {
 	model->current = PRIVATE_DATA->current;
 	model->run_start = PRIVATE_DATA->run_start;
 	model->paused = PRIVATE_DATA->paused;
+	model->conditions = &PRIVATE_DATA->conditions;
+	model->conditions_hold = SETTINGS_CONDITIONS_HOLD_ITEM->number.value * 60;
 }
 
 // a task named in AGENT_SCHEDULER_HOOKS or of the hook priority class, neither is ever selected as an ordinary task
@@ -227,7 +229,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		}
 		indigo_init_number_item(TASK_PROGRESS_PROGRESS_ITEM, AGENT_SCHEDULER_TASK_PROGRESS_PROGRESS_ITEM_NAME, "Progress (%)", 0, 100, 1, 0);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_SETTINGS
-		SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME, SCHEDULER_GROUP, "Scheduler settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 14);
+		SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME, SCHEDULER_GROUP, "Scheduler settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 16);
 		if (SETTINGS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -245,6 +247,8 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(SETTINGS_MAX_ALTITUDE_ITEM, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, "Maximum altitude (°)", 0, 90, 1, 90);
 		indigo_init_number_item(SETTINGS_LOOKAHEAD_WEIGHT_ITEM, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME, "Few runnable nights weight", 0, 4, 0.1, 1);
 		indigo_init_number_item(SETTINGS_LOOKAHEAD_NIGHTS_ITEM, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME, "Nights checked for task runnability", 1, SCHEDULER_LOOKAHEAD_MAX_NIGHTS, 1, 30);
+		indigo_init_number_item(SETTINGS_CONDITIONS_HOLD_ITEM, AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, "Sky conditions hold (min)", 0, 60, 0.1, 10);
+		indigo_init_number_item(SETTINGS_CONDITIONS_STALE_ITEM, AGENT_SCHEDULER_SETTINGS_CONDITIONS_STALE_ITEM_NAME, "Sky conditions stale after (min)", 1, 120, 1, 10);
 		set_altitude_limits(device);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_OPERATION_DURATIONS
 		// the items follow the slow step counts of SCHEDULER_ESTIMATE from ESTIMATE_SLOW_FIRST, then the two estimate overheads

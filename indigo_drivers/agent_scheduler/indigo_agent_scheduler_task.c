@@ -152,6 +152,9 @@ const scheduler_task_transition scheduler_task_transitions[] = {
 	{ TASK_EVENT_EXPIRE, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING) | STATE_BIT(TASK_RETRY) | STATE_BIT(TASK_REPEAT), TASK_EXPIRED, TASK_MESSAGE_EXPIRED, TASK_KEEP, TASK_REMOVE_FAILED },
 	// RESET and RESET_ALL, counters cleared
 	{ TASK_EVENT_RESET, ANY_STATE & ~STATE_BIT(TASK_RUNNING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// @conditions abort, @preempted retry or fail; a one-off urgent task retried stays and runs again
+	{ TASK_EVENT_CONDITIONS, STATE_BIT(TASK_RUNNING), TASK_RETRY, TASK_MESSAGE_CONDITIONS_RETRIED, TASK_KEEP, TASK_KEEP },
+	{ TASK_EVENT_CONDITIONS, STATE_BIT(TASK_RUNNING), TASK_FAILED, TASK_MESSAGE_CONDITIONS_FAILED, TASK_KEEP, TASK_REMOVE_FAILED },
 };
 
 const int scheduler_task_transition_count = (int)(sizeof(scheduler_task_transitions) / sizeof(scheduler_task_transitions[0]));
@@ -307,6 +310,23 @@ scheduler_task_outcome scheduler_task_finish_stop(scheduler_task *task, stop_rea
 			break;
 	}
 	return outcome_of(task, event, from, message, removal);
+}
+
+scheduler_task_outcome scheduler_task_finish_conditions(scheduler_task *task, time_t now) {
+	task_state from = task->state;
+	scheduler_task_message message;
+	scheduler_task_removal removal = TASK_KEEP;
+	// @preempted applies as after a preemption, but a one-off urgent task retried stays in the list
+	if (task->header.preempted_fail) {
+		task->state = TASK_FAILED;
+		message = TASK_MESSAGE_CONDITIONS_FAILED;
+		removal = task->stored ? TASK_KEEP : TASK_REMOVE_FAILED;
+	} else {
+		task->state = TASK_RETRY;
+		task->delay_until = now + task->header.retry_after * 60;
+		message = TASK_MESSAGE_CONDITIONS_RETRIED;
+	}
+	return outcome_of(task, TASK_EVENT_CONDITIONS, from, message, removal);
 }
 
 scheduler_task_outcome scheduler_task_tick(scheduler_task *task, time_t now, unsigned long *urgent_counter) {

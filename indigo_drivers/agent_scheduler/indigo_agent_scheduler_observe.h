@@ -32,6 +32,7 @@
 #include <indigo/indigo_bus.h>
 
 #include "indigo_agent_scheduler_script.h"
+#include "indigo_agent_scheduler_conditions.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -119,6 +120,8 @@ typedef struct {
 	unsigned safety_alerts;
 	// AGENT_AUX_SAFETY has reported Ok or Alert at least once since the agent attached; until then the missing information is awaited, not reported as unsafe
 	bool safety_seen;
+	// AUX_CLOUD and AUX_WEATHER of the Auxiliary Agent: the transparency, the sky brightness and the seeing reported since the handler last took them, see scheduler_observe_take_conditions()
+	scheduler_conditions_input conditions;
 	// the configured agents, written by the handler
 	char agents[ROLE_COUNT][INDIGO_NAME_SIZE];
 	// the agents of each role on the bus, recognised by their INFO; agents_generation changes with them
@@ -163,6 +166,10 @@ extern void remove_owner_scripts(scheduler_observed *observed, int count);
 /** Records a definition or an update of a property of another device; own_name is the scheduler's device name, which SEQUENCER_OWNER names while the scheduler owns the sequencer. Called by the client callbacks with observed->mutex locked; reads the property only.
  */
 extern void scheduler_observe_property(scheduler_observed *observed, indigo_property *property, const char *own_name);
+
+/** Copies the readings of the measured sky conditions to input and starts the next interval: the worst value is the current one again, and only a valid reading counts as reported. Called by the handler with observed->mutex locked.
+ */
+extern void scheduler_observe_take_conditions(scheduler_observed *observed, scheduler_conditions_input *input);
 
 /** Records a deletion of a property of another device, of all its properties when the name is empty. Called by the client callback with observed->mutex locked; reads the property only.
  */

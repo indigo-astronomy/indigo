@@ -35,6 +35,7 @@
 
 #include "indigo_agent_scheduler_header.h"
 #include "indigo_agent_scheduler_sky.h"
+#include "indigo_agent_scheduler_conditions.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -81,7 +82,8 @@ typedef enum {
 	TASK_EVENT_DELETE,
 	TASK_EVENT_DELAY_PASSED,
 	TASK_EVENT_EXPIRE,
-	TASK_EVENT_RESET
+	TASK_EVENT_RESET,
+	TASK_EVENT_CONDITIONS
 } scheduler_task_event;
 
 // the message the agent sends for a transition; the texts stay with the agent
@@ -97,7 +99,9 @@ typedef enum {
 	TASK_MESSAGE_ABORTED_DELETED,
 	TASK_MESSAGE_UNSAFE_FAILED,
 	TASK_MESSAGE_UNSAFE_RETRIED,
-	TASK_MESSAGE_EXPIRED
+	TASK_MESSAGE_EXPIRED,
+	TASK_MESSAGE_CONDITIONS_FAILED,
+	TASK_MESSAGE_CONDITIONS_RETRIED
 } scheduler_task_message;
 
 // whether the task leaves the task list after a transition and how a one-off urgent task is counted
@@ -145,6 +149,8 @@ typedef struct {
 	char unplanned_reason[INDIGO_VALUE_SIZE];
 	// why the task was WAITING at the last selection, shown in the task list only while it is WAITING
 	char waiting_reason[128];
+	// the verdict of the measured sky conditions over the passes, not saved; a new task has passed them since before the first observation
+	scheduler_conditions_track conditions;
 	// the sky data, NULL while the task does not need it
 	scheduler_task_sky *sky;
 	indigo_property *property;
@@ -228,6 +234,10 @@ extern scheduler_task_outcome scheduler_task_finish_run(scheduler_task *task, bo
 /** The end of a stopped run: PREEMPT is RETRY after @retry after without a retry used, or FAILED with @preempted fail; ABORT is RETRY without a delay; UNSAFE is as PREEMPT without a delay, a one-off urgent task retried stays in the list; DELETE removes the task; FAILURE follows the retry rules of a failed run.
  */
 extern scheduler_task_outcome scheduler_task_finish_stop(scheduler_task *task, stop_reason reason, time_t now);
+
+/** The end of a run stopped by its own @conditions abort, as a preemption: RETRY after @retry after without a retry used, or FAILED with @preempted fail; a one-off urgent task retried stays in the list, one that fails leaves it and is counted as failed.
+ */
+extern scheduler_task_outcome scheduler_task_finish_conditions(scheduler_task *task, time_t now);
 
 /** The delay and the window at now: RETRY and REPEAT whose delay passed become QUEUED with the next urgent order from urgent_counter, a task neither RUNNING nor finished whose absolute window ended becomes EXPIRED, a one-off urgent task leaves the list and counts as failed.
  */

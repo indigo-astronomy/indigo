@@ -61,7 +61,7 @@ See also: [Sequencer.js](../indigo_drivers/agent_scripting/library/Sequencer.md)
 
 - **The Scripting Agent.** It runs every task. Without it, no task starts.
 - **The Mount Agent.** It gives the scheduler the site coordinates. Tasks with a target or a twilight limit need them, and so do the night hooks.
-- **The Auxiliary Agent, for weather and safety.** It gives the scheduler the safety signal for the unsafe hold and the `UNSAFE` and `SAFE` hooks. Without it there is no safety information, and `AGENT_SCHEDULER_SAFETY_MISSING` decides. See [Unsafe conditions](#unsafe-conditions).
+- **The Auxiliary Agent, for weather and safety.** It gives the scheduler the safety signal for the unsafe hold and the `UNSAFE` and `SAFE` hooks, and the cloud level, sky brightness and seeing for the sky conditions of the tasks. Without it there is no safety information, and `AGENT_SCHEDULER_SAFETY_MISSING` decides; the sky counts as clear. See [Unsafe conditions](#unsafe-conditions) and [Sky conditions](#sky-conditions).
 - **These agents named in `AGENT_SCHEDULER_AGENTS`.** By default the scheduler uses the agents of its own server, "Scripting Agent", "Mount Agent" and so on. Agents of another server, such as `Imager Agent @ obs2`, can be selected there.
 - **The site, set in the Mount Agent.** For example:
 
@@ -731,6 +731,42 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_SETTINGS.SAFE_DELAY=15"
 
 Details: [Hook rules](#hook-rules), [Night rules](#night-rules), [Safety rules](#safety-rules).
 
+#### Sky conditions
+
+Safety decides whether the equipment may be used at all. The sky conditions decide which task is worth running: thin clouds, a bright sky or poor seeing can waste a run that is perfectly safe. The scheduler reads them from the same Auxiliary Agent: the cloud level from `AUX_CLOUD`, and the sky brightness and the seeing from `SKY_BRIGHTNESS` and `SEEING` of `AUX_WEATHER`. The Auxiliary Agent combines them from the weather devices selected in it, see the Auxiliary agent section of [PROPERTIES.md](PROPERTIES.md#auxiliary-agent).
+
+Four header keys use them:
+
+- `@transparency photometric`, `clear`, `cirrus` or `any` is the worst sky the task accepts. A level accepts every better one, so `clear` also runs in photometric sky. The default is `clear`.
+- `@sky > 20.5` is the darkest sky the task needs, in mag/arcsec² as an SQM reports it.
+- `@seeing < 2.5` is the worst seeing the task accepts, in arcseconds. The seeing station reports the seeing at the zenith; for a task with `@target` the scheduler scales it to the airmass of the target, `SEEING × airmass^0.6`, so a low target needs better seeing. Without `@target` the reported value counts as it is.
+- `@conditions continue` or `abort` says what happens when a condition fails while the task runs. `continue`, the default, lets the run go on. `abort` stops it like an urgent task would, and `@preempted` decides whether the task is retried or fails; urgent tasks are aborted the same way.
+
+The conditions are checked when the scheduler picks a task, against the readings of that moment, not over the whole run. A task that does not meet them waits, and the reason column says why, for example `transparency: cirrus, task requires clear` or `seeing 3.1" above 2.5"`. A condition counts as met only after it has been met for `CONDITIONS_HOLD` minutes without interruption (default 10), so a passing gap in the clouds does not start a run; until then the reason is `conditions hold <n> min`. The same hold applies before `@conditions abort` stops a run, and a paused run is stopped only after the resume. The night plan assumes that the current conditions last and is made again when they change for longer than the hold.
+
+Missing readings never block a task: without a cloud sensor the sky counts as clear, and a missing sky brightness or seeing passes. A reading that stops arriving, for example when its sensor goes stale (Alert), is used for `CONDITIONS_STALE` more minutes (default 10) and then counts as missing.
+
+> **Note:** With a cloud sensor, a task without `@transparency` waits while the sensor reports `CLOUDY` or `OVERCAST`. Tasks that should run through thin clouds need `@transparency cirrus` or `any`. A `photometric` task needs a cloud sensor that reports photometric sky; without one it never runs.
+
+The sky conditions never park the mount, close the roof or start the `UNSAFE` hook. Clouds that make observing unsafe are the job of the safety above.
+
+**Example: galaxies only in a clear, dark sky.** A broadband target that needs a clear, dark sky and good seeing, and that stops when clouds come:
+
+```js
+// @task M51 LRGB
+// @target 13:29:52.7 +47:11:43
+// @altitude > 40
+// @transparency clear
+// @sky > 20.5
+// @seeing < 2.5
+// @conditions abort
+// @preempted retry
+```
+
+A narrowband target next to it with `@transparency cirrus` keeps the night busy when thin clouds pass.
+
+Details: [Sky condition rules](#sky-condition-rules).
+
 ### Meridian flips
 
 A German equatorial mount has to flip when a run crosses the meridian. The night plan takes the flips into account.
@@ -971,7 +1007,7 @@ The Scheduler Agent (`indigo_agent_scheduler`) works directly with these agents:
 | Mount Agent | `indigo_agent_mount` | for tasks with `@target` or `@twilight`, and for the night hooks | The site coordinates, from its `GEOGRAPHIC_COORDINATES` property. Without it, or without a site, these tasks wait with `site coordinates unknown`. The night hooks then do not run |
 | Guider Agent | `indigo_agent_guider` | optional | The scheduler stops guiding when a task is aborted or interrupted. The sequencer's own abort leaves guiding running |
 | Imager Agent and the plate solver agents | `indigo_agent_imager`, `indigo_agent_astrometry`, `indigo_agent_platesolver`, `indigo_agent_astap` | optional | After an abort, the scheduler waits until they are idle. Then it starts the next task. The Imager Agent also gets the object name, the folder and the FITS keywords of a run, see [Where the data goes](#where-the-data-goes) |
-| Auxiliary Agent | `indigo_agent_auxiliary` | for the weather and safety | The safety, from its `AGENT_AUX_SAFETY` light. Without it there is no safety information, which counts as safe unless `AGENT_SCHEDULER_SAFETY_MISSING` is `UNSAFE`. See [Unsafe conditions](#unsafe-conditions) |
+| Auxiliary Agent | `indigo_agent_auxiliary` | for the weather, the safety and the sky conditions | The safety, from its `AGENT_AUX_SAFETY` light, and the sky conditions, from `AUX_CLOUD` and `AUX_WEATHER`. Without it there is no safety information, which counts as safe unless `AGENT_SCHEDULER_SAFETY_MISSING` is `UNSAFE`, and the sky counts as clear. See [Unsafe conditions](#unsafe-conditions) and [Sky conditions](#sky-conditions) |
 
 **Which agents.** `AGENT_SCHEDULER_AGENTS` names the agents the scheduler uses, one item per role: `SCRIPTING`, `IMAGER`, `MOUNT`, `GUIDER`, `AUX` and `SOLVER`. The defaults are "Scripting Agent", "Imager Agent", "Mount Agent", "Guider Agent", "Auxiliary Agent" and an empty `SOLVER`, so a setup with the agents on the scheduler's own server needs no change. The setting is saved with the configuration.
 
@@ -1036,14 +1072,18 @@ See also: [Tasks](#tasks).
 | `@duration` | `minutes` | Expected length of a run, 1–1440 | estimated |
 | `@repeat` | `count`, optionally `every minutes` | Number of successful runs, 1–10000, with an optional pause of 0–100000 minutes between them | `1` |
 | `@retry` | `count`, optionally `after minutes` | Number of reruns after failures, 0–100, with an optional delay of 0–100000 minutes | `0` |
-| `@preempted` | `retry` or `fail` | What happens to this task when an urgent task or the unsafe hold interrupts it | `retry` |
+| `@preempted` | `retry` or `fail` | What happens to this task when an urgent task, the unsafe hold or its own `@conditions abort` interrupts it | `retry` |
 | `@enabled` | `yes` or `no` | A disabled task is kept but never selected | `yes` |
 | `@folder` | `name` or `none` | The folder for the frames of this task, 1–40 bytes. Several tasks may share it. `none` gives the task no folder of its own | set by `FOLDER` |
 | `@observer` | text | The observer, written as the FITS header `OBSERVER`, 1–56 characters. A quote counts as two | no header |
 | `@pi` | text | The principal investigator, written as the FITS header `PI_NAME`. Same rules as `@observer` | no header |
 | `@project` | text | The project or proposal identifier, written as the FITS header `PROPID`. Same rules as `@observer` | no header |
+| `@transparency` | `photometric`, `clear`, `cirrus` or `any` | The worst cloud level the task accepts, from `AUX_CLOUD` | `clear` |
+| `@sky` | `> mag` | The minimum sky brightness in mag/arcsec², 0–25, from `SKY_BRIGHTNESS` of `AUX_WEATHER` | off |
+| `@seeing` | `< arcsec` | The maximum seeing in arcseconds, 0–5, from `SEEING` of `AUX_WEATHER`, scaled to the airmass of `@target` | off |
+| `@conditions` | `continue` or `abort` | Whether a run goes on or is aborted when a sky condition fails during it | `continue` |
 
-`@altitude`, `@airmass`, `@ha`, `@moon` and `@illumination` need `@target`.
+`@altitude`, `@airmass`, `@ha`, `@moon` and `@illumination` need `@target`. A task with `@priority hook` takes none of the constraint keys, `@transparency`, `@sky`, `@seeing` and `@conditions` included.
 
 See also: [Constraints](#constraints), [Priorities](#priorities), [Where the data goes](#where-the-data-goes).
 
@@ -1252,6 +1292,17 @@ See also: [Hooks and the night](#hooks-and-the-night).
 
 See also: [Unsafe conditions](#unsafe-conditions).
 
+### Sky condition rules
+
+- The readings are `AUX_CLOUD` and `SKY_BRIGHTNESS` and `SEEING` of `AUX_WEATHER` of the Auxiliary Agent of `AGENT_SCHEDULER_AGENTS`. A property in Alert gives no reading; an `AUX_WEATHER` in Alert gives neither the sky brightness nor the seeing.
+- A reading that stops arriving keeps its last value for `CONDITIONS_STALE` minutes, then counts as missing. A missing transparency counts as clear, a missing sky brightness or seeing passes.
+- The conditions are checked at every decision against the readings of now, after the other constraints, for urgent tasks too. A failure counts at once; a condition that failed counts as met again only after `CONDITIONS_HOLD` minutes without a failure. A task that has met them since the first reading, for example after a restart, needs no hold.
+- The night plan assumes that the current readings last for the night: a task whose cloud level or sky brightness fails has no run and is `unplanned`, and a task whose seeing fails runs only where its target stands high enough. The plan is made again when a change has lasted `CONDITIONS_HOLD`.
+- With `@conditions abort`, a condition that has failed for `CONDITIONS_HOLD` aborts the run. The history row is `PREEMPTED` with the failed condition as its reason. With `@preempted retry` the task returns to `RETRY` without using a retry, after its `@retry after` delay; a one-off urgent task stays in the list. With `@preempted fail` it becomes `FAILED`; a one-off urgent task leaves the list and counts in `URGENT_FAILED`. While the scheduler is paused, the run is not aborted; the resume aborts it when the condition still fails.
+- The readings and the hold are not saved.
+
+See also: [Sky conditions](#sky-conditions).
+
 ### Urgent task rules
 
 **What an urgent task does not interrupt.**
@@ -1418,6 +1469,8 @@ See also: [Tasks](#tasks).
 | `MAX_ALTITUDE` | ° | 90 | 0–90 | The highest altitude of every task with `@target`. 90 is no ceiling |
 | `LOOKAHEAD_WEIGHT` | — | 1 | 0–4 | How strongly tasks with few runnable nights left are preferred within their priority class. Under `VISIBILITY`, it also decides which runs go into the night when not all fit. 0 switches it off |
 | `LOOKAHEAD_NIGHTS` | nights | 30 | 1–60 | How many coming nights, tonight included, are checked to count a task's runnable nights |
+| `CONDITIONS_HOLD` | min | 10 | 0–60 | How long a sky condition must be met without interruption before it counts, and how long it must fail before `@conditions abort` stops a run. Steps of 0.1. See [Sky conditions](#sky-conditions) |
+| `CONDITIONS_STALE` | min | 10 | 1–120 | How long a reading that stops arriving is still used before it counts as missing |
 
 A change with `MIN_ALTITUDE` at or above `MAX_ALTITUDE` is rejected with Alert and a message, and the settings keep their old values.
 
@@ -1658,6 +1711,8 @@ The scheduler reports events as INDIGO messages of the device "Scheduler Agent".
 | `The sequence or an agent did not stop in time, the scheduler stopped` | An aborted sequence did not stop within `STOP_TIMEOUT` |
 | `Unsafe conditions, the scheduler holds`, `No safety information, treated as unsafe, the scheduler holds` | The unsafe hold starts |
 | `Task 'M31 LRGB' aborted by unsafe conditions, it will be retried`, `... and failed`, `Hook 'Evening' aborted by unsafe conditions` | The unsafe hold aborted a run |
+| `Task 'M51 LRGB' fails its sky conditions, transparency: cirrus, task requires clear, the run is aborted` | `@conditions abort` stops a run |
+| `Task 'M51 LRGB' aborted by the sky conditions, it will be retried`, `... and failed` | The run stopped by `@conditions abort` ended |
 | `A sequence started by hand was aborted by unsafe conditions` | The unsafe hold aborted a sequence you started by hand |
 | `Safe conditions, the unsafe hold ends`, `..., the scheduler continues in standby`, `Safe conditions, the scheduler starts` | The unsafe hold ends |
 | `Unsafe conditions, the start waits for safe conditions` | `START` while the conditions are unsafe |
@@ -1687,6 +1742,11 @@ The reason column of a `WAITING` or `unplanned` task in the task list explains w
 | `window ends before the task can finish`, `nightly window ends before the task can finish` | The run does not fit in `@window` |
 | `site coordinates unknown` | The Mount Agent of `AGENT_SCHEDULER_AGENTS` is not loaded, or it has no site coordinates |
 | `beyond the forecast` | The constraints would have to hold beyond the next 48 hours |
+| `transparency: cirrus, task requires clear` | `@transparency`: the cloud level is worse than the task accepts |
+| `transparency: no data, assumed clear` | `@transparency photometric` without a cloud reading |
+| `sky 19.6 below 20.8 mag/arcsec2` | `@sky`: the sky is too bright |
+| `seeing 3.1" above 2.5"` | `@seeing`: the seeing, scaled to the target, is too poor |
+| `conditions hold <n> min` | The sky conditions are met again, they count after `CONDITIONS_HOLD` |
 | `<task> starts at HH:MM UTC, as planned` | `REASON` only. The tasks wait for their constraints, or with `VISIBILITY` a task could run now but the plan waits for a better time: the night plan starts the named task at the given time. Follows the plan when it changes |
 | `no task can run tonight` | `REASON` only. The tasks wait for their constraints and the night plan has no task run |
 | `estimating the task duration` | `REASON` only. The estimate of a task waiting to run has not finished yet. No other task starts before it, except an urgent one |

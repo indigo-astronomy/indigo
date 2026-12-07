@@ -31,6 +31,7 @@
 
 #include "indigo_agent_scheduler_header.h"
 #include "indigo_agent_scheduler_sky.h"
+#include "indigo_agent_scheduler_conditions.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -63,6 +64,9 @@ typedef struct {
 	time_t running_start, running_end;
 	// the lookahead bonus of indigo_scheduler_lookahead_bonus(), in score points; 0 leaves the plans as without the lookahead
 	double lookahead;
+	// the measured sky conditions as they are now, assumed to persist: the task is blocked by them for the whole plan, or its seeing allows a start only up to this airmass of its target (0 for no limit, see scheduler_conditions_seeing_airmass())
+	bool conditions_blocked;
+	double seeing_airmass;
 } scheduler_plan_task;
 
 /** A hook run expected at a time, for example at the start of the night. A running hook (it has to precede the other hooks) started at time; it ends at time + duration, but not earlier than a minute from now.

@@ -54,9 +54,13 @@
 #define KEY_OBSERVER			0x10000
 #define KEY_PI						0x20000
 #define KEY_PROJECT				0x40000
+#define KEY_TRANSPARENCY	0x80000
+#define KEY_SKY						0x100000
+#define KEY_SEEING				0x200000
+#define KEY_CONDITIONS		0x400000
 
 // the keys a hook never uses
-#define HOOK_REJECTED_KEYS (KEY_ENABLED | KEY_ALTITUDE | KEY_AIRMASS | KEY_HA | KEY_MOON | KEY_ILLUMINATION | KEY_TWILIGHT | KEY_WINDOW | KEY_REPEAT | KEY_RETRY | KEY_PREEMPTED)
+#define HOOK_REJECTED_KEYS (KEY_ENABLED | KEY_ALTITUDE | KEY_AIRMASS | KEY_HA | KEY_MOON | KEY_ILLUMINATION | KEY_TWILIGHT | KEY_WINDOW | KEY_REPEAT | KEY_RETRY | KEY_PREEMPTED | KEY_TRANSPARENCY | KEY_SKY | KEY_SEEING | KEY_CONDITIONS)
 
 typedef struct {
 	const char *name;
@@ -83,6 +87,10 @@ static const key_definition keys[] = {
 	{ "observer", KEY_OBSERVER },
 	{ "pi", KEY_PI },
 	{ "project", KEY_PROJECT },
+	{ "transparency", KEY_TRANSPARENCY },
+	{ "sky", KEY_SKY },
+	{ "seeing", KEY_SEEING },
+	{ "conditions", KEY_CONDITIONS },
 	{ NULL, 0 }
 };
 
@@ -491,6 +499,40 @@ static bool parse_value(int key, char *value, scheduler_header *header, const ch
 		case KEY_PROJECT:
 			*expected = "a text of 1 to 56 characters, a quote counting as two";
 			return parse_fits_text(value, header->project);
+		case KEY_TRANSPARENCY: {
+			static const char *levels[] = { "photometric", "clear", "cirrus", "any" };
+			int level;
+			*expected = "'photometric', 'clear', 'cirrus' or 'any'";
+			if (tokenize(value, tokens, 1) != 1 || !parse_keyword(tokens[0], levels, 4, &level)) {
+				return false;
+			}
+			header->transparency = level;
+			return true;
+		}
+		case KEY_SKY:
+			*expected = "'> mag' with mag/arcsec2 0-25";
+			if ((s = parse_operator(value, true)) == NULL || tokenize(s, tokens, 1) != 1 || !parse_number(tokens[0], 0, 25, &header->min_sky)) {
+				return false;
+			}
+			header->has_sky = true;
+			return true;
+		case KEY_SEEING:
+			*expected = "'< arcsec' with arcsec 0-5";
+			if ((s = parse_operator(value, false)) == NULL || tokenize(s, tokens, 1) != 1 || !parse_number(tokens[0], 0, 5, &header->max_seeing)) {
+				return false;
+			}
+			header->has_seeing = true;
+			return true;
+		case KEY_CONDITIONS: {
+			static const char *actions[] = { "continue", "abort" };
+			int action;
+			*expected = "'continue' or 'abort'";
+			if (tokenize(value, tokens, 1) != 1 || !parse_keyword(tokens[0], actions, 2, &action)) {
+				return false;
+			}
+			header->conditions_abort = action == 1;
+			return true;
+		}
 	}
 	return false;
 }
@@ -501,6 +543,7 @@ static void set_defaults(scheduler_header *header) {
 	header->level = 50;
 	header->repeat = 1;
 	header->enabled = true;
+	header->transparency = SCHEDULER_TRANSPARENCY_CLEAR;
 }
 
 bool indigo_scheduler_parse_header(const char *text, scheduler_header *header, size_t *body_offset, char *error, size_t error_size) {

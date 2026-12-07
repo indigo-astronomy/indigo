@@ -54,6 +54,14 @@ typedef enum {
 	SCHEDULER_TWILIGHT_ASTRONOMICAL
 } scheduler_twilight;
 
+// the transparency levels, best first: the worst level @transparency accepts, ANY accepting every level, and the level of AUX_CLOUD, where ANY is OVERCAST
+typedef enum {
+	SCHEDULER_TRANSPARENCY_PHOTOMETRIC = 0,
+	SCHEDULER_TRANSPARENCY_CLEAR,
+	SCHEDULER_TRANSPARENCY_CIRRUS,
+	SCHEDULER_TRANSPARENCY_ANY
+} scheduler_transparency;
+
 typedef enum {
 	SCHEDULER_WINDOW_NONE = 0,
 	SCHEDULER_WINDOW_ABSOLUTE,
@@ -97,6 +105,13 @@ typedef struct {
 	char observer[SCHEDULER_FITS_TEXT_SIZE];
 	char pi[SCHEDULER_FITS_TEXT_SIZE];
 	char project[SCHEDULER_FITS_TEXT_SIZE];
+	// the measured sky conditions: @transparency (clear by default), @sky > mag/arcsec2, @seeing < arcsec at the target and @conditions abort
+	scheduler_transparency transparency;
+	bool has_sky;
+	double min_sky;
+	bool has_seeing;
+	double max_seeing;
+	bool conditions_abort;
 } scheduler_header;
 
 /** Parse and validate the header of a task text. On success fills header, stores the offset of the body and returns true. On failure writes a message naming the line to error and returns false.

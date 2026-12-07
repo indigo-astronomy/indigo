@@ -21,7 +21,7 @@
 // Scheduler Agent with the real Scripting Agent and Sequencer.js, see indigo_drivers/agent_scheduler/doc/SCHEDULER.md.
 // Task bodies use Sequence.wait() steps, so the scheduling state machine runs without device
 // simulators; stand-ins for the Mount Agent (site) and the Guider Agent (abort) complete the bus.
-// A stand-in for the Auxiliary Agent (AGENT_AUX_SAFETY) is attached only by the cases of the unsafe hold.
+// A stand-in for the Auxiliary Agent (AGENT_AUX_SAFETY, AUX_CLOUD and AUX_WEATHER) is attached only by the cases of the unsafe hold and the sky conditions.
 // Every case runs in its own process with a private HOME, so configurations never leak.
 
 #include <stdio.h>
@@ -103,6 +103,9 @@ static pthread_mutex_t imager_mutex = PTHREAD_MUTEX_INITIALIZER;
 // AGENT_AUX_SAFETY of the Auxiliary Agent stand-in, published while safety_published is set
 static indigo_property *safety_property;
 static atomic_bool safety_published;
+// AUX_CLOUD and AUX_WEATHER (SKY_BRIGHTNESS, SEEING) of the Auxiliary Agent stand-in, published while conditions_published is set
+static indigo_property *cloud_property, *weather_property;
+static atomic_bool conditions_published;
 static bool aux_attached;
 // INFO of the stand-ins, by which the scheduler lists the agents of each role
 static indigo_property *mount_info, *guider_info, *imager_info, *aux_info;
@@ -1141,6 +1144,12 @@ static indigo_result aux_enumerate(indigo_device *device, indigo_client *client,
 	if (atomic_load(&safety_published) && indigo_property_match(safety_property, property)) {
 		indigo_define_property(device, safety_property, NULL);
 	}
+	if (atomic_load(&conditions_published) && indigo_property_match(cloud_property, property)) {
+		indigo_define_property(device, cloud_property, NULL);
+	}
+	if (atomic_load(&conditions_published) && indigo_property_match(weather_property, property)) {
+		indigo_define_property(device, weather_property, NULL);
+	}
 	return INDIGO_OK;
 }
 
@@ -1154,6 +1163,10 @@ static bool aux_attach(indigo_property_state state) {
 	aux_attached = true;
 	indigo_define_property(&aux_standin, aux_info, NULL);
 	indigo_define_property(&aux_standin, safety_property, NULL);
+	if (atomic_load(&conditions_published)) {
+		indigo_define_property(&aux_standin, cloud_property, NULL);
+		indigo_define_property(&aux_standin, weather_property, NULL);
+	}
 	// the scheduler evaluates the safety every 0.5 s
 	indigo_usleep(700000);
 	return true;
@@ -1174,6 +1187,37 @@ static void safety_blip(void) {
 static void delete_safety(void) {
 	atomic_store(&safety_published, false);
 	indigo_delete_property(&aux_standin, safety_property, NULL);
+}
+
+// the levels of AUX_CLOUD: the item lit Ok, every other one Idle, as the Auxiliary Agent publishes them
+static void cloud_lights(const char *level) {
+	for (int i = 0; i < cloud_property->count; i++) {
+		cloud_property->items[i].light.value = !strcmp(cloud_property->items[i].name, level) ? INDIGO_OK_STATE : INDIGO_IDLE_STATE;
+	}
+}
+
+// attaches the Auxiliary Agent stand-in, safe, with AUX_CLOUD at the level and AUX_WEATHER with SKY_BRIGHTNESS and SEEING
+static bool aux_attach_conditions(const char *level, double sky_brightness, double seeing) {
+	cloud_lights(level);
+	cloud_property->state = INDIGO_OK_STATE;
+	weather_property->items[0].number.value = sky_brightness;
+	weather_property->items[1].number.value = seeing;
+	weather_property->state = INDIGO_OK_STATE;
+	atomic_store(&conditions_published, true);
+	return aux_attach(INDIGO_OK_STATE);
+}
+
+// AUX_CLOUD at the level; Alert is a stale source, which the Auxiliary Agent publishes with every light Idle
+static void set_cloud(const char *level, indigo_property_state state) {
+	cloud_lights(state == INDIGO_ALERT_STATE ? "" : level);
+	cloud_property->state = state;
+	indigo_update_property(&aux_standin, cloud_property, NULL);
+}
+
+static void set_weather(double sky_brightness, double seeing) {
+	weather_property->items[0].number.value = sky_brightness;
+	weather_property->items[1].number.value = seeing;
+	indigo_update_property(&aux_standin, weather_property, NULL);
 }
 
 static bool set_safety_hooks(const char *unsafe, const char *safe) {
@@ -1655,6 +1699,14 @@ static bool setup(void) {
 	// created here, attached only by the cases of the unsafe hold
 	safety_property = indigo_init_light_property(NULL, aux_standin.name, AGENT_AUX_SAFETY_PROPERTY_NAME, "Safety", "Safety", INDIGO_OK_STATE, 1);
 	indigo_init_light_item(safety_property->items + 0, AGENT_AUX_SAFETY_SAFE_ITEM_NAME, "Safe", INDIGO_OK_STATE);
+	cloud_property = indigo_init_light_property(NULL, aux_standin.name, AUX_CLOUD_PROPERTY_NAME, "Weather", "Cloud condition", INDIGO_OK_STATE, 4);
+	indigo_init_light_item(cloud_property->items + 0, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, "Photometric", INDIGO_IDLE_STATE);
+	indigo_init_light_item(cloud_property->items + 1, AUX_CLOUD_CLEAR_ITEM_NAME, "Clear", INDIGO_IDLE_STATE);
+	indigo_init_light_item(cloud_property->items + 2, AUX_CLOUD_CLOUDY_ITEM_NAME, "Cloudy (cirrus)", INDIGO_IDLE_STATE);
+	indigo_init_light_item(cloud_property->items + 3, AUX_CLOUD_OVERCAST_ITEM_NAME, "Overcast", INDIGO_IDLE_STATE);
+	weather_property = indigo_init_number_property(NULL, aux_standin.name, AUX_WEATHER_PROPERTY_NAME, "Weather", "Weather", INDIGO_OK_STATE, INDIGO_RO_PERM, 2);
+	indigo_init_number_item(weather_property->items + 0, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "Sky brightness (mag/arcsec2)", 0, 30, 0, 21);
+	indigo_init_number_item(weather_property->items + 1, AUX_WEATHER_SEEING_ITEM_NAME, "Seeing (arcsec)", 0, 30, 0, 2);
 	CHECK(indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
 	scripting_running = true;
 	return start_scheduler();
@@ -1698,6 +1750,8 @@ static void cleanup(void) {
 	indigo_release_property(imager_remove_fits_property);
 	indigo_release_property(imager_ccd_list_property);
 	indigo_release_property(safety_property);
+	indigo_release_property(cloud_property);
+	indigo_release_property(weather_property);
 	indigo_release_property(mount_info);
 	indigo_release_property(guider_info);
 	indigo_release_property(imager_info);
@@ -2155,6 +2209,8 @@ static void persistence_across_restart(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME, 2.5));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME, 3.5));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME, 12));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 2.5));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_STALE_ITEM_NAME, 20));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, -30));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, 45));
 	REQUIRE(set_altitude_limits(25, 80, INDIGO_OK_STATE, NULL));
@@ -2175,6 +2231,8 @@ static void persistence_across_restart(void) {
 	ASSERT_NEAR(2.5, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME)->number.value, 1e-9);
 	ASSERT_NEAR(3.5, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME)->number.value, 1e-9);
 	ASSERT_NEAR(12, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME)->number.value, 1e-9);
+	ASSERT_NEAR(2.5, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME)->number.value, 1e-9);
+	ASSERT_NEAR(20, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_CONDITIONS_STALE_ITEM_NAME)->number.value, 1e-9);
 	ASSERT_NEAR(-30, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME)->number.value, 1e-9);
 	ASSERT_NEAR(45, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME)->number.value, 1e-9);
 	ASSERT_NEAR(25, indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME)->number.value, 1e-9);
@@ -4314,7 +4372,7 @@ static void strategy_defaults_to_compact(void) {
 	// the settings have no DEFER item any more; the altitude limits follow SAFE_DELAY
 	indigo_property *settings = snapshot(AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME);
 	REQUIRE(settings != NULL);
-	ASSERT_EQ_INT(14, settings->count);
+	ASSERT_EQ_INT(16, settings->count);
 	indigo_item *min_altitude = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME);
 	indigo_item *max_altitude = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME);
 	REQUIRE(min_altitude == settings->items + 10 && max_altitude == settings->items + 11);
@@ -4345,6 +4403,16 @@ static void strategy_defaults_to_compact(void) {
 	ASSERT_NEAR(1, lookahead_nights->number.min, 1e-9);
 	ASSERT_NEAR(60, lookahead_nights->number.max, 1e-9);
 	ASSERT_NEAR(1, lookahead_nights->number.step, 1e-9);
+	// the measured sky conditions follow: the hold 0-60 min, default 10, and the stale age 1-120 min, default 10
+	indigo_item *conditions_hold = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME);
+	indigo_item *conditions_stale = indigo_get_item(settings, AGENT_SCHEDULER_SETTINGS_CONDITIONS_STALE_ITEM_NAME);
+	REQUIRE(conditions_hold == settings->items + 14 && conditions_stale == settings->items + 15);
+	ASSERT_NEAR(10, conditions_hold->number.value, 1e-9);
+	ASSERT_NEAR(0, conditions_hold->number.min, 1e-9);
+	ASSERT_NEAR(60, conditions_hold->number.max, 1e-9);
+	ASSERT_NEAR(10, conditions_stale->number.value, 1e-9);
+	ASSERT_NEAR(1, conditions_stale->number.min, 1e-9);
+	ASSERT_NEAR(120, conditions_stale->number.max, 1e-9);
 	indigo_release_property(settings);
 	// COMPACT starts a task two hours before its culmination at once
 	REQUIRE(upload_before_culmination("Target"));
@@ -9485,6 +9553,278 @@ static void task_progress_is_published_per_percent(void) {
 	ASSERT_TRUE(wait_message("Task 'Slow' completed", 1, 20));
 }
 
+// -------------------------------------------------------------------------------- Sky condition constraints
+
+// the transparency of AUX_CLOUD decides: no data is clear, a level accepts every better one, a photometric task needs a photometric reading; a task that waits is never started
+static void sky_conditions_transparency_levels(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Photo\n// @transparency photometric\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	// without a cloud sensor the sky counts as clear, the photometric task has no run tonight
+	ASSERT_TRUE(wait_task_reason("Photo", "UNPLANNED", "transparency: no data, assumed clear", 10));
+	ASSERT_TRUE(wait_reason("no task can run tonight", 10));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLOUDY_ITEM_NAME, 21, 1));
+	ASSERT_TRUE(wait_task_reason("Photo", "UNPLANNED", "transparency: cirrus, task requires photometric", 10));
+	REQUIRE(upload("// @task Clear\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Thin\n// @transparency cirrus\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_task_state("Thin", "DONE", 15));
+	// the default @transparency clear waits under cirrus
+	ASSERT_TRUE(wait_task_reason("Clear", "UNPLANNED", "transparency: cirrus, task requires clear", 10));
+	set_cloud(AUX_CLOUD_OVERCAST_ITEM_NAME, INDIGO_OK_STATE);
+	REQUIRE(upload("// @task Veil\n// @transparency cirrus\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Any\n// @transparency any\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_task_state("Any", "DONE", 15));
+	ASSERT_TRUE(wait_task_reason("Veil", "UNPLANNED", "transparency: overcast, task requires cirrus", 10));
+	ASSERT_TRUE(wait_task_reason("Clear", "UNPLANNED", "transparency: overcast, task requires clear", 10));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Clear'"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Veil'"));
+	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_task_state("Clear", "DONE", 15));
+	ASSERT_TRUE(wait_task_state("Veil", "DONE", 15));
+	ASSERT_TRUE(wait_task_reason("Photo", "UNPLANNED", "transparency: clear, task requires photometric", 10));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Photo'"));
+	set_cloud(AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_task_state("Photo", "DONE", 15));
+	// quality never stands for safety: no hold, no unsafe hook
+	ASSERT_EQ_INT(0, count_messages("the scheduler holds"));
+}
+
+// SKY_BRIGHTNESS and SEEING of AUX_WEATHER decide @sky and @seeing; a task without @target compares the zenith seeing as it is
+static void sky_conditions_sky_brightness_and_seeing(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 19.6, 3.1));
+	REQUIRE(upload("// @task Dark\n// @sky > 20.5\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Sharp\n// @seeing < 2.5\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Plain\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Plain", "DONE", 15));
+	ASSERT_TRUE(wait_task_reason("Dark", "UNPLANNED", "sky 19.6 below 20.5 mag/arcsec2", 10));
+	ASSERT_TRUE(wait_task_reason("Sharp", "UNPLANNED", "seeing 3.1\" above 2.5\"", 10));
+	set_weather(20.9, 3.1);
+	ASSERT_TRUE(wait_task_state("Dark", "DONE", 15));
+	ASSERT_TRUE(wait_task_reason("Sharp", "UNPLANNED", "seeing 3.1\" above 2.5\"", 5));
+	set_weather(20.9, 2.4);
+	ASSERT_TRUE(wait_task_state("Sharp", "DONE", 15));
+}
+
+// the zenith seeing scaled to the airmass of the target: a target low in the east waits for better seeing and has its run in the plan where it stands higher, a target near the zenith runs; the site moved by three hours lets the low one run
+static void sky_conditions_seeing_scaled_to_the_target(void) {
+	double longitude = longitude_at_hour(12);
+	set_site(0, longitude);
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 21, 2.0));
+	// 30 degrees high and rising: airmass 2, 2.0" x 2^0.6 = 3.0"; above 43.6 degrees, airmass 1.45, it is within 2.5"
+	REQUIRE(upload_placed("Low", -4, 0, "// @seeing < 2.5\n// @duration 5\n"));
+	// 82.5 degrees high: 2.0"
+	REQUIRE(upload_placed("High", -0.5, 0, "// @seeing < 2.5\n// @duration 5\n"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("High", "DONE", 15));
+	// about 3.0", the altitude of the agent's target grid is refracted
+	ASSERT_TRUE(wait_task_reason_prefix("Low", "WAITING", "seeing 2.9", 10) || wait_task_reason_prefix("Low", "WAITING", "seeing 3.0", 1));
+	// the plan assumes the seeing persists and places the run where the target stands high enough
+	ASSERT_TRUE(wait_plan_contains("NAME=Low;STATE=PLANNED", true, 10));
+	ASSERT_TRUE(wait_next_run_reason("Low", 10));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Low'"));
+	set_site(0, fmod(longitude + 45, 360));
+	ASSERT_TRUE(wait_task_state("Low", "DONE", 15));
+}
+
+// CONDITIONS_HOLD: a reading that meets the limit counts after the hold, the task waits with the time left; CONDITIONS_STALE: a stale reading counts until it is older than the stale time, then as missing, which is clear
+static void sky_conditions_hold_and_stale(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0.1));
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_STALE_ITEM_NAME, 1));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLOUDY_ITEM_NAME, 21, 1));
+	REQUIRE(upload("// @task Clear\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_reason("Clear", "UNPLANNED", "transparency: cirrus, task requires clear", 10));
+	time_t clear = time(NULL);
+	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
+	// the plan has the run at the end of the hold
+	ASSERT_TRUE(wait_task_reason("Clear", "WAITING", "conditions hold 1 min", 5));
+	time_t started = wait_start("Clear", 1, 20);
+	ASSERT_TRUE(started >= clear + 5);
+	ASSERT_TRUE(wait_task_state("Clear", "DONE", 15));
+	// a short gap within the hold starts it again
+	set_cloud(AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE);
+	REQUIRE(upload("// @task Later\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_task_reason("Later", "UNPLANNED", "transparency: cirrus, task requires clear", 10));
+	// the source goes stale: its last level still counts for the stale time, then the transparency is missing, assumed clear
+	time_t stale = time(NULL);
+	set_cloud("", INDIGO_ALERT_STATE);
+	indigo_usleep(30000000);
+	ASSERT_TRUE(task_matches("Later", "REASON=transparency: cirrus, task requires clear"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Later'"));
+	started = wait_start("Later", 1, 60);
+	ASSERT_TRUE(started >= stale + 60 + 5);
+	ASSERT_TRUE(started <= stale + 60 + 15);
+	ASSERT_TRUE(wait_task_state("Later", "DONE", 15));
+}
+
+// @conditions abort: a failed condition that lasts the hold aborts the run as a preemption, @preempted retry keeps the retry and the task runs again once the conditions are met again
+static void sky_conditions_abort_retries_the_run(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0.1));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 21, 1));
+	REQUIRE(upload("// @task Work\n// @conditions abort\n// @retry 1\n// @preempted retry\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	indigo_usleep(1000000);
+	time_t cloudy = time(NULL);
+	set_cloud(AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Task 'Work' aborted by the sky conditions, it will be retried", 1, 20));
+	ASSERT_TRUE(time(NULL) >= cloudy + 5);
+	ASSERT_EQ_INT(1, count_messages("Task 'Work' fails its sky conditions, transparency: cirrus, task requires clear, the run is aborted"));
+	ASSERT_TRUE(atomic_load(&guider_aborts) >= 1);
+	ASSERT_TRUE(history_matches("Work #1", 0, "KIND=task;PRIORITY=normal 50;STATE=PREEMPTED;REPEAT=0/1;REASON=transparency: cirrus, task requires clear"));
+	// the abort used no retry, the task waits for the conditions and is no safety matter
+	ASSERT_TRUE(wait_task_reason("Work", "UNPLANNED", "transparency: cirrus, task requires clear", 10));
+	ASSERT_TRUE(task_matches("Work", "RETRIES=1"));
+	ASSERT_EQ_INT(0, count_messages("the scheduler holds"));
+	indigo_usleep(2000000);
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
+	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 20));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// @conditions abort with @preempted fail fails the task; a short failure within the hold does not abort
+static void sky_conditions_abort_fails_the_task(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0.1));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 21, 1));
+	REQUIRE(upload("// @task Work\n// @conditions abort\n// @retry 1\n// @preempted fail\n" BODY_WAIT(30)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	set_cloud(AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE);
+	indigo_usleep(2000000);
+	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
+	indigo_usleep(6000000);
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 1));
+	set_cloud(AUX_CLOUD_OVERCAST_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Task 'Work' aborted by the sky conditions and failed", 1, 20));
+	ASSERT_TRUE(history_matches("Work #1", 0, "STATE=PREEMPTED;REASON=transparency: overcast, task requires clear"));
+	ASSERT_TRUE(wait_task_state("Work", "FAILED", 5));
+	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
+	indigo_usleep(8000000);
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
+}
+
+// a pause holds @conditions abort: the paused run is not aborted, the resume aborts it while the failure lasts
+static void sky_conditions_abort_waits_for_the_resume(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0.1));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 21, 1));
+	REQUIRE(upload("// @task Work\n// @conditions abort\n" BODY_WAIT(60)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 15));
+	indigo_usleep(1000000);
+	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, NULL));
+	set_cloud(AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE);
+	// the failure lasts twice the hold while paused, the run stays
+	indigo_usleep(12000000);
+	ASSERT_TRUE(wait_task_state("Work", "RUNNING", 1));
+	ASSERT_EQ_INT(0, count_messages("aborted by the sky conditions"));
+	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_message("Task 'Work' aborted by the sky conditions, it will be retried", 1, 10));
+	ASSERT_TRUE(history_matches("Work #1", 0, "STATE=PREEMPTED;REASON=transparency: cirrus, task requires clear"));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// an urgent task is aborted by its own @conditions abort too: with @preempted retry a one-off urgent task stays in the list and runs again
+static void sky_conditions_abort_retries_an_urgent_task(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0.1));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 21, 1));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(urgent("// @task Flash\n// @conditions abort\n" BODY_WAIT(30)));
+	ASSERT_TRUE(wait_task_state("Flash", "RUNNING", 15));
+	indigo_usleep(1000000);
+	set_cloud(AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Task 'Flash' aborted by the sky conditions, it will be retried", 1, 20));
+	ASSERT_TRUE(history_matches("Flash #1", 0, "KIND=urgent;PRIORITY=urgent;STATE=PREEMPTED;REASON=transparency: cirrus, task requires clear"));
+	ASSERT_TRUE(wait_task_reason("Flash", "UNPLANNED", "transparency: cirrus, task requires clear", 10));
+	ASSERT_EQ_INT(0, state_counter(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME));
+	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Starting task 'Flash'", 2, 20));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// an urgent task with @conditions abort and @preempted fail fails: a one-off urgent task leaves the list and is counted in URGENT_FAILED
+static void sky_conditions_abort_fails_an_urgent_task(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0.1));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 21, 1));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(urgent("// @task Flash\n// @conditions abort\n// @preempted fail\n" BODY_WAIT(30)));
+	ASSERT_TRUE(wait_task_state("Flash", "RUNNING", 15));
+	indigo_usleep(1000000);
+	set_cloud(AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Task 'Flash' aborted by the sky conditions and failed", 1, 20));
+	ASSERT_TRUE(history_matches("Flash #1", 0, "KIND=urgent;STATE=PREEMPTED;REASON=transparency: cirrus, task requires clear"));
+	ASSERT_TRUE(wait_task_gone("Flash", 5));
+	ASSERT_TRUE(wait_counter(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME, 1, 5));
+	ASSERT_EQ_INT(0, state_counter(AGENT_SCHEDULER_STATE_URGENT_DONE_ITEM_NAME));
+	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
+	indigo_usleep(3000000);
+	ASSERT_EQ_INT(1, count_messages("Starting task 'Flash'"));
+}
+
+// @conditions continue, the default, keeps the run going whatever the conditions do
+static void sky_conditions_continue_keeps_the_run(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 21, 1));
+	REQUIRE(upload("// @task Keep\n// @sky > 20\n" BODY_WAIT(6)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Keep", "RUNNING", 15));
+	set_cloud(AUX_CLOUD_OVERCAST_ITEM_NAME, INDIGO_OK_STATE);
+	set_weather(15, 5);
+	ASSERT_TRUE(wait_task_state("Keep", "DONE", 20));
+	ASSERT_TRUE(history_matches("Keep", 0, "STATE=SUCCEEDED"));
+	ASSERT_EQ_INT(0, count_messages("aborted by the sky conditions"));
+}
+
+// the night plan assumes the conditions persist; a kept VISIBILITY plan follows a change of the transparency once it has lasted the hold
+static void sky_conditions_plan_follows_a_change(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, 0.1));
+	REQUIRE(aux_attach_conditions(AUX_CLOUD_CLEAR_ITEM_NAME, 21, 1));
+	REQUIRE(set_strategy(AGENT_SCHEDULER_STRATEGY_VISIBILITY_ITEM_NAME));
+	REQUIRE(upload_before_culmination("Target"));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	// the VISIBILITY plan waits for the culmination and is kept while nothing changes
+	int start;
+	ASSERT_TRUE(wait_planned("Target", &start));
+	ASSERT_TRUE(wait_plan_contains("NAME=Target;STATE=PLANNED", true, 10));
+	time_t cloudy = time(NULL);
+	set_cloud(AUX_CLOUD_CLOUDY_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_plan_contains("NAME=Target", false, 20));
+	ASSERT_TRUE(time(NULL) >= cloudy + 5);
+	ASSERT_TRUE(wait_task_reason("Target", "UNPLANNED", "transparency: cirrus, task requires clear", 5));
+	set_cloud(AUX_CLOUD_CLEAR_ITEM_NAME, INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_plan_contains("NAME=Target;STATE=PLANNED", true, 20));
+	ASSERT_TRUE(wait_planned("Target", &start));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Target'"));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// the keys stay in the task text, which is restored byte for byte, and keep deciding after a restart; a hook rejects them
+static void sky_conditions_keys_survive_a_restart(void) {
+	const char *text = "// @task Kept\n// @transparency photometric\n// @sky > 21\n// @seeing < 1.5\n// @conditions abort\n" BODY_WAIT(1);
+	REQUIRE(upload(text));
+	char message[INDIGO_VALUE_SIZE];
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task Hook\n// @priority hook\n// @transparency any\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "@transparency: not allowed with @priority hook") != NULL);
+	ASSERT_TRUE(saved_configuration_contains("// @conditions abort", 5));
+	stop_scheduler();
+	memset(messages, 0, sizeof(messages));
+	REQUIRE(start_scheduler());
+	indigo_property *task = NULL;
+	for (int i = 0; i < 500 && (task = snapshot("AGENT_SCHEDULER_TASK_1")) == NULL; i++) {
+		indigo_usleep(10000);
+	}
+	REQUIRE(task != NULL);
+	// the XML reader drops the line feed at the end of the whole text, the rest is restored as uploaded
+	const char *restored = indigo_get_text_item_value(task->items);
+	ASSERT_EQ_INT((int)strlen(text) - 1, (int)strlen(restored));
+	ASSERT_TRUE(!strncmp(text, restored, strlen(text) - 1));
+	indigo_release_property(task);
+	ASSERT_TRUE(wait_task_reason("Kept", "UNPLANNED", "transparency: no data, assumed clear", 10));
+}
+
 static const indigo_test_case cases[] = {
 	{ "config_load_after_first_save", config_load_after_first_save },
 	{ "store_edit_and_delete", store_edit_and_delete },
@@ -9666,6 +10006,18 @@ static const indigo_test_case cases[] = {
 	{ "data_without_an_imager_agent_runs_unlabelled", data_without_an_imager_agent_runs_unlabelled },
 	{ "estimates_label_nothing", estimates_label_nothing },
 	{ "unsafe_hold_aborts_a_running_task", unsafe_hold_aborts_a_running_task },
+	{ "sky_conditions_transparency_levels", sky_conditions_transparency_levels },
+	{ "sky_conditions_sky_brightness_and_seeing", sky_conditions_sky_brightness_and_seeing },
+	{ "sky_conditions_seeing_scaled_to_the_target", sky_conditions_seeing_scaled_to_the_target },
+	{ "sky_conditions_hold_and_stale", sky_conditions_hold_and_stale },
+	{ "sky_conditions_abort_retries_the_run", sky_conditions_abort_retries_the_run },
+	{ "sky_conditions_abort_fails_the_task", sky_conditions_abort_fails_the_task },
+	{ "sky_conditions_continue_keeps_the_run", sky_conditions_continue_keeps_the_run },
+	{ "sky_conditions_abort_waits_for_the_resume", sky_conditions_abort_waits_for_the_resume },
+	{ "sky_conditions_abort_retries_an_urgent_task", sky_conditions_abort_retries_an_urgent_task },
+	{ "sky_conditions_abort_fails_an_urgent_task", sky_conditions_abort_fails_an_urgent_task },
+	{ "sky_conditions_plan_follows_a_change", sky_conditions_plan_follows_a_change },
+	{ "sky_conditions_keys_survive_a_restart", sky_conditions_keys_survive_a_restart },
 	{ "unsafe_hold_fails_a_task_with_preempted_fail", unsafe_hold_fails_a_task_with_preempted_fail },
 	{ "unsafe_hold_aborts_an_urgent_task", unsafe_hold_aborts_an_urgent_task },
 	{ "unsafe_hold_fails_an_urgent_task_with_preempted_fail", unsafe_hold_fails_an_urgent_task_with_preempted_fail },
@@ -9775,6 +10127,10 @@ static unsigned case_timeout(int index) {
 	}
 	if (!strcmp(cases[index].name, "visibility_due_run_starts_after_a_run")) {
 		return 600;
+	}
+	// a stale reading counts for the minimum stale time of one minute
+	if (!strcmp(cases[index].name, "sky_conditions_hold_and_stale")) {
+		return 300;
 	}
 	// 1024 uploads, each followed by its estimate: about 40 s on a desktop computer, longer with the sanitizers and in a parallel run
 	// 1024 uploads before a configuration restore

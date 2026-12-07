@@ -84,6 +84,9 @@ typedef struct {
 	int current;
 	time_t run_start;
 	bool paused;
+	// the measured sky conditions, NULL for none, and CONDITIONS_HOLD in seconds
+	const scheduler_conditions *conditions;
+	double conditions_hold;
 } scheduler_model;
 
 /** The outcome of a selection; the agent sets the reason that each one names.
@@ -141,11 +144,15 @@ extern int scheduler_select_urgent(const scheduler_model *model, time_t now);
  */
 extern void scheduler_select_task(const scheduler_model *model, time_t now, scheduler_selection *selection);
 
+/** Evaluates the measured sky conditions of every task that is neither a hook nor finished at now, see scheduler_conditions_track_update(); a task without a measured constraint passes them. Returns 1 when a verdict has changed since the last plan and has lasted CONDITIONS_HOLD, so the plan follows it, -1 when only a verdict changed between failing and passing, 0 otherwise.
+ */
+extern int scheduler_track_conditions(const scheduler_model *model, time_t now);
+
 /** Every task that is not a hook is finished, disabled, has a script error or is unreachable; an empty list or a list of hooks keeps the scheduler running, ready for urgent tasks.
  */
 extern bool scheduler_all_tasks_finished(const scheduler_model *model);
 
-/** The input of the plan: the tasks in task ID order that are neither hooks nor finished, with the slots they come from; no run is available before hold_end. Returns the count.
+/** The input of the plan: the tasks in task ID order that are neither hooks nor finished, with the slots they come from; no run is available before hold_end, and none before its measured sky conditions can have passed for CONDITIONS_HOLD, which are assumed to persist. Returns the count.
  */
 extern int scheduler_plan_input(const scheduler_model *model, time_t now, time_t hold_end, scheduler_plan_task *plan_tasks, int *plan_slots);
 

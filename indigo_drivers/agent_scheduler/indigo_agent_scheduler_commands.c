@@ -255,6 +255,7 @@ static void apply_agent_changes(indigo_device *device, const bool *changed) {
 		observed->safety_defined = false;
 		observed->safety_light = INDIGO_IDLE_STATE;
 		observed->safety_seen = false;
+		memset(&observed->conditions, 0, sizeof(observed->conditions));
 	}
 	if (changed[ROLE_SOLVER]) {
 		observed->agents_busy &= ~AGENT_SOLVER_BUSY;

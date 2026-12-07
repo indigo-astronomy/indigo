@@ -601,6 +601,53 @@ static void test_stop_reasons(void) {
 	ASSERT_EQ_INT(0, task.runs);
 }
 
+// the verdict of the measured sky conditions is runtime state: a new task has passed them since before the first observation, an edit, a reset and the transitions keep the verdict, which the next pass judges with the new header, and the saved status does not name it
+static void test_sky_conditions_track(void) {
+	scheduler_header header = { 0 };
+	strcpy(header.name, "Sky");
+	header.enabled = true;
+	header.repeat = 1;
+	header.transparency = SCHEDULER_TRANSPARENCY_CLEAR;
+	memset(&task, 0, sizeof(task));
+	scheduler_task_create(&task, "text", &header, true, 1);
+	ASSERT_FALSE(task.conditions.failing);
+	ASSERT_EQ_INT(0, (int)task.conditions.since);
+	task.conditions.failing = true;
+	task.conditions.since = NOW;
+	strcpy(task.conditions.reason, "transparency: cirrus, task requires clear");
+	scheduler_task_edit(&task, "new text", &header);
+	ASSERT_TRUE(task.conditions.failing);
+	ASSERT_STREQ("transparency: cirrus, task requires clear", task.conditions.reason);
+	scheduler_task_reset(&task);
+	ASSERT_TRUE(task.conditions.failing);
+	ASSERT_EQ_INT((long long)NOW, (long long)task.conditions.since);
+	char status[256];
+	status_string(&task, status, sizeof(status));
+	ASSERT_TRUE(strstr(status, "cirrus") == NULL && strstr(status, "condition") == NULL);
+	free_text();
+	// @conditions abort stops the run as a preemption: @preempted decides between RETRY after the retry delay, without a retry used, and FAILED
+	for (int stored = 0; stored < 2; stored++) {
+		transition_task(TASK_RUNNING, stored);
+		task.header.conditions_abort = true;
+		task.retries_used = 1;
+		scheduler_task_outcome outcome = scheduler_task_finish_conditions(&task, NOW);
+		ASSERT_EQ_INT(TASK_RETRY, outcome.state);
+		ASSERT_EQ_INT(TASK_MESSAGE_CONDITIONS_RETRIED, outcome.message);
+		// a one-off urgent task retried stays in the list
+		ASSERT_EQ_INT(TASK_KEEP, outcome.removal);
+		ASSERT_EQ_INT(1, task.retries_used);
+		ASSERT_EQ_INT(NOW + 10 * 60, task.delay_until);
+		transition_task(TASK_RUNNING, stored);
+		task.header.conditions_abort = true;
+		task.header.preempted_fail = true;
+		outcome = scheduler_task_finish_conditions(&task, NOW);
+		ASSERT_EQ_INT(TASK_FAILED, outcome.state);
+		ASSERT_EQ_INT(TASK_MESSAGE_CONDITIONS_FAILED, outcome.message);
+		// a one-off urgent task that fails leaves the list and is counted as failed
+		ASSERT_EQ_INT(stored ? TASK_KEEP : TASK_REMOVE_FAILED, outcome.removal);
+	}
+}
+
 static void test_tick_requeues_after_the_delay(void) {
 	for (int state = TASK_QUEUED; state <= TASK_EXPIRED; state++) {
 		transition_task((task_state)state, true);
@@ -804,6 +851,9 @@ static void test_transition_table_matches_the_functions(void) {
 						task.header.preempted_fail = fail;
 						record_transition(events[r], from, scheduler_task_finish_stop(&task, reasons[r], NOW), stored);
 					}
+					transition_task(from, stored);
+					task.header.preempted_fail = fail;
+					record_transition(TASK_EVENT_CONDITIONS, from, scheduler_task_finish_conditions(&task, NOW), stored);
 				}
 			} else {
 				transition_task(from, stored);
@@ -854,6 +904,7 @@ static void test_transition_table_matches_the_functions(void) {
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_SUCCESS, TASK_RUNNING, TASK_DONE, TASK_MESSAGE_COMPLETED_RUN, TASK_KEEP, true));
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_SUCCESS, TASK_RUNNING, TASK_DONE, TASK_MESSAGE_COMPLETED, TASK_REMOVE_DONE, true));
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_UNSAFE, TASK_RUNNING, TASK_RETRY, TASK_MESSAGE_UNSAFE_RETRIED, TASK_REMOVE, false));
+	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_CONDITIONS, TASK_RUNNING, TASK_RETRY, TASK_MESSAGE_CONDITIONS_RETRIED, TASK_REMOVE, false));
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_RESET, TASK_RUNNING, TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, true));
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_RESTORE, TASK_QUEUED, TASK_RUNNING, TASK_MESSAGE_NONE, TASK_KEEP, true));
 	ASSERT_FALSE(scheduler_task_transition_listed(TASK_EVENT_EXPIRE, TASK_DONE, TASK_EXPIRED, TASK_MESSAGE_EXPIRED, TASK_KEEP, true));
@@ -889,6 +940,7 @@ int main(void) {
 		{ "tick_expires_at_the_end_of_an_absolute_window", test_tick_expires_at_the_end_of_an_absolute_window },
 		{ "reset_queues_and_clears_the_counters", test_reset_queues_and_clears_the_counters },
 		{ "saved_form_of_running_and_waiting_tasks", test_saved_form_of_running_and_waiting_tasks },
+		{ "sky_conditions_track", test_sky_conditions_track },
 		{ "transition_table_matches_the_functions", test_transition_table_matches_the_functions },
 	};
 	return indigo_run_tests("test_agent_scheduler_task", cases, sizeof(cases) / sizeof(cases[0]));

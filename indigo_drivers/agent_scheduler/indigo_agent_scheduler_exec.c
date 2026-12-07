@@ -539,6 +539,12 @@ static void send_task_message(indigo_device *device, scheduler_task *task, sched
 		case TASK_MESSAGE_EXPIRED:
 			indigo_send_message(device, NULL, "Task '%s' expired", task->header.name);
 			break;
+		case TASK_MESSAGE_CONDITIONS_FAILED:
+			indigo_send_message(device, NULL, "Task '%s' aborted by the sky conditions and failed", task->header.name);
+			break;
+		case TASK_MESSAGE_CONDITIONS_RETRIED:
+			indigo_send_message(device, NULL, "Task '%s' aborted by the sky conditions, it will be retried", task->header.name);
+			break;
 	}
 }
 
@@ -630,7 +636,9 @@ static void finish_stop(indigo_device *device) {
 		case STOP_FAILURE:
 			break;
 	}
-	scheduler_task_outcome outcome = scheduler_task_finish_stop(task, PRIVATE_DATA->stop, time(NULL));
+	// @conditions abort stops the run as a preemption, with its own transition
+	bool conditions = PRIVATE_DATA->stop == STOP_PREEMPT && PRIVATE_DATA->stop_conditions;
+	scheduler_task_outcome outcome = conditions ? scheduler_task_finish_conditions(task, time(NULL)) : scheduler_task_finish_stop(task, PRIVATE_DATA->stop, time(NULL));
 	send_task_message(device, task, outcome.message, NULL);
 	if (!remove_finished_task(device, slot, outcome.removal)) {
 		apply_pending_edit(device, task, slot);
@@ -683,6 +691,7 @@ void start_task(indigo_device *device, int slot, run_kind kind) {
 	PRIVATE_DATA->pause_forwarded = false;
 	PRIVATE_DATA->current = slot;
 	PRIVATE_DATA->kind = kind;
+	PRIVATE_DATA->stop_conditions = false;
 	PRIVATE_DATA->run_start = time(NULL);
 	PRIVATE_DATA->run_paused = PRIVATE_DATA->run_pause_start = 0;
 	// every start, of a task or a hook, takes the next run number of the task; it is saved with the status at the end of the run
@@ -937,6 +946,14 @@ static void process_running(indigo_device *device, time_t now) {
 		return;
 	}
 	scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->current;
+	// @conditions abort: a measured sky condition of the task has failed for CONDITIONS_HOLD, the run is stopped as a preemption, also of an urgent task; a pause holds it until the resume
+	if (PRIVATE_DATA->kind == RUN_TASK && !PRIVATE_DATA->paused && task->header.conditions_abort && scheduler_conditions_settled(&task->conditions, SETTINGS_CONDITIONS_HOLD_ITEM->number.value * 60, now) < 0) {
+		snprintf(PRIVATE_DATA->stop_message, sizeof(PRIVATE_DATA->stop_message), "%s", task->conditions.reason);
+		PRIVATE_DATA->stop_conditions = true;
+		indigo_send_message(device, NULL, "Task '%s' fails its sky conditions, %s, the run is aborted", task->header.name, task->conditions.reason);
+		begin_stop(device, STOP_PREEMPT);
+		return;
+	}
 	if (PRIVATE_DATA->kind == RUN_TASK && !is_urgent(task) && (PRIVATE_DATA->due.dirty || indigo_monotonic_time() >= PRIVATE_DATA->due.next_check)) {
 		PRIVATE_DATA->due.dirty = false;
 		PRIVATE_DATA->due.next_check = indigo_monotonic_time() + SETTINGS_IDLE_CHECK_ITEM->number.value;
@@ -1396,6 +1413,24 @@ static void step_task_timers(indigo_device *device, scheduler_pass_state *pass) 
 	}
 }
 
+// the measured sky conditions: the readings of AUX_CLOUD and AUX_WEATHER since the last pass and the verdict of every task, also while the scheduler is stopped; the plan follows a verdict that has lasted CONDITIONS_HOLD
+static void step_conditions(indigo_device *device, scheduler_pass_state *pass) {
+	scheduler_conditions_input input;
+	pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
+	scheduler_observe_take_conditions(&PRIVATE_DATA->observed, &input);
+	pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
+	scheduler_conditions_update(&PRIVATE_DATA->conditions, &input, SETTINGS_CONDITIONS_STALE_ITEM->number.value, pass->now);
+	scheduler_model model;
+	build_model(device, &model);
+	int changed = scheduler_track_conditions(&model, pass->now);
+	if (changed != 0) {
+		PRIVATE_DATA->due.dirty = true;
+	}
+	if (changed > 0) {
+		PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+	}
+}
+
 static void step_safety(indigo_device *device, scheduler_pass_state *pass) {
 	evaluate_safety(device, pass->now);
 	if (PRIVATE_DATA->started && PRIVATE_DATA->hold == HOLD_NONE && PRIVATE_DATA->safety.unsafe_now) {
@@ -1433,7 +1468,7 @@ static void step_idle(indigo_device *device, scheduler_pass_state *pass) {
 }
 
 // the pass, SCHEDULER.md "The decision point": the steps in this order, then the publication
-static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, step_agents, step_library, step_owner, step_estimation, step_task_timers, step_safety, step_phase, step_idle };
+static const scheduler_step pass_steps[] = { step_flip, step_sky, step_nights, step_agents, step_library, step_owner, step_estimation, step_task_timers, step_conditions, step_safety, step_phase, step_idle };
 
 void scheduler_pass(indigo_device *device) {
 	scheduler_pass_state pass = { time(NULL), false, false };

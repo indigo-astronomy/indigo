@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <math.h>
 
 #include <indigo/indigo_driver.h>
 
@@ -42,6 +43,9 @@ const char *role_defaults[ROLE_COUNT] = { "Scripting Agent", "Imager Agent", "Mo
 static const char *solver_prefixes[] = { "Astrometry Agent", "Platesolver Agent", "ASTAP Agent" };
 
 static const char *owner_item_names[OWNER_COUNT] = { "OWNER", "IMAGER", "MOUNT", "GUIDER", "SOLVER" };
+
+// the levels of AUX_CLOUD, best first, in the order of scheduler_transparency
+static const char *cloud_level_names[] = { AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME };
 
 // -------------------------------------------------------------------------------- Role names
 
@@ -182,6 +186,53 @@ static void remove_present_agent(scheduler_observed *observed, const char *name)
 	}
 }
 
+// a reading of the measured sky conditions: valid now or not, and the worst valid value since the handler took the readings; called with the mutex locked
+static void observe_reading(scheduler_reading_input *reading, bool valid, double value, bool higher_is_worse) {
+	reading->valid = valid;
+	if (!valid) {
+		return;
+	}
+	reading->worst = !reading->reported ? value : (higher_is_worse ? fmax(reading->worst, value) : fmin(reading->worst, value));
+	reading->value = value;
+	reading->reported = true;
+}
+
+// AUX_CLOUD: the worst level lit Ok, none while the property is Alert, which the Auxiliary Agent sets when its sources are stale or lost
+static void observe_cloud(scheduler_observed *observed, indigo_property *property) {
+	int level = -1;
+	if (property->type == INDIGO_LIGHT_VECTOR && property->state != INDIGO_ALERT_STATE) {
+		for (int i = 0; i < (int)(sizeof(cloud_level_names) / sizeof(cloud_level_names[0])); i++) {
+			indigo_item *item = indigo_get_item(property, cloud_level_names[i]);
+			if (item != NULL && item->light.value == INDIGO_OK_STATE) {
+				level = i;
+			}
+		}
+	}
+	observe_reading(&observed->conditions.transparency, level >= 0, level, true);
+}
+
+// AUX_WEATHER: SKY_BRIGHTNESS and SEEING, none while the property is Alert, which the Auxiliary Agent sets when a value comes only from a stale source
+static void observe_weather(scheduler_observed *observed, indigo_property *property) {
+	bool valid = property->type == INDIGO_NUMBER_VECTOR && property->state != INDIGO_ALERT_STATE;
+	indigo_item *sky = valid ? indigo_get_item(property, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME) : NULL;
+	indigo_item *seeing = valid ? indigo_get_item(property, AUX_WEATHER_SEEING_ITEM_NAME) : NULL;
+	observe_reading(&observed->conditions.sky, sky != NULL, sky ? sky->number.value : 0, false);
+	observe_reading(&observed->conditions.seeing, seeing != NULL, seeing ? seeing->number.value : 0, true);
+}
+
+static void take_reading(scheduler_reading_input *reading, scheduler_reading_input *input) {
+	*input = *reading;
+	reading->reported = reading->valid;
+	reading->worst = reading->value;
+}
+
+// the readings since the last pass, and the next interval starts with the current ones; called with the mutex locked
+void scheduler_observe_take_conditions(scheduler_observed *observed, scheduler_conditions_input *input) {
+	take_reading(&observed->conditions.transparency, &input->transparency);
+	take_reading(&observed->conditions.sky, &input->sky);
+	take_reading(&observed->conditions.seeing, &input->seeing);
+}
+
 // records a definition or an update of a property of another device; called with the mutex locked
 void scheduler_observe_property(scheduler_observed *observed, indigo_property *property, const char *own_name) {
 	if (!strcmp(property->name, INFO_PROPERTY_NAME)) {
@@ -276,6 +327,10 @@ void scheduler_observe_property(scheduler_observed *observed, indigo_property *p
 			memcpy(observed->owner, values, sizeof(values));
 			observed->owner_defined = true;
 		}
+	} else if (!strcmp(property->device, observed->agents[ROLE_AUX]) && !strcmp(property->name, AUX_CLOUD_PROPERTY_NAME)) {
+		observe_cloud(observed, property);
+	} else if (!strcmp(property->device, observed->agents[ROLE_AUX]) && !strcmp(property->name, AUX_WEATHER_PROPERTY_NAME)) {
+		observe_weather(observed, property);
 	} else if (!strcmp(property->device, observed->agents[ROLE_AUX]) && !strcmp(property->name, AUX_SAFETY_PROPERTY)) {
 		// only the light of the SAFE item counts, not the property state
 		indigo_item *item = property->type == INDIGO_LIGHT_VECTOR ? indigo_get_item(property, AUX_SAFETY_SAFE_ITEM) : NULL;
@@ -345,9 +400,19 @@ void scheduler_observe_delete(scheduler_observed *observed, indigo_property *pro
 		}
 	} else if (!strcmp(property->device, observed->agents[ROLE_MOUNT]) && (*property->name == 0 || !strcmp(property->name, GEOGRAPHIC_COORDINATES_PROPERTY_NAME))) {
 		observed->site_known = false;
-	} else if (!strcmp(property->device, observed->agents[ROLE_AUX]) && (*property->name == 0 || !strcmp(property->name, AUX_SAFETY_PROPERTY))) {
-		observed->safety_defined = false;
-		observed->safety_light = INDIGO_IDLE_STATE;
+	} else if (!strcmp(property->device, observed->agents[ROLE_AUX])) {
+		if (*property->name == 0 || !strcmp(property->name, AUX_SAFETY_PROPERTY)) {
+			observed->safety_defined = false;
+			observed->safety_light = INDIGO_IDLE_STATE;
+		}
+		// a deleted reading is missing; the scheduler keeps its last value until it is stale
+		if (*property->name == 0 || !strcmp(property->name, AUX_CLOUD_PROPERTY_NAME)) {
+			observed->conditions.transparency.valid = false;
+		}
+		if (*property->name == 0 || !strcmp(property->name, AUX_WEATHER_PROPERTY_NAME)) {
+			observed->conditions.sky.valid = false;
+			observed->conditions.seeing.valid = false;
+		}
 	}
 	if (!strcmp(property->device, observed->agents[ROLE_IMAGER]) && (*property->name == 0 || !strcmp(property->name, CCD_LOCAL_MODE_PROPERTY_NAME))) {
 		observed->imager_known = false;

@@ -170,6 +170,7 @@
     <ClCompile Include="indigo_agent_scheduler_script.c" />
     <ClCompile Include="indigo_agent_scheduler_observe.c" />
     <ClCompile Include="indigo_agent_scheduler_safety.c" />
+    <ClCompile Include="indigo_agent_scheduler_conditions.c" />
     <ClCompile Include="indigo_agent_scheduler_select.c" />
     <ClCompile Include="indigo_agent_scheduler_phase.c" />
     <ClCompile Include="indigo_agent_scheduler_commands.c" />
@@ -195,6 +196,7 @@
     <ClInclude Include="indigo_agent_scheduler_script.h" />
     <ClInclude Include="indigo_agent_scheduler_observe.h" />
     <ClInclude Include="indigo_agent_scheduler_safety.h" />
+    <ClInclude Include="indigo_agent_scheduler_conditions.h" />
     <ClInclude Include="indigo_agent_scheduler_select.h" />
     <ClInclude Include="indigo_agent_scheduler_phase.h" />
     <ClInclude Include="indigo_agent_scheduler_internal.h" />

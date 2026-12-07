@@ -384,6 +384,11 @@ void update_plan(indigo_device *device, time_t now) {
 	scheduler_model model;
 	build_model(device, &model);
 	int count = scheduler_plan_input(&model, now, hold_end, PRIVATE_DATA->plan_tasks, PRIVATE_DATA->plan_slots);
+	// the plan follows a change of the measured sky conditions once the new verdict has lasted CONDITIONS_HOLD, see scheduler_track_conditions()
+	for (int i = 0; i < count; i++) {
+		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->plan_slots[i];
+		task->conditions.planned_failing = task->conditions.failing;
+	}
 	time_t end = indigo_scheduler_night_end(&PRIVATE_DATA->sky, now);
 	// the scheduler's night now, or the coming one; the plan lasts until its end when that is later than sunrise
 	const scheduler_night *night = indigo_scheduler_night_next(&PRIVATE_DATA->nights, now);
@@ -478,6 +483,12 @@ void update_plan(indigo_device *device, time_t now) {
 	for (int i = 0; i < count; i++) {
 		scheduler_task *task = PRIVATE_DATA->tasks + PRIVATE_DATA->plan_slots[i];
 		if (planned[i] || !PRIVATE_DATA->plan_tasks[i].selectable || task->state == TASK_RUNNING) {
+			continue;
+		}
+		if (PRIVATE_DATA->plan_tasks[i].conditions_blocked) {
+			// the measured sky conditions as they are now keep the task out of the plan; they fail now, so the track has the reason
+			unplanned[PRIVATE_DATA->plan_slots[i]] = true;
+			reasons[PRIVATE_DATA->plan_slots[i]] = task->conditions.reason;
 			continue;
 		}
 		time_t from = PRIVATE_DATA->plan_tasks[i].available_from > now ? PRIVATE_DATA->plan_tasks[i].available_from : now;

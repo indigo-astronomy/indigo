@@ -27,11 +27,14 @@
 #include <stdint.h>
 #include <string.h>
 #include <strings.h>
+#include <math.h>
 
 #include <indigo/indigo_bus.h>
+#include <indigo/indigo_align.h>
 
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_select.h"
 #include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_header.h"
+#include "indigo_drivers/agent_scheduler/indigo_agent_scheduler_conditions.h"
 #include "../test_runner.h"
 
 #define T_NOVEMBER_NOON		1794484800	// 2026-11-12 12:00 UTC
@@ -1444,6 +1447,388 @@ static void test_plan_input(void) {
 	ASSERT_TRUE(total > 300 && running > 5 && delayed > 20 && held > 20 && unselectable > 20);
 }
 
+// -------------------------------------------------------------------------------- Measured sky conditions
+
+static scheduler_conditions conditions;
+
+// one reading of the observation: valid now with the value and the worst value since the last pass, or not
+static scheduler_reading_input reading(bool valid, double value, double worst) {
+	scheduler_reading_input input = { valid, valid, value, worst };
+	return input;
+}
+
+// the conditions after a pass at now with the transparency level, the sky brightness and the seeing, a negative value for no reading
+static void set_conditions(int transparency, double sky_brightness, double seeing, time_t now) {
+	scheduler_conditions_input input = { reading(transparency >= 0, transparency, transparency), reading(sky_brightness >= 0, sky_brightness, sky_brightness), reading(seeing >= 0, seeing, seeing) };
+	scheduler_conditions_update(&conditions, &input, 10, now);
+}
+
+// a reading is known while it is valid and until it is older than the stale time, the worst value of the interval is kept for one pass
+static void test_conditions_readings(void) {
+	memset(&conditions, 0, sizeof(conditions));
+	time_t now = T_NOVEMBER_NOON;
+	scheduler_conditions_input input;
+	memset(&input, 0, sizeof(input));
+	ASSERT_FALSE(scheduler_conditions_update(&conditions, &input, 10, now));
+	ASSERT_FALSE(conditions.transparency.known || conditions.sky.known || conditions.seeing.known);
+	input.transparency = reading(true, SCHEDULER_TRANSPARENCY_CLEAR, SCHEDULER_TRANSPARENCY_CIRRUS);
+	input.sky = reading(true, 20.5, 19.5);
+	input.seeing = reading(true, 1.5, 2.5);
+	ASSERT_TRUE(scheduler_conditions_update(&conditions, &input, 10, now));
+	ASSERT_TRUE(conditions.transparency.known && conditions.sky.known && conditions.seeing.known);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_CLEAR, conditions.transparency.value, 1e-9);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_CIRRUS, conditions.transparency.worst, 1e-9);
+	ASSERT_NEAR(19.5, conditions.sky.worst, 1e-9);
+	ASSERT_NEAR(2.5, conditions.seeing.worst, 1e-9);
+	ASSERT_EQ_INT((long long)now, (long long)conditions.sky.seen);
+	// the same values change nothing
+	input.transparency.worst = SCHEDULER_TRANSPARENCY_CLEAR;
+	ASSERT_FALSE(scheduler_conditions_update(&conditions, &input, 10, now + 1));
+	// a reading that turns invalid (Alert, deleted) keeps its last value until it is older than the stale time
+	memset(&input, 0, sizeof(input));
+	input.sky = reading(true, 20.5, 20.5);
+	ASSERT_FALSE(scheduler_conditions_update(&conditions, &input, 10, now + 2));
+	ASSERT_TRUE(conditions.transparency.known);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_CLEAR, conditions.transparency.worst, 1e-9);
+	ASSERT_FALSE(scheduler_conditions_update(&conditions, &input, 10, now + 1 + 600));
+	ASSERT_TRUE(conditions.transparency.known && conditions.seeing.known);
+	ASSERT_TRUE(scheduler_conditions_update(&conditions, &input, 10, now + 1 + 601));
+	ASSERT_FALSE(conditions.transparency.known || conditions.seeing.known);
+	// the reading that stays valid is never stale
+	ASSERT_TRUE(conditions.sky.known);
+	// a valid reading reported between two passes and invalid again counts as reported at the pass
+	input.seeing.valid = false;
+	input.seeing.reported = true;
+	input.seeing.value = input.seeing.worst = 3;
+	ASSERT_TRUE(scheduler_conditions_update(&conditions, &input, 1, now + 1000));
+	ASSERT_TRUE(conditions.seeing.known);
+	ASSERT_EQ_INT((long long)(now + 1000), (long long)conditions.seeing.seen);
+	input.seeing.reported = false;
+	ASSERT_FALSE(scheduler_conditions_update(&conditions, &input, 1, now + 1060));
+	ASSERT_TRUE(scheduler_conditions_update(&conditions, &input, 1, now + 1061));
+	ASSERT_FALSE(conditions.seeing.known);
+}
+
+static scheduler_header condition_header(const char *keys) {
+	scheduler_header header;
+	char text[1024], error[256];
+	snprintf(text, sizeof(text), "// @task C\n%sdone();\n", keys);
+	if (!indigo_scheduler_parse_header(text, &header, NULL, error, sizeof(error))) {
+		fprintf(stderr, "header rejected: %s\n", error);
+		indigo_test_failures++;
+	}
+	return header;
+}
+
+// the transparency levels against @transparency, the missing transparency assumed clear, the sky brightness and the seeing scaled by airmass^0.6, each with its reason
+static void test_conditions_checks(void) {
+	static const char *requirements[] = { "photometric", "clear", "cirrus", "any" };
+	static const char *readings[] = { "photometric", "clear", "cirrus", "overcast" };
+	char reason[SCHEDULER_CONDITIONS_REASON_SIZE], expected[SCHEDULER_CONDITIONS_REASON_SIZE];
+	time_t now = T_NOVEMBER_NOON;
+	for (int required = 0; required < 4; required++) {
+		char keys[64];
+		snprintf(keys, sizeof(keys), "// @transparency %s\n", requirements[required]);
+		scheduler_header header = condition_header(keys);
+		ASSERT_EQ_INT(required, header.transparency);
+		ASSERT_EQ_INT(required != SCHEDULER_TRANSPARENCY_ANY, scheduler_conditions_needed(&header));
+		for (int level = -1; level < 4; level++) {
+			memset(&conditions, 0, sizeof(conditions));
+			set_conditions(level, -1, -1, now);
+			reason[0] = 0;
+			// a level accepts every better level; without a reading the sky counts as clear
+			bool accepted = required == SCHEDULER_TRANSPARENCY_ANY || (level < 0 ? SCHEDULER_TRANSPARENCY_CLEAR : level) <= required;
+			ASSERT_EQ_INT(accepted, scheduler_conditions_sky_ok(&conditions, &header, false, reason, sizeof(reason)));
+			if (!accepted) {
+				if (level < 0) {
+					snprintf(expected, sizeof(expected), "transparency: no data, assumed clear");
+				} else {
+					snprintf(expected, sizeof(expected), "transparency: %s, task requires %s", readings[level], requirements[required]);
+				}
+				ASSERT_STREQ(expected, reason);
+			}
+		}
+	}
+	// the default is clear: without a cloud sensor every task runs as before
+	scheduler_header header = condition_header("");
+	memset(&conditions, 0, sizeof(conditions));
+	ASSERT_TRUE(scheduler_conditions_sky_ok(&conditions, &header, false, reason, sizeof(reason)));
+	set_conditions(SCHEDULER_TRANSPARENCY_CIRRUS, -1, -1, now);
+	ASSERT_FALSE(scheduler_conditions_sky_ok(&conditions, &header, false, reason, sizeof(reason)));
+	ASSERT_STREQ("transparency: cirrus, task requires clear", reason);
+	// the worst reading of the interval counts when asked for
+	set_conditions(SCHEDULER_TRANSPARENCY_CLEAR, -1, -1, now);
+	conditions.transparency.worst = SCHEDULER_TRANSPARENCY_ANY;
+	ASSERT_TRUE(scheduler_conditions_sky_ok(&conditions, &header, false, reason, sizeof(reason)));
+	ASSERT_FALSE(scheduler_conditions_sky_ok(&conditions, &header, true, reason, sizeof(reason)));
+	ASSERT_STREQ("transparency: overcast, task requires clear", reason);
+	// @sky: a minimum, equal passes, a missing reading passes
+	header = condition_header("// @transparency any\n// @sky > 20.8\n");
+	ASSERT_TRUE(scheduler_conditions_needed(&header));
+	memset(&conditions, 0, sizeof(conditions));
+	ASSERT_TRUE(scheduler_conditions_sky_ok(&conditions, &header, false, reason, sizeof(reason)));
+	set_conditions(-1, 20.8, -1, now);
+	ASSERT_TRUE(scheduler_conditions_sky_ok(&conditions, &header, false, reason, sizeof(reason)));
+	set_conditions(-1, 19.6, -1, now);
+	ASSERT_FALSE(scheduler_conditions_sky_ok(&conditions, &header, false, reason, sizeof(reason)));
+	ASSERT_STREQ("sky 19.6 below 20.8 mag/arcsec2", reason);
+	// the transparency is checked first
+	header = condition_header("// @sky > 20.8\n");
+	set_conditions(SCHEDULER_TRANSPARENCY_ANY, 19.6, -1, now);
+	ASSERT_FALSE(scheduler_conditions_sky_ok(&conditions, &header, false, reason, sizeof(reason)));
+	ASSERT_STREQ("transparency: overcast, task requires clear", reason);
+	// @seeing: the zenith value as it is without an airmass, scaled by airmass^0.6 with one, a missing reading passes
+	header = condition_header("// @transparency any\n// @seeing < 2.5\n");
+	memset(&conditions, 0, sizeof(conditions));
+	ASSERT_TRUE(scheduler_conditions_seeing_ok(&conditions, &header, 3, false, reason, sizeof(reason)));
+	set_conditions(-1, -1, 2.5, now);
+	ASSERT_TRUE(scheduler_conditions_seeing_ok(&conditions, &header, 0, false, reason, sizeof(reason)));
+	ASSERT_TRUE(scheduler_conditions_seeing_ok(&conditions, &header, 1, false, reason, sizeof(reason)));
+	ASSERT_FALSE(scheduler_conditions_seeing_ok(&conditions, &header, 1.2, false, reason, sizeof(reason)));
+	snprintf(expected, sizeof(expected), "seeing %.1f\" above 2.5\"", 2.5 * pow(1.2, 0.6));
+	ASSERT_STREQ(expected, reason);
+	set_conditions(-1, -1, 3.1, now);
+	ASSERT_FALSE(scheduler_conditions_seeing_ok(&conditions, &header, 0, false, reason, sizeof(reason)));
+	ASSERT_STREQ("seeing 3.1\" above 2.5\"", reason);
+	// the largest airmass the seeing allows needs @target and a reading
+	ASSERT_NEAR(0, scheduler_conditions_seeing_airmass(&conditions, &header), 1e-9);
+	header = condition_header("// @target 10 20\n// @transparency any\n// @seeing < 2.5\n");
+	set_conditions(-1, -1, 2, now);
+	ASSERT_NEAR(pow(2.5 / 2, 1 / 0.6), scheduler_conditions_seeing_airmass(&conditions, &header), 1e-9);
+	ASSERT_TRUE(scheduler_conditions_seeing_ok(&conditions, &header, pow(2.5 / 2, 1 / 0.6) - 1e-6, false, reason, sizeof(reason)));
+	ASSERT_FALSE(scheduler_conditions_seeing_ok(&conditions, &header, pow(2.5 / 2, 1 / 0.6) + 1e-6, false, reason, sizeof(reason)));
+	set_conditions(-1, -1, 3, now);
+	ASSERT_TRUE(scheduler_conditions_seeing_airmass(&conditions, &header) < 1);
+	memset(&conditions, 0, sizeof(conditions));
+	ASSERT_NEAR(0, scheduler_conditions_seeing_airmass(&conditions, &header), 1e-9);
+}
+
+// the airmass of a target between two grid points follows its altitude, 0 without a target, outside the grid and below the horizon
+static void test_conditions_airmass(void) {
+	reset(T_NOVEMBER_NOON);
+	scheduler_task *task = add(0, "// @task M31\n// @target 00:42:44 +41:16:09\n", 1);
+	const scheduler_target_grid *target = task_target(task);
+	int rising = -1;
+	for (int i = 0; i + 1 < SCHEDULER_GRID_POINTS && rising < 0; i++) {
+		if (target->altitude[i] > 10 && target->altitude[i + 1] > target->altitude[i]) {
+			rising = i;
+		}
+	}
+	ASSERT_TRUE(rising >= 0);
+	time_t t = sky.start + (time_t)rising * SCHEDULER_GRID_STEP;
+	ASSERT_NEAR(indigo_airmass(target->altitude[rising]), scheduler_conditions_airmass(&sky, target, &task->header, t), 1e-9);
+	double middle = (target->altitude[rising] + target->altitude[rising + 1]) / 2;
+	ASSERT_NEAR(indigo_airmass(middle), scheduler_conditions_airmass(&sky, target, &task->header, t + SCHEDULER_GRID_STEP / 2), 1e-9);
+	ASSERT_NEAR(0, scheduler_conditions_airmass(&sky, target, &task->header, sky.start - 1), 1e-9);
+	int below = -1;
+	for (int i = 0; i < SCHEDULER_GRID_POINTS && below < 0; i++) {
+		if (target->altitude[i] < 0) {
+			below = i;
+		}
+	}
+	ASSERT_TRUE(below >= 0);
+	ASSERT_NEAR(0, scheduler_conditions_airmass(&sky, target, &task->header, sky.start + (time_t)below * SCHEDULER_GRID_STEP), 1e-9);
+	scheduler_task *plain = add(1, "// @task Plain\n", 2);
+	ASSERT_NEAR(0, scheduler_conditions_airmass(&sky, task_target(plain), &plain->header, t), 1e-9);
+}
+
+// the verdict over the passes: a failure counts at once, a pass only after the hold, a failure shorter than a pass restarts the hold, and the verdict settles once it has lasted the hold
+static void test_conditions_track_and_hold(void) {
+	time_t now = T_NOVEMBER_NOON;
+	scheduler_header header = condition_header("// @transparency clear\n");
+	scheduler_conditions_track track;
+	memset(&track, 0, sizeof(track));
+	memset(&conditions, 0, sizeof(conditions));
+	char reason[SCHEDULER_CONDITIONS_REASON_SIZE] = "";
+	// before any reading the task has passed since before the first observation: no hold
+	ASSERT_FALSE(scheduler_conditions_track_update(&track, &conditions, &header, 0, now));
+	ASSERT_TRUE(scheduler_conditions_met(&track, 300, now, reason, sizeof(reason)));
+	ASSERT_EQ_INT(1, scheduler_conditions_settled(&track, 300, now));
+	// a first reading that passes keeps that
+	set_conditions(SCHEDULER_TRANSPARENCY_CLEAR, -1, -1, now);
+	ASSERT_FALSE(scheduler_conditions_track_update(&track, &conditions, &header, 0, now));
+	ASSERT_TRUE(scheduler_conditions_met(&track, 300, now, reason, sizeof(reason)));
+	// a failure counts at once
+	set_conditions(SCHEDULER_TRANSPARENCY_CIRRUS, -1, -1, now + 10);
+	ASSERT_TRUE(scheduler_conditions_track_update(&track, &conditions, &header, 0, now + 10));
+	ASSERT_FALSE(scheduler_conditions_met(&track, 300, now + 10, reason, sizeof(reason)));
+	ASSERT_STREQ("transparency: cirrus, task requires clear", reason);
+	ASSERT_EQ_INT(0, scheduler_conditions_settled(&track, 300, now + 309));
+	ASSERT_EQ_INT(-1, scheduler_conditions_settled(&track, 300, now + 310));
+	// the reason follows the reading while it fails
+	set_conditions(SCHEDULER_TRANSPARENCY_ANY, -1, -1, now + 20);
+	ASSERT_FALSE(scheduler_conditions_track_update(&track, &conditions, &header, 0, now + 20));
+	ASSERT_STREQ("transparency: overcast, task requires clear", track.reason);
+	ASSERT_EQ_INT((long long)(now + 10), (long long)track.since);
+	// passing again: the hold runs, rounded up to whole minutes
+	set_conditions(SCHEDULER_TRANSPARENCY_PHOTOMETRIC, -1, -1, now + 100);
+	ASSERT_TRUE(scheduler_conditions_track_update(&track, &conditions, &header, 0, now + 100));
+	ASSERT_FALSE(scheduler_conditions_met(&track, 300, now + 100, reason, sizeof(reason)));
+	ASSERT_STREQ("conditions hold 5 min", reason);
+	ASSERT_FALSE(scheduler_conditions_met(&track, 300, now + 341, reason, sizeof(reason)));
+	ASSERT_STREQ("conditions hold 1 min", reason);
+	ASSERT_EQ_INT(0, scheduler_conditions_settled(&track, 300, now + 399));
+	ASSERT_TRUE(scheduler_conditions_met(&track, 300, now + 400, reason, sizeof(reason)));
+	ASSERT_EQ_INT(1, scheduler_conditions_settled(&track, 300, now + 400));
+	// a hold of 0 counts at once
+	ASSERT_TRUE(scheduler_conditions_met(&track, 0, now + 100, reason, sizeof(reason)));
+	// a failure shorter than a pass: the worst reading fails, the current one passes, the hold starts again
+	scheduler_conditions_input input = { reading(true, SCHEDULER_TRANSPARENCY_CLEAR, SCHEDULER_TRANSPARENCY_ANY), reading(false, 0, 0), reading(false, 0, 0) };
+	scheduler_conditions_update(&conditions, &input, 10, now + 500);
+	ASSERT_FALSE(scheduler_conditions_track_update(&track, &conditions, &header, 0, now + 500));
+	ASSERT_FALSE(track.failing);
+	ASSERT_EQ_INT((long long)(now + 500), (long long)track.since);
+	ASSERT_FALSE(scheduler_conditions_met(&track, 300, now + 500, reason, sizeof(reason)));
+	ASSERT_STREQ("conditions hold 5 min", reason);
+	// the seeing is compared at the airmass given
+	header = condition_header("// @target 10 20\n// @transparency any\n// @seeing < 2\n");
+	memset(&track, 0, sizeof(track));
+	set_conditions(-1, -1, 1.8, now + 600);
+	ASSERT_FALSE(scheduler_conditions_track_update(&track, &conditions, &header, 1.1, now + 600));
+	ASSERT_TRUE(scheduler_conditions_track_update(&track, &conditions, &header, 1.3, now + 601));
+	snprintf(reason, sizeof(reason), "seeing %.1f\" above 2\"", 1.8 * pow(1.3, 0.6));
+	ASSERT_STREQ(reason, track.reason);
+}
+
+// the selection: a task that fails a measured condition waits with its reason after the sky constraints, then with the hold; an urgent task too; the plan follows a settled change
+static void test_conditions_selection(void) {
+	reset(T_NOVEMBER_NOON);
+	memset(&conditions, 0, sizeof(conditions));
+	model.conditions = &conditions;
+	model.conditions_hold = 300;
+	time_t now = T_NOVEMBER_NOON + 3600;
+	scheduler_task *clear = add(0, "// @task Clear\n// @duration 30\n", 1);
+	scheduler_task *cirrus = add(1, "// @task Cirrus\n// @transparency cirrus\n// @duration 30\n", 2);
+	scheduler_task *night = add(2, "// @task Night\n// @twilight astronomical\n// @sky > 20\n// @duration 30\n", 3);
+	scheduler_task *any = add(3, "// @task Any\n// @transparency any\n// @priority low\n// @duration 30\n", 4);
+	// no readings: nothing changes, the higher class runs, the tracks pass
+	ASSERT_EQ_INT(0, scheduler_track_conditions(&model, now));
+	scheduler_selection selection;
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(0, selection.slot);
+	ASSERT_EQ_INT(TASK_QUEUED, cirrus->state);
+	// cirrus: the clear task waits with its reason, the night task with the reason of the sun first
+	set_conditions(SCHEDULER_TRANSPARENCY_CIRRUS, 19, -1, now);
+	ASSERT_EQ_INT(-1, scheduler_track_conditions(&model, now));
+	scheduler_select_task(&model, now, &selection);
+	ASSERT_EQ_INT(1, selection.slot);
+	ASSERT_EQ_INT(TASK_WAITING, clear->state);
+	ASSERT_STREQ("transparency: cirrus, task requires clear", clear->waiting_reason);
+	ASSERT_EQ_INT(TASK_WAITING, night->state);
+	ASSERT_STREQ("sun above -18°", night->waiting_reason);
+	ASSERT_TRUE(selection.candidates[1] && selection.candidates[3] && !selection.candidates[0]);
+	// the plan made now records the verdicts, nothing more is due while they stay
+	for (int i = 0; i < 4; i++) {
+		tasks[i].conditions.planned_failing = tasks[i].conditions.failing;
+	}
+	ASSERT_EQ_INT(0, scheduler_track_conditions(&model, now + 1));
+	// overcast: only @transparency any is eligible
+	set_conditions(SCHEDULER_TRANSPARENCY_ANY, 19, -1, now + 60);
+	ASSERT_EQ_INT(-1, scheduler_track_conditions(&model, now + 60));
+	scheduler_select_task(&model, now + 60, &selection);
+	ASSERT_EQ_INT(3, selection.slot);
+	ASSERT_STREQ("transparency: overcast, task requires cirrus", cirrus->waiting_reason);
+	ASSERT_STREQ("transparency: overcast, task requires clear", clear->waiting_reason);
+	// the changed verdict of Cirrus makes the plan follow once it has lasted the hold
+	ASSERT_EQ_INT(0, scheduler_track_conditions(&model, now + 359));
+	ASSERT_EQ_INT(1, scheduler_track_conditions(&model, now + 360));
+	for (int i = 0; i < 4; i++) {
+		tasks[i].conditions.planned_failing = tasks[i].conditions.failing;
+	}
+	// clear again: the tasks wait for the hold
+	set_conditions(SCHEDULER_TRANSPARENCY_CLEAR, 19, -1, now + 400);
+	ASSERT_EQ_INT(-1, scheduler_track_conditions(&model, now + 400));
+	scheduler_select_task(&model, now + 400, &selection);
+	ASSERT_EQ_INT(3, selection.slot);
+	ASSERT_STREQ("conditions hold 5 min", clear->waiting_reason);
+	ASSERT_STREQ("conditions hold 5 min", cirrus->waiting_reason);
+	ASSERT_EQ_INT(0, scheduler_track_conditions(&model, now + 699));
+	ASSERT_EQ_INT(1, scheduler_track_conditions(&model, now + 700));
+	scheduler_select_task(&model, now + 700, &selection);
+	ASSERT_EQ_INT(0, selection.slot);
+	ASSERT_EQ_INT(TASK_QUEUED, clear->state);
+	// an urgent task waits for its measured conditions like any other
+	scheduler_task *flash = add(4, "// @task Flash\n// @priority urgent\n// @sky > 20\n", 5);
+	scheduler_track_conditions(&model, now + 701);
+	ASSERT_EQ_INT(-1, scheduler_select_urgent(&model, now + 701));
+	scheduler_select_task(&model, now + 701, &selection);
+	ASSERT_EQ_INT(0, selection.slot);
+	ASSERT_STREQ("sky 19.0 below 20 mag/arcsec2", flash->waiting_reason);
+	set_conditions(SCHEDULER_TRANSPARENCY_CLEAR, 21, -1, now + 710);
+	scheduler_track_conditions(&model, now + 710);
+	ASSERT_EQ_INT(-1, scheduler_select_urgent(&model, now + 710));
+	scheduler_track_conditions(&model, now + 1010);
+	ASSERT_EQ_INT(4, scheduler_select_urgent(&model, now + 1010));
+	// hooks and finished tasks are not tracked, a task without a measured constraint always passes
+	model.hooks[RUN_IDLE_HOOK] = "Clear";
+	clear->conditions.failing = true;
+	set_conditions(SCHEDULER_TRANSPARENCY_ANY, 21, -1, now + 1020);
+	scheduler_track_conditions(&model, now + 1020);
+	ASSERT_TRUE(clear->conditions.failing);
+	ASSERT_TRUE(cirrus->conditions.failing);
+	any->conditions.failing = true;
+	scheduler_track_conditions(&model, now + 1021);
+	ASSERT_FALSE(any->conditions.failing);
+	ASSERT_EQ_INT(0, (int)any->conditions.since);
+	cirrus->state = TASK_DONE;
+	set_conditions(SCHEDULER_TRANSPARENCY_CLEAR, 21, -1, now + 1030);
+	scheduler_track_conditions(&model, now + 1030);
+	ASSERT_TRUE(cirrus->conditions.failing);
+	// without conditions in the model, as before them, nothing is checked
+	model.conditions = NULL;
+	night->conditions.failing = true;
+	ASSERT_EQ_INT(0, scheduler_track_conditions(&model, now + 1040));
+	scheduler_select_task(&model, now + 1040, &selection);
+	ASSERT_EQ_INT(4, selection.slot);
+}
+
+// the plan input under the persistence assumption: blocked by the transparency and the sky brightness, the seeing as an airmass limit of a target, the seeing of a task without a target, and the start after the hold
+static void test_conditions_plan_input(void) {
+	reset(T_NOVEMBER_NOON);
+	memset(&conditions, 0, sizeof(conditions));
+	model.conditions = &conditions;
+	model.conditions_hold = 300;
+	time_t now = T_NOVEMBER_NOON + 3600;
+	add(0, "// @task Clear\n", 1);
+	add(1, "// @task Dark\n// @transparency any\n// @sky > 20\n", 2);
+	add(2, "// @task Sharp\n// @transparency any\n// @target 10 20\n// @seeing < 2.5\n", 3);
+	add(3, "// @task Zenith\n// @transparency any\n// @seeing < 2.5\n", 4);
+	add(4, "// @task Any\n// @transparency any\n", 5);
+	static scheduler_plan_task plan_tasks[MAX_TASKS];
+	int plan_slots[MAX_TASKS];
+	ASSERT_EQ_INT(5, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
+	for (int i = 0; i < 5; i++) {
+		ASSERT_FALSE(plan_tasks[i].conditions_blocked);
+		ASSERT_NEAR(0, plan_tasks[i].seeing_airmass, 1e-9);
+		ASSERT_EQ_INT(0, (int)plan_tasks[i].available_from);
+	}
+	set_conditions(SCHEDULER_TRANSPARENCY_CIRRUS, 19, 2, now);
+	scheduler_track_conditions(&model, now);
+	ASSERT_EQ_INT(5, scheduler_plan_input(&model, now, 0, plan_tasks, plan_slots));
+	ASSERT_TRUE(plan_tasks[0].conditions_blocked);
+	ASSERT_TRUE(plan_tasks[1].conditions_blocked);
+	ASSERT_FALSE(plan_tasks[2].conditions_blocked);
+	ASSERT_NEAR(pow(2.5 / 2, 1 / 0.6), plan_tasks[2].seeing_airmass, 1e-9);
+	ASSERT_FALSE(plan_tasks[3].conditions_blocked);
+	ASSERT_NEAR(0, plan_tasks[3].seeing_airmass, 1e-9);
+	ASSERT_FALSE(plan_tasks[4].conditions_blocked);
+	// a failing task can start once the hold could end, at the earliest the hold from now
+	ASSERT_EQ_INT((long long)(now + 300), (long long)plan_tasks[0].available_from);
+	ASSERT_EQ_INT(0, (int)plan_tasks[4].available_from);
+	// a zenith seeing above the limit blocks a task without a target, and one with a target at every altitude
+	set_conditions(SCHEDULER_TRANSPARENCY_CLEAR, 21, 3, now + 60);
+	scheduler_track_conditions(&model, now + 60);
+	ASSERT_EQ_INT(5, scheduler_plan_input(&model, now + 60, 0, plan_tasks, plan_slots));
+	ASSERT_FALSE(plan_tasks[0].conditions_blocked);
+	ASSERT_FALSE(plan_tasks[1].conditions_blocked);
+	ASSERT_TRUE(plan_tasks[2].conditions_blocked);
+	ASSERT_TRUE(plan_tasks[3].conditions_blocked);
+	// passing again since now + 60, the hold ends 300 s later, also after a later delay or the unsafe hold
+	ASSERT_EQ_INT((long long)(now + 360), (long long)plan_tasks[0].available_from);
+	ASSERT_EQ_INT(5, scheduler_plan_input(&model, now + 60, now + 1000, plan_tasks, plan_slots));
+	ASSERT_EQ_INT((long long)(now + 1000), (long long)plan_tasks[0].available_from);
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "hook_kinds", test_hook_kinds },
@@ -1462,6 +1847,12 @@ int main(void) {
 		{ "task_without_sky_data", test_task_without_sky_data },
 		{ "seeded_regression", test_seeded_regression },
 		{ "plan_input", test_plan_input },
+		{ "conditions_readings", test_conditions_readings },
+		{ "conditions_checks", test_conditions_checks },
+		{ "conditions_airmass", test_conditions_airmass },
+		{ "conditions_track_and_hold", test_conditions_track_and_hold },
+		{ "conditions_selection", test_conditions_selection },
+		{ "conditions_plan_input", test_conditions_plan_input },
 	};
 	return indigo_run_tests("test_agent_scheduler_select", cases, sizeof(cases) / sizeof(cases[0]));
 }

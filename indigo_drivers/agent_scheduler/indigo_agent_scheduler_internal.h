@@ -53,6 +53,7 @@
 #include "indigo_agent_scheduler_script.h"
 #include "indigo_agent_scheduler_observe.h"
 #include "indigo_agent_scheduler_safety.h"
+#include "indigo_agent_scheduler_conditions.h"
 #include "indigo_agent_scheduler_select.h"
 #include "indigo_agent_scheduler_phase.h"
 
@@ -128,6 +129,8 @@
 #define SETTINGS_MAX_ALTITUDE_ITEM	(SETTINGS_PROPERTY->items + 11)
 #define SETTINGS_LOOKAHEAD_WEIGHT_ITEM	(SETTINGS_PROPERTY->items + 12)
 #define SETTINGS_LOOKAHEAD_NIGHTS_ITEM	(SETTINGS_PROPERTY->items + 13)
+#define SETTINGS_CONDITIONS_HOLD_ITEM	(SETTINGS_PROPERTY->items + 14)
+#define SETTINGS_CONDITIONS_STALE_ITEM	(SETTINGS_PROPERTY->items + 15)
 #define OPERATION_DURATIONS_PROPERTY	(PRIVATE_DATA->operation_durations_property)
 #define OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM	(OPERATION_DURATIONS_PROPERTY->items + ESTIMATE_SLOW_COUNT)
 #define OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM	(OPERATION_DURATIONS_PROPERTY->items + ESTIMATE_SLOW_COUNT + 1)
@@ -409,6 +412,9 @@ typedef struct {
 	hold_kind hold;
 	bool unsafe_hook_done;
 	bool hand_abort_done;
+	// the measured sky conditions of AUX_CLOUD and AUX_WEATHER as the tasks compare them, and whether the running task is stopped as a preemption by its @conditions abort
+	scheduler_conditions conditions;
+	bool stop_conditions;
 } scheduler_private_data;
 
 typedef struct scheduler_command {

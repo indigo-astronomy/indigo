@@ -2396,9 +2396,83 @@ static void test_lookahead_visibility(void) {
 	ASSERT_TRUE(bonus_info.runs >= bonus_info.compact_runs);
 }
 
+// the measured sky conditions under the persistence assumption: a blocked task has no run, also when it runs, and the seeing limits the airmass of the target at the start of every run, in both strategies
+static void test_conditions_in_plan(void) {
+	indigo_scheduler_sky_build(&sky, T_NOVEMBER_NOON, LATITUDE, LONGITUDE, 140);
+	time_t dark = dark_from(T_NOVEMBER_NOON);
+	int index = (int)((dark - sky.start) / SCHEDULER_GRID_STEP);
+	time_t end = indigo_scheduler_night_end(&sky, T_NOVEMBER_NOON);
+	// a target six hours east of the meridian at dusk, low in the east
+	add_target_task(0, "rising", fmod(sky.lst[index] + 6, 24), 30, 30);
+	add_task(1, "plain", SCHEDULER_PRIORITY_LOW, 0, 30);
+	build_task(1);
+	int count = indigo_scheduler_plan(&sky, tasks, 2, T_NOVEMBER_NOON, end, 0, 0, runs, 512);
+	ASSERT_TRUE(count >= 2);
+	ASSERT_EQ_INT(0, runs[0].task);
+	ASSERT_TRUE(runs[0].start <= dark + 60);
+	double dusk_airmass = scheduler_conditions_airmass(&sky, &targets[0], &headers[0], runs[0].start);
+	ASSERT_TRUE(dusk_airmass > 1.6);
+	// the seeing allows the target only up to airmass 1.5: it starts once it has risen that high, the other task runs before
+	tasks[0].seeing_airmass = 1.5;
+	count = indigo_scheduler_plan(&sky, tasks, 2, T_NOVEMBER_NOON, end, 0, 0, runs, 512);
+	int found = -1;
+	for (int r = 0; r < count; r++) {
+		if (runs[r].task == 0) {
+			found = r;
+		}
+	}
+	ASSERT_TRUE(found > 0);
+	ASSERT_EQ_INT(1, runs[0].task);
+	double airmass = scheduler_conditions_airmass(&sky, &targets[0], &headers[0], runs[found].start);
+	ASSERT_TRUE(airmass > 0 && airmass <= 1.5);
+	ASSERT_TRUE(scheduler_conditions_airmass(&sky, &targets[0], &headers[0], runs[found].start - SCHEDULER_GRID_STEP) > 1.5);
+	// VISIBILITY keeps the limit at every start it chooses
+	headers[0].repeat = 3;
+	tasks[0].runs_left = 3;
+	count = indigo_scheduler_plan_visibility(&sky, tasks, 2, NULL, 0, T_NOVEMBER_NOON, end, 0, 1, NULL, NULL, 0, runs, 512, NULL);
+	int target_runs = 0;
+	for (int r = 0; r < count; r++) {
+		if (runs[r].task == 0) {
+			target_runs++;
+			airmass = scheduler_conditions_airmass(&sky, &targets[0], &headers[0], runs[r].start);
+			ASSERT_TRUE(airmass > 0 && airmass <= 1.5);
+		}
+	}
+	ASSERT_EQ_INT(3, target_runs);
+	// a limit below airmass 1 never lets it start
+	tasks[0].seeing_airmass = 0.9;
+	count = indigo_scheduler_plan(&sky, tasks, 2, T_NOVEMBER_NOON, end, 0, 0, runs, 512);
+	for (int r = 0; r < count; r++) {
+		ASSERT_TRUE(runs[r].task != 0);
+	}
+	// a blocked task has no run; when it runs, the running run stays the first and no other run of it follows
+	tasks[0].seeing_airmass = 0;
+	tasks[0].conditions_blocked = true;
+	count = indigo_scheduler_plan(&sky, tasks, 2, T_NOVEMBER_NOON, end, 0, 0, runs, 512);
+	ASSERT_TRUE(count >= 1);
+	for (int r = 0; r < count; r++) {
+		ASSERT_TRUE(runs[r].task != 0);
+	}
+	count = indigo_scheduler_plan_visibility(&sky, tasks, 2, NULL, 0, T_NOVEMBER_NOON, end, 0, 1, NULL, NULL, 0, runs, 512, NULL);
+	for (int r = 0; r < count; r++) {
+		ASSERT_TRUE(runs[r].task != 0);
+	}
+	tasks[0].running = true;
+	tasks[0].running_start = dark;
+	tasks[0].running_end = dark + 1800;
+	count = indigo_scheduler_plan(&sky, tasks, 2, dark + 60, end, 0, 0, runs, 512);
+	ASSERT_TRUE(count >= 2);
+	ASSERT_EQ_INT(0, runs[0].task);
+	ASSERT_TRUE(runs[0].running);
+	for (int r = 1; r < count; r++) {
+		ASSERT_TRUE(runs[r].task != 0);
+	}
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "score", test_score },
+		{ "conditions_in_plan", test_conditions_in_plan },
 		{ "lookahead_grid", test_lookahead_grid },
 		{ "lookahead_count", test_lookahead_count },
 		{ "lookahead_count_span_above_duration", test_lookahead_count_span_above_duration },

@@ -475,6 +475,106 @@ static void test_flip_site_imager_and_safety(void) {
 	ASSERT_TRUE(observed.safety_seen);
 }
 
+// AUX_CLOUD of the Auxiliary Agent with the lights of its four levels, best first, and the property state
+static void cloud(indigo_property_state state, int lit, const char *device) {
+	static const char *names[] = { AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, AUX_CLOUD_OVERCAST_ITEM_NAME };
+	indigo_property *property = indigo_init_light_property(NULL, device, AUX_CLOUD_PROPERTY_NAME, "", "", state, 4);
+	for (int i = 0; i < 4; i++) {
+		indigo_init_light_item(property->items + i, names[i], "", i == lit ? INDIGO_OK_STATE : INDIGO_IDLE_STATE);
+	}
+	observe(property);
+}
+
+// AUX_WEATHER with the temperature and, when not negative, SKY_BRIGHTNESS and SEEING
+static void weather(indigo_property_state state, double sky, double seeing) {
+	indigo_property *property = indigo_init_number_property(NULL, "Auxiliary Agent", AUX_WEATHER_PROPERTY_NAME, "", "", state, INDIGO_RO_PERM, 3);
+	int count = 0;
+	indigo_init_number_item(property->items + count++, AUX_WEATHER_TEMPERATURE_ITEM_NAME, "", -50, 50, 0, 5);
+	if (sky >= 0) {
+		indigo_init_number_item(property->items + count++, AUX_WEATHER_SKY_BRIGHTNESS_ITEM_NAME, "", 0, 30, 0, sky);
+	}
+	if (seeing >= 0) {
+		indigo_init_number_item(property->items + count++, AUX_WEATHER_SEEING_ITEM_NAME, "", 0, 30, 0, seeing);
+	}
+	property->count = count;
+	observe(property);
+}
+
+// the readings of AUX_CLOUD and AUX_WEATHER: the worst level lit Ok and the items, nothing while the property is Alert (stale), the worst value since the handler took them, and the deletions
+static void test_sky_conditions(void) {
+	reset();
+	scheduler_conditions_input input;
+	scheduler_observe_take_conditions(&observed, &input);
+	ASSERT_FALSE(input.transparency.valid || input.transparency.reported || input.sky.valid || input.seeing.valid);
+	cloud(INDIGO_OK_STATE, 1, "Auxiliary Agent");
+	weather(INDIGO_OK_STATE, 20.5, 2.0);
+	scheduler_observe_take_conditions(&observed, &input);
+	ASSERT_TRUE(input.transparency.valid && input.transparency.reported);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_CLEAR, input.transparency.value, 1e-9);
+	ASSERT_TRUE(input.sky.valid && input.seeing.valid);
+	ASSERT_NEAR(20.5, input.sky.value, 1e-9);
+	ASSERT_NEAR(2.0, input.seeing.value, 1e-9);
+	// a worse reading between two passes is kept as the worst one: the highest level and seeing, the lowest sky brightness
+	cloud(INDIGO_OK_STATE, 2, "Auxiliary Agent");
+	cloud(INDIGO_OK_STATE, 0, "Auxiliary Agent");
+	weather(INDIGO_OK_STATE, 19.0, 3.5);
+	weather(INDIGO_OK_STATE, 21.0, 1.0);
+	scheduler_observe_take_conditions(&observed, &input);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_PHOTOMETRIC, input.transparency.value, 1e-9);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_CIRRUS, input.transparency.worst, 1e-9);
+	ASSERT_NEAR(21.0, input.sky.value, 1e-9);
+	ASSERT_NEAR(19.0, input.sky.worst, 1e-9);
+	ASSERT_NEAR(1.0, input.seeing.value, 1e-9);
+	ASSERT_NEAR(3.5, input.seeing.worst, 1e-9);
+	// the next interval starts with the current values
+	scheduler_observe_take_conditions(&observed, &input);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_PHOTOMETRIC, input.transparency.worst, 1e-9);
+	ASSERT_NEAR(21.0, input.sky.worst, 1e-9);
+	// several lit levels count as the worst, none lit is no reading
+	observe(indigo_init_light_property(NULL, "Auxiliary Agent", AUX_CLOUD_PROPERTY_NAME, "", "", INDIGO_OK_STATE, 0));
+	ASSERT_FALSE(observed.conditions.transparency.valid);
+	cloud(INDIGO_OK_STATE, 3, "Auxiliary Agent");
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_ANY, observed.conditions.transparency.value, 1e-9);
+	// Alert is a stale reading: not valid, the last valid value stays for the stale check of the handler
+	cloud(INDIGO_ALERT_STATE, 1, "Auxiliary Agent");
+	weather(INDIGO_ALERT_STATE, 18, 4);
+	scheduler_observe_take_conditions(&observed, &input);
+	ASSERT_FALSE(input.transparency.valid || input.sky.valid || input.seeing.valid);
+	ASSERT_TRUE(input.transparency.reported);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_ANY, input.transparency.value, 1e-9);
+	ASSERT_NEAR(21.0, input.sky.value, 1e-9);
+	scheduler_observe_take_conditions(&observed, &input);
+	ASSERT_FALSE(input.transparency.reported || input.sky.reported || input.seeing.reported);
+	// AUX_WEATHER without the items reports no sky brightness and no seeing
+	weather(INDIGO_OK_STATE, -1, -1);
+	ASSERT_FALSE(observed.conditions.sky.valid || observed.conditions.seeing.valid);
+	weather(INDIGO_OK_STATE, 20, -1);
+	ASSERT_TRUE(observed.conditions.sky.valid);
+	ASSERT_FALSE(observed.conditions.seeing.valid);
+	// another device and another property name are not observed
+	reset();
+	cloud(INDIGO_OK_STATE, 1, "Auxiliary Agent #2");
+	ASSERT_FALSE(observed.conditions.transparency.valid);
+	// the deletions: of the property and of the whole device
+	cloud(INDIGO_OK_STATE, 1, "Auxiliary Agent");
+	weather(INDIGO_OK_STATE, 20, 2);
+	delete("Auxiliary Agent", AUX_CLOUD_PROPERTY_NAME);
+	ASSERT_FALSE(observed.conditions.transparency.valid);
+	ASSERT_TRUE(observed.conditions.sky.valid);
+	delete("Auxiliary Agent", AUX_WEATHER_PROPERTY_NAME);
+	ASSERT_FALSE(observed.conditions.sky.valid || observed.conditions.seeing.valid);
+	cloud(INDIGO_OK_STATE, 1, "Auxiliary Agent");
+	weather(INDIGO_OK_STATE, 20, 2);
+	delete("Auxiliary Agent", "");
+	ASSERT_FALSE(observed.conditions.transparency.valid || observed.conditions.sky.valid || observed.conditions.seeing.valid);
+	// a configured Auxiliary Agent on another host
+	reset();
+	snprintf(observed.agents[ROLE_AUX], INDIGO_NAME_SIZE, "Auxiliary Agent @ obs2");
+	cloud(INDIGO_OK_STATE, 2, "Auxiliary Agent @ obs2");
+	ASSERT_TRUE(observed.conditions.transparency.valid);
+	ASSERT_NEAR(SCHEDULER_TRANSPARENCY_CIRRUS, observed.conditions.transparency.value, 1e-9);
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "busy_and_end_are_counted", test_busy_and_end_are_counted },
@@ -486,6 +586,7 @@ int main(void) {
 		{ "presence_is_limited_to_16", test_presence_is_limited_to_16 },
 		{ "role_names", test_role_names },
 		{ "flip_site_imager_and_safety", test_flip_site_imager_and_safety },
+		{ "sky_conditions", test_sky_conditions },
 	};
 	return indigo_run_tests("test_agent_scheduler_observe", cases, sizeof(cases) / sizeof(cases[0]));
 }
