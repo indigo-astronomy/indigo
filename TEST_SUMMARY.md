@@ -107,7 +107,7 @@
 |  | 2026-09-27 20:55 | 3.0.0.12 | mac arm64 | simulator | 10 / 10 | ✅ OK |
 |  | 2026-12-07 10:52 | 3.0.0.13 | linux x64 | simulator | 10 / 10 | ✅ OK |
 | aux_simulator | 2026-10-20 11:02 | 3.0.0.1 | mac arm64 | simulator | 13 / 13 | ✅ OK |
-|  | 2026-12-07 10:52 | 3.0.0.5 | linux x64 | simulator | 23 / 23 | ✅ OK |
+|  | 2026-12-07 13:46 | 3.0.0.5 | linux x64 | simulator | 24 / 24 | ✅ OK |
 | aux_skyalert | 2026-10-09 15:03 | 3.0.0.9 | mac arm64 | simulator | 11 / 11 | ✅ OK |
 |  | 2026-10-09 15:07 | 3.0.0.9 | linux arm64 | Interactive Astronomy SkyAlert Arduino simulator (ESP32-S3) | 6 / 6 | ✅ OK |
 |  | 2026-12-07 10:53 | 3.0.0.13 | linux x64 | simulator | 17 / 17 | ✅ OK |

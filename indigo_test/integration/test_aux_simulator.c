@@ -222,6 +222,22 @@ cleanup:
 	stop_serial_driver(&weather);
 }
 
+// A fresh start without a saved configuration reports a clear and safe sky: the default sky temperature of -15 C lies
+// between the simulator's PHOTOMETRIC (-20 C) and CLEAR (-10 C) thresholds, which replace the -25/-15 C of the aux base class.
+static void weather_default_sky_is_clear(void) {
+	SERIAL_CHECK_TRUE(start_serial_driver(&weather, NULL));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_WEATHER_PROPERTY_NAME, AUX_WEATHER_SKY_TEMPERATURE_ITEM_NAME, -15, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_PHOTOMETRIC_ITEM_NAME, -20, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME, -10, 0));
+	SERIAL_CHECK_TRUE(wait_for_number_item_value(AUX_CLOUD_THRESHOLDS_PROPERTY_NAME, AUX_CLOUD_CLOUDY_ITEM_NAME, 0, 0));
+	SERIAL_CHECK_TRUE(condition_is(AUX_CLOUD_PROPERTY_NAME, AUX_CLOUD_CLEAR_ITEM_NAME));
+	SERIAL_CHECK_TRUE(wait_for_property_state(AUX_WEATHER_SAFETY_PROPERTY_NAME, INDIGO_OK_STATE));
+	SERIAL_CHECK_TRUE(safety_lights_are(INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE, INDIGO_OK_STATE));
+	SERIAL_CHECK_EQ_INT(0, context.update_without_define_count);
+cleanup:
+	stop_serial_driver(&weather);
+}
+
 // AUX_CLOUD has four levels, best first; a sky temperature below the PHOTOMETRIC threshold (-20 C) is PHOTOMETRIC and safe.
 static void weather_cloud_levels(void) {
 	SERIAL_CHECK_TRUE(start_serial_driver(&weather, NULL));
@@ -665,6 +681,7 @@ int main(void) {
 		{ "flat_inventory", flat_inventory },
 		{ "lifecycle_and_interfaces", lifecycle_and_interfaces },
 		{ "powerbox_outputs_and_telemetry", powerbox_outputs_and_telemetry },
+		{ "weather_default_sky_is_clear", weather_default_sky_is_clear },
 		{ "weather_readings_and_conditions", weather_readings_and_conditions },
 		{ "weather_cloud_levels", weather_cloud_levels },
 		{ "weather_sky_brightness_and_seeing", weather_sky_brightness_and_seeing },
