@@ -1,0 +1,385 @@
+{
+  "schema_version": 1,
+  "ticket_id": "ad7a8495-4793-4a66-b931-31da8cf12af1",
+  "revision": 14,
+  "title": "Scheduler user guide: discourage waits and checkpoints in tasks, clarify the edit reset and the duration estimate",
+  "description": "Documentation only, indigo_docs/INDIGO_SCHEDULER_GUIDE.md (and SCHEDULER.md where it repeats the same advice). Owner review of the task cheat sheet (2026-12-07):\n1. wait_until(), wait_until_solar_altitude_below() and wait_until_target_altitude_above() are not recommended in tasks: their length is unknown so the duration cannot be estimated, and a task waiting for its own time defeats the scheduler, which decides when tasks run. Recommend @window, @twilight and @altitude instead.\n2. Checkpoint steps (break_at(), break_at_ha(), break_if_*(), resume_point()) are not recommended in tasks: a run ending at an unpredictable point makes the estimated and measured durations wrong, and the plan relies on them. Put the limits in the header and size the sequence to fit. Revise the places that currently recommend them: the Constraints section (around line 298), the night hooks note (line 607), 'End the sequence in the right state' (line 1381), the troubleshooting row 'A run continues past the end of its window' (line 1801), and the overview line 34. Keep the factual statement that a sequence ending Ok counts as a success.\n3. Edit: replace 'forgets the measured duration' (lines 1136, 1437) by: an edit resets the measured duration, because the edited task is a different task that has not run yet; until its next successful run the duration comes from @duration or a new estimate; state and counters are kept.\n4. Body / duration estimate (around lines 337 and 1378): explain plainly that the scheduler runs the body once after each upload or edit, that sequence.start() then executes nothing and only adds up the step times, and that code outside sequence steps (e.g. a direct property change) would still run in that pass, so every action belongs in a sequence step.\n5. Clouds: state plainly near the @transparency default that without a cloud sensor a missing reading counts as clear so no task waits, and that once a sensor reports every task without its own @transparency waits on cirrus or worse.\nNo code change, no driver version bump. Reference wording: indigo_drivers/agent_scheduler/doc/TASK_CHEATSHEET.md (local, untracked).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T20:30:06.436935Z",
+  "status": "closed",
+  "branch": "ticket/ad7a8495-4793-4a66-b931-31da8cf12af1",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "42b8440f-6ea7-40d3-8556-59a5b0917b73",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5433df3a-3d6d-4d0c-b5a9-3a4bcbf8ddef",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T20:48:07.462256Z",
+          "last_activity_at": "2026-12-07T20:49:36.926325Z",
+          "ended_at": "2026-12-07T20:49:36.926325Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 89464.069,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T20:48:07.462256Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/ad7a8495-4793-4a66-b931-31da8cf12af1"
+        },
+        {
+          "at": "2026-12-07T20:49:36.926325Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 89464.069,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "0a42e30d-627f-4384-9ec4-4d16a695f284",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4e63da3e-a3bd-4de7-9e3c-aa0cddf4500a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T20:49:36.926366Z",
+          "last_activity_at": "2026-12-07T20:50:33.146571Z",
+          "ended_at": "2026-12-07T20:50:33.146571Z",
+          "outcome": {
+            "summary": "All five ticket points covered in INDIGO_SCHEDULER_GUIDE.md and the repeated advice in SCHEDULER.md (lines 411, 835, 1048). grep finds no remaining recommendation of wait_until*() or break_at/break_at_ha/break_if_*/resume_point; the remaining mentions are factual (estimate rules line 1109, success line 867 with a not-recommended note, SCHEDULER.md 422/510 design facts). Edit wording (lines 1119, 1421) says the measured duration is reset because the edited task is a different task not yet run, duration from @duration or a new estimate; 1421 keeps state and counters; matches the cheat sheet. Verified against source: missing AUX_CLOUD counts as clear (indigo_agent_scheduler_conditions.c:73-84), edit zeroes measured (indigo_agent_scheduler_task.c:201-202), sequence.start() replaced during the estimate pass and only publishes counts (indigo_agent_scheduler_script.c:121), wait_until*() set unknown_duration (Sequencer.js:127-174). Anchors #constraints, #task-duration, #constraint-rules, #duration-rules exist; git diff --check clean. Non-blocking observation: troubleshooting row 'Set @duration, or shorten the sequence' could say 'set a @duration that covers the real run', since a too-short @duration is the cause; not a defect.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 56220.205,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T20:49:36.926366Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T20:50:33.146571Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "All five ticket points covered in INDIGO_SCHEDULER_GUIDE.md and the repeated advice in SCHEDULER.md (lines 411, 835, 1048). grep finds no remaining recommendation of wait_until*() or break_at/break_at_ha/break_if_*/resume_point; the remaining mentions are factual (estimate rules line 1109, success line 867 with a not-recommended note, SCHEDULER.md 422/510 design facts). Edit wording (lines 1119, 1421) says the measured duration is reset because the edited task is a different task not yet run, duration from @duration or a new estimate; 1421 keeps state and counters; matches the cheat sheet. Verified against source: missing AUX_CLOUD counts as clear (indigo_agent_scheduler_conditions.c:73-84), edit zeroes measured (indigo_agent_scheduler_task.c:201-202), sequence.start() replaced during the estimate pass and only publishes counts (indigo_agent_scheduler_script.c:121), wait_until*() set unknown_duration (Sequencer.js:127-174). Anchors #constraints, #task-duration, #constraint-rules, #duration-rules exist; git diff --check clean. Non-blocking observation: troubleshooting row 'Set @duration, or shorten the sequence' could say 'set a @duration that covers the real run', since a too-short @duration is the cause; not a defect."
+        }
+      ],
+      "result": {
+        "summary": "All five ticket points covered in INDIGO_SCHEDULER_GUIDE.md and the repeated advice in SCHEDULER.md (lines 411, 835, 1048). grep finds no remaining recommendation of wait_until*() or break_at/break_at_ha/break_if_*/resume_point; the remaining mentions are factual (estimate rules line 1109, success line 867 with a not-recommended note, SCHEDULER.md 422/510 design facts). Edit wording (lines 1119, 1421) says the measured duration is reset because the edited task is a different task not yet run, duration from @duration or a new estimate; 1421 keeps state and counters; matches the cheat sheet. Verified against source: missing AUX_CLOUD counts as clear (indigo_agent_scheduler_conditions.c:73-84), edit zeroes measured (indigo_agent_scheduler_task.c:201-202), sequence.start() replaced during the estimate pass and only publishes counts (indigo_agent_scheduler_script.c:121), wait_until*() set unknown_duration (Sequencer.js:127-174). Anchors #constraints, #task-duration, #constraint-rules, #duration-rules exist; git diff --check clean. Non-blocking observation: troubleshooting row 'Set @duration, or shorten the sequence' could say 'set a @duration that covers the real run', since a too-short @duration is the cause; not a defect.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 56220.205,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3703d3ea-8cb1-4878-82be-e1bedfe85135",
+      "event": "ticket/created",
+      "at": "2026-12-07T20:30:06.437755Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "52a4fde1-b472-43ea-aebf-71964c895c35",
+      "event": "ticket/note",
+      "at": "2026-12-07T20:37:03.389696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "The reference cheat sheet was renamed: indigo_drivers/agent_scheduler/doc/SCHEDULER_TASK_RULES_CHEATSHEET.md (local, untracked), not TASK_CHEATSHEET.md.",
+      "tokens": null
+    },
+    {
+      "event_id": "98603e93-9022-45db-9508-e8dd9e9f56c4",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T20:47:56.966635Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "6b638880-491c-4cf9-b492-a59c7e636a3c",
+      "event": "task/progress",
+      "at": "2026-12-07T20:48:07.462411Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42b8440f-6ea7-40d3-8556-59a5b0917b73",
+      "text": "Implementation started on branch ticket/ad7a8495-4793-4a66-b931-31da8cf12af1"
+    },
+    {
+      "event_id": "fc5a4007-95af-43e9-a5b0-028d0813d24d",
+      "event": "ticket/started",
+      "at": "2026-12-07T20:48:07.463279Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/ad7a8495-4793-4a66-b931-31da8cf12af1",
+      "base": "master"
+    },
+    {
+      "event_id": "d323308e-420a-4b45-917a-fea2f6af1694",
+      "event": "task/progress",
+      "at": "2026-12-07T20:48:22.042608Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42b8440f-6ea7-40d3-8556-59a5b0917b73",
+      "text": "Implementer launched",
+      "attempt_id": "5433df3a-3d6d-4d0c-b5a9-3a4bcbf8ddef",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "807c4997-fb76-42d1-9b38-87681aee5fed",
+      "event": "task/progress",
+      "at": "2026-12-07T20:49:00.880481Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42b8440f-6ea7-40d3-8556-59a5b0917b73",
+      "text": "Revising the scheduler guide: waits, checkpoints, edit reset, estimate, clouds"
+    },
+    {
+      "event_id": "6848875f-1f21-4ad6-a6c4-0975e9eb3d0c",
+      "event": "task/progress",
+      "at": "2026-12-07T20:49:20.986655Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42b8440f-6ea7-40d3-8556-59a5b0917b73",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6a2ee24b-aa45-4123-bae8-e9e8cab98e8e",
+      "event": "task/progress",
+      "at": "2026-12-07T20:49:21.008289Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "42b8440f-6ea7-40d3-8556-59a5b0917b73",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9bb5a018-585c-4917-87fa-a175f280d974",
+      "event": "check/passed",
+      "at": "2026-12-07T20:49:21.013090Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "47ba98ad2994bfcc585923a6d5e0f6eb98a8144d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "0236aa3c-dc4e-4404-893c-f00f7c83fb9d",
+      "event": "task/progress",
+      "at": "2026-12-07T20:49:36.926435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0a42e30d-627f-4384-9ec4-4d16a695f284",
+      "text": "Review started"
+    },
+    {
+      "event_id": "44ba7a05-eb23-4359-a810-279be89b57a5",
+      "event": "review/started",
+      "at": "2026-12-07T20:49:36.927009Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "6b88d8f8-24ab-4bbe-a073-79d0a665eccd",
+      "event": "task/progress",
+      "at": "2026-12-07T20:49:47.690989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0a42e30d-627f-4384-9ec4-4d16a695f284",
+      "text": "Reviewer launched",
+      "attempt_id": "4e63da3e-a3bd-4de7-9e3c-aa0cddf4500a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0a56218c-af58-4d19-a045-6d07d4f39668",
+      "event": "task/progress",
+      "at": "2026-12-07T20:50:33.146651Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0a42e30d-627f-4384-9ec4-4d16a695f284",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "48658220-e97c-4a83-9b5e-debc3bce787f",
+      "event": "review/passed",
+      "at": "2026-12-07T20:50:33.147285Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0a42e30d-627f-4384-9ec4-4d16a695f284",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "47ba98ad2994bfcc585923a6d5e0f6eb98a8144d"
+    },
+    {
+      "event_id": "e2bc2958-f3a1-4c9e-9d6f-0946e4a8ca01",
+      "event": "ticket/closed",
+      "at": "2026-12-07T20:51:42.698673Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T20:51:42.698630Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8e713a4af5e2f887a7ef41bf3c636da04b2fafa1"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "47ba98ad2994bfcc585923a6d5e0f6eb98a8144d",
+        "tree": "0bc8f97f866cda18e1436a0919f3a87e8a03b8cd",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T20:49:21.007556Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/ad7a8495-4793-4a66-b931-31da8cf12af1/0bc8f97f866c-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "All five ticket points covered in INDIGO_SCHEDULER_GUIDE.md and the repeated advice in SCHEDULER.md (lines 411, 835, 1048). grep finds no remaining recommendation of wait_until*() or break_at/break_at_ha/break_if_*/resume_point; the remaining mentions are factual (estimate rules line 1109, success line 867 with a not-recommended note, SCHEDULER.md 422/510 design facts). Edit wording (lines 1119, 1421) says the measured duration is reset because the edited task is a different task not yet run, duration from @duration or a new estimate; 1421 keeps state and counters; matches the cheat sheet. Verified against source: missing AUX_CLOUD counts as clear (indigo_agent_scheduler_conditions.c:73-84), edit zeroes measured (indigo_agent_scheduler_task.c:201-202), sequence.start() replaced during the estimate pass and only publishes counts (indigo_agent_scheduler_script.c:121), wait_until*() set unknown_duration (Sequencer.js:127-174). Anchors #constraints, #task-duration, #constraint-rules, #duration-rules exist; git diff --check clean. Non-blocking observation: troubleshooting row 'Set @duration, or shorten the sequence' could say 'set a @duration that covers the real run', since a too-short @duration is the cause; not a defect.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "47ba98ad2994bfcc585923a6d5e0f6eb98a8144d",
+        "tree": "0bc8f97f866cda18e1436a0919f3a87e8a03b8cd",
+        "at": "2026-12-07T20:50:33.146544Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-07T20:37:03.389024Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "The reference cheat sheet was renamed: indigo_drivers/agent_scheduler/doc/SCHEDULER_TASK_RULES_CHEATSHEET.md (local, untracked), not TASK_CHEATSHEET.md.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8e713a4af5e2f887a7ef41bf3c636da04b2fafa1",
+      "tree": "0bc8f97f866cda18e1436a0919f3a87e8a03b8cd",
+      "base": "master",
+      "at": "2026-12-07T20:51:42.443355Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T20:30:06.436935Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T20:47:56.966605Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 145684.274,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 20,
+    "sha256": "327f081b5afe0694b60ac84da565b3f9ebce082ed7e62396dfca14e7aa72ad73"
+  }
+}
