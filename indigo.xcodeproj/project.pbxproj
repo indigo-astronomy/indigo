@@ -5210,6 +5210,7 @@
 		6E0A971981317B3441EE9802 /* test_aux_giotto_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_aux_giotto_simulator.c; sourceTree = "<group>"; };
 		7330D4CDFA32AB370C17EF61 /* test_serial_outputs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_serial_outputs.c; sourceTree = "<group>"; };
 		767609D1E68E1EA8C49F6839 /* INDIGO_SCHEDULER_GUIDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = INDIGO_SCHEDULER_GUIDE.md; sourceTree = "<group>"; };
+		471EC95D19BCE74E6795E9C3 /* SCHEDULER_TASK_RULES_CHEATSHEET.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = SCHEDULER_TASK_RULES_CHEATSHEET.md; sourceTree = "<group>"; };
 		957E5C34484DC6F1804D36D2 /* INDIGO_PLANNER_GUIDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = INDIGO_PLANNER_GUIDE.md; sourceTree = "<group>"; };
 		3A2FC7A564156D362F50D8AB /* DESIGN.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = DESIGN.md; sourceTree = "<group>"; };
 		8F1F808FB063879914B79216 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
@@ -6635,6 +6636,7 @@
 				59FA7C1A301E348B00A35CFB /* SERIAL_DEVICE_SIMULATORS.md */,
 				957E5C34484DC6F1804D36D2 /* INDIGO_PLANNER_GUIDE.md */,
 				767609D1E68E1EA8C49F6839 /* INDIGO_SCHEDULER_GUIDE.md */,
+				471EC95D19BCE74E6795E9C3 /* SCHEDULER_TASK_RULES_CHEATSHEET.md */,
 				5920893B2F857B5800E4A595 /* DRIVER_TESTING_BASICS.md */,
 				9DEF3982304AD9A600FD4BC4 /* TIMERS_AND_QUEUES.md */,
 				5912C80923D2447400A48B75 /* Introduction to INDIGO.pdf */,
