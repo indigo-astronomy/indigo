@@ -1,0 +1,648 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5b94b3ee-4ed3-4d34-a03d-d4f41fa9bce6",
+  "revision": 25,
+  "title": "indigo_agent_scheduler: settle the open points of the planned sky condition constraints in SCHEDULER.md",
+  "description": "Design-only change to indigo_drivers/agent_scheduler/doc/SCHEDULER.md, section Sky condition constraints, the phase lists and any other place that mentions these points. No code.\n\nOwner decisions (2026-12-07):\n1. Value ranges: @sky accepts 0 to 25 mag/arcsec2, @seeing accepts 0 to 5 arcsec. The keys have no default value: a key that is not given is off; a given key uses its value, e.g. '@sky > 20.5', '@seeing < 1.5'. Remove 'The value ranges of @sky and @seeing are fixed when they are implemented'.\n2. No matching term in the score: a measured constraint is on/off, a task either qualifies or not. Remove the Score paragraph, the matching principle and the matching term from phase 9b (9b becomes @seeing only) and from the roadmap entries.\n3. Seeing is used as measured: no normalisation to the zenith and no airmass scaling (drop FWHM proportional to X^0.6 everywhere, the 'Seeing at the target' paragraph, the principle that a limit refers to the target, and the scaling in the night plan). @seeing therefore no longer requires @target; update the key table, the bullets and the examples consistently. The measured seeing is the FWHM of the latest frame times the pixel scale of the latest plate solution, or SEEING of the Auxiliary Agent's AUX_WEATHER.\n\nKeep the remaining text consistent (Still open items in the text, examples, waiting reasons). The defaults and ranges of CONDITIONS_HOLD, CONDITIONS_STALE and GRADE_TOLERANCE stay to be fixed at implementation unless the owner decides otherwise.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T09:49:33.318708Z",
+  "status": "closed",
+  "branch": "ticket/5b94b3ee-4ed3-4d34-a03d-d4f41fa9bce6",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cc387bb4-8d2d-4e77-8751-ab792f7f6d94",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T10:03:58.372571Z",
+          "last_activity_at": "2026-12-07T10:05:40.307585Z",
+          "ended_at": "2026-12-07T10:05:40.307585Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 101935.014,
+          "tokens": null
+        },
+        {
+          "attempt_id": "62f93273-bd2a-480f-a44e-f6bad3903ada",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-07T10:09:15.159429Z",
+          "last_activity_at": "2026-12-07T10:09:44.593046Z",
+          "ended_at": "2026-12-07T10:09:44.593046Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 29433.617,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T10:03:58.372571Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5b94b3ee-4ed3-4d34-a03d-d4f41fa9bce6"
+        },
+        {
+          "at": "2026-12-07T10:05:40.307585Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-07T10:09:15.159429Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-07T10:09:44.593046Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 131368.631,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ff94dc7c-e797-4487-8bdc-b19388ab8d98",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T10:05:40.307624Z",
+          "last_activity_at": "2026-12-07T10:06:22.083193Z",
+          "ended_at": "2026-12-07T10:06:22.083193Z",
+          "outcome": {
+            "summary": "Reviewed diff master...HEAD (b7cba5bbb) of indigo_drivers/agent_scheduler/doc/SCHEDULER.md, the whole Sky condition constraints section (887-1021), the planned key table (338-345), the @target rule (347), Waiting reasons and the phase 9 roadmap (1363-1366). All owner decisions are reflected: ranges @sky 0-25 and @seeing 0-5 in both key tables; no default (off unless given) bullet with examples; 'fixed when they are implemented' for the ranges removed; matching principle, Score paragraph and matching term removed from 9b in both phase lists, eligibility now states on/off qualification with no score term; data only from AUX_CLOUD/AUX_WEATHER of the Auxiliary Agent, imager FWHM/plate-scale path and imager transparency (9c) removed; SEEING assumed zenith seeing of the station and scaled FWHM_target = SEEING x X_target^0.6 at every decision with the @airmass airmass; @seeing without @target compares SEEING as is (key table 344, bullet, Seeing at the target), and line 347 does not list @seeing among keys requiring @target; missing SEEING passes; night plan scales the current zenith seeing per target per simulated decision; settings CONDITIONS_HOLD/STALE/GRADE_TOLERANCE remain to be fixed at implementation. No stale FWHM/normalisation/matching/'requires @target' text remains (grep). Examples and waiting reasons are consistent. Anchors used (#sky-condition-constraints, #implementation-phases, #night-plan-preview, #selection, #waiting-reasons, #ephemeris-grid, #unsafe-hold, PROPERTIES.md anchors) resolve to existing headings; git diff --check clean. Non-blocking remark: Night plan (952) says the plan is recomputed when 'the seeing crosses a limit of a stored task'; with scaling the compared value is the scaled FWHM, so this could say the scaled seeing of a stored task crosses its limit, but it is not contradictory.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 41775.569,
+          "tokens": null
+        },
+        {
+          "attempt_id": "7c6c8268-a430-4342-8a8c-a2ef0f65c32a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-07T10:09:15.159330Z",
+          "last_activity_at": "2026-12-07T10:09:15.159355Z",
+          "ended_at": "2026-12-07T10:09:15.159355Z",
+          "outcome": {
+            "summary": "Re-review of b7cba5bbb..10683f0d0 and the whole Sky condition constraints section against the latest owner note. Applied correctly: @conditions is continue | abort in both key tables (345, 916); grade, GRADE_TOLERANCE and the run-history medians are removed (grep: no grade/GRADE/median left outside the out-of-scope phase 7, overview and comparison lines 35, 52, 898, 1358); one sentence names grading as a possible later extension (975); Settings now has two items; transparency comes only from AUX_CLOUD (Transparency paragraph, 'photometric needs a cloud sensor'); phase 9c keeps only the predicted Moon sky brightness; the examples no longer use grade; the night-plan sentence now says the seeing scaled to the target of a stored task crosses its limit. git diff --check clean, anchors unchanged. Defect: @conditions (continue | abort) is no longer assigned to any phase. Before this change phase 9c carried '@conditions with grade and GRADE_TOLERANCE'; now 9a (SCHEDULER.md 981 and 1364) lists only @transparency, @sky, CONDITIONS_HOLD and CONDITIONS_STALE, 9b (982, 1365) only @seeing, and 9c (983, 1366) only the Moon sky brightness, although @conditions is still a planned key (345, 916), the During a run paragraph (970-973) and CONDITIONS_HOLD (967) describe @conditions abort, and the examples (996, 1019) use it. Correction: add @conditions with continue and abort to one phase in both lists, for example to 9a next to CONDITIONS_HOLD, whose meaning already covers the hold before an abort.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5c8b0ec7-88d9-46d3-9ee2-3d7026a3b1c6",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-07T10:09:44.593058Z",
+          "last_activity_at": "2026-12-07T10:09:44.593081Z",
+          "ended_at": "2026-12-07T10:09:44.593081Z",
+          "outcome": {
+            "summary": "Re-review of 10683f0d0..9ee0f801c. Only two lines of indigo_drivers/agent_scheduler/doc/SCHEDULER.md changed, and nothing else: phase 9a in the Sky condition constraints phase list (981) and in Implementation phases (1363) now includes '@conditions with continue and abort'. This resolves my previous finding: every planned key (@transparency, @sky, @conditions in 9a, @seeing in 9b) and both settings are now assigned to a phase, and 9c keeps only the predicted Moon sky brightness. The two lists agree. Worktree clean, git diff --check master...HEAD clean. The rest of the section was reviewed at 10683f0d0 against all owner notes and is unchanged.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T10:05:40.307624Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T10:06:22.083193Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed diff master...HEAD (b7cba5bbb) of indigo_drivers/agent_scheduler/doc/SCHEDULER.md, the whole Sky condition constraints section (887-1021), the planned key table (338-345), the @target rule (347), Waiting reasons and the phase 9 roadmap (1363-1366). All owner decisions are reflected: ranges @sky 0-25 and @seeing 0-5 in both key tables; no default (off unless given) bullet with examples; 'fixed when they are implemented' for the ranges removed; matching principle, Score paragraph and matching term removed from 9b in both phase lists, eligibility now states on/off qualification with no score term; data only from AUX_CLOUD/AUX_WEATHER of the Auxiliary Agent, imager FWHM/plate-scale path and imager transparency (9c) removed; SEEING assumed zenith seeing of the station and scaled FWHM_target = SEEING x X_target^0.6 at every decision with the @airmass airmass; @seeing without @target compares SEEING as is (key table 344, bullet, Seeing at the target), and line 347 does not list @seeing among keys requiring @target; missing SEEING passes; night plan scales the current zenith seeing per target per simulated decision; settings CONDITIONS_HOLD/STALE/GRADE_TOLERANCE remain to be fixed at implementation. No stale FWHM/normalisation/matching/'requires @target' text remains (grep). Examples and waiting reasons are consistent. Anchors used (#sky-condition-constraints, #implementation-phases, #night-plan-preview, #selection, #waiting-reasons, #ephemeris-grid, #unsafe-hold, PROPERTIES.md anchors) resolve to existing headings; git diff --check clean. Non-blocking remark: Night plan (952) says the plan is recomputed when 'the seeing crosses a limit of a stored task'; with scaling the compared value is the scaled FWHM, so this could say the scaled seeing of a stored task crosses its limit, but it is not contradictory."
+        },
+        {
+          "at": "2026-12-07T10:09:15.159330Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T10:09:15.159355Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of b7cba5bbb..10683f0d0 and the whole Sky condition constraints section against the latest owner note. Applied correctly: @conditions is continue | abort in both key tables (345, 916); grade, GRADE_TOLERANCE and the run-history medians are removed (grep: no grade/GRADE/median left outside the out-of-scope phase 7, overview and comparison lines 35, 52, 898, 1358); one sentence names grading as a possible later extension (975); Settings now has two items; transparency comes only from AUX_CLOUD (Transparency paragraph, 'photometric needs a cloud sensor'); phase 9c keeps only the predicted Moon sky brightness; the examples no longer use grade; the night-plan sentence now says the seeing scaled to the target of a stored task crosses its limit. git diff --check clean, anchors unchanged. Defect: @conditions (continue | abort) is no longer assigned to any phase. Before this change phase 9c carried '@conditions with grade and GRADE_TOLERANCE'; now 9a (SCHEDULER.md 981 and 1364) lists only @transparency, @sky, CONDITIONS_HOLD and CONDITIONS_STALE, 9b (982, 1365) only @seeing, and 9c (983, 1366) only the Moon sky brightness, although @conditions is still a planned key (345, 916), the During a run paragraph (970-973) and CONDITIONS_HOLD (967) describe @conditions abort, and the examples (996, 1019) use it. Correction: add @conditions with continue and abort to one phase in both lists, for example to 9a next to CONDITIONS_HOLD, whose meaning already covers the hold before an abort."
+        },
+        {
+          "at": "2026-12-07T10:09:44.593058Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T10:09:44.593081Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 10683f0d0..9ee0f801c. Only two lines of indigo_drivers/agent_scheduler/doc/SCHEDULER.md changed, and nothing else: phase 9a in the Sky condition constraints phase list (981) and in Implementation phases (1363) now includes '@conditions with continue and abort'. This resolves my previous finding: every planned key (@transparency, @sky, @conditions in 9a, @seeing in 9b) and both settings are now assigned to a phase, and 9c keeps only the predicted Moon sky brightness. The two lists agree. Worktree clean, git diff --check master...HEAD clean. The rest of the section was reviewed at 10683f0d0 against all owner notes and is unchanged."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 10683f0d0..9ee0f801c. Only two lines of indigo_drivers/agent_scheduler/doc/SCHEDULER.md changed, and nothing else: phase 9a in the Sky condition constraints phase list (981) and in Implementation phases (1363) now includes '@conditions with continue and abort'. This resolves my previous finding: every planned key (@transparency, @sky, @conditions in 9a, @seeing in 9b) and both settings are now assigned to a phase, and 9c keeps only the predicted Moon sky brightness. The two lists agree. Worktree clean, git diff --check master...HEAD clean. The rest of the section was reviewed at 10683f0d0 against all owner notes and is unchanged.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 41775.617,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "55083de7-d806-46ef-8416-f60ecd92a14a",
+      "event": "ticket/created",
+      "at": "2026-12-07T09:49:33.319575Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2a6da2f6-24d4-4e91-96c6-6bf97f602da4",
+      "event": "ticket/note",
+      "at": "2026-12-07T09:58:01.111342Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision (2026-12-07), refines point 3: the seeing comes only from SEEING of the Auxiliary Agent's AUX_WEATHER (as measured by the seeing station, worst value of the selected stations). Remove the imager FWHM path entirely (AGENT_IMAGER_STATS FWHM, plate-solve pixel scale) and every airmass normalisation or scaling. A missing SEEING reading passes, like @sky. @seeing is a limit on the station's seeing, not on the seeing at the target; mention that a task can add @altitude or @airmass for low targets. @seeing does not require @target. Settings CONDITIONS_HOLD, CONDITIONS_STALE, GRADE_TOLERANCE stay to be fixed at implementation.",
+      "tokens": null
+    },
+    {
+      "event_id": "5c8bad45-f59b-485b-abef-98eabff783d2",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T09:58:01.245429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "dd42d06f-c436-4e34-9e74-4888ca13f14e",
+      "event": "ticket/note",
+      "at": "2026-12-07T10:03:48.335172Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision (2026-12-07), SUPERSEDES the airmass part of the previous note and point 3 of the description: all measured data comes from AUX_CLOUD and AUX_WEATHER of the Auxiliary Agent only (no imager FWHM, no plate-solve pixel scale). SEEING of AUX_WEATHER is taken as the zenith seeing reported by the seeing station (state that assumption). @seeing IS scaled to the target, as Rubin/ESO do: at every decision FWHM_target = SEEING x X_target^0.6, with X_target the airmass of the task's target at that time (the same airmass the scheduler computes for @airmass); @seeing compares FWHM_target with its limit. A task without @target compares the zenith SEEING as is, so @seeing does NOT require @target. The night plan uses the current zenith SEEING scaled to each target's airmass at each simulated decision. A missing SEEING reading passes. Points 1 (ranges @sky 0-25, @seeing 0-5, no defaults: off unless given) and 2 (no matching term, on/off qualification) stand. Settings defaults stay to be fixed at implementation. Update the Still open / phase lists so only genuinely open points remain.",
+      "tokens": null
+    },
+    {
+      "event_id": "390601ee-c6db-4f25-8bac-69eaf382b491",
+      "event": "task/progress",
+      "at": "2026-12-07T10:03:58.372699Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "text": "Implementation started on branch ticket/5b94b3ee-4ed3-4d34-a03d-d4f41fa9bce6"
+    },
+    {
+      "event_id": "7b82e405-3d6e-470c-b8bf-9973ed25e8e9",
+      "event": "ticket/started",
+      "at": "2026-12-07T10:03:58.373941Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5b94b3ee-4ed3-4d34-a03d-d4f41fa9bce6",
+      "base": "master"
+    },
+    {
+      "event_id": "6160f6e0-5bd0-4782-9b8f-c5cf99480beb",
+      "event": "task/progress",
+      "at": "2026-12-07T10:04:14.222751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "text": "Implementer launched",
+      "attempt_id": "cc387bb4-8d2d-4e77-8751-ab792f7f6d94",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "880ef94c-e28b-4b86-b624-ccce3b9c9100",
+      "event": "task/progress",
+      "at": "2026-12-07T10:05:08.597190Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "text": "Editing sky condition constraints in SCHEDULER.md"
+    },
+    {
+      "event_id": "73f2754e-5c5a-436a-aa6a-0b1f7897496b",
+      "event": "task/progress",
+      "at": "2026-12-07T10:05:22.907868Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "e2ad5459-e8cd-4123-bf28-ba4220c79b5f",
+      "event": "task/progress",
+      "at": "2026-12-07T10:05:22.921155Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f1893a13-7aa6-443d-9268-45e4488e1b7d",
+      "event": "check/passed",
+      "at": "2026-12-07T10:05:22.925384Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b7cba5bbbaf786e1d4cc4b9f4bc915e75784d3e5",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a4aa2b25-b905-4b63-9402-27bc78074486",
+      "event": "task/progress",
+      "at": "2026-12-07T10:05:40.307703Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "text": "Review started"
+    },
+    {
+      "event_id": "dfb32c96-64d9-4d96-baba-b0bf98e365dd",
+      "event": "review/started",
+      "at": "2026-12-07T10:05:40.308305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "7b9c050d-c3b8-4793-a804-c17b4e51ba6e",
+      "event": "task/progress",
+      "at": "2026-12-07T10:05:50.069878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "text": "Reviewer launched",
+      "attempt_id": "ff94dc7c-e797-4487-8bdc-b19388ab8d98",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "78d020f2-b895-4b19-b721-679edadda7ab",
+      "event": "task/progress",
+      "at": "2026-12-07T10:06:22.083269Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f4fa1724-01f5-4270-8324-ad8350ca95de",
+      "event": "review/passed",
+      "at": "2026-12-07T10:06:22.083883Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b7cba5bbbaf786e1d4cc4b9f4bc915e75784d3e5"
+    },
+    {
+      "event_id": "a8261597-301d-4b8e-8da6-811a27b8f77f",
+      "event": "ticket/note",
+      "at": "2026-12-07T10:08:19.014747Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision (2026-12-07): transparency is decided by the cloud sensor only (AUX_CLOUD), confirming the removal of the imager-measured transparency. Leave grading out for the time being: remove @conditions grade, GRADE_TOLERANCE and the run-history medians/grading text from the design; @conditions keeps continue | abort. Phase 9c keeps only the predicted Moon sky brightness for @sky (if nothing else remains, say so). Change the examples that use '@conditions grade'. Grading may be mentioned in one sentence as a possible later extension at most. Also apply the reviewer's remark: the night-plan recompute sentence should say the seeing scaled to the target crosses a task's limit.",
+      "tokens": null
+    },
+    {
+      "event_id": "6074aadf-32a8-4526-a7a2-f8b9af28477d",
+      "event": "task/progress",
+      "at": "2026-12-07T10:08:40.154119Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Removing @conditions grade and applying the night-plan remark"
+    },
+    {
+      "event_id": "7c5932e0-387d-4f94-b882-a951e8273844",
+      "event": "task/progress",
+      "at": "2026-12-07T10:08:44.470043Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7f62f452-25a9-40d5-912f-48090fcfc982",
+      "event": "task/progress",
+      "at": "2026-12-07T10:08:44.484152Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ec114a13-2da7-4414-9239-35924576d0a8",
+      "event": "check/passed",
+      "at": "2026-12-07T10:08:44.489060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "10683f0d0bd8bb91e66bc432af9e0ef36a1bf80b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7b532d28-ab61-4d92-a45d-d01c51920743",
+      "event": "task/progress",
+      "at": "2026-12-07T10:09:15.159421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "0d0c2e15-c5fb-47bf-aabc-57a44e553302",
+      "event": "task/progress",
+      "at": "2026-12-07T10:09:15.159457Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "088a2323-8d12-418e-b1a3-8e051b0a8eac",
+      "event": "review/changes_requested",
+      "at": "2026-12-07T10:09:15.160119Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "10683f0d0bd8bb91e66bc432af9e0ef36a1bf80b"
+    },
+    {
+      "event_id": "32d666b1-f9b1-415e-a5ad-82675220582a",
+      "event": "task/progress",
+      "at": "2026-12-07T10:09:31.621243Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "9cbc29a7-1fa0-45da-b5e5-805ddb277a5b",
+      "event": "task/progress",
+      "at": "2026-12-07T10:09:31.635063Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c2e6abdf-3e1a-4915-a7b8-059331aaa7a9",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "73ae7035-c83f-4f62-8d0d-fe9425da64a2",
+      "event": "check/passed",
+      "at": "2026-12-07T10:09:31.640464Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9ee0f801c51fc0c70b80b30ca7c6947d33299e5d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "c15509b7-25d5-4122-a728-d92b7a16866d",
+      "event": "task/progress",
+      "at": "2026-12-07T10:09:44.593149Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "24c464cb-aff7-43f2-bc09-ac8d47f16190",
+      "event": "review/passed",
+      "at": "2026-12-07T10:09:44.593839Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c5c19dfa-7440-46f9-bbbf-cc1d379a5d38",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9ee0f801c51fc0c70b80b30ca7c6947d33299e5d"
+    },
+    {
+      "event_id": "b4ba58e8-58ec-4c59-8385-c26b85a1e91e",
+      "event": "ticket/closed",
+      "at": "2026-12-07T10:11:53.810853Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T10:11:53.810824Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e1d7ad0c5ee0aa6a7f5dd6edd0a149f113cbe55b"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b7cba5bbbaf786e1d4cc4b9f4bc915e75784d3e5",
+        "tree": "16c55826ccf50b05889c7ab04c6192877594c08d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T10:05:22.920445Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5b94b3ee-4ed3-4d34-a03d-d4f41fa9bce6/16c55826ccf5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "10683f0d0bd8bb91e66bc432af9e0ef36a1bf80b",
+        "tree": "9ba3ac1bcb392d02986854292c8d4d91963392d7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T10:08:44.483278Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5b94b3ee-4ed3-4d34-a03d-d4f41fa9bce6/9ba3ac1bcb39-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9ee0f801c51fc0c70b80b30ca7c6947d33299e5d",
+        "tree": "7bcab30074c4f821ca6f1f75626c5cfa52709536",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T10:09:31.634099Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/5b94b3ee-4ed3-4d34-a03d-d4f41fa9bce6/7bcab30074c4-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed diff master...HEAD (b7cba5bbb) of indigo_drivers/agent_scheduler/doc/SCHEDULER.md, the whole Sky condition constraints section (887-1021), the planned key table (338-345), the @target rule (347), Waiting reasons and the phase 9 roadmap (1363-1366). All owner decisions are reflected: ranges @sky 0-25 and @seeing 0-5 in both key tables; no default (off unless given) bullet with examples; 'fixed when they are implemented' for the ranges removed; matching principle, Score paragraph and matching term removed from 9b in both phase lists, eligibility now states on/off qualification with no score term; data only from AUX_CLOUD/AUX_WEATHER of the Auxiliary Agent, imager FWHM/plate-scale path and imager transparency (9c) removed; SEEING assumed zenith seeing of the station and scaled FWHM_target = SEEING x X_target^0.6 at every decision with the @airmass airmass; @seeing without @target compares SEEING as is (key table 344, bullet, Seeing at the target), and line 347 does not list @seeing among keys requiring @target; missing SEEING passes; night plan scales the current zenith seeing per target per simulated decision; settings CONDITIONS_HOLD/STALE/GRADE_TOLERANCE remain to be fixed at implementation. No stale FWHM/normalisation/matching/'requires @target' text remains (grep). Examples and waiting reasons are consistent. Anchors used (#sky-condition-constraints, #implementation-phases, #night-plan-preview, #selection, #waiting-reasons, #ephemeris-grid, #unsafe-hold, PROPERTIES.md anchors) resolve to existing headings; git diff --check clean. Non-blocking remark: Night plan (952) says the plan is recomputed when 'the seeing crosses a limit of a stored task'; with scaling the compared value is the scaled FWHM, so this could say the scaled seeing of a stored task crosses its limit, but it is not contradictory.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b7cba5bbbaf786e1d4cc4b9f4bc915e75784d3e5",
+        "tree": "16c55826ccf50b05889c7ab04c6192877594c08d",
+        "at": "2026-12-07T10:06:22.083168Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Re-review of b7cba5bbb..10683f0d0 and the whole Sky condition constraints section against the latest owner note. Applied correctly: @conditions is continue | abort in both key tables (345, 916); grade, GRADE_TOLERANCE and the run-history medians are removed (grep: no grade/GRADE/median left outside the out-of-scope phase 7, overview and comparison lines 35, 52, 898, 1358); one sentence names grading as a possible later extension (975); Settings now has two items; transparency comes only from AUX_CLOUD (Transparency paragraph, 'photometric needs a cloud sensor'); phase 9c keeps only the predicted Moon sky brightness; the examples no longer use grade; the night-plan sentence now says the seeing scaled to the target of a stored task crosses its limit. git diff --check clean, anchors unchanged. Defect: @conditions (continue | abort) is no longer assigned to any phase. Before this change phase 9c carried '@conditions with grade and GRADE_TOLERANCE'; now 9a (SCHEDULER.md 981 and 1364) lists only @transparency, @sky, CONDITIONS_HOLD and CONDITIONS_STALE, 9b (982, 1365) only @seeing, and 9c (983, 1366) only the Moon sky brightness, although @conditions is still a planned key (345, 916), the During a run paragraph (970-973) and CONDITIONS_HOLD (967) describe @conditions abort, and the examples (996, 1019) use it. Correction: add @conditions with continue and abort to one phase in both lists, for example to 9a next to CONDITIONS_HOLD, whose meaning already covers the hold before an abort.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "10683f0d0bd8bb91e66bc432af9e0ef36a1bf80b",
+        "tree": "9ba3ac1bcb392d02986854292c8d4d91963392d7",
+        "at": "2026-12-07T10:09:15.159307Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 10683f0d0..9ee0f801c. Only two lines of indigo_drivers/agent_scheduler/doc/SCHEDULER.md changed, and nothing else: phase 9a in the Sky condition constraints phase list (981) and in Implementation phases (1363) now includes '@conditions with continue and abort'. This resolves my previous finding: every planned key (@transparency, @sky, @conditions in 9a, @seeing in 9b) and both settings are now assigned to a phase, and 9c keeps only the predicted Moon sky brightness. The two lists agree. Worktree clean, git diff --check master...HEAD clean. The rest of the section was reviewed at 10683f0d0 against all owner notes and is unchanged.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "9ee0f801c51fc0c70b80b30ca7c6947d33299e5d",
+        "tree": "7bcab30074c4f821ca6f1f75626c5cfa52709536",
+        "at": "2026-12-07T10:09:44.593024Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-07T09:58:01.110806Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision (2026-12-07), refines point 3: the seeing comes only from SEEING of the Auxiliary Agent's AUX_WEATHER (as measured by the seeing station, worst value of the selected stations). Remove the imager FWHM path entirely (AGENT_IMAGER_STATS FWHM, plate-solve pixel scale) and every airmass normalisation or scaling. A missing SEEING reading passes, like @sky. @seeing is a limit on the station's seeing, not on the seeing at the target; mention that a task can add @altitude or @airmass for low targets. @seeing does not require @target. Settings CONDITIONS_HOLD, CONDITIONS_STALE, GRADE_TOLERANCE stay to be fixed at implementation.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-07T10:03:48.334587Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision (2026-12-07), SUPERSEDES the airmass part of the previous note and point 3 of the description: all measured data comes from AUX_CLOUD and AUX_WEATHER of the Auxiliary Agent only (no imager FWHM, no plate-solve pixel scale). SEEING of AUX_WEATHER is taken as the zenith seeing reported by the seeing station (state that assumption). @seeing IS scaled to the target, as Rubin/ESO do: at every decision FWHM_target = SEEING x X_target^0.6, with X_target the airmass of the task's target at that time (the same airmass the scheduler computes for @airmass); @seeing compares FWHM_target with its limit. A task without @target compares the zenith SEEING as is, so @seeing does NOT require @target. The night plan uses the current zenith SEEING scaled to each target's airmass at each simulated decision. A missing SEEING reading passes. Points 1 (ranges @sky 0-25, @seeing 0-5, no defaults: off unless given) and 2 (no matching term, on/off qualification) stand. Settings defaults stay to be fixed at implementation. Update the Still open / phase lists so only genuinely open points remain.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-07T10:08:19.013218Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision (2026-12-07): transparency is decided by the cloud sensor only (AUX_CLOUD), confirming the removal of the imager-measured transparency. Leave grading out for the time being: remove @conditions grade, GRADE_TOLERANCE and the run-history medians/grading text from the design; @conditions keeps continue | abort. Phase 9c keeps only the predicted Moon sky brightness for @sky (if nothing else remains, say so). Change the examples that use '@conditions grade'. Grading may be mentioned in one sentence as a possible later extension at most. Also apply the reviewer's remark: the night-plan recompute sentence should say the seeing scaled to the target crosses a task's limit.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e1d7ad0c5ee0aa6a7f5dd6edd0a149f113cbe55b",
+      "tree": "7bcab30074c4f821ca6f1f75626c5cfa52709536",
+      "base": "master",
+      "at": "2026-12-07T10:11:53.662579Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T09:49:33.318708Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T09:58:01.245400Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 173144.248,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 38,
+    "sha256": "bb1442938cfdc377c544d0f5b3f7aee22f9e8afd721c8c2365825315b7ff1624"
+  }
+}
