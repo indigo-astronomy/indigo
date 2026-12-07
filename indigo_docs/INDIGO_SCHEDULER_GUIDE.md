@@ -31,7 +31,7 @@ See also: [Sequencer.js](../indigo_drivers/agent_scripting/library/Sequencer.md)
 
 - A task starts only when all its constraints hold for its whole run. See [Constraints](#constraints).
 - The constraints are target altitude, airmass, hour angle, Moon distance, also following the Moon phase, Moon illumination, twilight and time windows, absolute or nightly. Global minimum and maximum altitudes apply to every target. See [Constraints](#constraints).
-- Checkpoint steps in the body act at a time, an hour angle or a target altitude. They skip to the next `resume_point()`, or end the sequence when none follows. See [Constraints](#constraints).
+- The limits of a run belong in the header, not in the body. Waits and checkpoint steps in the body are not recommended. See [Constraints](#constraints).
 - The duration of a run comes from `@duration`, from the last successful run or from an estimate of the sequence. See [Task duration](#task-duration).
 - Every task has a priority class, `low`, `normal`, `high` or `urgent`, and a level. Within a class, a score adds bonuses for setting targets and for targets near culmination. See [Priorities](#priorities).
 - Two strategies: `COMPACT` starts the best task at once, `VISIBILITY` plans the night so that targets run close to their culmination. See [Choosing a strategy](#choosing-a-strategy).
@@ -295,31 +295,14 @@ The full 40° applies at full moon. `width 7` halves the limit seven days from f
 
 **The duration is a forecast, not a limit.** The scheduler never stops a run that takes longer than expected. A task with `@duration 10` whose sequence needs 25 minutes runs for 25 minutes. A target that sets or a window that ends during a run does not stop it either. A run stops only when its sequence ends, when you abort or delete it, or when an urgent task interrupts it.
 
-To keep a run within a limit, use the checkpoint steps of the sequencer in the body:
+To keep a run within a limit, put the limit in the header and size the sequence to fit it. The scheduler starts a run only when all its constraints hold until the expected end, so a run whose duration is right ends within them.
 
-- `break_at(time)` acts once `time` has passed;
-- `break_at_ha(limit)` acts once the hour angle is past `limit`;
-- `break_if_target_altitude_below(...)` acts once the target sinks below an altitude.
+**Waits and checkpoints are not recommended in a task.**
 
-Each of them skips to the next `resume_point()`, or ends the sequence when none follows. A time string in `break_at()` is UTC.
+- The wait steps `wait_until()`, `wait_until_solar_altitude_below()` and `wait_until_target_altitude_above()` have no known length, so the duration cannot be estimated. A task that waits for its own time also defeats the scheduler, which decides when a task runs. Use `@window`, `@twilight` and `@altitude` instead.
+- The checkpoint steps `break_at()`, `break_at_ha()`, `break_if_…()` and `resume_point()` end a run at an unpredictable point. The estimated and measured durations are then wrong, and the night plan relies on them.
 
-```js
-// @task       M31 until 02:00
-// @target     00:42:44.3 +41:16:09
-// @duration   120
-
-var sequence = new Sequence(scheduler_task.name);
-sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);
-sequence.select_filter("L");
-sequence.repeat(24, function() {
-	sequence.break_at("02:00");
-	sequence.capture_batch(1, 300);
-});
-sequence.resume_point();
-sequence.start();
-```
-
-A checkpoint acts only where the sequence reaches it, so an exposure in progress finishes first. A run that ends through a checkpoint counts as a successful run.
+If a body uses a checkpoint anyway, it acts only where the sequence reaches it, so an exposure in progress finishes first. It skips to the next `resume_point()`, or ends the sequence when none follows. A time string in `break_at()` is UTC. A run that ends through a checkpoint counts as a successful run.
 
 Details: [Constraint rules](#constraint-rules), [Duration rules](#duration-rules).
 
@@ -334,7 +317,7 @@ The scheduler needs to know how long a run takes, to check the constraints and t
 
 The task list shows the duration with its source, for example `1h52 estimated`.
 
-**The estimate.** After an upload or an edit, the scheduler runs the body once. `sequence.start()` then only counts the steps. The estimate adds the exposure times, the fixed waits, an overhead per frame, an average duration per slow step, such as a slew or a focus run, and a small overhead per other operation, such as an unpark. A step with no known length, such as `wait_until()`, prevents the estimate.
+**The estimate.** After every upload or edit, the scheduler runs the body once to estimate the duration. In that pass `sequence.start()` executes nothing; it only adds up the times of the steps. Code outside sequence steps, such as a direct property change, still runs in that pass, so every action belongs in a sequence step. The estimate adds the exposure times, the fixed waits, an overhead per frame, an average duration per slow step, such as a slew or a focus run, and a small overhead per other operation, such as an unpark. A step with no known length, such as `wait_until()`, prevents the estimate.
 
 **The measurement.** After every successful run, the scheduler remembers how long it really took. This includes meridian flips and slow downloads.
 
@@ -604,7 +587,7 @@ indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_SETTINGS.NIGHT_START_OFFSE
 
 - When the scheduler night starts and a task can run in it, `NIGHT_START` runs. Without work, it is skipped with the message `No task can run tonight, the night start hook is skipped`. Work can appear later that night, when you upload or reset a task, submit an urgent task, or a constraint clears. `NIGHT_START` then runs before that task.
 - When the scheduler night ends, `NIGHT_END` runs, but only if `NIGHT_START` ran that night.
-- Night hooks never interrupt a task. To stop a task at dawn, give it a twilight limit (a task with `@target` has `@twilight astronomical` by default) or the checkpoint `break_if_solar_altitude_above()`.
+- Night hooks never interrupt a task. To stop a task at dawn, give it a twilight limit (a task with `@target` has `@twilight astronomical` by default) and a duration that fits the night.
 
 **Standby.** Once the `IDLE` or `NIGHT_END` hook starts, the scheduler is in standby. It assumes that the equipment is put away. In standby, `IDLE` does not run again, so nothing is parked twice. Before the next task, the `RESUME` hook prepares the equipment again. A successful `NIGHT_START` ends the standby as well. Without a `RESUME` hook, the Mount Agent unparks the mount before a slew. It unparks the dome too when dome slaving is enabled.
 
@@ -744,9 +727,9 @@ Four header keys use them:
 
 The conditions are checked when the scheduler picks a task, against the readings of that moment, not over the whole run. A task that does not meet them waits, and the reason column says why, for example `transparency: cirrus, task requires clear` or `seeing 3.1" above 2.5"`. A condition counts as met only after it has been met for `CONDITIONS_HOLD` minutes without interruption (default 10), so a passing gap in the clouds does not start a run; until then the reason is `conditions hold <n> min`. The same hold applies before `@conditions abort` stops a run, and a paused run is stopped only after the resume. The night plan assumes that the current conditions last and is made again when they change for longer than the hold.
 
-Missing readings never block a task: without a cloud sensor the sky counts as clear, and a missing sky brightness or seeing passes. A reading that stops arriving, for example when its sensor goes stale (Alert), is used for `CONDITIONS_STALE` more minutes (default 10) and then counts as missing.
+Missing readings never block a task: without a cloud sensor a missing reading counts as clear, so no task waits for clouds, and a missing sky brightness or seeing passes. A reading that stops arriving, for example when its sensor goes stale (Alert), is used for `CONDITIONS_STALE` more minutes (default 10) and then counts as missing.
 
-> **Note:** With a cloud sensor, a task without `@transparency` waits while the sensor reports `CLOUDY` or `OVERCAST`. Tasks that should run through thin clouds need `@transparency cirrus` or `any`. A `photometric` task needs a cloud sensor that reports photometric sky; without one it never runs.
+> **Note:** Every task defaults to `@transparency clear`. Without a cloud sensor this costs nothing. Once a cloud sensor reports, every task without its own `@transparency` waits while the sky is cirrus or worse. Tasks that should run through thin clouds need `@transparency cirrus` or `any`. A `photometric` task needs a cloud sensor that reports photometric sky; without one it never runs.
 
 The sky conditions never park the mount, close the roof or start the `UNSAFE` hook. Clouds that make observing unsafe are the job of the safety above.
 
@@ -881,7 +864,7 @@ All runs of a task, including the repeats, share its retries. In the example, th
 
 Every run, including a rerun, executes the whole sequence from the beginning. Frames saved by an interrupted run stay on disk.
 
-**What counts as success.** A run succeeds when its sequence ends in the Ok state, even when it ends early through a checkpoint. A sequence that ends in the Alert state fails.
+**What counts as success.** A run succeeds when its sequence ends in the Ok state, even when it ends early through a checkpoint, which is not recommended, see [Constraints](#constraints). A sequence that ends in the Alert state fails.
 
 **The history.** `AGENT_SCHEDULER_HISTORY` is a text with one row per finished run or event, the newest `AGENT_SCHEDULER_HISTORY_LENGTH` entries (256 by default), oldest first and newest last:
 
@@ -1133,7 +1116,7 @@ duration = exposure time + FRAME_OVERHEAD × frames + Σ (count × duration of e
 **The measurement.**
 
 - The scheduler measures every successful run, including meridian flips, autofocus retries and slow downloads.
-- An edit of the task forgets the measurement.
+- An edit resets the measurement. The edited task is a different task that has not run yet, so until its next successful run the duration comes from `@duration` or a new estimate.
 - The measurement survives a server restart.
 
 See also: [Task duration](#task-duration).
@@ -1375,10 +1358,11 @@ See also: [Where the data goes](#where-the-data-goes).
 
 ### Rules for the body
 
-- **Build, then start.** The body runs once on every upload and edit, to estimate the duration. Up to `sequence.start()`, it must only build the sequence. It must not change properties, start timers or send messages itself. Everything that acts on the equipment belongs in sequence steps.
+- **Build, then start.** The body runs once on every upload and edit, to estimate the duration. In that pass `sequence.start()` executes nothing; it only adds up the times of the steps. Code outside sequence steps still runs in that pass, so up to `sequence.start()` the body must only build the sequence. It must not change properties, start timers or send messages itself. Everything that acts on the equipment belongs in sequence steps.
 - **Set up everything you rely on.** The scheduler does not reset the agents between tasks. A setting made by one task stays for the next one. Set the filter, the binning and other options in every task. The scheduler resets only the object name, the folder and the FITS keywords it sets itself.
 - **Leave the meridian flip alone.** Set it once, in the `STARTUP` hook. The night plan assumes that it holds for the whole night.
-- **End the sequence in the right state.** A sequence that ends Ok counts as a success. One that ends Alert counts as a failure. To stop early, use the checkpoint steps of the sequencer, such as `break_if_target_altitude_below()` and `break_at()`.
+- **End the sequence in the right state.** A sequence that ends Ok counts as a success. One that ends Alert counts as a failure.
+- **No waits, no checkpoints.** Do not use `wait_until()`, `wait_until_solar_altitude_below()` or `wait_until_target_altitude_above()`, and avoid `break_at()`, `break_at_ha()`, `break_if_…()` and `resume_point()`. Put the limits in the header and size the sequence to fit. See [Constraints](#constraints).
 - **Name the sequence after the task** with `new Sequence(scheduler_task.name)`.
 - **The agents are those of the scheduler.** While the scheduler runs, the agents passed to `start()` and the `select_imager_agent()`, `select_mount_agent()`, `select_guider_agent()` and `select_solver_agent()` steps are ignored. The Scripting Agent sends a warning and the sequence runs on the agents of `AGENT_SCHEDULER_AGENTS`. Configure the agents there instead.
 
@@ -1434,7 +1418,7 @@ indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK=m31.
 
 - An edit is checked like an upload. An invalid edit is rejected, and the stored task stays unchanged.
 - An edit may rename the task by changing `@task`. The new name must be unique. The task keeps its ID.
-- An edit keeps the task's state and counters, but forgets its measured duration. To run a finished task again, use `RESET`.
+- An edit keeps the task's state and counters, but resets its measured duration. The edited task is a different task that has not run yet, so until its next successful run its duration comes from `@duration` or a new estimate. To run a finished task again, use `RESET`.
 - An edit of a running task takes effect when the run ends.
 
 Keep your task files, which are the easiest copy to edit. `indigo_prop_tool get` prints only the first 80 characters of a long text; with `-f` it prints the whole text, for example `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK" > m31.task`. An INDIGO client shows the full text too.
@@ -1794,11 +1778,11 @@ See also: [Starting, stopping and restarting](#starting-stopping-and-restarting)
 | Nothing runs and `REASON` is `unsafe conditions` or `no safety information, treated as unsafe` | The Auxiliary Agent reports unsafe conditions, or there is no safety information and `AGENT_SCHEDULER_SAFETY_MISSING` is `UNSAFE`. See [Unsafe conditions](#unsafe-conditions) |
 | The night start hook does not run | No task can run that night, the hook names no task, there is no night at the night limit, or the site is unknown. It runs later if a task becomes able to run. See [Hooks and the night](#hooks-and-the-night) |
 | The night start hook runs too late for the camera to cool | Set a negative `NIGHT_START_OFFSET`, for example −30 |
-| The night end hook runs long after dawn | A task was still running. Night hooks never interrupt a task. Give the tasks a twilight limit (a task with `@target` has `@twilight astronomical` by default), or end them with `break_if_solar_altitude_above()` |
+| The night end hook runs long after dawn | A task was still running. Night hooks never interrupt a task. Give the tasks a twilight limit (a task with `@target` has `@twilight astronomical` by default) and a duration that fits the night |
 | The equipment stays parked after a pause | Set a `RESUME` hook, or make every task prepare what it needs |
 | The idle hook does not run again | After `IDLE` or `NIGHT_END`, the scheduler is in standby. `IDLE` runs again after a task or the night start hook has run |
 | An urgent task does not interrupt the running task | Its own constraints do not hold yet, its duration estimate is pending, the running task is a hook, or a `GRACEFUL_STOP` is pending. See `REASON` |
-| A run continues past the end of its window or after its target set | The duration is a forecast, not a limit. Add a checkpoint such as `break_at()`. See [Constraints](#constraints) |
+| A run continues past the end of its window or after its target set | The duration is a forecast, not a limit. Set `@duration`, or shorten the sequence, so the run fits its window and the time its target stays up. See [Constraints](#constraints) |
 | A failed run in the history has no reason | The sequence was aborted by hand outside the scheduler, for example in an INDIGO client or through `AGENT_ABORT_PROCESS` of the Scripting Agent |
 | A finished task should run again | `RESET` it, or `RESET_ALL` for all tasks |
 | The tasks run in an unexpected order | The priority class, the level and the setting and altitude bonuses decide the order, not the list. See [Priorities](#priorities) |
