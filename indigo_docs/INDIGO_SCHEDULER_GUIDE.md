@@ -765,6 +765,8 @@ The sky conditions never park the mount, close the roof or start the `UNSAFE` ho
 
 A narrowband target next to it with `@transparency cirrus` keeps the night busy when thin clouds pass.
 
+The scheduler does not predict the sky brightness of the Moon, so `@sky` alone is only the measured check at the decision. For a task that needs a dark sky, also put `@moon` or `@illumination` on it, so that it is planned around the Moon, and keep `@sky` as the measured check on the night, for example `@moon > 60` or `@illumination < 30` together with `@sky > 20.5`. Without them, a planned `@sky` task waits when the Moon rises and the plan is made again, and when the Moon sets the task is planned only once the sky is dark.
+
 Details: [Sky condition rules](#sky-condition-rules).
 
 ### Meridian flips

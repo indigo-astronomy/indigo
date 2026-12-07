@@ -890,7 +890,7 @@ AGENT_SCHEDULER_HOOKS: NIGHT_START = Evening, RESUME = Evening, IDLE = Park, NIG
 
 ### Sky condition constraints
 
-Phases 9a and 9b of [Implementation phases](#implementation-phases) are implemented: `@transparency`, `@sky`, `@seeing` and `@conditions`. Phase 9c, the predicted sky brightness of the Moon, is planned.
+Phases 9a and 9b of [Implementation phases](#implementation-phases) are implemented: `@transparency`, `@sky`, `@seeing` and `@conditions`.
 
 **Motivation.** The constraints of [Header keys](#header-keys) depend only on the ephemeris: they are known in advance for every night. A run can still be wasted by thin clouds, a sky brightened by city light or haze, or poor seeing. Professional schedulers therefore also constrain the measured conditions:
 
@@ -990,7 +990,7 @@ The replanning trigger: every task keeps the verdict at now (failing or passing)
 
 The check is made at every pass while the run is in its running phase and the scheduler is not [paused](#pause); a paused run is aborted at the resume when the failure still lasts. The agent says `Task '<name>' fails its sky conditions, <reason>, the run is aborted` and stops the run with the stop reason `PREEMPT`; the history records it `PREEMPTED` with the failed condition as its reason. The end of the stop is the task transition `CONDITIONS` (`scheduler_task_finish_conditions()`): the task becomes RETRY after its `@retry after` delay without a used retry (`Task '<name>' aborted by the sky conditions, it will be retried`) or FAILED with `@preempted fail` (`Task '<name>' aborted by the sky conditions and failed`). It then waits for its conditions like any other task. Urgent tasks are aborted by their own `@conditions abort` like the other tasks: a one-off urgent task retried stays in the list and runs again when its conditions are met, one that fails leaves the list and is counted in `URGENT_FAILED`, as after the unsafe hold. An `ABORT`, a delete or the unsafe hold during the stop takes it over as during a preemption.
 
-Grading a run by the conditions measured during it, so that a run outside the limits does not count toward `@repeat`, is a possible later extension.
+Grading a run by the conditions measured during it, so that a run outside the limits does not count toward `@repeat`, is a possible later extension. So is the predicted sky brightness of the Moon (Krisciunas–Schaefer model) in the sky grid, so that `@sky` could be planned like the sky constraints. It is not needed now: `@moon` and `@illumination` already plan the Moon in advance, and `@sky` is the measured check at the decision. Without the prediction, `@sky` follows the persistence assumption: around moonrise a planned `@sky` task waits and the plan is made again, around moonset a task is planned only once the sky is dark.
 
 **Safety stays separate.** Quality limits never park the mount or close the roof, and they never start the `UNSAFE` or `SAFE` hook. When no task meets its limits, nothing is eligible, and the `IDLE` hook runs after `IDLE_HOOK_DELAY` as for any other wait. Clouds that make observing unsafe remain the job of `AGENT_AUX_SAFETY` and the [unsafe hold](#unsafe-hold).
 
@@ -998,7 +998,6 @@ Grading a run by the conditions measured during it, so that a run outside the li
 
 1. Phase 9a, implemented: `@transparency` and `@sky` from `AUX_CLOUD` and `AUX_WEATHER` of the Auxiliary Agent, `@conditions` with `continue` and `abort`, `CONDITIONS_HOLD` and `CONDITIONS_STALE`.
 2. Phase 9b, implemented: `@seeing` from `SEEING` of `AUX_WEATHER` of the Auxiliary Agent, scaled to the airmass of the target.
-3. Phase 9c, planned: the predicted sky brightness of the Moon (Krisciunas–Schaefer model) in the sky grid, so that `@sky` can be planned like the sky constraints.
 
 **Examples.** Only the headers are shown; the body is an ordinary sequence.
 
@@ -1353,7 +1352,7 @@ A sequence started by hand, outside the scheduler, keeps `SEQUENCE_STATE` Busy. 
 
 ## Implementation phases
 
-Phases 1 to 6, 8, 9a and 9b are implemented. Phases 7 and 9c are planned.
+Phases 1 to 6, 8, 9a and 9b are implemented. Phase 7 is planned.
 
 1. This design document.
 2. Scheduler Agent core in `indigo_drivers/agent_scheduler/`, built in this order:
@@ -1379,8 +1378,7 @@ Phases 1 to 6, 8, 9a and 9b are implemented. Phases 7 and 9c are planned.
 8. Internal structure: the agent split into pure, unit-tested modules and bus-side files, with one decision point, the publication at the end of a pass and the transition tables in the code, and the library taken from the Scripting Agent's embedded `Sequencer.js`, as described in [Implementation](#implementation). The property API, the behaviour and the saved configuration did not change.
 9. Sky condition constraints, as described in [Sky condition constraints](#sky-condition-constraints):
    - 9a: `@transparency` and `@sky` from the combined `AUX_CLOUD` and `AUX_WEATHER` of the Auxiliary Agent, `@conditions` with `continue` and `abort`, `CONDITIONS_HOLD` and `CONDITIONS_STALE`;
-   - 9b: `@seeing` from `SEEING` of `AUX_WEATHER` of the Auxiliary Agent, scaled to the airmass of the target;
-   - 9c: the predicted sky brightness of the Moon in the sky grid, so that `@sky` can be planned like the sky constraints.
+   - 9b: `@seeing` from `SEEING` of `AUX_WEATHER` of the Auxiliary Agent, scaled to the airmass of the target.
 
 ## Testing
 
