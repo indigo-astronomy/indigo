@@ -1,0 +1,366 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d953d25a-08f5-4821-8915-09fba6ef54a5",
+  "revision": 12,
+  "title": "indigo_agent_scheduler: drop the release-notes requirement for the @transparency default, the scheduler is not released yet",
+  "description": "SCHEDULER.md (Consequences of the default) says that with a cloud sensor tasks without @transparency now wait under CLOUDY or OVERCAST, that this changes the behaviour of existing tasks after an upgrade, and that the release notes must say so. The scheduler agent (added in bdb993617) is not part of any release (not in 3.0-11), so there are no existing users whose tasks change on upgrade; the next release lists it as a new driver. Reword the bullet: keep the behaviour statement and the advice to use @transparency cirrus or any, drop the upgrade/release-notes clause. The user guide note is already correct. No CHANGELOG.md change: release blocks are written at release time.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T12:28:47.646566Z",
+  "status": "closed",
+  "branch": "ticket/d953d25a-08f5-4821-8915-09fba6ef54a5",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "scheduler_conditions"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "5b677611-ee4d-4961-8da0-823ca9fb4b42",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "54bbf8ae-9d83-4785-aada-ce02c97358ed",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T12:28:58.244647Z",
+          "last_activity_at": "2026-12-07T12:29:11.622587Z",
+          "ended_at": "2026-12-07T12:29:11.622587Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 13377.94,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T12:28:58.244647Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/d953d25a-08f5-4821-8915-09fba6ef54a5"
+        },
+        {
+          "at": "2026-12-07T12:29:11.622587Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 13377.94,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "442c3834-1b4f-4735-922d-c6e111e9bfd2",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bf2b7865-246d-44fe-a843-c108f37ed636",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T12:29:11.622627Z",
+          "last_activity_at": "2026-12-07T12:29:23.142746Z",
+          "ended_at": "2026-12-07T12:29:23.142746Z",
+          "outcome": {
+            "summary": "Diff is the single bullet in SCHEDULER.md, dropping the upgrade/release-notes clause and keeping the behaviour statement and the cirrus/any advice. bdb993617 is not an ancestor of cd4267d46 (prepare 3.0-11) and CHANGELOG.md has no scheduler mention. No other release-notes/upgrade wording remains in SCHEDULER.md or INDIGO_SCHEDULER_GUIDE.md (grep).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 11520.119,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T12:29:11.622627Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T12:29:23.142746Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Diff is the single bullet in SCHEDULER.md, dropping the upgrade/release-notes clause and keeping the behaviour statement and the cirrus/any advice. bdb993617 is not an ancestor of cd4267d46 (prepare 3.0-11) and CHANGELOG.md has no scheduler mention. No other release-notes/upgrade wording remains in SCHEDULER.md or INDIGO_SCHEDULER_GUIDE.md (grep)."
+        }
+      ],
+      "result": {
+        "summary": "Diff is the single bullet in SCHEDULER.md, dropping the upgrade/release-notes clause and keeping the behaviour statement and the cirrus/any advice. bdb993617 is not an ancestor of cd4267d46 (prepare 3.0-11) and CHANGELOG.md has no scheduler mention. No other release-notes/upgrade wording remains in SCHEDULER.md or INDIGO_SCHEDULER_GUIDE.md (grep).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 11520.119,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "94d98c0d-94d9-4cf4-8e49-b375eb99e5ef",
+      "event": "ticket/created",
+      "at": "2026-12-07T12:28:47.647202Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "62033097-b9e1-4dd8-baf2-f617d96de784",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T12:28:47.772908Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7f856876-9172-4f9c-88ef-3f4cf4209ed4",
+      "event": "task/progress",
+      "at": "2026-12-07T12:28:58.244774Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5b677611-ee4d-4961-8da0-823ca9fb4b42",
+      "text": "Implementation started on branch ticket/d953d25a-08f5-4821-8915-09fba6ef54a5"
+    },
+    {
+      "event_id": "870b57ef-b738-4bb6-bc08-3b30bd9e6588",
+      "event": "ticket/started",
+      "at": "2026-12-07T12:28:58.245542Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/d953d25a-08f5-4821-8915-09fba6ef54a5",
+      "base": "scheduler_conditions"
+    },
+    {
+      "event_id": "6ed1f40b-fc2d-4648-ad9f-7e2c018ae306",
+      "event": "task/progress",
+      "at": "2026-12-07T12:29:04.670351Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5b677611-ee4d-4961-8da0-823ca9fb4b42",
+      "text": "Coordinator implemented the one-line doc fix",
+      "attempt_id": "54bbf8ae-9d83-4785-aada-ce02c97358ed",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "f63f39e3-e60d-4f2a-8117-15bd849598c8",
+      "event": "task/progress",
+      "at": "2026-12-07T12:29:05.034918Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5b677611-ee4d-4961-8da0-823ca9fb4b42",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "97e6d302-9440-4e0f-b9df-7026891ed3ca",
+      "event": "task/progress",
+      "at": "2026-12-07T12:29:05.106485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5b677611-ee4d-4961-8da0-823ca9fb4b42",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "448552ab-b79b-44bf-ba18-ffac9870d83f",
+      "event": "check/passed",
+      "at": "2026-12-07T12:29:05.112739Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7ce9e788ec9256a6e2f662b09e66840079f528af",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "108ae3e7-f090-4224-8219-dc3da2ad3ecf",
+      "event": "task/progress",
+      "at": "2026-12-07T12:29:11.622694Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "442c3834-1b4f-4735-922d-c6e111e9bfd2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "4dcb740e-022e-4a83-a249-d6e3befbe25d",
+      "event": "review/started",
+      "at": "2026-12-07T12:29:11.623256Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "d921aab0-ee5b-4126-b3e9-0c0bff870e78",
+      "event": "task/progress",
+      "at": "2026-12-07T12:29:15.904639Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "442c3834-1b4f-4735-922d-c6e111e9bfd2",
+      "text": "Reviewer launched",
+      "attempt_id": "bf2b7865-246d-44fe-a843-c108f37ed636",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "d3fa058e-ed9b-4eba-bee0-3761cd83102f",
+      "event": "task/progress",
+      "at": "2026-12-07T12:29:23.142845Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "442c3834-1b4f-4735-922d-c6e111e9bfd2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "beccb518-bd7e-431b-8ec3-c0497e027a69",
+      "event": "review/passed",
+      "at": "2026-12-07T12:29:23.143452Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "442c3834-1b4f-4735-922d-c6e111e9bfd2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "7ce9e788ec9256a6e2f662b09e66840079f528af"
+    },
+    {
+      "event_id": "e067d481-32a5-4bc0-a119-3ee2ecfda157",
+      "event": "ticket/closed",
+      "at": "2026-12-07T12:37:56.934132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T12:37:56.934076Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cb8bb71d99f845665dc0e13e499a1961e0a4bb0a"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_conditions",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7ce9e788ec9256a6e2f662b09e66840079f528af",
+        "tree": "58c529f30429d7d3b8ed3cba40cf0fa42f003fd0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T12:29:05.105788Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/d953d25a-08f5-4821-8915-09fba6ef54a5/58c529f30429-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff is the single bullet in SCHEDULER.md, dropping the upgrade/release-notes clause and keeping the behaviour statement and the cirrus/any advice. bdb993617 is not an ancestor of cd4267d46 (prepare 3.0-11) and CHANGELOG.md has no scheduler mention. No other release-notes/upgrade wording remains in SCHEDULER.md or INDIGO_SCHEDULER_GUIDE.md (grep).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "7ce9e788ec9256a6e2f662b09e66840079f528af",
+        "tree": "58c529f30429d7d3b8ed3cba40cf0fa42f003fd0",
+        "at": "2026-12-07T12:29:23.142722Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cb8bb71d99f845665dc0e13e499a1961e0a4bb0a",
+      "tree": "58c529f30429d7d3b8ed3cba40cf0fa42f003fd0",
+      "base": "scheduler_conditions",
+      "at": "2026-12-07T12:37:56.767229Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T12:28:47.646566Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T12:28:47.772876Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 24898.059,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 18,
+    "sha256": "2cbc8e494f9f9b2b735925c9146d25ba882df3038db1aa0440662193ae29fc7e"
+  }
+}
