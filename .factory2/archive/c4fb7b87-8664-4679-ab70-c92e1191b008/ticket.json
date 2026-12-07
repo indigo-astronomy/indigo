@@ -1,0 +1,366 @@
+{
+  "schema_version": 1,
+  "ticket_id": "c4fb7b87-8664-4679-ab70-c92e1191b008",
+  "revision": 12,
+  "title": "indigo_agent_scheduler: phase 9c becomes a possible later extension, the user guide advises @moon with @sky",
+  "description": "Owner decision (2026-12-07): phase 9c (the predicted sky brightness of the Moon, Krisciunas-Schaefer model, in the sky grid so that @sky can be planned like the sky constraints) is not implemented now.\n\nindigo_drivers/agent_scheduler/doc/SCHEDULER.md: remove 9c from the section's Phases list, from Implementation phases and from the roadmap; mention it in one or two sentences as a possible later extension next to the grading sentence, with the reason: @moon and @illumination already plan the Moon in advance, @sky is the measured check at the decision, and without the prediction @sky follows the persistence assumption (around moonrise a planned @sky task waits and the plan is made again; around moonset a task is planned only once the sky is dark). Keep the rest consistent (any text that says @sky will be planned later, the Moon prediction, 'phase 9c').\n\nindigo_docs/INDIGO_SCHEDULER_GUIDE.md: in the Sky conditions part, advise putting @moon (or @illumination) on dark-sky tasks so they are planned around the Moon, and @sky as the measured check on the night; one short example or a sentence added to the existing example. No code changes.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T12:41:36.780990Z",
+  "status": "closed",
+  "branch": "ticket/c4fb7b87-8664-4679-ab70-c92e1191b008",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "scheduler_conditions"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "c92dbd57-499c-4c4c-bb91-ef917a5e969c",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2f58e08e-576b-4203-b265-c5a925d002b2",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T12:41:46.077805Z",
+          "last_activity_at": "2026-12-07T12:42:26.663307Z",
+          "ended_at": "2026-12-07T12:42:26.663307Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 40585.502,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T12:41:46.077805Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/c4fb7b87-8664-4679-ab70-c92e1191b008"
+        },
+        {
+          "at": "2026-12-07T12:42:26.663307Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 40585.502,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2f04e97c-5723-43fc-b218-8f3a05f98996",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ad3ecf6f-1f43-4117-92e4-c5afb64d168e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "reasoning": null
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T12:42:26.663347Z",
+          "last_activity_at": "2026-12-07T12:42:45.183966Z",
+          "ended_at": "2026-12-07T12:42:45.183966Z",
+          "outcome": {
+            "summary": "9c removed from the section intro, Phases list, Implementation phases intro and sub-list; no other 9c or planned-@sky text remains. The later-extension sentence is accurate. The guide advice is correct: @moon > 60 and @illumination < 30 parse (header.c: @moon takes '> degrees 0-180' with optional 'width days', so width is optional; @illumination takes '< percent 0-100', the maximum Moon illumination), both need @target, which the M51 example has, and both are ignored while the Moon is below the horizon. Doc-only change, whitespace check passed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 18520.619,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T12:42:26.663347Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T12:42:45.183966Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "9c removed from the section intro, Phases list, Implementation phases intro and sub-list; no other 9c or planned-@sky text remains. The later-extension sentence is accurate. The guide advice is correct: @moon > 60 and @illumination < 30 parse (header.c: @moon takes '> degrees 0-180' with optional 'width days', so width is optional; @illumination takes '< percent 0-100', the maximum Moon illumination), both need @target, which the M51 example has, and both are ignored while the Moon is below the horizon. Doc-only change, whitespace check passed."
+        }
+      ],
+      "result": {
+        "summary": "9c removed from the section intro, Phases list, Implementation phases intro and sub-list; no other 9c or planned-@sky text remains. The later-extension sentence is accurate. The guide advice is correct: @moon > 60 and @illumination < 30 parse (header.c: @moon takes '> degrees 0-180' with optional 'width days', so width is optional; @illumination takes '< percent 0-100', the maximum Moon illumination), both need @target, which the M51 example has, and both are ignored while the Moon is below the horizon. Doc-only change, whitespace check passed.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 18520.619,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "fbb4b4a9-cb4c-4735-847b-c6d177a5b471",
+      "event": "ticket/created",
+      "at": "2026-12-07T12:41:36.781616Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "42ed6ccf-3205-48a9-9b53-95bd3ed82441",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T12:41:36.903892Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ad24fd08-5f55-44b4-b9ef-40b5ca97c460",
+      "event": "task/progress",
+      "at": "2026-12-07T12:41:46.077896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c92dbd57-499c-4c4c-bb91-ef917a5e969c",
+      "text": "Implementation started on branch ticket/c4fb7b87-8664-4679-ab70-c92e1191b008"
+    },
+    {
+      "event_id": "2417bf12-a1d7-4687-bd2a-a27b279fad42",
+      "event": "ticket/started",
+      "at": "2026-12-07T12:41:46.078603Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/c4fb7b87-8664-4679-ab70-c92e1191b008",
+      "base": "scheduler_conditions"
+    },
+    {
+      "event_id": "96a391fb-5d25-4dd7-affe-8e01447a40b2",
+      "event": "task/progress",
+      "at": "2026-12-07T12:41:56.278884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c92dbd57-499c-4c4c-bb91-ef917a5e969c",
+      "text": "Implementer launched",
+      "attempt_id": "2f58e08e-576b-4203-b265-c5a925d002b2",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "cc4fcae8-801a-4567-abb9-eb9a2f8a6f1c",
+      "event": "task/progress",
+      "at": "2026-12-07T12:42:14.073766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c92dbd57-499c-4c4c-bb91-ef917a5e969c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "fdaec916-ab41-4f7a-b0e7-38805e4f7742",
+      "event": "task/progress",
+      "at": "2026-12-07T12:42:14.195071Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c92dbd57-499c-4c4c-bb91-ef917a5e969c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "853ef56c-d11d-479a-8207-b37123f7778c",
+      "event": "check/passed",
+      "at": "2026-12-07T12:42:14.204610Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "086522d2049054b7a12ba1959528b7e365cbb2e9",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "6a51b975-c344-46aa-9fa9-6d472411d2d9",
+      "event": "task/progress",
+      "at": "2026-12-07T12:42:26.663414Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f04e97c-5723-43fc-b218-8f3a05f98996",
+      "text": "Review started"
+    },
+    {
+      "event_id": "8fd85125-4943-4202-bc95-fbb1728d2ebd",
+      "event": "review/started",
+      "at": "2026-12-07T12:42:26.663979Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "759962bc-9dd2-48cb-8d85-76983e768916",
+      "event": "task/progress",
+      "at": "2026-12-07T12:42:31.383888Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f04e97c-5723-43fc-b218-8f3a05f98996",
+      "text": "Reviewer launched",
+      "attempt_id": "ad3ecf6f-1f43-4117-92e4-c5afb64d168e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "reasoning": null
+      }
+    },
+    {
+      "event_id": "5bed10ba-c760-463c-ab37-9e17104e5df3",
+      "event": "task/progress",
+      "at": "2026-12-07T12:42:45.184070Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f04e97c-5723-43fc-b218-8f3a05f98996",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "376e2195-c05b-4eae-952a-2e2ad7a4cb70",
+      "event": "review/passed",
+      "at": "2026-12-07T12:42:45.184715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2f04e97c-5723-43fc-b218-8f3a05f98996",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "086522d2049054b7a12ba1959528b7e365cbb2e9"
+    },
+    {
+      "event_id": "856e1f81-405f-4a6d-9d9b-deb6caa35c07",
+      "event": "ticket/closed",
+      "at": "2026-12-07T12:43:57.897655Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T12:43:57.897607Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "fdd3396440ad91bf2c8e31c1796663582fcf5eed"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_conditions",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "086522d2049054b7a12ba1959528b7e365cbb2e9",
+        "tree": "5cac68d3ed933689a3ea950a96c7db4a318fecce",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T12:42:14.193344Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/c4fb7b87-8664-4679-ab70-c92e1191b008/5cac68d3ed93-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "9c removed from the section intro, Phases list, Implementation phases intro and sub-list; no other 9c or planned-@sky text remains. The later-extension sentence is accurate. The guide advice is correct: @moon > 60 and @illumination < 30 parse (header.c: @moon takes '> degrees 0-180' with optional 'width days', so width is optional; @illumination takes '< percent 0-100', the maximum Moon illumination), both need @target, which the M51 example has, and both are ignored while the Moon is below the horizon. Doc-only change, whitespace check passed.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "086522d2049054b7a12ba1959528b7e365cbb2e9",
+        "tree": "5cac68d3ed933689a3ea950a96c7db4a318fecce",
+        "at": "2026-12-07T12:42:45.183934Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "fdd3396440ad91bf2c8e31c1796663582fcf5eed",
+      "tree": "5cac68d3ed933689a3ea950a96c7db4a318fecce",
+      "base": "scheduler_conditions",
+      "at": "2026-12-07T12:43:57.682376Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T12:41:36.780990Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T12:41:36.903856Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 59106.121,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 18,
+    "sha256": "1c19b92cc0077865baf3e84663380383355cd4696d608279116bd7c43c2d3228"
+  }
+}
