@@ -32,3 +32,4 @@ Driver is developed and tested with:
 
 - 2026-09-27 20:49 3.0.0.9 mac arm64 simulator 10/10 OK
 - 2026-10-09 14:00 3.0.0.9 linux arm64 Lacerta FBC Arduino simulator (ESP32-S3) 8/8 OK
+- 2026-12-07 10:43 3.0.0.11 linux x64 simulator 13/13 OK

@@ -26,6 +26,7 @@
 |  | 2026-11-22 22:05 | 3.0.0.20 | mac arm64 | simulator | 6 / 6 | ✅ OK |
 | agent_astrometry | 2026-10-01 15:27 | 2.0.0.27 | mac arm64 | simulator | 68 / 68 | ✅ OK |
 |  | 2026-10-26 20:55 | 2.0.0.34 | linux x64 | simulator | 87 / 87 | ✅ OK |
+| agent_auxiliary | 2026-12-07 10:35 | 3.0.0.8 | linux x64 | simulator | 18 / 18 | ✅ OK |
 | agent_config | 2026-09-24 12:56 | 3.0.0.28 | linux x64 | simulator | 56 / 56 | ✅ OK |
 |  | 2026-09-27 19:42 | 3.0.0.28 | mac arm64 | simulator | 56 / 56 | ✅ OK |
 | agent_guider | 2026-10-25 17:30 | 3.0.0.54 | linux x64 | simulator | 95 / 95 | ✅ OK |
@@ -52,10 +53,11 @@
 |  | 2026-09-30 18:14 | 3.0.0.15 | linux arm64 | StarlightXpress AO | 16 / 16 | ✅ OK |
 | aux_alto | 2026-11-02 19:00 | 3.0.0.8 | mac arm64 | simulator | 34 / 34 | ✅ OK |
 |  | 2026-11-07 12:06 | 3.0.0.11 | linux x64 | ALTO1 (hot-plug) | 10 / 10 | ✅ OK |
-|  | 2026-11-07 12:23 | 3.0.0.11 | linux x64 | simulator | 36 / 36 | ✅ OK |
 |  | 2026-11-07 12:33 | 3.0.0.11 | linux x64 | ALTO1 | 9 / 9 | ✅ OK |
+|  | 2026-12-07 10:35 | 3.0.0.11 | linux x64 | simulator | 36 / 36 | ✅ OK |
 | aux_arteskyflat | 2026-09-27 20:47 | 3.0.0.9 | mac arm64 | simulator | 9 / 9 | ✅ OK |
 |  | 2026-10-09 13:18 | 3.0.0.9 | linux arm64 | Artesky Flat Box Arduino simulator (ESP32-S3) | 6 / 6 | ✅ OK |
+|  | 2026-12-07 10:38 | 3.0.0.10 | linux x64 | simulator | 9 / 9 | ✅ OK |
 | aux_asiair | 2026-09-27 02:07 | 3.0.0.7 | linux x64 | fake SDK | 20 / 20 | ✅ OK |
 |  | 2026-10-25 09:11 | 3.0.0.8 | linux arm64 | fake SDK | 24 / 24 | ✅ OK |
 |  | 2026-10-25 09:11 | 3.0.0.8 | linux arm64 | Raspberry Pi 5 | 3 / 3 | ✅ OK |
@@ -63,32 +65,38 @@
 |  | 2026-10-25 09:14 | 3.0.0.8 | linux arm64 | Raspberry Pi 3B+ | 3 / 3 | ✅ OK |
 | aux_astromechanics | 2026-10-09 13:42 | 3.0.0.8 | linux arm64 | ASTROMECHANICS LPM Arduino simulator (ESP32-S3) | 4 / 4 | ✅ OK |
 |  | 2026-11-02 18:44 | 3.0.0.10 | mac arm64 | simulator | 8 / 8 | ✅ OK |
-| aux_cloudwatcher | 2026-09-27 07:28 | 3.0.0.15 | linux x64 | simulator | 17 / 17 | ✅ OK |
-|  | 2026-09-27 20:47 | 3.0.0.15 | mac arm64 | simulator | 17 / 17 | ✅ OK |
-| aux_dragonfly | 2026-09-27 01:32 | 3.0.0.8 | linux x64 | simulator | 17 / 17 | ✅ OK |
-|  | 2026-09-27 20:48 | 3.0.0.8 | mac arm64 | simulator | 17 / 17 | ✅ OK |
+|  | 2026-12-07 10:39 | 3.0.0.11 | linux x64 | simulator | 8 / 8 | ✅ OK |
+| aux_cloudwatcher | 2026-09-27 20:47 | 3.0.0.15 | mac arm64 | simulator | 17 / 17 | ✅ OK |
+|  | 2026-12-07 10:39 | 3.0.0.19 | linux x64 | simulator | 33 / 33 | ✅ OK |
+| aux_dragonfly | 2026-09-27 20:48 | 3.0.0.8 | mac arm64 | simulator | 17 / 17 | ✅ OK |
+|  | 2026-12-07 10:42 | 3.0.0.8 | linux x64 | simulator | 17 / 17 | ✅ OK |
 | aux_dsusb | 2026-09-21 23:41 | 3.0.0.16 | mac arm64 | DSUSB | 11 / 11 | ✅ OK |
 |  | 2026-09-27 20:48 | 3.0.0.17 | mac arm64 | fake SDK | 11 / 11 | ✅ OK |
 |  | 2026-09-30 19:16 | 3.0.0.17 | linux arm64 | DSUSB Shutter | 11 / 11 | ✅ OK |
+|  | 2026-12-07 10:42 | 3.0.0.17 | linux x64 | fake SDK | 11 / 11 | ✅ OK |
 | aux_fbc | 2026-09-27 20:49 | 3.0.0.9 | mac arm64 | simulator | 10 / 10 | ✅ OK |
 |  | 2026-10-09 14:00 | 3.0.0.9 | linux arm64 | Lacerta FBC Arduino simulator (ESP32-S3) | 8 / 8 | ✅ OK |
+|  | 2026-12-07 10:43 | 3.0.0.11 | linux x64 | simulator | 13 / 13 | ✅ OK |
 | aux_flatmaster | 2026-10-09 14:07 | 3.0.0.12 | mac arm64 | simulator | 9 / 9 | ✅ OK |
 |  | 2026-10-09 14:08 | 3.0.0.12 | linux arm64 | PegasusAstro FlatMaster Arduino simulator (ESP32-S3) | 6 / 6 | ✅ OK |
+|  | 2026-12-07 10:43 | 3.0.0.14 | linux x64 | simulator | 9 / 9 | ✅ OK |
 | aux_flipflat | 2026-10-09 14:16 | 3.0.0.11 | linux arm64 | Alnitak Flip-Flat Arduino simulator (ESP32-S3) | 7 / 7 | ✅ OK |
 |  | 2026-11-02 18:44 | 3.0.0.14 | mac arm64 | simulator | 17 / 17 | ✅ OK |
+|  | 2026-12-07 10:43 | 3.0.0.14 | linux x64 | simulator | 17 / 17 | ✅ OK |
 | aux_geoptikflat | 2026-09-27 20:50 | 3.0.0.9 | mac arm64 | simulator | 12 / 12 | ✅ OK |
+|  | 2026-12-07 10:45 | 3.0.0.10 | linux x64 | simulator | 12 / 12 | ✅ OK |
 | aux_giotto | 2026-10-24 14:31 | 3.0.0.1 | linux x64 | GIOTTO | 8 / 8 | ✅ OK |
-|  | 2026-10-25 03:16 | 3.0.0.7 | linux x64 | simulator | 30 / 30 | ✅ OK |
 |  | 2026-11-02 18:49 | 3.0.0.8 | mac arm64 | simulator | 30 / 30 | ✅ OK |
+|  | 2026-12-07 10:46 | 3.0.0.9 | linux x64 | simulator | 30 / 30 | ✅ OK |
 | aux_joystick | 2026-10-19 09:53 | 3.0.0.10 | mac arm64 | fake SDK | 14 / 14 | ✅ OK |
 |  | 2026-12-07 06:50 | 3.0.0.10 | linux x64 | fake SDK | 14 / 14 | ✅ OK |
-| aux_mgbox | 2026-09-27 07:47 | 3.0.0.13 | linux x64 | simulator | 35 / 35 | ✅ OK |
-|  | 2026-09-27 20:51 | 3.0.0.13 | mac arm64 | simulator | 35 / 35 | ✅ OK |
-| aux_ppb | 2026-09-27 06:05 | 3.0.0.31 | linux x64 | simulator | 32 / 32 | ✅ OK |
-|  | 2026-10-09 14:47 | 3.0.0.34 | mac arm64 | simulator | 35 / 35 | ✅ OK |
+| aux_mgbox | 2026-09-27 20:51 | 3.0.0.13 | mac arm64 | simulator | 35 / 35 | ✅ OK |
+|  | 2026-12-07 10:48 | 3.0.0.14 | linux x64 | simulator | 35 / 35 | ✅ OK |
+| aux_ppb | 2026-10-09 14:47 | 3.0.0.34 | mac arm64 | simulator | 35 / 35 | ✅ OK |
 |  | 2026-10-09 14:49 | 3.0.0.34 | linux arm64 | PegasusAstro Pocket Powerbox Advance Arduino simulator (ESP32-S3) | 12 / 12 | ✅ OK |
 |  | 2026-10-09 14:51 | 3.0.0.34 | linux arm64 | PegasusAstro Pocket Powerbox Arduino simulator (ESP32-S3) | 12 / 12 | ✅ OK |
 |  | 2026-10-09 14:53 | 3.0.0.34 | linux arm64 | PegasusAstro Saddle Powerbox Arduino simulator (ESP32-S3) | 12 / 12 | ✅ OK |
+|  | 2026-12-07 10:51 | 3.0.0.36 | linux x64 | simulator | 35 / 35 | ✅ OK |
 | aux_rpio | 2026-09-27 02:04 | 3.0.0.11 | linux x64 | fake SDK | 23 / 23 | ✅ OK |
 |  | 2026-10-25 09:10 | 3.0.0.12 | linux arm64 | fake SDK | 28 / 28 | ✅ OK |
 |  | 2026-10-25 09:11 | 3.0.0.12 | linux arm64 | Raspberry Pi 5 | 5 / 5 | ✅ OK |
@@ -97,34 +105,36 @@
 | aux_rts | 2026-09-23 19:19 | 3.0.0.11 | linux arm64 | simulator | 10 / 10 | ✅ OK |
 |  | 2026-09-23 19:22 | 3.0.0.11 | linux arm64 | FTDI serial loopback | 9 / 9 | ✅ OK |
 |  | 2026-09-27 20:55 | 3.0.0.12 | mac arm64 | simulator | 10 / 10 | ✅ OK |
+|  | 2026-12-07 10:52 | 3.0.0.13 | linux x64 | simulator | 10 / 10 | ✅ OK |
 | aux_simulator | 2026-10-20 11:02 | 3.0.0.1 | mac arm64 | simulator | 13 / 13 | ✅ OK |
-|  | 2026-11-23 01:53 | 3.0.0.2 | linux x64 | simulator | 18 / 18 | ✅ OK |
+|  | 2026-12-07 10:52 | 3.0.0.5 | linux x64 | simulator | 23 / 23 | ✅ OK |
 | aux_skyalert | 2026-10-09 15:03 | 3.0.0.9 | mac arm64 | simulator | 11 / 11 | ✅ OK |
 |  | 2026-10-09 15:07 | 3.0.0.9 | linux arm64 | Interactive Astronomy SkyAlert Arduino simulator (ESP32-S3) | 6 / 6 | ✅ OK |
+|  | 2026-12-07 10:53 | 3.0.0.13 | linux x64 | simulator | 17 / 17 | ✅ OK |
 | aux_sqm | 2026-10-09 18:01 | 3.0.0.22 | mac arm64 | simulator | 11 / 11 | ✅ OK |
 |  | 2026-10-09 18:06 | 3.0.0.22 | linux arm64 | Unihedron SQM-LU Arduino simulator (ESP32-S3) | 7 / 7 | ✅ OK |
 |  | 2026-12-07 07:10 | 3.0.0.24 | linux x64 | simulator | 11 / 11 | ✅ OK |
-| aux_svbpowerbox | 2026-09-27 06:25 | 3.0.0.4 | linux x64 | simulator | 15 / 15 | ✅ OK |
-|  | 2026-09-27 20:58 | 3.0.0.4 | mac arm64 | simulator | 15 / 15 | ✅ OK |
-| aux_uch | 2026-09-27 07:04 | 3.0.0.8 | linux x64 | simulator | 13 / 13 | ✅ OK |
-|  | 2026-09-27 20:59 | 3.0.0.8 | mac arm64 | simulator | 13 / 13 | ✅ OK |
+| aux_svbpowerbox | 2026-09-27 20:58 | 3.0.0.4 | mac arm64 | simulator | 15 / 15 | ✅ OK |
+|  | 2026-12-07 10:57 | 3.0.0.6 | linux x64 | simulator | 16 / 16 | ✅ OK |
+| aux_uch | 2026-09-27 20:59 | 3.0.0.8 | mac arm64 | simulator | 13 / 13 | ✅ OK |
+|  | 2026-12-07 10:57 | 3.0.0.9 | linux x64 | simulator | 13 / 13 | ✅ OK |
 | aux_upb | 2026-09-25 12:33 | 3.0.0.30 | mac arm64 | Pegasus UPB v1 | 1 / 1 | ✅ OK |
-|  | 2026-09-27 15:53 | 3.0.0.34 | linux x64 | simulator | 48 / 48 | ✅ OK |
 |  | 2026-10-09 18:11 | 3.0.0.37 | mac arm64 | simulator | 51 / 51 | ✅ OK |
 |  | 2026-10-09 18:13 | 3.0.0.37 | linux arm64 | PegasusAstro UPB | 15 / 15 | ✅ OK |
 |  | 2026-10-09 18:15 | 3.0.0.37 | linux arm64 | PegasusAstro UPBv2 Arduino simulator (ESP32-S3) | 15 / 15 | ✅ OK |
-| aux_upb3 | 2026-09-27 14:57 | 3.0.0.9 | linux x64 | simulator | 31 / 31 | ✅ OK |
-|  | 2026-10-07 06:22 | 3.0.0.11 | mac arm64 | simulator | 33 / 33 | ✅ OK |
-| aux_usbdp | 2026-09-27 14:54 | 3.0.0.14 | linux x64 | simulator | 20 / 20 | ✅ OK |
-|  | 2026-09-27 21:02 | 3.0.0.14 | mac arm64 | simulator | 20 / 20 | ✅ OK |
+|  | 2026-12-07 10:58 | 3.0.0.40 | linux x64 | simulator | 52 / 52 | ✅ OK |
+| aux_upb3 | 2026-10-07 06:22 | 3.0.0.11 | mac arm64 | simulator | 33 / 33 | ✅ OK |
+|  | 2026-12-07 11:00 | 3.0.0.13 | linux x64 | simulator | 33 / 33 | ✅ OK |
+| aux_usbdp | 2026-09-27 21:02 | 3.0.0.14 | mac arm64 | simulator | 20 / 20 | ✅ OK |
 |  | 2026-10-09 18:19 | 3.0.0.14 | linux arm64 | USB_Dewpoint v2 Arduino simulator (ESP32-S3) | 9 / 9 | ✅ OK |
 |  | 2026-10-09 18:21 | 3.0.0.14 | linux arm64 | USB_Dewpoint v1 Arduino simulator (ESP32-S3) | 9 / 9 | ✅ OK |
-| aux_wbplusv3 | 2026-09-27 06:37 | 3.0.0.8 | linux x64 | simulator | 20 / 20 | ✅ OK |
-|  | 2026-09-27 21:03 | 3.0.0.8 | mac arm64 | simulator | 20 / 20 | ✅ OK |
-| aux_wbprov3 | 2026-09-27 06:53 | 3.0.0.8 | linux x64 | simulator | 20 / 20 | ✅ OK |
-|  | 2026-09-27 21:05 | 3.0.0.8 | mac arm64 | simulator | 20 / 20 | ✅ OK |
-| aux_wcv4ec | 2026-09-27 13:37 | 3.0.0.11 | linux x64 | simulator | 20 / 20 | ✅ OK |
-|  | 2026-09-27 21:08 | 3.0.0.11 | mac arm64 | simulator | 20 / 20 | ✅ OK |
+|  | 2026-12-07 11:01 | 3.0.0.17 | linux x64 | simulator | 21 / 21 | ✅ OK |
+| aux_wbplusv3 | 2026-09-27 21:03 | 3.0.0.8 | mac arm64 | simulator | 20 / 20 | ✅ OK |
+|  | 2026-12-07 11:02 | 3.0.0.9 | linux x64 | simulator | 20 / 20 | ✅ OK |
+| aux_wbprov3 | 2026-09-27 21:05 | 3.0.0.8 | mac arm64 | simulator | 20 / 20 | ✅ OK |
+|  | 2026-12-07 11:04 | 3.0.0.9 | linux x64 | simulator | 20 / 20 | ✅ OK |
+| aux_wcv4ec | 2026-09-27 21:08 | 3.0.0.11 | mac arm64 | simulator | 20 / 20 | ✅ OK |
+|  | 2026-12-07 11:07 | 3.0.0.18 | linux x64 | simulator | 25 / 25 | ✅ OK |
 | ccd_altair | 2026-09-21 20:54 | 3.0.0.49 | mac arm64 | Altair ALTAIRGP224C | 28 / 28 | ✅ OK |
 |  | 2026-09-27 21:24 | 3.0.0.55 | mac arm64 | fake SDK | 36 / 36 | ✅ OK |
 |  | 2026-09-30 18:27 | 3.0.0.55 | linux arm64 | ALTAIRGP224C | 28 / 28 | ✅ OK |

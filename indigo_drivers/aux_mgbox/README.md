@@ -37,5 +37,5 @@ Powerbox/PBox uses the `Switch Control` group of `MGBox Weather`: outlet names, 
 
 ## Testing
 
-- 2026-09-27 07:47 3.0.0.13 linux x64 simulator 35/35 OK
 - 2026-09-27 20:51 3.0.0.13 mac arm64 simulator 35/35 OK
+- 2026-12-07 10:48 3.0.0.14 linux x64 simulator 35/35 OK

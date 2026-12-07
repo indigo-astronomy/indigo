@@ -27,3 +27,4 @@ Tested with simulator only
 
 - 2026-10-09 13:42 3.0.0.8 linux arm64 ASTROMECHANICS LPM Arduino simulator (ESP32-S3) 4/4 OK
 - 2026-11-02 18:44 3.0.0.10 mac arm64 simulator 8/8 OK
+- 2026-12-07 10:39 3.0.0.11 linux x64 simulator 8/8 OK

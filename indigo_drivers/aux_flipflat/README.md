@@ -33,3 +33,4 @@ Tested with physical Flip-Flat device
 
 - 2026-10-09 14:16 3.0.0.11 linux arm64 Alnitak Flip-Flat Arduino simulator (ESP32-S3) 7/7 OK
 - 2026-11-02 18:44 3.0.0.14 mac arm64 simulator 17/17 OK
+- 2026-12-07 10:43 3.0.0.14 linux x64 simulator 17/17 OK
