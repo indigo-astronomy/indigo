@@ -1,0 +1,402 @@
+{
+  "schema_version": 1,
+  "ticket_id": "3e6c52d4-32fb-433f-a456-da32f4cef61a",
+  "revision": 17,
+  "title": "indigo_agent_scheduler: weather mode in the plan benchmark, benchmark arrays on the heap",
+  "description": "Extend indigo_test/benchmark/bench_scheduler_plan.c (a measurement tool, not a test):\n1. Weather mode. --weather clear|variable|bad [nights] runs the random nights and the full task table with measured constraints and a seeded weather model; --weather-season clear|variable|bad [nights] runs the season in that weather. Constraints are drawn from a separate generator so the targets stay those of the clear benchmark: @transparency (15 % photometric, 45 % default clear, 25 % cirrus, 15 % any), 35 % @sky > 20.5-21.3, 35 % @seeing < 1.8-3.0, 30 % @conditions abort. Weather per 5 minutes: Markov chain of the cloud level (photometric/clear/cirrus/overcast), zenith seeing as AR(1) in log space, sky brightness from the level, sensor gaps (variable and bad). The executor follows the agent: plan input as scheduler_plan_input() (conditions_blocked, seeing_airmass, CONDITIONS_HOLD wait), tracking as scheduler_track_conditions(), replan when a settled verdict differs from the planned one, start only when scheduler_conditions_met(), overcast is unsafe and aborts every run, @conditions abort aborts once the failure has lasted the hold, an aborted run is retried (@retry after 0). Reported: runs, hours, weighted quality, violations, aborted runs (unsafe/conditions), hours lost and completed under failing conditions, refused starts, weather replans, plan changes, plan time per strategy (mean, median, p95, p99, max), cost of the per-pass conditions tracking. Without the new options the output is unchanged.\n2. Memory placement. The large per-task arrays (headers, target grids, constraint tables, plan tasks) move from fixed-size static arrays to heap allocations: in the owner's measurement (2026-12-07) the 40 bytes added to scheduler_header shifted the static layout and changed the VISIBILITY plan time by +-10 % with identical plans; with the headers on the heap the old and new scheduler libraries time the same.\n3. Update the header comment of the benchmark and the benchmark description in indigo_drivers/agent_scheduler/doc/SCHEDULER.md (line about bench_scheduler_plan) for the new mode. A prototype is in the coordinator's scratchpad (bench_weather.c).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T15:07:43.044186Z",
+  "status": "closed",
+  "branch": "ticket/3e6c52d4-32fb-433f-a456-da32f4cef61a",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8f589f42-7c12-4fec-a783-caac27875784",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T15:57:14.878681Z",
+          "last_activity_at": "2026-12-07T16:04:42.547189Z",
+          "ended_at": "2026-12-07T16:04:42.547189Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 447668.508,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T15:57:14.878681Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/3e6c52d4-32fb-433f-a456-da32f4cef61a"
+        },
+        {
+          "at": "2026-12-07T16:04:42.547189Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 447668.508,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "5d529c4e-6dc5-4590-a378-b3cc14e4fc5f",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "bcc71221-04aa-466d-b1cb-22572447932e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T16:04:42.547229Z",
+          "last_activity_at": "2026-12-07T16:09:21.856739Z",
+          "ended_at": "2026-12-07T16:09:21.856739Z",
+          "outcome": {
+            "summary": "Reviewed master...ticket diff (bench_scheduler_plan.c, SCHEDULER.md). Agent fidelity: weather_plan_input (bench:731-753) matches scheduler_plan_input() select.c:228-243 (conditions_blocked, seeing_airmass<1 blocks, hold_from now+HOLD when failing / since+HOLD, planned_failing set at plan); weather_replan (717-728) matches the settled/planned_failing test of scheduler_track_conditions() select.c:180-183; @conditions abort (841) matches exec.c:950; abort retried with available_from=now as scheduler_task_finish_conditions/STOP_PREEMPT with retry_after 0; transparency encoding matches scheduler_transparency. Loop safety: every path advances t (next tick, run end, stop tick, repeated refusal moves to next tick), step cap 5000 and t<=end; conditions, tracks and tick_done reset per night (767-769); weather regenerated with the same seed per strategy in the season and full table, generated once per night before the strategy loop in weather_main, so strategies see the same weather. Heap: all callocs use sizeof(*ptr), memcpy/memset counts correct, no sizeof(pointer) leftovers. Verified: master and branch built identically against the same library; non-timing output of 'x 200', '--season 10' and '--examples' (stdout and JSON, cmp identical) unchanged. --weather clear/variable/bad 200 and --weather-season variable 5 run in 5-12 s, two runs give identical non-timing output, 0 violations; '--weather none' and a missing scenario print usage and exit 1. No warnings with -Wall; formatting follows AGENTS.md; git diff --check clean. Non-blocking notes: header line 27 says the tool always exits 0, but usage/out-of-memory paths return 1 (master already returned 1 for --examples usage); 'weather replans' also counts interruptions by unsafe weather, which the text 'plans made again for the weather' covers; the degraded hours skip the partial tick from run start to the next tick, where the conditions were just verified as met.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 279309.51,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T16:04:42.547229Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T16:09:21.856739Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed master...ticket diff (bench_scheduler_plan.c, SCHEDULER.md). Agent fidelity: weather_plan_input (bench:731-753) matches scheduler_plan_input() select.c:228-243 (conditions_blocked, seeing_airmass<1 blocks, hold_from now+HOLD when failing / since+HOLD, planned_failing set at plan); weather_replan (717-728) matches the settled/planned_failing test of scheduler_track_conditions() select.c:180-183; @conditions abort (841) matches exec.c:950; abort retried with available_from=now as scheduler_task_finish_conditions/STOP_PREEMPT with retry_after 0; transparency encoding matches scheduler_transparency. Loop safety: every path advances t (next tick, run end, stop tick, repeated refusal moves to next tick), step cap 5000 and t<=end; conditions, tracks and tick_done reset per night (767-769); weather regenerated with the same seed per strategy in the season and full table, generated once per night before the strategy loop in weather_main, so strategies see the same weather. Heap: all callocs use sizeof(*ptr), memcpy/memset counts correct, no sizeof(pointer) leftovers. Verified: master and branch built identically against the same library; non-timing output of 'x 200', '--season 10' and '--examples' (stdout and JSON, cmp identical) unchanged. --weather clear/variable/bad 200 and --weather-season variable 5 run in 5-12 s, two runs give identical non-timing output, 0 violations; '--weather none' and a missing scenario print usage and exit 1. No warnings with -Wall; formatting follows AGENTS.md; git diff --check clean. Non-blocking notes: header line 27 says the tool always exits 0, but usage/out-of-memory paths return 1 (master already returned 1 for --examples usage); 'weather replans' also counts interruptions by unsafe weather, which the text 'plans made again for the weather' covers; the degraded hours skip the partial tick from run start to the next tick, where the conditions were just verified as met."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed master...ticket diff (bench_scheduler_plan.c, SCHEDULER.md). Agent fidelity: weather_plan_input (bench:731-753) matches scheduler_plan_input() select.c:228-243 (conditions_blocked, seeing_airmass<1 blocks, hold_from now+HOLD when failing / since+HOLD, planned_failing set at plan); weather_replan (717-728) matches the settled/planned_failing test of scheduler_track_conditions() select.c:180-183; @conditions abort (841) matches exec.c:950; abort retried with available_from=now as scheduler_task_finish_conditions/STOP_PREEMPT with retry_after 0; transparency encoding matches scheduler_transparency. Loop safety: every path advances t (next tick, run end, stop tick, repeated refusal moves to next tick), step cap 5000 and t<=end; conditions, tracks and tick_done reset per night (767-769); weather regenerated with the same seed per strategy in the season and full table, generated once per night before the strategy loop in weather_main, so strategies see the same weather. Heap: all callocs use sizeof(*ptr), memcpy/memset counts correct, no sizeof(pointer) leftovers. Verified: master and branch built identically against the same library; non-timing output of 'x 200', '--season 10' and '--examples' (stdout and JSON, cmp identical) unchanged. --weather clear/variable/bad 200 and --weather-season variable 5 run in 5-12 s, two runs give identical non-timing output, 0 violations; '--weather none' and a missing scenario print usage and exit 1. No warnings with -Wall; formatting follows AGENTS.md; git diff --check clean. Non-blocking notes: header line 27 says the tool always exits 0, but usage/out-of-memory paths return 1 (master already returned 1 for --examples usage); 'weather replans' also counts interruptions by unsafe weather, which the text 'plans made again for the weather' covers; the degraded hours skip the partial tick from run start to the next tick, where the conditions were just verified as met.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 279309.51,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4cf16075-c4e8-43d0-b632-399cb8f8c5ee",
+      "event": "ticket/created",
+      "at": "2026-12-07T15:07:43.044981Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "3712ad76-7472-41bb-8636-ee0d267b20fe",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T15:57:03.699752Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "5fc6261e-4aa5-499d-a33e-a7385fc814c1",
+      "event": "task/progress",
+      "at": "2026-12-07T15:57:14.878896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "text": "Implementation started on branch ticket/3e6c52d4-32fb-433f-a456-da32f4cef61a"
+    },
+    {
+      "event_id": "88613871-d32f-4d14-b88b-05fe6f87064e",
+      "event": "ticket/started",
+      "at": "2026-12-07T15:57:14.880607Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/3e6c52d4-32fb-433f-a456-da32f4cef61a",
+      "base": "master"
+    },
+    {
+      "event_id": "c7b69ca6-0d00-41d8-a4e4-19b9171336b1",
+      "event": "task/progress",
+      "at": "2026-12-07T15:57:36.705644Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "text": "Implementer launched",
+      "attempt_id": "8f589f42-7c12-4fec-a783-caac27875784",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c6969ab2-0137-4ac4-ade1-7fb87a5384d2",
+      "event": "task/progress",
+      "at": "2026-12-07T15:58:52.124505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "text": "Merging the weather mode and heap arrays into bench_scheduler_plan.c"
+    },
+    {
+      "event_id": "9ef55471-7fa4-41a6-977e-bc341b5cf81b",
+      "event": "task/progress",
+      "at": "2026-12-07T16:01:56.777962Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "text": "Comparing new benchmark output with master: x 200, --season 10, --examples"
+    },
+    {
+      "event_id": "5f290661-88b7-4eea-b0fe-8c75222a0f30",
+      "event": "task/progress",
+      "at": "2026-12-07T16:02:34.136395Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "text": "Smoke runs of the weather modes and comparison with the prototype"
+    },
+    {
+      "event_id": "4ea9c08f-b559-4e87-8459-ca0b8ae92c86",
+      "event": "task/progress",
+      "at": "2026-12-07T16:04:19.701091Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7f2aa3d0-68a7-4e15-b473-dc86af34cb19",
+      "event": "task/progress",
+      "at": "2026-12-07T16:04:19.714201Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5ad9eb07-fff4-4d50-8d1f-ef023cf6d1f2",
+      "event": "check/passed",
+      "at": "2026-12-07T16:04:19.718680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1560f83c5f8531462db516335969c376019a0558",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "dc8cd329-ed6f-4638-b7c4-83ed1d0cbe87",
+      "event": "task/progress",
+      "at": "2026-12-07T16:04:23.438977Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "1899bb12-7e8d-4792-b0c5-7f664a521f13",
+      "text": "Implementation done: outputs identical to master without options, flow check passed"
+    },
+    {
+      "event_id": "dfbe1e2a-e597-499b-bf20-d7933cf5503b",
+      "event": "task/progress",
+      "at": "2026-12-07T16:04:42.547298Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5d529c4e-6dc5-4590-a378-b3cc14e4fc5f",
+      "text": "Review started"
+    },
+    {
+      "event_id": "abf6b913-0775-4bc8-9abc-dca2675c286c",
+      "event": "review/started",
+      "at": "2026-12-07T16:04:42.547878Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "44722a4f-b2cf-4abc-bc4d-3dc6b3ba2b4b",
+      "event": "task/progress",
+      "at": "2026-12-07T16:05:08.633124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5d529c4e-6dc5-4590-a378-b3cc14e4fc5f",
+      "text": "Reviewer launched",
+      "attempt_id": "bcc71221-04aa-466d-b1cb-22572447932e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d25d4edc-c5fa-4411-9957-3632f9722ff6",
+      "event": "task/progress",
+      "at": "2026-12-07T16:06:16.201431Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5d529c4e-6dc5-4590-a378-b3cc14e4fc5f",
+      "text": "Building master and branch benchmarks to compare output"
+    },
+    {
+      "event_id": "4ce4579c-f8b0-4135-ad2f-67236d69eda3",
+      "event": "task/progress",
+      "at": "2026-12-07T16:09:21.856815Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5d529c4e-6dc5-4590-a378-b3cc14e4fc5f",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "7c86e5b9-f378-4ba2-9ab3-b2e3c5785e19",
+      "event": "review/passed",
+      "at": "2026-12-07T16:09:21.857439Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5d529c4e-6dc5-4590-a378-b3cc14e4fc5f",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "1560f83c5f8531462db516335969c376019a0558"
+    },
+    {
+      "event_id": "1c6c84dc-3005-4f34-9a7b-12f9fe3373d4",
+      "event": "ticket/closed",
+      "at": "2026-12-07T16:36:17.552886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T16:36:17.552828Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "9107502f662e5f322c18df74224f949412c9ac9e"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1560f83c5f8531462db516335969c376019a0558",
+        "tree": "bd5ac6a4beb928f8a9ce72bf0692f4e363879e81",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T16:04:19.713516Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/3e6c52d4-32fb-433f-a456-da32f4cef61a/bd5ac6a4beb9-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed master...ticket diff (bench_scheduler_plan.c, SCHEDULER.md). Agent fidelity: weather_plan_input (bench:731-753) matches scheduler_plan_input() select.c:228-243 (conditions_blocked, seeing_airmass<1 blocks, hold_from now+HOLD when failing / since+HOLD, planned_failing set at plan); weather_replan (717-728) matches the settled/planned_failing test of scheduler_track_conditions() select.c:180-183; @conditions abort (841) matches exec.c:950; abort retried with available_from=now as scheduler_task_finish_conditions/STOP_PREEMPT with retry_after 0; transparency encoding matches scheduler_transparency. Loop safety: every path advances t (next tick, run end, stop tick, repeated refusal moves to next tick), step cap 5000 and t<=end; conditions, tracks and tick_done reset per night (767-769); weather regenerated with the same seed per strategy in the season and full table, generated once per night before the strategy loop in weather_main, so strategies see the same weather. Heap: all callocs use sizeof(*ptr), memcpy/memset counts correct, no sizeof(pointer) leftovers. Verified: master and branch built identically against the same library; non-timing output of 'x 200', '--season 10' and '--examples' (stdout and JSON, cmp identical) unchanged. --weather clear/variable/bad 200 and --weather-season variable 5 run in 5-12 s, two runs give identical non-timing output, 0 violations; '--weather none' and a missing scenario print usage and exit 1. No warnings with -Wall; formatting follows AGENTS.md; git diff --check clean. Non-blocking notes: header line 27 says the tool always exits 0, but usage/out-of-memory paths return 1 (master already returned 1 for --examples usage); 'weather replans' also counts interruptions by unsafe weather, which the text 'plans made again for the weather' covers; the degraded hours skip the partial tick from run start to the next tick, where the conditions were just verified as met.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "1560f83c5f8531462db516335969c376019a0558",
+        "tree": "bd5ac6a4beb928f8a9ce72bf0692f4e363879e81",
+        "at": "2026-12-07T16:09:21.856713Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "9107502f662e5f322c18df74224f949412c9ac9e",
+      "tree": "bd5ac6a4beb928f8a9ce72bf0692f4e363879e81",
+      "base": "master",
+      "at": "2026-12-07T16:36:17.256721Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T15:07:43.044186Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T15:57:03.699722Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 726978.018,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 23,
+    "sha256": "459be216949066c8d75aa3d9a3864e7c0cf259aa309450c49da3347d1c4c3b94"
+  }
+}
