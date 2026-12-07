@@ -417,11 +417,16 @@ static void a_failed_poll_recovers_and_polling_stops_on_disconnect(void) {
 	SERIAL_CHECK_TRUE(start_serial_driver(&sqm_case, simulator.port));
 	online = true;
 	SERIAL_CHECK_TRUE(wait_for_property_state(AUX_WEATHER_PROPERTY_NAME, INDIGO_OK_STATE));
-	unsigned int revision = property_revision(AUX_WEATHER_PROPERTY_NAME);
+	unsigned int alert_revision = property_state_revision(AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE);
+	int polls = event_count(&simulator, "r");
 	SERIAL_CHECK_TRUE(arm_control(&simulator, "garbage", "r", NULL));
-	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, revision));
+	// The next poll comes up to SQM_POLL_SECONDS plus the command time later, longer than the state wait.
+	SERIAL_CHECK_TRUE(wait_for_events(&simulator, "r", polls + 1, SQM_POLL_SECONDS + 5));
+	SERIAL_CHECK_TRUE(wait_for_property_state_seen_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_ALERT_STATE, alert_revision));
 	SERIAL_CHECK_TRUE(context.connected);
-	revision = property_revision(AUX_WEATHER_PROPERTY_NAME);
+	unsigned int revision = property_revision(AUX_WEATHER_PROPERTY_NAME);
+	clear_events(&simulator);
+	SERIAL_CHECK_TRUE(wait_for_events(&simulator, "r", 1, SQM_POLL_SECONDS + 5));
 	SERIAL_CHECK_TRUE(wait_for_property_state_after(AUX_WEATHER_PROPERTY_NAME, INDIGO_OK_STATE, revision));
 	disconnect_serial_device(&sqm_case);
 	SERIAL_CHECK_TRUE(connected_properties_published(false));
