@@ -1,0 +1,362 @@
+{
+  "schema_version": 1,
+  "ticket_id": "57647e9f-b456-4d38-ac02-1ed659dbc404",
+  "revision": 12,
+  "title": "agent_auxiliary and aux drivers: recorded interactive simulator test runs on Linux x64",
+  "description": "Owner-requested interactive simulator run of agent_auxiliary and the aux drivers (2026-12-06). The first pass (run_driver_test.py --no-record) found no defect in these 25 drivers (aux_joystick and aux_sqm were fixed and recorded in their own tickets be654d83 and 2ed548a6): agent_auxiliary aux_alto aux_arteskyflat aux_astromechanics aux_cloudwatcher aux_dragonfly aux_dsusb aux_fbc aux_flatmaster aux_flipflat aux_geoptikflat aux_giotto aux_mgbox aux_ppb aux_rts aux_simulator aux_skyalert aux_svbpowerbox aux_uch aux_upb aux_upb3 aux_usbdp aux_wbplusv3 aux_wbprov3 aux_wcv4ec. Record each with python3 tools/run_driver_test.py <driver> (README.md Testing line and TEST_SUMMARY.md). Owner decision: one combined commit for all 25 records, overriding the one-driver-per-commit rule for this run. No code change.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T08:33:09.599263Z",
+  "status": "closed",
+  "branch": "ticket/57647e9f-b456-4d38-ac02-1ed659dbc404",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "a5630fa3-c9cf-4ea1-8cdc-05f76f311e45",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7fae4174-ba9a-4de4-bf23-e439966be606",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T08:33:19.810620Z",
+          "last_activity_at": "2026-12-07T09:14:21.513153Z",
+          "ended_at": "2026-12-07T09:14:21.513153Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2461702.533,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T08:33:19.810620Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/57647e9f-b456-4d38-ac02-1ed659dbc404"
+        },
+        {
+          "at": "2026-12-07T09:14:21.513153Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2461702.533,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "f6faa24b-31f5-4c2a-aa5f-aee90529c428",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7f70a7fe-ad2b-46a7-9488-d87dd8475675",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T09:14:21.513188Z",
+          "last_activity_at": "2026-12-07T09:15:07.967143Z",
+          "ended_at": "2026-12-07T09:15:07.967143Z",
+          "outcome": {
+            "summary": "Diff vs master touches only TEST_SUMMARY.md and the ## Testing sections of the 25 READMEs (agent_auxiliary gains a new section). Each added line equals the 'recorded in' line of scratchpad/auxrun/rec_<driver>.log (date, version, counts, all OK); spot-checked versions against DRIVER_VERSION/.driver (agent_auxiliary .8, cloudwatcher .19, upb .40, wcv4ec .18, aux_simulator .5). The 15 removed README lines are all older 'linux x64 simulator' records of the same configuration, replaced per indigo_test/AGENTS.md; other configurations untouched. TEST_SUMMARY.md is byte-identical to tools/make_test_summary.py output on the ticket tree and keeps the aux_joystick (06:50) and aux_sqm (07:10) linux x64 rows from master. Branch is based on current master e574a9e3a. No defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 46453.955,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T09:14:21.513188Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T09:15:07.967143Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Diff vs master touches only TEST_SUMMARY.md and the ## Testing sections of the 25 READMEs (agent_auxiliary gains a new section). Each added line equals the 'recorded in' line of scratchpad/auxrun/rec_<driver>.log (date, version, counts, all OK); spot-checked versions against DRIVER_VERSION/.driver (agent_auxiliary .8, cloudwatcher .19, upb .40, wcv4ec .18, aux_simulator .5). The 15 removed README lines are all older 'linux x64 simulator' records of the same configuration, replaced per indigo_test/AGENTS.md; other configurations untouched. TEST_SUMMARY.md is byte-identical to tools/make_test_summary.py output on the ticket tree and keeps the aux_joystick (06:50) and aux_sqm (07:10) linux x64 rows from master. Branch is based on current master e574a9e3a. No defects."
+        }
+      ],
+      "result": {
+        "summary": "Diff vs master touches only TEST_SUMMARY.md and the ## Testing sections of the 25 READMEs (agent_auxiliary gains a new section). Each added line equals the 'recorded in' line of scratchpad/auxrun/rec_<driver>.log (date, version, counts, all OK); spot-checked versions against DRIVER_VERSION/.driver (agent_auxiliary .8, cloudwatcher .19, upb .40, wcv4ec .18, aux_simulator .5). The 15 removed README lines are all older 'linux x64 simulator' records of the same configuration, replaced per indigo_test/AGENTS.md; other configurations untouched. TEST_SUMMARY.md is byte-identical to tools/make_test_summary.py output on the ticket tree and keeps the aux_joystick (06:50) and aux_sqm (07:10) linux x64 rows from master. Branch is based on current master e574a9e3a. No defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 46453.955,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "7ddb4576-145a-447b-a9a7-9cd64e1c01cc",
+      "event": "ticket/created",
+      "at": "2026-12-07T08:33:09.600060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "58559b16-e7c2-45e8-928c-06eb81537579",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T08:33:09.767872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7a56171e-f829-4695-8aaf-7d7175105a1a",
+      "event": "task/progress",
+      "at": "2026-12-07T08:33:19.812271Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a5630fa3-c9cf-4ea1-8cdc-05f76f311e45",
+      "text": "Implementation started on branch ticket/57647e9f-b456-4d38-ac02-1ed659dbc404"
+    },
+    {
+      "event_id": "b8e04e4d-66f3-45f4-92a9-c85c820695c0",
+      "event": "ticket/started",
+      "at": "2026-12-07T08:33:19.814690Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/57647e9f-b456-4d38-ac02-1ed659dbc404",
+      "base": "master"
+    },
+    {
+      "event_id": "4979c25a-7259-4ad1-9b02-be30c9e30971",
+      "event": "task/progress",
+      "at": "2026-12-07T08:33:25.304435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a5630fa3-c9cf-4ea1-8cdc-05f76f311e45",
+      "text": "Coordinator recording the 25 driver runs",
+      "attempt_id": "7fae4174-ba9a-4de4-bf23-e439966be606",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ea4679de-3e51-4e54-969b-261c6c9e95e3",
+      "event": "task/progress",
+      "at": "2026-12-07T09:14:08.775778Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a5630fa3-c9cf-4ea1-8cdc-05f76f311e45",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "431568ae-a6e8-4430-8781-eb919e3e7325",
+      "event": "task/progress",
+      "at": "2026-12-07T09:14:08.800362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a5630fa3-c9cf-4ea1-8cdc-05f76f311e45",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "448fdfa1-ba8d-4bf2-8d30-c9f6b8abb83e",
+      "event": "check/passed",
+      "at": "2026-12-07T09:14:08.808054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a1bb67b7553c93ee7e17b81ac97a3af2b23b6902",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "471f0169-88db-43d0-9b7a-1020ec51df3f",
+      "event": "task/progress",
+      "at": "2026-12-07T09:14:21.513253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6faa24b-31f5-4c2a-aa5f-aee90529c428",
+      "text": "Review started"
+    },
+    {
+      "event_id": "507a2df3-8b7f-4781-97de-7fa7b7a0e022",
+      "event": "review/started",
+      "at": "2026-12-07T09:14:21.513781Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "654928f8-ca35-445d-ab09-0243b41b0c0b",
+      "event": "task/progress",
+      "at": "2026-12-07T09:14:25.338708Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6faa24b-31f5-4c2a-aa5f-aee90529c428",
+      "text": "Reviewer launched",
+      "attempt_id": "7f70a7fe-ad2b-46a7-9488-d87dd8475675",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e84fc1b3-01a3-4829-803c-404271a32cce",
+      "event": "task/progress",
+      "at": "2026-12-07T09:15:07.967219Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6faa24b-31f5-4c2a-aa5f-aee90529c428",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b8d488a6-d30d-4522-9c04-46d04237f599",
+      "event": "review/passed",
+      "at": "2026-12-07T09:15:07.967806Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f6faa24b-31f5-4c2a-aa5f-aee90529c428",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a1bb67b7553c93ee7e17b81ac97a3af2b23b6902"
+    },
+    {
+      "event_id": "d29ffb52-edcb-4486-963b-5f55504989c6",
+      "event": "ticket/closed",
+      "at": "2026-12-07T09:34:53.480724Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T09:34:53.480695Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6b0db2cc790407109a402d1ac2b56c372faa63df"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a1bb67b7553c93ee7e17b81ac97a3af2b23b6902",
+        "tree": "b628836d76b128211c2b681779a39a9dc92f6823",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T09:14:08.799600Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/57647e9f-b456-4d38-ac02-1ed659dbc404/b628836d76b1-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff vs master touches only TEST_SUMMARY.md and the ## Testing sections of the 25 READMEs (agent_auxiliary gains a new section). Each added line equals the 'recorded in' line of scratchpad/auxrun/rec_<driver>.log (date, version, counts, all OK); spot-checked versions against DRIVER_VERSION/.driver (agent_auxiliary .8, cloudwatcher .19, upb .40, wcv4ec .18, aux_simulator .5). The 15 removed README lines are all older 'linux x64 simulator' records of the same configuration, replaced per indigo_test/AGENTS.md; other configurations untouched. TEST_SUMMARY.md is byte-identical to tools/make_test_summary.py output on the ticket tree and keeps the aux_joystick (06:50) and aux_sqm (07:10) linux x64 rows from master. Branch is based on current master e574a9e3a. No defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a1bb67b7553c93ee7e17b81ac97a3af2b23b6902",
+        "tree": "b628836d76b128211c2b681779a39a9dc92f6823",
+        "at": "2026-12-07T09:15:07.967119Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6b0db2cc790407109a402d1ac2b56c372faa63df",
+      "tree": "b628836d76b128211c2b681779a39a9dc92f6823",
+      "base": "master",
+      "at": "2026-12-07T09:34:53.219237Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T08:33:09.599263Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T08:33:09.767836Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2508156.488,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 18,
+    "sha256": "f4a7c80cadb8e0cbf68b9d783c6efb1246d4f0f7f69aeb1177d1884f9382866c"
+  }
+}
