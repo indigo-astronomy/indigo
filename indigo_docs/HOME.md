@@ -57,6 +57,7 @@ Imaging, guiding and alignment guides for using INDIGO.
 - [Polar Alignment](POLAR_ALIGNMENT.md)
 - [Plate Solving](PLATE_SOLVING.md)
 - [Scheduler User Guide](INDIGO_SCHEDULER_GUIDE.md)
+- [Scheduler Task Rules Cheatsheet](SCHEDULER_TASK_RULES_CHEATSHEET.md)
 - [Guider Detection Modes](INDIGO_GUIDER_DETECTION_MODES.md)
 - [Guider Correction Modes](INDIGO_GUIDER_CORRECTION_MODES.md)
 - [AO Guiding: Mount Only, AO Only, and Combined](AO_GUIDING.md)
