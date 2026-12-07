@@ -340,9 +340,9 @@ Planned keys, not implemented yet: a header that uses them is rejected as having
 | Key | Syntax | Meaning | Default |
 |---|---|---|---|
 | `@transparency` | `photometric` \| `clear` \| `cirrus` \| `any` | Planned. Worst measured transparency the task accepts | `clear` |
-| `@sky` | `> mag` | Planned. Minimum measured sky brightness in mag/arcsec² | off |
-| `@seeing` | `< arcsec` | Planned. Maximum expected FWHM at the target; requires `@target` | off |
-| `@conditions` | `continue` \| `abort` \| `grade` | Planned. What happens when a measured constraint fails during a run | `continue` |
+| `@sky` | `> mag` | Planned. Minimum measured sky brightness in mag/arcsec², 0–25 | off |
+| `@seeing` | `< arcsec` | Planned. Maximum seeing FWHM in arcseconds, 0–5, scaled to the airmass of the target when the task has `@target` | off |
+| `@conditions` | `continue` \| `abort` | Planned. What happens when a measured constraint fails during a run | `continue` |
 
 The constraints `@altitude`, `@airmass`, `@ha`, `@moon` and `@illumination` require `@target`. A header that uses them without `@target` is invalid. A task with `@target` also requires the target above the horizon, with or without `@altitude`, and within the global `MIN_ALTITUDE` and `MAX_ALTITUDE` of `AGENT_SCHEDULER_SETTINGS` (reasons `target below the altitude limit` and `target above the altitude limit`).
 
@@ -901,27 +901,26 @@ They share these principles, which this design follows:
 
 - Quality is separate from safety. A quality limit decides which task runs; only safety parks or closes the equipment.
 - A constraint is an upper limit in ordered categories: a task that needs clear sky also runs in photometric sky.
-- A limit refers to the target, not to the zenith. Seeing degrades with the airmass X as FWHM ∝ X^0.6.
+- A seeing limit refers to the target: the zenith seeing of the station is scaled by X^0.6, where X is the airmass of the target, as Rubin and ESO do.
 - Measured conditions are not a forecast. The scheduler assumes that the current conditions persist (persistence assumption) and plans again when they change category.
-- Good conditions go to the tasks that need them (matching), not to the first eligible task.
 - A reading must be stable before it counts (hysteresis), and an old reading counts as missing.
-- A run can be graded after it ends, and each task chooses what happens when the conditions deteriorate during its run.
+- Each task chooses what happens when the conditions deteriorate during its run.
 
 **Keys.** Four header keys, all optional:
 
 | Key | Syntax | Meaning | Default |
 |---|---|---|---|
 | `@transparency` | `photometric` \| `clear` \| `cirrus` \| `any` | The worst transparency the task accepts. The levels are ordered from best to worst, and a level accepts every better level: `clear` accepts photometric and clear sky, `any` accepts every sky the safety allows | `clear` |
-| `@sky` | `> mag` | Minimum measured sky brightness in mag/arcsec², from `SKY_BRIGHTNESS` of `AUX_WEATHER` (an SQM, measured at the zenith). A missing reading passes | off |
-| `@seeing` | `< arcsec` | Maximum expected FWHM at the task's target, in arcseconds. Requires `@target`. A missing reading passes | off |
-| `@conditions` | `continue` \| `abort` \| `grade` | What happens when a measured constraint of the task fails during its run | `continue` |
+| `@sky` | `> mag` | Minimum measured sky brightness in mag/arcsec², 0–25, from `SKY_BRIGHTNESS` of `AUX_WEATHER` (an SQM, measured at the zenith). A missing reading passes | off |
+| `@seeing` | `< arcsec` | Maximum seeing FWHM in arcseconds, 0–5, from `SEEING` of `AUX_WEATHER`, scaled to the airmass of the task's target, see Seeing at the target below. A missing reading passes | off |
+| `@conditions` | `continue` \| `abort` | What happens when a measured constraint of the task fails during its run | `continue` |
 
 - `@priority hook` rejects all four keys, like the other constraints.
-- `@seeing` requires `@target`, like `@altitude`; a header that uses it without `@target` is invalid.
-- The value ranges of `@sky` and `@seeing` are fixed when they are implemented.
+- `@sky` and `@seeing` have no default value: a key that is not given is off, and a given key applies its value, for example `@sky > 20.5` or `@seeing < 1.5`.
+- `@seeing` does not require `@target`: a task without `@target` compares the zenith seeing as reported.
 - There is no `@wind` and no `@humidity`. Wind and dew are safety matters and stay with the [unsafe hold](#unsafe-hold).
 
-**Transparency.** The transparency comes from `AUX_CLOUD` of the Auxiliary Agent, which combines `AUX_CLOUD` of the aux devices selected in it; the light shows the current level of the cloud sensors. Its levels are, best first, `PHOTOMETRIC`, `CLEAR`, `CLOUDY` (labelled "Cloudy (cirrus)") and `OVERCAST`, classified by `AUX_CLOUD_THRESHOLDS` in the device's units, which the aux base class keeps in the order `PHOTOMETRIC` < `CLEAR` < `CLOUDY`, see the Auxiliary properties section of [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#auxiliary-properties):
+**Transparency.** The transparency comes only from `AUX_CLOUD` of the Auxiliary Agent, which combines `AUX_CLOUD` of the aux devices selected in it; the light shows the current level of the cloud sensors. Its levels are, best first, `PHOTOMETRIC`, `CLEAR`, `CLOUDY` (labelled "Cloudy (cirrus)") and `OVERCAST`, classified by `AUX_CLOUD_THRESHOLDS` in the device's units, which the aux base class keeps in the order `PHOTOMETRIC` < `CLEAR` < `CLOUDY`, see the Auxiliary properties section of [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#auxiliary-properties):
 
 | `AUX_CLOUD` | Transparency | Accepted by |
 |---|---|---|
@@ -931,10 +930,7 @@ They share these principles, which this design follows:
 | `CLOUDY` | cirrus | `cirrus`, `any` |
 | `OVERCAST` | worse than cirrus | `any` |
 
-`photometric` needs a source that reports photometric sky:
-
-1. the `PHOTOMETRIC` level of `AUX_CLOUD`, set by the `PHOTOMETRIC` threshold of `AUX_CLOUD_THRESHOLDS`, available in `indigo_aux_cloudwatcher`, `indigo_aux_skyalert` and the Weather Station Simulator of `indigo_aux_simulator`;
-2. later, the transparency measured by the imager, from the star count or the stability of the photometric zero point of the frames.
+`photometric` needs a cloud sensor that reports photometric sky: the `PHOTOMETRIC` level of `AUX_CLOUD`, set by the `PHOTOMETRIC` threshold of `AUX_CLOUD_THRESHOLDS`, available in `indigo_aux_cloudwatcher`, `indigo_aux_skyalert` and the Weather Station Simulator of `indigo_aux_simulator`.
 
 Missing data is assumed clear, not photometric.
 
@@ -944,18 +940,16 @@ Missing data is assumed clear, not photometric.
 - With a cloud sensor, a task without `@transparency` waits while the sky is `CLOUDY` or `OVERCAST`. This changes the behaviour of existing tasks after an upgrade, and the release notes must say so; a task that should run through thin clouds needs `@transparency cirrus` or `any`.
 - A `photometric` task runs only while a cloud sensor reports `PHOTOMETRIC`; without a cloud sensor it never runs. Its reason is `transparency: no data, assumed clear` while there is no reading, and `transparency: <level>, task requires photometric`, for example `transparency: clear, task requires photometric`, while a cloud sensor reports a level.
 
-**Data path.** The Auxiliary Agent publishes `AUX_CLOUD` and `AUX_WEATHER` next to `AGENT_AUX_SAFETY`, combined from the aux devices selected in its `FILTER_AUX_1_LIST` to `FILTER_AUX_4_LIST`, see the Auxiliary agent section of [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#auxiliary-agent): `AUX_CLOUD` is the worst level of the sources, and `AUX_WEATHER` is the union of their readings, with the lowest `SKY_BRIGHTNESS` (the brightest sky) and the highest `SEEING` (the worst seeing) of the sources. The scheduler observes only these two properties of the agent named in `AGENT_SCHEDULER_AGENTS.AUX`, never the aux devices themselves: the transparency from `AUX_CLOUD` and the sky brightness from `SKY_BRIGHTNESS` of `AUX_WEATHER`. `AUX_WEATHER` is not defined while no selected device reports it, which counts as a missing reading. The seeing comes from the Imager Agent: the FWHM of its latest frame (`FWHM` of `AGENT_IMAGER_STATS`) multiplied by the pixel scale of the latest plate solution, or from `SEEING` of the agent's `AUX_WEATHER` (FWHM in arcseconds), the standard item of a seeing monitor, when a selected aux device reports it. The Weather Station Simulator of `indigo_aux_simulator` reports all four `AUX_CLOUD` levels, `SKY_BRIGHTNESS` and `SEEING` of `AUX_WEATHER`, set through `X_SIMULATION_PARAMETERS`, and can serve as the source in tests.
+**Data path.** The Auxiliary Agent publishes `AUX_CLOUD` and `AUX_WEATHER` next to `AGENT_AUX_SAFETY`, combined from the aux devices selected in its `FILTER_AUX_1_LIST` to `FILTER_AUX_4_LIST`, see the Auxiliary agent section of [PROPERTIES.md](../../../indigo_docs/PROPERTIES.md#auxiliary-agent): `AUX_CLOUD` is the worst level of the sources, and `AUX_WEATHER` is the union of their readings, with the lowest `SKY_BRIGHTNESS` (the brightest sky) and the highest `SEEING` (the worst seeing) of the sources. The scheduler observes only these two properties of the agent named in `AGENT_SCHEDULER_AGENTS.AUX`, never the aux devices themselves: the transparency from `AUX_CLOUD`, and the sky brightness and the seeing from `SKY_BRIGHTNESS` and `SEEING` (FWHM in arcseconds, the standard item of a seeing monitor) of `AUX_WEATHER`. All measured conditions come from these two properties; the scheduler does not measure the conditions in the frames of the imager. `AUX_WEATHER` is not defined while no selected device reports it, which counts as a missing reading. The Weather Station Simulator of `indigo_aux_simulator` reports all four `AUX_CLOUD` levels, `SKY_BRIGHTNESS` and `SEEING` of `AUX_WEATHER`, set through `X_SIMULATION_PARAMETERS`, and can serve as the source in tests.
 
-**Seeing at the target.** The latest FWHM is normalised to the zenith with the airmass at which it was measured, `FWHM_zenith = FWHM / X_measured^0.6`, and scaled to the airmass of the task's target, `FWHM_target = FWHM_zenith × X_target^0.6`. `@seeing` compares `FWHM_target` with its limit. A target low in the sky therefore needs better seeing than one near the zenith.
+**Seeing at the target.** The scheduler assumes that `SEEING` of `AUX_WEATHER` is the seeing at the zenith, as reported by the seeing station. At every decision it is scaled to the airmass of the task's target at that time, `FWHM_target = SEEING × X_target^0.6`, where `X_target` is the same airmass that the scheduler computes for `@airmass`. `@seeing` compares `FWHM_target` with its limit. A target low in the sky therefore needs better seeing than one near the zenith. A task without `@target` compares `SEEING` as is. A missing reading passes.
 
-**Eligibility.** The measured constraints are checked at the decision, against the readings of now, not over the whole `@duration` like the sky constraints, because a measurement says nothing about the next hours. They are not part of the [sky grid](#ephemeris-grid) or of the table of failing points of a task. Step 3 of the [selection](#selection) adds them to the constraints that must hold:
+**Eligibility.** The measured constraints are checked at the decision, against the readings of now, not over the whole `@duration` like the sky constraints, because a measurement says nothing about the next hours. They are not part of the [sky grid](#ephemeris-grid) or of the table of failing points of a task. Step 3 of the [selection](#selection) adds them to the constraints that must hold. A measured constraint is on or off: a task meets it or waits, and the score has no term for the measured conditions.
 
 - A reading meets a limit only after it has met it without interruption for `CONDITIONS_HOLD` minutes. Until then the task waits with the reason `conditions hold <n> min`.
 - A reading older than `CONDITIONS_STALE` minutes counts as missing: a missing transparency is clear, a missing sky brightness or seeing passes.
 
-**Night plan.** The [night plan](#night-plan-preview) applies the persistence assumption: it evaluates the measured constraints with the current readings at every simulated decision, with the seeing scaled to the airmass of each target at the simulated time. The plan is computed again when a condition changes category, after `CONDITIONS_HOLD`: the transparency changes level, or the sky brightness or the seeing crosses a limit of a stored task. The [lookahead](#selection) count of runnable nights ignores the measured constraints, because they cannot be known for the coming nights.
-
-**Score.** Phase 9b adds a matching term to the score of step 6 of the [selection](#selection). It favours, among the eligible tasks, the task whose limits are closest to the current conditions, so that a photometric night or a night of good seeing goes to the tasks that require it, and the tasks with loose limits wait for worse conditions. The class is still compared first. The form and the weight of the term are fixed when it is implemented.
+**Night plan.** The [night plan](#night-plan-preview) applies the persistence assumption: it evaluates the measured constraints with the current readings at every simulated decision, with the current zenith seeing scaled to the airmass of each target at the simulated time. The plan is computed again when a condition changes category, after `CONDITIONS_HOLD`: the transparency changes level, the sky brightness crosses a limit of a stored task, or the seeing scaled to the target of a stored task crosses its limit. The [lookahead](#selection) count of runnable nights ignores the measured constraints, because they cannot be known for the coming nights.
 
 **Waiting reasons.** A task that fails a measured constraint is WAITING, and the `REASON` column of its row says why, after the reasons of [Waiting reasons](#waiting-reasons), for example:
 
@@ -966,27 +960,27 @@ Missing data is assumed clear, not photometric.
 - `seeing 3.1" above 2.5"`
 - `conditions hold 4 min`
 
-**Settings.** `AGENT_SCHEDULER_SETTINGS` gets three items; their ranges and defaults are fixed when they are implemented:
+**Settings.** `AGENT_SCHEDULER_SETTINGS` gets two items; their ranges and defaults are fixed when they are implemented:
 
 | Item | Unit | Meaning |
 |---|---|---|
 | `CONDITIONS_HOLD` | min | Time a reading must meet a limit without interruption before it counts, also before the night plan follows a change of category and before a run with `@conditions abort` is aborted |
 | `CONDITIONS_STALE` | min | Age after which a reading counts as missing |
-| `GRADE_TOLERANCE` | % | Part of a run that may be outside a limit of a task with `@conditions grade` before the run does not count |
 
 **During a run.** `@conditions` decides what happens when a measured constraint of the running task fails:
 
 - `continue`, the default, keeps the behaviour of today: the run goes on, and limits inside the run remain the body's job.
 - `abort` aborts the run like a [preemption](#urgent-preemption), and `@preempted` decides whether the task is retried or failed. The run is aborted only after the constraint has failed without interruption for `CONDITIONS_HOLD` minutes, the same hold as at a decision.
-- `grade` lets the run finish. The [run history](#run-history) stores the medians of the conditions during the run. A run that was outside a limit of the task for more than `GRADE_TOLERANCE` % of its length does not count toward `@repeat`, so the task runs again. Grading the frames of a run (phase 7) is a separate extension.
+
+Grading a run by the conditions measured during it, so that a run outside the limits does not count toward `@repeat`, is a possible later extension.
 
 **Safety stays separate.** Quality limits never park the mount or close the roof, and they never start the `UNSAFE` or `SAFE` hook. When no task meets its limits, nothing is eligible, and the `IDLE` hook runs after `IDLE_HOOK_DELAY` as for any other wait. Clouds that make observing unsafe remain the job of `AGENT_AUX_SAFETY` and the [unsafe hold](#unsafe-hold).
 
 **Phases.**
 
-1. Phase 9a: `@transparency` and `@sky` from `AUX_CLOUD` and `AUX_WEATHER` of the Auxiliary Agent, `CONDITIONS_HOLD` and `CONDITIONS_STALE`.
-2. Phase 9b: `@seeing` and the matching term of the score.
-3. Phase 9c: `@conditions` with `grade` and `GRADE_TOLERANCE`, the predicted sky brightness of the Moon (Krisciunas–Schaefer model) in the sky grid, so that `@sky` can be planned like the sky constraints, and the measured transparency from the imager.
+1. Phase 9a: `@transparency` and `@sky` from `AUX_CLOUD` and `AUX_WEATHER` of the Auxiliary Agent, `@conditions` with `continue` and `abort`, `CONDITIONS_HOLD` and `CONDITIONS_STALE`.
+2. Phase 9b: `@seeing` from `SEEING` of `AUX_WEATHER` of the Auxiliary Agent, scaled to the airmass of the target.
+3. Phase 9c: the predicted sky brightness of the Moon (Krisciunas–Schaefer model) in the sky grid, so that `@sky` can be planned like the sky constraints.
 
 **Examples.** Only the headers are shown; the body is an ordinary sequence.
 
@@ -1003,14 +997,13 @@ Photometry of standard stars, which needs photometric sky, reported by a cloud s
 // @preempted     retry
 ```
 
-Narrowband nebula, which tolerates moonlight and thin clouds and is graded:
+Narrowband nebula, which tolerates moonlight and thin clouds:
 
 ```js
 // @task          NGC 7000 Ha OIII
 // @target        20:59:17 +44:31:44
 // @altitude      > 30
 // @transparency  cirrus
-// @conditions    grade
 ```
 
 Broadband galaxy, which needs clear, dark sky and good seeing:
@@ -1023,7 +1016,7 @@ Broadband galaxy, which needs clear, dark sky and good seeing:
 // @transparency  clear
 // @sky           > 20.5
 // @seeing        < 2.5
-// @conditions    grade
+// @conditions    abort
 ```
 
 ### When a decision is made
@@ -1367,9 +1360,9 @@ Phases 1 to 6 and 8 are implemented. Phases 7 and 9 are planned.
    - a GCN/VOEvent bridge that writes `AGENT_SCHEDULER_URGENT_TASK`.
 8. Internal structure: the agent split into pure, unit-tested modules and bus-side files, with one decision point, the publication at the end of a pass and the transition tables in the code, and the library taken from the Scripting Agent's embedded `Sequencer.js`, as described in [Implementation](#implementation). The property API, the behaviour and the saved configuration did not change.
 9. Sky condition constraints, as described in [Sky condition constraints](#sky-condition-constraints):
-   - 9a: `@transparency` and `@sky` from the combined `AUX_CLOUD` and `AUX_WEATHER` of the Auxiliary Agent, `CONDITIONS_HOLD` and `CONDITIONS_STALE`;
-   - 9b: `@seeing` and the matching term of the score;
-   - 9c: `@conditions` with `grade` and `GRADE_TOLERANCE`, the predicted sky brightness of the Moon in the sky grid, and the transparency measured by the imager.
+   - 9a: `@transparency` and `@sky` from the combined `AUX_CLOUD` and `AUX_WEATHER` of the Auxiliary Agent, `@conditions` with `continue` and `abort`, `CONDITIONS_HOLD` and `CONDITIONS_STALE`;
+   - 9b: `@seeing` from `SEEING` of `AUX_WEATHER` of the Auxiliary Agent, scaled to the airmass of the target;
+   - 9c: the predicted sky brightness of the Moon in the sky grid, so that `@sky` can be planned like the sky constraints.
 
 ## Testing
 
