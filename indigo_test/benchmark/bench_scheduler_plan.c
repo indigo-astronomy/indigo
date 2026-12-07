@@ -34,6 +34,8 @@
 //   build/benchmark/bench_scheduler_plan [label [nights [runs [lookahead]]]]
 //   build/benchmark/bench_scheduler_plan --examples file.json
 //   build/benchmark/bench_scheduler_plan --season [nights [weight ...]]
+//   build/benchmark/bench_scheduler_plan --weather clear|variable|bad [nights]
+//   build/benchmark/bench_scheduler_plan --weather-season clear|variable|bad [nights]
 //
 //   label   free-form name printed in the header, e.g. a branch name
 //   nights  random nights per run (default 1000)
@@ -97,8 +99,9 @@
 // meridian flips, constraint violations, plan changes and the plan time (mean,
 // p95, max, every plan of the season), then for every setting task its
 // runnable nights and, per strategy and weight, the night it was completed or
-// the runs left when its season ended. The weather is always clear. Only the
-// plan times and the total time of the season vary from run to run.
+// the runs left when its season ended. The weather is always clear (see
+// --weather-season below). Only the plan times and the total time of the
+// season vary from run to run.
 //
 // The backlog is overloaded on purpose, its work is about 140 % of the dark
 // time, so some tasks must lose. Every start goes to the best class and score
@@ -119,6 +122,37 @@
 // cost of the hourly rebuild of the sky data of the 1024 tasks: the target
 // grids and constraint tables, the lookahead grid of 30 nights and the runnable
 // nights of every task (indigo_scheduler_lookahead_count()), mean of 5 builds.
+//
+// With --weather the random nights (default 1000) and the full task table are
+// executed with measured sky constraints in a seeded weather scenario: clear
+// (photometric or clear sky, good seeing), variable (passing cirrus and
+// clouds) or bad (mostly cirrus and overcast, poor seeing). The constraints of
+// every task come from a generator of their own, so the targets, durations and
+// repeats stay those of the clear benchmark: @transparency photometric (15 %),
+// the default clear (45 %), cirrus (25 %) or any (15 %), @sky > 20.5 to 21.3
+// (35 %), @seeing < 1.8 to 3.0 (35 %) and @conditions abort (30 %). The weather
+// changes every 5 minutes: a Markov chain of the cloud level (photometric,
+// clear, cirrus, overcast), the zenith seeing as an AR(1) process in log space,
+// the sky brightness from the level, and in variable and bad weather gaps in
+// which the sensors report nothing. The night is executed as the agent runs
+// it with the readings of every 5 minutes: the plan input as
+// scheduler_plan_input() builds it (the current conditions are assumed to
+// persist, a task waits until they have passed for CONDITIONS_HOLD of 10
+// minutes), the verdicts as scheduler_track_conditions() tracks them, a new
+// plan when a settled verdict differs from the planned one, a run started only
+// when scheduler_conditions_met() allows it, overcast as unsafe weather that
+// aborts every run and starts nothing, @conditions abort stopping a run once its
+// failure has lasted CONDITIONS_HOLD, and an aborted run retried (@retry after
+// 0, the default). Reported per strategy: task runs and hours, weighted run
+// quality, constraint violations, runs aborted by unsafe weather and by
+// @conditions abort, hours lost in aborted runs, hours of completed runs under
+// failing conditions, refused starts, plans, plans made again for the weather
+// and plan changes, then the plan time of every plan (mean, median, p95, p99,
+// max) and the cost of the per-pass tracking of the conditions, also for the
+// full task table. With --weather-season the season (default 60 nights, at
+// LOOKAHEAD_WEIGHT 0 and 1) is executed in the weather scenario, every night
+// with weather of its own, and the season lines are followed by these weather
+// counts.
 
 #include <math.h>
 #include <stdio.h>
@@ -162,17 +196,22 @@ typedef struct {
 	double quality, weighted, duration;
 	int violations, changes;
 	int flips;
+	// weather: runs aborted by unsafe weather (overcast) and by @conditions abort, starts refused because the conditions were not met, plans made again for the weather, plans made; hours lost in aborted runs, hours of completed runs under failing conditions, unsafe dark hours
+	int aborted_unsafe, aborted_conditions, refused, replans, plans;
+	double wasted, degraded, unsafe;
 } night_result;
 
 static scheduler_sky_grid sky;
 static scheduler_lookahead_grid lookahead;
 static double lookahead_weight;
-static scheduler_header headers[MAX_TASKS];
-static scheduler_target_grid targets[MAX_TASKS];
-static scheduler_task_points points[MAX_TASKS];
-static scheduler_plan_task tasks[MAX_TASKS];
+// MAX_TASKS each, allocated once in main(): on the heap the plan time does not depend on the static layout of the benchmark
+static scheduler_header *headers;
+static scheduler_target_grid *targets;
+static scheduler_task_points *points;
+static scheduler_plan_task *tasks;
 static int task_count;
-static double samples[MAX_SAMPLES];
+// MAX_SAMPLES, allocated once in main()
+static double *samples;
 static int sample_count;
 static long worst_work;
 static int results[4];
@@ -194,6 +233,143 @@ static unsigned long long random_state;
 static unsigned random_next(void) {
 	random_state = random_state * 6364136223846793005ULL + 1442695040888963407ULL;
 	return (unsigned)(random_state >> 33);
+}
+
+// ---------------------------------------------------------------- the weather
+
+typedef enum {
+	WEATHER_NONE,	// the clear benchmark: no measured constraints, no weather
+	WEATHER_CLEAR,	// measured constraints, photometric or clear sky, good seeing
+	WEATHER_VARIABLE,	// passing cirrus and clouds, sensor gaps
+	WEATHER_BAD	// mostly cirrus and overcast, poor seeing, sensor gaps
+} weather_scenario;
+
+#define WEATHER_COUNT	4
+
+static const char *weather_names[WEATHER_COUNT] = { "none", "clear", "variable", "bad" };
+static weather_scenario scenario = WEATHER_NONE;
+
+// the weather changes every WEATHER_TICK seconds, for two days from its start; the agent's defaults of CONDITIONS_HOLD (s) and CONDITIONS_STALE (min)
+#define WEATHER_TICK		300
+#define WEATHER_TICKS		(2 * 86400 / WEATHER_TICK)
+#define CONDITIONS_HOLD	600
+#define CONDITIONS_STALE	10
+
+typedef struct {
+	bool valid;
+	int level;	// 0 photometric, 1 clear, 2 cirrus, 3 overcast
+	double sky, seeing;
+} weather_tick;
+
+static weather_tick weather[WEATHER_TICKS];
+static time_t weather_start;
+// the overcast time of the astronomical night of the weather, in hours
+static double weather_unsafe_dark;
+// the generator of the weather and of the measured constraints of the tasks, separate from random_next() so the tasks are those of the clear benchmark
+static unsigned long long weather_state;
+
+static unsigned weather_next(void) {
+	weather_state = weather_state * 6364136223846793005ULL + 1442695040888963407ULL;
+	return (unsigned)(weather_state >> 33);
+}
+
+static double weather_uniform(void) {
+	return (weather_next() + 0.5) / 2147483648.0;
+}
+
+static double weather_gauss(void) {
+	return sqrt(-2 * log(weather_uniform())) * cos(2 * M_PI * weather_uniform());
+}
+
+static int weather_level(const double *distribution) {
+	double r = weather_uniform(), sum = 0;
+	for (int level = 0; level < 3; level++) {
+		sum += distribution[level];
+		if (r < sum) {
+			return level;
+		}
+	}
+	return 3;
+}
+
+static int weather_index(time_t t) {
+	long k = (long)((t - weather_start) / WEATHER_TICK);
+	return k < 0 ? 0 : k >= WEATHER_TICKS ? WEATHER_TICKS - 1 : (int)k;
+}
+
+// the start of the weather tick after the one of t
+static time_t weather_next_tick(time_t t) {
+	return weather_start + (time_t)(weather_index(t) + 1) * WEATHER_TICK;
+}
+
+// overcast is unsafe (AUX_WEATHER_SAFETY of the Auxiliary Agent): every run is aborted, nothing starts
+static bool weather_unsafe(time_t t) {
+	const weather_tick *w = weather + weather_index(t);
+	return w->valid && w->level == 3;
+}
+
+// the weather of a night from start, seeded: a Markov chain of the cloud level per tick, the zenith seeing as AR(1) in log space, the sky brightness from the level, sensor gaps; and its unsafe time between dark_start and dark_end
+static void weather_generate(time_t start, unsigned long long seed, time_t dark_start, time_t dark_end) {
+	static const double stay[WEATHER_COUNT] = { 1, 0.97, 0.93, 0.90 };
+	static const double distribution[WEATHER_COUNT][4] = { { 1, 0, 0, 0 }, { 0.55, 0.45, 0, 0 }, { 0.15, 0.40, 0.30, 0.15 }, { 0.05, 0.20, 0.35, 0.40 } };
+	static const double seeing_mean[WEATHER_COUNT] = { 2.0, 1.8, 2.2, 2.8 };
+	static const double gap_rate[WEATHER_COUNT] = { 0, 0, 0.01, 0.015 };
+	int s = scenario;
+	int max_level = s == WEATHER_CLEAR ? 1 : 3;
+	weather_state = seed * 0x9E3779B97F4A7C15ULL + 12345;
+	weather_start = start;
+	int level = weather_level(distribution[s]), gap = 0;
+	double x = log(seeing_mean[s]) + 0.25 * weather_gauss(), sky_noise = 0;
+	for (int k = 0; k < WEATHER_TICKS; k++) {
+		if (weather_uniform() > stay[s]) {
+			if (weather_uniform() < 0.7) {
+				level += weather_uniform() < 0.5 ? -1 : 1;
+			} else {
+				level = weather_level(distribution[s]);
+			}
+		}
+		level = level < 0 ? 0 : level > max_level ? max_level : level;
+		x = 0.95 * x + 0.05 * log(seeing_mean[s]) + 0.06 * weather_gauss();
+		double seeing = exp(x);
+		sky_noise = 0.9 * sky_noise + 0.03 * weather_gauss();
+		if (gap == 0 && weather_uniform() < gap_rate[s]) {
+			gap = 2 + weather_next() % 7;
+		}
+		weather[k].valid = gap == 0;
+		gap = gap > 0 ? gap - 1 : 0;
+		weather[k].level = level;
+		weather[k].seeing = seeing < 0.6 ? 0.6 : seeing > 5 ? 5 : seeing;
+		// clouds reflect the light of the surroundings: cirrus brightens the sky, overcast more
+		weather[k].sky = 21.2 + sky_noise - (level == 2 ? 0.4 : level == 3 ? 1.0 : 0);
+	}
+	weather_unsafe_dark = 0;
+	for (time_t t = dark_start; t < dark_end; t += WEATHER_TICK) {
+		weather_unsafe_dark += weather_unsafe(t) ? WEATHER_TICK / 3600.0 : 0;
+	}
+}
+
+// the measured constraints of a random task, from the weather generator: @transparency, @sky, @seeing and @conditions abort; none without weather
+static void constraints_text(char *text, size_t size) {
+	static const char *levels[] = { "photometric", NULL, "cirrus", "any" };
+	text[0] = 0;
+	if (scenario == WEATHER_NONE) {
+		return;
+	}
+	unsigned r = weather_next() % 100;
+	int level = r < 15 ? 0 : r < 60 ? 1 : r < 85 ? 2 : 3;
+	size_t n = 0;
+	if (levels[level] != NULL) {
+		n += snprintf(text + n, size - n, "// @transparency %s\n", levels[level]);
+	}
+	if (weather_next() % 100 < 35) {
+		n += snprintf(text + n, size - n, "// @sky > %.1f\n", 20.5 + (weather_next() % 9) / 10.0);
+	}
+	if (weather_next() % 100 < 35) {
+		n += snprintf(text + n, size - n, "// @seeing < %.1f\n", 1.8 + (weather_next() % 13) / 10.0);
+	}
+	if (weather_next() % 100 < 30) {
+		snprintf(text + n, size - n, "// @conditions abort\n");
+	}
 }
 
 static void add_task(const char *text, int minutes) {
@@ -223,11 +399,12 @@ static void random_night(void) {
 	task_count = 0;
 	int count = 3 + random_next() % 8;
 	for (int i = 0; i < count; i++) {
-		char text[256];
+		char text[512], constraints[256];
 		double ra = (random_next() % 2400) / 100.0, dec = -10 + (random_next() % 8000) / 100.0;
 		int altitude = 10 + random_next() % 25;
 		bool repeated = random_next() % 4 == 0, high = random_next() % 5 == 0;
-		snprintf(text, sizeof(text), "// @task T%d\n// @target %.3f %.2f\n// @altitude > %d\n// @twilight astronomical\n%s%sx();\n", i, ra, dec, altitude, repeated ? "// @repeat 2 every 60\n" : "", high ? "// @priority high\n" : "");
+		constraints_text(constraints, sizeof(constraints));
+		snprintf(text, sizeof(text), "// @task T%d\n// @target %.3f %.2f\n// @altitude > %d\n// @twilight astronomical\n%s%s%sx();\n", i, ra, dec, altitude, repeated ? "// @repeat 2 every 60\n" : "", high ? "// @priority high\n" : "", constraints);
 		add_task(text, 10 + random_next() % 141);
 	}
 }
@@ -331,8 +508,127 @@ static bool full_timed;
 static double *season_samples;
 static int season_sample_count, season_sample_max;
 
+// the plan times of every plan in weather mode, per strategy, in ms; MAX_SAMPLES each, allocated once in main()
+static double *weather_samples[STRATEGY_COUNT];
+static int weather_sample_count[STRATEGY_COUNT];
+
+// the task state of a night and the plan input of a weather night, MAX_TASKS each, allocated once in main()
+static scheduler_plan_task *night_state, *plan_input;
+
+// the hooks of the night not made yet, with their index in all_hooks; returns their count
+static int pending_hooks(const scheduler_plan_hook *all_hooks, const bool *hook_done, scheduler_plan_hook *hooks, int *hook_index) {
+	int hook_count = 0;
+	for (int h = 0; h < 2; h++) {
+		if (!hook_done[h]) {
+			hook_index[hook_count] = h;
+			hooks[hook_count++] = all_hooks[h];
+		}
+	}
+	return hook_count;
+}
+
+// the plan from t to end + 1, VISIBILITY seeded with previous (NULL for none); records the plan time, for plain VISIBILITY how the plan was decided and, when timed, its time in samples
+static int make_plan(strategy kind, bool timed, const scheduler_plan_task *input, const scheduler_plan_hook *hooks, int hook_count, time_t t, time_t end, const scheduler_plan_run *previous, int previous_count, scheduler_plan_run *plan) {
+	int count;
+	struct timespec plan_from, plan_to;
+	clock_gettime(CLOCK_MONOTONIC, &plan_from);
+	if (kind == STRATEGY_COMPACT) {
+		count = indigo_scheduler_plan_with_hooks(&sky, input, task_count, hooks, hook_count, t, end + 1, 1, 1, plan, MAX_RUNS);
+	} else {
+		scheduler_plan_info info;
+		struct timespec from, to;
+		clock_gettime(CLOCK_MONOTONIC, &from);
+		count = indigo_scheduler_plan_visibility(&sky, input, task_count, hooks, hook_count, t, end + 1, 1, 1, kind == STRATEGY_VISIBILITY_FLIP ? &penalty_flip : NULL, previous, previous_count, plan, MAX_RUNS, &info);
+		clock_gettime(CLOCK_MONOTONIC, &to);
+		// the timing and the decisions are those of plain VISIBILITY
+		if (kind == STRATEGY_VISIBILITY) {
+			if (timed && sample_count < MAX_SAMPLES) {
+				samples[sample_count++] = elapsed(&from, &to) * 1000;
+			}
+			if (info.work > worst_work) {
+				worst_work = info.work;
+			}
+			results[info.result]++;
+		}
+	}
+	clock_gettime(CLOCK_MONOTONIC, &plan_to);
+	double seconds = elapsed(&plan_from, &plan_to);
+	if (full_timed) {
+		full_plan_time += seconds;
+		full_plan_max = seconds > full_plan_max ? seconds : full_plan_max;
+		full_plans++;
+	}
+	if (season_samples != NULL && season_sample_count < season_sample_max) {
+		season_samples[season_sample_count++] = seconds * 1000;
+	}
+	if (scenario != WEATHER_NONE && weather_sample_count[kind] < MAX_SAMPLES) {
+		weather_samples[kind][weather_sample_count[kind]++] = seconds * 1000;
+	}
+	return count;
+}
+
+// the first run of the plan that is not running, task or hook, in first; returns whether a task run is left in the plan
+static bool first_run(const scheduler_plan_run *plan, int count, int *first) {
+	*first = 0;
+	while (*first < count && plan[*first].running) {
+		(*first)++;
+	}
+	for (int r = *first; r < count; r++) {
+		if (plan[r].task >= 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// the rest of the plan after its first run, which seeds the next VISIBILITY plan; returns its count
+static int keep_previous(const scheduler_plan_run *plan, int count, int first, scheduler_plan_run *previous) {
+	int previous_count = 0;
+	for (int r = first + 1; r < count; r++) {
+		previous[previous_count++] = plan[r];
+	}
+	return previous_count;
+}
+
+// a run of task i from start is eligible over the whole run, not delayed, before end + 1 and spaced by its repeat delay
+static bool run_allowed(const scheduler_plan_task *state, int i, time_t start, time_t end, const bool *ran, const time_t *last_end) {
+	const char *reason;
+	bool ok = start < end + 1 && start >= state[i].available_from && indigo_scheduler_points_ok(&sky, &points[i], &headers[i], start, start + tasks[i].duration, &reason);
+	if (ran[i] && start < last_end[i] + headers[i].repeat_every * 60) {
+		ok = false;
+	}
+	return ok;
+}
+
+// a completed run of task i from start: the meridian flip, the executed run, the totals and the runs left; returns its end
+static time_t complete_run(night_result *result, scheduler_plan_task *state, int i, time_t start, bool *ran, time_t *last_end) {
+	time_t end = start + tasks[i].duration;
+	ran[i] = true;
+	last_end[i] = end;
+	bool flips = indigo_scheduler_run_flips(&sky, &targets[i], &headers[i], start, tasks[i].duration, &penalty_flip);
+	if (flips) {
+		result->flips++;
+	}
+	if (executed_count < MAX_RUNS) {
+		executed[executed_count++] = (executed_run){ i, start, end, quality(i, start), flips };
+	}
+	if (verbose) {
+		char a[8], b[8];
+		hhmm(start, a);
+		hhmm(end, b);
+		printf("    %s-%s %-10s %5.1f %%%s\n", a, b, headers[i].name, quality(i, start), flips ? "  FLIP" : "");
+	}
+	result->runs++;
+	result->quality += quality(i, start);
+	result->weighted += quality(i, start) * tasks[i].duration;
+	result->duration += tasks[i].duration;
+	state[i].runs_left--;
+	state[i].available_from = end + headers[i].repeat_every * 60;
+	return end;
+}
+
 // one night executed from start, with the night start hook at night_start and the night end hook at end, the plan reaching end + 1; state holds the task runs left and the repeat delays and is updated by the runs made
-static night_result execute_night(strategy kind, bool timed, scheduler_plan_task *state, time_t start, time_t night_start, time_t end) {
+static night_result execute_clear_night(strategy kind, bool timed, scheduler_plan_task *state, time_t start, time_t night_start, time_t end) {
 	night_result result = { 0 };
 	scheduler_plan_hook all_hooks[2] = { { night_start, 120, false }, { end, 120, false } };
 	bool hook_done[2] = { false, false };
@@ -345,58 +641,15 @@ static night_result execute_night(strategy kind, bool timed, scheduler_plan_task
 	executed_count = 0;
 	for (int step = 0; step < 200; step++) {
 		scheduler_plan_hook hooks[2];
-		int hook_index[2], hook_count = 0;
-		for (int h = 0; h < 2; h++) {
-			if (!hook_done[h]) {
-				hook_index[hook_count] = h;
-				hooks[hook_count++] = all_hooks[h];
-			}
-		}
-		int count;
-		struct timespec plan_from, plan_to;
-		clock_gettime(CLOCK_MONOTONIC, &plan_from);
-		if (kind == STRATEGY_COMPACT) {
-			count = indigo_scheduler_plan_with_hooks(&sky, state, task_count, hooks, hook_count, t, end + 1, 1, 1, plan, MAX_RUNS);
-		} else {
-			scheduler_plan_info info;
-			struct timespec from, to;
-			clock_gettime(CLOCK_MONOTONIC, &from);
-			count = indigo_scheduler_plan_visibility(&sky, state, task_count, hooks, hook_count, t, end + 1, 1, 1, kind == STRATEGY_VISIBILITY_FLIP ? &penalty_flip : NULL, have_previous ? previous : NULL, previous_count, plan, MAX_RUNS, &info);
-			clock_gettime(CLOCK_MONOTONIC, &to);
-			// the timing and the decisions are those of plain VISIBILITY
-			if (kind == STRATEGY_VISIBILITY) {
-				if (timed && sample_count < MAX_SAMPLES) {
-					samples[sample_count++] = elapsed(&from, &to) * 1000;
-				}
-				if (info.work > worst_work) {
-					worst_work = info.work;
-				}
-				results[info.result]++;
-			}
-		}
-		clock_gettime(CLOCK_MONOTONIC, &plan_to);
-		if (full_timed) {
-			double seconds = elapsed(&plan_from, &plan_to);
-			full_plan_time += seconds;
-			full_plan_max = seconds > full_plan_max ? seconds : full_plan_max;
-			full_plans++;
-		}
-		if (season_samples != NULL && season_sample_count < season_sample_max) {
-			season_samples[season_sample_count++] = elapsed(&plan_from, &plan_to) * 1000;
-		}
+		int hook_index[2];
+		int hook_count = pending_hooks(all_hooks, hook_done, hooks, hook_index);
+		int count = make_plan(kind, timed, state, hooks, hook_count, t, end, have_previous ? previous : NULL, previous_count, plan);
 		if (have_previous && changed(previous, previous_count, plan, count)) {
 			result.changes++;
 		}
 		// the first run of the plan is made, task or hook
-		int first = 0;
-		while (first < count && plan[first].running) {
-			first++;
-		}
-		bool any_task = false;
-		for (int r = first; r < count; r++) {
-			any_task = any_task || plan[r].task >= 0;
-		}
-		if (!any_task) {
+		int first;
+		if (!first_run(plan, count, &first)) {
 			break;
 		}
 		const scheduler_plan_run *run = plan + first;
@@ -404,53 +657,243 @@ static night_result execute_night(strategy kind, bool timed, scheduler_plan_task
 			hook_done[hook_index[run->hook]] = true;
 			t = run->end;
 		} else {
+			// a hook due while the run was in progress runs after it, as in the plan
 			int i = run->task;
-			time_t start = run->start;
-			const char *reason;
-			bool ok = start >= t && start < end + 1 && start >= state[i].available_from && indigo_scheduler_points_ok(&sky, &points[i], &headers[i], start, start + tasks[i].duration, &reason);
-			if (ran[i] && start < last_end[i] + headers[i].repeat_every * 60) {
-				ok = false;
-			}
-			if (!ok) {
+			if (!(run->start >= t && run_allowed(state, i, run->start, end, ran, last_end))) {
 				result.violations++;
 			}
-			ran[i] = true;
-			last_end[i] = start + tasks[i].duration;
-			bool flips = indigo_scheduler_run_flips(&sky, &targets[i], &headers[i], start, tasks[i].duration, &penalty_flip);
-			if (flips) {
-				result.flips++;
-			}
-			if (executed_count < MAX_RUNS) {
-				executed[executed_count++] = (executed_run){ i, start, start + tasks[i].duration, quality(i, start), flips };
-			}
-			if (verbose) {
-				char a[8], b[8];
-				hhmm(start, a);
-				hhmm(start + tasks[i].duration, b);
-				printf("    %s-%s %-10s %5.1f %%%s\n", a, b, headers[i].name, quality(i, start), flips ? "  FLIP" : "");
-			}
-			result.runs++;
-			result.quality += quality(i, start);
-			result.weighted += quality(i, start) * tasks[i].duration;
-			result.duration += tasks[i].duration;
-			t = start + tasks[i].duration;
-			state[i].runs_left--;
-			state[i].available_from = t + headers[i].repeat_every * 60;
-			// a hook due while the run was in progress runs after it, as in the plan
+			t = complete_run(&result, state, i, run->start, ran, last_end);
 		}
-		previous_count = 0;
-		for (int r = first + 1; r < count; r++) {
-			previous[previous_count++] = plan[r];
-		}
+		previous_count = keep_previous(plan, count, first, previous);
 		have_previous = true;
 	}
 	return result;
 }
 
+// ---------------------------------------------------------------- the night in weather
+
+// the cost of the per-pass tracking of the measured conditions: seconds and task evaluations
+static double tracking_seconds;
+static long tracking_evaluations;
+
+static scheduler_conditions conditions;
+// the verdicts of the tasks, MAX_TASKS, allocated once in main()
+static scheduler_conditions_track *tracks;
+// the last weather tick passed
+static int tick_done;
+
+// one pass of the agent at weather tick k: the readings, then the verdict of every task with a measured constraint and runs left, as scheduler_track_conditions()
+static void weather_pass(int k, const scheduler_plan_task *state) {
+	struct timespec from, to;
+	time_t now = weather_start + (time_t)k * WEATHER_TICK;
+	const weather_tick *w = weather + k;
+	scheduler_conditions_input input;
+	input.transparency = (scheduler_reading_input){ w->valid, w->valid, w->level, w->level };
+	input.sky = (scheduler_reading_input){ w->valid, w->valid, w->sky, w->sky };
+	input.seeing = (scheduler_reading_input){ w->valid, w->valid, w->seeing, w->seeing };
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	scheduler_conditions_update(&conditions, &input, CONDITIONS_STALE, now);
+	for (int i = 0; i < task_count; i++) {
+		if (state[i].runs_left <= 0 || !scheduler_conditions_needed(&headers[i])) {
+			continue;
+		}
+		double airmass = scheduler_conditions_airmass(&sky, &targets[i], &headers[i], now);
+		scheduler_conditions_track_update(&tracks[i], &conditions, &headers[i], airmass, now);
+		tracking_evaluations++;
+	}
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	tracking_seconds += elapsed(&from, &to);
+}
+
+// the passes of the weather ticks up to the one of t
+static void weather_advance(time_t t, const scheduler_plan_task *state) {
+	int k = weather_index(t);
+	while (tick_done < k) {
+		weather_pass(++tick_done, state);
+	}
+}
+
+// the plan follows a verdict that differs from the planned one once it has lasted CONDITIONS_HOLD
+static bool weather_replan(time_t now, const scheduler_plan_task *state) {
+	for (int i = 0; i < task_count; i++) {
+		if (state[i].runs_left <= 0 || !scheduler_conditions_needed(&headers[i])) {
+			continue;
+		}
+		int settled = scheduler_conditions_settled(&tracks[i], CONDITIONS_HOLD, now);
+		if ((settled > 0 && tracks[i].planned_failing) || (settled < 0 && !tracks[i].planned_failing)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// the plan input as scheduler_plan_input() builds it: the current conditions are assumed to persist, a task waits for CONDITIONS_HOLD of passing conditions; the verdicts are planned
+static void weather_plan_input(const scheduler_plan_task *state, scheduler_plan_task *input, time_t now) {
+	memcpy(input, state, sizeof(*input) * task_count);
+	for (int i = 0; i < task_count; i++) {
+		scheduler_plan_task *task = input + i;
+		task->conditions_blocked = false;
+		task->seeing_airmass = 0;
+		if (!scheduler_conditions_needed(&headers[i])) {
+			continue;
+		}
+		char reason[SCHEDULER_CONDITIONS_REASON_SIZE];
+		task->conditions_blocked = !scheduler_conditions_sky_ok(&conditions, &headers[i], false, reason, sizeof(reason)) || (!headers[i].has_target && !scheduler_conditions_seeing_ok(&conditions, &headers[i], 0, false, reason, sizeof(reason)));
+		task->seeing_airmass = scheduler_conditions_seeing_airmass(&conditions, &headers[i]);
+		if (task->seeing_airmass > 0 && task->seeing_airmass < 1) {
+			task->conditions_blocked = true;
+		}
+		scheduler_conditions_track *track = tracks + i;
+		time_t hold_from = track->failing ? now + CONDITIONS_HOLD : (track->since == 0 ? 0 : track->since + CONDITIONS_HOLD);
+		if (task->available_from < hold_from) {
+			task->available_from = hold_from;
+		}
+		track->planned_failing = track->failing;
+	}
+}
+
+// one night in the weather, as execute_clear_night() with the agent's rules for the measured conditions: overcast is unsafe and aborts every run, @conditions abort stops a run once its failure has lasted CONDITIONS_HOLD, a run starts only when its conditions are met, the plan is made again when a verdict changes; an aborted run is retried at once (@retry after 0, the default)
+static night_result execute_weather_night(strategy kind, scheduler_plan_task *state, time_t start, time_t night_start, time_t end) {
+	night_result result = { 0 };
+	scheduler_plan_hook all_hooks[2] = { { night_start, 120, false }, { end, 120, false } };
+	bool hook_done[2] = { false, false };
+	static scheduler_plan_run plan[MAX_RUNS], previous[MAX_RUNS];
+	int previous_count = 0;
+	bool have_previous = false;
+	time_t last_end[MAX_TASKS];
+	bool ran[MAX_TASKS] = { false };
+	time_t t = start, refused_at = 0;
+	executed_count = 0;
+	memset(&conditions, 0, sizeof(conditions));
+	memset(tracks, 0, sizeof(*tracks) * MAX_TASKS);
+	tick_done = -1;
+	result.unsafe = weather_unsafe_dark;
+	for (int step = 0; step < 5000 && t <= end; step++) {
+		weather_advance(t, state);
+		if (weather_unsafe(t)) {
+			t = weather_next_tick(t);
+			continue;
+		}
+		scheduler_plan_hook hooks[2];
+		int hook_index[2];
+		int hook_count = pending_hooks(all_hooks, hook_done, hooks, hook_index);
+		weather_plan_input(state, plan_input, t);
+		int count = make_plan(kind, false, plan_input, hooks, hook_count, t, end, have_previous ? previous : NULL, previous_count, plan);
+		result.plans++;
+		if (have_previous && changed(previous, previous_count, plan, count)) {
+			result.changes++;
+		}
+		int first;
+		bool any_task = first_run(plan, count, &first);
+		previous_count = keep_previous(plan, count, first, previous);
+		have_previous = true;
+		if (!any_task) {
+			// nothing can run in the weather as it is: wait for a change
+			t = weather_next_tick(t);
+			continue;
+		}
+		const scheduler_plan_run *run = plan + first;
+		// waiting for the planned start, a change of a verdict or unsafe weather makes the plan again
+		bool interrupted = false;
+		for (time_t tick = weather_next_tick(t); tick <= run->start; tick += WEATHER_TICK) {
+			weather_advance(tick, state);
+			if (weather_unsafe(tick) || weather_replan(tick, state)) {
+				t = tick;
+				result.replans++;
+				interrupted = true;
+				break;
+			}
+		}
+		if (interrupted) {
+			continue;
+		}
+		if (run->task < 0) {
+			hook_done[hook_index[run->hook]] = true;
+			t = run->end;
+			continue;
+		}
+		int i = run->task;
+		time_t run_start = run->start > t ? run->start : t;
+		weather_advance(run_start, state);
+		char reason[SCHEDULER_CONDITIONS_REASON_SIZE];
+		if (scheduler_conditions_needed(&headers[i]) && !scheduler_conditions_met(&tracks[i], CONDITIONS_HOLD, run_start, reason, sizeof(reason))) {
+			result.refused++;
+			// the same refusal again moves on to the next tick
+			t = refused_at == run_start ? weather_next_tick(run_start) : run_start;
+			refused_at = run_start;
+			continue;
+		}
+		if (!run_allowed(state, i, run_start, end, ran, last_end)) {
+			result.violations++;
+		}
+		// the run, pass by pass
+		time_t run_end = run_start + tasks[i].duration, stopped = 0;
+		bool unsafe_stop = false;
+		double degraded = 0;
+		for (time_t tick = weather_next_tick(run_start); tick < run_end; tick += WEATHER_TICK) {
+			weather_advance(tick, state);
+			if (weather_unsafe(tick)) {
+				stopped = tick;
+				unsafe_stop = true;
+				break;
+			}
+			if (scheduler_conditions_needed(&headers[i])) {
+				if (headers[i].conditions_abort && scheduler_conditions_settled(&tracks[i], CONDITIONS_HOLD, tick) < 0) {
+					stopped = tick;
+					break;
+				}
+				if (tracks[i].failing) {
+					degraded += run_end - tick < WEATHER_TICK ? run_end - tick : WEATHER_TICK;
+				}
+			}
+		}
+		if (stopped) {
+			if (unsafe_stop) {
+				result.aborted_unsafe++;
+			} else {
+				result.aborted_conditions++;
+			}
+			result.wasted += (stopped - run_start) / 3600.0;
+			t = stopped;
+			// retried at once; the hold keeps it back while its conditions fail
+			state[i].available_from = t;
+			continue;
+		}
+		result.degraded += degraded / 3600;
+		t = complete_run(&result, state, i, run_start, ran, last_end);
+	}
+	return result;
+}
+
+static night_result execute_night(strategy kind, bool timed, scheduler_plan_task *state, time_t start, time_t night_start, time_t end) {
+	if (scenario != WEATHER_NONE) {
+		return execute_weather_night(kind, state, start, night_start, end);
+	}
+	return execute_clear_night(kind, timed, state, start, night_start, end);
+}
+
+// the totals of the nights
+static void add_result(night_result *total, const night_result *night) {
+	total->runs += night->runs;
+	total->quality += night->quality;
+	total->weighted += night->weighted;
+	total->duration += night->duration;
+	total->violations += night->violations;
+	total->changes += night->changes;
+	total->flips += night->flips;
+	total->aborted_unsafe += night->aborted_unsafe;
+	total->aborted_conditions += night->aborted_conditions;
+	total->refused += night->refused;
+	total->replans += night->replans;
+	total->plans += night->plans;
+	total->wasted += night->wasted;
+	total->degraded += night->degraded;
+	total->unsafe += night->unsafe;
+}
+
 static night_result run_night(strategy kind, bool timed) {
-	scheduler_plan_task state[MAX_TASKS];
-	memcpy(state, tasks, sizeof(tasks));
-	return execute_night(kind, timed, state, T_START, T_NIGHT_START, T_END);
+	memcpy(night_state, tasks, sizeof(*tasks) * task_count);
+	return execute_night(kind, timed, night_state, T_START, T_NIGHT_START, T_END);
 }
 
 // the full task table: MAX_TASKS random tasks as random_night() makes them, of which every (MAX_TASKS / active)-th can run; the others are disabled, as the agent passes a disabled task to the plan; returns the count of tasks able to run
@@ -458,12 +901,14 @@ static int full_table_night(int active) {
 	int selectable = 0;
 	task_count = 0;
 	random_state = 20261202;
+	weather_state = 20261202;
 	for (int i = 0; i < MAX_TASKS; i++) {
-		char text[256];
+		char text[512], constraints[256];
 		double ra = (random_next() % 2400) / 100.0, dec = -10 + (random_next() % 8000) / 100.0;
 		int altitude = 10 + random_next() % 25;
 		bool repeated = random_next() % 4 == 0, high = random_next() % 5 == 0;
-		snprintf(text, sizeof(text), "// @task T%d\n// @target %.3f %.2f\n// @altitude > %d\n// @twilight astronomical\n%s%sx();\n", i, ra, dec, altitude, repeated ? "// @repeat 2 every 60\n" : "", high ? "// @priority high\n" : "");
+		constraints_text(constraints, sizeof(constraints));
+		snprintf(text, sizeof(text), "// @task T%d\n// @target %.3f %.2f\n// @altitude > %d\n// @twilight astronomical\n%s%s%sx();\n", i, ra, dec, altitude, repeated ? "// @repeat 2 every 60\n" : "", high ? "// @priority high\n" : "", constraints);
 		add_task(text, 10 + random_next() % 141);
 		tasks[i].selectable = i % (MAX_TASKS / active) == 0;
 		selectable += tasks[i].selectable;
@@ -476,6 +921,9 @@ static void print_full_table(void) {
 	for (int a = 0; a < 2; a++) {
 		for (int kind = STRATEGY_COMPACT; kind <= STRATEGY_VISIBILITY; kind++) {
 			int selectable = full_table_night(active[a]);
+			if (scenario != WEATHER_NONE) {
+				weather_generate(T_START, 20261202, T_NIGHT_START, T_END);
+			}
 			memset(results, 0, sizeof(results));
 			full_plan_time = full_plan_max = 0;
 			full_plans = 0;
@@ -651,12 +1099,13 @@ static season_result season_results[STRATEGY_COUNT][SEASON_MAX_WEIGHTS];
 static void season_backlog(void) {
 	task_count = 0;
 	random_state = 20261119;
+	weather_state = 20261119;
 	lookahead_weight = 0;
 	static const int durations[] = { 30, 60, 90 };
 	for (int g = 0; g < SEASON_GROUP_COUNT; g++) {
 		const season_group *group = season_groups + g;
 		for (int k = 0; k < group->count; k++) {
-			char text[256];
+			char text[512], constraints[256];
 			double ra = group->ra_from + (random_next() % (int)((group->ra_to - group->ra_from) * 100)) / 100.0, dec = -5 + (random_next() % 6000) / 100.0;
 			int altitude = 20 + random_next() % 15;
 			int minutes = durations[random_next() % 3];
@@ -664,7 +1113,8 @@ static void season_backlog(void) {
 			int every = random_next() % 2 ? 0 : 60;
 			bool high = random_next() % 5 == 0;
 			int runs = hours * 60 / minutes;
-			snprintf(text, sizeof(text), "// @task %s%d\n// @target %.3f %.2f\n// @altitude > %d\n// @twilight astronomical\n// @repeat %d every %d\n%sx();\n", group->prefix, k, ra, dec, altitude, runs, every, high ? "// @priority high\n" : "");
+			constraints_text(constraints, sizeof(constraints));
+			snprintf(text, sizeof(text), "// @task %s%d\n// @target %.3f %.2f\n// @altitude > %d\n// @twilight astronomical\n// @repeat %d every %d\n%s%sx();\n", group->prefix, k, ra, dec, altitude, runs, every, high ? "// @priority high\n" : "", constraints);
 			add_task(text, minutes);
 		}
 	}
@@ -731,8 +1181,8 @@ static double season_dark_covered(int n) {
 
 // a season executed night by night: the work left and the repeat delays carry over, a finished task leaves the plan; a task with work left whose last runnable night of the season has passed is lost
 static void run_season(strategy kind, double weight, int nights, season_result *result) {
-	static scheduler_plan_task state[MAX_TASKS];
-	memcpy(state, tasks, sizeof(tasks));
+	scheduler_plan_task *state = night_state;
+	memcpy(state, tasks, sizeof(*tasks) * task_count);
 	memset(result, 0, sizeof(*result));
 	for (int i = 0; i < task_count; i++) {
 		result->completed_night[i] = -1;
@@ -743,14 +1193,11 @@ static void run_season(strategy kind, double weight, int nights, season_result *
 	for (int n = 0; n < nights; n++) {
 		time_t start = T_START + (time_t)n * SEASON_DAY;
 		season_sky(start, season_hook_start[n], weight, state);
+		if (scenario != WEATHER_NONE) {
+			weather_generate(start, n + 1, season_dark_start[n], season_dark_end[n]);
+		}
 		night_result night = execute_night(kind, false, state, start, season_hook_start[n], season_hook_end[n]);
-		result->total.runs += night.runs;
-		result->total.quality += night.quality;
-		result->total.weighted += night.weighted;
-		result->total.duration += night.duration;
-		result->total.violations += night.violations;
-		result->total.changes += night.changes;
-		result->total.flips += night.flips;
+		add_result(&result->total, &night);
 		result->idle += (season_dark_end[n] - season_dark_start[n]) - season_dark_covered(n);
 		for (int i = 0; i < task_count; i++) {
 			if (state[i].runs_left <= 0 && result->completed_night[i] < 0) {
@@ -826,6 +1273,9 @@ static void season(int nights, const double *weights, int weight_count) {
 			}
 			const night_result *total = &result->total;
 			printf("%-15s weight %-4g tasks completed %2d lost %2d unfinished %2d  no run %2d  setting completed %2d lost %2d  work %4d runs %6.1f h  idle %6.1f h (%5.1f min/night)  mean quality %5.1f %%  weighted quality %5.1f %%  flips %4d  violations %d  plan changes %4d\n", strategy_names[kind], weights[w], result->completed, result->lost, result->unfinished, result->zero_runs, setting_completed, setting_lost, total->runs, total->duration / 3600, result->idle / 3600, result->idle / 60 / nights, total->runs > 0 ? total->quality / total->runs : 0, total->duration > 0 ? total->weighted / total->duration : 0, total->flips, total->violations, total->changes);
+			if (scenario != WEATHER_NONE) {
+				printf("%-15s weight %-4g weather: unsafe dark %.1f h, aborted unsafe %d conditions %d, lost in aborted runs %.1f h, completed under failing conditions %.1f h, refused starts %d, plans %d, weather replans %d\n", strategy_names[kind], weights[w], total->unsafe, total->aborted_unsafe, total->aborted_conditions, total->wasted, total->degraded, total->refused, total->plans, total->replans);
+			}
 		}
 	}
 	// the plan times vary from run to run, they follow the deterministic results
@@ -871,6 +1321,78 @@ static void season(int nights, const double *weights, int weight_count) {
 	printf("season simulated in %.1f s\n", elapsed(&from, &to));
 }
 
+// ---------------------------------------------------------------- the weather mode
+
+static void print_weather_timing(const char *name, double *values, int count) {
+	if (count == 0) {
+		return;
+	}
+	qsort(values, count, sizeof(double), compare);
+	double sum = 0;
+	for (int i = 0; i < count; i++) {
+		sum += values[i];
+	}
+	printf("%-15s plan time (ms, %6d plans): mean %.3f median %.3f p95 %.3f p99 %.3f max %.2f\n", name, count, sum / count, values[count / 2], values[(int)(count * 0.95)], values[(int)(count * 0.99)], values[count - 1]);
+}
+
+static void print_tracking(const char *name) {
+	printf("conditions tracking%s: %ld task evaluations, %.3f us each", name, tracking_evaluations, tracking_evaluations > 0 ? tracking_seconds / tracking_evaluations * 1e6 : 0);
+}
+
+// the random nights with measured constraints in the weather scenario, then the full task table in that weather and the cost of the per-pass tracking of the conditions
+static void weather_main(int nights) {
+	int constrained = 0, total_tasks = 0;
+	double unsafe = 0;
+	night_result totals[STRATEGY_COUNT];
+	memset(totals, 0, sizeof(totals));
+	memset(results, 0, sizeof(results));
+	struct timespec from, to;
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	for (int night = 0; night < nights; night++) {
+		random_state = (unsigned long long)night * 2654435761ULL + 1;
+		weather_state = random_state;
+		random_night();
+		weather_generate(T_START, night + 1, T_NIGHT_START, T_END);
+		unsafe += weather_unsafe_dark;
+		for (int i = 0; i < task_count; i++) {
+			constrained += scheduler_conditions_needed(&headers[i]);
+		}
+		total_tasks += task_count;
+		for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
+			night_result result = run_night(kind, false);
+			add_result(totals + kind, &result);
+		}
+	}
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	printf("Scheduler plan benchmark with weather '%s': %d random nights, %d tasks, %d with a measured constraint, unsafe (overcast) time of the night %.1f h (%.1f %%)\n", weather_names[scenario], nights, total_tasks, constrained, unsafe, unsafe / (nights * (T_END - T_NIGHT_START) / 3600.0) * 100);
+	for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
+		night_result *total = totals + kind;
+		printf("%-15s runs %5d  %6.1f h  weighted quality %5.1f %%  violations %d  aborted unsafe %4d conditions %4d  lost %6.1f h  under failing conditions %6.1f h  refused starts %4d  plans %6d  weather replans %5d  plan changes %5d\n", strategy_names[kind], total->runs, total->duration / 3600, total->duration > 0 ? total->weighted / total->duration : 0, total->violations, total->aborted_unsafe, total->aborted_conditions, total->wasted, total->degraded, total->refused, total->plans, total->replans, total->changes);
+	}
+	printf("VISIBILITY plans: %d planned, %d COMPACT not worse, %d no arrangement, %d too large; largest work %ld cells\n", results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE], worst_work);
+	for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
+		print_weather_timing(strategy_names[kind], weather_samples[kind], weather_sample_count[kind]);
+	}
+	print_tracking("");
+	printf("\nrandom nights simulated in %.1f s\n", elapsed(&from, &to));
+	tracking_seconds = 0;
+	tracking_evaluations = 0;
+	print_full_table();
+	print_tracking(" of the full table");
+	printf(", %.2f ms per pass of %d tasks\n", tracking_evaluations > 0 ? tracking_seconds / tracking_evaluations * MAX_TASKS * 1000 : 0, MAX_TASKS);
+}
+
+// the weather scenario named by text; false for an unknown name
+static bool weather_select(const char *text) {
+	for (int k = WEATHER_CLEAR; k < WEATHER_COUNT; k++) {
+		if (strcmp(text, weather_names[k]) == 0) {
+			scenario = k;
+			return true;
+		}
+	}
+	return false;
+}
+
 int main(int argc, char **argv) {
 	const char *label = argc > 1 ? argv[1] : "current";
 	int nights = argc > 2 ? atoi(argv[2]) : 1000;
@@ -882,8 +1404,40 @@ int main(int argc, char **argv) {
 	if (repeats <= 0) {
 		repeats = 1;
 	}
+	headers = calloc(MAX_TASKS, sizeof(*headers));
+	targets = calloc(MAX_TASKS, sizeof(*targets));
+	points = calloc(MAX_TASKS, sizeof(*points));
+	tasks = calloc(MAX_TASKS, sizeof(*tasks));
+	night_state = calloc(MAX_TASKS, sizeof(*night_state));
+	plan_input = calloc(MAX_TASKS, sizeof(*plan_input));
+	tracks = calloc(MAX_TASKS, sizeof(*tracks));
+	samples = calloc(MAX_SAMPLES, sizeof(*samples));
+	bool allocated = headers != NULL && targets != NULL && points != NULL && tasks != NULL && night_state != NULL && plan_input != NULL && tracks != NULL && samples != NULL;
+	for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
+		weather_samples[kind] = calloc(MAX_SAMPLES, sizeof(*weather_samples[kind]));
+		allocated = allocated && weather_samples[kind] != NULL;
+	}
+	if (!allocated) {
+		fprintf(stderr, "out of memory\n");
+		return 1;
+	}
 	indigo_scheduler_sky_build(&sky, T_START, LATITUDE, LONGITUDE, 0);
 	indigo_scheduler_lookahead_build(&lookahead, sky.start, LATITUDE, LONGITUDE, 0, 30);
+	if (argc > 1 && (strcmp(argv[1], "--weather") == 0 || strcmp(argv[1], "--weather-season") == 0)) {
+		if (argc < 3 || !weather_select(argv[2])) {
+			fprintf(stderr, "usage: %s %s clear|variable|bad [nights]\n", argv[0], argv[1]);
+			return 1;
+		}
+		int weather_nights = argc > 3 ? atoi(argv[3]) : 0;
+		if (strcmp(argv[1], "--weather") == 0) {
+			weather_main(weather_nights > 0 ? weather_nights : 1000);
+		} else {
+			double weights[2] = { 0, 1 };
+			printf("weather %s\n", weather_names[scenario]);
+			season(weather_nights > 0 && weather_nights <= SEASON_MAX_NIGHTS ? weather_nights : SEASON_NIGHTS, weights, 2);
+		}
+		return 0;
+	}
 	if (argc > 1 && strcmp(argv[1], "--season") == 0) {
 		int season_nights = argc > 2 ? atoi(argv[2]) : SEASON_NIGHTS;
 		double weights[SEASON_MAX_WEIGHTS] = { 0, 1 };
@@ -943,13 +1497,7 @@ int main(int argc, char **argv) {
 			night_result *each[STRATEGY_COUNT] = { &compact, &visibility, &visibility_flip };
 			for (int kind = 0; kind < STRATEGY_COUNT; kind++) {
 				night_result *result = each[kind];
-				totals[kind].runs += result->runs;
-				totals[kind].quality += result->quality;
-				totals[kind].weighted += result->weighted;
-				totals[kind].duration += result->duration;
-				totals[kind].violations += result->violations;
-				totals[kind].changes += result->changes;
-				totals[kind].flips += result->flips;
+				add_result(totals + kind, result);
 				if (result->runs < compact.runs) {
 					fewer[kind]++;
 				} else if (result->runs == compact.runs && result->duration > 0 && compact.duration > 0 && result->weighted / result->duration < compact.weighted / compact.duration - 1e-9) {
