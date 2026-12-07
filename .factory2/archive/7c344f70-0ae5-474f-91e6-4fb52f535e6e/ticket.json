@@ -1,0 +1,713 @@
+{
+  "schema_version": 1,
+  "ticket_id": "7c344f70-0ae5-474f-91e6-4fb52f535e6e",
+  "revision": 35,
+  "title": "indigo_agent_scheduler: sky condition constraints, phases 9a and 9b (@transparency, @sky, @conditions, @seeing)",
+  "description": "Implement phases 9a and 9b of the planned sky condition constraints, exactly as designed in indigo_drivers/agent_scheduler/doc/SCHEDULER.md, section \"Sky condition constraints\" (as of commit e1d7ad0c5). The work lands on the branch scheduler_conditions (ticket base via config override), not on master.\n\nScope:\n- Phase 9a:\n  - header keys @transparency (photometric | clear | cirrus | any, default clear), @sky (> mag, 0-25, off unless given) and @conditions (continue | abort, default continue);\n  - the scheduler observes AUX_CLOUD and AUX_WEATHER of the Auxiliary Agent named in AGENT_SCHEDULER_AGENTS.AUX;\n  - eligibility at the decision (step 3 of the selection) with the waiting reasons of the design;\n  - settings CONDITIONS_HOLD and CONDITIONS_STALE in AGENT_SCHEDULER_SETTINGS;\n  - the night plan with the persistence assumption and replanning on a change of category;\n  - @conditions abort during a run as a preemption after CONDITIONS_HOLD, with @preempted deciding retry/fail;\n  - hook tasks reject the keys.\n- Phase 9b:\n  - @seeing (< arcsec, 0-5, off unless given);\n  - SEEING of the agent's AUX_WEATHER is the zenith value, scaled to the target as SEEING x X_target^0.6 at every decision and in the night plan;\n  - without @target the zenith value is compared as is;\n  - a missing reading passes.\n- Not in scope: phase 9c (Moon sky brightness prediction), grading.\n\nRules from the design:\n- Missing or stale transparency counts as clear, and a missing sky or seeing reading passes.\n- Measured constraints are on/off; there is no score term.\n- Quality never triggers safety actions.\n- The lookahead count ignores measured constraints.\n\nDefaults and ranges:\n- CONDITIONS_HOLD and CONDITIONS_STALE: the coordinator proposes HOLD 5 min (range 0-60) and STALE 10 min (range 1-120). The owner confirms these at the end.\n- The exact replanning trigger for scaled seeing is up to the implementer and must be documented.\n\nPersistence and history must keep working:\n- saved settings;\n- restart behaviour;\n- task text is immutable, IDs and state go beside it.\n\nDocumentation in the same change:\n- move the section from planned to implemented in SCHEDULER.md;\n- update SCHEDULER_DATA_MODEL.md if it is affected;\n- update indigo_docs/PROPERTIES.md for the new settings items;\n- bump the agent DRIVER_VERSION.\n- No README.md changes.\n\nTests:\n- unit tests in the matching indigo_test scheduler suites (header, select, plan, observe, task) for every key, range, default, reason, hold/stale and scaling;\n- integration tests with a stand-in Auxiliary Agent or the aux simulator: AUX_CLOUD levels, SKY_BRIGHTNESS and SEEING driving eligibility, hold, stale, abort during a run with retry and fail, and the night plan following a change;\n- the existing scheduler suites must stay green, including plan_differential and the plan reference.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T10:13:22.695522Z",
+  "status": "closed",
+  "branch": "ticket/7c344f70-0ae5-474f-91e6-4fb52f535e6e",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "scheduler_conditions"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7202be0e-5cb3-45c3-be6e-6e0aeab95268",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T10:13:35.629074Z",
+          "last_activity_at": "2026-12-07T10:58:19.018460Z",
+          "ended_at": "2026-12-07T10:58:19.018460Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2683389.386,
+          "tokens": null
+        },
+        {
+          "attempt_id": "a4272497-4051-4605-a9bb-e05f9f77755a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T11:10:33.757465Z",
+          "last_activity_at": "2026-12-07T12:18:09.679163Z",
+          "ended_at": "2026-12-07T12:18:09.679163Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4055921.698,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T10:13:35.629074Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/7c344f70-0ae5-474f-91e6-4fb52f535e6e"
+        },
+        {
+          "at": "2026-12-07T10:58:19.018460Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-07T11:10:33.757465Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-07T12:18:09.679163Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 6739311.084,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "93352a79-f600-4032-987c-77dc8143789d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-07T10:58:19.018504Z",
+          "last_activity_at": "2026-12-07T11:10:33.757380Z",
+          "ended_at": "2026-12-07T11:10:33.757380Z",
+          "outcome": {
+            "summary": "Defects: (1) indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c:947: @conditions abort is checked without the pause guard, so it aborts a paused run. The design (SCHEDULER.md, Sky condition constraints, During a run) says abort happens 'like a preemption', and a preemption is held during the pause (exec.c:957-958; SCHEDULER.md Pause: 'An urgent task submitted during the pause waits for the resume'). The pause section and the new 'During a run' text say nothing about it, and no test covers it. Fix: either add !PRIVATE_DATA->paused (the abort follows after the resume if the failure is still settled), or keep the behaviour and document it in Pause next to the unsafe hold. Add an integration case either way. (2) SCHEDULER.md:56 ('Only an urgent task interrupts a running non-urgent task') and SCHEDULER.md:1046 ('While a task is running, the agent checks ... only whether an urgent task is pending') are now false, because @conditions abort also interrupts a run. Update both. Verified correct: keys, defaults, ranges and hook rejection (header.c); missing or stale transparency counts as clear and a missing sky or seeing reading passes; eligibility after the sky constraints with the design's reasons; urgent tasks are gated; hold and stale (CONDITIONS_HOLD 0-60/0.1/5, CONDITIONS_STALE 1-120/10, saved); seeing x X^0.6 with the interpolated target airmass and as is without @target; the plan's persistence (blocked, airmass limit, start after hold) and the trigger on a settled verdict; abort as STOP_PREEMPT with @preempted; the lookahead untouched; no safety coupling. Concurrency: observed->conditions is guarded by observed->mutex, and the tracks and PRIVATE_DATA->conditions are used by the handler only. Unchanged behaviour: with no readings every track passes with since=0, so available_from is unchanged; seeing_airmass=0 and conditions_blocked=false keep simulate/vis unchanged. Project files and formatting OK. Tests: unit at 7a16f42b2 passed (recorded check); I ran make",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 734738.876,
+          "tokens": null
+        },
+        {
+          "attempt_id": "144ea737-74e1-4cda-8469-40e091d4411b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-07T12:18:09.679175Z",
+          "last_activity_at": "2026-12-07T12:18:09.679199Z",
+          "ended_at": "2026-12-07T12:18:09.679199Z",
+          "outcome": {
+            "summary": "Re-review of 53ce75080 against 7a16f42b2. Both earlier defects are fixed: exec.c:949 now has !PRIVATE_DATA->paused, so a paused run is aborted at the resume if the failure is still settled (integration case sky_conditions_abort_waits_for_the_resume), and SCHEDULER.md principle 56 and the running-task check text now mention @conditions abort. Owner decisions are applied and documented consistently in SCHEDULER.md, PROPERTIES.md and INDIGO_SCHEDULER_GUIDE.md: CONDITIONS_HOLD default 10 (indigo_agent_scheduler.c:250, integration settings assertion updated), CONDITIONS_STALE 10, urgent tasks aborted by their own @conditions abort. The new transition scheduler_task_finish_conditions (task.c:315) and the two TASK_EVENT_CONDITIONS rows (task.c:155-157) are correct: retry -> RETRY after @retry after with no retry used, kept (one-off urgent included); fail -> FAILED, a one-off urgent task removed as TASK_REMOVE_FAILED, so URGENT_FAILED is counted. History stays PREEMPTED with the failed condition, and KIND=urgent for urgent runs. test_transition_table_matches_the_functions now covers the event. Unsafe hold, ABORT or delete during the stop change PRIVATE_DATA->stop, so finish_stop uses the ordinary path (conditions = stop == STOP_PREEMPT && stop_conditions). Persistence: one-off urgent tasks are not saved (persist.c:48), the same as after an unsafe retry; the urgent counters are saved as before. The run_scheduler_simulators.py workaround is removed, and the aux simulator source confirms CLEAR at its defaults (sky -15 C, CLEAR below -10). Runs: all 13 scheduler unit suites pass; make test-unit passes; test-agent-scheduler 282 run, 282 passed; run_scheduler_simulators.py 12 passed, 0 failed, with Windy running without @transparency. Build artifacts and reports cleaned.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T10:58:19.018504Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T11:10:33.757380Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Defects: (1) indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c:947: @conditions abort is checked without the pause guard, so it aborts a paused run. The design (SCHEDULER.md, Sky condition constraints, During a run) says abort happens 'like a preemption', and a preemption is held during the pause (exec.c:957-958; SCHEDULER.md Pause: 'An urgent task submitted during the pause waits for the resume'). The pause section and the new 'During a run' text say nothing about it, and no test covers it. Fix: either add !PRIVATE_DATA->paused (the abort follows after the resume if the failure is still settled), or keep the behaviour and document it in Pause next to the unsafe hold. Add an integration case either way. (2) SCHEDULER.md:56 ('Only an urgent task interrupts a running non-urgent task') and SCHEDULER.md:1046 ('While a task is running, the agent checks ... only whether an urgent task is pending') are now false, because @conditions abort also interrupts a run. Update both. Verified correct: keys, defaults, ranges and hook rejection (header.c); missing or stale transparency counts as clear and a missing sky or seeing reading passes; eligibility after the sky constraints with the design's reasons; urgent tasks are gated; hold and stale (CONDITIONS_HOLD 0-60/0.1/5, CONDITIONS_STALE 1-120/10, saved); seeing x X^0.6 with the interpolated target airmass and as is without @target; the plan's persistence (blocked, airmass limit, start after hold) and the trigger on a settled verdict; abort as STOP_PREEMPT with @preempted; the lookahead untouched; no safety coupling. Concurrency: observed->conditions is guarded by observed->mutex, and the tracks and PRIVATE_DATA->conditions are used by the handler only. Unchanged behaviour: with no readings every track passes with since=0, so available_from is unchanged; seeing_airmass=0 and conditions_blocked=false keep simulate/vis unchanged. Project files and formatting OK. Tests: unit at 7a16f42b2 passed (recorded check); I ran make"
+        },
+        {
+          "at": "2026-12-07T12:18:09.679175Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T12:18:09.679199Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 53ce75080 against 7a16f42b2. Both earlier defects are fixed: exec.c:949 now has !PRIVATE_DATA->paused, so a paused run is aborted at the resume if the failure is still settled (integration case sky_conditions_abort_waits_for_the_resume), and SCHEDULER.md principle 56 and the running-task check text now mention @conditions abort. Owner decisions are applied and documented consistently in SCHEDULER.md, PROPERTIES.md and INDIGO_SCHEDULER_GUIDE.md: CONDITIONS_HOLD default 10 (indigo_agent_scheduler.c:250, integration settings assertion updated), CONDITIONS_STALE 10, urgent tasks aborted by their own @conditions abort. The new transition scheduler_task_finish_conditions (task.c:315) and the two TASK_EVENT_CONDITIONS rows (task.c:155-157) are correct: retry -> RETRY after @retry after with no retry used, kept (one-off urgent included); fail -> FAILED, a one-off urgent task removed as TASK_REMOVE_FAILED, so URGENT_FAILED is counted. History stays PREEMPTED with the failed condition, and KIND=urgent for urgent runs. test_transition_table_matches_the_functions now covers the event. Unsafe hold, ABORT or delete during the stop change PRIVATE_DATA->stop, so finish_stop uses the ordinary path (conditions = stop == STOP_PREEMPT && stop_conditions). Persistence: one-off urgent tasks are not saved (persist.c:48), the same as after an unsafe retry; the urgent counters are saved as before. The run_scheduler_simulators.py workaround is removed, and the aux simulator source confirms CLEAR at its defaults (sky -15 C, CLEAR below -10). Runs: all 13 scheduler unit suites pass; make test-unit passes; test-agent-scheduler 282 run, 282 passed; run_scheduler_simulators.py 12 passed, 0 failed, with Windy running without @transparency. Build artifacts and reports cleaned."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 53ce75080 against 7a16f42b2. Both earlier defects are fixed: exec.c:949 now has !PRIVATE_DATA->paused, so a paused run is aborted at the resume if the failure is still settled (integration case sky_conditions_abort_waits_for_the_resume), and SCHEDULER.md principle 56 and the running-task check text now mention @conditions abort. Owner decisions are applied and documented consistently in SCHEDULER.md, PROPERTIES.md and INDIGO_SCHEDULER_GUIDE.md: CONDITIONS_HOLD default 10 (indigo_agent_scheduler.c:250, integration settings assertion updated), CONDITIONS_STALE 10, urgent tasks aborted by their own @conditions abort. The new transition scheduler_task_finish_conditions (task.c:315) and the two TASK_EVENT_CONDITIONS rows (task.c:155-157) are correct: retry -> RETRY after @retry after with no retry used, kept (one-off urgent included); fail -> FAILED, a one-off urgent task removed as TASK_REMOVE_FAILED, so URGENT_FAILED is counted. History stays PREEMPTED with the failed condition, and KIND=urgent for urgent runs. test_transition_table_matches_the_functions now covers the event. Unsafe hold, ABORT or delete during the stop change PRIVATE_DATA->stop, so finish_stop uses the ordinary path (conditions = stop == STOP_PREEMPT && stop_conditions). Persistence: one-off urgent tasks are not saved (persist.c:48), the same as after an unsafe retry; the urgent counters are saved as before. The run_scheduler_simulators.py workaround is removed, and the aux simulator source confirms CLEAR at its defaults (sky -15 C, CLEAR below -10). Runs: all 13 scheduler unit suites pass; make test-unit passes; test-agent-scheduler 282 run, 282 passed; run_scheduler_simulators.py 12 passed, 0 failed, with Windy running without @transparency. Build artifacts and reports cleaned.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "high",
+      "metrics": {
+        "duration_ms": 734738.9,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e7c519e4-495f-45b6-8783-9ff882bbceb2",
+      "event": "ticket/created",
+      "at": "2026-12-07T10:13:22.696172Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "c7f0f9ee-d4a5-4e72-be1f-80e0f8eb0284",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T10:13:26.390426Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a0b59bbd-372b-4e40-b22e-2c187076ec77",
+      "event": "task/progress",
+      "at": "2026-12-07T10:13:35.629170Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Implementation started on branch ticket/7c344f70-0ae5-474f-91e6-4fb52f535e6e"
+    },
+    {
+      "event_id": "ee079906-9613-412d-84bf-a74c9359a2eb",
+      "event": "ticket/started",
+      "at": "2026-12-07T10:13:35.629876Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/7c344f70-0ae5-474f-91e6-4fb52f535e6e",
+      "base": "scheduler_conditions"
+    },
+    {
+      "event_id": "ae798f92-b431-41bd-a076-3968c2423f0e",
+      "event": "task/progress",
+      "at": "2026-12-07T10:13:52.265851Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Implementer launched",
+      "attempt_id": "7202be0e-5cb3-45c3-be6e-6e0aeab95268",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "9d1927c1-2ae7-4a7c-8cd8-9987abefb831",
+      "event": "task/progress",
+      "at": "2026-12-07T10:19:40.332639Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Implementing header keys, conditions module and observation of AUX_CLOUD/AUX_WEATHER"
+    },
+    {
+      "event_id": "2df5d62c-8384-4bb3-a89d-59d9f21d94a5",
+      "event": "task/progress",
+      "at": "2026-12-07T10:25:41.481054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Core code compiles; running existing scheduler unit suites"
+    },
+    {
+      "event_id": "e6872ed0-8011-4ebb-a792-0390de1cb364",
+      "event": "task/progress",
+      "at": "2026-12-07T10:25:41.594454Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Core code compiles; running existing scheduler unit suites"
+    },
+    {
+      "event_id": "f8a70710-4f3a-4481-96d7-dc46e132b479",
+      "event": "task/progress",
+      "at": "2026-12-07T10:30:53.067233Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Unit tests added and green; building the scheduler integration suite"
+    },
+    {
+      "event_id": "231670b4-03c7-40f4-9748-56c6db0f7fed",
+      "event": "ticket/note",
+      "at": "2026-12-07T10:38:35.121530Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open points for the owner (implementer): (1) Confirm the defaults CONDITIONS_HOLD 5 min (0-60, step 0.1) and CONDITIONS_STALE 10 min (1-120). (2) @conditions abort is not applied to urgent tasks, since nothing preempts an urgent task and a one-off urgent task would be removed by the PREEMPT transition; confirm. (3) AUX_WEATHER in Alert makes both SKY_BRIGHTNESS and SEEING invalid, also when one comes from a fresh source (the Auxiliary Agent marks the whole property). (4) The Weather Station Simulator of indigo_aux_simulator reports CLOUDY at its default sky temperature (-15 C vs CLEAR threshold -15), so default-transparency tasks wait with it selected; the opt-in run_scheduler_simulators.py Windy task got @transparency any; the simulator acceptance test was not run. (5) indigo_docs/INDIGO_SCHEDULER_GUIDE.md does not describe the new keys yet (out of scope here). (6) Release notes must mention that tasks without @transparency now wait under CLOUDY/OVERCAST when a cloud sensor is configured.",
+      "tokens": null
+    },
+    {
+      "event_id": "b254ac64-7c4c-4916-bf29-c781b8745b65",
+      "event": "task/progress",
+      "at": "2026-12-07T10:40:12.053628Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Running integration cases: sky_conditions_*, strategy_defaults_to_compact, settings persistence"
+    },
+    {
+      "event_id": "e2f3c6e9-298d-4221-b5f4-f053f7b442f4",
+      "event": "task/progress",
+      "at": "2026-12-07T10:51:10.048643Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "58fee318-56c7-4adb-96ed-60ca9f6f6d52",
+      "event": "task/progress",
+      "at": "2026-12-07T10:51:10.118874Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "edb0bd8e-6e77-4838-b4e2-400f7cffa5cb",
+      "event": "task/progress",
+      "at": "2026-12-07T10:51:10.123556Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "048cfd40-05ff-46f0-8c0c-e09fe28eaab5",
+      "event": "task/progress",
+      "at": "2026-12-07T10:57:32.396448Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "705f7c12-b1b9-46ff-b182-17762b07ca8a",
+      "event": "check/passed",
+      "at": "2026-12-07T10:57:32.401343Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7a16f42b2d241c4fac9c8b9f61f308c08d73ad03",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d2415ec3-9e89-49eb-b947-8b129eb73c79",
+      "event": "task/progress",
+      "at": "2026-12-07T10:57:38.091248Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "flow check passed (whitespace, unit); integration 279/279; implementation done"
+    },
+    {
+      "event_id": "39e7abdd-91d2-4153-bad1-6e7c87f7431f",
+      "event": "task/progress",
+      "at": "2026-12-07T10:58:19.018574Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "text": "Review started"
+    },
+    {
+      "event_id": "99b91ac7-a8ee-43ff-a2e9-8176a90ee0a9",
+      "event": "review/started",
+      "at": "2026-12-07T10:58:19.019208Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "a3520e0d-339c-42e2-901e-56373ab33ad8",
+      "event": "task/progress",
+      "at": "2026-12-07T10:58:24.131524Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "text": "Reviewer launched",
+      "attempt_id": "93352a79-f600-4032-987c-77dc8143789d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cf1b9867-cc72-4ba1-a3ce-98bef72718cd",
+      "event": "task/progress",
+      "at": "2026-12-07T11:00:55.767178Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "text": "Running scheduler unit suites and test-agent-scheduler integration test"
+    },
+    {
+      "event_id": "bafe9ef9-ea84-42da-9f8d-363f7c6ef14d",
+      "event": "task/progress",
+      "at": "2026-12-07T11:10:33.757457Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "91545407-0b3a-48c6-a6d7-d0451a879766",
+      "event": "task/progress",
+      "at": "2026-12-07T11:10:33.757494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "36f4b8f4-66a8-4597-ba34-9c02db7fbb3d",
+      "event": "review/changes_requested",
+      "at": "2026-12-07T11:10:33.758415Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "7a16f42b2d241c4fac9c8b9f61f308c08d73ad03"
+    },
+    {
+      "event_id": "85e113ab-681e-4b86-ac03-73ec177131ba",
+      "event": "ticket/note",
+      "at": "2026-12-07T11:39:49.769539Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions (2026-12-07) after review 1: (1) Pause: @conditions abort does NOT abort a paused run; a failure still settled after the resume aborts the run then (option A); document in the Pause section and add an integration case. (2) Fix the two SCHEDULER.md statements that only an urgent task interrupts a run, and update the user guide indigo_docs/INDIGO_SCHEDULER_GUIDE.md with the new keys, settings, waiting reasons and behaviour. (3) Defaults: CONDITIONS_HOLD 10 min, CONDITIONS_STALE 10 min (ranges unchanged). (4) Urgent tasks ARE aborted by their own @conditions abort, like other tasks; @preempted decides: with retry the task is kept (also a one-off urgent task) and retried, with fail it fails (a one-off urgent one removed and counted in URGENT_FAILED, as for the unsafe hold). Make the preempt transition handle this, document and test it. (5) AUX_WEATHER in Alert invalidating both readings: accepted. (6) The aux simulator default sky will be clear (separate ticket on the same base branch); drop the '@transparency any' workaround from run_scheduler_simulators.py. (7) Other implementer choices (no hold at startup, last reading kept until stale, other replans use readings at once) accepted.",
+      "tokens": null
+    },
+    {
+      "event_id": "fef94395-4ebd-4cbc-810a-8cf9a8063fa4",
+      "event": "task/progress",
+      "at": "2026-12-07T11:39:57.212304Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Implementer resumed for review round 1 and owner decisions",
+      "attempt_id": "a4272497-4051-4605-a9bb-e05f9f77755a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a72c6058-3cae-4f4e-a587-7acc418ebf17",
+      "event": "task/progress",
+      "at": "2026-12-07T11:41:19.607205Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Running integration cases sky_conditions_* and strategy defaults after review fixes"
+    },
+    {
+      "event_id": "68c0dcee-920a-40a5-bcd4-b52650205217",
+      "event": "task/progress",
+      "at": "2026-12-07T11:51:41.951972Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Review fixes done; integration 282/282; running flow check"
+    },
+    {
+      "event_id": "4dfe6c32-f80d-445b-864f-73b4c5ac4513",
+      "event": "task/progress",
+      "at": "2026-12-07T11:51:42.292134Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6a26c84c-3d19-48d7-b440-c6e348ea8aa8",
+      "event": "task/progress",
+      "at": "2026-12-07T11:51:42.362979Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2f26dae1-73bf-4687-8e7b-b97636d258cf",
+      "event": "task/progress",
+      "at": "2026-12-07T11:51:42.368128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "87ec4a22-298c-44de-ad56-e79de7108102",
+      "event": "task/progress",
+      "at": "2026-12-07T11:57:37.446513Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9ef5641e-02d5-46ef-b062-4bd7482f497d",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "3eec75b3-8b50-460e-b4ff-454fa38a6daf",
+      "event": "check/passed",
+      "at": "2026-12-07T11:57:37.453198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "53ce7508006433db3458de4fa87fafd12e4e42a3",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "54d562b1-c4d6-46d9-b669-897cba1115ff",
+      "event": "task/progress",
+      "at": "2026-12-07T11:58:08.142310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "text": "Re-review launched",
+      "attempt_id": "93352a79-f600-4032-987c-77dc8143789d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "783c7458-d4d1-4589-9b59-3b1a78d5770c",
+      "event": "task/progress",
+      "at": "2026-12-07T11:58:57.592968Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "text": "Re-review: running unit suite and test-agent-scheduler"
+    },
+    {
+      "event_id": "39fa476b-90b3-4210-8d0b-3c1e1287eca8",
+      "event": "task/progress",
+      "at": "2026-12-07T12:13:35.917791Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "text": "Building indigo_server and simulator drivers for run_scheduler_simulators.py"
+    },
+    {
+      "event_id": "431aac23-85a2-487a-bead-2531b7205988",
+      "event": "task/progress",
+      "at": "2026-12-07T12:18:09.679263Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "81bdc2f3-452a-41b1-b5ee-48418d67cc9a",
+      "event": "review/passed",
+      "at": "2026-12-07T12:18:09.679965Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "68f88ff7-9ef1-4333-89d9-6d1be9e96984",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "53ce7508006433db3458de4fa87fafd12e4e42a3"
+    },
+    {
+      "event_id": "e8874221-1f07-42af-8c36-58f00e95b461",
+      "event": "ticket/closed",
+      "at": "2026-12-07T12:23:46.481243Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T12:23:46.481196Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "6ee12b95b1dca3238d40a18d346d92a274f6ebff"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "high",
+  "flow": {
+    "profile": "simple",
+    "base": "scheduler_conditions",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7a16f42b2d241c4fac9c8b9f61f308c08d73ad03",
+        "tree": "9a6429dfe75c3e67eac45ec7391805ed55b31781",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T10:51:10.118152Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/7c344f70-0ae5-474f-91e6-4fb52f535e6e/9a6429dfe75c-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "7a16f42b2d241c4fac9c8b9f61f308c08d73ad03",
+        "tree": "9a6429dfe75c3e67eac45ec7391805ed55b31781",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T10:57:32.395690Z",
+        "duration_s": 382.3,
+        "log": "/tmp/factory-flow/7c344f70-0ae5-474f-91e6-4fb52f535e6e/9a6429dfe75c-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "53ce7508006433db3458de4fa87fafd12e4e42a3",
+        "tree": "1e0940d9e1525d0a59225b87d945a2e0312e590b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T11:51:42.362037Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/7c344f70-0ae5-474f-91e6-4fb52f535e6e/1e0940d9e152-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "53ce7508006433db3458de4fa87fafd12e4e42a3",
+        "tree": "1e0940d9e1525d0a59225b87d945a2e0312e590b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T11:57:37.444293Z",
+        "duration_s": 355.1,
+        "log": "/tmp/factory-flow/7c344f70-0ae5-474f-91e6-4fb52f535e6e/1e0940d9e152-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Defects: (1) indigo_drivers/agent_scheduler/indigo_agent_scheduler_exec.c:947: @conditions abort is checked without the pause guard, so it aborts a paused run. The design (SCHEDULER.md, Sky condition constraints, During a run) says abort happens 'like a preemption', and a preemption is held during the pause (exec.c:957-958; SCHEDULER.md Pause: 'An urgent task submitted during the pause waits for the resume'). The pause section and the new 'During a run' text say nothing about it, and no test covers it. Fix: either add !PRIVATE_DATA->paused (the abort follows after the resume if the failure is still settled), or keep the behaviour and document it in Pause next to the unsafe hold. Add an integration case either way. (2) SCHEDULER.md:56 ('Only an urgent task interrupts a running non-urgent task') and SCHEDULER.md:1046 ('While a task is running, the agent checks ... only whether an urgent task is pending') are now false, because @conditions abort also interrupts a run. Update both. Verified correct: keys, defaults, ranges and hook rejection (header.c); missing or stale transparency counts as clear and a missing sky or seeing reading passes; eligibility after the sky constraints with the design's reasons; urgent tasks are gated; hold and stale (CONDITIONS_HOLD 0-60/0.1/5, CONDITIONS_STALE 1-120/10, saved); seeing x X^0.6 with the interpolated target airmass and as is without @target; the plan's persistence (blocked, airmass limit, start after hold) and the trigger on a settled verdict; abort as STOP_PREEMPT with @preempted; the lookahead untouched; no safety coupling. Concurrency: observed->conditions is guarded by observed->mutex, and the tracks and PRIVATE_DATA->conditions are used by the handler only. Unchanged behaviour: with no readings every track passes with since=0, so available_from is unchanged; seeing_airmass=0 and conditions_blocked=false keep simulate/vis unchanged. Project files and formatting OK. Tests: unit at 7a16f42b2 passed (recorded check); I ran make -C indigo_test test-agent-scheduler: 279 run, 279 passed. The new unit tests assert exact reasons, times and verdict flips and can fail.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "7a16f42b2d241c4fac9c8b9f61f308c08d73ad03",
+        "tree": "9a6429dfe75c3e67eac45ec7391805ed55b31781",
+        "at": "2026-12-07T11:10:33.757353Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 53ce75080 against 7a16f42b2. Both earlier defects are fixed: exec.c:949 now has !PRIVATE_DATA->paused, so a paused run is aborted at the resume if the failure is still settled (integration case sky_conditions_abort_waits_for_the_resume), and SCHEDULER.md principle 56 and the running-task check text now mention @conditions abort. Owner decisions are applied and documented consistently in SCHEDULER.md, PROPERTIES.md and INDIGO_SCHEDULER_GUIDE.md: CONDITIONS_HOLD default 10 (indigo_agent_scheduler.c:250, integration settings assertion updated), CONDITIONS_STALE 10, urgent tasks aborted by their own @conditions abort. The new transition scheduler_task_finish_conditions (task.c:315) and the two TASK_EVENT_CONDITIONS rows (task.c:155-157) are correct: retry -> RETRY after @retry after with no retry used, kept (one-off urgent included); fail -> FAILED, a one-off urgent task removed as TASK_REMOVE_FAILED, so URGENT_FAILED is counted. History stays PREEMPTED with the failed condition, and KIND=urgent for urgent runs. test_transition_table_matches_the_functions now covers the event. Unsafe hold, ABORT or delete during the stop change PRIVATE_DATA->stop, so finish_stop uses the ordinary path (conditions = stop == STOP_PREEMPT && stop_conditions). Persistence: one-off urgent tasks are not saved (persist.c:48), the same as after an unsafe retry; the urgent counters are saved as before. The run_scheduler_simulators.py workaround is removed, and the aux simulator source confirms CLEAR at its defaults (sky -15 C, CLEAR below -10). Runs: all 13 scheduler unit suites pass; make test-unit passes; test-agent-scheduler 282 run, 282 passed; run_scheduler_simulators.py 12 passed, 0 failed, with Windy running without @transparency. Build artifacts and reports cleaned.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "53ce7508006433db3458de4fa87fafd12e4e42a3",
+        "tree": "1e0940d9e1525d0a59225b87d945a2e0312e590b",
+        "at": "2026-12-07T12:18:09.679142Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-07T10:38:35.120748Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open points for the owner (implementer): (1) Confirm the defaults CONDITIONS_HOLD 5 min (0-60, step 0.1) and CONDITIONS_STALE 10 min (1-120). (2) @conditions abort is not applied to urgent tasks, since nothing preempts an urgent task and a one-off urgent task would be removed by the PREEMPT transition; confirm. (3) AUX_WEATHER in Alert makes both SKY_BRIGHTNESS and SEEING invalid, also when one comes from a fresh source (the Auxiliary Agent marks the whole property). (4) The Weather Station Simulator of indigo_aux_simulator reports CLOUDY at its default sky temperature (-15 C vs CLEAR threshold -15), so default-transparency tasks wait with it selected; the opt-in run_scheduler_simulators.py Windy task got @transparency any; the simulator acceptance test was not run. (5) indigo_docs/INDIGO_SCHEDULER_GUIDE.md does not describe the new keys yet (out of scope here). (6) Release notes must mention that tasks without @transparency now wait under CLOUDY/OVERCAST when a cloud sensor is configured.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-07T11:39:49.768569Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions (2026-12-07) after review 1: (1) Pause: @conditions abort does NOT abort a paused run; a failure still settled after the resume aborts the run then (option A); document in the Pause section and add an integration case. (2) Fix the two SCHEDULER.md statements that only an urgent task interrupts a run, and update the user guide indigo_docs/INDIGO_SCHEDULER_GUIDE.md with the new keys, settings, waiting reasons and behaviour. (3) Defaults: CONDITIONS_HOLD 10 min, CONDITIONS_STALE 10 min (ranges unchanged). (4) Urgent tasks ARE aborted by their own @conditions abort, like other tasks; @preempted decides: with retry the task is kept (also a one-off urgent task) and retried, with fail it fails (a one-off urgent one removed and counted in URGENT_FAILED, as for the unsafe hold). Make the preempt transition handle this, document and test it. (5) AUX_WEATHER in Alert invalidating both readings: accepted. (6) The aux simulator default sky will be clear (separate ticket on the same base branch); drop the '@transparency any' workaround from run_scheduler_simulators.py. (7) Other implementer choices (no hold at startup, last reading kept until stale, other replans use readings at once) accepted.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "6ee12b95b1dca3238d40a18d346d92a274f6ebff",
+      "tree": "1e0940d9e1525d0a59225b87d945a2e0312e590b",
+      "base": "scheduler_conditions",
+      "at": "2026-12-07T12:23:46.179077Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T10:13:22.695522Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T10:13:26.390345Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 7474049.984,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 46,
+    "sha256": "8e2a0af55d8d6adccccf089cbca69431e4af1ffbb31547e6906965bd941a71fc"
+  }
+}
