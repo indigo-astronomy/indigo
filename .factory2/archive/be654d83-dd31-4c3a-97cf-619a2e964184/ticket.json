@@ -1,0 +1,410 @@
+{
+  "schema_version": 1,
+  "ticket_id": "be654d83-dd31-4c3a-97cf-619a2e964184",
+  "revision": 15,
+  "title": "indigo_aux_joystick: fake HID tests bypassed by fortified open() on Ubuntu, recorded simulator run",
+  "description": "Interactive simulator run of aux drivers (owner request 2026-12-06): test_aux_joystick_hid fails 0/14 on Linux x64 because Ubuntu gcc enables _FORTIFY_SOURCE by default and the fortified open() calls the real open (nm shows U open), bypassing joystick_test_open; the driver then scans the real /dev/input/js0. Owner-approved fix: add -U_FORTIFY_SOURCE to JOYSTICK_HID_TEST_REPLACEMENTS in indigo_test/Makefile with a comment like AUX_RPIO_SYSFS_TEST_REPLACEMENTS. Test-only, no driver version bump. Verified beforehand with a command-line override: 14/14. Final recorded run: python3 tools/run_driver_test.py aux_joystick (README Testing + TEST_SUMMARY.md).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T04:47:42.088411Z",
+  "status": "closed",
+  "branch": "ticket/be654d83-dd31-4c3a-97cf-619a2e964184",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "eeb2ea00-b97d-462c-a81c-79070837e92b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "eddd0c7f-03e7-4d65-850f-9d897b33505d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T04:47:52.306806Z",
+          "last_activity_at": "2026-12-07T05:01:17.260550Z",
+          "ended_at": "2026-12-07T05:01:17.260550Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 804953.744,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T04:47:52.306806Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/be654d83-dd31-4c3a-97cf-619a2e964184"
+        },
+        {
+          "at": "2026-12-07T05:01:17.260550Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 804953.744,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "c85e3998-36f0-422a-9bea-d82470524cee",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "e0819983-66bc-4d0a-bbcf-2a58c5965702",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T05:01:17.260582Z",
+          "last_activity_at": "2026-12-07T05:05:01.694639Z",
+          "ended_at": "2026-12-07T05:05:01.694639Z",
+          "outcome": {
+            "summary": "Makefile:2263-2266 adds -U_FORTIFY_SOURCE to JOYSTICK_HID_TEST_REPLACEMENTS, same as the AUX_RPIO_SYSFS_TEST_REPLACEMENTS fix (comment copied, accurate). Both aux_joystick_hid.o and the asan object use JOYSTICK_HID_TEST_CFLAGS. nm -u on the rebuilt aux_joystick_hid.o shows no real open/read/ioctl/fcntl or *_chk symbols, only __stack_chk_fail, so no fortified call still bypasses a fake. README/TEST_SUMMARY lines are the run_driver_test.py record (linux x64 fake SDK 14/14). Test-only, no version bump needed. Note (pre-existing, not blocking): the aux_joystick_hid*.o rules do not depend on Makefile, so an existing object is not rebuilt automatically after this flag change.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 224434.057,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T05:01:17.260582Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T05:05:01.694639Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Makefile:2263-2266 adds -U_FORTIFY_SOURCE to JOYSTICK_HID_TEST_REPLACEMENTS, same as the AUX_RPIO_SYSFS_TEST_REPLACEMENTS fix (comment copied, accurate). Both aux_joystick_hid.o and the asan object use JOYSTICK_HID_TEST_CFLAGS. nm -u on the rebuilt aux_joystick_hid.o shows no real open/read/ioctl/fcntl or *_chk symbols, only __stack_chk_fail, so no fortified call still bypasses a fake. README/TEST_SUMMARY lines are the run_driver_test.py record (linux x64 fake SDK 14/14). Test-only, no version bump needed. Note (pre-existing, not blocking): the aux_joystick_hid*.o rules do not depend on Makefile, so an existing object is not rebuilt automatically after this flag change."
+        }
+      ],
+      "result": {
+        "summary": "Makefile:2263-2266 adds -U_FORTIFY_SOURCE to JOYSTICK_HID_TEST_REPLACEMENTS, same as the AUX_RPIO_SYSFS_TEST_REPLACEMENTS fix (comment copied, accurate). Both aux_joystick_hid.o and the asan object use JOYSTICK_HID_TEST_CFLAGS. nm -u on the rebuilt aux_joystick_hid.o shows no real open/read/ioctl/fcntl or *_chk symbols, only __stack_chk_fail, so no fortified call still bypasses a fake. README/TEST_SUMMARY lines are the run_driver_test.py record (linux x64 fake SDK 14/14). Test-only, no version bump needed. Note (pre-existing, not blocking): the aux_joystick_hid*.o rules do not depend on Makefile, so an existing object is not rebuilt automatically after this flag change.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 224434.057,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "58bbeeb2-e910-48c7-a4a4-40c235f51817",
+      "event": "ticket/created",
+      "at": "2026-12-07T04:47:42.089261Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2a136b24-948b-4283-ae0b-754719a42a19",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T04:47:42.382507Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "faed4ca4-a028-4c38-9091-9a4abaeff172",
+      "event": "task/progress",
+      "at": "2026-12-07T04:47:52.306977Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eeb2ea00-b97d-462c-a81c-79070837e92b",
+      "text": "Implementation started on branch ticket/be654d83-dd31-4c3a-97cf-619a2e964184"
+    },
+    {
+      "event_id": "fa1c1d2e-720a-4652-8c9c-b310129105b7",
+      "event": "ticket/started",
+      "at": "2026-12-07T04:47:52.308091Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/be654d83-dd31-4c3a-97cf-619a2e964184",
+      "base": "master"
+    },
+    {
+      "event_id": "2a445495-c938-47cc-96d3-f486be9ce4d1",
+      "event": "task/progress",
+      "at": "2026-12-07T04:48:19.948155Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eeb2ea00-b97d-462c-a81c-79070837e92b",
+      "text": "Coordinator applied the test fix; building and running aux_joystick",
+      "attempt_id": "eddd0c7f-03e7-4d65-850f-9d897b33505d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "72b7a4e9-19c7-4eaf-b09b-80d89c8902ac",
+      "event": "task/progress",
+      "at": "2026-12-07T04:53:47.053319Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eeb2ea00-b97d-462c-a81c-79070837e92b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3b153ab0-215a-4d95-9113-b40f944d9c72",
+      "event": "task/progress",
+      "at": "2026-12-07T04:53:47.082802Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eeb2ea00-b97d-462c-a81c-79070837e92b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d647b59e-cb8e-4da6-b0cc-c39bfd678694",
+      "event": "task/progress",
+      "at": "2026-12-07T04:53:47.087751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eeb2ea00-b97d-462c-a81c-79070837e92b",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "cdc520ed-9b8a-4983-b6a7-4a90d618b7ae",
+      "event": "task/progress",
+      "at": "2026-12-07T05:00:59.130059Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "eeb2ea00-b97d-462c-a81c-79070837e92b",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ce660e12-4c4c-4d36-96ef-bdf5969c7b3c",
+      "event": "check/passed",
+      "at": "2026-12-07T05:00:59.140329Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f3caac2df86006a6897caf335659caf390c67234",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d2237bc8-e812-40a7-bcce-ec35e055c973",
+      "event": "task/progress",
+      "at": "2026-12-07T05:01:17.260645Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c85e3998-36f0-422a-9bea-d82470524cee",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7fb2a893-def0-45db-ad37-dd85349a3cf2",
+      "event": "review/started",
+      "at": "2026-12-07T05:01:17.261221Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "19ea2dfb-b53c-427e-bb49-40e56cd2f484",
+      "event": "task/progress",
+      "at": "2026-12-07T05:01:17.406618Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c85e3998-36f0-422a-9bea-d82470524cee",
+      "text": "Reviewer launched",
+      "attempt_id": "e0819983-66bc-4d0a-bbcf-2a58c5965702",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "2f215a68-64c6-4ec0-af54-69ed9dee9e33",
+      "event": "task/progress",
+      "at": "2026-12-07T05:05:01.694716Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c85e3998-36f0-422a-9bea-d82470524cee",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "54ce85ed-6ca4-452a-815b-32100617289e",
+      "event": "review/passed",
+      "at": "2026-12-07T05:05:01.695350Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c85e3998-36f0-422a-9bea-d82470524cee",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f3caac2df86006a6897caf335659caf390c67234"
+    },
+    {
+      "event_id": "51910cab-d3f9-4b77-9a53-af74a1093437",
+      "event": "ticket/note",
+      "at": "2026-12-07T05:06:40.943543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reviewer observation, owner chose a note: the aux_joystick_hid*.o rules in indigo_test/Makefile do not depend on the Makefile, so an existing build directory keeps the old object until it is removed; fresh worktrees are unaffected.",
+      "tokens": null
+    },
+    {
+      "event_id": "dfad2ffb-cc00-4828-813b-23a00d44d843",
+      "event": "ticket/closed",
+      "at": "2026-12-07T05:06:41.484976Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T05:06:41.484925Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "bd8ba24af8dafe0297c4aa7ca25da71710d44c47"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f3caac2df86006a6897caf335659caf390c67234",
+        "tree": "27cb6f555f90ff99dc6d1366d728a93726f0979d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T04:53:47.081765Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/be654d83-dd31-4c3a-97cf-619a2e964184/27cb6f555f90-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f3caac2df86006a6897caf335659caf390c67234",
+        "tree": "27cb6f555f90ff99dc6d1366d728a93726f0979d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T05:00:59.126556Z",
+        "duration_s": 432.0,
+        "log": "/tmp/factory-flow/be654d83-dd31-4c3a-97cf-619a2e964184/27cb6f555f90-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Makefile:2263-2266 adds -U_FORTIFY_SOURCE to JOYSTICK_HID_TEST_REPLACEMENTS, same as the AUX_RPIO_SYSFS_TEST_REPLACEMENTS fix (comment copied, accurate). Both aux_joystick_hid.o and the asan object use JOYSTICK_HID_TEST_CFLAGS. nm -u on the rebuilt aux_joystick_hid.o shows no real open/read/ioctl/fcntl or *_chk symbols, only __stack_chk_fail, so no fortified call still bypasses a fake. README/TEST_SUMMARY lines are the run_driver_test.py record (linux x64 fake SDK 14/14). Test-only, no version bump needed. Note (pre-existing, not blocking): the aux_joystick_hid*.o rules do not depend on Makefile, so an existing object is not rebuilt automatically after this flag change.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f3caac2df86006a6897caf335659caf390c67234",
+        "tree": "27cb6f555f90ff99dc6d1366d728a93726f0979d",
+        "at": "2026-12-07T05:05:01.694613Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-07T05:06:40.942940Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reviewer observation, owner chose a note: the aux_joystick_hid*.o rules in indigo_test/Makefile do not depend on the Makefile, so an existing build directory keeps the old object until it is removed; fresh worktrees are unaffected.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "bd8ba24af8dafe0297c4aa7ca25da71710d44c47",
+      "tree": "27cb6f555f90ff99dc6d1366d728a93726f0979d",
+      "base": "master",
+      "at": "2026-12-07T05:06:41.162112Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T04:47:42.088411Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T04:47:42.382474Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1029387.801,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 21,
+    "sha256": "336e48ba17faddf9025627bbc57d63c1c34659caadc647f4c7b4f65fd48a3124"
+  }
+}
