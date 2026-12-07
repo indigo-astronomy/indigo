@@ -1,0 +1,457 @@
+{
+  "schema_version": 1,
+  "ticket_id": "2ed548a6-9772-4dc3-8b4a-d0f2c1d03592",
+  "revision": 16,
+  "title": "indigo_aux_sqm: failed-poll recovery test waits only as long as the 10 s poll interval, recorded simulator run",
+  "description": "Interactive simulator run of aux drivers (owner request 2026-12-06): a_failed_poll_recovers_and_polling_stops_on_disconnect in indigo_test/integration/test_aux_sqm_simulator.c fails deterministically (5/5) at line 425: wait_for_property_state_after() gives up after about 10 s, the driver polls every 10 s plus the command time, so the recovering OK poll arrives just after the wait. Owner-approved fix: before the state checks at lines 422 and 425 wait for the next poll with wait_for_events(&simulator, \"r\", 1, SQM_POLL_SECONDS + 5) (pattern of lines 396-397). Test-only, no driver version bump. Final recorded run: python3 tools/run_driver_test.py aux_sqm (README Testing + TEST_SUMMARY.md).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-07T04:47:42.235975Z",
+  "status": "closed",
+  "branch": "ticket/2ed548a6-9772-4dc3-8b4a-d0f2c1d03592",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d9cf1eb7-8a57-4d5c-8bbe-689baafcb2b4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "fed01a90-3e23-484b-96c4-1f6104bb24d6",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T04:48:02.362580Z",
+          "last_activity_at": "2026-12-07T05:01:17.540433Z",
+          "ended_at": "2026-12-07T05:01:17.540433Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 795177.853,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T04:48:02.362580Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/2ed548a6-9772-4dc3-8b4a-d0f2c1d03592"
+        },
+        {
+          "at": "2026-12-07T05:01:17.540433Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 795177.853,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2d6323fe-43b4-4e43-a9da-f66834902dcb",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6ea768f6-25ad-47a8-a295-684f505a5b61",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T05:01:17.540467Z",
+          "last_activity_at": "2026-12-07T05:05:01.873449Z",
+          "ended_at": "2026-12-07T05:05:01.873449Z",
+          "outcome": {
+            "summary": "test_aux_sqm_simulator.c:422-430: waiting for the simulator's next 'r' (recorded before the reply, aux_sqm_simulator.c:318) before each state wait removes the race between the 10 s on_timer poll (indigo_aux_sqm.driver:90) and the ~10 s wait_for_property_state_after. Recovery is still checked (ALERT, still connected, then OK). The second clear_events runs right after the ALERT poll, ~10 s before the next one, so it cannot drop it. Residual non-blocking window: a poll landing in the microseconds between arm_control and the first clear_events would consume the garbage and have its event erased; the test would then see OK and fail. Using wait_for_property_state_seen_after with property_state_revision(ALERT) would close it fully. Ran the binary twice: all passed. README/TEST_SUMMARY are the run record (11/11). Test-only, no version bump needed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 224332.982,
+          "tokens": null
+        },
+        {
+          "attempt_id": "9a4b1e88-9fc7-4777-b52e-ec445c0ec8d8",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-07T05:12:54.022778Z",
+          "last_activity_at": "2026-12-07T05:12:54.022809Z",
+          "ended_at": "2026-12-07T05:12:54.022809Z",
+          "outcome": {
+            "summary": "Re-review after owner-approved race fix. test_aux_sqm_simulator.c:420-430 snapshots property_state_revision(AUX_WEATHER, ALERT) and the 'r' count before arming, waits for polls+1 'r' and then wait_for_property_state_seen_after, so a garbage reply consumed by any poll after arming is detected through the per-state counter even if a later OK update overwrites it. The previous window between arm_control and clear_events is gone (that clear_events was removed). The second clear_events comes right after the ALERT poll, ~10 s before the next one, so it is safe. Recovery is still checked (ALERT, still connected, then OK). Theoretical microsecond residue, not blocking: a whole poll falling between event_count and the control-file write would satisfy polls+1 without consuming the garbage, leaving the ALERT on the next poll at the edge of the 10 s seen_after wait. Diff vs master after the merge: test change plus the aux_sqm README and TEST_SUMMARY record (2026-12-07 07:10 3.0.0.24 linux x64 simulator 11/11 OK). TEST_SUMMARY keeps the aux_joystick linux x64 14/14 line (line 84). Test-only, no version bump needed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.031,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T05:01:17.540467Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T05:05:01.873449Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "test_aux_sqm_simulator.c:422-430: waiting for the simulator's next 'r' (recorded before the reply, aux_sqm_simulator.c:318) before each state wait removes the race between the 10 s on_timer poll (indigo_aux_sqm.driver:90) and the ~10 s wait_for_property_state_after. Recovery is still checked (ALERT, still connected, then OK). The second clear_events runs right after the ALERT poll, ~10 s before the next one, so it cannot drop it. Residual non-blocking window: a poll landing in the microseconds between arm_control and the first clear_events would consume the garbage and have its event erased; the test would then see OK and fail. Using wait_for_property_state_seen_after with property_state_revision(ALERT) would close it fully. Ran the binary twice: all passed. README/TEST_SUMMARY are the run record (11/11). Test-only, no version bump needed."
+        },
+        {
+          "at": "2026-12-07T05:12:54.022778Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-07T05:12:54.022809Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review after owner-approved race fix. test_aux_sqm_simulator.c:420-430 snapshots property_state_revision(AUX_WEATHER, ALERT) and the 'r' count before arming, waits for polls+1 'r' and then wait_for_property_state_seen_after, so a garbage reply consumed by any poll after arming is detected through the per-state counter even if a later OK update overwrites it. The previous window between arm_control and clear_events is gone (that clear_events was removed). The second clear_events comes right after the ALERT poll, ~10 s before the next one, so it is safe. Recovery is still checked (ALERT, still connected, then OK). Theoretical microsecond residue, not blocking: a whole poll falling between event_count and the control-file write would satisfy polls+1 without consuming the garbage, leaving the ALERT on the next poll at the edge of the 10 s seen_after wait. Diff vs master after the merge: test change plus the aux_sqm README and TEST_SUMMARY record (2026-12-07 07:10 3.0.0.24 linux x64 simulator 11/11 OK). TEST_SUMMARY keeps the aux_joystick linux x64 14/14 line (line 84). Test-only, no version bump needed."
+        }
+      ],
+      "result": {
+        "summary": "Re-review after owner-approved race fix. test_aux_sqm_simulator.c:420-430 snapshots property_state_revision(AUX_WEATHER, ALERT) and the 'r' count before arming, waits for polls+1 'r' and then wait_for_property_state_seen_after, so a garbage reply consumed by any poll after arming is detected through the per-state counter even if a later OK update overwrites it. The previous window between arm_control and clear_events is gone (that clear_events was removed). The second clear_events comes right after the ALERT poll, ~10 s before the next one, so it is safe. Recovery is still checked (ALERT, still connected, then OK). Theoretical microsecond residue, not blocking: a whole poll falling between event_count and the control-file write would satisfy polls+1 without consuming the garbage, leaving the ALERT on the next poll at the edge of the 10 s seen_after wait. Diff vs master after the merge: test change plus the aux_sqm README and TEST_SUMMARY record (2026-12-07 07:10 3.0.0.24 linux x64 simulator 11/11 OK). TEST_SUMMARY keeps the aux_joystick linux x64 14/14 line (line 84). Test-only, no version bump needed.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 224333.013,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "1d812fb7-e43a-4fcf-99ea-c3583d7d17c8",
+      "event": "ticket/created",
+      "at": "2026-12-07T04:47:42.236585Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "92c02b93-5433-4a14-a103-1a600d53974f",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T04:47:52.564952Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a8aa172b-1cb2-4a28-a868-0e09a3621c8d",
+      "event": "task/progress",
+      "at": "2026-12-07T04:48:02.362809Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d9cf1eb7-8a57-4d5c-8bbe-689baafcb2b4",
+      "text": "Implementation started on branch ticket/2ed548a6-9772-4dc3-8b4a-d0f2c1d03592"
+    },
+    {
+      "event_id": "c31e8a7b-ccb1-4c8b-a6f8-1a318913105d",
+      "event": "ticket/started",
+      "at": "2026-12-07T04:48:02.363934Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/2ed548a6-9772-4dc3-8b4a-d0f2c1d03592",
+      "base": "master"
+    },
+    {
+      "event_id": "4cba53ec-7992-40a1-9ccb-28648cddfba5",
+      "event": "task/progress",
+      "at": "2026-12-07T04:50:13.389384Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d9cf1eb7-8a57-4d5c-8bbe-689baafcb2b4",
+      "text": "Coordinator applied the test fix; building and running aux_sqm",
+      "attempt_id": "fed01a90-3e23-484b-96c4-1f6104bb24d6",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6d82b4f4-fac2-4645-9d6b-2f2e780a120c",
+      "event": "task/progress",
+      "at": "2026-12-07T05:00:59.621895Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d9cf1eb7-8a57-4d5c-8bbe-689baafcb2b4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f7d8fdf5-912c-4254-83be-8d5f24857a63",
+      "event": "task/progress",
+      "at": "2026-12-07T05:00:59.637736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d9cf1eb7-8a57-4d5c-8bbe-689baafcb2b4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a7065819-1f76-40d7-8d40-527af6f14e8d",
+      "event": "check/passed",
+      "at": "2026-12-07T05:00:59.642586Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3f8d1cd4b8af46b23f9b2e5fd982b27cc5a15712",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "8e09242b-815c-4e84-a172-f93fcc2e0b31",
+      "event": "task/progress",
+      "at": "2026-12-07T05:01:17.540532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2d6323fe-43b4-4e43-a9da-f66834902dcb",
+      "text": "Review started"
+    },
+    {
+      "event_id": "9bc3e1d2-b223-41ad-ab91-cee447b946ca",
+      "event": "review/started",
+      "at": "2026-12-07T05:01:17.541072Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "1029262b-5aa7-43d7-8834-c888b367ca37",
+      "event": "task/progress",
+      "at": "2026-12-07T05:01:17.679566Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2d6323fe-43b4-4e43-a9da-f66834902dcb",
+      "text": "Reviewer launched",
+      "attempt_id": "6ea768f6-25ad-47a8-a295-684f505a5b61",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ab4cc3ff-ec73-497e-a93a-148a549f69f5",
+      "event": "task/progress",
+      "at": "2026-12-07T05:05:01.873525Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2d6323fe-43b4-4e43-a9da-f66834902dcb",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "017dd64b-5d65-4936-871c-13c0ec1905a0",
+      "event": "review/passed",
+      "at": "2026-12-07T05:05:01.874133Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2d6323fe-43b4-4e43-a9da-f66834902dcb",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3f8d1cd4b8af46b23f9b2e5fd982b27cc5a15712"
+    },
+    {
+      "event_id": "a5392289-6814-40fd-99cf-1039e4763a61",
+      "event": "task/progress",
+      "at": "2026-12-07T05:12:26.820950Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "43fabad1-bc9c-45a1-bd2b-91612096dc6f",
+      "event": "task/progress",
+      "at": "2026-12-07T05:12:26.836500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2dc6ebbb-6a4c-425b-9e67-7a788ed0a2bc",
+      "event": "check/passed",
+      "at": "2026-12-07T05:12:26.841748Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b900ccea52c9b667c12fed075613835bc0aa39e3",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "fa000c53-f52a-40bd-9afe-ce6f74d91e59",
+      "event": "task/progress",
+      "at": "2026-12-07T05:12:54.022884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2d6323fe-43b4-4e43-a9da-f66834902dcb",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "86ee1284-ee88-4563-b19f-7fe224102660",
+      "event": "review/passed",
+      "at": "2026-12-07T05:12:54.023594Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2d6323fe-43b4-4e43-a9da-f66834902dcb",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b900ccea52c9b667c12fed075613835bc0aa39e3"
+    },
+    {
+      "event_id": "8e64dce6-1093-4a69-aeb8-bd5436320eea",
+      "event": "ticket/closed",
+      "at": "2026-12-07T05:13:15.421300Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-07T05:13:15.421259Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "10ce47883fe47ab239e758f50ecf5cdbbe8b6be6"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3f8d1cd4b8af46b23f9b2e5fd982b27cc5a15712",
+        "tree": "6f845f7d52fc64d8933f9acf13b1e6a61cce5971",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T05:00:59.636547Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/2ed548a6-9772-4dc3-8b4a-d0f2c1d03592/6f845f7d52fc-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b900ccea52c9b667c12fed075613835bc0aa39e3",
+        "tree": "deeaadd993f5a29bfcd81c25dfeca806c3af5c91",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T05:12:26.835145Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/2ed548a6-9772-4dc3-8b4a-d0f2c1d03592/deeaadd993f5-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "test_aux_sqm_simulator.c:422-430: waiting for the simulator's next 'r' (recorded before the reply, aux_sqm_simulator.c:318) before each state wait removes the race between the 10 s on_timer poll (indigo_aux_sqm.driver:90) and the ~10 s wait_for_property_state_after. Recovery is still checked (ALERT, still connected, then OK). The second clear_events runs right after the ALERT poll, ~10 s before the next one, so it cannot drop it. Residual non-blocking window: a poll landing in the microseconds between arm_control and the first clear_events would consume the garbage and have its event erased; the test would then see OK and fail. Using wait_for_property_state_seen_after with property_state_revision(ALERT) would close it fully. Ran the binary twice: all passed. README/TEST_SUMMARY are the run record (11/11). Test-only, no version bump needed.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3f8d1cd4b8af46b23f9b2e5fd982b27cc5a15712",
+        "tree": "6f845f7d52fc64d8933f9acf13b1e6a61cce5971",
+        "at": "2026-12-07T05:05:01.873423Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review after owner-approved race fix. test_aux_sqm_simulator.c:420-430 snapshots property_state_revision(AUX_WEATHER, ALERT) and the 'r' count before arming, waits for polls+1 'r' and then wait_for_property_state_seen_after, so a garbage reply consumed by any poll after arming is detected through the per-state counter even if a later OK update overwrites it. The previous window between arm_control and clear_events is gone (that clear_events was removed). The second clear_events comes right after the ALERT poll, ~10 s before the next one, so it is safe. Recovery is still checked (ALERT, still connected, then OK). Theoretical microsecond residue, not blocking: a whole poll falling between event_count and the control-file write would satisfy polls+1 without consuming the garbage, leaving the ALERT on the next poll at the edge of the 10 s seen_after wait. Diff vs master after the merge: test change plus the aux_sqm README and TEST_SUMMARY record (2026-12-07 07:10 3.0.0.24 linux x64 simulator 11/11 OK). TEST_SUMMARY keeps the aux_joystick linux x64 14/14 line (line 84). Test-only, no version bump needed.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b900ccea52c9b667c12fed075613835bc0aa39e3",
+        "tree": "deeaadd993f5a29bfcd81c25dfeca806c3af5c91",
+        "at": "2026-12-07T05:12:54.022742Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "10ce47883fe47ab239e758f50ecf5cdbbe8b6be6",
+      "tree": "deeaadd993f5a29bfcd81c25dfeca806c3af5c91",
+      "base": "master",
+      "at": "2026-12-07T05:13:15.324600Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-07T04:47:42.235975Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T04:47:52.564905Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1019510.866,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 24,
+    "sha256": "ac278e998176e619ffcf9ae1ba4c50c78ae1a8f7747ab56db42c7be0d8286173"
+  }
+}
