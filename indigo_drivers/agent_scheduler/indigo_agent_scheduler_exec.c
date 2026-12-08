@@ -1024,11 +1024,17 @@ static void process_estimation(indigo_device *device) {
 			durations[i] = OPERATION_DURATIONS_PROPERTY->items[i].number.value;
 		}
 		estimate_outcome outcome = estimate_result(result, ok, counted, values, OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM->number.value, OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM->number.value, durations, &duration);
+		// the task property, Busy while the estimate was pending, shows its outcome: Alert with the script error, Ok otherwise; an edit waiting for the end of a run keeps it Busy, the estimate of the new text follows
+		bool shown = task->stored && task->pending_text == NULL;
 		if (outcome == ESTIMATE_SCRIPT_ERROR) {
 			// the body cannot run, the task stays out of the schedule until it is edited or reset
 			task->script_error = true;
 			task->estimated = false;
-			indigo_send_message(device, NULL, "Task '%s' has a script error: %s", task->header.name, message);
+			if (shown) {
+				update_task_property_state(device, slot, INDIGO_ALERT_STATE, "Task '%s' has a script error: %s", task->header.name, message);
+			} else {
+				indigo_send_message(device, NULL, "Task '%s' has a script error: %s", task->header.name, message);
+			}
 		} else if (outcome == ESTIMATE_DURATION) {
 			task->script_error = false;
 			task->estimated = true;
@@ -1039,6 +1045,9 @@ static void process_estimation(indigo_device *device) {
 			if (!task->header.has_duration && !is_hook(device, task)) {
 				indigo_send_message(device, NULL, "The duration of task '%s' cannot be estimated, %d minutes are assumed until it has run; set @duration", task->header.name, SCHEDULER_DEFAULT_DURATION);
 			}
+		}
+		if (shown && outcome != ESTIMATE_SCRIPT_ERROR) {
+			update_task_property_state(device, slot, INDIGO_OK_STATE, NULL);
 		}
 		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 		// the next estimate is sent by the next pass, which need not wait for the tick

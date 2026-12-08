@@ -1419,7 +1419,8 @@ indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK=m31.
 - An edit is checked like an upload. An invalid edit is rejected, and the stored task stays unchanged.
 - An edit may rename the task by changing `@task`. The new name must be unique. The task keeps its ID.
 - An edit keeps the task's state and counters, but resets its measured duration. The edited task is a different task that has not run yet, so until its next successful run its duration comes from `@duration` or a new estimate. To run a finished task again, use `RESET`.
-- An edit of a running task takes effect when the run ends.
+- An edit of a running task takes effect when the run ends. Until then the property is Busy.
+- The state of the property shows the check of the text: Busy from the upload, the restore from the configuration and every accepted edit until the duration estimate of the text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...` when the body has an error. A `RESET` of a task with a script error makes it Busy again until the new estimate. While no Scripting Agent is present the property stays Busy; an estimate that times out leaves it Ok.
 
 Keep your task files, which are the easiest copy to edit. `indigo_prop_tool get` prints only the first 80 characters of a long text; with `-f` it prints the whole text, for example `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK" > m31.task`. An INDIGO client shows the full text too.
 
@@ -1682,7 +1683,7 @@ The scheduler reports events as INDIGO messages of the device "Scheduler Agent".
 | `Task 'M31 LRGB' preempted by an urgent task, it will be retried`, `... and failed` | An urgent task interrupted the run |
 | `Task 'M31 LRGB' aborted`, `Task 'M31 LRGB' aborted and deleted` | `ABORT`, or a delete of the running task |
 | `Task 'M31 LRGB' expired` | Its window ended |
-| `Task 'M31 LRGB' has a script error: ...` | The estimate found an error in the body |
+| `Task 'M31 LRGB' has a script error: ...` | The estimate found an error in the body; a stored task's `AGENT_SCHEDULER_TASK_<id>` turns Alert with this message |
 | `Task 'M31' can never run: ...` | The target can never stand within the altitude limits. Sent when the task is added or edited, and when a change of the limits or the site makes it unreachable or changes the reason |
 | `The duration of task 'M31 LRGB' cannot be estimated, ...` | Set `@duration` |
 | `Starting hook 'Park'`, `Hook 'Park' completed` | A hook runs |
@@ -1794,7 +1795,7 @@ All properties belong to the device "Scheduler Agent".
 | Property | Type | Items | Use |
 |---|---|---|---|
 | `AGENT_SCHEDULER_ADD_TASK` | text | `TASK` | Upload a task |
-| `AGENT_SCHEDULER_TASK_<id>` | text | `TASK` | One stored task, named by its task ID: read to download, write to edit |
+| `AGENT_SCHEDULER_TASK_<id>` | text | `TASK` | One stored task, named by its task ID: read to download, write to edit; Busy until the estimate of its text arrives, then Ok, or Alert with a script error |
 | `AGENT_SCHEDULER_URGENT_TASK` | text | `TASK` | Submit a one-off urgent task |
 | `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task, by name or `#<id>` |
 | `AGENT_SCHEDULER_TASK_NAME` | text | `NAME` | The task that `AGENT_SCHEDULER_TASK_COMMAND` applies to, by name or `#<id>` |

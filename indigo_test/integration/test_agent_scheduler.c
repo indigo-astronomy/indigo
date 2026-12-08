@@ -80,6 +80,8 @@ typedef struct {
 	unsigned message_revision;
 	// the last update of a switch property with a switch on, and the last one in Busy with all switches off, the abort on its way
 	unsigned on_revision, busy_off_revision;
+	// the states of the definitions and updates since the case cleared them, one letter each: I(dle), O(k), B(usy), A(lert)
+	char states[64];
 } observation;
 
 // the agent's properties, up to 1024 of them task properties, and those of the stand-ins
@@ -158,6 +160,11 @@ static indigo_result observe(indigo_client *client, indigo_device *device, indig
 		bool on = false;
 		for (int i = 0; property->type == INDIGO_SWITCH_VECTOR && i < property->count; i++) {
 			on = on || property->items[i].sw.value;
+		}
+		size_t length = strlen(entry->states);
+		if (length < sizeof(entry->states) - 1) {
+			entry->states[length] = "IOBA"[property->state];
+			entry->states[length + 1] = 0;
 		}
 		if (on) {
 			entry->on_revision = entry->revision;
@@ -658,6 +665,32 @@ static bool wait_property_state(const char *name, unsigned before, indigo_proper
 	}
 	fprintf(stderr, "Timeout waiting for %s state %d\n", name, state);
 	return false;
+}
+
+// the states a property of the agent was published with since the last call, one letter each: I(dle), O(k), B(usy), A(lert); the record starts empty
+static void take_states(const char *name, char *states) {
+	pthread_mutex_lock(&cache_mutex);
+	observation *entry = find(AGENT, name);
+	if (states) {
+		strcpy(states, entry ? entry->states : "");
+	}
+	if (entry) {
+		entry->states[0] = 0;
+	}
+	pthread_mutex_unlock(&cache_mutex);
+}
+
+// the state of a property of the agent, -1 when it is not defined
+static int property_state(const char *name) {
+	indigo_property *property = snapshot(name);
+	int state = property ? (int)property->state : -1;
+	indigo_release_property(property);
+	return state;
+}
+
+// a task property is Busy until the estimate of its text arrives; a case that checks the state of an answer to a request on it waits for the estimate first, so that its result does not replace that state meanwhile
+static bool wait_estimated(const char *name) {
+	return wait_property_state(name, 0, INDIGO_OK_STATE, NULL);
 }
 
 static bool current_reason(char *reason) {
@@ -1784,6 +1817,7 @@ static void store_edit_and_delete(void) {
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, "// @task alpha\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "already exists") != NULL);
 	// an edit can rename the task, an invalid edit leaves it unchanged
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Gamma\n// @enabled maybe\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "@enabled") != NULL);
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Gamma\n" BODY_WAIT(2), INDIGO_OK_STATE, NULL));
@@ -1838,7 +1872,8 @@ static void edit_of_a_deleted_task_leaves_the_task_in_its_slot_alone(void) {
 	ASSERT_TRUE(wait_task_gone("Alpha", 5));
 	ASSERT_FALSE(task_matches("Edited", "ID=#1") || task_matches("Edited", "ID=#2"));
 	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_1") == NULL);
-	// the property of the slot, now AGENT_SCHEDULER_TASK_2, is not left Busy and keeps the text of Beta
+	// the property of the slot, now AGENT_SCHEDULER_TASK_2, is not left Busy and keeps the text of Beta; it is Busy until the estimate of Beta arrives
+	ASSERT_TRUE(wait_estimated("AGENT_SCHEDULER_TASK_2"));
 	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_2");
 	REQUIRE(task != NULL);
 	ASSERT_EQ_INT(INDIGO_OK_STATE, task->state);
@@ -1893,6 +1928,7 @@ static void name_starting_with_hash_is_refused(void) {
 	ASSERT_TRUE(change_text(AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME, AGENT_SCHEDULER_URGENT_TASK_TASK_ITEM_NAME, "// @task #Comet\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "line 1: @task") != NULL);
 	REQUIRE(upload("// @task Plain\n" BODY_WAIT(1)));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task #Plain\n" BODY_WAIT(1), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "Edit rejected: line 1: @task") != NULL);
 	indigo_property *task = snapshot("AGENT_SCHEDULER_TASK_1");
@@ -2001,6 +2037,75 @@ static void repeat_retry_and_failures(void) {
 	ASSERT_TRUE(wait_task_state("NoStart", "FAILED", 15));
 	ASSERT_TRUE(wait_message("Task 'NoStart' failed: the sequence was not started", 1, 5));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 10));
+}
+
+// the task property is Busy from its definition and after every accepted edit or a RESET that estimates it again until the estimate arrives, then Ok, or Alert with the script error; a Busy task can still be edited and deleted
+static void task_property_follows_the_estimate(void) {
+	char states[64], message[INDIGO_VALUE_SIZE];
+	// without the Scripting Agent no estimate is sent and the new task stays Busy
+	indigo_agent_scripting(INDIGO_DRIVER_SHUTDOWN, NULL);
+	scripting_running = false;
+	REQUIRE(upload("// @task Checked\n" BODY_WAIT(1)));
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state("AGENT_SCHEDULER_TASK_1"));
+	indigo_usleep(1500000);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state("AGENT_SCHEDULER_TASK_1"));
+	// a task whose estimate is pending can be edited, it stays Busy with the new text, and deleted
+	REQUIRE(upload("// @task Doomed\n" BODY_WAIT(1)));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Doomed\n" BODY_WAIT(3), INDIGO_BUSY_STATE, NULL));
+	bool edited = false;
+	for (int i = 0; i < 500 && !edited; i++) {
+		indigo_property *doomed = snapshot("AGENT_SCHEDULER_TASK_2");
+		edited = doomed && strstr(indigo_get_text_item_value(doomed->items), "wait(3)") != NULL && doomed->state == INDIGO_BUSY_STATE;
+		indigo_release_property(doomed);
+		if (!edited) {
+			indigo_usleep(10000);
+		}
+	}
+	ASSERT_TRUE(edited);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, property_state("AGENT_SCHEDULER_TASK_2"));
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Doomed", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(snapshot("AGENT_SCHEDULER_TASK_2") == NULL);
+	ASSERT_TRUE(wait_task_gone("Doomed", 5));
+	// the estimate follows the Scripting Agent, a valid body turns the property Ok
+	REQUIRE(indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	scripting_running = true;
+	ASSERT_TRUE(wait_property_state("AGENT_SCHEDULER_TASK_1", 0, INDIGO_OK_STATE, NULL));
+	// an edit with a syntax error is accepted, the property stays Busy until the estimate finds the error and is then Alert with it
+	take_states("AGENT_SCHEDULER_TASK_1", NULL);
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Checked\nvar = ;\n", INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "Task 'Checked' has a script error: SyntaxError") != NULL);
+	take_states("AGENT_SCHEDULER_TASK_1", states);
+	ASSERT_TRUE(states[0] == 'B' && strchr(states, 'O') == NULL && strchr(states, 'A') == states + strlen(states) - 1);
+	ASSERT_EQ_INT(1, count_messages("Task 'Checked' has a script error"));
+	ASSERT_TRUE(wait_task_state("Checked", "SCRIPT ERROR", 5));
+	// RESET estimates the text again, the property is Busy and then Alert again
+	unsigned before = revision("AGENT_SCHEDULER_TASK_1");
+	REQUIRE(command("Checked", AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME));
+	ASSERT_TRUE(wait_property_state("AGENT_SCHEDULER_TASK_1", before, INDIGO_ALERT_STATE, message));
+	ASSERT_TRUE(strstr(message, "Task 'Checked' has a script error: SyntaxError") != NULL);
+	take_states("AGENT_SCHEDULER_TASK_1", states);
+	ASSERT_STREQ("BA", states);
+	// the fix is Busy until its estimate and then Ok
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Checked\n" BODY_WAIT(2), INDIGO_OK_STATE, NULL));
+	take_states("AGENT_SCHEDULER_TASK_1", states);
+	ASSERT_TRUE(states[0] == 'B' && strchr(states, 'A') == NULL && strchr(states, 'O') == states + strlen(states) - 1);
+	ASSERT_TRUE(wait_task("Checked", "STATE=QUEUED;FLAGS=-", 5));
+	// a restored task is Busy until its estimate, which waits for the Scripting Agent
+	ASSERT_TRUE(saved_configuration_contains("wait(2)", 5));
+	indigo_agent_scripting(INDIGO_DRIVER_SHUTDOWN, NULL);
+	scripting_running = false;
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	indigo_property *task = NULL;
+	for (int i = 0; i < 500 && (task = snapshot("AGENT_SCHEDULER_TASK_1")) == NULL; i++) {
+		indigo_usleep(10000);
+	}
+	REQUIRE(task != NULL);
+	ASSERT_EQ_INT(INDIGO_BUSY_STATE, task->state);
+	indigo_release_property(task);
+	REQUIRE(indigo_agent_scripting(INDIGO_DRIVER_INIT, NULL) == INDIGO_OK);
+	scripting_running = true;
+	ASSERT_TRUE(wait_property_state("AGENT_SCHEDULER_TASK_1", 0, INDIGO_OK_STATE, NULL));
 }
 
 static void quoted_name_reaches_the_body(void) {
@@ -8798,6 +8903,7 @@ static void shutdown_hook_that_cannot_run_is_reported(void) {
 static void edit_to_the_name_of_another_task_is_rejected(void) {
 	REQUIRE(upload("// @task Alpha\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Beta\n" BODY_WAIT(1)));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
 	char message[INDIGO_VALUE_SIZE];
 	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task beta\n" BODY_WAIT(2), INDIGO_ALERT_STATE, message));
 	ASSERT_TRUE(strstr(message, "Edit rejected: a task named 'beta' already exists") != NULL);
@@ -9836,6 +9942,7 @@ static const indigo_test_case cases[] = {
 	{ "window_wait_and_expiry", window_wait_and_expiry },
 	{ "target_below_horizon_waits", target_below_horizon_waits },
 	{ "repeat_retry_and_failures", repeat_retry_and_failures },
+	{ "task_property_follows_the_estimate", task_property_follows_the_estimate },
 	{ "quoted_name_reaches_the_body", quoted_name_reaches_the_body },
 	{ "urgent_preempts_and_task_is_retried", urgent_preempts_and_task_is_retried },
 	{ "preempted_task_fails_when_asked", preempted_task_fails_when_asked },

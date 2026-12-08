@@ -123,9 +123,35 @@ void define_task_property(indigo_device *device, int slot) {
 	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 	INDIGO_COPY_VALUE(property->label, task->header.name);
 	indigo_set_text_item_value(property->items, task->text);
-	property->state = INDIGO_OK_STATE;
+	// a new or renamed text is Busy until its estimate arrives
+	property->state = INDIGO_BUSY_STATE;
 	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 	publish_task_property(device, slot, TASK_PUBLISH_DEFINE);
+}
+
+// a new state of a task property: without a message it is published like any message-less update, at the end of a pass; with a message it is published at once and carries a pending update of the slot,
+// unless the bus has not seen the definition yet, which then carries the state while the message is sent alone
+void update_task_property_state(indigo_device *device, int slot, indigo_property_state state, const char *format, ...) {
+	indigo_property *property = PRIVATE_DATA->tasks[slot].property;
+	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
+	property->state = state;
+	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+	if (format == NULL) {
+		publish_task_property(device, slot, TASK_PUBLISH_UPDATE);
+		return;
+	}
+	char message[INDIGO_VALUE_SIZE];
+	va_list args;
+	va_start(args, format);
+	vsnprintf(message, sizeof(message), format, args);
+	va_end(args);
+	unsigned char *pending = PRIVATE_DATA->publication.tasks + slot;
+	if (*pending & TASK_PUBLISH_DEFINE) {
+		indigo_send_message(device, NULL, "%s", message);
+		return;
+	}
+	*pending &= ~TASK_PUBLISH_UPDATE;
+	indigo_update_property(device, property, "%s", message);
 }
 
 const char *task_priority_text(indigo_device *device, scheduler_task *task, char *text, size_t size) {

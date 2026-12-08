@@ -458,6 +458,7 @@ extern bool clear_history(indigo_device *device);
 // indigo_agent_scheduler_publish.c
 extern void define_task_property(indigo_device *device, int slot);
 extern void publish_task_property(indigo_device *device, int slot, task_publish_bit bit);
+extern void update_task_property_state(indigo_device *device, int slot, indigo_property_state state, const char *format, ...);
 extern void publish_pending(indigo_device *device);
 extern const char *task_priority_text(indigo_device *device, scheduler_task *task, char *text, size_t size);
 extern void set_scheduler_state(indigo_device *device, indigo_property_state state, const char *message);

@@ -8,7 +8,7 @@ Status: implemented. This document describes the data model of the Scheduler Age
 - Every view is readable by a person in a generic client and with `indigo_prop_tool get -f`.
 - The history is a log of runs. It survives the deletion or renaming of a task.
 - Tasks and runs have stable identities that people can read, that link the views to each other and to the frames on disk.
-- Apart from one text property per task, which changes only when the task is edited, the number of properties does not depend on the number of tasks, so the agent holds up to 1024 tasks.
+- Apart from one text property per task, which changes only with an edit of the task and the estimate of its text, the number of properties does not depend on the number of tasks, so the agent holds up to 1024 tasks.
 - The data model does not change the behaviour of scheduling, selection, `COMPACT` and `VISIBILITY`.
 
 Two ideas are taken from the Planner Agent:
@@ -152,9 +152,10 @@ One property per stored task, item `TASK`, group "Tasks", label equal to the tas
 - **Read:** a client reads the property. `TASK` holds the text exactly as uploaded or edited.
 - **Edit:** a client writes `TASK`. The new text replaces the old one unchanged, and the ID stays. A rename through `@task` changes the label, so the property is defined again under the same name.
 - **Add:** after `ADD_TASK` the agent defines the new property and reports `Task #43 'M31' added`. If two clients add tasks at once, each finds its own by name, because names are unique.
+- **State:** Busy from the upload, the restore from the configuration and every accepted edit or `RESET` of a script error until the duration estimate of its text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...`; it stays Busy while no Scripting Agent is present, an estimate that times out leaves it Ok. An edit of a running task keeps it Busy until the edit is applied and estimated.
 - **Delete:** deleting a task deletes its property. An ID never returns for another task, so a client may cache tasks by property name.
 - **One-off urgent tasks** get a task ID and a row in the task list, but no property, and they are never saved.
-- **Cost:** the number of properties grows with the number of tasks, but a task property changes only when the task is edited. All the data that changes during the night is in `AGENT_SCHEDULER_TASKS`. The cost is the enumeration at connect: with 1024 tasks of 1–2 KB about 1–2 MB, at most 16 MiB with every text at the 16 KiB limit.
+- **Cost:** the number of properties grows with the number of tasks, but a task property changes only with a request on the task (an edit, also a rejected one, or a `RESET` of a script error) and with the estimate of its text. All the data that changes during the night is in `AGENT_SCHEDULER_TASKS`. The cost is the enumeration at connect: with 1024 tasks of 1–2 KB about 1–2 MB, at most 16 MiB with every text at the 16 KiB limit.
 
 ### 5.3 Plan: `AGENT_SCHEDULER_PLAN` (text, read-only)
 
@@ -235,7 +236,7 @@ From the agent, the whole timeline right after the `GRACEFUL_STOP` of the exampl
 | `AGENT_SCHEDULER_RESTORE_STATE` | restore-only: the ID counters, the urgent counters and the safety state, section 6.1 |
 | `AGENT_SCHEDULER_STATE` | `URGENT_DONE` and `URGENT_FAILED` are saved in `AGENT_SCHEDULER_RESTORE_STATE` and reset by `CLEAR_HISTORY` |
 
-Apart from one text property per stored task, which changes only when the task is edited, and the one item per task of `AGENT_SCHEDULER_TASKS`, the number of properties and items does not depend on the number of tasks.
+Apart from one text property per stored task, which changes only with an edit of the task and the estimate of its text, and the one item per task of `AGENT_SCHEDULER_TASKS`, the number of properties and items does not depend on the number of tasks.
 
 ## 6. Persistence
 

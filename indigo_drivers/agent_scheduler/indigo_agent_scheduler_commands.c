@@ -134,7 +134,8 @@ static int create_task(indigo_device *device, const char *text, scheduler_header
 	snprintf(property->name, sizeof(property->name), AGENT_SCHEDULER_TASK_PROPERTY_NAME, id);
 	INDIGO_COPY_VALUE(property->label, header->name);
 	indigo_set_text_item_value(property->items, text);
-	property->state = INDIGO_OK_STATE;
+	// Busy until the estimate of the text arrives
+	property->state = INDIGO_BUSY_STATE;
 	// the text is the client's value, the agent never alters it
 	scheduler_task_create(task, text, header, stored, ++PRIVATE_DATA->urgent_counter);
 	task->id = id;
@@ -197,7 +198,8 @@ void replace_text(indigo_device *device, int slot, const char *text, scheduler_h
 	} else {
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 		indigo_set_text_item_value(task->property->items, task->text);
-		task->property->state = INDIGO_OK_STATE;
+		// the new text is Busy until its estimate arrives
+		task->property->state = INDIGO_BUSY_STATE;
 		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 		publish_task_property(device, slot, TASK_PUBLISH_UPDATE);
 	}
@@ -530,6 +532,15 @@ static void urgent_task(indigo_device *device, indigo_property *request) {
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
 
+// a reset that estimates a script error again makes the task property Busy until the new estimate arrives
+static void reset_task(indigo_device *device, int slot) {
+	scheduler_task *task = PRIVATE_DATA->tasks + slot;
+	scheduler_task_reset(task);
+	if (task->stored && task->estimate_needed && task->property->state != INDIGO_BUSY_STATE) {
+		update_task_property_state(device, slot, INDIGO_BUSY_STATE, NULL);
+	}
+}
+
 static bool task_is_running(indigo_device *device, int slot) {
 	return PRIVATE_DATA->tasks[slot].state == TASK_RUNNING || (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current == slot);
 }
@@ -547,7 +558,7 @@ static void reset_all_tasks(indigo_device *device) {
 			running = task->header.name;
 			continue;
 		}
-		scheduler_task_reset(task);
+		reset_task(device, i);
 		count++;
 	}
 	TASK_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
@@ -614,7 +625,7 @@ static void task_command(indigo_device *device, indigo_property *request) {
 			reject(device, TASK_COMMAND_PROPERTY, "Task '%s' is running and cannot be reset", name);
 			return;
 		}
-		scheduler_task_reset(task);
+		reset_task(device, slot);
 		task->urgent_order = ++PRIVATE_DATA->urgent_counter;
 	} else if (enable) {
 		task->disabled = false;
