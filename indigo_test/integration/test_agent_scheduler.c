@@ -113,6 +113,8 @@ static bool aux_attached;
 static indigo_property *mount_info, *guider_info, *imager_info, *aux_info;
 // the messages of the Scripting Agent, one per line
 static char scripting_messages[65536];
+// every AGENT_SCHEDULER_HOOKS publication the observer received, one per line: "<STARTUP value>@<length of the message log when it arrived>"
+static char hooks_trace[16384];
 
 // -------------------------------------------------------------------------------- Observer
 
@@ -165,6 +167,11 @@ static indigo_result observe(indigo_client *client, indigo_device *device, indig
 		if (length < sizeof(entry->states) - 1) {
 			entry->states[length] = "IOBA"[property->state];
 			entry->states[length + 1] = 0;
+		}
+		if (!strcmp(property->device, AGENT) && !strcmp(property->name, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME)) {
+			indigo_item *startup = indigo_get_item(property, AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME);
+			length = strlen(hooks_trace);
+			snprintf(hooks_trace + length, sizeof(hooks_trace) - length, "%s@%zu\n", startup ? indigo_get_text_item_value(startup) : "", strlen(messages));
 		}
 		if (on) {
 			entry->on_revision = entry->revision;
@@ -665,6 +672,16 @@ static bool wait_property_state(const char *name, unsigned before, indigo_proper
 	}
 	fprintf(stderr, "Timeout waiting for %s state %d\n", name, state);
 	return false;
+}
+
+// the AGENT_SCHEDULER_HOOKS publications since the last call, see hooks_trace; the record starts empty
+static void take_hooks_trace(char *trace, size_t size) {
+	pthread_mutex_lock(&cache_mutex);
+	if (trace) {
+		snprintf(trace, size, "%s", hooks_trace);
+	}
+	hooks_trace[0] = 0;
+	pthread_mutex_unlock(&cache_mutex);
 }
 
 // the states a property of the agent was published with since the last call, one letter each: I(dle), O(k), B(usy), A(lert); the record starts empty
@@ -3727,6 +3744,146 @@ static void urgent_task_cannot_be_a_hook(void) {
 	ASSERT_TRUE(strstr(message, "an urgent task cannot be a hook") != NULL);
 	ASSERT_FALSE(task_matches("Urgent hook", "NAME=Urgent hook"));
 	ASSERT_EQ_INT(0, task_count());
+}
+
+// the value of an AGENT_SCHEDULER_HOOKS item as the client sees it
+static bool wait_hook_value(const char *item, const char *value, double timeout) {
+	for (double t = 0; t < timeout; t += 0.01) {
+		indigo_property *hooks = snapshot(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
+		bool found = hooks != NULL && !strcmp(indigo_get_text_item_value(indigo_get_item(hooks, item)), value);
+		indigo_release_property(hooks);
+		if (found) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for %s = '%s'\n", item, value);
+	return false;
+}
+
+// a task named by a hook, by its name or by "#<id>", is not deleted; the message names its hooks, after clearing the hook the delete works
+static void delete_of_a_hook_task_is_refused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Morning\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Other\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prepare", "#2", "prepare"));
+	REQUIRE(set_night_hooks("", "Morning", ""));
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Prepare", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Prepare' is the startup and idle hook, clear the hooks first", message);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#1", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Prepare' is the startup and idle hook, clear the hooks first", message);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "park", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Park' is the shutdown hook, clear the hook first", message);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#2", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Park' is the shutdown hook, clear the hook first", message);
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Morning", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Morning' is the night end hook, clear the hook first", message);
+	ASSERT_EQ_INT(4, task_count());
+	ASSERT_TRUE(task_matches("Prepare", "ID=#1") && task_matches("Park", "ID=#2") && task_matches("Morning", "ID=#3"));
+	// a task no hook names is deleted as before
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Other", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task_gone("Other", 5));
+	// one of two hooks cleared is not enough
+	REQUIRE(set_hooks("", "#2", "prepare"));
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Prepare", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Prepare' is the idle hook, clear the hook first", message);
+	// with the hooks cleared the tasks are deleted
+	REQUIRE(set_hooks("", "", ""));
+	REQUIRE(set_night_hooks("", "", ""));
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Prepare", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "#2", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Morning", INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_task_gone("Prepare", 5));
+	ASSERT_TRUE(wait_task_gone("Park", 5));
+	ASSERT_TRUE(wait_task_gone("Morning", 5));
+	ASSERT_EQ_INT(0, task_count());
+}
+
+// the delete of a running hook is refused, the hook run goes on and completes
+static void delete_of_a_running_hook_is_refused(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(3)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prepare", "", ""));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 15));
+	ASSERT_TRUE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Prepare", INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Task 'Prepare' is the startup hook, clear the hook first", message);
+	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 15));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	ASSERT_TRUE(task_matches("Prepare", "NAME=Prepare"));
+	ASSERT_EQ_INT(2, task_count());
+}
+
+// a rename of a task named by hooks renames the hook items naming it by its name, saved like any hooks change; an item naming it by "#<id>" stays as it is
+static void rename_of_a_hook_task_updates_the_hooks(void) {
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prepare", "#2", "prepare"));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_2"));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Ready\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME, "Ready", 5));
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_IDLE_ITEM_NAME, "Ready", 5));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Parking\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_SHUTDOWN_ITEM_NAME, "#2", 5));
+	ASSERT_TRUE(wait_task("Ready", "FLAGS=hook;PRIORITY=hook startup", 5));
+	ASSERT_TRUE(wait_task("Parking", "FLAGS=hook;PRIORITY=hook shutdown", 5));
+	// the renamed hooks are saved
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME "'>Ready</oneText>", 5));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME, "Ready", 5));
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_IDLE_ITEM_NAME, "Ready", 5));
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_SHUTDOWN_ITEM_NAME, "#2", 5));
+	// the hooks still run the renamed tasks
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Ready' completed", 1, 15));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	ASSERT_TRUE(wait_message("Hook 'Parking' completed", 1, 15));
+	ASSERT_TRUE(message_position("Starting hook 'Ready'") < message_position("Starting task 'Work'"));
+	ASSERT_EQ_INT(0, count_messages("names no task"));
+}
+
+// the rename of a running hook is applied when the run ends, the hook items follow it then: every AGENT_SCHEDULER_HOOKS publication before the message of the end of the run keeps the old name
+static void pending_rename_of_a_running_hook_updates_the_hooks(void) {
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(3)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prepare", "", ""));
+	take_hooks_trace(NULL, 0);
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 15));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Ready\n" BODY_WAIT(1), INDIGO_BUSY_STATE, NULL));
+	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 15));
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME, "Ready", 5));
+	ASSERT_TRUE(wait_task("Ready", "FLAGS=hook;PRIORITY=hook startup", 5));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME "'>Ready</oneText>", 5));
+	// the end of the run is sent before the pending edit is applied, so the message log holds it when the first publication with the new name arrives, and never before
+	long completed = message_position("Hook 'Prepare' completed");
+	REQUIRE(completed >= 0);
+	char trace[sizeof(hooks_trace)];
+	take_hooks_trace(trace, sizeof(trace));
+	int renamed = 0;
+	char *saved = NULL;
+	for (char *line = strtok_r(trace, "\n", &saved); line != NULL; line = strtok_r(NULL, "\n", &saved)) {
+		char *at = strrchr(line, '@');
+		REQUIRE(at != NULL);
+		*at = 0;
+		long length = atol(at + 1);
+		if (length <= completed) {
+			ASSERT_STREQ("Prepare", line);
+		} else if (!strcmp(line, "Ready")) {
+			renamed++;
+		} else {
+			ASSERT_STREQ("Prepare", line);
+			ASSERT_EQ_INT(0, renamed);
+		}
+	}
+	ASSERT_EQ_INT(1, renamed);
 }
 
 static void delete_all_keeps_hooks_and_needs_a_stopped_scheduler(void) {
@@ -10027,6 +10184,10 @@ static const indigo_test_case cases[] = {
 	{ "no_night_is_reported", no_night_is_reported },
 	{ "urgent_tasks_are_counted", urgent_tasks_are_counted },
 	{ "reset_all_keeps_running_task_and_urgent_order", reset_all_keeps_running_task_and_urgent_order },
+	{ "delete_of_a_hook_task_is_refused", delete_of_a_hook_task_is_refused },
+	{ "delete_of_a_running_hook_is_refused", delete_of_a_running_hook_is_refused },
+	{ "rename_of_a_hook_task_updates_the_hooks", rename_of_a_hook_task_updates_the_hooks },
+	{ "pending_rename_of_a_running_hook_updates_the_hooks", pending_rename_of_a_running_hook_updates_the_hooks },
 	{ "delete_all_keeps_hooks_and_needs_a_stopped_scheduler", delete_all_keeps_hooks_and_needs_a_stopped_scheduler },
 	{ "reset_all_runs_finished_work_again", reset_all_runs_finished_work_again },
 	{ "delete_all_waits_for_the_shutdown_hook", delete_all_waits_for_the_shutdown_hook },

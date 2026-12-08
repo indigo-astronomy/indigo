@@ -1219,7 +1219,8 @@ A hook aborted by the unsafe hold is not a failure. Its history entry has the re
 
 **Hook tasks.**
 
-- A hook names its task. Renaming the task with an edit detaches it from the hook.
+- A hook names its task. When an edit renames the task, every hook item that names it by its old name gets the new name; `AGENT_SCHEDULER_HOOKS` is updated and saved as after any change. The edit of a running hook task renames the items when it takes effect, after the run. An item that names the task by its ID is left as it is.
+- A task named in a hook item, by its name or its ID, cannot be deleted. `AGENT_SCHEDULER_DELETE_TASK` turns Alert with a message such as `Task 'Park' is the shutdown and idle hook, clear the hooks first`, and the task and a running hook run are left alone. Clear the hook items first, then delete the task.
 - A hook that names no task is skipped with a message, such as `The night start hook 'Evening' names no task`.
 - One task may serve several hooks, for example `Park` as `SHUTDOWN`, `NIGHT_END` and `IDLE`. The task list shows the first of them, in the order of the `AGENT_SCHEDULER_HOOKS` items.
 - When two hooks naming the same task are due one right after the other, the task runs once. An example is `STARTUP` and `NIGHT_START` on `START` during the night.
@@ -1424,13 +1425,15 @@ indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK=m31.
 
 Keep your task files, which are the easiest copy to edit. `indigo_prop_tool get` prints only the first 80 characters of a long text; with `-f` it prints the whole text, for example `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK" > m31.task`. An INDIGO client shows the full text too.
 
-**Deleting a task.** This deletes a stored task or a pending urgent task, including a hook task:
+**Deleting a task.** This deletes a stored task or a pending urgent task:
 
 ```
 indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_DELETE_TASK.NAME=M31 LRGB"
 ```
 
 `NAME` may also be the task ID, for example `#3`. A running task is aborted first. The history records the run as `ABORTED`, with the reason `deleted`. The history entries of a deleted task are kept.
+
+A task named in an item of `AGENT_SCHEDULER_HOOKS` is not deleted: the request turns Alert with a message such as `Task 'Startup' is the startup hook, clear the hook first`. Set the hook item to an empty value or to another task first. A task with `@priority hook` that no hook item names can be deleted. See [Hooks](#hooks).
 
 **Upload limits.** At most 1024 tasks, counting hook tasks and pending urgent tasks. A client that connects receives the text of every stored task, so a full table of large tasks makes the connection slower. At most 16 KiB of text per task. Task names of at most 40 bytes, unique among all tasks, not starting with `#`. The body must not be empty.
 
@@ -1797,7 +1800,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_ADD_TASK` | text | `TASK` | Upload a task |
 | `AGENT_SCHEDULER_TASK_<id>` | text | `TASK` | One stored task, named by its task ID: read to download, write to edit; Busy until the estimate of its text arrives, then Ok, or Alert with a script error |
 | `AGENT_SCHEDULER_URGENT_TASK` | text | `TASK` | Submit a one-off urgent task |
-| `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task, by name or `#<id>` |
+| `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task, by name or `#<id>`; a task named in `AGENT_SCHEDULER_HOOKS` is not deleted |
 | `AGENT_SCHEDULER_TASK_NAME` | text | `NAME` | The task that `AGENT_SCHEDULER_TASK_COMMAND` applies to, by name or `#<id>` |
 | `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET`, `ENABLE`, `DISABLE`, `RESET_ALL`, `DELETE_ALL` | Task commands. The last two apply to all tasks and ask for a confirmation |
 | `AGENT_START_PROCESS` | switch | `START`, `GRACEFUL_STOP` | Start the scheduler, or stop it after the running task. Busy while the scheduler runs |

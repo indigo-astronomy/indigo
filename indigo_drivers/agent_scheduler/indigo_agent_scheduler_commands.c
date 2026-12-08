@@ -182,9 +182,32 @@ void remove_task(indigo_device *device, int slot) {
 	}
 }
 
+// the hook items that refer to a renamed task by its old name get the new name, published and saved like any hooks change; an item that refers to it by "#<id>" is left as it is
+static void rename_hooks(indigo_device *device, scheduler_task *task, const char *new_name) {
+	bool changed = false;
+	pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
+	for (int i = 0; i < HOOKS_PROPERTY->count; i++) {
+		indigo_item *item = HOOKS_PROPERTY->items + i;
+		const char *reference = indigo_get_text_item_value(item);
+		if (*reference != '#' && scheduler_task_matches(task, reference)) {
+			indigo_set_text_item_value(item, new_name);
+			changed = true;
+		}
+	}
+	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+	if (changed) {
+		HOOKS_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, HOOKS_PROPERTY, NULL);
+		schedule_save(device);
+	}
+}
+
 void replace_text(indigo_device *device, int slot, const char *text, scheduler_header *header) {
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
 	bool renamed = strcmp(task->header.name, header->name) != 0;
+	if (renamed) {
+		rename_hooks(device, task, header->name);
+	}
 	// the text is the client's value, the agent never alters it; the durations of the old text are forgotten and WAITING becomes QUEUED
 	scheduler_task_edit(task, text, header);
 	// a result of the old text is ignored
@@ -480,6 +503,26 @@ static void delete_task(indigo_device *device, indigo_property *request) {
 	int slot = find_task(device, name);
 	if (slot < 0) {
 		reject(device, DELETE_TASK_PROPERTY, "Task '%s' not found", name);
+		return;
+	}
+	// a task named by a hook item, by its name or by "#<id>", stays until the hooks no longer name it
+	scheduler_task *task = PRIVATE_DATA->tasks + slot;
+	scheduler_model model;
+	build_model(device, &model);
+	run_kind kinds[RUN_KIND_COUNT];
+	int count = 0;
+	for (int kind = RUN_STARTUP_HOOK; kind < RUN_KIND_COUNT; kind++) {
+		if (model.hooks[kind] != NULL && scheduler_task_matches(task, model.hooks[kind])) {
+			kinds[count++] = (run_kind)kind;
+		}
+	}
+	if (count > 0) {
+		char roles[INDIGO_VALUE_SIZE] = "";
+		for (int i = 0; i < count; i++) {
+			size_t length = strlen(roles);
+			snprintf(roles + length, sizeof(roles) - length, "%s%s", i == 0 ? "" : i == count - 1 ? " and " : ", ", plan_hook_name(kinds[i]));
+		}
+		reject(device, DELETE_TASK_PROPERTY, "Task '%s' is the %s hook, clear the %s first", task->header.name, roles, count == 1 ? "hook" : "hooks");
 		return;
 	}
 	if (PRIVATE_DATA->phase != RUN_IDLE && PRIVATE_DATA->current == slot) {
