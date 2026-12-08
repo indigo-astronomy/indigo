@@ -1,0 +1,678 @@
+{
+  "schema_version": 1,
+  "ticket_id": "43eacff2-a4ce-43fc-bb21-01cd15d0fe72",
+  "revision": 35,
+  "title": "indigo_agent_scheduler: deleting a task named by a hook is refused, renaming a hook task updates the hooks",
+  "description": "Reported by the owner: a task named in AGENT_SCHEDULER_HOOKS (e.g. the startup hook) can be deleted through AGENT_SCHEDULER_DELETE_TASK; the owner deleted the startup task by accident. The hook item keeps the dangling name and the problem is only noticed when the hook fires ('The <role> hook ... names no task').\n\nAnalysis: delete_task() (indigo_drivers/agent_scheduler/indigo_agent_scheduler_commands.c) removes any found task, and a running hook is stopped with STOP_DELETE and removed in finish_task() (indigo_agent_scheduler_exec.c). delete_all_tasks() already keeps hook tasks ('Tasks deleted: N, hook tasks kept: M', via is_hook()), so a single delete is inconsistent with it.\n\nExpected: AGENT_SCHEDULER_DELETE_TASK of a task named by any AGENT_SCHEDULER_HOOKS item (by name or #id) is rejected with Alert and a message naming the hook role(s), e.g. \"Task 'X' is the startup hook, clear the hook first\"; the task, its property and a running hook run are left untouched. After the hook item is cleared the delete works. Deleting other tasks is unchanged.\n\nScope: indigo_agent_scheduler (bump DRIVER_VERSION), integration test in indigo_test/integration/test_agent_scheduler.c (delete of a hook task refused for several roles incl. #id reference, delete after clearing the hook succeeds, delete of a running hook refused), and documentation (INDIGO_SCHEDULER_GUIDE.md, PROPERTIES.md and the scheduler docs where deletion or hooks are described).",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-08T12:37:02.034163Z",
+  "status": "closed",
+  "branch": "ticket/43eacff2-a4ce-43fc-bb21-01cd15d0fe72",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b9d0f348-cbd5-4017-ac84-71ec95034134",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-08T12:43:24.383202Z",
+          "last_activity_at": "2026-12-08T12:57:57.188314Z",
+          "ended_at": "2026-12-08T12:57:57.188314Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 872805.112,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-08T12:43:24.383202Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/43eacff2-a4ce-43fc-bb21-01cd15d0fe72"
+        },
+        {
+          "at": "2026-12-08T12:57:57.188314Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 872805.112,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a8a46734-2feb-47f1-a4d1-c35845628c28",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-08T12:57:57.188347Z",
+          "last_activity_at": "2026-12-08T13:08:01.895322Z",
+          "ended_at": "2026-12-08T13:08:01.895322Z",
+          "outcome": {
+            "summary": "Pass. No defects found in the diff master...HEAD (3495632ae).\n\nDelete refusal (indigo_agent_scheduler_commands.c delete_task): the check runs after find_task() and before the STOP_DELETE/begin_stop path, so a running hook is never stopped or removed. It loops over all 8 hook kinds (RUN_STARTUP_HOOK..RUN_KIND_COUNT, the same range as scheduler_hook_kind) with scheduler_task_matches(), which accepts '#<id>' and a name in any case (strcasecmp), the same matching find_task and the hook runtime use. The message names the task by its current name and lists the roles ('startup and idle hook, clear the hooks first'; 'hook' for one role), as the ticket asks. DELETE_ALL is unchanged; other tasks are unaffected. reject() runs on the request path, where its !deferred assert holds.\n\nRename (rename_hooks in replace_text): called only when the name changes, before scheduler_task_edit, so the old name is compared. Items starting with '#' are skipped; items naming other tasks cannot match because names are unique case-insensitively (name_taken, which also counts pending names, rejects a colliding edit before replace_text). The pending path goes through apply_pending_edit -> replace_text, so it is covered too. Item writes are made under property_mutex (define_copy reads HOOKS under it); HOOKS is updated and schedule_save is called. The save order (HOOKS before the ADD_TASK records) restores consistently: hooks with the new name, then the task with the new text. A pending edit is not saved, so a save while it waits still holds the old name in both places.\n\nTests: four new cases cover the roles startup, shutdown, idle and night end; a delete by name in another case, by '#id', and through a '#2' hook item; a partial clear; a delete after clearing; an untouched non-hook delete; a running hook refused and then completed; a rename in any case, with '#2' unchanged, saved, kept across a restart and run by the hooks; and a pending rename applied after the run. No existing test changed. My own",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 604706.975,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3c1605ea-7995-49f5-a992-24fb55afc340",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-08T13:30:46.898818Z",
+          "last_activity_at": "2026-12-08T13:41:06.460310Z",
+          "ended_at": "2026-12-08T13:41:06.460310Z",
+          "outcome": {
+            "summary": "Pass (re-review of 72b754ccf; the only change since 3495632ae is indigo_test/integration/test_agent_scheduler.c).\n\nThe hooks trace (observe(), take_hooks_trace()) is written and read under cache_mutex. That is the same lock message_received() holds when it appends to the message log, so each recorded value@length pair is consistent.\n\nOrder is deterministic. The agent sends 'Hook '%s' completed' (indigo_agent_scheduler_exec.c:443) before apply_pending_edit() (line 489) calls rename_hooks(). Both reach the local observer synchronously through the bus in the agent's thread. So every HOOKS update before the message records length <= position(message) and must carry 'Prepare'. Updates after it record a larger length. The test requires exactly one 'Ready' update and no 'Prepare' after it.\n\nThis proves the property. A rename published before the run ends would record 'Ready' at a length <= position and fail the test, which matches the implementer's mutation report.\n\nThe trace is reset after set_hooks() has seen Ok, so the client's own hooks change is excluded. The one-moment wait was removed. No other test was changed or weakened. Formatting follows AGENTS.md: no blank lines in the bodies, calls on one line. git diff --check is clean.\n\nMy runs: the case passed 3 out of 3 times with INDIGO_TEST_CASE_FILTER. The full build/integration/test_agent_scheduler ran 287, passed 287, failed 0. test-clean was run afterwards.\n\nMinor, not blocking: strtok_r is used for the first time in this file. The integration tests build only on POSIX platforms, so it is fine.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 619561.492,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-08T12:57:57.188347Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-08T13:08:01.895322Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. No defects found in the diff master...HEAD (3495632ae).\n\nDelete refusal (indigo_agent_scheduler_commands.c delete_task): the check runs after find_task() and before the STOP_DELETE/begin_stop path, so a running hook is never stopped or removed. It loops over all 8 hook kinds (RUN_STARTUP_HOOK..RUN_KIND_COUNT, the same range as scheduler_hook_kind) with scheduler_task_matches(), which accepts '#<id>' and a name in any case (strcasecmp), the same matching find_task and the hook runtime use. The message names the task by its current name and lists the roles ('startup and idle hook, clear the hooks first'; 'hook' for one role), as the ticket asks. DELETE_ALL is unchanged; other tasks are unaffected. reject() runs on the request path, where its !deferred assert holds.\n\nRename (rename_hooks in replace_text): called only when the name changes, before scheduler_task_edit, so the old name is compared. Items starting with '#' are skipped; items naming other tasks cannot match because names are unique case-insensitively (name_taken, which also counts pending names, rejects a colliding edit before replace_text). The pending path goes through apply_pending_edit -> replace_text, so it is covered too. Item writes are made under property_mutex (define_copy reads HOOKS under it); HOOKS is updated and schedule_save is called. The save order (HOOKS before the ADD_TASK records) restores consistently: hooks with the new name, then the task with the new text. A pending edit is not saved, so a save while it waits still holds the old name in both places.\n\nTests: four new cases cover the roles startup, shutdown, idle and night end; a delete by name in another case, by '#id', and through a '#2' hook item; a partial clear; a delete after clearing; an untouched non-hook delete; a running hook refused and then completed; a rename in any case, with '#2' unchanged, saved, kept across a restart and run by the hooks; and a pending rename applied after the run. No existing test changed. My own"
+        },
+        {
+          "at": "2026-12-08T13:30:46.898818Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-08T13:41:06.460310Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass (re-review of 72b754ccf; the only change since 3495632ae is indigo_test/integration/test_agent_scheduler.c).\n\nThe hooks trace (observe(), take_hooks_trace()) is written and read under cache_mutex. That is the same lock message_received() holds when it appends to the message log, so each recorded value@length pair is consistent.\n\nOrder is deterministic. The agent sends 'Hook '%s' completed' (indigo_agent_scheduler_exec.c:443) before apply_pending_edit() (line 489) calls rename_hooks(). Both reach the local observer synchronously through the bus in the agent's thread. So every HOOKS update before the message records length <= position(message) and must carry 'Prepare'. Updates after it record a larger length. The test requires exactly one 'Ready' update and no 'Prepare' after it.\n\nThis proves the property. A rename published before the run ends would record 'Ready' at a length <= position and fail the test, which matches the implementer's mutation report.\n\nThe trace is reset after set_hooks() has seen Ok, so the client's own hooks change is excluded. The one-moment wait was removed. No other test was changed or weakened. Formatting follows AGENTS.md: no blank lines in the bodies, calls on one line. git diff --check is clean.\n\nMy runs: the case passed 3 out of 3 times with INDIGO_TEST_CASE_FILTER. The full build/integration/test_agent_scheduler ran 287, passed 287, failed 0. test-clean was run afterwards.\n\nMinor, not blocking: strtok_r is used for the first time in this file. The integration tests build only on POSIX platforms, so it is fine."
+        }
+      ],
+      "result": {
+        "summary": "Pass (re-review of 72b754ccf; the only change since 3495632ae is indigo_test/integration/test_agent_scheduler.c).\n\nThe hooks trace (observe(), take_hooks_trace()) is written and read under cache_mutex. That is the same lock message_received() holds when it appends to the message log, so each recorded value@length pair is consistent.\n\nOrder is deterministic. The agent sends 'Hook '%s' completed' (indigo_agent_scheduler_exec.c:443) before apply_pending_edit() (line 489) calls rename_hooks(). Both reach the local observer synchronously through the bus in the agent's thread. So every HOOKS update before the message records length <= position(message) and must carry 'Prepare'. Updates after it record a larger length. The test requires exactly one 'Ready' update and no 'Prepare' after it.\n\nThis proves the property. A rename published before the run ends would record 'Ready' at a length <= position and fail the test, which matches the implementer's mutation report.\n\nThe trace is reset after set_hooks() has seen Ok, so the client's own hooks change is excluded. The one-moment wait was removed. No other test was changed or weakened. Formatting follows AGENTS.md: no blank lines in the bodies, calls on one line. git diff --check is clean.\n\nMy runs: the case passed 3 out of 3 times with INDIGO_TEST_CASE_FILTER. The full build/integration/test_agent_scheduler ran 287, passed 287, failed 0. test-clean was run afterwards.\n\nMinor, not blocking: strtok_r is used for the first time in this file. The integration tests build only on POSIX platforms, so it is fine.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 1224268.467,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "89bd385a-350c-4188-b2aa-54bf1ad8d664",
+      "event": "ticket/created",
+      "at": "2026-12-08T12:37:02.034975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ec8b6c99-4a31-4dcf-956a-b5bbc8dc86b5",
+      "event": "ticket/confirmed",
+      "at": "2026-12-08T12:42:02.444494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "467183e7-adbb-4e5a-95da-0f6db8945b6c",
+      "event": "ticket/note",
+      "at": "2026-12-08T12:42:02.567812Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions: (1) deleting a task named by a hook is refused as described. (2) Renaming a hook task: when an accepted edit changes the @name of a task that an AGENT_SCHEDULER_HOOKS item names by its old name, the agent updates that hook item to the new name (publish AGENT_SCHEDULER_HOOKS, persist it like any hooks change; also when the edit is pending while the task runs, at the moment the new text is applied). Items that refer by '#<id>' are left as they are. Test: rename of a hook task updates the hook item(s) and the hook still runs the task; an #id hook is untouched by the rename. Hooks by '#<id>' are already supported (find_task(), documented in INDIGO_SCHEDULER_GUIDE.md AGENT_SCHEDULER_HOOKS row); the delete refusal must match both forms.",
+      "tokens": null
+    },
+    {
+      "event_id": "f7ec4679-b91e-43c1-9610-6b906e93be59",
+      "event": "task/progress",
+      "at": "2026-12-08T12:43:24.383378Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Implementation started on branch ticket/43eacff2-a4ce-43fc-bb21-01cd15d0fe72"
+    },
+    {
+      "event_id": "75d4467f-d5e8-488a-9f28-9e5f58680995",
+      "event": "ticket/started",
+      "at": "2026-12-08T12:43:24.384486Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/43eacff2-a4ce-43fc-bb21-01cd15d0fe72",
+      "base": "master"
+    },
+    {
+      "event_id": "98037f79-c955-4113-8e52-4bfaf9cd8dfe",
+      "event": "task/progress",
+      "at": "2026-12-08T12:43:38.883203Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Implementer launched",
+      "attempt_id": "b9d0f348-cbd5-4017-ac84-71ec95034134",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "55a44afd-fdd0-4f68-bf9a-9c056b562ee1",
+      "event": "task/progress",
+      "at": "2026-12-08T12:45:43.197262Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Reproducing: new hook delete/rename tests against unchanged agent"
+    },
+    {
+      "event_id": "434789cd-d38f-4910-9d0e-5f5a9c47c82c",
+      "event": "task/progress",
+      "at": "2026-12-08T12:48:27.026769Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Running the four new hook tests against the fix"
+    },
+    {
+      "event_id": "fe93f504-f7cb-4517-a443-98acb289e9b7",
+      "event": "task/progress",
+      "at": "2026-12-08T12:49:05.597664Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Running the full test_agent_scheduler integration test"
+    },
+    {
+      "event_id": "57a0374e-014a-4091-bd87-2f14dbe3e528",
+      "event": "ticket/note",
+      "at": "2026-12-08T12:49:52.232015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (implementer): four new integration cases in indigo_test/integration/test_agent_scheduler.c were run against the unchanged agent (DRIVER_VERSION 0x0300004A) with INDIGO_TEST_CASE_FILTER: delete_of_a_hook_task_is_refused FAIL (DELETE of hook task 'Prepare' answered Ok, not Alert), delete_of_a_running_hook_is_refused FAIL (running startup hook deleted), rename_of_a_hook_task_updates_the_hooks FAIL (STARTUP item stayed 'Prepare' after rename to 'Ready'), pending_rename_of_a_running_hook_updates_the_hooks FAIL (item not renamed when the pending edit was applied). After the fix (0x0300004B) all four pass individually.",
+      "tokens": null
+    },
+    {
+      "event_id": "ab531a60-cc62-407b-906e-1afb0ce0fe28",
+      "event": "task/progress",
+      "at": "2026-12-08T12:49:55.703761Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bde0c86c-489e-4e4c-923a-a2abc6f2fe2b",
+      "event": "task/progress",
+      "at": "2026-12-08T12:49:55.741358Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b684adfa-f296-4594-9866-bce4c50e4e0e",
+      "event": "check/passed",
+      "at": "2026-12-08T12:49:55.746166Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3acce40bba9b3716c3598982b55593cfee84f146",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "ff8c94c4-6f01-40ec-9fd6-9447c5743f74",
+      "event": "task/progress",
+      "at": "2026-12-08T12:57:28.193143Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ef76efbc-c7f7-4454-ba9a-923e583645ad",
+      "event": "task/progress",
+      "at": "2026-12-08T12:57:28.231474Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "ca80eaf0-d5a5-4e2f-9621-b10a1850a6a5",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "33ebfca6-0647-43e4-9a91-45506da4b505",
+      "event": "check/passed",
+      "at": "2026-12-08T12:57:28.236374Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3495632ae40be1a739d5debb916b4c96e889507d",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a42a7923-3999-4165-ac85-d33e11321cf0",
+      "event": "ticket/note",
+      "at": "2026-12-08T12:57:28.368597Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Result after the fix (implementer): full integration test build/integration/test_agent_scheduler (all cases, no filter): 287 run, 287 passed, 0 failed, including the four new cases. flow check (whitespace, the only check selected for the changed paths) passed. make -C indigo_test test-clean run afterwards.",
+      "tokens": null
+    },
+    {
+      "event_id": "0e1f7de2-0953-4a1b-afe4-335fb2742ce7",
+      "event": "task/progress",
+      "at": "2026-12-08T12:57:57.188412Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "15c2c122-263f-462d-9f8f-f8d500399a4e",
+      "event": "review/started",
+      "at": "2026-12-08T12:57:57.188978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "fb3b5193-3c5b-44c6-ab56-204d16b5bbb1",
+      "event": "task/progress",
+      "at": "2026-12-08T12:57:57.335392Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "text": "Reviewer launched",
+      "attempt_id": "a8a46734-2feb-47f1-a4d1-c35845628c28",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d2a98d38-d865-4fde-ab13-8ef0625b0573",
+      "event": "task/progress",
+      "at": "2026-12-08T12:59:16.601481Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "text": "Building and running test_agent_scheduler (new cases plus full run)"
+    },
+    {
+      "event_id": "25c0894c-afaf-41be-9d6b-ddea2b80a34b",
+      "event": "ticket/note",
+      "at": "2026-12-08T13:07:08.088474Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on the implementer's open points: (1) a task with @priority hook that no AGENT_SCHEDULER_HOOKS item names (an unassigned hook) may be deleted - behaviour as implemented. (2) Recorded as a known issue, not fixed here: the AGENT_SCHEDULER_HOOKS change handler (indigo_agent_scheduler_commands.c, ~line 868) copies the request values without property_mutex while define_copy() reads the property under it. (3) the publication order of a pending rename, (4) the pre-existing -Wformat-truncation warnings in test_agent_scheduler.c and (5) INDIGO_SCHEDULER_GUIDE.pdf are dropped; the PDF is a build product, not a source, and is not tracked.",
+      "tokens": null
+    },
+    {
+      "event_id": "fc5dceab-fcaa-4c80-ab8a-b855611532f0",
+      "event": "task/progress",
+      "at": "2026-12-08T13:08:01.895399Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "b4e9bad1-25b7-4e55-ae58-3f96888de8ac",
+      "event": "review/passed",
+      "at": "2026-12-08T13:08:01.896056Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3495632ae40be1a739d5debb916b4c96e889507d"
+    },
+    {
+      "event_id": "1299a6a2-5f5f-4703-97b4-d21ac153499f",
+      "event": "ticket/note",
+      "at": "2026-12-08T13:18:53.625487Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision: tighten pending_rename_of_a_running_hook_updates_the_hooks before commit - prove that the hook item keeps the old name for the whole time the edit is pending (while the hook runs), not only at one moment, and changes only when the run ends. Other review observations stay as decided.",
+      "tokens": null
+    },
+    {
+      "event_id": "275c0e59-2aaa-481d-9728-3495a4e58a3a",
+      "event": "task/progress",
+      "at": "2026-12-08T13:19:35.516919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Tightening the pending hook rename test with a record of HOOKS updates"
+    },
+    {
+      "event_id": "0b48e4be-c674-46c7-b339-b7407487accd",
+      "event": "task/progress",
+      "at": "2026-12-08T13:21:01.719308Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running the full test_agent_scheduler integration test after the test change"
+    },
+    {
+      "event_id": "9831060f-d0ae-40a8-8324-8ad6720d08f2",
+      "event": "task/progress",
+      "at": "2026-12-08T13:30:19.802069Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "670077f8-8230-425a-881d-fadd0c05bb78",
+      "event": "task/progress",
+      "at": "2026-12-08T13:30:19.840764Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3bacf81f-4e37-4e69-89e8-5f3830f01687",
+      "event": "check/passed",
+      "at": "2026-12-08T13:30:19.845960Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "72b754ccf9db9a9d21ca9f0e4b0c0b9607cface4",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "bda2cf48-3fef-42cf-b107-d46ecb4555b1",
+      "event": "ticket/note",
+      "at": "2026-12-08T13:30:25.265634Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Test tightened (implementer, test-only change): pending_rename_of_a_running_hook_updates_the_hooks now records every AGENT_SCHEDULER_HOOKS publication the observer receives (new hooks_trace in observe(): STARTUP value plus the message-log length at arrival; take_hooks_trace() reads and clears it). The case clears the record before START and asserts that every publication arriving before the message log holds 'Hook 'Prepare' completed' carries 'Prepare', and that exactly one publication with 'Ready' arrives after it (the agent sends the completion message before it applies the pending edit, so the order is deterministic, no sleeps). The fixed-time single check wait_hook_value(..., \"Prepare\", 1) was removed. Mutation check: an agent temporarily changed to rename the hooks when the pending edit is received fails the case (1 run, 0 passed); the driver was restored unchanged. The new case passed 3 of 3 runs on its own; full test_agent_scheduler: 287 run, 287 passed, 0 failed; flow check (whitespace) passed; make -C indigo_test test-clean run.",
+      "tokens": null
+    },
+    {
+      "event_id": "9f787211-db29-4a53-88cb-a193693b6ce6",
+      "event": "task/progress",
+      "at": "2026-12-08T13:30:46.898898Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c26b736b-4416-4479-ad4f-24283ca1726a",
+      "event": "review/started",
+      "at": "2026-12-08T13:30:46.899542Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "5d9be112-bbae-4cb2-b4bc-9021c68d3c24",
+      "event": "task/progress",
+      "at": "2026-12-08T13:30:47.055140Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "text": "Re-review of the hooks trace test change",
+      "attempt_id": "3c1605ea-7995-49f5-a992-24fb55afc340",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a5a6a623-9ba2-48a2-a8f6-4dbcc61ddd71",
+      "event": "task/progress",
+      "at": "2026-12-08T13:31:10.624342Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "text": "Running pending_rename case 3x and full test_agent_scheduler"
+    },
+    {
+      "event_id": "0e095482-51b7-49c8-af44-f34873cba2a7",
+      "event": "task/progress",
+      "at": "2026-12-08T13:41:06.460392Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5e8fc879-0a66-420c-b4ee-188d3efd6428",
+      "event": "review/passed",
+      "at": "2026-12-08T13:41:06.461123Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "965cd5e7-0b5c-4aea-8258-8434a69c26d9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "72b754ccf9db9a9d21ca9f0e4b0c0b9607cface4"
+    },
+    {
+      "event_id": "b51ce515-3c6b-4073-96bb-22e932bf608e",
+      "event": "ticket/title_changed",
+      "at": "2026-12-08T13:41:25.599706Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: refuse deleting a task that is selected as a hook",
+      "title": "indigo_agent_scheduler: deleting a task named by a hook is refused, renaming a hook task updates the hooks"
+    },
+    {
+      "event_id": "1675fa0d-e7c0-4fd0-8de2-29373dbc276f",
+      "event": "ticket/closed",
+      "at": "2026-12-08T13:41:25.975377Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-08T13:41:25.975343Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "a65be3f3ceac16ba9eac85920915672a33809a92"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3acce40bba9b3716c3598982b55593cfee84f146",
+        "tree": "d0d4afb24264f5c78fee01245665587097caa3eb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-08T12:49:55.740638Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/43eacff2-a4ce-43fc-bb21-01cd15d0fe72/d0d4afb24264-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3495632ae40be1a739d5debb916b4c96e889507d",
+        "tree": "ddacc4fc1cb74a8a8038df96429040d5f7057efb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-08T12:57:28.230711Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/43eacff2-a4ce-43fc-bb21-01cd15d0fe72/ddacc4fc1cb7-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "72b754ccf9db9a9d21ca9f0e4b0c0b9607cface4",
+        "tree": "afd193d71dc601b921a9644790793f761f55c3d1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-08T13:30:19.839811Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/43eacff2-a4ce-43fc-bb21-01cd15d0fe72/afd193d71dc6-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. No defects found in the diff master...HEAD (3495632ae).\n\nDelete refusal (indigo_agent_scheduler_commands.c delete_task): the check runs after find_task() and before the STOP_DELETE/begin_stop path, so a running hook is never stopped or removed. It loops over all 8 hook kinds (RUN_STARTUP_HOOK..RUN_KIND_COUNT, the same range as scheduler_hook_kind) with scheduler_task_matches(), which accepts '#<id>' and a name in any case (strcasecmp), the same matching find_task and the hook runtime use. The message names the task by its current name and lists the roles ('startup and idle hook, clear the hooks first'; 'hook' for one role), as the ticket asks. DELETE_ALL is unchanged; other tasks are unaffected. reject() runs on the request path, where its !deferred assert holds.\n\nRename (rename_hooks in replace_text): called only when the name changes, before scheduler_task_edit, so the old name is compared. Items starting with '#' are skipped; items naming other tasks cannot match because names are unique case-insensitively (name_taken, which also counts pending names, rejects a colliding edit before replace_text). The pending path goes through apply_pending_edit -> replace_text, so it is covered too. Item writes are made under property_mutex (define_copy reads HOOKS under it); HOOKS is updated and schedule_save is called. The save order (HOOKS before the ADD_TASK records) restores consistently: hooks with the new name, then the task with the new text. A pending edit is not saved, so a save while it waits still holds the old name in both places.\n\nTests: four new cases cover the roles startup, shutdown, idle and night end; a delete by name in another case, by '#id', and through a '#2' hook item; a partial clear; a delete after clearing; an untouched non-hook delete; a running hook refused and then completed; a rename in any case, with '#2' unchanged, saved, kept across a restart and run by the hooks; and a pending rename applied after the run. No existing test changed. My own run of make -C indigo_test test-agent-scheduler: 287 run, 287 passed, 0 failed, including the four new cases; test-clean run afterwards.\n\nDRIVER_VERSION is bumped 0x0300004A -> 0x0300004B. Formatting follows AGENTS.md: no blank lines in function bodies, calls on one line, braces present. The docs (INDIGO_SCHEDULER_GUIDE.md, SCHEDULER.md, PROPERTIES.md) match the behavior; the case count of 287 is correct.\n\nMinor, not blocking: when a pending rename is applied inside a pass (finish_hook/finish_task/finish_stop), HOOKS is published right away with indigo_update_property, while the task property delete and define of the renamed task is deferred to the end of the pass. A client can therefore briefly see the hook item with the new name before the renamed task property arrives. START_PROCESS and PAUSE are already published directly inside a pass in the same way, and the SCHEDULER.md Publishing section does not list HOOKS among the deferred properties. The test wait_hook_value(..., \"Prepare\", 1) in pending_rename_of_a_running_hook_updates_the_hooks passes at once and only checks the state at that moment; it does not prove the item stays unchanged until the run ends. The later checks still cover the result.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3495632ae40be1a739d5debb916b4c96e889507d",
+        "tree": "ddacc4fc1cb74a8a8038df96429040d5f7057efb",
+        "at": "2026-12-08T13:08:01.895296Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass (re-review of 72b754ccf; the only change since 3495632ae is indigo_test/integration/test_agent_scheduler.c).\n\nThe hooks trace (observe(), take_hooks_trace()) is written and read under cache_mutex. That is the same lock message_received() holds when it appends to the message log, so each recorded value@length pair is consistent.\n\nOrder is deterministic. The agent sends 'Hook '%s' completed' (indigo_agent_scheduler_exec.c:443) before apply_pending_edit() (line 489) calls rename_hooks(). Both reach the local observer synchronously through the bus in the agent's thread. So every HOOKS update before the message records length <= position(message) and must carry 'Prepare'. Updates after it record a larger length. The test requires exactly one 'Ready' update and no 'Prepare' after it.\n\nThis proves the property. A rename published before the run ends would record 'Ready' at a length <= position and fail the test, which matches the implementer's mutation report.\n\nThe trace is reset after set_hooks() has seen Ok, so the client's own hooks change is excluded. The one-moment wait was removed. No other test was changed or weakened. Formatting follows AGENTS.md: no blank lines in the bodies, calls on one line. git diff --check is clean.\n\nMy runs: the case passed 3 out of 3 times with INDIGO_TEST_CASE_FILTER. The full build/integration/test_agent_scheduler ran 287, passed 287, failed 0. test-clean was run afterwards.\n\nMinor, not blocking: strtok_r is used for the first time in this file. The integration tests build only on POSIX platforms, so it is fine.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "72b754ccf9db9a9d21ca9f0e4b0c0b9607cface4",
+        "tree": "afd193d71dc601b921a9644790793f761f55c3d1",
+        "at": "2026-12-08T13:41:06.460282Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-08T12:42:02.567089Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions: (1) deleting a task named by a hook is refused as described. (2) Renaming a hook task: when an accepted edit changes the @name of a task that an AGENT_SCHEDULER_HOOKS item names by its old name, the agent updates that hook item to the new name (publish AGENT_SCHEDULER_HOOKS, persist it like any hooks change; also when the edit is pending while the task runs, at the moment the new text is applied). Items that refer by '#<id>' are left as they are. Test: rename of a hook task updates the hook item(s) and the hook still runs the task; an #id hook is untouched by the rename. Hooks by '#<id>' are already supported (find_task(), documented in INDIGO_SCHEDULER_GUIDE.md AGENT_SCHEDULER_HOOKS row); the delete refusal must match both forms.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-08T12:49:52.231468Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (implementer): four new integration cases in indigo_test/integration/test_agent_scheduler.c were run against the unchanged agent (DRIVER_VERSION 0x0300004A) with INDIGO_TEST_CASE_FILTER: delete_of_a_hook_task_is_refused FAIL (DELETE of hook task 'Prepare' answered Ok, not Alert), delete_of_a_running_hook_is_refused FAIL (running startup hook deleted), rename_of_a_hook_task_updates_the_hooks FAIL (STARTUP item stayed 'Prepare' after rename to 'Ready'), pending_rename_of_a_running_hook_updates_the_hooks FAIL (item not renamed when the pending edit was applied). After the fix (0x0300004B) all four pass individually.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-08T12:57:28.368029Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Result after the fix (implementer): full integration test build/integration/test_agent_scheduler (all cases, no filter): 287 run, 287 passed, 0 failed, including the four new cases. flow check (whitespace, the only check selected for the changed paths) passed. make -C indigo_test test-clean run afterwards.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-08T13:07:08.087787Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on the implementer's open points: (1) a task with @priority hook that no AGENT_SCHEDULER_HOOKS item names (an unassigned hook) may be deleted - behaviour as implemented. (2) Recorded as a known issue, not fixed here: the AGENT_SCHEDULER_HOOKS change handler (indigo_agent_scheduler_commands.c, ~line 868) copies the request values without property_mutex while define_copy() reads the property under it. (3) the publication order of a pending rename, (4) the pre-existing -Wformat-truncation warnings in test_agent_scheduler.c and (5) INDIGO_SCHEDULER_GUIDE.pdf are dropped; the PDF is a build product, not a source, and is not tracked.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-08T13:18:53.624784Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision: tighten pending_rename_of_a_running_hook_updates_the_hooks before commit - prove that the hook item keeps the old name for the whole time the edit is pending (while the hook runs), not only at one moment, and changes only when the run ends. Other review observations stay as decided.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-08T13:30:25.264988Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Test tightened (implementer, test-only change): pending_rename_of_a_running_hook_updates_the_hooks now records every AGENT_SCHEDULER_HOOKS publication the observer receives (new hooks_trace in observe(): STARTUP value plus the message-log length at arrival; take_hooks_trace() reads and clears it). The case clears the record before START and asserts that every publication arriving before the message log holds 'Hook 'Prepare' completed' carries 'Prepare', and that exactly one publication with 'Ready' arrives after it (the agent sends the completion message before it applies the pending edit, so the order is deterministic, no sleeps). The fixed-time single check wait_hook_value(..., \"Prepare\", 1) was removed. Mutation check: an agent temporarily changed to rename the hooks when the pending edit is received fails the case (1 run, 0 passed); the driver was restored unchanged. The new case passed 3 of 3 runs on its own; full test_agent_scheduler: 287 run, 287 passed, 0 failed; flow check (whitespace) passed; make -C indigo_test test-clean run.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "a65be3f3ceac16ba9eac85920915672a33809a92",
+      "tree": "afd193d71dc601b921a9644790793f761f55c3d1",
+      "base": "master",
+      "at": "2026-12-08T13:41:25.792982Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-08T12:37:02.034163Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-08T12:42:02.444452Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2097073.579,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 45,
+    "sha256": "1dbb1e357d42e6743b3795438c5c61cb702e77e2ba7b32bb663cc508e705d825"
+  }
+}
