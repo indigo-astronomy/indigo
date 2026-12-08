@@ -1,0 +1,798 @@
+{
+  "schema_version": 1,
+  "ticket_id": "04e6e134-06ae-49d7-87c7-217a3e58235e",
+  "revision": 39,
+  "title": "indigo_agent_scheduler: task property Busy until its estimate arrives, Alert with the message on a script error",
+  "description": "Reported by the owner: when a task text is edited by hand and a JavaScript syntax error is introduced, the edit is accepted and the task's AGENT_SCHEDULER_TASK_<n> property stays Ok, although the scheduler's estimate reports the script error.\n\nAnalysis: edit_task() (indigo_agent_scheduler_commands.c) only validates the header synchronously; the body is checked asynchronously by the estimate run on the Scripting Agent. replace_text() sets task->property->state = INDIGO_OK_STATE. When process_estimation() (indigo_agent_scheduler_exec.c) receives ESTIMATE_SCRIPT_ERROR it sets task->script_error, sends 'Task ... has a script error: ...' and flags the row in AGENT_SCHEDULER_TASKS (which turns Alert), but never changes the task's own property, so the property the user edited keeps showing Ok. The same applies to a newly added task and to a restored task.\n\nExpected: while task->script_error is set, the task's own property is Alert, with the script error message; it returns to Ok when the error is cleared (edit, RESET, or a later successful estimate). The asynchronous check stays (the body cannot be validated without the Scripting Agent); synchronous rejection of the edit is out of scope unless the owner asks for it.\n\nScope: indigo_agent_scheduler (bump driver version), integration test in indigo_test/integration/test_agent_scheduler.c asserting the task property turns Alert after an edit introducing a SyntaxError and Ok again after a fix; update docs if they describe the task property state.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-07T23:16:21.116778Z",
+  "status": "closed",
+  "branch": "ticket/04e6e134-06ae-49d7-87c7-217a3e58235e",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7f925a19-d94d-48d0-aabf-2ef0aea248fb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-07T23:23:48.085657Z",
+          "last_activity_at": "2026-12-07T23:51:18.139577Z",
+          "ended_at": "2026-12-07T23:51:18.139577Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1650053.92,
+          "tokens": null
+        },
+        {
+          "attempt_id": "d67f153e-f07d-40c3-b18b-2cd7a06f3531",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-08T00:02:20.988632Z",
+          "last_activity_at": "2026-12-08T00:12:28.478293Z",
+          "ended_at": "2026-12-08T00:12:28.478293Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 607489.661,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T23:23:48.085657Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/04e6e134-06ae-49d7-87c7-217a3e58235e"
+        },
+        {
+          "at": "2026-12-07T23:51:18.139577Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-08T00:02:20.988632Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-08T00:12:28.478293Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2257543.581,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "cdb60812-5530-48c4-a2d3-8b8a31f7d490",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-07T23:51:18.139618Z",
+          "last_activity_at": "2026-12-08T00:02:20.988539Z",
+          "ended_at": "2026-12-08T00:02:20.988539Z",
+          "outcome": {
+            "summary": "Core behavior is correct. Every path that sets the task property state checks out: add/restore/rename (create_task, define_task_property), edit (replace_text), a pending edit (stays Busy, shown=false in process_estimation, Busy again on apply_pending_edit), RESET/RESET_ALL (reset_task, only when a script error is cleared, stored tasks only), estimate Ok/no-estimate/timeout -> Ok, script error -> Alert with the message, a result for a changed text (replace_text drops estimate_slot, the token does not match) and a delete while an estimate is pending (remove_task drops estimate_slot). Everything runs on the device queue (commands and passes are serialized), and state writes in the new code hold property_mutex. Scheduling and hooks are unchanged. Version is 0x0300004A. Formatting is fine. The four adjusted tests wait for the new asynchronous Ok before a rejected edit; no assertion was removed. The new case covers Busy without the Scripting Agent, Busy->Alert after the SyntaxError edit, Busy->Alert after RESET, Busy->Ok after the fix, and Busy after a restore. I reran it: full test_agent_scheduler 283/283 passed.\nTwo findings, both small:\n(1) indigo_agent_scheduler_publish.c update_task_property_state(), message-less branch (format == NULL): it calls indigo_update_property() at once even inside a pass. process_estimation() runs inside scheduler_pass(), where publication.deferred is true. This breaks the documented publication contract in doc/SCHEDULER.md 'Publishing' (line 185): inside a pass, updates without a message are collected in the mask and each property is published at most once, at the end of the pass, in a fixed order. Effect: the task property Ok can go out ahead of the views, and twice in one pass if the same slot is updated again later in it. Fix: for format == NULL, set the state under property_mutex and call publish_task_property(device, slot, TASK_PUBLISH_UPDATE). That defers inside a pass, publishes at once outside it, and lets a pending define carry th",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 662848.921,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c4a4d08e-0c70-4a6f-bc47-2a9ff12eb4de",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-08T00:12:28.478317Z",
+          "last_activity_at": "2026-12-08T00:12:40.746482Z",
+          "ended_at": "2026-12-08T00:12:40.746482Z",
+          "outcome": {
+            "summary": "Re-review of a0e712274. Both findings are fixed. (1) update_task_property_state() without a message now sets the state under property_mutex and calls publish_task_property(UPDATE). Inside a pass that is deferred, outside a pass it is published at once, and a pending define carries the state. The branch with a message stays immediate and still drops a pending update. (2) SCHEDULER_DATA_MODEL.md 'Cost' and the SCHEDULER.md 'Properties' bullet are corrected. The incremental diff touches only these three files. git diff --check is clean. No regression found. Earlier verification still holds; the previous round's full test_agent_scheduler run passed 283/283. Non-blocking doc nits for the owner: SCHEDULER_DATA_MODEL.md lines 11 and 239 still say the task property 'changes only when the task is edited' in the property-count context. SCHEDULER.md line 656 says its state changes 'only with the estimate', but a rejected edit (Alert) and an edit queued behind a run (Busy) also change it.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 12268.165,
+          "tokens": null
+        },
+        {
+          "attempt_id": "eca8c032-f28b-4490-80ba-1077b5cfcc34",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-08T00:28:17.575280Z",
+          "last_activity_at": "2026-12-08T00:29:00.397444Z",
+          "ended_at": "2026-12-08T00:29:00.397444Z",
+          "outcome": {
+            "summary": "Re-review of 34a8f34da, which has doc and test changes only. Docs: SCHEDULER_DATA_MODEL.md lines 11, 158 and 239 and the SCHEDULER.md 'Properties' bullet now describe the property correctly. Its text changes only with an edit, and its state changes with the estimate, a rejected edit (Alert) and an edit waiting for the end of a run (Busy). The coverage list matches the test. Test: task_property_follows_the_estimate now uploads a second task while the Scripting Agent is down. It edits that task while it is Busy, checks that the edit is acknowledged Busy and that the new text wait(3) is in place with the state still Busy, then deletes the task through AGENT_SCHEDULER_DELETE_TASK. It checks that the delete answers Ok, that the property is gone and that the row has left the task list. This exercises edit and delete during a pending estimate. No driver code changed. git diff --check is clean. I ran the case 3 times on this commit and it passed each time. The implementer reports full test_agent_scheduler 283/283. No findings.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 42822.164,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-07T23:51:18.139618Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-08T00:02:20.988539Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Core behavior is correct. Every path that sets the task property state checks out: add/restore/rename (create_task, define_task_property), edit (replace_text), a pending edit (stays Busy, shown=false in process_estimation, Busy again on apply_pending_edit), RESET/RESET_ALL (reset_task, only when a script error is cleared, stored tasks only), estimate Ok/no-estimate/timeout -> Ok, script error -> Alert with the message, a result for a changed text (replace_text drops estimate_slot, the token does not match) and a delete while an estimate is pending (remove_task drops estimate_slot). Everything runs on the device queue (commands and passes are serialized), and state writes in the new code hold property_mutex. Scheduling and hooks are unchanged. Version is 0x0300004A. Formatting is fine. The four adjusted tests wait for the new asynchronous Ok before a rejected edit; no assertion was removed. The new case covers Busy without the Scripting Agent, Busy->Alert after the SyntaxError edit, Busy->Alert after RESET, Busy->Ok after the fix, and Busy after a restore. I reran it: full test_agent_scheduler 283/283 passed.\nTwo findings, both small:\n(1) indigo_agent_scheduler_publish.c update_task_property_state(), message-less branch (format == NULL): it calls indigo_update_property() at once even inside a pass. process_estimation() runs inside scheduler_pass(), where publication.deferred is true. This breaks the documented publication contract in doc/SCHEDULER.md 'Publishing' (line 185): inside a pass, updates without a message are collected in the mask and each property is published at most once, at the end of the pass, in a fixed order. Effect: the task property Ok can go out ahead of the views, and twice in one pass if the same slot is updated again later in it. Fix: for format == NULL, set the state under property_mutex and call publish_task_property(device, slot, TASK_PUBLISH_UPDATE). That defers inside a pass, publishes at once outside it, and lets a pending define carry th"
+        },
+        {
+          "at": "2026-12-08T00:12:28.478317Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-08T00:12:40.746482Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of a0e712274. Both findings are fixed. (1) update_task_property_state() without a message now sets the state under property_mutex and calls publish_task_property(UPDATE). Inside a pass that is deferred, outside a pass it is published at once, and a pending define carries the state. The branch with a message stays immediate and still drops a pending update. (2) SCHEDULER_DATA_MODEL.md 'Cost' and the SCHEDULER.md 'Properties' bullet are corrected. The incremental diff touches only these three files. git diff --check is clean. No regression found. Earlier verification still holds; the previous round's full test_agent_scheduler run passed 283/283. Non-blocking doc nits for the owner: SCHEDULER_DATA_MODEL.md lines 11 and 239 still say the task property 'changes only when the task is edited' in the property-count context. SCHEDULER.md line 656 says its state changes 'only with the estimate', but a rejected edit (Alert) and an edit queued behind a run (Busy) also change it."
+        },
+        {
+          "at": "2026-12-08T00:28:17.575280Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-08T00:29:00.397444Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 34a8f34da, which has doc and test changes only. Docs: SCHEDULER_DATA_MODEL.md lines 11, 158 and 239 and the SCHEDULER.md 'Properties' bullet now describe the property correctly. Its text changes only with an edit, and its state changes with the estimate, a rejected edit (Alert) and an edit waiting for the end of a run (Busy). The coverage list matches the test. Test: task_property_follows_the_estimate now uploads a second task while the Scripting Agent is down. It edits that task while it is Busy, checks that the edit is acknowledged Busy and that the new text wait(3) is in place with the state still Busy, then deletes the task through AGENT_SCHEDULER_DELETE_TASK. It checks that the delete answers Ok, that the property is gone and that the row has left the task list. This exercises edit and delete during a pending estimate. No driver code changed. git diff --check is clean. I ran the case 3 times on this commit and it passed each time. The implementer reports full test_agent_scheduler 283/283. No findings."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 34a8f34da, which has doc and test changes only. Docs: SCHEDULER_DATA_MODEL.md lines 11, 158 and 239 and the SCHEDULER.md 'Properties' bullet now describe the property correctly. Its text changes only with an edit, and its state changes with the estimate, a rejected edit (Alert) and an edit waiting for the end of a run (Busy). The coverage list matches the test. Test: task_property_follows_the_estimate now uploads a second task while the Scripting Agent is down. It edits that task while it is Busy, checks that the edit is acknowledged Busy and that the new text wait(3) is in place with the state still Busy, then deletes the task through AGENT_SCHEDULER_DELETE_TASK. It checks that the delete answers Ok, that the property is gone and that the row has left the task list. This exercises edit and delete during a pending estimate. No driver code changed. git diff --check is clean. I ran the case 3 times on this commit and it passed each time. The implementer reports full test_agent_scheduler 283/283. No findings.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 717939.25,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "81fb9ee2-f5d7-426d-af1a-5d6aea8fc888",
+      "event": "ticket/created",
+      "at": "2026-12-07T23:16:21.117669Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "73011a51-eae3-48fe-9597-d5cf38ae46f2",
+      "event": "ticket/note",
+      "at": "2026-12-07T23:19:52.783887Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner's design: a task's own property is Busy from creation (add, restore) and after every accepted edit until its estimate arrives. When the estimate returns ok (duration or no estimate possible), set it Ok; on a script error set it Alert with the error message. Every update of the text sets it Busy again until the new estimate arrives. Open point for the implementer to confirm with the owner: behaviour while no Scripting Agent is present (the estimate is never sent, so the property would stay Busy) and on an estimate timeout (proposed: Ok, as today the timeout counts as 'cannot be estimated').",
+      "tokens": null
+    },
+    {
+      "event_id": "411d7fcb-5da0-455e-b489-91581b2688d9",
+      "event": "ticket/confirmed",
+      "at": "2026-12-07T23:23:20.687234Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "f9cde181-f1de-4847-96c5-55dff11cc976",
+      "event": "ticket/note",
+      "at": "2026-12-07T23:23:20.836036Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions: (1) with no Scripting Agent present the task property stays Busy until the estimate arrives; (2) on an estimate timeout the property becomes Ok (the duration cannot be estimated, which is not an error). Scheduling needs no change: scheduler_select_urgent()/scheduler_select_task() already skip tasks with script_error and tasks whose estimate is pending (scheduler_estimate_pending). Hooks (night start/end, resume, startup) are started by start_night_hook() without these checks; this stays as it is, a pending estimate must not block a hook such as the night end park, and a hook with a script error fails at once with its error reported.",
+      "tokens": null
+    },
+    {
+      "event_id": "66b598a9-02ce-44b7-a5d4-9428cddc44de",
+      "event": "task/progress",
+      "at": "2026-12-07T23:23:48.085788Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Implementation started on branch ticket/04e6e134-06ae-49d7-87c7-217a3e58235e"
+    },
+    {
+      "event_id": "83e1a468-7acc-46b6-8f4a-ced49bc4e852",
+      "event": "ticket/started",
+      "at": "2026-12-07T23:23:48.086818Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/04e6e134-06ae-49d7-87c7-217a3e58235e",
+      "base": "master"
+    },
+    {
+      "event_id": "8ea63051-ed36-4622-96bf-6c0067bccbeb",
+      "event": "task/progress",
+      "at": "2026-12-07T23:24:09.293131Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Implementer launched",
+      "attempt_id": "7f925a19-d94d-48d0-aabf-2ef0aea248fb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d6d367f3-2715-4e84-a7b9-6ce920252b87",
+      "event": "task/progress",
+      "at": "2026-12-07T23:27:28.746863Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Writing the task property state regression test"
+    },
+    {
+      "event_id": "0e0e85e5-f657-48b4-9d97-c9c21642d83e",
+      "event": "task/progress",
+      "at": "2026-12-07T23:27:37.598726Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Building lib and agents for the reproduction run"
+    },
+    {
+      "event_id": "22e6036f-82de-4c4a-8870-114fc16d6ee2",
+      "event": "task/progress",
+      "at": "2026-12-07T23:28:54.630158Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Running reproduction: test_agent_scheduler task_property_follows_the_estimate (pre-fix)"
+    },
+    {
+      "event_id": "bb6cf8b2-f797-4996-b54d-4f7ca1b314eb",
+      "event": "task/progress",
+      "at": "2026-12-07T23:32:13.858250Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Running full scheduler integration test: test_agent_scheduler"
+    },
+    {
+      "event_id": "d30b8a07-eaab-40cf-b463-04c5e3ffec94",
+      "event": "task/progress",
+      "at": "2026-12-07T23:41:19.737762Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Rerunning full test_agent_scheduler after test adjustments"
+    },
+    {
+      "event_id": "09c9a5cf-ff5b-4f63-931f-3e16e237b7c0",
+      "event": "ticket/note",
+      "at": "2026-12-07T23:41:29.204981Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer (reproduction and design). Reproduction: new integration case task_property_follows_the_estimate in indigo_test/integration/test_agent_scheduler.c, run with INDIGO_TEST_CASE_FILTER against the unchanged driver (driver changes stashed): FAIL at the first check, AGENT_SCHEDULER_TASK_1 was Ok (1) right after the upload with no Scripting Agent, expected Busy (2); before the fix the edit introducing a SyntaxError never turned the property Alert. After the fix the case passes. Design: the property is set Busy where estimate_needed is set for a stored task: create_task()/define_task_property() (add, restore, rename), replace_text() (edit, and apply_pending_edit() of an edit made while the task ran) and the new reset_task() in commands.c for RESET/RESET_ALL, only when the reset clears a script error (scheduler_task_reset() sets estimate_needed only then; no other path, e.g. settings or operation duration changes, requests a re-estimate, so 'each update of the text sets it Busy' maps exactly onto estimate_needed). process_estimation() then publishes Ok (duration, no estimate, timeout) or Alert carrying the message 'Task <name> has a script error: ...' through the new update_task_property_state() in publish.c; the message moves from indigo_send_message() into that property update (INDIGO forwards it to clients the same way, message counts in tests unchanged); urgent tasks (no property) still get indigo_send_message(). While an edit waits for the end of a run (pending_text) the estimate result does not touch the property, which stays Busy until the edit is applied and estimated (relevant for hooks, which may start with an estimate pending). update_task_property_state() publishes at once with the message and drops a pending message-less update of the slot; a definition not yet seen by the bus carries the state and the message is sent alone. Scheduling logic and hooks unchanged. DRIVER_VERSION 0x03000049 -> 0x0300004A.",
+      "tokens": null
+    },
+    {
+      "event_id": "79ee27f1-e080-46f3-bd8f-26d63681505a",
+      "event": "task/progress",
+      "at": "2026-12-07T23:50:38.489035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "010cd6ec-080c-485b-8676-13e2a042d89c",
+      "event": "task/progress",
+      "at": "2026-12-07T23:50:38.528941Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cf4d14a9-641a-4214-a014-f7eb45cca789",
+      "event": "check/passed",
+      "at": "2026-12-07T23:50:38.534630Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0bd6cc0759556ef6e3f9a28cc57c743a135f88df",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "05dca8d0-1904-419d-b3e9-b6cb3ea1e3ff",
+      "event": "ticket/note",
+      "at": "2026-12-07T23:50:45.828225Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer (result). After the fix: INDIGO_TEST_CASE_FILTER=task_property_follows_the_estimate passes. Full indigo_test/build/integration/test_agent_scheduler, first run: 282/283 passed, name_starting_with_hash_is_refused failed: its rejected edit (Alert) raced with the estimate result of the just-uploaded task (Ok), so the poller missed the short Alert. Adjusted expectation, justified by the new asynchronous Ok/Alert transition of the task property: new helper wait_estimated() waits for the estimate before an edit whose rejection is checked, in name_starting_with_hash_is_refused, store_edit_and_delete, edit_to_the_name_of_another_task_is_rejected and edit_of_a_deleted_task_leaves_the_task_in_its_slot_alone (the last asserted Ok right after an upload). No assertion weakened. Second full run: 283/283 passed. flow check: whitespace passed (unit not selected for these paths). Open point for the owner: an edit rejected while the task's estimate is pending shows Alert ('Edit rejected: ...') until the estimate result replaces it with Ok/Alert; the rejection message itself is still delivered.",
+      "tokens": null
+    },
+    {
+      "event_id": "98fc1d1e-0341-43bd-85e7-b550f76bf4c9",
+      "event": "task/progress",
+      "at": "2026-12-07T23:51:18.139689Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Review started"
+    },
+    {
+      "event_id": "abe16c81-816f-40e8-af53-373317bbcaa0",
+      "event": "review/started",
+      "at": "2026-12-07T23:51:18.140310Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "5ceeca39-7f6f-4a21-a99f-51006938f93d",
+      "event": "task/progress",
+      "at": "2026-12-07T23:51:18.371567Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Reviewer launched",
+      "attempt_id": "cdb60812-5530-48c4-a2d3-8b8a31f7d490",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a0cfd7f9-0588-4b15-bc49-9c860111fb1b",
+      "event": "task/progress",
+      "at": "2026-12-07T23:52:58.863470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Running integration test_agent_scheduler in the ticket worktree"
+    },
+    {
+      "event_id": "536dc792-eb62-4c24-a59b-92afba9364e7",
+      "event": "task/progress",
+      "at": "2026-12-08T00:02:20.988623Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "d49632f9-f484-4b75-aa00-db5d0e86cd47",
+      "event": "task/progress",
+      "at": "2026-12-08T00:02:20.988661Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "14809e61-c980-46ae-a679-9fbb7c3cfa7b",
+      "event": "review/changes_requested",
+      "at": "2026-12-08T00:02:20.989317Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "0bd6cc0759556ef6e3f9a28cc57c743a135f88df"
+    },
+    {
+      "event_id": "b6e79967-f680-49a8-86b1-03fccd8358b0",
+      "event": "task/progress",
+      "at": "2026-12-08T00:03:14.043253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Review fixes applied; rebuilding and running full test_agent_scheduler"
+    },
+    {
+      "event_id": "af1246ea-e034-4fce-af38-0a09a5ea258c",
+      "event": "task/progress",
+      "at": "2026-12-08T00:12:02.777519Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0a7a6383-35e9-4abf-8a6f-631736e4f8d8",
+      "event": "task/progress",
+      "at": "2026-12-08T00:12:02.817917Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0b10bd7c-f704-4278-a2fe-0eb06749d39d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9110fd15-c4b7-4dbe-adb4-e89aec973667",
+      "event": "check/passed",
+      "at": "2026-12-08T00:12:02.823186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a0e71227441d264428b238c839736078c3103b52",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b383004a-a5b0-49ed-88c1-2379404eab41",
+      "event": "ticket/note",
+      "at": "2026-12-08T00:12:07.422565Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer (review round 1 fixes): update_task_property_state() without a message now sets the state under property_mutex and calls publish_task_property(TASK_PUBLISH_UPDATE), so inside a pass it is deferred to the end-of-pass publication (a pending define carries it), outside a pass it is published at once; only the branch with a message (script error Alert) is published immediately, like set_scheduler_state(). SCHEDULER_DATA_MODEL.md 'Cost' and the matching SCHEDULER.md 'Properties' sentence now say the task property's state also changes with the estimate of its text and after a RESET of a script error. Full test_agent_scheduler: 283/283 passed; flow check (whitespace) passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "b1e4f44b-76dd-4619-9e85-d8f7831bd8a7",
+      "event": "task/progress",
+      "at": "2026-12-08T00:12:28.478399Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7493faff-c5a6-4298-a50b-1a7d1a2f10c6",
+      "event": "review/started",
+      "at": "2026-12-08T00:12:28.479084Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "501b7519-c804-4241-8797-c62efc7bfeae",
+      "event": "task/progress",
+      "at": "2026-12-08T00:12:40.746557Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "93812759-5789-41e5-8830-a9cacbf4cbad",
+      "event": "review/passed",
+      "at": "2026-12-08T00:12:40.747253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a0e71227441d264428b238c839736078c3103b52"
+    },
+    {
+      "event_id": "a91e6270-058e-4d36-bcaf-c111d13f4509",
+      "event": "ticket/note",
+      "at": "2026-12-08T00:18:36.190362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on the open points after the passing review: (1) the rejected-edit Alert replaced by the pending estimate's result is accepted, recorded here; deleting (and editing) a task must stay possible while its property is Busy - the agent already never refuses a request because of the task property state (delete_task()/edit_task() have no state guard, AGENT_SCHEDULER_DELETE_TASK is a separate property); add a test that deletes a task while its estimate is pending (no Scripting Agent) and that an edit of a Busy task is accepted. (2) Old Scripting Agents without embedded Sequencer.js are not supported: tasks stay Busy there; the scheduler already detects such an agent by the missing embedded library and tells the user to update INDIGO (process_library()), no further version check in this ticket. (3) Fix the remaining doc sentences: SCHEDULER_DATA_MODEL.md lines 11 and 239 and SCHEDULER.md line 656. (4) and (5) dropped.",
+      "tokens": null
+    },
+    {
+      "event_id": "a91a3940-a0c6-42fb-ac7d-0c3e0be08aaa",
+      "event": "task/progress",
+      "at": "2026-12-08T00:19:35.932042Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running full test_agent_scheduler after owner follow-ups"
+    },
+    {
+      "event_id": "959a9126-e0f5-435f-bd3d-dcbda80cf002",
+      "event": "task/progress",
+      "at": "2026-12-08T00:27:50.246720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a1e8c05c-aa40-4cf6-bd23-9477ab44e2e5",
+      "event": "task/progress",
+      "at": "2026-12-08T00:27:50.290813Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "fd91ac24-b4fc-4da3-9a2a-978bbf618ad4",
+      "event": "check/passed",
+      "at": "2026-12-08T00:27:50.298156Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "34a8f34da2450264a115ca774eb0249ec1238f51",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "d493eece-b5f7-418c-9bb8-db9e8d533034",
+      "event": "ticket/note",
+      "at": "2026-12-08T00:27:57.083574Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer (owner follow-ups): docs corrected: SCHEDULER_DATA_MODEL.md lines 11 and 239 (the task property changes only with an edit of the task and the estimate of its text), 'Cost' (a request on the task - an edit, also a rejected one, or a RESET of a script error - and the estimate), SCHEDULER.md 'Properties' (Busy until the estimate then Ok or Alert, Alert after a rejected edit, Busy while an edit waits for the end of a run) and its coverage list. Test task_property_follows_the_estimate extended: with the Scripting Agent shut down a second task 'Doomed' (#2, Busy, estimate pending) is edited - accepted, text updated, still Busy - and deleted through AGENT_SCHEDULER_DELETE_TASK (Ok, property deleted, task gone from the list); no refusal, no driver change. Full test_agent_scheduler: 283/283 passed; flow check (whitespace) passed; test build cleaned.",
+      "tokens": null
+    },
+    {
+      "event_id": "8e04289c-cbca-48db-8840-270d4c745dcc",
+      "event": "task/progress",
+      "at": "2026-12-08T00:28:17.575372Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6386670c-f2ef-4694-898b-ae450da7dfd1",
+      "event": "review/started",
+      "at": "2026-12-08T00:28:17.576120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "aa289683-22fe-4927-87f7-58a5b475fac3",
+      "event": "task/progress",
+      "at": "2026-12-08T00:28:24.143137Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Running task_property_follows_the_estimate after the latest commit"
+    },
+    {
+      "event_id": "4ceaa5e4-013c-41a9-bd7f-b2518b0c4f4b",
+      "event": "task/progress",
+      "at": "2026-12-08T00:29:00.397544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "14d28e47-266a-419b-b802-10bc0bc7bbae",
+      "event": "review/passed",
+      "at": "2026-12-08T00:29:00.398387Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5eb62495-ee90-48c1-acdb-55a631574645",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "34a8f34da2450264a115ca774eb0249ec1238f51"
+    },
+    {
+      "event_id": "04025ccf-e367-471d-aff8-b50f3d5deefe",
+      "event": "ticket/title_changed",
+      "at": "2026-12-08T00:36:35.430474Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: task with a script error still shows Ok on its own property after an edit",
+      "title": "indigo_agent_scheduler: task property Busy until its estimate arrives, Alert with the message on a script error"
+    },
+    {
+      "event_id": "17ff1cf1-d00d-4082-89ac-8dbc0d5bed75",
+      "event": "ticket/closed",
+      "at": "2026-12-08T00:36:36.209622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-08T00:36:36.209583Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "cfa9b6af93ff5659f9944abbea91da7d8f4305fa"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0bd6cc0759556ef6e3f9a28cc57c743a135f88df",
+        "tree": "3f3e130113a28378f55baf400f58e5d017aa4801",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-07T23:50:38.528183Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/04e6e134-06ae-49d7-87c7-217a3e58235e/3f3e130113a2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a0e71227441d264428b238c839736078c3103b52",
+        "tree": "239eab625f9d5b2b1b306f885fa1f37df40ac321",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-08T00:12:02.816972Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/04e6e134-06ae-49d7-87c7-217a3e58235e/239eab625f9d-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "34a8f34da2450264a115ca774eb0249ec1238f51",
+        "tree": "424b66e7bb2e8ea5c9b3f2beeeed57be71ddb7c9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-08T00:27:50.289761Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/04e6e134-06ae-49d7-87c7-217a3e58235e/424b66e7bb2e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Core behavior is correct. Every path that sets the task property state checks out: add/restore/rename (create_task, define_task_property), edit (replace_text), a pending edit (stays Busy, shown=false in process_estimation, Busy again on apply_pending_edit), RESET/RESET_ALL (reset_task, only when a script error is cleared, stored tasks only), estimate Ok/no-estimate/timeout -> Ok, script error -> Alert with the message, a result for a changed text (replace_text drops estimate_slot, the token does not match) and a delete while an estimate is pending (remove_task drops estimate_slot). Everything runs on the device queue (commands and passes are serialized), and state writes in the new code hold property_mutex. Scheduling and hooks are unchanged. Version is 0x0300004A. Formatting is fine. The four adjusted tests wait for the new asynchronous Ok before a rejected edit; no assertion was removed. The new case covers Busy without the Scripting Agent, Busy->Alert after the SyntaxError edit, Busy->Alert after RESET, Busy->Ok after the fix, and Busy after a restore. I reran it: full test_agent_scheduler 283/283 passed.\nTwo findings, both small:\n(1) indigo_agent_scheduler_publish.c update_task_property_state(), message-less branch (format == NULL): it calls indigo_update_property() at once even inside a pass. process_estimation() runs inside scheduler_pass(), where publication.deferred is true. This breaks the documented publication contract in doc/SCHEDULER.md 'Publishing' (line 185): inside a pass, updates without a message are collected in the mask and each property is published at most once, at the end of the pass, in a fixed order. Effect: the task property Ok can go out ahead of the views, and twice in one pass if the same slot is updated again later in it. Fix: for format == NULL, set the state under property_mutex and call publish_task_property(device, slot, TASK_PUBLISH_UPDATE). That defers inside a pass, publishes at once outside it, and lets a pending define carry the state. Keep the immediate update only for the branch with a message, as set_scheduler_state() does.\n(2) doc/SCHEDULER_DATA_MODEL.md line 158 ('Cost'): it still says 'a task property changes only when the task is edited'. The property now also changes state when an estimate arrives (and after a RESET of a script error). Update the sentence.\nOpen point for the owner, not a defect: an edit rejected while an estimate is pending shows Alert ('Edit rejected: ...'), and the estimate result then replaces it with Ok or Alert.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0bd6cc0759556ef6e3f9a28cc57c743a135f88df",
+        "tree": "3f3e130113a28378f55baf400f58e5d017aa4801",
+        "at": "2026-12-08T00:02:20.988490Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of a0e712274. Both findings are fixed. (1) update_task_property_state() without a message now sets the state under property_mutex and calls publish_task_property(UPDATE). Inside a pass that is deferred, outside a pass it is published at once, and a pending define carries the state. The branch with a message stays immediate and still drops a pending update. (2) SCHEDULER_DATA_MODEL.md 'Cost' and the SCHEDULER.md 'Properties' bullet are corrected. The incremental diff touches only these three files. git diff --check is clean. No regression found. Earlier verification still holds; the previous round's full test_agent_scheduler run passed 283/283. Non-blocking doc nits for the owner: SCHEDULER_DATA_MODEL.md lines 11 and 239 still say the task property 'changes only when the task is edited' in the property-count context. SCHEDULER.md line 656 says its state changes 'only with the estimate', but a rejected edit (Alert) and an edit queued behind a run (Busy) also change it.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a0e71227441d264428b238c839736078c3103b52",
+        "tree": "239eab625f9d5b2b1b306f885fa1f37df40ac321",
+        "at": "2026-12-08T00:12:40.746458Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 34a8f34da, which has doc and test changes only. Docs: SCHEDULER_DATA_MODEL.md lines 11, 158 and 239 and the SCHEDULER.md 'Properties' bullet now describe the property correctly. Its text changes only with an edit, and its state changes with the estimate, a rejected edit (Alert) and an edit waiting for the end of a run (Busy). The coverage list matches the test. Test: task_property_follows_the_estimate now uploads a second task while the Scripting Agent is down. It edits that task while it is Busy, checks that the edit is acknowledged Busy and that the new text wait(3) is in place with the state still Busy, then deletes the task through AGENT_SCHEDULER_DELETE_TASK. It checks that the delete answers Ok, that the property is gone and that the row has left the task list. This exercises edit and delete during a pending estimate. No driver code changed. git diff --check is clean. I ran the case 3 times on this commit and it passed each time. The implementer reports full test_agent_scheduler 283/283. No findings.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "34a8f34da2450264a115ca774eb0249ec1238f51",
+        "tree": "424b66e7bb2e8ea5c9b3f2beeeed57be71ddb7c9",
+        "at": "2026-12-08T00:29:00.397409Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-07T23:19:52.783268Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner's design: a task's own property is Busy from creation (add, restore) and after every accepted edit until its estimate arrives. When the estimate returns ok (duration or no estimate possible), set it Ok; on a script error set it Alert with the error message. Every update of the text sets it Busy again until the new estimate arrives. Open point for the implementer to confirm with the owner: behaviour while no Scripting Agent is present (the estimate is never sent, so the property would stay Busy) and on an estimate timeout (proposed: Ok, as today the timeout counts as 'cannot be estimated').",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-07T23:23:20.835470Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions: (1) with no Scripting Agent present the task property stays Busy until the estimate arrives; (2) on an estimate timeout the property becomes Ok (the duration cannot be estimated, which is not an error). Scheduling needs no change: scheduler_select_urgent()/scheduler_select_task() already skip tasks with script_error and tasks whose estimate is pending (scheduler_estimate_pending). Hooks (night start/end, resume, startup) are started by start_night_hook() without these checks; this stays as it is, a pending estimate must not block a hook such as the night end park, and a hook with a script error fails at once with its error reported.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-07T23:41:29.204387Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer (reproduction and design). Reproduction: new integration case task_property_follows_the_estimate in indigo_test/integration/test_agent_scheduler.c, run with INDIGO_TEST_CASE_FILTER against the unchanged driver (driver changes stashed): FAIL at the first check, AGENT_SCHEDULER_TASK_1 was Ok (1) right after the upload with no Scripting Agent, expected Busy (2); before the fix the edit introducing a SyntaxError never turned the property Alert. After the fix the case passes. Design: the property is set Busy where estimate_needed is set for a stored task: create_task()/define_task_property() (add, restore, rename), replace_text() (edit, and apply_pending_edit() of an edit made while the task ran) and the new reset_task() in commands.c for RESET/RESET_ALL, only when the reset clears a script error (scheduler_task_reset() sets estimate_needed only then; no other path, e.g. settings or operation duration changes, requests a re-estimate, so 'each update of the text sets it Busy' maps exactly onto estimate_needed). process_estimation() then publishes Ok (duration, no estimate, timeout) or Alert carrying the message 'Task <name> has a script error: ...' through the new update_task_property_state() in publish.c; the message moves from indigo_send_message() into that property update (INDIGO forwards it to clients the same way, message counts in tests unchanged); urgent tasks (no property) still get indigo_send_message(). While an edit waits for the end of a run (pending_text) the estimate result does not touch the property, which stays Busy until the edit is applied and estimated (relevant for hooks, which may start with an estimate pending). update_task_property_state() publishes at once with the message and drops a pending message-less update of the slot; a definition not yet seen by the bus carries the state and the message is sent alone. Scheduling logic and hooks unchanged. DRIVER_VERSION 0x03000049 -> 0x0300004A.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-07T23:50:45.826710Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer (result). After the fix: INDIGO_TEST_CASE_FILTER=task_property_follows_the_estimate passes. Full indigo_test/build/integration/test_agent_scheduler, first run: 282/283 passed, name_starting_with_hash_is_refused failed: its rejected edit (Alert) raced with the estimate result of the just-uploaded task (Ok), so the poller missed the short Alert. Adjusted expectation, justified by the new asynchronous Ok/Alert transition of the task property: new helper wait_estimated() waits for the estimate before an edit whose rejection is checked, in name_starting_with_hash_is_refused, store_edit_and_delete, edit_to_the_name_of_another_task_is_rejected and edit_of_a_deleted_task_leaves_the_task_in_its_slot_alone (the last asserted Ok right after an upload). No assertion weakened. Second full run: 283/283 passed. flow check: whitespace passed (unit not selected for these paths). Open point for the owner: an edit rejected while the task's estimate is pending shows Alert ('Edit rejected: ...') until the estimate result replaces it with Ok/Alert; the rejection message itself is still delivered.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-08T00:12:07.421911Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer (review round 1 fixes): update_task_property_state() without a message now sets the state under property_mutex and calls publish_task_property(TASK_PUBLISH_UPDATE), so inside a pass it is deferred to the end-of-pass publication (a pending define carries it), outside a pass it is published at once; only the branch with a message (script error Alert) is published immediately, like set_scheduler_state(). SCHEDULER_DATA_MODEL.md 'Cost' and the matching SCHEDULER.md 'Properties' sentence now say the task property's state also changes with the estimate of its text and after a RESET of a script error. Full test_agent_scheduler: 283/283 passed; flow check (whitespace) passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-08T00:18:36.189236Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on the open points after the passing review: (1) the rejected-edit Alert replaced by the pending estimate's result is accepted, recorded here; deleting (and editing) a task must stay possible while its property is Busy - the agent already never refuses a request because of the task property state (delete_task()/edit_task() have no state guard, AGENT_SCHEDULER_DELETE_TASK is a separate property); add a test that deletes a task while its estimate is pending (no Scripting Agent) and that an edit of a Busy task is accepted. (2) Old Scripting Agents without embedded Sequencer.js are not supported: tasks stay Busy there; the scheduler already detects such an agent by the missing embedded library and tells the user to update INDIGO (process_library()), no further version check in this ticket. (3) Fix the remaining doc sentences: SCHEDULER_DATA_MODEL.md lines 11 and 239 and SCHEDULER.md line 656. (4) and (5) dropped.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-08T00:27:57.082854Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer (owner follow-ups): docs corrected: SCHEDULER_DATA_MODEL.md lines 11 and 239 (the task property changes only with an edit of the task and the estimate of its text), 'Cost' (a request on the task - an edit, also a rejected one, or a RESET of a script error - and the estimate), SCHEDULER.md 'Properties' (Busy until the estimate then Ok or Alert, Alert after a rejected edit, Busy while an edit waits for the end of a run) and its coverage list. Test task_property_follows_the_estimate extended: with the Scripting Agent shut down a second task 'Doomed' (#2, Busy, estimate pending) is edited - accepted, text updated, still Busy - and deleted through AGENT_SCHEDULER_DELETE_TASK (Ok, property deleted, task gone from the list); no refusal, no driver change. Full test_agent_scheduler: 283/283 passed; flow check (whitespace) passed; test build cleaned.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "cfa9b6af93ff5659f9944abbea91da7d8f4305fa",
+      "tree": "424b66e7bb2e8ea5c9b3f2beeeed57be71ddb7c9",
+      "base": "master",
+      "at": "2026-12-08T00:36:35.909770Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-07T23:16:21.116778Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-07T23:23:20.687172Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2975482.831,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 56,
+    "sha256": "57d69a4a1bd27093a171f7dcbc856011e3cda72c62cb589111ffbdeafc81426f"
+  }
+}
