@@ -1,0 +1,1436 @@
+{
+  "schema_version": 1,
+  "ticket_id": "9ba525b4-4bc3-47b7-8a89-4a4da630d8b5",
+  "revision": 82,
+  "title": "ccd_ptp, indigo_ccd_driver: a camera file name without an extension is saved as .bin instead of crashing the driver, the Imager Agent lists .bin, a long suffix is cut and terminated",
+  "description": "Found in the review of ticket aa3f8ffd (2026-12-09).\n1. indigo_drivers/ccd_ptp/indigo_ptp.c (around :1856-1861, generic handler): ext = strchr(camera file name, '.') is NULL when the camera reports a file name without a '.', and it is passed as the suffix to indigo_process_dslr_image, whose strncpy(standard_suffix, suffix, ...) then dereferences NULL and crashes the driver. The Sony and Fuji handlers pass ext to ptp_check_jpeg_ext() without a guard (that function handles NULL itself, verify).\n2. indigo_libs/indigo_ccd_driver.c (around :2363 on image_download): strncpy(standard_suffix, suffix, 16) leaves standard_suffix unterminated when the suffix is 16 characters or longer.\nFix: in the PTP handlers use a safe default suffix (or skip saving with a log message) when the name has no extension; in indigo_process_dslr_image treat a NULL or empty suffix safely and always terminate standard_suffix (copy with the INDIGO safe copy macro or explicit termination). Check other callers of indigo_process_dslr_image for the same NULL risk.\nTests: a unit test calling indigo_process_dslr_image with a NULL suffix and with a 20-character suffix (no crash, a terminated suffix in the saved name); a PTP-level test if the PTP code can be exercised without hardware, otherwise state why not.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-09T10:52:50.731494Z",
+  "status": "closed",
+  "branch": "ticket/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "image_download"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0b93d88f-2cce-43a2-b1fa-19358d18bee8",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T13:47:09.906934Z",
+          "last_activity_at": "2026-12-09T14:24:01.978357Z",
+          "ended_at": "2026-12-09T14:24:01.978357Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2212071.423,
+          "tokens": null
+        },
+        {
+          "attempt_id": "37afdb8b-4fc8-462d-b509-2757e809dcad",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T14:24:01.978469Z",
+          "last_activity_at": "2026-12-09T14:32:15.210485Z",
+          "ended_at": "2026-12-09T14:32:15.210485Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 493232.016,
+          "tokens": null
+        },
+        {
+          "attempt_id": "71e0687c-95fd-4386-b00d-2d0f830b2151",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T14:48:06.577181Z",
+          "last_activity_at": "2026-12-09T15:33:14.833140Z",
+          "ended_at": "2026-12-09T15:33:14.833140Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2708255.959,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T13:47:09.906934Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5"
+        },
+        {
+          "at": "2026-12-09T14:24:01.978357Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-09T14:24:01.978469Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-09T14:32:15.210485Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-09T14:48:06.577181Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-09T15:33:14.833140Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 5413559.398,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7bf5f06a-b943-412c-9449-fcd9f2a0165b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-09T14:24:01.978386Z",
+          "last_activity_at": "2026-12-09T14:24:01.978399Z",
+          "ended_at": "2026-12-09T14:24:01.978399Z",
+          "outcome": {
+            "summary": "Code is correct; one blocking item: the branch does not merge cleanly. git merge-tree --write-tree image_download HEAD reports CONFLICT (content) in indigo_test/Makefile: a6aa3bd5 (52125a77c) added test_ccd_dslr_raw at the same two places (UNIT_TESTS list after test_ccd_local_subdir and the build rule after the test_ccd_local_subdir rule) where this ticket adds test_ccd_dslr_suffix. indigo_ccd_driver.c auto-merges. Required: merge or rebase onto image_download keeping both entries in both places, then re-run the unit tests. No other changes requested.\nVerified: (1) library: standard_suffix zero-initialised, NULL skipped, strncpy with sizeof-1, so it is always terminated and cut to 15 chars; the later strcpy into blob.format and create_file_name get a terminated string. (2) PTP: ptp_file_ext() never returns NULL; the generic ptp_handle_event, Sony and Fuji ObjectAdded handlers use it and ptp_decode_object_info always terminates filename. Canon still rejects names without '.' before both of its indigo_process_dslr_image calls; Sony line 1529 passes strchr to ptp_check_jpeg_ext, which is NULL-safe. Other in-tree callers (ccd_ptp live view, ccd_simulator, ccd_pentax) pass constant suffixes; only obsoleted_drivers (gphoto2, ica) are not covered. No NULL path into indigo_process_dslr_image from ccd_ptp remains. (3) DRIVER_VERSION 0x0300003F -> 0x03000040 meets the version rule. (4) Tests: new unit test passes; run against the image_download indigo_ccd_driver.c it segfaults on the NULL suffix and, with that case left out, fails the 20-char case (saved .abcdefghijklmno, 16 chars). test_ccd_ptp_sdk 180/180 pass; linked against the image_download ccd_ptp driver sources (with the fixed library) exactly nikon/fuji/sony_no_extension fail and the other 177 pass. Xcode entries match how test_ccd_local_subdir is registered. git diff --check is clean, tabs used. The doc sentence is accurate. (5) .bin default: fine as a crash-safe neutral suffix, but the Imager Agent image_filter doe",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.013,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3d5f2df0-45cb-41b1-af8b-5fe672c9c71e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T14:32:15.210496Z",
+          "last_activity_at": "2026-12-09T14:32:15.210519Z",
+          "ended_at": "2026-12-09T14:32:15.210519Z",
+          "outcome": {
+            "summary": "Merge re-review at tree d146bf30 (merge c0826d7b4, parents 75e509caa and image_download 4cf67d943). image_download is now the merge base, so git diff image_download...HEAD equals the two-dot diff: 10 files, only this ticket's changes (library NULL/long suffix copy in indigo_process_dslr_image, ptp_file_ext with the generic/fuji/sony handlers, DRIVER_VERSION 0x03000040, test_ccd_dslr_suffix unit test, test_ccd_ptp_sdk no_extension cases, Makefile, Xcode entry, doc sentence). The +/- lines are identical to the reviewed tree 0363c5aa; only Makefile context lines differ. Nothing from a6aa3bd5 is reverted: indigo_ccd_driver.c keeps 'components == 1 ? INDIGO_RAW_MONO8 : INDIGO_RAW_RGB24' next to the suffix fix. Makefile: test_ccd_dslr_suffix and test_ccd_dslr_raw each appear once in UNIT_TESTS and each have one build rule, no duplicate and no conflict markers. git merge-tree --write-tree image_download HEAD is clean and gives d146bf30. git diff --check is clean. Pass.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        },
+        {
+          "attempt_id": "5d3171c4-d6c4-4775-9beb-a5090c36c3b1",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-09T14:48:06.577082Z",
+          "last_activity_at": "2026-12-09T14:48:06.577107Z",
+          "ended_at": "2026-12-09T14:48:06.577107Z",
+          "outcome": {
+            "summary": "Delta c0826d7b (tree d146bf30)..095dfdbf (tree b42bd7c7) is correct: image_filter adds \"bin\" as an exact, case-sensitive last-extension match (strrchr + strcmp, so x.binx is refused) with a matching comment; agent DRIVER_VERSION 0x03000049 -> 0x0300004A, above image_download (0x49) and master (0x48); test lists camera.bin and refuses x.binx; PROPERTIES.md and CCD_DRIVER_SAVED_IMAGES.md give the same definition (a camera file whose name had no extension, saved as delivered, format unknown), consistent with ptp_file_ext() returning .bin only when the name has no dot. git diff --check clean, no other extension list in the docs to update. Re-run: download cases 4/4 pass; with \"bin\" removed from the filter in a scratch build the filter case fails at test_agent_imager.c:1059 listed(camera_name). BLOCKING: git merge-tree --write-tree image_download HEAD is NOT clean. The ticket branch still carries the pre-rewrite image_download commits 52125a77/4cf67d94 through merge c0826d7b, while image_download now has aed1ab1a4/c3240bdd5, so the merge base falls back to eceebb15. That gives two conflicts: .factory2/archive/a6aa3bd5-.../ticket.json (add/add, change_commit/landing.commit 52125a77 vs aed1ab1a4) and indigo_test/Makefile (test_ccd_dslr_suffix inserted next to test_ccd_dslr_raw, in UNIT_TESTS and in the rules). merge-tree of c0826d7b gives the same conflicts, so this delta did not cause them. Required: merge the current image_download into the ticket branch (take image_download's ticket.json; keep both test_ccd_dslr_suffix and test_ccd_dslr_raw in the Makefile) and confirm merge-tree is clean. No code change needed.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        },
+        {
+          "attempt_id": "6e282c1d-097e-470c-b191-e835f21e716f",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-09T15:33:14.833151Z",
+          "last_activity_at": "2026-12-09T15:33:14.833174Z",
+          "ended_at": "2026-12-09T15:33:14.833174Z",
+          "outcome": {
+            "summary": "Second merge verified at tree 148d76da (HEAD 474299623). image_download (bd29b43f9) is an ancestor of HEAD and git merge-tree --write-tree image_download HEAD is clean and returns 148d76da itself. git diff image_download...HEAD touches the same 13 files (+191/-14) as the reviewed b42bd7c7 change (095dfdbfd vs its old base 4cf67d943), and the +/- lines of the two patch sets are byte-identical (205 lines each). Nothing from image_download is reverted: the MONO8/RGB24 line from a6aa3bd5 is present in indigo_ccd_driver.c; indigo_uni_io.c/.h and test_uni_io.c (5d181155, 8bc8c27dc) and all of .factory2 are identical to image_download; the archived a6aa3bd5 ticket.json refers to aed1ab1a4 (last touched by c3240bdd5). In indigo_test/Makefile, test_ccd_dslr_suffix and test_ccd_dslr_raw each appear once in UNIT_TESTS and have one build rule each; this ticket adds only its own two Makefile hunks. No conflict markers, git diff --check is clean, and the worktree is clean. The content is unchanged from the version reviewed earlier as correct, so the earlier test results still apply alongside those recorded on 148d76da (whitespace, unit, ccd_ptp build, test_ccd_ptp_sdk no_extension, test_agent_imager download 4/4).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T14:24:01.978386Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T14:24:01.978399Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Code is correct; one blocking item: the branch does not merge cleanly. git merge-tree --write-tree image_download HEAD reports CONFLICT (content) in indigo_test/Makefile: a6aa3bd5 (52125a77c) added test_ccd_dslr_raw at the same two places (UNIT_TESTS list after test_ccd_local_subdir and the build rule after the test_ccd_local_subdir rule) where this ticket adds test_ccd_dslr_suffix. indigo_ccd_driver.c auto-merges. Required: merge or rebase onto image_download keeping both entries in both places, then re-run the unit tests. No other changes requested.\nVerified: (1) library: standard_suffix zero-initialised, NULL skipped, strncpy with sizeof-1, so it is always terminated and cut to 15 chars; the later strcpy into blob.format and create_file_name get a terminated string. (2) PTP: ptp_file_ext() never returns NULL; the generic ptp_handle_event, Sony and Fuji ObjectAdded handlers use it and ptp_decode_object_info always terminates filename. Canon still rejects names without '.' before both of its indigo_process_dslr_image calls; Sony line 1529 passes strchr to ptp_check_jpeg_ext, which is NULL-safe. Other in-tree callers (ccd_ptp live view, ccd_simulator, ccd_pentax) pass constant suffixes; only obsoleted_drivers (gphoto2, ica) are not covered. No NULL path into indigo_process_dslr_image from ccd_ptp remains. (3) DRIVER_VERSION 0x0300003F -> 0x03000040 meets the version rule. (4) Tests: new unit test passes; run against the image_download indigo_ccd_driver.c it segfaults on the NULL suffix and, with that case left out, fails the 20-char case (saved .abcdefghijklmno, 16 chars). test_ccd_ptp_sdk 180/180 pass; linked against the image_download ccd_ptp driver sources (with the fixed library) exactly nikon/fuji/sony_no_extension fail and the other 177 pass. Xcode entries match how test_ccd_local_subdir is registered. git diff --check is clean, tabs used. The doc sentence is accurate. (5) .bin default: fine as a crash-safe neutral suffix, but the Imager Agent image_filter doe"
+        },
+        {
+          "at": "2026-12-09T14:32:15.210496Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T14:32:15.210519Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Merge re-review at tree d146bf30 (merge c0826d7b4, parents 75e509caa and image_download 4cf67d943). image_download is now the merge base, so git diff image_download...HEAD equals the two-dot diff: 10 files, only this ticket's changes (library NULL/long suffix copy in indigo_process_dslr_image, ptp_file_ext with the generic/fuji/sony handlers, DRIVER_VERSION 0x03000040, test_ccd_dslr_suffix unit test, test_ccd_ptp_sdk no_extension cases, Makefile, Xcode entry, doc sentence). The +/- lines are identical to the reviewed tree 0363c5aa; only Makefile context lines differ. Nothing from a6aa3bd5 is reverted: indigo_ccd_driver.c keeps 'components == 1 ? INDIGO_RAW_MONO8 : INDIGO_RAW_RGB24' next to the suffix fix. Makefile: test_ccd_dslr_suffix and test_ccd_dslr_raw each appear once in UNIT_TESTS and each have one build rule, no duplicate and no conflict markers. git merge-tree --write-tree image_download HEAD is clean and gives d146bf30. git diff --check is clean. Pass."
+        },
+        {
+          "at": "2026-12-09T14:48:06.577082Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T14:48:06.577107Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Delta c0826d7b (tree d146bf30)..095dfdbf (tree b42bd7c7) is correct: image_filter adds \"bin\" as an exact, case-sensitive last-extension match (strrchr + strcmp, so x.binx is refused) with a matching comment; agent DRIVER_VERSION 0x03000049 -> 0x0300004A, above image_download (0x49) and master (0x48); test lists camera.bin and refuses x.binx; PROPERTIES.md and CCD_DRIVER_SAVED_IMAGES.md give the same definition (a camera file whose name had no extension, saved as delivered, format unknown), consistent with ptp_file_ext() returning .bin only when the name has no dot. git diff --check clean, no other extension list in the docs to update. Re-run: download cases 4/4 pass; with \"bin\" removed from the filter in a scratch build the filter case fails at test_agent_imager.c:1059 listed(camera_name). BLOCKING: git merge-tree --write-tree image_download HEAD is NOT clean. The ticket branch still carries the pre-rewrite image_download commits 52125a77/4cf67d94 through merge c0826d7b, while image_download now has aed1ab1a4/c3240bdd5, so the merge base falls back to eceebb15. That gives two conflicts: .factory2/archive/a6aa3bd5-.../ticket.json (add/add, change_commit/landing.commit 52125a77 vs aed1ab1a4) and indigo_test/Makefile (test_ccd_dslr_suffix inserted next to test_ccd_dslr_raw, in UNIT_TESTS and in the rules). merge-tree of c0826d7b gives the same conflicts, so this delta did not cause them. Required: merge the current image_download into the ticket branch (take image_download's ticket.json; keep both test_ccd_dslr_suffix and test_ccd_dslr_raw in the Makefile) and confirm merge-tree is clean. No code change needed."
+        },
+        {
+          "at": "2026-12-09T15:33:14.833151Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T15:33:14.833174Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Second merge verified at tree 148d76da (HEAD 474299623). image_download (bd29b43f9) is an ancestor of HEAD and git merge-tree --write-tree image_download HEAD is clean and returns 148d76da itself. git diff image_download...HEAD touches the same 13 files (+191/-14) as the reviewed b42bd7c7 change (095dfdbfd vs its old base 4cf67d943), and the +/- lines of the two patch sets are byte-identical (205 lines each). Nothing from image_download is reverted: the MONO8/RGB24 line from a6aa3bd5 is present in indigo_ccd_driver.c; indigo_uni_io.c/.h and test_uni_io.c (5d181155, 8bc8c27dc) and all of .factory2 are identical to image_download; the archived a6aa3bd5 ticket.json refers to aed1ab1a4 (last touched by c3240bdd5). In indigo_test/Makefile, test_ccd_dslr_suffix and test_ccd_dslr_raw each appear once in UNIT_TESTS and have one build rule each; this ticket adds only its own two Makefile hunks. No conflict markers, git diff --check is clean, and the worktree is clean. The content is unchanged from the version reviewed earlier as correct, so the earlier test results still apply alongside those recorded on 148d76da (whitespace, unit, ccd_ptp build, test_ccd_ptp_sdk no_extension, test_agent_imager download 4/4)."
+        }
+      ],
+      "result": {
+        "summary": "Second merge verified at tree 148d76da (HEAD 474299623). image_download (bd29b43f9) is an ancestor of HEAD and git merge-tree --write-tree image_download HEAD is clean and returns 148d76da itself. git diff image_download...HEAD touches the same 13 files (+191/-14) as the reviewed b42bd7c7 change (095dfdbfd vs its old base 4cf67d943), and the +/- lines of the two patch sets are byte-identical (205 lines each). Nothing from image_download is reverted: the MONO8/RGB24 line from a6aa3bd5 is present in indigo_ccd_driver.c; indigo_uni_io.c/.h and test_uni_io.c (5d181155, 8bc8c27dc) and all of .factory2 are identical to image_download; the archived a6aa3bd5 ticket.json refers to aed1ab1a4 (last touched by c3240bdd5). In indigo_test/Makefile, test_ccd_dslr_suffix and test_ccd_dslr_raw each appear once in UNIT_TESTS and have one build rule each; this ticket adds only its own two Makefile hunks. No conflict markers, git diff --check is clean, and the worktree is clean. The content is unchanged from the version reviewed earlier as correct, so the earlier test results still apply alongside those recorded on 148d76da (whitespace, unit, ccd_ptp build, test_ccd_ptp_sdk no_extension, test_agent_imager download 4/4).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 0.084,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "ce4693ab-628f-4053-81c5-e988f10087e4",
+      "event": "ticket/created",
+      "at": "2026-12-09T10:52:50.732129Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9f3ee88e-23d5-406f-ad62-8304d868ef3e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-09T13:47:00.776224Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "81f23c68-0e3e-4485-b0cd-353648dc8305",
+      "event": "task/progress",
+      "at": "2026-12-09T13:47:09.907077Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Implementation started on branch ticket/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5"
+    },
+    {
+      "event_id": "a1d83bf2-aaf3-465a-98d5-2a0eaf3d83b6",
+      "event": "ticket/started",
+      "at": "2026-12-09T13:47:09.908023Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5",
+      "base": "image_download"
+    },
+    {
+      "event_id": "b281784e-e94f-4aab-b4e3-d1d3beedd48b",
+      "event": "task/progress",
+      "at": "2026-12-09T13:47:35.420258Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Implementer started",
+      "attempt_id": "0b93d88f-2cce-43a2-b1fa-19358d18bee8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d657d3e2-941f-4a5e-8b17-72daf8642416",
+      "event": "task/progress",
+      "at": "2026-12-09T13:49:03.895472Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Writing unit reproducer for NULL and long DSLR suffix"
+    },
+    {
+      "event_id": "cb6874cd-42bd-4531-8041-5ac32c5354d5",
+      "event": "task/progress",
+      "at": "2026-12-09T13:49:51.805450Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Reproducing on unfixed code: building libindigo and test_ccd_dslr_suffix"
+    },
+    {
+      "event_id": "598dc355-27bf-4f3e-83fe-9c2e730b4d67",
+      "event": "task/progress",
+      "at": "2026-12-09T13:52:24.467680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Adding PTP fake-SDK cases for a camera file name without an extension"
+    },
+    {
+      "event_id": "ede37bc0-d4c7-4531-9c23-8ac0b7884763",
+      "event": "task/progress",
+      "at": "2026-12-09T13:52:51.532553Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Running test_ccd_ptp_sdk no_extension cases on unfixed library and driver"
+    },
+    {
+      "event_id": "ed565764-7a3a-4b39-87a7-60fd03785a8b",
+      "event": "task/progress",
+      "at": "2026-12-09T13:53:36.905564Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Running full test_ccd_ptp_sdk suite after the fix"
+    },
+    {
+      "event_id": "f4f7f770-7d36-47f6-84bc-6525d94057de",
+      "event": "task/progress",
+      "at": "2026-12-09T13:56:43.723964Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-1 started: make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all"
+    },
+    {
+      "event_id": "a5855690-b983-4474-b6ba-078ae815fad9",
+      "event": "task/progress",
+      "at": "2026-12-09T13:56:47.000782Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "cc03da37-b20c-41dc-b318-ed2c84175939",
+      "event": "check/passed",
+      "at": "2026-12-09T13:56:47.006210Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0f3525dc2ee6540bd866debe73fd004403b40d5a",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ed458b25-c4c0-48ac-88ac-46425ed98a8a",
+      "event": "task/progress",
+      "at": "2026-12-09T13:56:56.968684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "22691ff3-3e75-403c-b3d8-d73a0551bf30",
+      "event": "task/progress",
+      "at": "2026-12-09T13:56:57.038400Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8d1dbc3f-cdd5-46bf-91ac-aba34b33b79c",
+      "event": "task/progress",
+      "at": "2026-12-09T13:56:57.043199Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "09a71a59-d393-491d-af34-78134348ce87",
+      "event": "task/progress",
+      "at": "2026-12-09T14:03:35.536930Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "99fba257-20ac-4187-9436-6f6fc616eb5a",
+      "event": "check/passed",
+      "at": "2026-12-09T14:03:35.542927Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0f3525dc2ee6540bd866debe73fd004403b40d5a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d333e05a-dcd0-434a-bbbc-45da444cfb46",
+      "event": "task/progress",
+      "at": "2026-12-09T14:03:52.413035Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Rerunning test_ccd_ptp_sdk exposure and no_extension cases after test buffer resize"
+    },
+    {
+      "event_id": "2f829912-bd99-4df5-af67-22fc6a30346c",
+      "event": "task/progress",
+      "at": "2026-12-09T14:04:12.869727Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c87828e9-185e-49be-b1c3-4cd2086e167b",
+      "event": "task/progress",
+      "at": "2026-12-09T14:04:12.939549Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5ed008a2-cb60-403b-b41c-bff6a1665ca6",
+      "event": "task/progress",
+      "at": "2026-12-09T14:04:12.944410Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4d2206c1-33b2-4943-b187-7c70a62e7ac7",
+      "event": "task/progress",
+      "at": "2026-12-09T14:10:06.630494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "44db2f83-c628-4a28-9af1-f3c5c5f47a03",
+      "event": "check/passed",
+      "at": "2026-12-09T14:10:06.636353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "75e509caa0ead769b81fb16c2fc560da04974c26",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3c7aa47d-b633-443f-9b40-16bc730a8287",
+      "event": "task/progress",
+      "at": "2026-12-09T14:10:14.522636Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-1 started: make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all"
+    },
+    {
+      "event_id": "847aaf23-f4f2-4fb6-b962-0c3805d9c3dc",
+      "event": "task/progress",
+      "at": "2026-12-09T14:10:14.560547Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "d4f78bf0-cb26-4a45-b6d5-471ddd2173ce",
+      "event": "check/passed",
+      "at": "2026-12-09T14:10:14.565524Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "75e509caa0ead769b81fb16c2fc560da04974c26",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "8ead2420-c91a-4ffb-b481-ca5ae4989693",
+      "event": "ticket/note",
+      "at": "2026-12-09T14:10:17.753645Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and verification (Linux x86_64, gcc, worktree build).\nBefore the fix:\n- indigo_test/unit/test_ccd_dslr_suffix (new): indigo_process_dslr_image(..., NULL, ...) -> Segmentation fault (exit 139) in strncpy. With the NULL case removed, the 20-character suffix \".ABCDEFGHIJKLMNOPQRS\" saved \"frame.abcdefghijklmno\" (16 copied characters, unterminated standard_suffix read past the buffer up to the next zero byte) instead of the expected 15-character \".abcdefghijklmn\": FAIL long_suffix_is_cut_and_terminated.\n- indigo_test/integration/test_ccd_ptp_sdk, new cases nikon_no_extension (generic ptp_handle_event), fuji_no_extension, sony_no_extension: the fake camera reports the object name \"FAKE\"; with the unfixed library all three dump core (exit 139). With the library fix only, the image is published with an empty format: FAIL expected \".bin\", got \"\".\nAfter the fix:\n- test_ccd_dslr_suffix: 2/2 PASS (NULL and empty suffix save \"frame\" with format \"\", \".NEF\" -> \".nef\", 20/16/15-character suffixes -> \".abcdefghijklmn\").\n- test_ccd_ptp_sdk full suite: 180/180 PASS, including the three no_extension cases (format \".bin\"); exposure and no_extension cases re-run after the final test edit: all PASS.\n- flow check whitespace and unit passed; ccd_ptp driver build recorded with flow check --command.\nOther callers checked: ptp Canon handlers already reject a name without '.' (GeneralError) before using ext; Olympus routes to the generic handler (covered by the fix); ptp live view, ccd_simulator and ccd_pentax pass constant suffixes; obsoleted_drivers (gphoto2, ica) are out of scope. The ccd_ptp DRIVER_VERSION is 0x0300003F -> 0x03000040.",
+      "tokens": null
+    },
+    {
+      "event_id": "9d1654df-33bb-4598-a03e-3a2fff2fe076",
+      "event": "task/progress",
+      "at": "2026-12-09T14:10:49.505952Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Reviewer started",
+      "attempt_id": "0b93d88f-2cce-43a2-b1fa-19358d18bee8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e48dfbb5-c117-4942-85ac-1e15c766bae8",
+      "event": "task/progress",
+      "at": "2026-12-09T14:11:23.697361Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Reviewer: diff read; merge-tree vs image_download conflicts in indigo_test/Makefile (test_ccd_dslr_raw vs test_ccd_dslr_suffix); running unit test and ccd_ptp SDK test, then old-code reproductions",
+      "attempt_id": "0b93d88f-2cce-43a2-b1fa-19358d18bee8",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1cef1e67-57de-4641-a8bf-98d5e9936f7a",
+      "event": "task/progress",
+      "at": "2026-12-09T14:24:01.978461Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "b70aae5e-edb3-48d3-87c7-8185469f4f6e",
+      "event": "task/progress",
+      "at": "2026-12-09T14:24:01.978494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "685f348f-7c47-4314-b8e1-c959defbc7db",
+      "event": "review/changes_requested",
+      "at": "2026-12-09T14:24:01.979177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "75e509caa0ead769b81fb16c2fc560da04974c26"
+    },
+    {
+      "event_id": "28f24c4e-2613-4d33-9535-9449f5729c24",
+      "event": "task/progress",
+      "at": "2026-12-09T14:24:21.110121Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Merging image_download to resolve the indigo_test/Makefile conflict with a6aa3bd5"
+    },
+    {
+      "event_id": "2386d84c-bd36-44df-8876-eb5d82d98573",
+      "event": "task/progress",
+      "at": "2026-12-09T14:24:39.027548Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "57479abb-0d47-4c66-bf3e-ee527ce77241",
+      "event": "task/progress",
+      "at": "2026-12-09T14:24:39.098551Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3f1d7e41-db9d-4eb1-8517-04e5fbb849a3",
+      "event": "task/progress",
+      "at": "2026-12-09T14:24:39.104923Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7267e223-ec21-400f-98c7-ed0a052a0ba8",
+      "event": "task/progress",
+      "at": "2026-12-09T14:31:02.032008Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "6f466143-0f6f-4dae-b946-2c20ad2c09a6",
+      "event": "check/passed",
+      "at": "2026-12-09T14:31:02.038985Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c0826d7b4cb1d1047538ffe9befcd3948bf36674",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5c561d0d-bfc5-4ad4-b3bf-94d8f29eb59d",
+      "event": "task/progress",
+      "at": "2026-12-09T14:31:09.289825Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Running test_ccd_ptp_sdk no_extension and exposure cases after the merge"
+    },
+    {
+      "event_id": "780af8aa-7c6d-4e15-9adc-4c3ab6a7dfcf",
+      "event": "task/progress",
+      "at": "2026-12-09T14:31:35.236970Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-1 started: make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all"
+    },
+    {
+      "event_id": "127619a8-3d75-4f31-95c2-a456bb2b77fe",
+      "event": "task/progress",
+      "at": "2026-12-09T14:31:35.276503Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "cb1de056-7d14-455c-8f71-ee5985154795",
+      "event": "check/passed",
+      "at": "2026-12-09T14:31:35.283031Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c0826d7b4cb1d1047538ffe9befcd3948bf36674",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ccc5ebe2-40fe-405d-822c-b3f272ec3738",
+      "event": "ticket/note",
+      "at": "2026-12-09T14:31:35.463621Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Review changes: merged image_download (a6aa3bd5) into the ticket branch; the indigo_test/Makefile conflict was resolved by keeping test_ccd_dslr_suffix and test_ccd_dslr_raw in UNIT_TESTS and as build rules; indigo_ccd_driver.c merged without conflict. On tree d146bf30: flow check whitespace and unit passed (test_ccd_dslr_suffix 2/2, test_ccd_dslr_raw 2/2, no FAIL), test_ccd_ptp_sdk no_extension (3/3) and exposure cases passed, ccd_ptp driver build recorded with --command.",
+      "tokens": null
+    },
+    {
+      "event_id": "e242bace-430b-4bf8-b800-db1f3ca2a672",
+      "event": "task/progress",
+      "at": "2026-12-09T14:31:54.827849Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Review of the merge started",
+      "attempt_id": "37afdb8b-4fc8-462d-b509-2757e809dcad",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d31dd3c3-de7d-4c3e-8d69-1a638300aa18",
+      "event": "task/progress",
+      "at": "2026-12-09T14:32:15.210582Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9a8663ae-f75a-4dc3-8805-a3925deec4d6",
+      "event": "review/passed",
+      "at": "2026-12-09T14:32:15.211319Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c0826d7b4cb1d1047538ffe9befcd3948bf36674"
+    },
+    {
+      "event_id": "18e13406-bdf4-4649-8d67-74e05f523296",
+      "event": "ticket/note",
+      "at": "2026-12-09T14:35:02.313618Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): (1) fix here: add 'bin' to the Imager Agent download filter (image_filter in indigo_drivers/agent_imager/indigo_agent_imager.c) so camera files saved with the .bin default are listed, and document what a .bin file is (a camera file whose name had no extension, saved as delivered by the camera, format unknown) in PROPERTIES.md and CCD_DRIVER_SAVED_IMAGES.md; (2) note: the PTP handlers take the suffix from the first '.' (strchr), so IMG.0001.CR2 gets .0001.CR2, pre-existing; (3) note: no ASan PTP run and no hardware run; (4) dropped: test_ccd_dslr_raw.c not in the Xcode project. Retitle before closing so the subject says what was fixed.",
+      "tokens": null
+    },
+    {
+      "event_id": "359c1317-7849-43fb-8b5e-695ff4b537ac",
+      "event": "task/progress",
+      "at": "2026-12-09T14:35:05.945886Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Adding .bin to the Imager Agent download filter, test and docs"
+    },
+    {
+      "event_id": "e720666e-3027-4994-9b10-7ae074d05e39",
+      "event": "task/progress",
+      "at": "2026-12-09T14:35:35.311173Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Running test_agent_imager download cases through flow check --command"
+    },
+    {
+      "event_id": "e89a94ed-6b57-4cb6-93f2-3425339b11ab",
+      "event": "task/progress",
+      "at": "2026-12-09T14:35:35.571764Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_"
+    },
+    {
+      "event_id": "d52b8a8d-98c3-4a98-bf68-26b6a9339da9",
+      "event": "task/progress",
+      "at": "2026-12-09T14:35:59.254465Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "7df73801-8316-4242-a688-732e4cc3aebf",
+      "event": "check/passed",
+      "at": "2026-12-09T14:35:59.262259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "095dfdbfd9f39a88e5c0afcba720e9660a51cab1",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "0c49d19f-e140-46c3-b9ef-3cfb38ff685d",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:06.314149Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "b0a86c1c-744e-43cf-81f9-ba6380b3419b",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:06.435092Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "62bc0559-fcae-4ec2-81cc-82ee2abc4d10",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:06.441394Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "84a111b7-2ccb-4508-bd19-b22f6a082f8d",
+      "event": "task/progress",
+      "at": "2026-12-09T14:42:45.581122Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "dd2f63c9-8251-4f4b-a3d2-46683f809098",
+      "event": "check/passed",
+      "at": "2026-12-09T14:42:45.591466Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "095dfdbfd9f39a88e5c0afcba720e9660a51cab1",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "35b06695-8a53-4250-8218-010a4edc1b4f",
+      "event": "task/progress",
+      "at": "2026-12-09T14:42:55.817807Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all"
+    },
+    {
+      "event_id": "3dd83bd0-5e8b-4455-bf3a-ca25e8c5b972",
+      "event": "task/progress",
+      "at": "2026-12-09T14:42:55.856816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "e73075cb-f515-4475-afe6-15486909d65b",
+      "event": "check/passed",
+      "at": "2026-12-09T14:42:55.862962Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "095dfdbfd9f39a88e5c0afcba720e9660a51cab1",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "95f264b0-da48-4800-b247-3fc4a8d4925c",
+      "event": "ticket/note",
+      "at": "2026-12-09T14:42:56.016638Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision implemented: the Imager Agent lists .bin files. agent_imager image_filter has \"bin\" (last extension, case sensitive; comment updated), agent DRIVER_VERSION 0x03000049 -> 0x0300004A. test_agent_imager 'download filter and folder separator' now expects camera.bin listed and x.binx not listed. indigo_docs/PROPERTIES.md and CCD_DRIVER_SAVED_IMAGES.md describe a .bin file (camera file whose name had no extension, saved as delivered, format unknown). On tree b42bd7c7: test_agent_imager download cases 4/4 PASS (flow check --command), flow check whitespace and unit passed, ccd_ptp build re-recorded.",
+      "tokens": null
+    },
+    {
+      "event_id": "b71afd31-02bf-40d4-8c49-77a0dbc85d3e",
+      "event": "task/progress",
+      "at": "2026-12-09T14:43:19.560857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "text": "Review of the .bin filter change started",
+      "attempt_id": "3d5f2df0-45cb-41b1-af8b-5fe672c9c71e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "56e10da9-33eb-4e05-a5e0-fb2f3c20d15b",
+      "event": "task/progress",
+      "at": "2026-12-09T14:48:06.577172Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "6b5dc113-53ef-46c8-9385-d874b49f1e3f",
+      "event": "task/progress",
+      "at": "2026-12-09T14:48:06.577207Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "8d7719a5-a02f-410c-acfd-26f7560165c9",
+      "event": "review/changes_requested",
+      "at": "2026-12-09T14:48:06.577992Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "095dfdbfd9f39a88e5c0afcba720e9660a51cab1"
+    },
+    {
+      "event_id": "20b01443-408e-4adc-8295-fdba179037fb",
+      "event": "question/asked",
+      "at": "2026-12-09T14:48:21.539596Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Second review asking for changes: the .bin change is correct, but the branch conflicts with image_download because the a6aa3bd5 commits on image_download were reworded (aed1ab1a4, c3240bdd5) after this branch merged the old ones (52125a77c, 4cf67d943). Conflicts: the archived a6aa3bd5 ticket.json (commit hash) and indigo_test/Makefile (both new tests). Proposal: the same implementer merges the current image_download, takes image_download's ticket.json, keeps both Makefile entries, reruns the checks; then a short review and close."
+    },
+    {
+      "event_id": "669b44a2-8e36-4772-851c-ae1ea0a71a51",
+      "event": "question/answered",
+      "at": "2026-12-09T15:24:49.584463Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): yes, the same implementer merges the current image_download, takes image_download's archived a6aa3bd5 ticket.json, keeps both Makefile entries, reruns the checks; then a short review and close with a retitle."
+    },
+    {
+      "event_id": "f2529672-f44c-4664-8be9-a0e968e7d312",
+      "event": "task/progress",
+      "at": "2026-12-09T15:24:54.180247Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Merging the rewritten image_download into the ticket branch"
+    },
+    {
+      "event_id": "ad56bd20-0ed9-4c67-a043-3f7b1e80be40",
+      "event": "task/progress",
+      "at": "2026-12-09T15:25:10.796775Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "177e50d5-8b21-4e5b-90bf-974185fc564a",
+      "event": "task/progress",
+      "at": "2026-12-09T15:25:10.919410Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9ff8dcd0-4220-4e57-be8d-f24f6541570d",
+      "event": "task/progress",
+      "at": "2026-12-09T15:25:10.927734Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "01f85437-4491-44a5-bac6-6934b37084d2",
+      "event": "task/progress",
+      "at": "2026-12-09T15:31:44.941488Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0353fc03-c529-4bd2-882d-c8f4e38a2a16",
+      "event": "check/passed",
+      "at": "2026-12-09T15:31:44.948790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "27f54ce7-b7be-4bf9-ba4c-39a8fdac56db",
+      "event": "task/progress",
+      "at": "2026-12-09T15:31:54.260481Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Recording ccd_ptp build, PTP no_extension and agent imager download cases after merge"
+    },
+    {
+      "event_id": "a7079204-6101-4a1c-a585-e90656a2fac9",
+      "event": "task/progress",
+      "at": "2026-12-09T15:31:54.439758Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-1 started: make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all"
+    },
+    {
+      "event_id": "3a7cc842-7f29-4bba-8a51-5ea7e617d531",
+      "event": "task/progress",
+      "at": "2026-12-09T15:31:57.677070Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "0e0feab5-95f2-4f63-a4c1-16d1941639ff",
+      "event": "task/progress",
+      "at": "2026-12-09T15:31:57.704248Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-2 started: make -C indigo_test build/integration/test_ccd_ptp_sdk && cd indigo_test && PTP_TEST_FILTER=no_extension build/integration/test_ccd_ptp_sdk"
+    },
+    {
+      "event_id": "44d11100-bccc-48a8-b294-92ba7ff7856e",
+      "event": "task/progress",
+      "at": "2026-12-09T15:32:08.219429Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-2 passed"
+    },
+    {
+      "event_id": "2bef9c6a-53d2-4d33-9256-b247f741ab04",
+      "event": "task/progress",
+      "at": "2026-12-09T15:32:08.253534Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-3 started: make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && bui"
+    },
+    {
+      "event_id": "b9c99e29-327f-42aa-923e-bea467751424",
+      "event": "task/progress",
+      "at": "2026-12-09T15:32:18.707356Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Check command-3 passed"
+    },
+    {
+      "event_id": "832d91ef-47a8-4300-8d3a-c2f27fbdf8c5",
+      "event": "check/passed",
+      "at": "2026-12-09T15:32:18.722625Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb",
+      "checks": "command-1 passed, command-2 passed, command-3 passed"
+    },
+    {
+      "event_id": "c88910dd-e030-4cf6-8c27-d4dd9767d9aa",
+      "event": "ticket/note",
+      "at": "2026-12-09T15:32:24.337552Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Merged the rewritten image_download (a6aa3bd5 as aed1ab1a4/c3240bdd5, plus 5d181155) as 474299623: archived a6aa3bd5 ticket.json taken from image_download, indigo_test/Makefile keeps test_ccd_dslr_suffix and test_ccd_dslr_raw once each. git merge-tree --write-tree image_download HEAD is clean; git diff image_download...HEAD shows only this ticket's 13 files. On tree 148d76da: flow check whitespace and unit passed (both DSLR unit tests 2/2), ccd_ptp build, test_ccd_ptp_sdk no_extension 3/3 and test_agent_imager download 4/4 recorded with flow check --command.",
+      "tokens": null
+    },
+    {
+      "event_id": "292ae82f-5775-4bbf-bd19-29de826b3128",
+      "event": "task/progress",
+      "at": "2026-12-09T15:32:44.176496Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "9e7be433-94d7-486b-bf9b-28365eae1859",
+      "text": "Review of the second merge started",
+      "attempt_id": "71e0687c-95fd-4386-b00d-2d0f830b2151",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cc3ee593-3b66-4351-a9c8-915eeffd5161",
+      "event": "task/progress",
+      "at": "2026-12-09T15:33:14.833239Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "2bc71596-a74d-4a89-9e1d-4be4fe702b9d",
+      "event": "review/passed",
+      "at": "2026-12-09T15:33:14.834135Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a7fa87f8-93b3-4f88-82f2-e3a1ec74c97d",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb"
+    },
+    {
+      "event_id": "14f5f2c5-3ba6-42ac-a41c-7626bbba249e",
+      "event": "ticket/title_changed",
+      "at": "2026-12-09T15:33:24.984742Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "ccd_ptp, indigo_ccd_driver: a camera file name without an extension crashes the driver, a long suffix is left unterminated",
+      "title": "ccd_ptp, indigo_ccd_driver: a camera file name without an extension is saved as .bin instead of crashing the driver, the Imager Agent lists .bin, a long suffix is cut and terminated"
+    },
+    {
+      "event_id": "7acacee8-99a4-4c3b-ba54-d5743d34eae5",
+      "event": "ticket/closed",
+      "at": "2026-12-09T15:33:25.267157Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-09T15:33:25.267129Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "4839f80ce692e5e69f4cd4127502fa306c4f2797"
+  },
+  "priority": "medium",
+  "severity": "high",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "image_download",
+    "checks": [
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all",
+        "commit": "0f3525dc2ee6540bd866debe73fd004403b40d5a",
+        "tree": "8c95f69484d3e6a36041ba4658ae5be1d28dedca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T13:56:47.000076Z",
+        "duration_s": 3.3,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/8c95f69484d3-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0f3525dc2ee6540bd866debe73fd004403b40d5a",
+        "tree": "8c95f69484d3e6a36041ba4658ae5be1d28dedca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T13:56:57.037667Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/8c95f69484d3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0f3525dc2ee6540bd866debe73fd004403b40d5a",
+        "tree": "8c95f69484d3e6a36041ba4658ae5be1d28dedca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:03:35.535999Z",
+        "duration_s": 398.5,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/8c95f69484d3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "75e509caa0ead769b81fb16c2fc560da04974c26",
+        "tree": "0363c5aa4695f6a5a443d1284967a148947ffd1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:04:12.938756Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/0363c5aa4695-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "75e509caa0ead769b81fb16c2fc560da04974c26",
+        "tree": "0363c5aa4695f6a5a443d1284967a148947ffd1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:10:06.629680Z",
+        "duration_s": 353.7,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/0363c5aa4695-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all",
+        "commit": "75e509caa0ead769b81fb16c2fc560da04974c26",
+        "tree": "0363c5aa4695f6a5a443d1284967a148947ffd1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:10:14.559669Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/0363c5aa4695-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c0826d7b4cb1d1047538ffe9befcd3948bf36674",
+        "tree": "d146bf30705920dff0e73d24b70b4ed5ef774537",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:24:39.097564Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/d146bf307059-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c0826d7b4cb1d1047538ffe9befcd3948bf36674",
+        "tree": "d146bf30705920dff0e73d24b70b4ed5ef774537",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:31:02.030751Z",
+        "duration_s": 382.9,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/d146bf307059-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all",
+        "commit": "c0826d7b4cb1d1047538ffe9befcd3948bf36674",
+        "tree": "d146bf30705920dff0e73d24b70b4ed5ef774537",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:31:35.275273Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/d146bf307059-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "095dfdbfd9f39a88e5c0afcba720e9660a51cab1",
+        "tree": "b42bd7c71e10534fe0f3f4a6cd78aeb53cd27084",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:36:06.433830Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/b42bd7c71e10-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "095dfdbfd9f39a88e5c0afcba720e9660a51cab1",
+        "tree": "b42bd7c71e10534fe0f3f4a6cd78aeb53cd27084",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:42:45.579856Z",
+        "duration_s": 399.1,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/b42bd7c71e10-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all",
+        "commit": "095dfdbfd9f39a88e5c0afcba720e9660a51cab1",
+        "tree": "b42bd7c71e10534fe0f3f4a6cd78aeb53cd27084",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:42:55.855558Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/b42bd7c71e10-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb",
+        "tree": "148d76da00a9861c6037a0f9245bd4c1156f969d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T15:25:10.917605Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/148d76da00a9-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb",
+        "tree": "148d76da00a9861c6037a0f9245bd4c1156f969d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T15:31:44.939897Z",
+        "duration_s": 394.0,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/148d76da00a9-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/ccd_ptp -f ../../Makefile.drv all",
+        "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb",
+        "tree": "148d76da00a9861c6037a0f9245bd4c1156f969d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T15:31:57.669735Z",
+        "duration_s": 3.2,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/148d76da00a9-command-1.log"
+      },
+      {
+        "name": "command-2",
+        "command": "make -C indigo_test build/integration/test_ccd_ptp_sdk && cd indigo_test && PTP_TEST_FILTER=no_extension build/integration/test_ccd_ptp_sdk",
+        "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb",
+        "tree": "148d76da00a9861c6037a0f9245bd4c1156f969d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T15:32:08.212326Z",
+        "duration_s": 10.5,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/148d76da00a9-command-2.log"
+      },
+      {
+        "name": "command-3",
+        "command": "make -j8 -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && build/integration/test_agent_imager download",
+        "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb",
+        "tree": "148d76da00a9861c6037a0f9245bd4c1156f969d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T15:32:18.705852Z",
+        "duration_s": 10.5,
+        "log": "/tmp/factory-flow/9ba525b4-4bc3-47b7-8a89-4a4da630d8b5/148d76da00a9-command-3.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code is correct; one blocking item: the branch does not merge cleanly. git merge-tree --write-tree image_download HEAD reports CONFLICT (content) in indigo_test/Makefile: a6aa3bd5 (52125a77c) added test_ccd_dslr_raw at the same two places (UNIT_TESTS list after test_ccd_local_subdir and the build rule after the test_ccd_local_subdir rule) where this ticket adds test_ccd_dslr_suffix. indigo_ccd_driver.c auto-merges. Required: merge or rebase onto image_download keeping both entries in both places, then re-run the unit tests. No other changes requested.\nVerified: (1) library: standard_suffix zero-initialised, NULL skipped, strncpy with sizeof-1, so it is always terminated and cut to 15 chars; the later strcpy into blob.format and create_file_name get a terminated string. (2) PTP: ptp_file_ext() never returns NULL; the generic ptp_handle_event, Sony and Fuji ObjectAdded handlers use it and ptp_decode_object_info always terminates filename. Canon still rejects names without '.' before both of its indigo_process_dslr_image calls; Sony line 1529 passes strchr to ptp_check_jpeg_ext, which is NULL-safe. Other in-tree callers (ccd_ptp live view, ccd_simulator, ccd_pentax) pass constant suffixes; only obsoleted_drivers (gphoto2, ica) are not covered. No NULL path into indigo_process_dslr_image from ccd_ptp remains. (3) DRIVER_VERSION 0x0300003F -> 0x03000040 meets the version rule. (4) Tests: new unit test passes; run against the image_download indigo_ccd_driver.c it segfaults on the NULL suffix and, with that case left out, fails the 20-char case (saved .abcdefghijklmno, 16 chars). test_ccd_ptp_sdk 180/180 pass; linked against the image_download ccd_ptp driver sources (with the fixed library) exactly nikon/fuji/sony_no_extension fail and the other 177 pass. Xcode entries match how test_ccd_local_subdir is registered. git diff --check is clean, tabs used. The doc sentence is accurate. (5) .bin default: fine as a crash-safe neutral suffix, but the Imager Agent image_filter does not list 'bin' (or extension-less names), so such images saved by the driver cannot be downloaded through the agent. Owner decision: add 'bin' to the filter or sniff the format from magic bytes.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "75e509caa0ead769b81fb16c2fc560da04974c26",
+        "tree": "0363c5aa4695f6a5a443d1284967a148947ffd1d",
+        "at": "2026-12-09T14:24:01.978337Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Merge re-review at tree d146bf30 (merge c0826d7b4, parents 75e509caa and image_download 4cf67d943). image_download is now the merge base, so git diff image_download...HEAD equals the two-dot diff: 10 files, only this ticket's changes (library NULL/long suffix copy in indigo_process_dslr_image, ptp_file_ext with the generic/fuji/sony handlers, DRIVER_VERSION 0x03000040, test_ccd_dslr_suffix unit test, test_ccd_ptp_sdk no_extension cases, Makefile, Xcode entry, doc sentence). The +/- lines are identical to the reviewed tree 0363c5aa; only Makefile context lines differ. Nothing from a6aa3bd5 is reverted: indigo_ccd_driver.c keeps 'components == 1 ? INDIGO_RAW_MONO8 : INDIGO_RAW_RGB24' next to the suffix fix. Makefile: test_ccd_dslr_suffix and test_ccd_dslr_raw each appear once in UNIT_TESTS and each have one build rule, no duplicate and no conflict markers. git merge-tree --write-tree image_download HEAD is clean and gives d146bf30. git diff --check is clean. Pass.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "c0826d7b4cb1d1047538ffe9befcd3948bf36674",
+        "tree": "d146bf30705920dff0e73d24b70b4ed5ef774537",
+        "at": "2026-12-09T14:32:15.210464Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Delta c0826d7b (tree d146bf30)..095dfdbf (tree b42bd7c7) is correct: image_filter adds \"bin\" as an exact, case-sensitive last-extension match (strrchr + strcmp, so x.binx is refused) with a matching comment; agent DRIVER_VERSION 0x03000049 -> 0x0300004A, above image_download (0x49) and master (0x48); test lists camera.bin and refuses x.binx; PROPERTIES.md and CCD_DRIVER_SAVED_IMAGES.md give the same definition (a camera file whose name had no extension, saved as delivered, format unknown), consistent with ptp_file_ext() returning .bin only when the name has no dot. git diff --check clean, no other extension list in the docs to update. Re-run: download cases 4/4 pass; with \"bin\" removed from the filter in a scratch build the filter case fails at test_agent_imager.c:1059 listed(camera_name). BLOCKING: git merge-tree --write-tree image_download HEAD is NOT clean. The ticket branch still carries the pre-rewrite image_download commits 52125a77/4cf67d94 through merge c0826d7b, while image_download now has aed1ab1a4/c3240bdd5, so the merge base falls back to eceebb15. That gives two conflicts: .factory2/archive/a6aa3bd5-.../ticket.json (add/add, change_commit/landing.commit 52125a77 vs aed1ab1a4) and indigo_test/Makefile (test_ccd_dslr_suffix inserted next to test_ccd_dslr_raw, in UNIT_TESTS and in the rules). merge-tree of c0826d7b gives the same conflicts, so this delta did not cause them. Required: merge the current image_download into the ticket branch (take image_download's ticket.json; keep both test_ccd_dslr_suffix and test_ccd_dslr_raw in the Makefile) and confirm merge-tree is clean. No code change needed.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "095dfdbfd9f39a88e5c0afcba720e9660a51cab1",
+        "tree": "b42bd7c71e10534fe0f3f4a6cd78aeb53cd27084",
+        "at": "2026-12-09T14:48:06.577057Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Second merge verified at tree 148d76da (HEAD 474299623). image_download (bd29b43f9) is an ancestor of HEAD and git merge-tree --write-tree image_download HEAD is clean and returns 148d76da itself. git diff image_download...HEAD touches the same 13 files (+191/-14) as the reviewed b42bd7c7 change (095dfdbfd vs its old base 4cf67d943), and the +/- lines of the two patch sets are byte-identical (205 lines each). Nothing from image_download is reverted: the MONO8/RGB24 line from a6aa3bd5 is present in indigo_ccd_driver.c; indigo_uni_io.c/.h and test_uni_io.c (5d181155, 8bc8c27dc) and all of .factory2 are identical to image_download; the archived a6aa3bd5 ticket.json refers to aed1ab1a4 (last touched by c3240bdd5). In indigo_test/Makefile, test_ccd_dslr_suffix and test_ccd_dslr_raw each appear once in UNIT_TESTS and have one build rule each; this ticket adds only its own two Makefile hunks. No conflict markers, git diff --check is clean, and the worktree is clean. The content is unchanged from the version reviewed earlier as correct, so the earlier test results still apply alongside those recorded on 148d76da (whitespace, unit, ccd_ptp build, test_ccd_ptp_sdk no_extension, test_agent_imager download 4/4).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "474299623e46fd73fc6221948ca0a5732a0a8bdb",
+        "tree": "148d76da00a9861c6037a0f9245bd4c1156f969d",
+        "at": "2026-12-09T15:33:14.833118Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-09T14:10:17.753044Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and verification (Linux x86_64, gcc, worktree build).\nBefore the fix:\n- indigo_test/unit/test_ccd_dslr_suffix (new): indigo_process_dslr_image(..., NULL, ...) -> Segmentation fault (exit 139) in strncpy. With the NULL case removed, the 20-character suffix \".ABCDEFGHIJKLMNOPQRS\" saved \"frame.abcdefghijklmno\" (16 copied characters, unterminated standard_suffix read past the buffer up to the next zero byte) instead of the expected 15-character \".abcdefghijklmn\": FAIL long_suffix_is_cut_and_terminated.\n- indigo_test/integration/test_ccd_ptp_sdk, new cases nikon_no_extension (generic ptp_handle_event), fuji_no_extension, sony_no_extension: the fake camera reports the object name \"FAKE\"; with the unfixed library all three dump core (exit 139). With the library fix only, the image is published with an empty format: FAIL expected \".bin\", got \"\".\nAfter the fix:\n- test_ccd_dslr_suffix: 2/2 PASS (NULL and empty suffix save \"frame\" with format \"\", \".NEF\" -> \".nef\", 20/16/15-character suffixes -> \".abcdefghijklmn\").\n- test_ccd_ptp_sdk full suite: 180/180 PASS, including the three no_extension cases (format \".bin\"); exposure and no_extension cases re-run after the final test edit: all PASS.\n- flow check whitespace and unit passed; ccd_ptp driver build recorded with flow check --command.\nOther callers checked: ptp Canon handlers already reject a name without '.' (GeneralError) before using ext; Olympus routes to the generic handler (covered by the fix); ptp live view, ccd_simulator and ccd_pentax pass constant suffixes; obsoleted_drivers (gphoto2, ica) are out of scope. The ccd_ptp DRIVER_VERSION is 0x0300003F -> 0x03000040.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T14:31:35.462922Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Review changes: merged image_download (a6aa3bd5) into the ticket branch; the indigo_test/Makefile conflict was resolved by keeping test_ccd_dslr_suffix and test_ccd_dslr_raw in UNIT_TESTS and as build rules; indigo_ccd_driver.c merged without conflict. On tree d146bf30: flow check whitespace and unit passed (test_ccd_dslr_suffix 2/2, test_ccd_dslr_raw 2/2, no FAIL), test_ccd_ptp_sdk no_extension (3/3) and exposure cases passed, ccd_ptp driver build recorded with --command.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T14:35:02.312527Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): (1) fix here: add 'bin' to the Imager Agent download filter (image_filter in indigo_drivers/agent_imager/indigo_agent_imager.c) so camera files saved with the .bin default are listed, and document what a .bin file is (a camera file whose name had no extension, saved as delivered by the camera, format unknown) in PROPERTIES.md and CCD_DRIVER_SAVED_IMAGES.md; (2) note: the PTP handlers take the suffix from the first '.' (strchr), so IMG.0001.CR2 gets .0001.CR2, pre-existing; (3) note: no ASan PTP run and no hardware run; (4) dropped: test_ccd_dslr_raw.c not in the Xcode project. Retitle before closing so the subject says what was fixed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T14:42:56.015727Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision implemented: the Imager Agent lists .bin files. agent_imager image_filter has \"bin\" (last extension, case sensitive; comment updated), agent DRIVER_VERSION 0x03000049 -> 0x0300004A. test_agent_imager 'download filter and folder separator' now expects camera.bin listed and x.binx not listed. indigo_docs/PROPERTIES.md and CCD_DRIVER_SAVED_IMAGES.md describe a .bin file (camera file whose name had no extension, saved as delivered, format unknown). On tree b42bd7c7: test_agent_imager download cases 4/4 PASS (flow check --command), flow check whitespace and unit passed, ccd_ptp build re-recorded.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T15:32:24.336689Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Merged the rewritten image_download (a6aa3bd5 as aed1ab1a4/c3240bdd5, plus 5d181155) as 474299623: archived a6aa3bd5 ticket.json taken from image_download, indigo_test/Makefile keeps test_ccd_dslr_suffix and test_ccd_dslr_raw once each. git merge-tree --write-tree image_download HEAD is clean; git diff image_download...HEAD shows only this ticket's 13 files. On tree 148d76da: flow check whitespace and unit passed (both DSLR unit tests 2/2), ccd_ptp build, test_ccd_ptp_sdk no_extension 3/3 and test_agent_imager download 4/4 recorded with flow check --command.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Second review asking for changes: the .bin change is correct, but the branch conflicts with image_download because the a6aa3bd5 commits on image_download were reworded (aed1ab1a4, c3240bdd5) after this branch merged the old ones (52125a77c, 4cf67d943). Conflicts: the archived a6aa3bd5 ticket.json (commit hash) and indigo_test/Makefile (both new tests). Proposal: the same implementer merges the current image_download, takes image_download's ticket.json, keeps both Makefile entries, reruns the checks; then a short review and close.",
+        "at": "2026-12-09T14:48:21.538754Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner (2026-12-09): yes, the same implementer merges the current image_download, takes image_download's archived a6aa3bd5 ticket.json, keeps both Makefile entries, reruns the checks; then a short review and close with a retitle.",
+        "answered_at": "2026-12-09T15:24:49.583387Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "4839f80ce692e5e69f4cd4127502fa306c4f2797",
+      "tree": "148d76da00a9861c6037a0f9245bd4c1156f969d",
+      "base": "image_download",
+      "at": "2026-12-09T15:33:25.172057Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-09T10:52:50.731494Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-09T13:47:00.776187Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5413559.482,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 7
+    }
+  },
+  "journal": {
+    "entries": 97,
+    "sha256": "b2cdaa4cf1386433b9dda8976b4a6fef332c768a9bb0334adbdab79f6bb05225"
+  }
+}
