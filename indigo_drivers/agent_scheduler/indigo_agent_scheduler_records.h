@@ -39,10 +39,10 @@ extern "C" {
 #endif
 
 // the columns of a row, SCHEDULER_DATA_MODEL.md section 4; REASON is always the last one and takes the rest of the line
-#define SCHEDULER_RECORD_COLUMNS			12
-#define SCHEDULER_RECORD_HEADER				"NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON"
-// a row is at most about 1270 bytes: the folder and the reason of INDIGO_VALUE_SIZE - 1 bytes each, the name, the priority, the times and the separators
-#define SCHEDULER_ROW_SIZE						1536
+#define SCHEDULER_RECORD_COLUMNS			11
+#define SCHEDULER_RECORD_HEADER				"NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON"
+// a row is at most about 750 bytes: the reason of INDIGO_VALUE_SIZE - 1 bytes, the name, the priority, the times and the separators
+#define SCHEDULER_ROW_SIZE						1024
 // "YYYY-MM-DDTHH:MM:SSZ" and "YYYY-MM-DD" with their terminating NUL
 #define SCHEDULER_ISO_SIZE						21
 #define SCHEDULER_DATE_SIZE						11
@@ -91,8 +91,6 @@ typedef struct {
 	int done, repeat;
 	// the run quality in percent, -1 is "-"
 	int quality;
-	// the folder the run saved its frames in: the SUBDIR of the Imager Agent as the scheduler set it, relative to its DIR and with the placeholders not expanded, or the absolute DIR when the scheduler had to set the folder there; empty for none
-	char folder[INDIGO_VALUE_SIZE];
 	char reason[INDIGO_VALUE_SIZE];
 } scheduler_record;
 
@@ -146,10 +144,6 @@ extern void scheduler_record_id(const scheduler_record *record, char *text, size
 /** Fill the text fields of a record: tabs and line breaks in the name, the priority and the reason become spaces and every field is cut to its size.
  */
 extern void scheduler_record_set_text(scheduler_record *record, const char *name, const char *priority, const char *reason);
-
-/** Fill the folder of a record, cleaned like the text fields; a '|' becomes '_', so the column never contains the separator.
- */
-extern void scheduler_record_set_folder(scheduler_record *record, const char *folder);
 
 /** The row of a record, SCHEDULER_DATA_MODEL.md section 4, without a line feed.
  */

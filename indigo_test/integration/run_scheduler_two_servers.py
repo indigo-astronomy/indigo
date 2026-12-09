@@ -473,12 +473,9 @@ class Topology:
 			self.assert_frames_belong(name)
 		total = sum(c for _, c in QUEUE)
 		assert len(self.all_frames()) == total, "expected %d frames in all, found %d" % (total, len(self.all_frames()))
-		# the scheduler set the folders in SUBDIR and put DIR and SUBDIR back, the history names every folder
+		# the scheduler set the folders in SUBDIR and put DIR and SUBDIR back
 		client.wait(lambda: client.value(self.imager, "CCD_LOCAL_MODE", "SUBDIR") == "", 10, "SUBDIR restored")
 		assert client.value(self.imager, "CCD_LOCAL_MODE", "DIR") == str(self.images) + "/", "DIR of " + self.imager + " changed: " + str(client.value(self.imager, "CCD_LOCAL_MODE", "DIR"))
-		for name, _ in QUEUE:
-			folders = [row.get("FOLDER") for row in client.view_rows("AGENT_SCHEDULER_HISTORY") if row.get("NAME") == name]
-			assert folders == [BASE + "/" + name], "FOLDER of %s: %s" % (name, folders)
 		assert not self.busy(self.imager, "AGENT_START_PROCESS") and not self.busy(self.scripting, "SEQUENCE_STATE"), "an agent is still Busy"
 		self.delete_all()
 

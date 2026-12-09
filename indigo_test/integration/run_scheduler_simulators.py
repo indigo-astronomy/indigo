@@ -223,22 +223,32 @@ class Run:
 			with open(self.records, "a") as output:
 				output.write(line + "\n")
 
-	def case(self, name, function):
+	# cleanup runs after the case whatever its outcome, after the snapshot of a failure; its own failure fails only a case that passed
+	def case(self, name, function, cleanup=None):
 		if self.only and name not in self.only:
 			return
 		started = time.monotonic()
+		status = "fail"
+		detail = ""
 		try:
 			function()
 			status = "pass"
-			detail = ""
 		except (AssertionError, TimeoutError) as error:
-			status = "fail"
 			detail = str(error)
 			# the state of the scheduler and the sequence at the failure, for the report
 			snapshot = {}
 			for key in ((AGENT, "AGENT_SCHEDULER_TASKS"), (AGENT, "AGENT_SCHEDULER_CURRENT"), (AGENT, "AGENT_SCHEDULER_STATE"), ("Scripting Agent", "SEQUENCE_STATE"), ("Scripting Agent", "SEQUENCE_NAME"), ("Scripting Agent", "SCHEDULER_RESULT"), ("Guider Agent", "AGENT_START_PROCESS"), ("Imager Agent", "AGENT_START_PROCESS")):
 				snapshot["/".join(key)] = self.client.property(*key)
 			self.results_snapshot = snapshot
+		finally:
+			if cleanup is not None:
+				try:
+					cleanup()
+				except Exception as error:
+					# a failure of the case or an exception that ends the run is reported, not that of the cleanup
+					if status == "pass":
+						status = "fail"
+						detail = "cleanup: " + str(error)
 		self.results.append({"name": name, "status": status, "detail": detail, "seconds": round(time.monotonic() - started, 1), "snapshot": getattr(self, "results_snapshot", None) if status == "fail" else None})
 		self.results_snapshot = None
 		self.record(status + "\t" + SUITE + "\t" + name)
@@ -806,6 +816,14 @@ def main():
 				assert [(n, p, r) for n, p, r, _ in history("Shelter")] == [("-", "hook unsafe", "SUCCEEDED")], "history of Shelter: " + str(history("Shelter"))
 				assert [(n, p, r) for n, p, r, _ in history("Reopen")] == [("-", "hook safe", "SUCCEEDED")], "history of Reopen: " + str(history("Reopen"))
 
+			def unsafe_hold_cleanup():
+				# DELETE_ALL of the next fresh_start keeps tasks of the hook class: the hooks are cleared and both tasks deleted after the case, also after its failure
+				client.change_text(AGENT, "AGENT_SCHEDULER_HOOKS", {"UNSAFE": "", "SAFE": ""})
+				client.wait(lambda: not client.value(AGENT, "AGENT_SCHEDULER_HOOKS", "UNSAFE") and not client.value(AGENT, "AGENT_SCHEDULER_HOOKS", "SAFE"), 10, "safety hooks cleared")
+				for name in ("Shelter", "Reopen"):
+					client.change_text(AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": name})
+				client.wait(lambda: not client.task_row("Shelter") and not client.task_row("Reopen"), 10, "hook tasks deleted")
+
 			run.case(cases[4], preemption_fails)
 			run.case(cases[5], below_horizon)
 			run.case(cases[6], shutdown_hook)
@@ -813,10 +831,10 @@ def main():
 			run.case(cases[8], lrgb_and_frame_types)
 			run.case(cases[9], targets_in_priority_order)
 			run.case(cases[10], failing_steps_and_recovery)
-			run.case(cases[11], unsafe_hold)
+			run.case(cases[11], unsafe_hold, unsafe_hold_cleanup)
 
 			def task_folder():
-				# the scheduler sets the folder of the task in CCD_LOCAL_MODE.SUBDIR below DIR, which it never changes; the frames are saved in DIR/<base>/<folder>/ and the history names the folder
+				# the scheduler sets the folder of the task in CCD_LOCAL_MODE.SUBDIR below DIR, which it never changes; the frames are saved in DIR/<base>/<folder>/
 				fresh_start()
 				tree = images / "tree"
 				client.change_switch("Imager Agent", "FILTER_CCD_LIST", {"CCD Imager Simulator": True})
@@ -845,9 +863,9 @@ def main():
 				night = frames[0].parent.parent.name
 				assert len(night) == 10 and night[4] == "-" and night[7] == "-" and night.replace("-", "").isdigit(), "the night folder is " + night
 				def history_rows():
-					return [(row["STATE"], row["FOLDER"]) for row in client.view_rows("AGENT_SCHEDULER_HISTORY") if row.get("NAME") == "Folder Frames"]
+					return [row["STATE"] for row in client.view_rows("AGENT_SCHEDULER_HISTORY") if row.get("NAME") == "Folder Frames"]
 				# the history is published at the end of the pass that ends the run
-				client.wait(lambda: history_rows() == [("SUCCEEDED", "scheduler/%-N/Deep Sky")], 10, "history of Folder Frames with its folder (" + str(history_rows()) + ")")
+				client.wait(lambda: history_rows() == ["SUCCEEDED"], 10, "history of Folder Frames (" + str(history_rows()) + ")")
 				client.change_text(AGENT, "AGENT_SCHEDULER_DATA_DIR", {"BASE": ""})
 				client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_DATA_DIR", "BASE") == "", 10, "BASE cleared")
 

@@ -117,7 +117,7 @@ The examples in this guide use `indigo_prop_tool`, which can do everything:
   ```
 
   ```
-  2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | -
+  2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
   ```
 - **Reach a remote server** with `-r host` after the command word, for example `indigo_prop_tool get -r host ...`. Options before the command word are not recognised.
 - **See the result** with `-s`. It prints the state of the property you change: `[OK]` for an accepted upload, `[ALERT]` for a rejected one.
@@ -172,7 +172,7 @@ This walk-through needs only the Scheduler and Scripting Agents. The test task w
    The run is a row, for example:
 
    ```
-   2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | -
+   2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
    ```
 
    The stopped scheduler adds an event row after it, `E1 | - | stopped`, with the state `ACTIVE` until the next `START`.
@@ -503,12 +503,12 @@ When the queue fills the night, `VISIBILITY` only fine-tunes the times. The flip
 The night plan `AGENT_SCHEDULER_PLAN` shows what the scheduler expects to do for the rest of the night. Its `ENTRIES` have one row per planned run, in order:
 
 ```
-2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:00Z | #9.1 | SN 2026abc | urgent | urgent | PLANNED | 0/1 | 78% | - | -
-2026-11-20 | 2026-11-20T20:44:00Z | 2026-11-20T22:36:00Z | #3.2 | M31 LRGB | task | normal 60 | PLANNED | 1/2 | 85% | - | -
-2026-11-20 | 2026-11-20T22:36:00Z | 2026-11-21T00:36:00Z | #11.1 | NGC 7000 Ha | task | normal 40 | PLANNED | 0/1 | 91% | - | -
-2026-11-20 | 2026-11-21T01:10:00Z | 2026-11-21T01:41:00Z | #12.2 | Orion Nebula | task | high 50 | PLANNED | 0/1 | 95% | - | -
-2026-11-20 | 2026-11-21T01:45:00Z | 2026-11-21T02:45:00Z | #5.1 | M81 | task | normal 50 | PLANNED | 0/1 | 88% | - | -
-2026-11-20 | 2026-11-21T05:10:00Z | 2026-11-21T05:12:00Z | #6.4 | Morning | hook | hook night end | PLANNED | - | - | - | -
+2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:00Z | #9.1 | SN 2026abc | urgent | urgent | PLANNED | 0/1 | 78% | -
+2026-11-20 | 2026-11-20T20:44:00Z | 2026-11-20T22:36:00Z | #3.2 | M31 LRGB | task | normal 60 | PLANNED | 1/2 | 85% | -
+2026-11-20 | 2026-11-20T22:36:00Z | 2026-11-21T00:36:00Z | #11.1 | NGC 7000 Ha | task | normal 40 | PLANNED | 0/1 | 91% | -
+2026-11-20 | 2026-11-21T01:10:00Z | 2026-11-21T01:41:00Z | #12.2 | Orion Nebula | task | high 50 | PLANNED | 0/1 | 95% | -
+2026-11-20 | 2026-11-21T01:45:00Z | 2026-11-21T02:45:00Z | #5.1 | M81 | task | normal 50 | PLANNED | 0/1 | 88% | -
+2026-11-20 | 2026-11-21T05:10:00Z | 2026-11-21T05:12:00Z | #6.4 | Morning | hook | hook night end | PLANNED | - | - | -
 ```
 
 Each run shows its expected start and end in UTC, the run ID it will get, the task, the priority, the successful runs of the repeat before it and the expected quality. Its `NIGHT` item gives the night, its dusk and dawn and the end of the plan. The night hooks appear at their expected times, such as `Morning` above. A gap between two runs is idle time. With `COMPACT`, nothing can run in the gap. With `VISIBILITY`, the plan waits there for a better time. The plan lists only the planned runs. A task that will not run before the end of the plan is not listed: the task list flags it `unplanned`, with the reason in the last column, for example `#7 | M42 | QUEUED | unplanned | normal 50 | 0/1 | 0 | 1h00 set | - | - | target below the altitude limit`. Disabled tasks, tasks with a script error and unreachable tasks keep their flags there.
@@ -779,7 +779,7 @@ By default, the Imager Agent saves the frames of all tasks into the same folder.
 
 `SCHNIGHT` is the same date as the `NIGHT` column of the history. It is counted from the mean solar time at the longitude of the site, so it is right also when the server runs in another time zone, for example in UTC at a remote observatory. `%N` in the file name prefix uses the time zone of the server and gives the same date only when that zone matches the site. Use `SCHNIGHT` to match flats and darks with the lights of the same night.
 
-**Switching it on and off.** `AGENT_SCHEDULER_DATA` has three switches. `OBJECT` and `FITS` are on by default. `FOLDER` is off. With `FOLDER` on, every task saves into a subfolder named after it. The scheduler sets it in `CCD_LOCAL_MODE.SUBDIR` of the Imager Agent, below `DIR`, which it only puts back after the run. The `FOLDER` column of the history tells where the frames of each run went.
+**Switching it on and off.** `AGENT_SCHEDULER_DATA` has three switches. `OBJECT` and `FITS` are on by default. `FOLDER` is off. With `FOLDER` on, every task saves into a subfolder named after it. The scheduler sets it in `CCD_LOCAL_MODE.SUBDIR` of the Imager Agent, below `DIR`, which it only puts back after the run.
 
 **A common parent folder.** `AGENT_SCHEDULER_DATA_DIR.BASE` puts all task folders under a subfolder of the Imager Agent folder. It may use the placeholders of the file name template, for example a folder per night:
 
@@ -811,7 +811,7 @@ The frames then carry `OBSERVER = 'Jane Doe'`, `PI_NAME = 'Prof. Smith'` and `PR
 
 **What is put back.** After every run, whatever its outcome, the scheduler puts the folder (`DIR`), the subfolder and the object name back as they were when the scheduler was started. It also removes the keywords it set. A task may change these values itself with `sequence.set_object_name()`, `sequence.set_directory()`, `sequence.set_subdirectory()` and `sequence.set_fits_header()`. If the scheduler set any of its values for the run, it also undoes the task's own folder, subfolder and object name, so neither a directory set with `sequence.set_directory()` nor a subfolder set with `sequence.set_subdirectory()` outlives the run. With `OBJECT`, `FITS` and `FOLDER` off and no `@folder <name>`, the scheduler sets nothing, so the task's changes stay. Other FITS keywords that the task adds itself stay.
 
-**Choosing a folder in a task.** A task that wants its own folder uses `sequence.set_subdirectory()`, a folder relative to the storage root, for example `sequence.set_subdirectory("targets/%o")` for a folder per object name. The step replaces the folder that `FOLDER` or `@folder` gave the task for the rest of the run, and the scheduler puts the subfolder back after the run; the `FOLDER` column of the history shows the folder the scheduler set, not the one the task chose; the Imager Agent lists the images under the storage root, also in its subfolders, for download. `sequence.set_directory()` changes the storage root itself: the images saved under the previous root drop out of that list, so a `set_directory()` step that changes the root while the scheduler controls the sequencer sends a warning.
+**Choosing a folder in a task.** A task that wants its own folder uses `sequence.set_subdirectory()`, a folder relative to the storage root, for example `sequence.set_subdirectory("targets/%o")` for a folder per object name. The step replaces the folder that `FOLDER` or `@folder` gave the task for the rest of the run, and the scheduler puts the subfolder back after the run; the Imager Agent lists the images under the storage root, also in its subfolders, for download. `sequence.set_directory()` changes the storage root itself: the images saved under the previous root drop out of that list, so a `set_directory()` step that changes the root while the scheduler controls the sequencer sends a warning.
 
 **Hooks are different.** A hook run gets no object name and no FITS keywords. It gets a folder only from `@folder <name>` in its own header.
 
@@ -879,11 +879,11 @@ Every run, including a rerun, executes the whole sequence from the beginning. Fr
 **The history.** `AGENT_SCHEDULER_HISTORY` is a text with one row per finished run or event, the newest `AGENT_SCHEDULER_HISTORY_LENGTH` entries (256 by default), oldest first and newest last:
 
 ```
-2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:04:10Z | #2.5 | Evening | hook | hook night start | SUCCEEDED | - | - | - | -
-2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:12Z | #9.1 | SN 2026abc | urgent | urgent | SUCCEEDED | 1/1 | 64% | - | -
-2026-11-20 | 2026-11-20T20:44:12Z | 2026-11-20T22:37:05Z | #3.2 | M31 LRGB | task | normal 60 | SUCCEEDED | 2/2 | 86% | - | -
-2026-11-20 | 2026-11-20T22:37:05Z | 2026-11-20T23:20:40Z | #11.1 | NGC 7000 Ha | task | normal 40 | UNSAFE | 0/1 | 90% | - | unsafe conditions
-2026-11-20 | 2026-11-20T23:20:40Z | 2026-11-21T00:02:11Z | E5 | - | hold | - | ENDED | - | - | - | unsafe conditions
+2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:04:10Z | #2.5 | Evening | hook | hook night start | SUCCEEDED | - | - | -
+2026-11-20 | 2026-11-20T20:14:00Z | 2026-11-20T20:44:12Z | #9.1 | SN 2026abc | urgent | urgent | SUCCEEDED | 1/1 | 64% | -
+2026-11-20 | 2026-11-20T20:44:12Z | 2026-11-20T22:37:05Z | #3.2 | M31 LRGB | task | normal 60 | SUCCEEDED | 2/2 | 86% | -
+2026-11-20 | 2026-11-20T22:37:05Z | 2026-11-20T23:20:40Z | #11.1 | NGC 7000 Ha | task | normal 40 | UNSAFE | 0/1 | 90% | unsafe conditions
+2026-11-20 | 2026-11-20T23:20:40Z | 2026-11-21T00:02:11Z | E5 | - | hold | - | ENDED | - | - | unsafe conditions
 ```
 
 Each row shows the night, the start and end in UTC, the run ID, the task, the kind, the priority, the result, the successful runs of the repeat, the run quality and the reason. The rows `E<n>` are periods without task work: the unsafe hold (`hold`) and a stopped scheduler (`stopped`). A failed run usually ends with the failure message of the step that failed. The scheduler also writes every row to a log file, from which it reads the history after a restart. The history shows the newest 256 entries, see `AGENT_SCHEDULER_HISTORY_LENGTH`; the log keeps them all.
@@ -1344,7 +1344,6 @@ See also: [Urgent tasks](#urgent-tasks).
 - The base is `AGENT_SCHEDULER_DATA_DIR.BASE`, a subfolder relative to `DIR`, for example `scheduler` or `scheduler/%-N`. It may use the placeholders of the file name template except `%nS`, `%I` and `%M`, and it may not contain a `.` or `..` folder; such a value is refused. When it is empty, the task folders are directly below `DIR`.
 - Every character that the CCD driver does not allow in a file name is replaced by `_`, and so is `%`: a task named `50% M%I` gets the folder `50_ M_I`.
 - `@folder none` leaves the subfolder of the Imager Agent alone, as with `FOLDER` off. `BASE` then does not apply.
-- The `FOLDER` column of the [history](#the-history) shows the folder of every run, as it was set, for example `scheduler/%-N/M31 LRGB`.
 - An absolute `BASE` from an earlier version is converted when the next task folder is set: `/data/archive/` with `DIR` `/data/` becomes `archive`, with a message. An absolute `BASE` outside `DIR` still works as before: the scheduler sets the folder in `DIR` and restores `DIR` after the run, and it sends a warning, because the Imager Agent does not list those frames.
 - A camera whose driver has no `SUBDIR` gets the folder in `DIR` as before, with a warning.
 
@@ -1632,7 +1631,7 @@ The examples of the night of 2026-11-20 in this guide are snapshots taken at dif
 - **Night hooks** have the kind `hook`, `-` as the repeat and `hook night start` or `hook night end` as the priority.
 - **Only planned runs.** Tasks without a run before the end of the plan are not listed. The task list flags such a task `unplanned`, with the reason. Disabled tasks, tasks with a script error and unreachable tasks are not listed either; their reasons are in the task list too. The reason of an unreachable task gives the numbers: `never rises above the horizon`, `culminates at 15.3°, below the minimum altitude 20°` (or `below the task's @altitude 40°`), `never below 50.2°, above the maximum altitude 45°`, or `maximum altitude 30° is not above the task's @altitude 40°`.
 
-**Hook rows.** A running hook of any kind is the first row, for example `2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:07:00Z | #2.5 | Evening | hook | hook night start | RUNNING | - | - | - | -`. Its end is its start plus its duration. The planned runs follow from its end, but not earlier than a minute from now. A running night hook replaces its planned row. Only the night hooks are forecast. `STARTUP`, `SHUTDOWN`, `IDLE` and `RESUME` show up only while they run.
+**Hook rows.** A running hook of any kind is the first row, for example `2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:07:00Z | #2.5 | Evening | hook | hook night start | RUNNING | - | - | -`. Its end is its start plus its duration. The planned runs follow from its end, but not earlier than a minute from now. A running night hook replaces its planned row. Only the night hooks are forecast. `STARTUP`, `SHUTDOWN`, `IDLE` and `RESUME` show up only while they run.
 
 **Time span.** The plan normally lasts until the next sunrise. When the Sun does not set and rise again within the next 48 hours, the plan covers 24 hours. When the scheduler night ends after sunrise, the plan lasts until the scheduler night ends. The scheduler computes the plan again whenever something changes. It also checks the plan every `IDLE_CHECK_INTERVAL` seconds. A `COMPACT` plan is then computed again. A valid `VISIBILITY` plan keeps its times.
 
@@ -1643,7 +1642,7 @@ See also: [The night plan](#the-night-plan).
 `AGENT_SCHEDULER_HISTORY` is a read-only text property. Its item `HEADER` names the columns and its item `ENTRIES` holds the newest finished runs and events, at most `AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH`, 256 by default, one row per record, in the order in which they ended: oldest first, newest last:
 
 ```
-NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON
+NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON
 ```
 
 - `NIGHT` is the date of the evening on which the night began, `START` and `END` are UTC times `YYYY-MM-DDTHH:MM:SSZ`.
@@ -1652,8 +1651,7 @@ NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | F
 - `KIND` is `task`, `urgent` or `hook` for a run, `hold` (the unsafe hold) or `stopped` (from a stop to the next `START`) for an event.
 - `PRIORITY` is shown as in the plan: `normal 50` and the like for a task, `urgent` for an urgent task, and `hook startup`, `hook night end` and so on for a hook.
 - `STATE` is the result of a run, or `ENDED` for an event. `REPEAT` is `<done>/<repeat>`, the successful runs of the repeat count, `-` for a hook. `QUALITY` is the mean altitude of the target relative to its culmination during the run, `-` without `@target`.
-- `FOLDER` is the folder of the run's frames below the folder of the Imager Agent, as the scheduler set it in `SUBDIR`, with the placeholders not expanded, for example `scheduler/%-N/M31 LRGB`; `-` when the run got no folder. Rows written before this column existed have `-`.
-- `REASON` is always the last column and may contain ` | `: split a row at the first eleven separators only, or as many as `HEADER` has columns minus one. An empty column is `-`.
+- `REASON` is always the last column and may contain ` | `: split a row at the first ten separators only. An empty column is `-`.
 
 The result of a run:
 

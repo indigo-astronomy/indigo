@@ -364,9 +364,6 @@ static void apply_context(indigo_device *device, scheduler_task *task) {
 	if (kind != FOLDER_NONE) {
 		items[count] = kind == FOLDER_SUBDIR ? CCD_LOCAL_MODE_SUBDIR_ITEM_NAME : CCD_LOCAL_MODE_DIR_ITEM_NAME;
 		values[count++] = directory;
-		// the FOLDER column of the run, the running record was begun just before
-		scheduler_record_set_folder(&PRIVATE_DATA->records.running, directory);
-		scheduler_records_touch(&PRIVATE_DATA->records);
 	}
 	if (count > 0) {
 		indigo_change_text_property(agent_client, agent_name(device, ROLE_IMAGER), CCD_LOCAL_MODE_PROPERTY_NAME, count, items, values);

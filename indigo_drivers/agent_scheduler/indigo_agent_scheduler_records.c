@@ -51,13 +51,12 @@ enum {
 	COLUMN_STATE,
 	COLUMN_REPEAT,
 	COLUMN_QUALITY,
-	COLUMN_FOLDER,
 	COLUMN_REASON
 };
 
-static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "FOLDER", "REASON" };
+static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "REASON" };
 
-static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
 
 const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped" };
 
@@ -175,15 +174,6 @@ void scheduler_record_set_text(scheduler_record *record, const char *name, const
 	copy_field(record->reason, sizeof(record->reason), reason);
 }
 
-void scheduler_record_set_folder(scheduler_record *record, const char *folder) {
-	copy_field(record->folder, sizeof(record->folder), folder);
-	for (char *c = record->folder; *c; c++) {
-		if (*c == '|') {
-			*c = '_';
-		}
-	}
-}
-
 void scheduler_record_row(const scheduler_record *record, char *row, size_t size) {
 	char start[SCHEDULER_ISO_SIZE], end[SCHEDULER_ISO_SIZE], id[32], repeat[32] = "-", quality[16] = "-";
 	scheduler_time_to_iso(record->start, start, sizeof(start));
@@ -195,7 +185,7 @@ void scheduler_record_row(const scheduler_record *record, char *row, size_t size
 	if (record->quality >= 0) {
 		snprintf(quality, sizeof(quality), "%d%%", record->quality);
 	}
-	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, *record->folder ? record->folder : "-", *record->reason ? record->reason : "-");
+	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, *record->reason ? record->reason : "-");
 }
 
 bool scheduler_record_layout(const char *header, int *columns, int *count) {
@@ -361,12 +351,6 @@ bool scheduler_record_parse(const char *row, const int *columns, int count, sche
 			return false;
 		}
 	}
-	// a row of an earlier version without FOLDER has none
-	const char *folder = values[COLUMN_FOLDER];
-	if (strlen(folder) >= sizeof(record->folder)) {
-		return false;
-	}
-	strcpy(record->folder, strcmp(folder, "-") ? folder : "");
 	const char *reason = values[COLUMN_REASON];
 	if (strlen(reason) >= sizeof(record->reason)) {
 		return false;

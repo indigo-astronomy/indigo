@@ -300,7 +300,7 @@ static bool wait_message(const char *text, int count, double timeout) {
 
 // the views are text tables, SCHEDULER_DATA_MODEL.md section 4: the HEADER names the columns, separated by " | ", and REASON, the last one, takes the rest of a row;
 // every check of a view reads it here, a row by its ID or its NAME and a value by the name of its column
-#define ROW_SIZE					1536
+#define ROW_SIZE					1024
 #define MAX_COLUMNS				16
 
 typedef struct {
@@ -5168,9 +5168,9 @@ static bool wait_history_matches_last(const char *spec, double timeout) {
 	return false;
 }
 
-#define LOG_HEADER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON\n"
-// the header line of a log of an earlier version, without FOLDER, in which log_row() writes its rows
-#define LOG_HEADER_WITHOUT_FOLDER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON\n"
+#define LOG_HEADER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON\n"
+// the header line of a log written by a development version with a FOLDER column, in which log_row_with_folder() writes its rows
+#define LOG_HEADER_WITH_FOLDER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON\n"
 
 static void history_log_path(char *path, size_t size, const char *suffix) {
 	snprintf(path, size, "%s/Scheduler_Agent.history%s", indigo_uni_config_folder(), suffix);
@@ -5201,9 +5201,9 @@ static bool write_history_log_with_header(const char *header, const char *rows) 
 	return true;
 }
 
-// replaces the history log by the header line of an earlier version and the rows of log_row()
+// replaces the history log by the current header line and the rows of log_row()
 static bool write_history_log(const char *rows) {
-	return write_history_log_with_header(LOG_HEADER_WITHOUT_FOLDER, rows);
+	return write_history_log_with_header(LOG_HEADER, rows);
 }
 
 // the night of a time as the agent dates it at the longitude of the stand-in site: the UTC date of the local mean solar time moved back by 12 hours
@@ -5229,7 +5229,7 @@ static size_t log_row(char *text, size_t size, time_t start, time_t end, const c
 	return snprintf(text, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | - | %s\n", night, from, to, id, name, kind, priority, state, repeat, reason);
 }
 
-// a row of the current format with FOLDER, for a log with LOG_HEADER
+// a row with FOLDER, for a log with LOG_HEADER_WITH_FOLDER
 static size_t log_row_with_folder(char *text, size_t size, time_t start, time_t end, const char *id, const char *name, const char *kind, const char *priority, const char *state, const char *repeat, const char *folder, const char *reason) {
 	char night[16], from[32], to[32];
 	night_of(start, night);
@@ -5358,7 +5358,7 @@ static void task_list_is_defined_again_only_on_add_and_delete(void) {
 	indigo_property *property = snapshot(AGENT_SCHEDULER_PLAN_PROPERTY_NAME);
 	REQUIRE(property != NULL);
 	ASSERT_EQ_INT(INDIGO_RO_PERM, property->perm);
-	ASSERT_STREQ("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON", indigo_get_text_item_value(indigo_get_item(property, AGENT_SCHEDULER_PLAN_HEADER_ITEM_NAME)));
+	ASSERT_STREQ("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON", indigo_get_text_item_value(indigo_get_item(property, AGENT_SCHEDULER_PLAN_HEADER_ITEM_NAME)));
 	indigo_release_property(property);
 	property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
 	REQUIRE(property != NULL);
@@ -5464,10 +5464,11 @@ static void history_from_the_log(void) {
 		char id[32], name[32];
 		snprintf(id, sizeof(id), "#%d.1", 50 + i);
 		snprintf(name, sizeof(name), "Night %d", nights[i]);
-		used += log_row(rows + used, sizeof(rows) - used, now - nights[i] * 86400 - 7200, now - nights[i] * 86400 - 3600, id, name, "task", "normal 50", i % 2 ? "FAILED" : "SUCCEEDED", "1/1", "a | b");
+		used += log_row_with_folder(rows + used, sizeof(rows) - used, now - nights[i] * 86400 - 7200, now - nights[i] * 86400 - 3600, id, name, "task", "normal 50", i % 2 ? "FAILED" : "SUCCEEDED", "1/1", "scheduler/%-N/Night", "a | b");
 	}
 	used += snprintf(rows + used, sizeof(rows) - used, "2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #99.1 | Lost | task | normal 50 | SUCC");
-	REQUIRE(write_history_log(rows));
+	// the log of a development version with a FOLDER column; its rows are read without the folder
+	REQUIRE(write_history_log_with_header(LOG_HEADER_WITH_FOLDER, rows));
 	REQUIRE(start_scheduler());
 	static char lines[16][ROW_SIZE];
 	REQUIRE(wait_history_count(8, 5));
@@ -5484,12 +5485,12 @@ static void history_from_the_log(void) {
 	ASSERT_TRUE(wait_history_count(9, 5));
 	static char content[65536];
 	history_log_text(content, sizeof(content));
-	// the log of an earlier version without FOLDER keeps its rows, the new row follows the current header line
-	ASSERT_TRUE(!strncmp(content, LOG_HEADER_WITHOUT_FOLDER, strlen(LOG_HEADER_WITHOUT_FOLDER)));
+	// the log with FOLDER keeps its rows, the new row follows the current header line
+	ASSERT_TRUE(!strncmp(content, LOG_HEADER_WITH_FOLDER, strlen(LOG_HEADER_WITH_FOLDER)));
 	ASSERT_TRUE(strstr(content, "| SUCC\n" LOG_HEADER) != NULL);
 	REQUIRE(history_lines(lines, 16) == 9);
 	ASSERT_TRUE(strstr(content, lines[8]) > strstr(content, "| SUCC\n" LOG_HEADER));
-	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "FOLDER=-;REASON=a | b"));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "NAME=Night 30;REASON=a | b"));
 	// after a restart the rows of both headers are read with their own columns
 	stop_scheduler();
 	REQUIRE(start_scheduler());
@@ -5497,7 +5498,7 @@ static void history_from_the_log(void) {
 	REQUIRE(history_lines(lines, 16) == 9);
 	for (int i = 0; i < 8; i++) {
 		char spec[64];
-		snprintf(spec, sizeof(spec), "NAME=Night %d;FOLDER=-;REASON=a | b", nights[i]);
+		snprintf(spec, sizeof(spec), "NAME=Night %d;QUALITY=-;REASON=a | b", nights[i]);
 		ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[i], spec));
 	}
 	// the uploaded task got an ID above every ID of the log, the partial line names none
@@ -5758,14 +5759,11 @@ static void history_with_longest_fields_round_trips(void) {
 	snprintf(text, sizeof(text), "// @task Seed\n// @window %s ..\n" BODY_WAIT(1), later);
 	REQUIRE(upload(text));
 	stop_scheduler();
-	// a name of 40 bytes, the longest folder and reason of 511 bytes, the reason with separators, the longest priority of 47 bytes and the largest numbers
-	char reason[INDIGO_VALUE_SIZE], folder[INDIGO_VALUE_SIZE], priority[48];
+	// a name of 40 bytes, the longest reason of 511 bytes with separators, the longest priority of 47 bytes and the largest numbers
+	char reason[INDIGO_VALUE_SIZE], priority[48];
 	memset(reason, 'r', sizeof(reason) - 1);
 	memcpy(reason + 100, " | ", 3);
 	reason[sizeof(reason) - 1] = 0;
-	memset(folder, 'f', sizeof(folder) - 1);
-	folder[100] = folder[200] = '/';
-	folder[sizeof(folder) - 1] = 0;
 	memset(priority, 'p', sizeof(priority) - 1);
 	priority[sizeof(priority) - 1] = 0;
 	static char rows[200 * ROW_SIZE];
@@ -5775,9 +5773,9 @@ static void history_with_longest_fields_round_trips(void) {
 		char name[48], id[48];
 		snprintf(name, sizeof(name), "Longest name of a task, number %09d", i);
 		snprintf(id, sizeof(id), "#%d.2147483647", 2147483446 + i);
-		used += log_row_with_folder(rows + used, sizeof(rows) - used, now - 7200, now - 3600, id, name, "urgent", priority, "PREEMPTED", "2147483647/2147483647", folder, reason);
+		used += log_row(rows + used, sizeof(rows) - used, now - 7200, now - 3600, id, name, "urgent", priority, "PREEMPTED", "2147483647/2147483647", reason);
 	}
-	REQUIRE(write_history_log_with_header(LOG_HEADER, rows));
+	REQUIRE(write_history_log(rows));
 	REQUIRE(start_scheduler());
 	static char lines[200][ROW_SIZE], again[200][ROW_SIZE];
 	REQUIRE(wait_history_count(200, 5));
@@ -5841,7 +5839,7 @@ static void clean_shutdown_writes_the_running_run_aborted(void) {
 	ASSERT_TRUE(strstr(content, " | Long | ") == NULL);
 	stop_scheduler();
 	history_log_text(content, sizeof(content));
-	ASSERT_TRUE(strstr(content, " | #1.1 | Long | task | normal 50 | ABORTED | 0/1 | - | - | agent stopped\n") != NULL);
+	ASSERT_TRUE(strstr(content, " | #1.1 | Long | task | normal 50 | ABORTED | 0/1 | - | agent stopped\n") != NULL);
 	ASSERT_TRUE(strstr(content, "RUNNING") == NULL);
 	REQUIRE(start_scheduler());
 	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=agent stopped"));
@@ -6526,10 +6524,6 @@ static void folder_per_task_uses_a_safe_name(void) {
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Elsewhere SUBDIR="));
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Elsewhere DIR="));
 	ASSERT_EQ_INT(0, dir_changes());
-	// the history names the folder of every run, "-" for none
-	ASSERT_TRUE(history_matches("Plain", 0, "FOLDER=Plain"));
-	ASSERT_TRUE(history_matches("50% M%I", 0, "FOLDER=50_ M_I"));
-	ASSERT_TRUE(history_matches("Elsewhere", 0, "FOLDER=-"));
 }
 
 static void folder_key_names_the_folder_of_several_tasks(void) {
@@ -6561,7 +6555,6 @@ static void base_folder_is_a_subfolder_prefix(void) {
 	ASSERT_TRUE(inside >= 0);
 	// the runs come back to the subfolder of the Imager Agent, not to the base
 	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, inside, 5) > inside);
-	ASSERT_TRUE(history_matches("Inside", 0, "FOLDER=archive/%N/Inside"));
 	// separators are kept as '/', repeated and trailing ones are dropped
 	REQUIRE(set_data_base("archive\\\\night//"));
 	REQUIRE(upload("// @task Slash\n" BODY_WAIT(1)));
@@ -6583,8 +6576,8 @@ static void base_folder_is_a_subfolder_prefix(void) {
 	indigo_release_property(base);
 }
 
-// a task with @folder saves in BASE/<folder> below DIR: SUBDIR is set for the run and restored after it, DIR is never changed, and the history keeps the folder, also after a restart
-static void task_folder_is_a_subfolder_and_in_the_history(void) {
+// a task with @folder saves in BASE/<folder> below DIR: SUBDIR is set for the run and restored after it, DIR is never changed
+static void task_folder_is_a_subfolder(void) {
 	REQUIRE(set_data_base("scheduler"));
 	REQUIRE(upload("// @task M 31\n// @folder Deep Sky\n" BODY_WAIT(3)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
@@ -6603,14 +6596,6 @@ static void task_folder_is_a_subfolder_and_in_the_history(void) {
 	ASSERT_STREQ("", subdir);
 	ASSERT_EQ_INT(0, dir_changes());
 	ASSERT_EQ_INT(0, count_messages("Warning"));
-	ASSERT_TRUE(history_matches("M 31", 0, "STATE=SUCCEEDED;FOLDER=scheduler/Deep Sky;REASON=-"));
-	static char content[65536];
-	history_log_text(content, sizeof(content));
-	ASSERT_TRUE(!strncmp(content, LOG_HEADER, strlen(LOG_HEADER)));
-	ASSERT_TRUE(strstr(content, " | scheduler/Deep Sky | -\n") != NULL);
-	stop_scheduler();
-	REQUIRE(start_scheduler());
-	ASSERT_TRUE(history_matches("M 31", 0, "STATE=SUCCEEDED;FOLDER=scheduler/Deep Sky;REASON=-"));
 }
 
 // an absolute BASE of an earlier version below DIR of the Imager Agent is kept as the relative part after DIR
@@ -6643,7 +6628,6 @@ static void absolute_base_outside_the_imager_folder_sets_dir(void) {
 	ASSERT_TRUE(outside >= 0);
 	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, outside, 5) > outside);
 	ASSERT_TRUE(wait_message("Warning: the base folder '/archive/obs' is not below the Imager Agent folder '" IMAGER_DIR "', the folder of 'Outside' is set in its directory and its frames are not listed by the Imager Agent", 1, 5));
-	ASSERT_TRUE(history_matches("Outside", 0, "FOLDER=/archive/obs/Outside/"));
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Outside SUBDIR="));
 	indigo_property *base = snapshot(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME);
 	REQUIRE(base != NULL);
@@ -6673,7 +6657,6 @@ static void camera_without_subdir_sets_the_folder_in_dir(void) {
 	ASSERT_TRUE(wait_imager_event("LOCAL DIR=" IMAGER_DIR " OBJECT=" IMAGER_OBJECT, folder, 5) > folder);
 	ASSERT_EQ_INT(0, imager_events("LOCAL SUBDIR="));
 	ASSERT_TRUE(wait_message("Warning: the camera of the Imager Agent has no subfolder (CCD_LOCAL_MODE.SUBDIR), the folder of 'Old camera' is set in its directory", 1, 5));
-	ASSERT_TRUE(history_matches("Old camera", 0, "FOLDER=" IMAGER_DIR "archive/Old camera/"));
 }
 
 // the folder of the task does not exist yet and the Sequencer.js steps that change CCD_LOCAL_MODE succeed; the first saved image creates it
@@ -10436,7 +10419,7 @@ static const indigo_test_case cases[] = {
 	{ "folder_per_task_uses_a_safe_name", folder_per_task_uses_a_safe_name },
 	{ "folder_key_names_the_folder_of_several_tasks", folder_key_names_the_folder_of_several_tasks },
 	{ "base_folder_is_a_subfolder_prefix", base_folder_is_a_subfolder_prefix },
-	{ "task_folder_is_a_subfolder_and_in_the_history", task_folder_is_a_subfolder_and_in_the_history },
+	{ "task_folder_is_a_subfolder", task_folder_is_a_subfolder },
 	{ "absolute_base_below_the_imager_folder_is_migrated", absolute_base_below_the_imager_folder_is_migrated },
 	{ "absolute_base_outside_the_imager_folder_sets_dir", absolute_base_outside_the_imager_folder_sets_dir },
 	{ "camera_without_subdir_sets_the_folder_in_dir", camera_without_subdir_sets_the_folder_in_dir },
