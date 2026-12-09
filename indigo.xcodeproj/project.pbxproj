@@ -5198,6 +5198,7 @@
 		5AB94EEA95AE9510EE9282B0 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		5BBF05A47A2D1AC25E310D5D /* test_ccd_file_names.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_file_names.c; sourceTree = "<group>"; };
 		5C3E71A0D4B94F2A8E10B6C7 /* test_ccd_fits_header.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_fits_header.c; sourceTree = "<group>"; };
+		995C4D3D00710545DE98A418 /* test_ccd_local_subdir.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_local_subdir.c; sourceTree = "<group>"; };
 		5C8EDDDAE51845B88F1AF9CA /* test_aux_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_aux_simulator.c; sourceTree = "<group>"; };
 		5E1F066955FEB57738E84B4C /* indigo_agent_planner_plan.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = indigo_agent_planner_plan.c; sourceTree = "<group>"; };
 		5F47C4F1FD80E5D3DF77E647 /* test_ccd_libcamera_sdk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_ccd_libcamera_sdk.c; sourceTree = "<group>"; };
@@ -14520,6 +14521,7 @@
 				6DBD06A878A01A39330B4378 /* test_service_discovery.c */,
 				2A58B98529C1E22A09B86319 /* test_rgb48.c */,
 				5C3E71A0D4B94F2A8E10B6C7 /* test_ccd_fits_header.c */,
+				995C4D3D00710545DE98A418 /* test_ccd_local_subdir.c */,
 				88D0F4F26BC61310EC0BADD6 /* test_mount_alignment_load.c */,
 				A057AA8EDAB3B5A82CF2F1B6 /* test_profile_selection.c */,
 				C0DE20261101204146000002 /* test_agent_platesolver_core.c */,

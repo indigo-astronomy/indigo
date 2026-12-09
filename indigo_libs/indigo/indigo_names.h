@@ -156,6 +156,7 @@ enum {
 #define CCD_LOCAL_MODE_DIR_ITEM_NAME																	"DIR"
 #define CCD_LOCAL_MODE_PREFIX_ITEM_NAME																"PREFIX"
 #define CCD_LOCAL_MODE_OBJECT_ITEM_NAME																"OBJECT"
+#define CCD_LOCAL_MODE_SUBDIR_ITEM_NAME																"SUBDIR"
 
 #define CCD_EXPOSURE_PROPERTY_NAME																		"CCD_EXPOSURE"
 #define CCD_EXPOSURE_ITEM_NAME																				"EXPOSURE"

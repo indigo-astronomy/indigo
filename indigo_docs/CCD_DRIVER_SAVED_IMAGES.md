@@ -17,10 +17,11 @@ In INDIGO, saving images from the camera driver is controlled by two separate pr
 
 	To enable saving image copies by the driver one of **LOCAL** or **BOTH** items should be "ON".
 
-* **CCD_LOCAL_MODE** - This property sets the path and the file name template of the driver saved copy of the image. It has two items:
-	- **DIR** - the directory where the image will be saved, this directory should exist and should be writable.
+* **CCD_LOCAL_MODE** - This property sets the path and the file name template of the driver saved copy of the image. It has four items:
+	- **DIR** - the directory where the image will be saved. It does not have to exist: it is accepted when it can be created, and it is created, with any missing parent folders, when the first image is saved. A sandboxed build creates no folders, there **DIR** must be an existing writable folder.
 	- **PREFIX** - the file name prefix or the file name template. There are two ways to provide the filename template. The first is the legacy, INDI style, where you can provide a prefix and a file number placeholder. The second is more complex with various placeholders. The image format extension is automatically appended.
 	- **OBJECT** - the object name %o expands to this value.
+	- **SUBDIR** - an optional subfolder template relative to **DIR**, see [Subfolders](#subfolders). Empty (the default) saves into **DIR**.
 
 In client-server setup the camera driver saved images are saved on the server. In this context "LOCAL" stands for local for the server and the clients can access them through the INDIGO Imager Agent.
 
@@ -82,12 +83,29 @@ INDIGO file name templates support a number of placeholders starting with "%" ch
 1. Files with **TEMPLATE** = "NGC7000_%3I_%C.fits" and existing files are "NGC7000_001_Ha.fits", "NGC7000_002_Ha.fits". When we change the filter to SII, the next file will be "NGC7000_003_SII.fits" because "%C" is between "%3I" and ".fits", so it is neither part of the **prefix** nor the **extension**.
 
 
+## Subfolders
+
+**DIR** is the storage root, **SUBDIR** chooses a folder below it, for example one folder per object or per task. The image is saved into **DIR** followed by the expanded **SUBDIR**; missing folders are created when the image is saved, and **CCD_IMAGE_FILE.FILE** reports the full path.
+
+* "/" (or "\\") separates folders. Repeated and trailing separators are dropped and the value is stored with "/".
+* The placeholders of the file name template are expanded, except **%nS**, **%I** and **%M**, which count or describe files and are not allowed in a folder name. "XXX" is not replaced.
+* A "/" or "\\" in a value inserted by a placeholder, for example an object name "M/31", becomes "_", so a value never adds a folder level. A folder name a value leaves empty is dropped, and a folder name "." or ".." made by a value becomes "_" or "__".
+* An absolute path, a drive letter, a leading separator, a "." or ".." folder name and the placeholders **%nS**, **%I** and **%M** are refused: **CCD_LOCAL_MODE** goes to **ALERT** and nothing of the request is applied.
+* **%I** numbers the images of the folder they are saved into.
+* **SUBDIR** is not persistent: the configuration is saved with an empty **SUBDIR** and loading the configuration clears it, so after a restart images go to **DIR** again.
+* The folder and the file name of one image are expanded at the same time, so the date and time placeholders of **SUBDIR** and **PREFIX** always agree.
+* A sandboxed build creates no folders, it ignores **SUBDIR**: the item is cleared and a message says so.
+
+### Example
+
+With **DIR** = "/data/", **SUBDIR** = "%-D/%o", **OBJECT** = "M 31" and **PREFIX** = "%F_%3I", the first light frame of 9 December 2026 in FITS format is saved as "/data/2026-12-09/M 31/Light_001.fits".
+
 ## Downloading images saved by the driver
 Files saved by the camera driver are available for download from the INDIGO Imager Agent. There are four properties that must be used:
 
 * **AGENT_IMAGER_DOWNLOAD_IMAGE** is a BLOB property containing the requested image data updated when image download is requested.
 
-* **AGENT_IMAGER_DOWNLOAD_FILES** property provides a list of the files available for download in the folder pointed by **CCD_LOCAL_MODE.DIR**. The first item is **REFRESH**. Setting it to "ON" refreshes the file list. Next items are files available for download. Setting any item to "ON" will provide the file content in  **AGENT_IMAGER_DOWNLOAD_IMAGE** property for download.
+* **AGENT_IMAGER_DOWNLOAD_FILES** property provides a list of the files available for download in the folder pointed by **CCD_LOCAL_MODE.DIR** and in its subfolders (at most 4 folders deep, hidden folders excluded). A file in a subfolder is listed by its path relative to **CCD_LOCAL_MODE.DIR** with "/" as separator, for example "M31/M31_001.fits"; this relative name is also the file name used by **AGENT_IMAGER_DOWNLOAD_FILE** and **AGENT_IMAGER_DELETE_FILE**. The first item is **REFRESH**. Setting it to "ON" refreshes the file list. Next items are files available for download. Setting any item to "ON" will provide the file content in  **AGENT_IMAGER_DOWNLOAD_IMAGE** property for download.
 
 * **AGENT_IMAGER_DOWNLOAD_FILE** - another way to download a remote file is by setting **FILE** item of this property to the file name. This way the data will be provided in **AGENT_IMAGER_DOWNLOAD_IMAGE** property.
 

@@ -190,6 +190,10 @@ extern "C" {
  */
 #define CCD_LOCAL_MODE_OBJECT_ITEM        (CCD_LOCAL_MODE_PROPERTY->items+2)
 
+/** CCD_LOCAL_MODE.SUBDIR property item pointer, a relative subfolder template below DIR, not persistent.
+ */
+#define CCD_LOCAL_MODE_SUBDIR_ITEM        (CCD_LOCAL_MODE_PROPERTY->items+3)
+
 /** CCD_EXPOSURE property pointer, property is mandatory, property change request handler should set property items and state and call indigo_ccd_change_property().
  */
 #define CCD_EXPOSURE_PROPERTY             (CCD_CONTEXT->ccd_exposure_property)
