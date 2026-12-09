@@ -304,9 +304,11 @@ typedef struct {
 	char plan_night_date[SCHEDULER_DATE_SIZE];
 	time_t plan_night_start, plan_night_end, plan_end;
 	scheduler_observed observed;
-	// the directory and the object name of the Imager Agent before the first run, restored after every run
+	// the directory, the subfolder and the object name of the Imager Agent before the first run, restored after every run
 	bool original_valid;
+	bool original_has_subdir;
 	char original_dir[INDIGO_VALUE_SIZE];
+	char original_subdir[INDIGO_VALUE_SIZE];
 	char original_object[INDIGO_VALUE_SIZE];
 	// what the running task or hook has set on the Imager Agent
 	bool context_applied;
@@ -491,6 +493,8 @@ extern void release_owner(indigo_device *device);
 extern void set_reason(indigo_device *device, const char *reason);
 extern bool request_stop(indigo_device *device, indigo_property_state state, const char *text);
 extern void capture_original(indigo_device *device);
+// whether AGENT_SCHEDULER_DATA_DIR.BASE is accepted: a SUBDIR prefix without a '.' or '..' folder and without %nS, %I or %M, or an absolute folder of an earlier version
+extern bool scheduler_base_valid(const char *base);
 extern void stop_scheduler(indigo_device *device, indigo_property_state state, const char *message);
 extern void set_paused(indigo_device *device, bool paused, const char *message);
 extern void forward_pause(indigo_device *device);

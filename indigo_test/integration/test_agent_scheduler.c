@@ -65,7 +65,8 @@
 // what the Imager Agent stand-in holds before the scheduler touches it, and what a run leaves behind
 #define IMAGER_DIR				"/data/"
 #define IMAGER_OBJECT			"Original"
-#define IMAGER_RESTORED		"LOCAL DIR=" IMAGER_DIR " OBJECT=" IMAGER_OBJECT
+// the scheduler restores DIR, SUBDIR and OBJECT as it found them at the start
+#define IMAGER_RESTORED		"LOCAL DIR=" IMAGER_DIR " SUBDIR= OBJECT=" IMAGER_OBJECT
 
 #define BODY_WAIT(seconds) "var sequence = new Sequence(scheduler_task.name);\nsequence.wait(" #seconds ");\nsequence.start();\n"
 
@@ -299,7 +300,7 @@ static bool wait_message(const char *text, int count, double timeout) {
 
 // the views are text tables, SCHEDULER_DATA_MODEL.md section 4: the HEADER names the columns, separated by " | ", and REASON, the last one, takes the rest of a row;
 // every check of a view reads it here, a row by its ID or its NAME and a value by the name of its column
-#define ROW_SIZE					1024
+#define ROW_SIZE					1536
 #define MAX_COLUMNS				16
 
 typedef struct {
@@ -1323,6 +1324,13 @@ static long imager_log_end(void) {
 	return end;
 }
 
+static int imager_events(const char *prefix);
+
+// the changes of DIR to another folder than the original one; the restore after every run sets the original
+static int dir_changes(void) {
+	return imager_events("LOCAL DIR=") - imager_events("LOCAL DIR=" IMAGER_DIR " ");
+}
+
 static int imager_events(const char *prefix) {
 	char line[1100];
 	snprintf(line, sizeof(line), "\n%s", prefix);
@@ -1732,10 +1740,12 @@ static bool setup(void) {
 	mount_attached = true;
 	CHECK(indigo_attach_device(&guider_standin) == INDIGO_OK);
 	guider_attached = true;
-	imager_local_mode_property = indigo_init_text_property(NULL, imager_standin.name, CCD_LOCAL_MODE_PROPERTY_NAME, "Imager", "Local mode", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
+	// SUBDIR is the last item, so that a case drops it for a camera of an older driver, see camera_without_subdir()
+	imager_local_mode_property = indigo_init_text_property(NULL, imager_standin.name, CCD_LOCAL_MODE_PROPERTY_NAME, "Imager", "Local mode", INDIGO_OK_STATE, INDIGO_RW_PERM, 4);
 	indigo_init_text_item(imager_local_mode_property->items + 0, CCD_LOCAL_MODE_DIR_ITEM_NAME, "Directory", IMAGER_DIR);
 	indigo_init_text_item(imager_local_mode_property->items + 1, CCD_LOCAL_MODE_PREFIX_ITEM_NAME, "Prefix", "IMG_");
 	indigo_init_text_item(imager_local_mode_property->items + 2, CCD_LOCAL_MODE_OBJECT_ITEM_NAME, "Object", IMAGER_OBJECT);
+	indigo_init_text_item(imager_local_mode_property->items + 3, CCD_LOCAL_MODE_SUBDIR_ITEM_NAME, "Subfolder", "");
 	imager_set_fits_property = indigo_init_text_property(NULL, imager_standin.name, CCD_SET_FITS_HEADER_PROPERTY_NAME, "Imager", "Set FITS header", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
 	indigo_init_text_item(imager_set_fits_property->items + 0, CCD_SET_FITS_HEADER_KEYWORD_ITEM_NAME, "Keyword", "");
 	indigo_init_text_item(imager_set_fits_property->items + 1, CCD_SET_FITS_HEADER_VALUE_ITEM_NAME, "Value", "");
@@ -5158,7 +5168,9 @@ static bool wait_history_matches_last(const char *spec, double timeout) {
 	return false;
 }
 
-#define LOG_HEADER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON\n"
+#define LOG_HEADER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON\n"
+// the header line of a log of an earlier version, without FOLDER, in which log_row() writes its rows
+#define LOG_HEADER_WITHOUT_FOLDER	"# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON\n"
 
 static void history_log_path(char *path, size_t size, const char *suffix) {
 	snprintf(path, size, "%s/Scheduler_Agent.history%s", indigo_uni_config_folder(), suffix);
@@ -5177,16 +5189,21 @@ static void history_log_text(char *content, size_t size) {
 	}
 }
 
-// replaces the history log by the header and the rows
-static bool write_history_log(const char *rows) {
+// replaces the history log by the header line and the rows
+static bool write_history_log_with_header(const char *header, const char *rows) {
 	char path[512];
 	history_log_path(path, sizeof(path), "");
 	FILE *file = fopen(path, "wb");
 	CHECK(file != NULL);
-	fputs(LOG_HEADER, file);
+	fputs(header, file);
 	fputs(rows, file);
 	fclose(file);
 	return true;
+}
+
+// replaces the history log by the header line of an earlier version and the rows of log_row()
+static bool write_history_log(const char *rows) {
+	return write_history_log_with_header(LOG_HEADER_WITHOUT_FOLDER, rows);
 }
 
 // the night of a time as the agent dates it at the longitude of the stand-in site: the UTC date of the local mean solar time moved back by 12 hours
@@ -5210,6 +5227,15 @@ static size_t log_row(char *text, size_t size, time_t start, time_t end, const c
 	iso_of(start, from);
 	iso_of(end, to);
 	return snprintf(text, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | - | %s\n", night, from, to, id, name, kind, priority, state, repeat, reason);
+}
+
+// a row of the current format with FOLDER, for a log with LOG_HEADER
+static size_t log_row_with_folder(char *text, size_t size, time_t start, time_t end, const char *id, const char *name, const char *kind, const char *priority, const char *state, const char *repeat, const char *folder, const char *reason) {
+	char night[16], from[32], to[32];
+	night_of(start, night);
+	iso_of(start, from);
+	iso_of(end, to);
+	return snprintf(text, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | - | %s | %s\n", night, from, to, id, name, kind, priority, state, repeat, folder, reason);
 }
 
 // the number of files in the configuration folder whose name starts with prefix
@@ -5332,7 +5358,7 @@ static void task_list_is_defined_again_only_on_add_and_delete(void) {
 	indigo_property *property = snapshot(AGENT_SCHEDULER_PLAN_PROPERTY_NAME);
 	REQUIRE(property != NULL);
 	ASSERT_EQ_INT(INDIGO_RO_PERM, property->perm);
-	ASSERT_STREQ("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON", indigo_get_text_item_value(indigo_get_item(property, AGENT_SCHEDULER_PLAN_HEADER_ITEM_NAME)));
+	ASSERT_STREQ("NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON", indigo_get_text_item_value(indigo_get_item(property, AGENT_SCHEDULER_PLAN_HEADER_ITEM_NAME)));
 	indigo_release_property(property);
 	property = snapshot(AGENT_SCHEDULER_TASKS_PROPERTY_NAME);
 	REQUIRE(property != NULL);
@@ -5458,9 +5484,22 @@ static void history_from_the_log(void) {
 	ASSERT_TRUE(wait_history_count(9, 5));
 	static char content[65536];
 	history_log_text(content, sizeof(content));
-	ASSERT_TRUE(strstr(content, "| SUCC\n") != NULL);
+	// the log of an earlier version without FOLDER keeps its rows, the new row follows the current header line
+	ASSERT_TRUE(!strncmp(content, LOG_HEADER_WITHOUT_FOLDER, strlen(LOG_HEADER_WITHOUT_FOLDER)));
+	ASSERT_TRUE(strstr(content, "| SUCC\n" LOG_HEADER) != NULL);
 	REQUIRE(history_lines(lines, 16) == 9);
-	ASSERT_TRUE(strstr(content, lines[8]) != NULL);
+	ASSERT_TRUE(strstr(content, lines[8]) > strstr(content, "| SUCC\n" LOG_HEADER));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "FOLDER=-;REASON=a | b"));
+	// after a restart the rows of both headers are read with their own columns
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	REQUIRE(wait_history_count(9, 5));
+	REQUIRE(history_lines(lines, 16) == 9);
+	for (int i = 0; i < 8; i++) {
+		char spec[64];
+		snprintf(spec, sizeof(spec), "NAME=Night %d;FOLDER=-;REASON=a | b", nights[i]);
+		ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[i], spec));
+	}
 	// the uploaded task got an ID above every ID of the log, the partial line names none
 	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[8], "ID=#58.1;NAME=Newest"));
 }
@@ -5719,11 +5758,14 @@ static void history_with_longest_fields_round_trips(void) {
 	snprintf(text, sizeof(text), "// @task Seed\n// @window %s ..\n" BODY_WAIT(1), later);
 	REQUIRE(upload(text));
 	stop_scheduler();
-	// a name of 40 bytes, the longest reason of 511 bytes with separators, the longest priority of 47 bytes and the largest numbers
-	char reason[INDIGO_VALUE_SIZE], priority[48];
+	// a name of 40 bytes, the longest folder and reason of 511 bytes, the reason with separators, the longest priority of 47 bytes and the largest numbers
+	char reason[INDIGO_VALUE_SIZE], folder[INDIGO_VALUE_SIZE], priority[48];
 	memset(reason, 'r', sizeof(reason) - 1);
 	memcpy(reason + 100, " | ", 3);
 	reason[sizeof(reason) - 1] = 0;
+	memset(folder, 'f', sizeof(folder) - 1);
+	folder[100] = folder[200] = '/';
+	folder[sizeof(folder) - 1] = 0;
 	memset(priority, 'p', sizeof(priority) - 1);
 	priority[sizeof(priority) - 1] = 0;
 	static char rows[200 * ROW_SIZE];
@@ -5733,9 +5775,9 @@ static void history_with_longest_fields_round_trips(void) {
 		char name[48], id[48];
 		snprintf(name, sizeof(name), "Longest name of a task, number %09d", i);
 		snprintf(id, sizeof(id), "#%d.2147483647", 2147483446 + i);
-		used += log_row(rows + used, sizeof(rows) - used, now - 7200, now - 3600, id, name, "urgent", priority, "PREEMPTED", "2147483647/2147483647", reason);
+		used += log_row_with_folder(rows + used, sizeof(rows) - used, now - 7200, now - 3600, id, name, "urgent", priority, "PREEMPTED", "2147483647/2147483647", folder, reason);
 	}
-	REQUIRE(write_history_log(rows));
+	REQUIRE(write_history_log_with_header(LOG_HEADER, rows));
 	REQUIRE(start_scheduler());
 	static char lines[200][ROW_SIZE], again[200][ROW_SIZE];
 	REQUIRE(wait_history_count(200, 5));
@@ -5799,7 +5841,7 @@ static void clean_shutdown_writes_the_running_run_aborted(void) {
 	ASSERT_TRUE(strstr(content, " | Long | ") == NULL);
 	stop_scheduler();
 	history_log_text(content, sizeof(content));
-	ASSERT_TRUE(strstr(content, " | #1.1 | Long | task | normal 50 | ABORTED | 0/1 | - | agent stopped\n") != NULL);
+	ASSERT_TRUE(strstr(content, " | #1.1 | Long | task | normal 50 | ABORTED | 0/1 | - | - | agent stopped\n") != NULL);
 	ASSERT_TRUE(strstr(content, "RUNNING") == NULL);
 	REQUIRE(start_scheduler());
 	ASSERT_TRUE(history_matches("Long #1", 0, "STATE=ABORTED;REPEAT=0/1;QUALITY=-;REASON=agent stopped"));
@@ -6320,6 +6362,15 @@ static void repeating_one_off_urgent_task_triggers_the_shutdown_hook(void) {
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 30));
 }
 
+// the folder and the subfolder the Imager Agent stand-in holds now, as the camera keeps them
+static void imager_dir(char *dir) {
+	strcpy(dir, indigo_get_text_item_value(indigo_get_item(imager_local_mode_property, CCD_LOCAL_MODE_DIR_ITEM_NAME)));
+}
+
+static void imager_subdir(char *subdir) {
+	strcpy(subdir, indigo_get_text_item_value(indigo_get_item(imager_local_mode_property, CCD_LOCAL_MODE_SUBDIR_ITEM_NAME)));
+}
+
 static void data_is_labelled_before_the_first_step(void) {
 	REQUIRE(upload("// @task Alpha\nvar sequence = new Sequence(scheduler_task.name);\nsequence.set_object_name(\"Script\");\nsequence.wait(1);\nsequence.start();\n"));
 	time_t before = time(NULL);
@@ -6340,6 +6391,7 @@ static void data_is_labelled_before_the_first_step(void) {
 	long script = wait_imager_event("LOCAL OBJECT=Script", 0, 10);
 	ASSERT_TRUE(object >= 0 && task > object && run > task && night > run && script > night);
 	// the folder is not set by default
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Alpha SUBDIR="));
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Alpha DIR="));
 	// the script's value does not survive the run, everything is put back
 	long restored = wait_imager_event(IMAGER_RESTORED, script, 5);
@@ -6348,7 +6400,9 @@ static void data_is_labelled_before_the_first_step(void) {
 	ASSERT_TRUE(removed > restored);
 	ASSERT_TRUE(wait_imager_event("REMOVE SCHRUN", removed, 5) > removed);
 	ASSERT_TRUE(wait_imager_event("REMOVE SCHNIGHT", removed, 5) > removed);
-	ASSERT_EQ_INT(1, imager_events("LOCAL DIR="));
+	// the scheduler sets the folder in SUBDIR, never in DIR; the restore puts all three back
+	ASSERT_EQ_INT(1, imager_events(IMAGER_RESTORED));
+	ASSERT_EQ_INT(0, dir_changes());
 }
 
 // the offset of the host time zone from UTC at t, in seconds
@@ -6421,12 +6475,18 @@ static void script_keywords_and_directory_win(void) {
 	REQUIRE(upload("// @task Beta\nvar sequence = new Sequence(scheduler_task.name);\nsequence.set_directory(\"/mine/\");\nsequence.set_fits_header(\"SCHTASK\", \"'Mine'\");\nsequence.wait(1);\nsequence.start();\n"));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Beta", "DONE", 20));
-	long folder = wait_imager_event("LOCAL OBJECT=Beta DIR=" IMAGER_DIR "Beta/", 0, 5);
+	long folder = wait_imager_event("LOCAL OBJECT=Beta SUBDIR=Beta", 0, 5);
 	long task = wait_imager_event("SET SCHTASK='Beta'", 0, 5);
 	long directory = wait_imager_event("LOCAL DIR=/mine/", 0, 10);
 	long keyword = wait_imager_event("SET SCHTASK='Mine'", 0, 10);
 	ASSERT_TRUE(folder >= 0 && task > folder && directory > task && keyword > directory);
 	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, keyword, 5) > keyword);
+	// the scheduler puts back DIR, SUBDIR and the object name: the directory of the script does not outlive the run
+	char dir[INDIGO_VALUE_SIZE];
+	imager_dir(dir);
+	ASSERT_STREQ(IMAGER_DIR, dir);
+	imager_subdir(dir);
+	ASSERT_STREQ("", dir);
 }
 
 static void data_settings_off_label_nothing(void) {
@@ -6453,14 +6513,23 @@ static void folder_per_task_uses_a_safe_name(void) {
 	REQUIRE(upload("// @task Plain\n// @priority normal\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task ..\n// @priority low\n" BODY_WAIT(1)));
 	REQUIRE(upload("// @task Elsewhere\n// @priority low 10\n// @folder none\n" BODY_WAIT(1)));
+	// '%' would start a placeholder of SUBDIR, which refuses %I, so it becomes '_' too
+	REQUIRE(upload("// @task 50% M%I\n// @priority low 5\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 40));
-	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=M31/Ha: 1 DIR=" IMAGER_DIR "M31_Ha_ 1/", 0, 5) >= 0);
-	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Plain DIR=" IMAGER_DIR "Plain/", 0, 5) >= 0);
-	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=.. DIR=" IMAGER_DIR "_/", 0, 5) >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=M31/Ha: 1 SUBDIR=M31_Ha_ 1", 0, 5) >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Plain SUBDIR=Plain", 0, 5) >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=.. SUBDIR=_", 0, 5) >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=50% M%I SUBDIR=50_ M_I", 0, 5) >= 0);
 	// @folder none keeps the task out of a folder
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Elsewhere", 0, 5) >= 0);
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Elsewhere SUBDIR="));
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Elsewhere DIR="));
+	ASSERT_EQ_INT(0, dir_changes());
+	// the history names the folder of every run, "-" for none
+	ASSERT_TRUE(history_matches("Plain", 0, "FOLDER=Plain"));
+	ASSERT_TRUE(history_matches("50% M%I", 0, "FOLDER=50_ M_I"));
+	ASSERT_TRUE(history_matches("Elsewhere", 0, "FOLDER=-"));
 }
 
 static void folder_key_names_the_folder_of_several_tasks(void) {
@@ -6471,34 +6540,144 @@ static void folder_key_names_the_folder_of_several_tasks(void) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("All tasks finished", 1, 40));
 	// the setting is off, the key decides
-	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=First DIR=" IMAGER_DIR "Shared/", 0, 5) >= 0);
-	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Second DIR=" IMAGER_DIR "Shared/", 0, 5) >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=First SUBDIR=Shared", 0, 5) >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Second SUBDIR=Shared", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Third", 0, 5) >= 0);
 	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Fourth", 0, 5) >= 0);
-	ASSERT_EQ_INT(2, imager_events("LOCAL OBJECT=First DIR=") + imager_events("LOCAL OBJECT=Second DIR="));
-	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Third DIR="));
-	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Fourth DIR="));
+	ASSERT_EQ_INT(2, imager_events("LOCAL OBJECT=First SUBDIR=") + imager_events("LOCAL OBJECT=Second SUBDIR="));
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Third SUBDIR="));
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Fourth SUBDIR="));
 }
 
-static void base_folder_replaces_the_imager_folder(void) {
+// BASE is a SUBDIR prefix below DIR of the Imager Agent, with the placeholders of the file name template; DIR stays as it is
+static void base_folder_is_a_subfolder_prefix(void) {
 	REQUIRE(set_data(true, false, true));
-	REQUIRE(set_data_base("/archive/obs"));
+	REQUIRE(set_data_base("archive/%N"));
 	REQUIRE(upload("// @task Inside\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Inside", "DONE", 20));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
-	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Inside DIR=/archive/obs/Inside/", 0, 5) >= 0);
-	// the runs come back to the folder of the Imager Agent, not to the base
-	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, 0, 5) >= 0);
-	REQUIRE(set_data_base("/archive/"));
+	long inside = wait_imager_event("LOCAL OBJECT=Inside SUBDIR=archive/%N/Inside", 0, 5);
+	ASSERT_TRUE(inside >= 0);
+	// the runs come back to the subfolder of the Imager Agent, not to the base
+	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, inside, 5) > inside);
+	ASSERT_TRUE(history_matches("Inside", 0, "FOLDER=archive/%N/Inside"));
+	// separators are kept as '/', repeated and trailing ones are dropped
+	REQUIRE(set_data_base("archive\\\\night//"));
 	REQUIRE(upload("// @task Slash\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Slash", "DONE", 20));
-	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Slash DIR=/archive/Slash/", 0, 5) >= 0);
-	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Slash DIR=/archive/obs/"));
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Slash SUBDIR=archive/night/Slash", 0, 5) >= 0);
+	ASSERT_EQ_INT(0, dir_changes());
+	char dir[INDIGO_VALUE_SIZE];
+	imager_dir(dir);
+	ASSERT_STREQ(IMAGER_DIR, dir);
+	// a base that SUBDIR refuses is refused and the previous one is kept
+	const char *refused[] = { "../up", "a/./b", "a/%I", "a/%3S", "a/%M" };
+	for (int i = 0; i < (int)ARRAY_SIZE(refused); i++) {
+		ASSERT_TRUE(change_text(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME, refused[i], INDIGO_ALERT_STATE, NULL));
+	}
+	indigo_property *base = snapshot(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME);
+	REQUIRE(base != NULL);
+	ASSERT_STREQ("archive\\\\night//", indigo_get_text_item_value(indigo_get_item(base, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME)));
+	indigo_release_property(base);
+}
+
+// a task with @folder saves in BASE/<folder> below DIR: SUBDIR is set for the run and restored after it, DIR is never changed, and the history keeps the folder, also after a restart
+static void task_folder_is_a_subfolder_and_in_the_history(void) {
+	REQUIRE(set_data_base("scheduler"));
+	REQUIRE(upload("// @task M 31\n// @folder Deep Sky\n" BODY_WAIT(3)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("M 31", "RUNNING", 15));
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=M 31 SUBDIR=scheduler/Deep Sky", 0, 5) >= 0);
+	char dir[INDIGO_VALUE_SIZE], subdir[INDIGO_VALUE_SIZE];
+	imager_dir(dir);
+	imager_subdir(subdir);
+	ASSERT_STREQ(IMAGER_DIR, dir);
+	ASSERT_STREQ("scheduler/Deep Sky", subdir);
+	ASSERT_TRUE(wait_task_state("M 31", "DONE", 20));
+	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, 0, 5) >= 0);
+	imager_dir(dir);
+	imager_subdir(subdir);
+	ASSERT_STREQ(IMAGER_DIR, dir);
+	ASSERT_STREQ("", subdir);
+	ASSERT_EQ_INT(0, dir_changes());
+	ASSERT_EQ_INT(0, count_messages("Warning"));
+	ASSERT_TRUE(history_matches("M 31", 0, "STATE=SUCCEEDED;FOLDER=scheduler/Deep Sky;REASON=-"));
+	static char content[65536];
+	history_log_text(content, sizeof(content));
+	ASSERT_TRUE(!strncmp(content, LOG_HEADER, strlen(LOG_HEADER)));
+	ASSERT_TRUE(strstr(content, " | scheduler/Deep Sky | -\n") != NULL);
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(history_matches("M 31", 0, "STATE=SUCCEEDED;FOLDER=scheduler/Deep Sky;REASON=-"));
+}
+
+// an absolute BASE of an earlier version below DIR of the Imager Agent is kept as the relative part after DIR
+static void absolute_base_below_the_imager_folder_is_migrated(void) {
+	REQUIRE(set_data(true, false, true));
+	REQUIRE(set_data_base(IMAGER_DIR "archive/obs/"));
+	REQUIRE(upload("// @task Inside\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Inside", "DONE", 20));
+	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Inside SUBDIR=archive/obs/Inside", 0, 5) >= 0);
+	ASSERT_TRUE(wait_message("The base folder '" IMAGER_DIR "archive/obs/' is below the Imager Agent folder '" IMAGER_DIR "', it is kept as 'archive/obs'", 1, 5));
+	ASSERT_EQ_INT(0, dir_changes());
+	ASSERT_EQ_INT(0, count_messages("Warning"));
+	indigo_property *base = snapshot(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME);
+	REQUIRE(base != NULL);
+	ASSERT_STREQ("archive/obs", indigo_get_text_item_value(indigo_get_item(base, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME)));
+	indigo_release_property(base);
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='BASE'>archive/obs</oneText>", 5));
+}
+
+// an absolute BASE outside DIR of the Imager Agent keeps the behaviour before SUBDIR: the folder is set in DIR, with a warning, and DIR is restored
+static void absolute_base_outside_the_imager_folder_sets_dir(void) {
+	REQUIRE(set_data(true, false, true));
+	REQUIRE(set_data_base("/archive/obs"));
+	REQUIRE(upload("// @task Outside\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Outside", "DONE", 20));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	long outside = wait_imager_event("LOCAL OBJECT=Outside DIR=/archive/obs/Outside/", 0, 5);
+	ASSERT_TRUE(outside >= 0);
+	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, outside, 5) > outside);
+	ASSERT_TRUE(wait_message("Warning: the base folder '/archive/obs' is not below the Imager Agent folder '" IMAGER_DIR "', the folder of 'Outside' is set in its directory and its frames are not listed by the Imager Agent", 1, 5));
+	ASSERT_TRUE(history_matches("Outside", 0, "FOLDER=/archive/obs/Outside/"));
+	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Outside SUBDIR="));
+	indigo_property *base = snapshot(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME);
+	REQUIRE(base != NULL);
+	ASSERT_STREQ("/archive/obs", indigo_get_text_item_value(indigo_get_item(base, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME)));
+	indigo_release_property(base);
+}
+
+// the camera of an older driver has no SUBDIR: the Imager Agent defines CCD_LOCAL_MODE again without it
+static void camera_without_subdir(void) {
+	indigo_delete_property(&imager_standin, imager_local_mode_property, NULL);
+	imager_local_mode_property->count = 3;
+	indigo_define_property(&imager_standin, imager_local_mode_property, NULL);
+	indigo_usleep(300000);
+}
+
+// a camera without SUBDIR gets the folder in DIR as before SUBDIR, with a warning, and DIR and OBJECT are restored
+static void camera_without_subdir_sets_the_folder_in_dir(void) {
+	camera_without_subdir();
+	REQUIRE(set_data(true, false, true));
+	REQUIRE(set_data_base("archive"));
+	REQUIRE(upload("// @task Old camera\n" BODY_WAIT(1)));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Old camera", "DONE", 20));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	long folder = wait_imager_event("LOCAL OBJECT=Old camera DIR=" IMAGER_DIR "archive/Old camera/", 0, 5);
+	ASSERT_TRUE(folder >= 0);
+	ASSERT_TRUE(wait_imager_event("LOCAL DIR=" IMAGER_DIR " OBJECT=" IMAGER_OBJECT, folder, 5) > folder);
+	ASSERT_EQ_INT(0, imager_events("LOCAL SUBDIR="));
+	ASSERT_TRUE(wait_message("Warning: the camera of the Imager Agent has no subfolder (CCD_LOCAL_MODE.SUBDIR), the folder of 'Old camera' is set in its directory", 1, 5));
+	ASSERT_TRUE(history_matches("Old camera", 0, "FOLDER=" IMAGER_DIR "archive/Old camera/"));
 }
 
 // the folder of the task does not exist yet and the Sequencer.js steps that change CCD_LOCAL_MODE succeed; the first saved image creates it
+// the base is outside DIR of the Imager Agent, so the folder is set in DIR, which the stand-in checks as the CCD driver does
 static void task_folder_that_does_not_exist_yet_runs(void) {
 	char base[] = "/tmp/indigo_scheduler_folder_XXXXXX";
 	char folder[512];
@@ -6588,22 +6767,17 @@ static void data_is_restored_when_the_scheduler_stops(void) {
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, object, 5) > object);
 	// START takes the Imager Agent as it is then, the user's change is the new original
-	indigo_set_text_item_value(imager_local_mode_property->items + 0, "/other/");
+	indigo_set_text_item_value(imager_local_mode_property->items + 3, "other");
 	indigo_update_property(&imager_standin, imager_local_mode_property, NULL);
 	indigo_usleep(300000);
 	REQUIRE(upload("// @task Next\n" BODY_WAIT(1)));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Next", "DONE", 20));
-	ASSERT_TRUE(wait_imager_event("LOCAL DIR=/other/ OBJECT=" IMAGER_OBJECT, object, 5) > object);
+	ASSERT_TRUE(wait_imager_event("LOCAL DIR=" IMAGER_DIR " SUBDIR=other OBJECT=" IMAGER_OBJECT, object, 5) > object);
 }
 
 #define SELECT_CAMERA(camera) "var sequence = new Sequence(scheduler_task.name);\nsequence.select_imager_camera(\"" camera "\");\nsequence.start();\n"
 #define FAILING_BODY "var sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\nsequence.select_filter(\"Nonexistent\");\nsequence.start();\n"
-
-// the folder the Imager Agent stand-in holds now, as the camera keeps it
-static void imager_dir(char *dir) {
-	strcpy(dir, indigo_get_text_item_value(indigo_get_item(imager_local_mode_property, CCD_LOCAL_MODE_DIR_ITEM_NAME)));
-}
 
 // a new START labels the task with a folder below the original one, not below a folder of an earlier run
 static void next_start_uses_the_original_folder(const char *hook) {
@@ -6611,10 +6785,16 @@ static void next_start_uses_the_original_folder(const char *hook) {
 	long before = imager_log_end();
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Next", "DONE", 30));
-	ASSERT_TRUE(wait_imager_event("LOCAL OBJECT=Next DIR=" IMAGER_DIR "Next/", before, 5) >= 0);
+	long next = wait_imager_event("LOCAL OBJECT=Next SUBDIR=Next", before, 5);
+	ASSERT_TRUE(next >= before);
 	char event[256];
-	snprintf(event, sizeof(event), "LOCAL OBJECT=Next DIR=" IMAGER_DIR "%s/", hook);
+	snprintf(event, sizeof(event), "LOCAL OBJECT=Next SUBDIR=%s/", hook);
 	ASSERT_EQ_INT(0, imager_events(event));
+	// SUBDIR goes back to the original, empty, not to a folder of the hook
+	ASSERT_TRUE(wait_imager_event(IMAGER_RESTORED, next, 5) > next);
+	char subdir[INDIGO_VALUE_SIZE];
+	imager_subdir(subdir);
+	ASSERT_STREQ("", subdir);
 }
 
 // a hook without @folder leaves the Imager Agent alone, also when it fails
@@ -6639,7 +6819,7 @@ static void failed_shutdown_hook_leaves_the_original_folder(void) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message("Hook 'Bad close' failed", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
-	long hook = wait_imager_event("LOCAL DIR=" IMAGER_DIR "Bad close/", 0, 5);
+	long hook = wait_imager_event("LOCAL SUBDIR=Bad close", 0, 5);
 	ASSERT_TRUE(hook >= 0 && wait_imager_event(IMAGER_RESTORED, hook, 5) > hook);
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Bad close"));
 	REQUIRE(set_hooks("", "", ""));
@@ -6655,7 +6835,7 @@ static void failed_task_and_shutdown_hook_leave_the_original_folder(void) {
 	ASSERT_TRUE(wait_task_state("Broken", "FAILED", 30));
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 20));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
-	long task = wait_imager_event("LOCAL OBJECT=Broken DIR=" IMAGER_DIR "Broken/", 0, 5);
+	long task = wait_imager_event("LOCAL OBJECT=Broken SUBDIR=Broken", 0, 5);
 	ASSERT_TRUE(task >= 0 && wait_imager_event(IMAGER_RESTORED, task, 5) > task);
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Close"));
 	ASSERT_EQ_INT(0, imager_events("SET SCHTASK='Close'"));
@@ -6677,12 +6857,14 @@ static void shutdown_hook_that_deselects_the_camera(bool fails) {
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_message(fails ? "Hook 'Shutdown' failed" : "Hook 'Shutdown' completed", 1, 30));
 	ASSERT_TRUE(wait_scheduler_state(fails ? INDIGO_ALERT_STATE : INDIGO_OK_STATE, 5));
-	long task = wait_imager_event("LOCAL OBJECT=First DIR=" IMAGER_DIR "First/", 0, 5);
+	long task = wait_imager_event("LOCAL OBJECT=First SUBDIR=First", 0, 5);
 	ASSERT_TRUE(task >= 0 && wait_imager_event(IMAGER_RESTORED, task, 5) > task);
 	ASSERT_TRUE(wait_imager_event("CAMERA NONE", task, 5) > task);
 	char dir[INDIGO_VALUE_SIZE];
 	imager_dir(dir);
 	ASSERT_STREQ(IMAGER_DIR, dir);
+	imager_subdir(dir);
+	ASSERT_STREQ("", dir);
 	// two more nights: no folder hangs off a folder of a hook
 	for (int night = 2; night <= 3; night++) {
 		char name[32], event[256];
@@ -6694,10 +6876,12 @@ static void shutdown_hook_that_deselects_the_camera(bool fails) {
 		ASSERT_TRUE(wait_message(fails ? "Hook 'Shutdown' failed" : "Hook 'Shutdown' completed", night, 30));
 		long selected = wait_imager_event("CAMERA SELECTED", before, 5);
 		ASSERT_TRUE(selected >= before);
-		snprintf(event, sizeof(event), "LOCAL OBJECT=%s DIR=" IMAGER_DIR "%s/", name, name);
+		snprintf(event, sizeof(event), "LOCAL OBJECT=%s SUBDIR=%s", name, name);
 		ASSERT_TRUE(wait_imager_event(event, selected, 5) > selected);
 		imager_dir(dir);
 		ASSERT_STREQ(IMAGER_DIR, dir);
+		imager_subdir(dir);
+		ASSERT_STREQ("", dir);
 	}
 	// the hooks are not labelled
 	ASSERT_EQ_INT(0, imager_events("LOCAL OBJECT=Startup"));
@@ -6725,7 +6909,7 @@ static void hooks_are_not_labelled(void) {
 	ASSERT_TRUE(wait_message("Hook 'Close' completed", 1, 30));
 	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 5));
 	ASSERT_TRUE(message_position("Hook 'Prepare' completed") < message_position("Starting task 'Work'"));
-	long work = wait_imager_event("LOCAL OBJECT=Work DIR=" IMAGER_DIR "Work/", 0, 5);
+	long work = wait_imager_event("LOCAL OBJECT=Work SUBDIR=Work", 0, 5);
 	long restored = wait_imager_event(IMAGER_RESTORED, work, 5);
 	ASSERT_TRUE(work >= 0 && restored > work);
 	// the only changes are those of the task and its restore
@@ -6746,7 +6930,7 @@ static void hook_folder_key_sets_only_the_folder(void) {
 	REQUIRE(set_hooks("Calibrate", "", ""));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Work", "DONE", 30));
-	long hook = wait_imager_event("LOCAL DIR=" IMAGER_DIR "Calibration/", 0, 5);
+	long hook = wait_imager_event("LOCAL SUBDIR=Calibration", 0, 5);
 	long restored = wait_imager_event(IMAGER_RESTORED, hook, 5);
 	long work = wait_imager_event("LOCAL OBJECT=Work", restored, 10);
 	ASSERT_TRUE(hook >= 0 && restored > hook && work > restored);
@@ -6850,7 +7034,7 @@ static void estimates_label_nothing(void) {
 
 static void data_settings_persist(void) {
 	REQUIRE(set_data(false, false, true));
-	REQUIRE(set_data_base("/archive"));
+	REQUIRE(set_data_base("archive/%N"));
 	stop_scheduler();
 	REQUIRE(start_scheduler());
 	indigo_property *data = snapshot(AGENT_SCHEDULER_DATA_PROPERTY_NAME);
@@ -6861,7 +7045,7 @@ static void data_settings_persist(void) {
 	indigo_release_property(data);
 	indigo_property *base = snapshot(AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME);
 	REQUIRE(base != NULL);
-	ASSERT_STREQ("/archive", indigo_get_text_item_value(indigo_get_item(base, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME)));
+	ASSERT_STREQ("archive/%N", indigo_get_text_item_value(indigo_get_item(base, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME)));
 	indigo_release_property(base);
 }
 
@@ -10251,7 +10435,11 @@ static const indigo_test_case cases[] = {
 	{ "data_settings_off_label_nothing", data_settings_off_label_nothing },
 	{ "folder_per_task_uses_a_safe_name", folder_per_task_uses_a_safe_name },
 	{ "folder_key_names_the_folder_of_several_tasks", folder_key_names_the_folder_of_several_tasks },
-	{ "base_folder_replaces_the_imager_folder", base_folder_replaces_the_imager_folder },
+	{ "base_folder_is_a_subfolder_prefix", base_folder_is_a_subfolder_prefix },
+	{ "task_folder_is_a_subfolder_and_in_the_history", task_folder_is_a_subfolder_and_in_the_history },
+	{ "absolute_base_below_the_imager_folder_is_migrated", absolute_base_below_the_imager_folder_is_migrated },
+	{ "absolute_base_outside_the_imager_folder_sets_dir", absolute_base_outside_the_imager_folder_sets_dir },
+	{ "camera_without_subdir_sets_the_folder_in_dir", camera_without_subdir_sets_the_folder_in_dir },
 	{ "task_folder_that_does_not_exist_yet_runs", task_folder_that_does_not_exist_yet_runs },
 	{ "run_id_follows_the_repeat", run_id_follows_the_repeat },
 	{ "data_is_restored_after_a_failure", data_is_restored_after_a_failure },

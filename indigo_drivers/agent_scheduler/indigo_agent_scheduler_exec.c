@@ -155,17 +155,19 @@ void capture_original(indigo_device *device) {
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	pthread_mutex_lock(&observed->mutex);
 	PRIVATE_DATA->original_valid = observed->imager_known;
+	PRIVATE_DATA->original_has_subdir = observed->imager_has_subdir;
 	INDIGO_COPY_VALUE(PRIVATE_DATA->original_dir, observed->imager_dir);
+	INDIGO_COPY_VALUE(PRIVATE_DATA->original_subdir, observed->imager_subdir);
 	INDIGO_COPY_VALUE(PRIVATE_DATA->original_object, observed->imager_object);
 	pthread_mutex_unlock(&observed->mutex);
 }
 
-// the characters the CCD driver keeps in a file name, anything else becomes an underscore
+// the characters the CCD driver keeps in a file name, anything else becomes an underscore; '%' too, so that the name expands to itself in SUBDIR
 static void sanitize_folder(const char *name, char *folder, size_t size) {
 	size_t length = 0;
 	for (; *name && length < size - 1; name++) {
 		unsigned char c = (unsigned char)*name;
-		folder[length++] = isalnum(c) || strchr("-_. ()[]{}+=@#$%&!~^", c) ? (char)c : '_';
+		folder[length++] = isalnum(c) || strchr("-_. ()[]{}+=@#$&!~^", c) ? (char)c : '_';
 	}
 	folder[length] = 0;
 	if (!strcmp(folder, ".") || !strcmp(folder, "..")) {
@@ -173,26 +175,136 @@ static void sanitize_folder(const char *name, char *folder, size_t size) {
 	}
 }
 
+static bool absolute_path(const char *path) {
+	return path[0] == '/' || path[0] == '\\' || (isalpha((unsigned char)path[0]) && path[1] == ':');
+}
+
+// the part of path below the folder dir, without leading separators; NULL when path is neither dir nor below it
+static const char *path_below(const char *path, const char *dir) {
+	size_t length = strlen(dir);
+	if (length == 0) {
+		return NULL;
+	}
+	while (length > 0 && (dir[length - 1] == '/' || dir[length - 1] == '\\')) {
+		length--;
+	}
+	if (strncmp(path, dir, length) || (path[length] && path[length] != '/' && path[length] != '\\')) {
+		return NULL;
+	}
+	for (path += length; *path == '/' || *path == '\\'; path++)
+		;
+	return path;
+}
+
+// BASE as a SUBDIR prefix: '/' separates the folders, repeated and trailing separators are dropped, the characters the CCD driver does not keep in a folder name become '_';
+// false for a BASE that the CCD driver refuses in SUBDIR: absolute, with a '.' or '..' folder or with %nS, %I or %M
+static bool scheduler_relative_base(const char *base, char *relative, size_t size) {
+	size_t length = 0;
+	if (absolute_path(base)) {
+		return false;
+	}
+	for (const char *p = base; *p;) {
+		if (*p == '/' || *p == '\\') {
+			p++;
+			continue;
+		}
+		size_t segment = strcspn(p, "/\\");
+		if ((segment == 1 && p[0] == '.') || (segment == 2 && p[0] == '.' && p[1] == '.')) {
+			return false;
+		}
+		if (length > 0 && length < size - 1) {
+			relative[length++] = '/';
+		}
+		for (size_t i = 0; i < segment && length < size - 1; i++) {
+			unsigned char c = (unsigned char)p[i];
+			if (c == '%') {
+				// the placeholder and its modifier, as the CCD driver reads them
+				char next = p[i + 1], token = next, modifier = 0;
+				if (next && p[i + 2] && ((isdigit((unsigned char)next) && strchr("EtTSI", p[i + 2])) || ((next == '.' || next == '-') && strchr("DNHdh", p[i + 2])))) {
+					modifier = next;
+					token = p[i + 2];
+				}
+				if ((token == 'S' && modifier) || token == 'I' || token == 'M') {
+					return false;
+				}
+			}
+			relative[length++] = isalnum(c) || strchr("-_. ()[]{}+=@#$%&!~^", c) ? (char)c : '_';
+		}
+		p += segment;
+	}
+	relative[length] = 0;
+	return true;
+}
+
+bool scheduler_base_valid(const char *base) {
+	char relative[INDIGO_VALUE_SIZE];
+	return absolute_path(base) || scheduler_relative_base(base, relative, sizeof(relative));
+}
+
+typedef enum {
+	FOLDER_NONE = 0,
+	// the folder is set in SUBDIR, relative to DIR
+	FOLDER_SUBDIR,
+	// the folder is set in DIR: a camera without SUBDIR or a BASE outside DIR
+	FOLDER_DIR
+} folder_kind;
+
+// an absolute BASE of an earlier version below the folder of the Imager Agent is kept as the part after that folder
+static void migrate_base(indigo_device *device) {
+	const char *base = indigo_get_text_item_value(DATA_DIR_BASE_ITEM);
+	char relative[INDIGO_VALUE_SIZE];
+	const char *below;
+	if (!PRIVATE_DATA->original_has_subdir || !absolute_path(base) || (below = path_below(base, PRIVATE_DATA->original_dir)) == NULL || !scheduler_relative_base(below, relative, sizeof(relative))) {
+		return;
+	}
+	char previous[INDIGO_VALUE_SIZE];
+	INDIGO_COPY_VALUE(previous, base);
+	indigo_set_text_item_value(DATA_DIR_BASE_ITEM, relative);
+	DATA_DIR_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, DATA_DIR_PROPERTY, "The base folder '%s' is below the Imager Agent folder '%s', it is kept as '%s'", previous, PRIVATE_DATA->original_dir, relative);
+	schedule_save(device);
+}
+
 // the folder of the task: the @folder key decides, the FOLDER setting gives every task its own folder named after it; a hook gets a folder only from @folder
-static bool data_directory(indigo_device *device, scheduler_task *task, bool hook, char *directory, size_t size) {
+// the folder is BASE/<name> in SUBDIR; a camera without SUBDIR or an absolute BASE outside DIR sets <base>/<name>/ in DIR as before SUBDIR, where an empty BASE is DIR and a relative one is below DIR
+static folder_kind data_directory(indigo_device *device, scheduler_task *task, bool hook, char *directory, size_t size) {
 	const char *name = task->header.name;
 	if (task->header.folder_none) {
-		return false;
+		return FOLDER_NONE;
 	} else if (*task->header.folder) {
 		name = task->header.folder;
 	} else if (hook || !DATA_FOLDER_ITEM->sw.value) {
-		return false;
-	}
-	const char *base = indigo_get_text_item_value(DATA_DIR_BASE_ITEM);
-	if (*base == 0) {
-		base = PRIVATE_DATA->original_dir;
+		return FOLDER_NONE;
 	}
 	char folder[SCHEDULER_TASK_NAME_SIZE];
 	sanitize_folder(name, folder, sizeof(folder));
-	size_t length = strlen(base);
-	bool terminated = length == 0 || base[length - 1] == '/' || base[length - 1] == INDIGO_PATH_SEPATATOR;
-	snprintf(directory, size, "%s%s%s%c", base, terminated ? "" : (char[]){ INDIGO_PATH_SEPATATOR, 0 }, folder, INDIGO_PATH_SEPATATOR);
-	return true;
+	migrate_base(device);
+	const char *base = indigo_get_text_item_value(DATA_DIR_BASE_ITEM);
+	char relative[INDIGO_VALUE_SIZE];
+	if (PRIVATE_DATA->original_has_subdir && scheduler_relative_base(base, relative, sizeof(relative))) {
+		int length = snprintf(directory, size, "%s%s%s", relative, *relative ? "/" : "", folder);
+		return length > 0 && (size_t)length < size ? FOLDER_SUBDIR : FOLDER_NONE;
+	}
+	if (!PRIVATE_DATA->original_has_subdir) {
+		indigo_send_message(device, BUSY_PROPERTY, "Warning: the camera of the Imager Agent has no subfolder (CCD_LOCAL_MODE.SUBDIR), the folder of '%s' is set in its directory", task->header.name);
+	} else {
+		indigo_send_message(device, BUSY_PROPERTY, "Warning: the base folder '%s' is not below the Imager Agent folder '%s', the folder of '%s' is set in its directory and its frames are not listed by the Imager Agent", base, PRIVATE_DATA->original_dir, task->header.name);
+	}
+	char parent[INDIGO_VALUE_SIZE];
+	if (*base == 0 || absolute_path(base)) {
+		INDIGO_COPY_VALUE(parent, *base ? base : PRIVATE_DATA->original_dir);
+	} else {
+		size_t length = strlen(PRIVATE_DATA->original_dir);
+		bool terminated = length == 0 || PRIVATE_DATA->original_dir[length - 1] == '/' || PRIVATE_DATA->original_dir[length - 1] == INDIGO_PATH_SEPATATOR;
+		int written = snprintf(parent, sizeof(parent), "%s%s%s", PRIVATE_DATA->original_dir, terminated ? "" : (char[]){ INDIGO_PATH_SEPATATOR, 0 }, base);
+		if (written < 0 || (size_t)written >= sizeof(parent)) {
+			return FOLDER_NONE;
+		}
+	}
+	size_t length = strlen(parent);
+	bool terminated = length == 0 || parent[length - 1] == '/' || parent[length - 1] == INDIGO_PATH_SEPATATOR;
+	int written = snprintf(directory, size, "%s%s%s%c", parent, terminated ? "" : (char[]){ INDIGO_PATH_SEPATATOR, 0 }, folder, INDIGO_PATH_SEPATATOR);
+	return written > 0 && (size_t)written < size ? FOLDER_DIR : FOLDER_NONE;
 }
 
 // a FITS string value is quoted, a quote inside it is doubled, the whole value is at most 58 characters long
@@ -248,9 +360,13 @@ static void apply_context(indigo_device *device, scheduler_task *task) {
 		items[count] = CCD_LOCAL_MODE_OBJECT_ITEM_NAME;
 		values[count++] = task->header.name;
 	}
-	if (data_directory(device, task, hook, directory, sizeof(directory))) {
-		items[count] = CCD_LOCAL_MODE_DIR_ITEM_NAME;
+	folder_kind kind = data_directory(device, task, hook, directory, sizeof(directory));
+	if (kind != FOLDER_NONE) {
+		items[count] = kind == FOLDER_SUBDIR ? CCD_LOCAL_MODE_SUBDIR_ITEM_NAME : CCD_LOCAL_MODE_DIR_ITEM_NAME;
 		values[count++] = directory;
+		// the FOLDER column of the run, the running record was begun just before
+		scheduler_record_set_folder(&PRIVATE_DATA->records.running, directory);
+		scheduler_records_touch(&PRIVATE_DATA->records);
 	}
 	if (count > 0) {
 		indigo_change_text_property(agent_client, agent_name(device, ROLE_IMAGER), CCD_LOCAL_MODE_PROPERTY_NAME, count, items, values);
@@ -286,9 +402,19 @@ static void restore_context(indigo_device *device) {
 		return;
 	}
 	PRIVATE_DATA->context_applied = false;
-	const char *items[] = { CCD_LOCAL_MODE_DIR_ITEM_NAME, CCD_LOCAL_MODE_OBJECT_ITEM_NAME };
-	const char *values[] = { PRIVATE_DATA->original_dir, PRIVATE_DATA->original_object };
-	indigo_change_text_property(agent_client, agent_name(device, ROLE_IMAGER), CCD_LOCAL_MODE_PROPERTY_NAME, 2, items, values);
+	// the directory, the subfolder and the object name captured at the start, so that neither the folder of the run nor a set_directory() of its script outlives it
+	const char *items[3];
+	const char *values[3];
+	int count = 0;
+	items[count] = CCD_LOCAL_MODE_DIR_ITEM_NAME;
+	values[count++] = PRIVATE_DATA->original_dir;
+	if (PRIVATE_DATA->original_has_subdir) {
+		items[count] = CCD_LOCAL_MODE_SUBDIR_ITEM_NAME;
+		values[count++] = PRIVATE_DATA->original_subdir;
+	}
+	items[count] = CCD_LOCAL_MODE_OBJECT_ITEM_NAME;
+	values[count++] = PRIVATE_DATA->original_object;
+	indigo_change_text_property(agent_client, agent_name(device, ROLE_IMAGER), CCD_LOCAL_MODE_PROPERTY_NAME, count, items, values);
 	if (PRIVATE_DATA->context_fits) {
 		static const char *keywords[] = { "SCHTASK", "SCHRUN", "SCHNIGHT" };
 		for (int i = 0; i < 3; i++) {

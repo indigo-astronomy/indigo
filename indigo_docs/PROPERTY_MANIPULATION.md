@@ -196,7 +196,7 @@ By default **list**, **get** and the output of **set** and **-w** show only the 
 of a longer text value, followed by the number of characters left out:
 ```
 indigo@indigosky:~ $ indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES"
-2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task |  + 161 characters
+2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task |  + 169 characters
 
 ```
 
@@ -207,13 +207,13 @@ and with **-e** the item label, follow the last line of the value; with **-s** t
 prefix appears only on the first line. **get** prints the value followed by one line break:
 ```
 indigo@indigosky:~ $ indigo_prop_tool list -f "Scheduler Agent.AGENT_SCHEDULER_HISTORY"
-Scheduler Agent.AGENT_SCHEDULER_HISTORY.HEADER = "NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON"
-Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES = "2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
-2026-11-21 | 2026-11-21T20:10:00Z | 2026-11-21T21:10:00Z | #2.1 | M 42 | task | normal 50 | FAILED | 0/2 | 87% | guiding lost"
+Scheduler Agent.AGENT_SCHEDULER_HISTORY.HEADER = "NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON"
+Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES = "2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | -
+2026-11-21 | 2026-11-21T20:10:00Z | 2026-11-21T21:10:00Z | #2.1 | M 42 | task | normal 50 | FAILED | 0/2 | 87% | - | guiding lost"
 
 indigo@indigosky:~ $ indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_HISTORY.ENTRIES"
-2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
-2026-11-21 | 2026-11-21T20:10:00Z | 2026-11-21T21:10:00Z | #2.1 | M 42 | task | normal 50 | FAILED | 0/2 | 87% | guiding lost
+2026-11-20 | 2026-11-20T20:02:00Z | 2026-11-20T20:02:10Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | - | -
+2026-11-21 | 2026-11-21T20:10:00Z | 2026-11-21T21:10:00Z | #2.1 | M 42 | task | normal 50 | FAILED | 0/2 | 87% | - | guiding lost
 ```
 
 A multiline value cannot be told apart from several values in the output of **get**, so get one

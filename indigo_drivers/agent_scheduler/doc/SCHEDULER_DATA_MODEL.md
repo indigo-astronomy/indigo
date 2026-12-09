@@ -60,6 +60,7 @@ The agent keeps one record store. A record is a run or an event:
 | `state` | `PLANNED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `PREEMPTED`, `ABORTED`, `UNSAFE`; for events `ACTIVE`, `ENDED` |
 | `done`, `repeat` | `<done>/<repeat>`: the successful runs of the task's repeat count, before a planned or running run and after a finished one; none (`-`) for hooks and events |
 | `quality` | the run quality of the strategies in percent: expected for a planned or running run, achieved for a finished one (the expected one when the sky grid no longer covers its start); none (`-`) without `@target` |
+| `folder` | where the run saves its frames: the `SUBDIR` the scheduler set on the Imager Agent, relative to its `DIR` and with the placeholders not expanded, or the absolute `DIR` it had to set (a camera without `SUBDIR`, an absolute base outside `DIR`); set when the run starts, none (`-`) without a folder, for planned runs and events; at most 511 bytes, a `\|` becomes `_` |
 | `reason` | the free text: the failure reason, `by <urgent task>`, the failed sky condition of a run aborted by `@conditions abort` such as `transparency: cirrus, task requires clear`, `deleted`, `unsafe conditions`, `did not stop in time`, `agent stopped`, `meridian flip` for a planned run, the reason of an event; at most 511 bytes, tabs and line breaks become spaces |
 
 The store has four parts:
@@ -76,34 +77,34 @@ The store has four parts:
 The plan, the timeline and the history share one row format, so their rows line up and one parser reads all three. The `HEADER` item of each is:
 
 ```text
-NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON
+NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON
 ```
 
-- Columns are joined by ` | `: space, pipe, space. A row has the 11 columns of the header in this order. An empty column is `-`.
+- Columns are joined by ` | `: space, pipe, space. A row has the 12 columns of the header in this order. An empty column is `-`.
 - `REASON` is always the last column. A parser splits a row into as many columns as the header has, and the last column takes the rest, so a reason may contain ` | `.
 - `START` and `END` are `YYYY-MM-DDTHH:MM:SSZ`. `NIGHT` is `YYYY-MM-DD`: the UTC date of the local mean solar time at the longitude of the site moved back by 12 hours, so a night from noon to noon has one date; longitude 0 while the site is not known.
 - `ID` is `#<task>.<run>` for a run and `E<n>` for an event.
 - `REPEAT` is `<done>/<repeat>`, `QUALITY` a whole percentage such as `92%`.
 - Rows are separated by a line feed, with none after the last.
-- New columns are only ever added before `REASON`, and a client finds the columns by name in the header.
+- New columns are only ever added before `REASON`, and a client finds the columns by name in the header. `FOLDER` was added this way; a header without it has rows without a folder.
 
 Example rows of the history, from the agent: a run preempted by a one-off urgent task, the urgent run, the rerun, a second task, a failed run, the shutdown hook and the `stopped` event of the `GRACEFUL_STOP` that ran it. The runs started shortly after midnight UTC at a site near longitude 0, so their night is the date of the evening before:
 
 ```text
-2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | by Flash
-2026-12-02 | 2026-12-03T00:04:58Z | 2026-12-03T00:05:01Z | #5.1 | Flash | urgent | urgent | SUCCEEDED | 1/1 | - | -
-2026-12-02 | 2026-12-03T00:05:01Z | 2026-12-03T00:05:32Z | #3.2 | Long | task | high 60 | SUCCEEDED | 1/2 | - | -
-2026-12-02 | 2026-12-03T00:05:32Z | 2026-12-03T00:05:42Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | -
-2026-12-02 | 2026-12-03T00:05:42Z | 2026-12-03T00:05:43Z | #4.1 | Broken | task | normal 50 | FAILED | 0/1 | - | Error: failed on purpose
-2026-12-02 | 2026-12-03T00:06:31Z | 2026-12-03T00:06:32Z | #2.1 | Park | hook | hook shutdown | SUCCEEDED | - | - | -
-2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:06:35Z | E1 | - | stopped | - | ENDED | - | - | Scheduler stopped
+2026-12-02 | 2026-12-03T00:04:57Z | 2026-12-03T00:04:57Z | #3.1 | Long | task | high 60 | PREEMPTED | 0/2 | - | Long | by Flash
+2026-12-02 | 2026-12-03T00:04:58Z | 2026-12-03T00:05:01Z | #5.1 | Flash | urgent | urgent | SUCCEEDED | 1/1 | - | Flash | -
+2026-12-02 | 2026-12-03T00:05:01Z | 2026-12-03T00:05:32Z | #3.2 | Long | task | high 60 | SUCCEEDED | 1/2 | - | Long | -
+2026-12-02 | 2026-12-03T00:05:32Z | 2026-12-03T00:05:42Z | #1.1 | Test | task | normal 50 | SUCCEEDED | 1/1 | - | Test | -
+2026-12-02 | 2026-12-03T00:05:42Z | 2026-12-03T00:05:43Z | #4.1 | Broken | task | normal 50 | FAILED | 0/1 | - | Broken | Error: failed on purpose
+2026-12-02 | 2026-12-03T00:06:31Z | 2026-12-03T00:06:32Z | #2.1 | Park | hook | hook shutdown | SUCCEEDED | - | - | - | -
+2026-12-02 | 2026-12-03T00:06:32Z | 2026-12-03T00:06:35Z | E1 | - | stopped | - | ENDED | - | - | - | Scheduler stopped
 ```
 
-These tasks have no `@target`, so their quality is `-`. A task with `@target` has it, and an unsafe hold is an event too:
+These tasks have no `@target`, so their quality is `-`; `FOLDER` of `AGENT_SCHEDULER_DATA` was on with an empty base, so every task run has its folder and the hook has none. A task with `@target` has a quality, and an unsafe hold is an event too:
 
 ```text
-2026-12-01 | 2026-12-01T19:05:00Z | 2026-12-01T19:40:31Z | #42.1 | Orion Nebula | task | high 50 | UNSAFE | 0/2 | 87% | unsafe conditions
-2026-12-01 | 2026-12-01T19:40:31Z | 2026-12-01T20:15:02Z | E17 | - | hold | - | ENDED | - | - | unsafe conditions
+2026-12-01 | 2026-12-01T19:05:00Z | 2026-12-01T19:40:31Z | #42.1 | Orion Nebula | task | high 50 | UNSAFE | 0/2 | 87% | Orion Nebula | unsafe conditions
+2026-12-01 | 2026-12-01T19:40:31Z | 2026-12-01T20:15:02Z | E17 | - | hold | - | ENDED | - | - | - | unsafe conditions
 ```
 
 ## 5. Properties
@@ -254,12 +255,12 @@ Apart from one text property per stored task, which changes only with an edit of
 ### 6.2 Log file
 
 - **Location:** `<configuration file without extension>.history` beside the configuration of the selected profile, for example `~/.indigo/Scheduler_Agent.history`, so every profile has its own log.
-- **Format:** the first line is `# ` followed by the header of section 4; then one row per finished record, each ended by a line feed.
+- **Format:** the first line is `# ` followed by the header of section 4; then one row per finished record, each ended by a line feed. A log of an earlier version keeps its header line and rows; the first row appended by a version with another header is preceded by a line `# ` with the current header. Every row has the columns of the nearest header line above it.
 - **Writing:**
   - A row is appended and flushed when a record ends. It is never rewritten, and `AGENT_SCHEDULER_HISTORY_LENGTH` does not limit the file: the log keeps every row.
   - At a clean shutdown a run still in progress is written as `ABORTED` with the reason `agent stopped`, and an active event as `ENDED`, both at the time of the shutdown. A run lost in a crash leaves no row.
   - A last line without a line feed, left by a crash, is ended before the next row, so it stays an invalid line that the readers ignore.
-- **Reading:** at every configuration load the agent reads the newest rows of the history length from the end of the file into the store, and the highest task and event IDs of the whole file for the load rule. A last line without a line feed and lines that are no valid rows are ignored. The columns are found by the header line of the file.
+- **Reading:** at every configuration load the agent reads the newest rows of the history length from the end of the file into the store, and the highest task and event IDs of the whole file for the load rule. A last line without a line feed and lines that are no valid rows are ignored. The columns of a row are found by the nearest header line above it.
 - **Clearing:** `CLEAR_HISTORY` empties the file at once: it is created again with only the header line, and no copy is kept. When the file cannot be written, the clear is refused with Alert and the history is kept.
 - **Size:** about 200 bytes per run; 30 runs per night make about 2 MB per year, until `CLEAR_HISTORY` empties the file.
 - **Portability:** the file is written and read only through the portable `indigo_uni_*` functions.

@@ -39,10 +39,10 @@ extern "C" {
 #endif
 
 // the columns of a row, SCHEDULER_DATA_MODEL.md section 4; REASON is always the last one and takes the rest of the line
-#define SCHEDULER_RECORD_COLUMNS			11
-#define SCHEDULER_RECORD_HEADER				"NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON"
-// a row is at most about 750 bytes: the reason of INDIGO_VALUE_SIZE - 1 bytes, the name, the priority, the times and the separators
-#define SCHEDULER_ROW_SIZE						1024
+#define SCHEDULER_RECORD_COLUMNS			12
+#define SCHEDULER_RECORD_HEADER				"NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON"
+// a row is at most about 1270 bytes: the folder and the reason of INDIGO_VALUE_SIZE - 1 bytes each, the name, the priority, the times and the separators
+#define SCHEDULER_ROW_SIZE						1536
 // "YYYY-MM-DDTHH:MM:SSZ" and "YYYY-MM-DD" with their terminating NUL
 #define SCHEDULER_ISO_SIZE						21
 #define SCHEDULER_DATE_SIZE						11
@@ -91,6 +91,8 @@ typedef struct {
 	int done, repeat;
 	// the run quality in percent, -1 is "-"
 	int quality;
+	// the folder the run saved its frames in: the SUBDIR of the Imager Agent as the scheduler set it, relative to its DIR and with the placeholders not expanded, or the absolute DIR when the scheduler had to set the folder there; empty for none
+	char folder[INDIGO_VALUE_SIZE];
 	char reason[INDIGO_VALUE_SIZE];
 } scheduler_record;
 
@@ -144,6 +146,10 @@ extern void scheduler_record_id(const scheduler_record *record, char *text, size
 /** Fill the text fields of a record: tabs and line breaks in the name, the priority and the reason become spaces and every field is cut to its size.
  */
 extern void scheduler_record_set_text(scheduler_record *record, const char *name, const char *priority, const char *reason);
+
+/** Fill the folder of a record, cleaned like the text fields; a '|' becomes '_', so the column never contains the separator.
+ */
+extern void scheduler_record_set_folder(scheduler_record *record, const char *folder);
 
 /** The row of a record, SCHEDULER_DATA_MODEL.md section 4, without a line feed.
  */
@@ -205,7 +211,7 @@ extern char *scheduler_records_plan_text(const scheduler_records *records);
  */
 extern char *scheduler_records_timeline_text(const scheduler_records *records, time_t now, double hours);
 
-/** Append the row of a record to the log file and flush it; NULL appends nothing. A new or empty file gets the header line "# " SCHEDULER_RECORD_HEADER first, and a last line without a line feed, left by a crash, is ended first, so the new row starts on its own line.
+/** Append the row of a record to the log file and flush it; NULL appends nothing. A new or empty file gets the header line "# " SCHEDULER_RECORD_HEADER first, and a last line without a line feed, left by a crash, is ended first, so the new row starts on its own line. A file whose last header line is not the current one, written by an earlier version, gets the current header line before the row, so its older rows keep their columns.
  */
 extern bool scheduler_log_append(const char *path, const scheduler_record *record);
 
@@ -213,7 +219,7 @@ extern bool scheduler_log_append(const char *path, const scheduler_record *recor
  */
 extern time_t scheduler_records_timeline_expiry(const scheduler_records *records, time_t now, double hours);
 
-/** Replace the finished records by the newest rows of the log file, at most the limit of the store (all with no limit), read from the end of the file, oldest first; a last line without a line feed and lines that are not valid rows are ignored. Returns the count read, 0 when the file is missing or empty.
+/** Replace the finished records by the newest rows of the log file, at most the limit of the store (all with no limit), read from the end of the file, oldest first; a last line without a line feed and lines that are not valid rows are ignored. A row has the columns of the nearest header line above it. Returns the count read, 0 when the file is missing or empty.
  */
 extern int scheduler_log_read_newest(const char *path, scheduler_records *records);
 

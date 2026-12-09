@@ -51,12 +51,13 @@ enum {
 	COLUMN_STATE,
 	COLUMN_REPEAT,
 	COLUMN_QUALITY,
+	COLUMN_FOLDER,
 	COLUMN_REASON
 };
 
-static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "REASON" };
+static const char *column_names[SCHEDULER_RECORD_COLUMNS] = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "FOLDER", "REASON" };
 
-static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+static const int current_layout[SCHEDULER_RECORD_COLUMNS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 
 const char *scheduler_record_kind_names[] = { "task", "urgent", "hook", "hold", "stopped" };
 
@@ -174,6 +175,15 @@ void scheduler_record_set_text(scheduler_record *record, const char *name, const
 	copy_field(record->reason, sizeof(record->reason), reason);
 }
 
+void scheduler_record_set_folder(scheduler_record *record, const char *folder) {
+	copy_field(record->folder, sizeof(record->folder), folder);
+	for (char *c = record->folder; *c; c++) {
+		if (*c == '|') {
+			*c = '_';
+		}
+	}
+}
+
 void scheduler_record_row(const scheduler_record *record, char *row, size_t size) {
 	char start[SCHEDULER_ISO_SIZE], end[SCHEDULER_ISO_SIZE], id[32], repeat[32] = "-", quality[16] = "-";
 	scheduler_time_to_iso(record->start, start, sizeof(start));
@@ -185,7 +195,7 @@ void scheduler_record_row(const scheduler_record *record, char *row, size_t size
 	if (record->quality >= 0) {
 		snprintf(quality, sizeof(quality), "%d%%", record->quality);
 	}
-	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, *record->reason ? record->reason : "-");
+	snprintf(row, size, "%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s", record->night, start, end, id, *record->name ? record->name : "-", scheduler_record_kind_names[record->kind], *record->priority ? record->priority : "-", scheduler_record_state_names[record->state], repeat, quality, *record->folder ? record->folder : "-", *record->reason ? record->reason : "-");
 }
 
 bool scheduler_record_layout(const char *header, int *columns, int *count) {
@@ -351,6 +361,12 @@ bool scheduler_record_parse(const char *row, const int *columns, int count, sche
 			return false;
 		}
 	}
+	// a row of an earlier version without FOLDER has none
+	const char *folder = values[COLUMN_FOLDER];
+	if (strlen(folder) >= sizeof(record->folder)) {
+		return false;
+	}
+	strcpy(record->folder, strcmp(folder, "-") ? folder : "");
 	const char *reason = values[COLUMN_REASON];
 	if (strlen(reason) >= sizeof(record->reason)) {
 		return false;
@@ -560,9 +576,98 @@ static long file_size(const char *path) {
 	return size;
 }
 
+// a header line of a log file and the layout of the rows below it, up to the next header line
+typedef struct {
+	// the offset of the first line after the header line
+	size_t offset;
+	int columns[SCHEDULER_RECORD_COLUMNS];
+	int count;
+	// the header line is "# " SCHEDULER_RECORD_HEADER
+	bool current;
+} log_layout;
+
+// the complete lines of a mapped log file: its text up to the last line feed and the layouts of its header lines in file order;
+// the first layout, at offset 0, is the current one for rows before any header line
+typedef struct {
+	const char *data;
+	size_t mapped;
+	size_t size;
+	log_layout *layouts;
+	int layout_count;
+} log_text;
+
+static void close_log(log_text *log) {
+	if (log->data != NULL) {
+		indigo_uni_unmap_file(log->data, log->mapped);
+		log->data = NULL;
+	}
+	free(log->layouts);
+	log->layouts = NULL;
+	log->layout_count = 0;
+}
+
+// every line "# <header>" with a valid header starts a layout; the header line of a file written by an earlier version is followed by the current one when a later version appends to it
+static bool open_log(const char *path, log_text *log) {
+	memset(log, 0, sizeof(*log));
+	if (file_size(path) <= 0) {
+		return false;
+	}
+	log->data = indigo_uni_map_file(path, &log->mapped);
+	if (log->data == NULL) {
+		return false;
+	}
+	// a last line without a line feed is ignored
+	size_t size = log->mapped;
+	while (size > 0 && log->data[size - 1] != '\n') {
+		size--;
+	}
+	log->size = size;
+	int capacity = 4;
+	log->layouts = indigo_safe_malloc(capacity * sizeof(log_layout));
+	log->layout_count = 1;
+	log->layouts[0].offset = 0;
+	memcpy(log->layouts[0].columns, current_layout, sizeof(current_layout));
+	log->layouts[0].count = SCHEDULER_RECORD_COLUMNS;
+	log->layouts[0].current = true;
+	for (size_t offset = 0; offset < size;) {
+		const char *line = log->data + offset;
+		const char *end = memchr(line, '\n', size - offset);
+		size_t length = (size_t)(end - line);
+		if (length > 2 && line[0] == '#' && line[1] == ' ' && length - 2 < SCHEDULER_ROW_SIZE) {
+			char header[SCHEDULER_ROW_SIZE];
+			memcpy(header, line + 2, length - 2);
+			header[length - 2] = 0;
+			int columns[SCHEDULER_RECORD_COLUMNS], count;
+			if (scheduler_record_layout(header, columns, &count)) {
+				if (log->layout_count == capacity) {
+					capacity *= 2;
+					log->layouts = indigo_safe_realloc(log->layouts, capacity * sizeof(log_layout));
+				}
+				log_layout *layout = log->layouts + log->layout_count++;
+				layout->offset = offset + length + 1;
+				memcpy(layout->columns, columns, sizeof(columns));
+				layout->count = count;
+				layout->current = !strcmp(header, SCHEDULER_RECORD_HEADER);
+			}
+		}
+		offset += length + 1;
+	}
+	return true;
+}
+
+// the layout of the line at offset: that of the nearest header line above it
+static const log_layout *layout_at(const log_text *log, size_t offset) {
+	int i = log->layout_count - 1;
+	while (i > 0 && log->layouts[i].offset > offset) {
+		i--;
+	}
+	return log->layouts + i;
+}
+
 bool scheduler_log_append(const char *path, const scheduler_record *record) {
 	long size = file_size(path);
 	char last = '\n';
+	bool header = size <= 0;
 	if (size > 0) {
 		indigo_uni_handle *handle = indigo_uni_open_file(path, INDIGO_LOG_TRACE);
 		if (handle != NULL) {
@@ -571,14 +676,21 @@ bool scheduler_log_append(const char *path, const scheduler_record *record) {
 			}
 			indigo_uni_close(&handle);
 		}
+		// a file of an earlier version gets the current header line, its older rows keep the columns of their header line
+		log_text log;
+		if (record != NULL && open_log(path, &log)) {
+			header = !log.layouts[log.layout_count - 1].current;
+			close_log(&log);
+		}
 	}
 	char text[SCHEDULER_ROW_SIZE + 256];
 	size_t used = 0;
-	if (size <= 0) {
-		used += snprintf(text + used, sizeof(text) - used, "# %s\n", SCHEDULER_RECORD_HEADER);
-	} else if (last != '\n') {
+	if (size > 0 && last != '\n') {
 		// the partial line of a crash is ended, it stays an invalid line that the readers ignore
 		used += snprintf(text + used, sizeof(text) - used, "\n");
+	}
+	if (header) {
+		used += snprintf(text + used, sizeof(text) - used, "# %s\n", SCHEDULER_RECORD_HEADER);
 	}
 	if (record != NULL) {
 		char row[SCHEDULER_ROW_SIZE];
@@ -601,58 +713,7 @@ bool scheduler_log_append(const char *path, const scheduler_record *record) {
 	return written;
 }
 
-// the complete lines of a mapped log file: its text up to the last line feed and the layout of its header line
-typedef struct {
-	const char *data;
-	size_t mapped;
-	size_t size;
-	int columns[SCHEDULER_RECORD_COLUMNS];
-	int count;
-	// the offset of the first line after the header
-	size_t first;
-} log_text;
-
-static bool open_log(const char *path, log_text *log) {
-	memset(log, 0, sizeof(*log));
-	memcpy(log->columns, current_layout, sizeof(current_layout));
-	log->count = SCHEDULER_RECORD_COLUMNS;
-	if (file_size(path) <= 0) {
-		return false;
-	}
-	log->data = indigo_uni_map_file(path, &log->mapped);
-	if (log->data == NULL) {
-		return false;
-	}
-	// a last line without a line feed is ignored
-	size_t size = log->mapped;
-	while (size > 0 && log->data[size - 1] != '\n') {
-		size--;
-	}
-	log->size = size;
-	if (size > 2 && log->data[0] == '#' && log->data[1] == ' ') {
-		const char *end = memchr(log->data, '\n', size);
-		size_t length = (size_t)(end - log->data) - 2;
-		if (length < SCHEDULER_ROW_SIZE) {
-			char header[SCHEDULER_ROW_SIZE];
-			memcpy(header, log->data + 2, length);
-			header[length] = 0;
-			int columns[SCHEDULER_RECORD_COLUMNS], count;
-			if (scheduler_record_layout(header, columns, &count)) {
-				memcpy(log->columns, columns, sizeof(columns));
-				log->count = count;
-			}
-		}
-		log->first = (size_t)(end - log->data) + 1;
-	}
-	return true;
-}
-
-static void close_log(log_text *log) {
-	indigo_uni_unmap_file(log->data, log->mapped);
-	log->data = NULL;
-}
-
-// the line from offset to its line feed; false for a comment, a line too long or one that is not a valid row
+// the line from offset to its line feed; false for a comment or a header line, a line too long or one that is not a valid row of its layout
 static bool log_record(const log_text *log, size_t offset, size_t length, scheduler_record *record) {
 	if (length == 0 || length >= SCHEDULER_ROW_SIZE || log->data[offset] == '#') {
 		return false;
@@ -663,15 +724,16 @@ static bool log_record(const log_text *log, size_t offset, size_t length, schedu
 	if (length > 0 && line[length - 1] == '\r') {
 		line[length - 1] = 0;
 	}
-	return scheduler_record_parse(line, log->columns, log->count, record);
+	const log_layout *layout = layout_at(log, offset);
+	return scheduler_record_parse(line, layout->columns, layout->count, record);
 }
 
 // the newest length valid rows (all with length 0), read from the end of the file, newest first
 static void newest_rows(const log_text *log, int length, scheduler_records *records) {
 	size_t end = log->size;
-	while (end > log->first && (length <= 0 || records->count < length)) {
+	while (end > 0 && (length <= 0 || records->count < length)) {
 		size_t start = end - 1;
-		while (start > log->first && log->data[start - 1] != '\n') {
+		while (start > 0 && log->data[start - 1] != '\n') {
 			start--;
 		}
 		scheduler_record record;
@@ -705,7 +767,7 @@ void scheduler_log_max_ids(const char *path, int *task_id, int *event_id) {
 	if (!open_log(path, &log)) {
 		return;
 	}
-	size_t start = log.first;
+	size_t start = 0;
 	while (start < log.size) {
 		const char *line_end = memchr(log.data + start, '\n', log.size - start);
 		size_t length = (size_t)(line_end - (log.data + start));

@@ -374,7 +374,7 @@ def main():
 	run = None
 	error = None
 	records = os.environ.get("INDIGO_TEST_RESULTS")
-	cases = ["library loaded by the scheduler", "guider calibration task", "slew, guiding and capture task", "urgent task preempts a guided capture", "urgent task fails a preempted capture", "target below the horizon waits", "shutdown hook parks the mount", "night hooks prepare and put away the devices", "LRGB filters, frame types and pointing in the frames", "targets run in priority order and point the mount", "failing device steps are retried and the next task runs", "unsafe weather holds the scheduler and the hooks run"]
+	cases = ["library loaded by the scheduler", "guider calibration task", "slew, guiding and capture task", "urgent task preempts a guided capture", "urgent task fails a preempted capture", "target below the horizon waits", "shutdown hook parks the mount", "night hooks prepare and put away the devices", "LRGB filters, frame types and pointing in the frames", "targets run in priority order and point the mount", "failing device steps are retried and the next task runs", "unsafe weather holds the scheduler and the hooks run", "task folder is a subfolder of the Imager Agent folder"]
 	only = [n.strip() for n in os.environ.get("SCHEDULER_SIMULATORS_ONLY", "").split(",") if n.strip()]
 	unknown = [n for n in only if n not in cases]
 	if unknown:
@@ -814,6 +814,44 @@ def main():
 			run.case(cases[9], targets_in_priority_order)
 			run.case(cases[10], failing_steps_and_recovery)
 			run.case(cases[11], unsafe_hold)
+
+			def task_folder():
+				# the scheduler sets the folder of the task in CCD_LOCAL_MODE.SUBDIR below DIR, which it never changes; the frames are saved in DIR/<base>/<folder>/ and the history names the folder
+				fresh_start()
+				tree = images / "tree"
+				client.change_switch("Imager Agent", "FILTER_CCD_LIST", {"CCD Imager Simulator": True})
+				client.wait(lambda: client.value("Imager Agent", "CCD_LOCAL_MODE", "SUBDIR") is not None, 30, "CCD_LOCAL_MODE.SUBDIR of the Imager Agent")
+				client.change_text("Imager Agent", "CCD_LOCAL_MODE", {"DIR": str(tree) + "/", "SUBDIR": ""})
+				client.wait(lambda: client.value("Imager Agent", "CCD_LOCAL_MODE", "DIR") == str(tree) + "/" and client.state("Imager Agent", "CCD_LOCAL_MODE") == "Ok", 10, "DIR of the Imager Agent")
+				client.change_text(AGENT, "AGENT_SCHEDULER_DATA_DIR", {"BASE": "scheduler/%-N"})
+				client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_DATA_DIR", "BASE") == "scheduler/%-N" and client.state(AGENT, "AGENT_SCHEDULER_DATA_DIR") == "Ok", 10, "BASE")
+				body = "var sequence = new Sequence(scheduler_task.name);\nsequence.select_imager_camera(\"CCD Imager Simulator\");\n"
+				body += "sequence.select_image_format(\"FITS\");\nsequence.select_frame_type(\"Light\");\n"
+				body += "sequence.capture_batch(\"folder_XXX\", 2, 0.2);\nsequence.start();\n"
+				run.upload("// @task Folder Frames\n// @folder Deep Sky\n// @duration 10\n\n" + body)
+				subdirs = set()
+
+				def done():
+					# DIR stays as it is during the whole run
+					assert client.value("Imager Agent", "CCD_LOCAL_MODE", "DIR") == str(tree) + "/", "DIR changed: " + str(client.value("Imager Agent", "CCD_LOCAL_MODE", "DIR"))
+					subdirs.add(client.value("Imager Agent", "CCD_LOCAL_MODE", "SUBDIR"))
+					return client.task_shown("Folder Frames") == "DONE"
+				client.wait(done, 120, "task Folder Frames in DONE (row '" + client.task_text("Folder Frames") + "')")
+				assert "scheduler/%-N/Deep Sky" in subdirs, "SUBDIR of the run not seen: " + str(subdirs)
+				client.wait(lambda: client.value("Imager Agent", "CCD_LOCAL_MODE", "SUBDIR") == "", 10, "SUBDIR restored")
+				assert client.value("Imager Agent", "CCD_LOCAL_MODE", "DIR") == str(tree) + "/", "DIR changed after the run"
+				frames = [p for p in tree.glob("scheduler/*/Deep Sky/folder_*") if p.is_file() and p.stat().st_size > 2880]
+				assert len(frames) == 2, "expected 2 frames in DIR/scheduler/<night>/Deep Sky, found " + str(sorted(str(p.relative_to(tree)) for p in tree.rglob("*")))
+				night = frames[0].parent.parent.name
+				assert len(night) == 10 and night[4] == "-" and night[7] == "-" and night.replace("-", "").isdigit(), "the night folder is " + night
+				def history_rows():
+					return [(row["STATE"], row["FOLDER"]) for row in client.view_rows("AGENT_SCHEDULER_HISTORY") if row.get("NAME") == "Folder Frames"]
+				# the history is published at the end of the pass that ends the run
+				client.wait(lambda: history_rows() == [("SUCCEEDED", "scheduler/%-N/Deep Sky")], 10, "history of Folder Frames with its folder (" + str(history_rows()) + ")")
+				client.change_text(AGENT, "AGENT_SCHEDULER_DATA_DIR", {"BASE": ""})
+				client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_DATA_DIR", "BASE") == "", 10, "BASE cleared")
+
+			run.case(cases[12], task_folder)
 	except (OSError, RuntimeError, TimeoutError, ValueError, StopIteration) as exception:
 		error = str(exception)
 		print(error, file=sys.stderr)
