@@ -1,0 +1,1205 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5bbe3e13-db3f-4df8-b9ab-722fd68a438a",
+  "revision": 87,
+  "title": "indigo_agent_scheduler: task folders set SUBDIR instead of DIR, history records the folder",
+  "description": "Part 3 of 4 of the per-task image folder change (branch image_download). Depends on part 1 (CCD_LOCAL_MODE.SUBDIR): implement after part 1 is on image_download.\n\nProblem: the Scheduler Agent puts each task into its own folder by changing CCD_LOCAL_MODE.DIR on the Imager Agent: data_directory builds BASE (or the original DIR) + sanitized task name (indigo_agent_scheduler_exec.c:177-196), apply_context sets DIR (:233-282) and restore_context sets it back after the run (:285-310). After the restore the task's frames are outside the folder the Imager Agent lists, so they cannot be downloaded or deleted by clients, and nothing records where a run's frames went (history columns, records.h:43).\n\nChange:\n- data_directory returns only the relative folder (sanitized task name, under the relative BASE prefix).\n- apply_context sets CCD_LOCAL_MODE.SUBDIR instead of DIR; DIR is never changed by the scheduler. restore_context restores SUBDIR and OBJECT. capture_original and the observer capture (observe.c:356-363) capture SUBDIR too.\n- AGENT_SCHEDULER_DATA_DIR.BASE becomes a relative SUBDIR prefix (it may use the template placeholders, e.g. \"scheduler/%N\"). Migration of an existing absolute BASE: if it is under the current DIR keep the part after DIR; otherwise keep the legacy behaviour of changing DIR and send a warning message.\n- When the Imager Agent's camera has no SUBDIR item (old driver), fall back to today's DIR behaviour with a warning.\n- Add a FOLDER column (the run's relative SUBDIR) to the run history record (records.h:43, :79-96) so clients can see where each run's frames are.\n- Update SCHEDULER.md (DATA_DIR, @folder, history columns; around :337, :541-542, :1314-1321), INDIGO_SCHEDULER_GUIDE.md where it describes folders, and indigo_docs/PROPERTIES.md. Bump the agent version.\n\nTests: extend the scheduler unit/integration tests: a task with @folder saves into DIR/<base>/<task>/, DIR is unchanged during and after the run, SUBDIR is restored after the run, the history has the FOLDER value, an absolute BASE under DIR is migrated, a BASE outside DIR keeps the legacy behaviour with a warning.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-09T08:41:23.758454Z",
+  "status": "closed",
+  "branch": "ticket/5bbe3e13-db3f-4df8-b9ab-722fd68a438a",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "image_download"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "306e760c-e8a2-4eb6-a073-847e41281655",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T10:16:35.320630Z",
+          "last_activity_at": "2026-12-09T11:30:47.827260Z",
+          "ended_at": "2026-12-09T11:30:47.827260Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 4452506.63,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T10:16:35.320630Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5bbe3e13-db3f-4df8-b9ab-722fd68a438a"
+        },
+        {
+          "at": "2026-12-09T11:30:47.827260Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 4452506.63,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "bc48b149-a19d-4b31-9ebc-f433ce390ee3",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "279b60f1-42bb-44c1-bb4c-6a0eceb5314f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T11:30:47.827289Z",
+          "last_activity_at": "2026-12-09T11:30:47.827302Z",
+          "ended_at": "2026-12-09T11:30:47.827302Z",
+          "outcome": {
+            "summary": "Independent review of image_download...3f12a3f8c (verdict: pass, with owner decisions open). The acceptance criteria are met: data_directory returns BASE/<sanitized name>; apply_context sets SUBDIR (DIR only in the fallbacks); restore_context restores SUBDIR+OBJECT; capture_original and the observer track SUBDIR and whether it is present; an absolute BASE below DIR is migrated (rewritten, message, saved); an absolute BASE outside DIR, or a camera without SUBDIR, uses the legacy DIR path with a warning and DIR is restored; FOLDER column; docs; version 0x0300004C. Path helpers: path_below respects the directory boundary (/data/img does not match /data/img2), strips trailing separators on DIR and leading ones on the rest, and treats DIR==BASE as empty. scheduler_relative_base reads placeholders the same way as normalize_subdir in the CCD driver. String safety: every copy is bounded. The append buffer is at most ~1.64 KB against 1792. SCHEDULER_ROW_SIZE is used only for stack buffers and for count*ROW_SIZE history allocations, and the history is one long ENTRIES text, so no client-visible item limit changes. Ain finds the columns by name in HEADER. The log reader with several headers handles header lines, layouts and the old 11-column rows correctly. Implementer decisions: empty BASE gives the same physical location as before (DIR/<task>). Mapping '%' to '_' is needed because SUBDIR would refuse %I/%M. Accepting an absolute value and migrating it lazily is acceptable. The FOLDER placement and the version bump are correct. Restore of DIR only when the run changed DIR follows the ticket text, but it drops the earlier guarantee that a set_directory() of a script does not outlive the run. A leaked DIR then becomes the parent of the SUBDIR of every later task, and their FOLDER values are relative to it. Restoring the captured DIR always would be a no-op in normal runs and would keep run isolation. Its cost is that a DIR the user changes while the scheduler runs is reverted, ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.013,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3e2f47d9-39d5-44c1-8e6a-dfdc2d42675d",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-09T13:28:05.803393Z",
+          "last_activity_at": "2026-12-09T13:28:05.803419Z",
+          "ended_at": "2026-12-09T13:28:05.803419Z",
+          "outcome": {
+            "summary": "Pass at 9b867e8c6. restore_context now always sends DIR=original_dir, SUBDIR=original_subdir when the camera has SUBDIR, and OBJECT=original_object whenever context_applied is set. That covers the normal SUBDIR path, the camera-without-SUBDIR fallback, an absolute BASE outside DIR (FOLDER_DIR), hooks with @folder, and the stop/abort/error/finish callers at exec.c 558/704/744. context_dir is gone from the code and the header, and nothing in the tree still uses it. The observer only records imager_dir/subdir; the original is captured at START (when idle) or lazily in apply_context, and is invalidated on stop or an Imager Agent change, as before. The Imager Agent rescans only when the folder string changes, so resending the same DIR costs nothing. Tests: IMAGER_RESTORED now includes DIR; dir_changes() counts DIR changes other than the restore to the original; script_keywords_and_directory_win asserts that DIR goes back to /data/ and SUBDIR to empty after set_directory(\"/mine/\"); next_start_uses_the_original_folder waits for the full restore event after the Next run and asserts SUBDIR is empty; the outside-DIR and stop cases expect the DIR item. Depth documentation matches indigo_agent_imager.c and indigo_uni_scandir_tree. The scan lists files at recursion depth 0..4 (it recurses while depth < DOWNLOAD_MAX_DEPTH 4). add_download_file counts separators in the relative name and rejects more than 4. Both rules list files in folders at most 4 levels below DIR, so with the 1-level task folder a BASE of at most 3 levels keeps frames listed and a BASE of 4 or more does not. The examples in the guide, SCHEDULER.md and PROPERTIES.md (scheduler/%-N gives frames 3 levels deep) are correct. run_scheduler_two_servers.py sets DIR=<images>/ and SUBDIR=\"\" on the Imager Agent before START, uses BASE=\"scheduler\", looks for frames in images/scheduler/<task>, and after the queue asserts SUBDIR is back to empty, DIR is unchanged and each history FOLDER is scheduler/<task>. The SCHEDULER.md ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T11:30:47.827289Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T11:30:47.827302Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independent review of image_download...3f12a3f8c (verdict: pass, with owner decisions open). The acceptance criteria are met: data_directory returns BASE/<sanitized name>; apply_context sets SUBDIR (DIR only in the fallbacks); restore_context restores SUBDIR+OBJECT; capture_original and the observer track SUBDIR and whether it is present; an absolute BASE below DIR is migrated (rewritten, message, saved); an absolute BASE outside DIR, or a camera without SUBDIR, uses the legacy DIR path with a warning and DIR is restored; FOLDER column; docs; version 0x0300004C. Path helpers: path_below respects the directory boundary (/data/img does not match /data/img2), strips trailing separators on DIR and leading ones on the rest, and treats DIR==BASE as empty. scheduler_relative_base reads placeholders the same way as normalize_subdir in the CCD driver. String safety: every copy is bounded. The append buffer is at most ~1.64 KB against 1792. SCHEDULER_ROW_SIZE is used only for stack buffers and for count*ROW_SIZE history allocations, and the history is one long ENTRIES text, so no client-visible item limit changes. Ain finds the columns by name in HEADER. The log reader with several headers handles header lines, layouts and the old 11-column rows correctly. Implementer decisions: empty BASE gives the same physical location as before (DIR/<task>). Mapping '%' to '_' is needed because SUBDIR would refuse %I/%M. Accepting an absolute value and migrating it lazily is acceptable. The FOLDER placement and the version bump are correct. Restore of DIR only when the run changed DIR follows the ticket text, but it drops the earlier guarantee that a set_directory() of a script does not outlive the run. A leaked DIR then becomes the parent of the SUBDIR of every later task, and their FOLDER values are relative to it. Restoring the captured DIR always would be a no-op in normal runs and would keep run isolation. Its cost is that a DIR the user changes while the scheduler runs is reverted, "
+        },
+        {
+          "at": "2026-12-09T13:28:05.803393Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T13:28:05.803419Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass at 9b867e8c6. restore_context now always sends DIR=original_dir, SUBDIR=original_subdir when the camera has SUBDIR, and OBJECT=original_object whenever context_applied is set. That covers the normal SUBDIR path, the camera-without-SUBDIR fallback, an absolute BASE outside DIR (FOLDER_DIR), hooks with @folder, and the stop/abort/error/finish callers at exec.c 558/704/744. context_dir is gone from the code and the header, and nothing in the tree still uses it. The observer only records imager_dir/subdir; the original is captured at START (when idle) or lazily in apply_context, and is invalidated on stop or an Imager Agent change, as before. The Imager Agent rescans only when the folder string changes, so resending the same DIR costs nothing. Tests: IMAGER_RESTORED now includes DIR; dir_changes() counts DIR changes other than the restore to the original; script_keywords_and_directory_win asserts that DIR goes back to /data/ and SUBDIR to empty after set_directory(\"/mine/\"); next_start_uses_the_original_folder waits for the full restore event after the Next run and asserts SUBDIR is empty; the outside-DIR and stop cases expect the DIR item. Depth documentation matches indigo_agent_imager.c and indigo_uni_scandir_tree. The scan lists files at recursion depth 0..4 (it recurses while depth < DOWNLOAD_MAX_DEPTH 4). add_download_file counts separators in the relative name and rejects more than 4. Both rules list files in folders at most 4 levels below DIR, so with the 1-level task folder a BASE of at most 3 levels keeps frames listed and a BASE of 4 or more does not. The examples in the guide, SCHEDULER.md and PROPERTIES.md (scheduler/%-N gives frames 3 levels deep) are correct. run_scheduler_two_servers.py sets DIR=<images>/ and SUBDIR=\"\" on the Imager Agent before START, uses BASE=\"scheduler\", looks for frames in images/scheduler/<task>, and after the queue asserts SUBDIR is back to empty, DIR is unchanged and each history FOLDER is scheduler/<task>. The SCHEDULER.md "
+        }
+      ],
+      "result": {
+        "summary": "Pass at 9b867e8c6. restore_context now always sends DIR=original_dir, SUBDIR=original_subdir when the camera has SUBDIR, and OBJECT=original_object whenever context_applied is set. That covers the normal SUBDIR path, the camera-without-SUBDIR fallback, an absolute BASE outside DIR (FOLDER_DIR), hooks with @folder, and the stop/abort/error/finish callers at exec.c 558/704/744. context_dir is gone from the code and the header, and nothing in the tree still uses it. The observer only records imager_dir/subdir; the original is captured at START (when idle) or lazily in apply_context, and is invalidated on stop or an Imager Agent change, as before. The Imager Agent rescans only when the folder string changes, so resending the same DIR costs nothing. Tests: IMAGER_RESTORED now includes DIR; dir_changes() counts DIR changes other than the restore to the original; script_keywords_and_directory_win asserts that DIR goes back to /data/ and SUBDIR to empty after set_directory(\"/mine/\"); next_start_uses_the_original_folder waits for the full restore event after the Next run and asserts SUBDIR is empty; the outside-DIR and stop cases expect the DIR item. Depth documentation matches indigo_agent_imager.c and indigo_uni_scandir_tree. The scan lists files at recursion depth 0..4 (it recurses while depth < DOWNLOAD_MAX_DEPTH 4). add_download_file counts separators in the relative name and rejects more than 4. Both rules list files in folders at most 4 levels below DIR, so with the 1-level task folder a BASE of at most 3 levels keeps frames listed and a BASE of 4 or more does not. The examples in the guide, SCHEDULER.md and PROPERTIES.md (scheduler/%-N gives frames 3 levels deep) are correct. run_scheduler_two_servers.py sets DIR=<images>/ and SUBDIR=\"\" on the Imager Agent before START, uses BASE=\"scheduler\", looks for frames in images/scheduler/<task>, and after the queue asserts SUBDIR is back to empty, DIR is unchanged and each history FOLDER is scheduler/<task>. The SCHEDULER.md ",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 0.039,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "64a89ac8-5dfc-45ea-8113-97ebfdb98fc5",
+      "event": "ticket/created",
+      "at": "2026-12-09T08:41:23.759067Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "0dae3a85-b744-48ae-908e-0aab7e78573d",
+      "event": "ticket/confirmed",
+      "at": "2026-12-09T08:41:32.366918Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "ea440b5e-3244-4238-b48c-429914becb1b",
+      "event": "task/progress",
+      "at": "2026-12-09T10:16:35.320738Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Implementation started on branch ticket/5bbe3e13-db3f-4df8-b9ab-722fd68a438a"
+    },
+    {
+      "event_id": "a627f2e2-9bda-455c-9022-b5bc81557451",
+      "event": "ticket/started",
+      "at": "2026-12-09T10:16:35.321383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5bbe3e13-db3f-4df8-b9ab-722fd68a438a",
+      "base": "image_download"
+    },
+    {
+      "event_id": "b16a82f0-a31b-4acd-ab92-f55c15346914",
+      "event": "task/progress",
+      "at": "2026-12-09T10:17:20.008562Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Implementer started",
+      "attempt_id": "306e760c-e8a2-4eb6-a073-847e41281655",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e1a54fe4-a350-4019-a7fb-19c4dc5ec9d7",
+      "event": "task/progress",
+      "at": "2026-12-09T10:21:47.653720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Implementing SUBDIR task folders in the scheduler exec and observer"
+    },
+    {
+      "event_id": "58234ac7-cfe3-451c-a2e2-e4f4e2437554",
+      "event": "task/progress",
+      "at": "2026-12-09T10:25:18.340244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Building libindigo and the scheduler agent archive"
+    },
+    {
+      "event_id": "70630c7d-572d-4805-8d83-9517bc284227",
+      "event": "task/progress",
+      "at": "2026-12-09T10:26:45.397956Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Updating the records unit tests for the FOLDER column and old log headers"
+    },
+    {
+      "event_id": "f235b6ac-4710-44dd-9818-4974ebc0c26d",
+      "event": "task/progress",
+      "at": "2026-12-09T10:28:00.867830Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Updating the scheduler integration tests for SUBDIR folders and history FOLDER"
+    },
+    {
+      "event_id": "45bd84c3-4b65-45ee-bfc5-bb11cb37b39a",
+      "event": "task/progress",
+      "at": "2026-12-09T10:30:51.560253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Running scheduler integration cases on folders, data and history"
+    },
+    {
+      "event_id": "d06f848f-425a-4428-992a-497738593267",
+      "event": "task/progress",
+      "at": "2026-12-09T10:36:09.159754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Adding a simulator case: task folder saves frames into DIR/base/task"
+    },
+    {
+      "event_id": "257cebdf-5729-4ab3-a9a1-238a9be2ffb1",
+      "event": "task/progress",
+      "at": "2026-12-09T10:36:56.265308Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Building indigo_server and the simulator drivers for the scheduler simulator run"
+    },
+    {
+      "event_id": "ffb80dfc-03a7-445f-86a7-920f977497ab",
+      "event": "task/progress",
+      "at": "2026-12-09T10:37:37.694309Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "11ca211c-a3d4-4ddf-8b7d-efeab4adc631",
+      "event": "task/progress",
+      "at": "2026-12-09T10:37:37.768238Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "35a769dd-b963-44f8-a768-57ce75b744eb",
+      "event": "task/progress",
+      "at": "2026-12-09T10:37:37.782085Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "05763291-a51a-4ee9-91a3-f564deae8085",
+      "event": "task/progress",
+      "at": "2026-12-09T10:44:13.687257Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5ec3c7cb-a8ef-40e9-8eca-8238ae7b39b1",
+      "event": "check/passed",
+      "at": "2026-12-09T10:44:13.694132Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "75b212edd04a7e532c272fd39ff6d8ae297fb760",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3f80c328-8029-4d96-bd03-7030a46dbc5b",
+      "event": "task/progress",
+      "at": "2026-12-09T10:47:15.135592Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Running the full scheduler integration suite (test-agent-scheduler)"
+    },
+    {
+      "event_id": "efb7b111-1f32-4717-a1b5-69201e03f366",
+      "event": "task/progress",
+      "at": "2026-12-09T10:47:15.314309Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "12f23634-caa7-4a86-86f1-bfa69e79f0b9",
+      "event": "task/progress",
+      "at": "2026-12-09T10:56:27.432802Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "6f8c7eae-8e6d-46e0-847c-8922e764f83d",
+      "event": "check/failed",
+      "at": "2026-12-09T10:56:27.437437Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "75b212edd04a7e532c272fd39ff6d8ae297fb760",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "e2e2a038-c947-4457-8ccb-5bd3bedd9c1d",
+      "event": "task/progress",
+      "at": "2026-12-09T10:56:57.189280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Fixing three integration expectations of the old row format"
+    },
+    {
+      "event_id": "3d2dbbd1-be6c-4451-8d9f-effdbfc550d8",
+      "event": "task/progress",
+      "at": "2026-12-09T10:57:48.631390Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Rerunning the full scheduler integration suite (test-agent-scheduler)"
+    },
+    {
+      "event_id": "87d6a18b-87a3-4dc0-ad90-ac7355e9b365",
+      "event": "task/progress",
+      "at": "2026-12-09T10:57:48.919993Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "749f7995-3fd9-4b20-89d2-6135602da5c4",
+      "event": "task/progress",
+      "at": "2026-12-09T11:06:31.502493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "828226a9-68b9-4699-ad71-070abfd04b16",
+      "event": "check/passed",
+      "at": "2026-12-09T11:06:31.507430Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "78cf6ce320ba86a2e9320282f62dd4eaab8ab8bd",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c955fdda-38ea-4dd0-ba3e-7f00d0490c7e",
+      "event": "task/progress",
+      "at": "2026-12-09T11:06:42.098490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Running the scheduler simulator case for task folders"
+    },
+    {
+      "event_id": "52b50ded-abef-45fc-86af-1f2b6aaa5212",
+      "event": "task/progress",
+      "at": "2026-12-09T11:06:42.387749Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check command-1 started: SCHEDULER_SIMULATORS_ONLY='library loaded by the scheduler,task folder is a subfolder of the Imager Agent folder' python3 indigo_test/integration/run_"
+    },
+    {
+      "event_id": "ad28fe57-c442-47e0-adc3-9a3d9f94d470",
+      "event": "task/progress",
+      "at": "2026-12-09T11:06:45.368167Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check command-1 failed: exit code 1"
+    },
+    {
+      "event_id": "65b81d75-5c58-479d-b10f-0abd2de4a058",
+      "event": "check/failed",
+      "at": "2026-12-09T11:06:45.377648Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "78cf6ce320ba86a2e9320282f62dd4eaab8ab8bd",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "efcec51c-4475-47aa-9f59-827073aebea1",
+      "event": "task/progress",
+      "at": "2026-12-09T11:06:55.114321Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check command-1 started: SCHEDULER_SIMULATORS_ONLY='library loaded by the scheduler,task folder is a subfolder of the Imager Agent folder' python3 indigo_test/integration/run_"
+    },
+    {
+      "event_id": "2685ae1b-4f6a-4049-a913-206cd4573013",
+      "event": "task/progress",
+      "at": "2026-12-09T11:06:58.094264Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "18cc9ef8-28d8-4f91-b1ac-1ccfa81a6db4",
+      "event": "check/passed",
+      "at": "2026-12-09T11:06:58.100505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3f12a3f8c624847b35f1a18bcf16ee5df323854b",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3ad73198-4b52-4e8b-81d6-7aaa3170b141",
+      "event": "task/progress",
+      "at": "2026-12-09T11:07:03.885653Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3f5a3de6-8c70-4829-9f2b-42c7078e196b",
+      "event": "task/progress",
+      "at": "2026-12-09T11:07:03.955497Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "2b433d22-27a2-4d04-8b86-1213e8ab1741",
+      "event": "task/progress",
+      "at": "2026-12-09T11:07:03.960435Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "cb8388f5-bdd8-4bcc-a304-534ba727109b",
+      "event": "task/progress",
+      "at": "2026-12-09T11:12:57.595850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "2dab9146-06c3-4a1a-ad04-d08ad2b3804e",
+      "event": "check/passed",
+      "at": "2026-12-09T11:12:57.600869Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3f12a3f8c624847b35f1a18bcf16ee5df323854b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "217d9205-b004-4329-885a-e9bdd93ce004",
+      "event": "task/progress",
+      "at": "2026-12-09T11:13:53.377594Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Reviewer started",
+      "attempt_id": "306e760c-e8a2-4eb6-a073-847e41281655",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "b4647088-8b78-445c-b2b6-c585b39985d7",
+      "event": "task/progress",
+      "at": "2026-12-09T11:17:35.925441Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Reviewer: running flow check unit and folder/history cases of test_agent_scheduler"
+    },
+    {
+      "event_id": "e77569b6-b6cd-4ae3-82f1-10981024ba53",
+      "event": "task/progress",
+      "at": "2026-12-09T11:17:39.297075Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9afaaee4-4b6c-43a7-b3c6-d6bfde19af7e",
+      "event": "task/progress",
+      "at": "2026-12-09T11:24:03.664588Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0acccc8b-0205-4877-ad33-11b72a66d18c",
+      "event": "check/passed",
+      "at": "2026-12-09T11:24:03.669918Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3f12a3f8c624847b35f1a18bcf16ee5df323854b",
+      "checks": "unit passed"
+    },
+    {
+      "event_id": "beccde3e-0600-40fd-ba46-83a36640dbf0",
+      "event": "task/progress",
+      "at": "2026-12-09T11:30:47.827362Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bc48b149-a19d-4b31-9ebc-f433ce390ee3",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "af87af04-1cb2-4f24-8650-0bb1740c0e67",
+      "event": "review/passed",
+      "at": "2026-12-09T11:30:47.828053Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bc48b149-a19d-4b31-9ebc-f433ce390ee3",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3f12a3f8c624847b35f1a18bcf16ee5df323854b"
+    },
+    {
+      "event_id": "c7905b2f-6a85-4158-a170-1f38e8f4ac68",
+      "event": "ticket/note",
+      "at": "2026-12-09T12:29:03.062020Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09) on the review points: (1) fix: restore_context always restores the DIR captured at START, so a set_directory() of a task never outlives the run; (2) fix: document that the Imager Agent lists at most 4 folder levels under DIR, so BASE plus the task folder should stay within that (a BASE of 3 or more levels puts frames out of the download list); (3) fix and run: run_scheduler_two_servers.py uses a relative BASE (and a DIR), exercising the SUBDIR path, update SCHEDULER.md:1419; (4) fix: next_start_uses_the_original_folder checks that SUBDIR returns to the original value (\"\") after the run instead of a value ending in '/'; (5) note: a too-long path makes data_directory return no folder without a message; on Windows mixed separators or drive-letter case fall to the legacy path instead of migrating; an absolute BASE under DIR with an invalid remainder gets the misleading warning 'not below the Imager Agent folder'; a sandboxed build clears SUBDIR while FOLDER still names it; scheduler_log_append rescans the whole log per append; without SUBDIR a relative BASE goes into DIR unnormalized and unexpanded (documented). (6) pending explanation (Ain FOLDER column and BASE label).",
+      "tokens": null
+    },
+    {
+      "event_id": "d3a3258e-6a78-4f26-b4a7-ec30ff0cc1c1",
+      "event": "task/progress",
+      "at": "2026-12-09T12:29:07.877348Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c91bf1f5-a537-4214-9348-20163de1623f",
+      "text": "Owner changes: always restore DIR, 4-level note, two-server BASE, SUBDIR restore check"
+    },
+    {
+      "event_id": "e02fd283-1a16-4de9-8cdc-404b680887f9",
+      "event": "task/progress",
+      "at": "2026-12-09T12:31:19.691898Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Rebuilding the agent and running the changed integration cases"
+    },
+    {
+      "event_id": "8a2859b3-6b8e-439c-ac97-da254b38dac1",
+      "event": "task/progress",
+      "at": "2026-12-09T12:32:49.272145Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running flow checks, test-agent-scheduler, the simulator case and the two-server runner"
+    },
+    {
+      "event_id": "510e886b-7584-444f-9724-a0fc775e842a",
+      "event": "task/progress",
+      "at": "2026-12-09T12:32:49.570637Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f411c6d3-7c06-4d31-b09e-800459c8b106",
+      "event": "task/progress",
+      "at": "2026-12-09T12:32:49.640817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5bb3436b-ee94-4807-aeab-3f88d5f01bb4",
+      "event": "task/progress",
+      "at": "2026-12-09T12:32:49.646232Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "453b4adb-8da5-4ce8-b950-c0b78fd657bc",
+      "event": "task/progress",
+      "at": "2026-12-09T12:39:19.067040Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1d51386b-7091-4de0-81c8-312aff1bee71",
+      "event": "check/passed",
+      "at": "2026-12-09T12:39:19.073475Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9ac79927ffa59dffd1262bb5b627905b39ac0252",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8a75e85b-9d6e-48e2-9477-2f0036ab2492",
+      "event": "task/progress",
+      "at": "2026-12-09T12:39:19.256195Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "cee7af9e-fb69-4316-8daa-02b20da681ed",
+      "event": "task/progress",
+      "at": "2026-12-09T12:47:43.558489Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "d4f98985-0bc3-42c7-a849-bc9ac83efa6b",
+      "event": "check/passed",
+      "at": "2026-12-09T12:47:43.564412Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9ac79927ffa59dffd1262bb5b627905b39ac0252",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "730d3bff-63d8-4ac6-9995-90192d9cc596",
+      "event": "task/progress",
+      "at": "2026-12-09T12:47:43.754476Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: SCHEDULER_SIMULATORS_ONLY='library loaded by the scheduler,task folder is a subfolder of the Imager Agent folder' python3 indigo_test/integration/run_"
+    },
+    {
+      "event_id": "7ce0687c-25d2-4269-8f44-bc3fcea85af8",
+      "event": "task/progress",
+      "at": "2026-12-09T12:47:46.734490Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "1ba7f57c-c1af-4044-a378-ec499b96318a",
+      "event": "check/passed",
+      "at": "2026-12-09T12:47:46.742796Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9ac79927ffa59dffd1262bb5b627905b39ac0252",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "d20e27d4-cdc9-49b6-ba55-d5be6bbd1197",
+      "event": "task/progress",
+      "at": "2026-12-09T12:47:46.937820Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-scheduler-two-servers"
+    },
+    {
+      "event_id": "3cc3325f-cd6b-41a8-94e2-ac9706b5aeac",
+      "event": "task/progress",
+      "at": "2026-12-09T12:49:39.062673Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "9ea6a675-e75e-4219-9f7f-708b96da635e",
+      "event": "check/passed",
+      "at": "2026-12-09T12:49:39.069555Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9ac79927ffa59dffd1262bb5b627905b39ac0252",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "06cc1b38-edd5-493b-aea9-6f41570cdecd",
+      "event": "task/progress",
+      "at": "2026-12-09T12:49:46.344537Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Merging image_download (aa3f8ffd, 953f5a0d) into the ticket branch"
+    },
+    {
+      "event_id": "7f319f6d-77bc-43fd-b04a-d12cfecc5e90",
+      "event": "task/progress",
+      "at": "2026-12-09T12:50:08.273553Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Rebuilding after the merge and rerunning all checks"
+    },
+    {
+      "event_id": "fe961f43-d9ec-4b49-80ea-5a2372aeb85b",
+      "event": "task/progress",
+      "at": "2026-12-09T12:50:30.376862Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "61084991-89a2-46f1-ba81-d7ac69ec725c",
+      "event": "task/progress",
+      "at": "2026-12-09T12:50:30.448004Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1599b85c-8535-49df-b6f4-1314b807f8b3",
+      "event": "task/progress",
+      "at": "2026-12-09T12:50:30.453884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f5f7e8a7-5568-4ff0-982e-4f6bbc96f97a",
+      "event": "task/progress",
+      "at": "2026-12-09T12:56:44.434856Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d2c0d784-1467-4884-9310-7576d117e499",
+      "event": "check/passed",
+      "at": "2026-12-09T12:56:44.441938Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "9833595c-dd07-4ab8-8aca-e4e6f4157968",
+      "event": "task/progress",
+      "at": "2026-12-09T12:56:44.623365Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "14f5ca35-0b29-4f7f-963b-8cd3a59f996c",
+      "event": "task/progress",
+      "at": "2026-12-09T13:06:03.879266Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "9adf3a39-f491-47e2-8ed3-b0ddab10c9e9",
+      "event": "check/failed",
+      "at": "2026-12-09T13:06:03.885574Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "b52be013-b662-4b58-bf2e-b57feb0ec424",
+      "event": "task/progress",
+      "at": "2026-12-09T13:06:04.077330Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: SCHEDULER_SIMULATORS_ONLY='library loaded by the scheduler,task folder is a subfolder of the Imager Agent folder' python3 indigo_test/integration/run_"
+    },
+    {
+      "event_id": "96413b2b-5af8-4bfc-b25e-2092d2a14e67",
+      "event": "task/progress",
+      "at": "2026-12-09T13:06:07.012458Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "70516cd7-09a2-453c-9325-a14ac81d1756",
+      "event": "check/passed",
+      "at": "2026-12-09T13:06:07.019053Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c1dc3eef-6129-419d-ab80-3e94ec817967",
+      "event": "task/progress",
+      "at": "2026-12-09T13:06:07.213086Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-scheduler-two-servers"
+    },
+    {
+      "event_id": "aeb9bfc2-e187-45cb-aa5f-31fc410e3a0a",
+      "event": "task/progress",
+      "at": "2026-12-09T13:08:00.283967Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "601f533c-eb1f-4ba3-81b0-644c08690fa6",
+      "event": "check/passed",
+      "at": "2026-12-09T13:08:00.290394Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "7fbbdd44-f517-4a42-b7e0-78e4db111a84",
+      "event": "task/progress",
+      "at": "2026-12-09T13:08:27.249918Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Rerunning test-agent-scheduler: config_load_after_first_save failed once, passes alone 5/5"
+    },
+    {
+      "event_id": "237d9cd4-9f2d-4b8c-b61f-63ed5c440573",
+      "event": "task/progress",
+      "at": "2026-12-09T13:08:27.460221Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "5de08c1d-3906-4133-a80e-6d524475fc05",
+      "event": "task/progress",
+      "at": "2026-12-09T13:17:01.383417Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "6291db70-92b4-4ac7-b76c-71689256e02c",
+      "event": "check/passed",
+      "at": "2026-12-09T13:17:01.390076Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ce06c9c4-d426-49f3-ae16-3d5bf53b78b9",
+      "event": "task/progress",
+      "at": "2026-12-09T13:17:56.743298Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bc48b149-a19d-4b31-9ebc-f433ce390ee3",
+      "text": "Re-review started",
+      "attempt_id": "279b60f1-42bb-44c1-bb4c-6a0eceb5314f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7af5e230-4fa1-40e9-b0b2-56a815fa6606",
+      "event": "task/progress",
+      "at": "2026-12-09T13:19:32.672642Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bc48b149-a19d-4b31-9ebc-f433ce390ee3",
+      "text": "Code and docs reviewed; running test-agent-scheduler integration suite on 9b867e8c6",
+      "attempt_id": "279b60f1-42bb-44c1-bb4c-6a0eceb5314f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "61a111ee-4edf-4f2e-abe8-83be993ba156",
+      "event": "task/progress",
+      "at": "2026-12-09T13:28:05.803484Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bc48b149-a19d-4b31-9ebc-f433ce390ee3",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c9012eed-faee-4309-8c81-6aded2bc0e38",
+      "event": "review/passed",
+      "at": "2026-12-09T13:28:05.804283Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bc48b149-a19d-4b31-9ebc-f433ce390ee3",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9"
+    },
+    {
+      "event_id": "0e8568e1-8df4-4b48-9d46-f49c62b50fa1",
+      "event": "ticket/note",
+      "at": "2026-12-09T13:37:36.448241Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09) on the re-review points: (1) the depth wording stays as implemented: a BASE of up to 3 levels keeps frames listed (task folder is the 4th level), 4 or more levels does not; (2) note: a folder a task chooses itself with set_subdirectory() is not shown in the history FOLDER column, documented; (3) note: config_load_after_first_save can miss its 10 s deadline under parallel load (unrelated flaky test); (4) note: a DIR changed by hand while the scheduler is started but idle is reverted by the next run's restore, as SUBDIR and OBJECT already were, documented; (5) note: on a camera without SUBDIR, set_subdirectory() nests inside the task folder in DIR instead of replacing it (legacy path, warns); (6) note: with an absolute BASE outside DIR a non-empty original SUBDIR still applies below the task folder, predates the ticket; (7) dropped: rare event-before-value race in the test stand-in.",
+      "tokens": null
+    },
+    {
+      "event_id": "9d3b3d1b-d6f7-409e-95d8-bb39063354e1",
+      "event": "ticket/closed",
+      "at": "2026-12-09T13:37:36.820284Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-09T13:37:36.820257Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8fdb2ee0d994489cfc42062374d24e1c83d5adc5"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "image_download",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "75b212edd04a7e532c272fd39ff6d8ae297fb760",
+        "tree": "9c783298a07b14e2137f97414d8c002f31d8eee8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:37:37.764888Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/9c783298a07b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "75b212edd04a7e532c272fd39ff6d8ae297fb760",
+        "tree": "9c783298a07b14e2137f97414d8c002f31d8eee8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:44:13.686324Z",
+        "duration_s": 395.9,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/9c783298a07b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "75b212edd04a7e532c272fd39ff6d8ae297fb760",
+        "tree": "9c783298a07b14e2137f97414d8c002f31d8eee8",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-09T10:56:27.431942Z",
+        "duration_s": 552.1,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/9c783298a07b-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "SCHEDULER_SIMULATORS_ONLY='library loaded by the scheduler,task folder is a subfolder of the Imager Agent folder' python3 indigo_test/integration/run_scheduler_simulators.py",
+        "commit": "78cf6ce320ba86a2e9320282f62dd4eaab8ab8bd",
+        "tree": "57f7d6c3cf279d92e286563f24dac5307cfe0187",
+        "exit_code": 1,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-09T11:06:45.366146Z",
+        "duration_s": 3.0,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/57f7d6c3cf27-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "SCHEDULER_SIMULATORS_ONLY='library loaded by the scheduler,task folder is a subfolder of the Imager Agent folder' python3 indigo_test/integration/run_scheduler_simulators.py",
+        "commit": "3f12a3f8c624847b35f1a18bcf16ee5df323854b",
+        "tree": "a920ac0baeb57a3f2c330d992691a9e8a16ba36c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:06:58.092224Z",
+        "duration_s": 3.0,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/a920ac0baeb5-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3f12a3f8c624847b35f1a18bcf16ee5df323854b",
+        "tree": "a920ac0baeb57a3f2c330d992691a9e8a16ba36c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:07:03.954604Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/a920ac0baeb5-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3f12a3f8c624847b35f1a18bcf16ee5df323854b",
+        "tree": "a920ac0baeb57a3f2c330d992691a9e8a16ba36c",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:24:03.663565Z",
+        "duration_s": 384.4,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/a920ac0baeb5-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9ac79927ffa59dffd1262bb5b627905b39ac0252",
+        "tree": "652a21324830fccab412fff0c4f9b613924f1c1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T12:32:49.639744Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/652a21324830-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "9ac79927ffa59dffd1262bb5b627905b39ac0252",
+        "tree": "652a21324830fccab412fff0c4f9b613924f1c1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T12:39:19.065973Z",
+        "duration_s": 389.4,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/652a21324830-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-scheduler-two-servers",
+        "commit": "9ac79927ffa59dffd1262bb5b627905b39ac0252",
+        "tree": "652a21324830fccab412fff0c4f9b613924f1c1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T12:49:39.060024Z",
+        "duration_s": 112.1,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/652a21324830-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+        "tree": "344ed069ae009d1e3a8fb3c067266f429ec623b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T12:50:30.446809Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/344ed069ae00-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+        "tree": "344ed069ae009d1e3a8fb3c067266f429ec623b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T12:56:44.433359Z",
+        "duration_s": 374.0,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/344ed069ae00-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scheduler",
+        "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+        "tree": "344ed069ae009d1e3a8fb3c067266f429ec623b6",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T13:17:01.381984Z",
+        "duration_s": 513.9,
+        "log": "/tmp/factory-flow/5bbe3e13-db3f-4df8-b9ab-722fd68a438a/344ed069ae00-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of image_download...3f12a3f8c (verdict: pass, with owner decisions open). The acceptance criteria are met: data_directory returns BASE/<sanitized name>; apply_context sets SUBDIR (DIR only in the fallbacks); restore_context restores SUBDIR+OBJECT; capture_original and the observer track SUBDIR and whether it is present; an absolute BASE below DIR is migrated (rewritten, message, saved); an absolute BASE outside DIR, or a camera without SUBDIR, uses the legacy DIR path with a warning and DIR is restored; FOLDER column; docs; version 0x0300004C. Path helpers: path_below respects the directory boundary (/data/img does not match /data/img2), strips trailing separators on DIR and leading ones on the rest, and treats DIR==BASE as empty. scheduler_relative_base reads placeholders the same way as normalize_subdir in the CCD driver. String safety: every copy is bounded. The append buffer is at most ~1.64 KB against 1792. SCHEDULER_ROW_SIZE is used only for stack buffers and for count*ROW_SIZE history allocations, and the history is one long ENTRIES text, so no client-visible item limit changes. Ain finds the columns by name in HEADER. The log reader with several headers handles header lines, layouts and the old 11-column rows correctly. Implementer decisions: empty BASE gives the same physical location as before (DIR/<task>). Mapping '%' to '_' is needed because SUBDIR would refuse %I/%M. Accepting an absolute value and migrating it lazily is acceptable. The FOLDER placement and the version bump are correct. Restore of DIR only when the run changed DIR follows the ticket text, but it drops the earlier guarantee that a set_directory() of a script does not outlive the run. A leaked DIR then becomes the parent of the SUBDIR of every later task, and their FOLDER values are relative to it. Restoring the captured DIR always would be a no-op in normal runs and would keep run isolation. Its cost is that a DIR the user changes while the scheduler runs is reverted, which the old code also did. This is an owner decision, see the open points. Checks by the reviewer: flow check unit passed on tree a920ac0b. test_agent_scheduler filters folder/base/subdir/history_from_the_log/data_is/script_keywords_and_directory_win/hook: 100 cases run, 100 passed; test-clean run afterwards. Not run by the reviewer: the full 291-case suite, the simulator runner, the two-server runner.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3f12a3f8c624847b35f1a18bcf16ee5df323854b",
+        "tree": "a920ac0baeb57a3f2c330d992691a9e8a16ba36c",
+        "at": "2026-12-09T11:30:47.827240Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass at 9b867e8c6. restore_context now always sends DIR=original_dir, SUBDIR=original_subdir when the camera has SUBDIR, and OBJECT=original_object whenever context_applied is set. That covers the normal SUBDIR path, the camera-without-SUBDIR fallback, an absolute BASE outside DIR (FOLDER_DIR), hooks with @folder, and the stop/abort/error/finish callers at exec.c 558/704/744. context_dir is gone from the code and the header, and nothing in the tree still uses it. The observer only records imager_dir/subdir; the original is captured at START (when idle) or lazily in apply_context, and is invalidated on stop or an Imager Agent change, as before. The Imager Agent rescans only when the folder string changes, so resending the same DIR costs nothing. Tests: IMAGER_RESTORED now includes DIR; dir_changes() counts DIR changes other than the restore to the original; script_keywords_and_directory_win asserts that DIR goes back to /data/ and SUBDIR to empty after set_directory(\"/mine/\"); next_start_uses_the_original_folder waits for the full restore event after the Next run and asserts SUBDIR is empty; the outside-DIR and stop cases expect the DIR item. Depth documentation matches indigo_agent_imager.c and indigo_uni_scandir_tree. The scan lists files at recursion depth 0..4 (it recurses while depth < DOWNLOAD_MAX_DEPTH 4). add_download_file counts separators in the relative name and rejects more than 4. Both rules list files in folders at most 4 levels below DIR, so with the 1-level task folder a BASE of at most 3 levels keeps frames listed and a BASE of 4 or more does not. The examples in the guide, SCHEDULER.md and PROPERTIES.md (scheduler/%-N gives frames 3 levels deep) are correct. run_scheduler_two_servers.py sets DIR=<images>/ and SUBDIR=\"\" on the Imager Agent before START, uses BASE=\"scheduler\", looks for frames in images/scheduler/<task>, and after the queue asserts SUBDIR is back to empty, DIR is unchanged and each history FOLDER is scheduler/<task>. The SCHEDULER.md test description matches. Guide 'What is put back' and 'Choosing a folder in a task' and the SCHEDULER.md script-steps item agree with Sequencer.js on image_download: set_subdirectory() sends SUBDIR only, replaces the scheduler folder for the rest of the run, is undone by the restore, and the history FOLDER keeps the folder the scheduler set. Nothing contradicts Sequencer.md, mcp/agents/sequencer.md or INDIGO_AGENTS.md. Merge 6fb4d70ac: agent_imager, agent_scripting, indigo_libs and the imager/sequencer tests are identical to image_download; diff image_download...HEAD touches only scheduler sources, scheduler tests and scheduler docs. git diff --check is clean and the commit subject is one line. Rerun of make -C indigo_test test-agent-scheduler: 291/291, config_load_after_first_save passed; test-clean done.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "9b867e8c66fa22058491eb84a7d2f25329fe79d9",
+        "tree": "344ed069ae009d1e3a8fb3c067266f429ec623b6",
+        "at": "2026-12-09T13:28:05.803369Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-09T12:29:03.061315Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09) on the review points: (1) fix: restore_context always restores the DIR captured at START, so a set_directory() of a task never outlives the run; (2) fix: document that the Imager Agent lists at most 4 folder levels under DIR, so BASE plus the task folder should stay within that (a BASE of 3 or more levels puts frames out of the download list); (3) fix and run: run_scheduler_two_servers.py uses a relative BASE (and a DIR), exercising the SUBDIR path, update SCHEDULER.md:1419; (4) fix: next_start_uses_the_original_folder checks that SUBDIR returns to the original value (\"\") after the run instead of a value ending in '/'; (5) note: a too-long path makes data_directory return no folder without a message; on Windows mixed separators or drive-letter case fall to the legacy path instead of migrating; an absolute BASE under DIR with an invalid remainder gets the misleading warning 'not below the Imager Agent folder'; a sandboxed build clears SUBDIR while FOLDER still names it; scheduler_log_append rescans the whole log per append; without SUBDIR a relative BASE goes into DIR unnormalized and unexpanded (documented). (6) pending explanation (Ain FOLDER column and BASE label).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T13:37:36.447414Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09) on the re-review points: (1) the depth wording stays as implemented: a BASE of up to 3 levels keeps frames listed (task folder is the 4th level), 4 or more levels does not; (2) note: a folder a task chooses itself with set_subdirectory() is not shown in the history FOLDER column, documented; (3) note: config_load_after_first_save can miss its 10 s deadline under parallel load (unrelated flaky test); (4) note: a DIR changed by hand while the scheduler is started but idle is reverted by the next run's restore, as SUBDIR and OBJECT already were, documented; (5) note: on a camera without SUBDIR, set_subdirectory() nests inside the task folder in DIR instead of replacing it (legacy path, warns); (6) note: with an absolute BASE outside DIR a non-empty original SUBDIR still applies below the task folder, predates the ticket; (7) dropped: rare event-before-value race in the test stand-in.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8fdb2ee0d994489cfc42062374d24e1c83d5adc5",
+      "tree": "344ed069ae009d1e3a8fb3c067266f429ec623b6",
+      "base": "image_download",
+      "at": "2026-12-09T13:37:36.651221Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-09T08:41:23.758454Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-09T08:41:32.366887Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4452506.669,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 93,
+    "sha256": "3687d5eef16d79a310c69a8834b6e766235154f3a24ad4f1e1f7b0dd10fa222d"
+  }
+}
