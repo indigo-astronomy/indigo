@@ -1,0 +1,509 @@
+{
+  "schema_version": 1,
+  "ticket_id": "5d181155-552a-49e7-9aaf-f8489af60706",
+  "revision": 26,
+  "title": "indigo_uni_io: indigo_uni_mkdir advances once per separator and no longer reads past the end of a path ending in a separator",
+  "description": "Found in the review of ticket a6aa3bd5 (2026-12-09), confirmed by reading the code. In indigo_libs/indigo_uni_io.c indigo_uni_mkdir (around :2606), the loop over the path does `*p++ = INDIGO_PATH_SEPATATOR;` after creating each prefix, and then the for statement's own p++ advances p a second time. For a path ending in a separator (every CCD_LOCAL_MODE.DIR does, and every save goes through this since SUBDIR) the second step jumps over the terminating '\\0' and the loop keeps reading the uninitialised rest of temp[] until it meets a zero byte; if those bytes contain '/', mkdir is called on a garbage path. Valgrind reports \"Conditional jump depends on uninitialised value\" from indigo_process_dslr_image. It also skips the character right after each separator (harmless for the separator check, but wrong).\n\nFix: do not advance p twice (restore the separator with `*p = INDIGO_PATH_SEPATATOR;`), and handle a trailing separator and repeated separators correctly; keep the Windows drive-letter and leading-separator handling.\n\nTests: unit tests for indigo_uni_mkdir with a nested path, a path with a trailing separator, repeated separators and an existing path, run under valgrind or with a temp buffer check if possible; verify the created tree and that nothing outside it is created.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-09T14:02:35.797735Z",
+  "status": "closed",
+  "branch": "ticket/5d181155-552a-49e7-9aaf-f8489af60706",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "image_download"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "624cb951-77fd-4006-9265-4d5867915a56",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T14:33:03.807066Z",
+          "last_activity_at": "2026-12-09T14:48:20.286156Z",
+          "ended_at": "2026-12-09T14:48:20.286156Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 916479.09,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T14:33:03.807066Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/5d181155-552a-49e7-9aaf-f8489af60706"
+        },
+        {
+          "at": "2026-12-09T14:48:20.286156Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 916479.09,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "24d5a785-c5d9-44be-a14a-20d44c09468c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8e16d794-e87a-489b-b7b2-bf3fa081796d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-09T14:48:20.286187Z",
+          "last_activity_at": "2026-12-09T14:48:20.286200Z",
+          "ended_at": "2026-12-09T14:48:20.286200Z",
+          "outcome": {
+            "summary": "Pass. Fix is correct and minimal: p advances once (separator restored in place, the for statement steps), a separator right after a separator creates no level. p[-1] never reads before temp: a leading separator is consumed before the loop (p >= temp+1), otherwise the first character is a non-separator so the first separator seen is at index >= 1; on Windows after the drive skip p >= temp+2. The p[-1] != INDIGO_PATH_SEPATATOR test is sufficient on Windows too because every separator already passed (including the leading one and repeated ones) is rewritten to the native separator. Verified with a standalone copy of old and new loop (mkdir stubbed, POSIX and Windows variants, valgrind): '', '/', '//', 'a', 'a/', 'a//', '/a/b/c', '/a/b/c/', '//a///b//c//', 'C:', 'C:\\\\', 'C:/', 'C:\\\\a\\\\b\\\\', 'C:a\\\\b', mixed slashes - new code valgrind clean, mkdir sequence is exactly the prefixes plus one final call; normal paths produce the same calls as before; old code reports uninitialised reads for trailing-separator and '//' inputs. Implementer claim confirmed by reading: on POSIX the over-read only writes '/' back over bytes that were '/', temp stays terminated at the original length, so the extra calls are mkdir of the same path (EEXIST), never a garbage path; on Windows a '/' byte met past the end is rewritten to '\\\\' and with no zero byte (e.g. MSVC debug 0xCC stack fill) the loop runs past temp[], so there the old code could modify adjacent stack memory. Tests: built and ran mkdir_ cases under valgrind -q --error-exitcode=99 in the worktree: 4/4 pass, exit 0, no /tmp/indigo_mkdir_* left behind; they compare the whole created tree so extra levels outside the target would fail. Non-blocking: the new cases pass functionally on the old code, only valgrind (the recorded command-1 check) catches the regression; UNC paths ('\\\\\\\\server\\\\share') were unsupported before and remain so (first call is _mkdir of '\\\\\\\\server'), out of scope. Whitespace check clean; formatting matches the fil",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.013,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T14:48:20.286187Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T14:48:20.286200Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Fix is correct and minimal: p advances once (separator restored in place, the for statement steps), a separator right after a separator creates no level. p[-1] never reads before temp: a leading separator is consumed before the loop (p >= temp+1), otherwise the first character is a non-separator so the first separator seen is at index >= 1; on Windows after the drive skip p >= temp+2. The p[-1] != INDIGO_PATH_SEPATATOR test is sufficient on Windows too because every separator already passed (including the leading one and repeated ones) is rewritten to the native separator. Verified with a standalone copy of old and new loop (mkdir stubbed, POSIX and Windows variants, valgrind): '', '/', '//', 'a', 'a/', 'a//', '/a/b/c', '/a/b/c/', '//a///b//c//', 'C:', 'C:\\\\', 'C:/', 'C:\\\\a\\\\b\\\\', 'C:a\\\\b', mixed slashes - new code valgrind clean, mkdir sequence is exactly the prefixes plus one final call; normal paths produce the same calls as before; old code reports uninitialised reads for trailing-separator and '//' inputs. Implementer claim confirmed by reading: on POSIX the over-read only writes '/' back over bytes that were '/', temp stays terminated at the original length, so the extra calls are mkdir of the same path (EEXIST), never a garbage path; on Windows a '/' byte met past the end is rewritten to '\\\\' and with no zero byte (e.g. MSVC debug 0xCC stack fill) the loop runs past temp[], so there the old code could modify adjacent stack memory. Tests: built and ran mkdir_ cases under valgrind -q --error-exitcode=99 in the worktree: 4/4 pass, exit 0, no /tmp/indigo_mkdir_* left behind; they compare the whole created tree so extra levels outside the target would fail. Non-blocking: the new cases pass functionally on the old code, only valgrind (the recorded command-1 check) catches the regression; UNC paths ('\\\\\\\\server\\\\share') were unsupported before and remain so (first call is _mkdir of '\\\\\\\\server'), out of scope. Whitespace check clean; formatting matches the fil"
+        }
+      ],
+      "result": {
+        "summary": "Pass. Fix is correct and minimal: p advances once (separator restored in place, the for statement steps), a separator right after a separator creates no level. p[-1] never reads before temp: a leading separator is consumed before the loop (p >= temp+1), otherwise the first character is a non-separator so the first separator seen is at index >= 1; on Windows after the drive skip p >= temp+2. The p[-1] != INDIGO_PATH_SEPATATOR test is sufficient on Windows too because every separator already passed (including the leading one and repeated ones) is rewritten to the native separator. Verified with a standalone copy of old and new loop (mkdir stubbed, POSIX and Windows variants, valgrind): '', '/', '//', 'a', 'a/', 'a//', '/a/b/c', '/a/b/c/', '//a///b//c//', 'C:', 'C:\\\\', 'C:/', 'C:\\\\a\\\\b\\\\', 'C:a\\\\b', mixed slashes - new code valgrind clean, mkdir sequence is exactly the prefixes plus one final call; normal paths produce the same calls as before; old code reports uninitialised reads for trailing-separator and '//' inputs. Implementer claim confirmed by reading: on POSIX the over-read only writes '/' back over bytes that were '/', temp stays terminated at the original length, so the extra calls are mkdir of the same path (EEXIST), never a garbage path; on Windows a '/' byte met past the end is rewritten to '\\\\' and with no zero byte (e.g. MSVC debug 0xCC stack fill) the loop runs past temp[], so there the old code could modify adjacent stack memory. Tests: built and ran mkdir_ cases under valgrind -q --error-exitcode=99 in the worktree: 4/4 pass, exit 0, no /tmp/indigo_mkdir_* left behind; they compare the whole created tree so extra levels outside the target would fail. Non-blocking: the new cases pass functionally on the old code, only valgrind (the recorded command-1 check) catches the regression; UNC paths ('\\\\\\\\server\\\\share') were unsupported before and remain so (first call is _mkdir of '\\\\\\\\server'), out of scope. Whitespace check clean; formatting matches the fil",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 0.013,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "6c9540f6-7090-4e64-af48-2b7ff14c4349",
+      "event": "ticket/created",
+      "at": "2026-12-09T14:02:35.798353Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e5e52de7-d70d-4076-93df-f535dafb4bf4",
+      "event": "ticket/confirmed",
+      "at": "2026-12-09T14:32:55.040880Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "high",
+      "severity": "high",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "8654d38a-697a-48b3-afc3-982055af89a5",
+      "event": "task/progress",
+      "at": "2026-12-09T14:33:03.807166Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Implementation started on branch ticket/5d181155-552a-49e7-9aaf-f8489af60706"
+    },
+    {
+      "event_id": "2f27987f-1c77-4d41-b4a3-bf6091ad4bc8",
+      "event": "ticket/started",
+      "at": "2026-12-09T14:33:03.807934Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/5d181155-552a-49e7-9aaf-f8489af60706",
+      "base": "image_download"
+    },
+    {
+      "event_id": "79b3ac25-6583-4dbf-9a54-681408996fc5",
+      "event": "task/progress",
+      "at": "2026-12-09T14:33:16.819575Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Implementer started",
+      "attempt_id": "624cb951-77fd-4006-9265-4d5867915a56",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7acefad4-084d-4196-833b-4e2154e5eaf4",
+      "event": "task/progress",
+      "at": "2026-12-09T14:33:46.207681Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Reviewing indigo_uni_io.c loops for the double-advance pattern"
+    },
+    {
+      "event_id": "2b419a21-8b07-4cba-9fa3-068ecd239cd5",
+      "event": "task/progress",
+      "at": "2026-12-09T14:34:24.550314Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Writing indigo_uni_mkdir unit tests in test_uni_io.c"
+    },
+    {
+      "event_id": "36720fb7-c847-4323-a157-9011d97dfbfe",
+      "event": "task/progress",
+      "at": "2026-12-09T14:34:49.189624Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Building libindigo and test_uni_io on the unfixed code for the valgrind reproduction"
+    },
+    {
+      "event_id": "b1c95abe-b5c9-434e-8418-afc4cde4fc6b",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:00.440454Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Running test_uni_io mkdir cases under valgrind on the unfixed code"
+    },
+    {
+      "event_id": "c22d2a22-42c2-44ad-975e-2498817b87e8",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:18.686408Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Rebuilding with the fix and rerunning the mkdir cases under valgrind"
+    },
+    {
+      "event_id": "d5a78d0e-453a-4a31-aceb-e9f558775662",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:34.349327Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Rebuilding with the fix and rerunning the mkdir cases under valgrind"
+    },
+    {
+      "event_id": "85f0277f-3e16-4917-97a8-eb8a65f895ab",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:43.592766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Running flow check (whitespace and unit)"
+    },
+    {
+      "event_id": "92f8753c-84c6-46a6-a11e-ef3829920b93",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:47.342019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3861d58f-0300-4903-8473-e66777d2d882",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:47.413233Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "3ec77d11-9c5f-49d0-942f-6a73695d847d",
+      "event": "task/progress",
+      "at": "2026-12-09T14:36:47.418149Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "53c21205-d85f-4783-b91c-48b98ffe4894",
+      "event": "task/progress",
+      "at": "2026-12-09T14:43:37.240938Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "773f117d-b3c7-4a0f-8c95-03470356f5e2",
+      "event": "check/passed",
+      "at": "2026-12-09T14:43:37.246329Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "969bee3ef83576e175091fb6363b679d95b57c33",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "7ef3a889-173e-4010-95d0-d2102c4b31cf",
+      "event": "task/progress",
+      "at": "2026-12-09T14:46:08.673125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Check command-1 started: make -C indigo_test build/unit/test_uni_io && INDIGO_TEST_CASE_FILTER=mkdir_ valgrind -q --error-exitcode=99 indigo_test/build/unit/test_uni_io"
+    },
+    {
+      "event_id": "a615d9af-e8e2-41e3-945e-50a41b4e4c5d",
+      "event": "task/progress",
+      "at": "2026-12-09T14:46:09.444494Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "a18da2b8-aacd-4aa1-9323-58152fe7a984",
+      "event": "check/passed",
+      "at": "2026-12-09T14:46:09.449186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "969bee3ef83576e175091fb6363b679d95b57c33",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "d3969e74-a463-4097-b0dd-fd10d77549b3",
+      "event": "ticket/note",
+      "at": "2026-12-09T14:46:20.946761Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (unfixed indigo_uni_mkdir, new test_uni_io cases): INDIGO_TEST_CASE_FILTER=<case> valgrind -q --error-exitcode=99 indigo_test/build/unit/test_uni_io. mkdir_accepts_trailing_separator and mkdir_accepts_existing_path (paths ending in '/') exit 99 with 'Conditional jump or move depends on uninitialised value(s) at indigo_uni_mkdir (indigo_uni_io.c:2618)', the loop condition reading past the terminating zero; nested path and '//a///b//c//' were clean (an even number of trailing separators happens to stop on the zero). All four cases pass functionally on the unfixed code: temp[] stays terminated at the original length, so the over-read only repeats mkdir of the same path (EEXIST) on Linux, it does not create garbage paths; on Windows a '/' byte met past the end would be rewritten to '\\\\', and with no zero byte before the end of temp[] the loop walks past the buffer. After the fix (no double advance, separator restored in place, a separator following a separator creates no level): all four cases pass under valgrind with exit 0 (recorded with flow check --command), strace shows exactly the prefixes base/a, base/a/b, base/a/b/c and one final EEXIST for the trailing separator, and no mkdir of 'a//' prefixes. Checks: whitespace and unit passed on tree ee48da790ac2. Other places checked in indigo_uni_io.c: indigo_uni_is_creatable, indigo_uni_scandir_tree/uni_scandir_tree, indigo_uni_rmdir (a plain rmdir wrapper), the URL scheme/port parsers, read_section terminator/ignore loops and map_baudrate: none has the double-advance pattern.",
+      "tokens": null
+    },
+    {
+      "event_id": "e2897d5d-38ba-4f65-9965-d967fde64a98",
+      "event": "task/progress",
+      "at": "2026-12-09T14:46:48.359947Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8141bb9a-1983-4a0b-a8bd-0cd3f7f7de3e",
+      "text": "Reviewer started",
+      "attempt_id": "624cb951-77fd-4006-9265-4d5867915a56",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d5437467-f408-4eae-882e-8dc3b6c14b00",
+      "event": "task/progress",
+      "at": "2026-12-09T14:48:20.286265Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "24d5a785-c5d9-44be-a14a-20d44c09468c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "cce66919-d02a-46e7-a801-1059f2f17d6f",
+      "event": "review/passed",
+      "at": "2026-12-09T14:48:20.286888Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "24d5a785-c5d9-44be-a14a-20d44c09468c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "969bee3ef83576e175091fb6363b679d95b57c33"
+    },
+    {
+      "event_id": "dd02190b-dd64-42f5-944e-b4ede1ae2de7",
+      "event": "ticket/note",
+      "at": "2026-12-09T15:24:49.734961Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09) on the review points: (1) note: the new mkdir tests catch the over-read only under valgrind (the recorded command check), they pass on the old code without it; (2) note: UNC paths (\\\\server\\share) are not supported, before or after; (3) note: the Windows branch was read and tested in a stand-in harness only, not built on Windows; (4) dropped: one redundant final mkdir (EEXIST) for a trailing separator; (5) note: indigo_uni_mkdir returns true when a regular file exists at the path, because EEXIST is accepted, pre-existing.",
+      "tokens": null
+    },
+    {
+      "event_id": "5af1a24e-f5cd-4736-963f-4fa77507b33c",
+      "event": "ticket/title_changed",
+      "at": "2026-12-09T15:24:49.912128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_uni_io: indigo_uni_mkdir reads past the end of a path ending in a separator",
+      "title": "indigo_uni_io: indigo_uni_mkdir advances once per separator and no longer reads past the end of a path ending in a separator"
+    },
+    {
+      "event_id": "54c90a74-1f4a-4c76-907c-4b598960e22f",
+      "event": "ticket/closed",
+      "at": "2026-12-09T15:24:50.251857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-09T15:24:50.251832Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "8bc8c27dccc52f89476a5f90382997fa69cb9088"
+  },
+  "priority": "high",
+  "severity": "high",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "image_download",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "969bee3ef83576e175091fb6363b679d95b57c33",
+        "tree": "ee48da790ac27cf431b8ca62cf9eb057a958ac1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:36:47.412505Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/5d181155-552a-49e7-9aaf-f8489af60706/ee48da790ac2-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "969bee3ef83576e175091fb6363b679d95b57c33",
+        "tree": "ee48da790ac27cf431b8ca62cf9eb057a958ac1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:43:37.240232Z",
+        "duration_s": 409.8,
+        "log": "/tmp/factory-flow/5d181155-552a-49e7-9aaf-f8489af60706/ee48da790ac2-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test build/unit/test_uni_io && INDIGO_TEST_CASE_FILTER=mkdir_ valgrind -q --error-exitcode=99 indigo_test/build/unit/test_uni_io",
+        "commit": "969bee3ef83576e175091fb6363b679d95b57c33",
+        "tree": "ee48da790ac27cf431b8ca62cf9eb057a958ac1d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T14:46:09.443717Z",
+        "duration_s": 0.8,
+        "log": "/tmp/factory-flow/5d181155-552a-49e7-9aaf-f8489af60706/ee48da790ac2-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Fix is correct and minimal: p advances once (separator restored in place, the for statement steps), a separator right after a separator creates no level. p[-1] never reads before temp: a leading separator is consumed before the loop (p >= temp+1), otherwise the first character is a non-separator so the first separator seen is at index >= 1; on Windows after the drive skip p >= temp+2. The p[-1] != INDIGO_PATH_SEPATATOR test is sufficient on Windows too because every separator already passed (including the leading one and repeated ones) is rewritten to the native separator. Verified with a standalone copy of old and new loop (mkdir stubbed, POSIX and Windows variants, valgrind): '', '/', '//', 'a', 'a/', 'a//', '/a/b/c', '/a/b/c/', '//a///b//c//', 'C:', 'C:\\\\', 'C:/', 'C:\\\\a\\\\b\\\\', 'C:a\\\\b', mixed slashes - new code valgrind clean, mkdir sequence is exactly the prefixes plus one final call; normal paths produce the same calls as before; old code reports uninitialised reads for trailing-separator and '//' inputs. Implementer claim confirmed by reading: on POSIX the over-read only writes '/' back over bytes that were '/', temp stays terminated at the original length, so the extra calls are mkdir of the same path (EEXIST), never a garbage path; on Windows a '/' byte met past the end is rewritten to '\\\\' and with no zero byte (e.g. MSVC debug 0xCC stack fill) the loop runs past temp[], so there the old code could modify adjacent stack memory. Tests: built and ran mkdir_ cases under valgrind -q --error-exitcode=99 in the worktree: 4/4 pass, exit 0, no /tmp/indigo_mkdir_* left behind; they compare the whole created tree so extra levels outside the target would fail. Non-blocking: the new cases pass functionally on the old code, only valgrind (the recorded command-1 check) catches the regression; UNC paths ('\\\\\\\\server\\\\share') were unsupported before and remain so (first call is _mkdir of '\\\\\\\\server'), out of scope. Whitespace check clean; formatting matches the file. test-clean run afterwards.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "969bee3ef83576e175091fb6363b679d95b57c33",
+        "tree": "ee48da790ac27cf431b8ca62cf9eb057a958ac1d",
+        "at": "2026-12-09T14:48:20.286133Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-09T14:46:20.946197Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (unfixed indigo_uni_mkdir, new test_uni_io cases): INDIGO_TEST_CASE_FILTER=<case> valgrind -q --error-exitcode=99 indigo_test/build/unit/test_uni_io. mkdir_accepts_trailing_separator and mkdir_accepts_existing_path (paths ending in '/') exit 99 with 'Conditional jump or move depends on uninitialised value(s) at indigo_uni_mkdir (indigo_uni_io.c:2618)', the loop condition reading past the terminating zero; nested path and '//a///b//c//' were clean (an even number of trailing separators happens to stop on the zero). All four cases pass functionally on the unfixed code: temp[] stays terminated at the original length, so the over-read only repeats mkdir of the same path (EEXIST) on Linux, it does not create garbage paths; on Windows a '/' byte met past the end would be rewritten to '\\\\', and with no zero byte before the end of temp[] the loop walks past the buffer. After the fix (no double advance, separator restored in place, a separator following a separator creates no level): all four cases pass under valgrind with exit 0 (recorded with flow check --command), strace shows exactly the prefixes base/a, base/a/b, base/a/b/c and one final EEXIST for the trailing separator, and no mkdir of 'a//' prefixes. Checks: whitespace and unit passed on tree ee48da790ac2. Other places checked in indigo_uni_io.c: indigo_uni_is_creatable, indigo_uni_scandir_tree/uni_scandir_tree, indigo_uni_rmdir (a plain rmdir wrapper), the URL scheme/port parsers, read_section terminator/ignore loops and map_baudrate: none has the double-advance pattern.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T15:24:49.734330Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09) on the review points: (1) note: the new mkdir tests catch the over-read only under valgrind (the recorded command check), they pass on the old code without it; (2) note: UNC paths (\\\\server\\share) are not supported, before or after; (3) note: the Windows branch was read and tested in a stand-in harness only, not built on Windows; (4) dropped: one redundant final mkdir (EEXIST) for a trailing separator; (5) note: indigo_uni_mkdir returns true when a regular file exists at the path, because EEXIST is accepted, pre-existing.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "8bc8c27dccc52f89476a5f90382997fa69cb9088",
+      "tree": "ee48da790ac27cf431b8ca62cf9eb057a958ac1d",
+      "base": "image_download",
+      "at": "2026-12-09T15:24:50.118297Z"
+    }
+  },
+  "proposal": {
+    "priority": "high",
+    "severity": "high",
+    "profile": "simple",
+    "at": "2026-12-09T14:02:35.797735Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-09T14:32:55.040849Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 916479.103,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 30,
+    "sha256": "a63520998036795f56b97ffe2a9e963c90e59dd149b8ee0483e71a525895ed16"
+  }
+}
