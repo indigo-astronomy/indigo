@@ -803,6 +803,8 @@ The frames then carry `OBSERVER = 'Jane Doe'`, `PI_NAME = 'Prof. Smith'` and `PR
 
 **What is put back.** After every run, whatever its outcome, the scheduler puts the folder and the object name back. It also removes the keywords it set. A task may change these values itself with `sequence.set_object_name()`, `sequence.set_directory()` and `sequence.set_fits_header()`. If the scheduler set any of its values for the run, it also undoes the task's own folder and object name. With `OBJECT`, `FITS` and `FOLDER` off and no `@folder <name>`, the scheduler sets nothing, so the task's changes stay. Other FITS keywords that the task adds itself stay.
 
+**Choosing a folder in a task.** A task that wants its own folder uses `sequence.set_subdirectory()`, a folder relative to the storage root, for example `sequence.set_subdirectory("targets/%o")` for a folder per object name; the Imager Agent lists the images under the storage root, also in its subfolders, for download. `sequence.set_directory()` changes the storage root itself: the images saved under the previous root drop out of that list, so a `set_directory()` step that changes the root while the scheduler controls the sequencer sends a warning.
+
 **Hooks are different.** A hook run gets no object name and no FITS keywords. It gets a folder only from `@folder <name>` in its own header.
 
 Details: [Data rules](#data-rules).

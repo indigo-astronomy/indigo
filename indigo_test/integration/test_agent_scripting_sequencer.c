@@ -556,7 +556,7 @@ static void cleanup(void) {
 
 static void library_inventory(void) {
 	ASSERT_TRUE(check_js("typeof Sequence==='function'"));
-	ASSERT_TRUE(check_js("(function(){var names=Object.getOwnPropertyNames(Sequence.prototype); if(names.length!==110) throw new Error('prototype count '+names.length); return true})()"));
+	ASSERT_TRUE(check_js("(function(){var names=Object.getOwnPropertyNames(Sequence.prototype); if(names.length!==111) throw new Error('prototype count '+names.length); return true})()"));
 	ASSERT_TRUE(check_js("indigo_event_handlers.indigo_sequencer===indigo_sequencer"));
 	const char *properties[] = { "SEQUENCE_NAME", "SEQUENCE_STATE", "SEQUENCE_FAILURE", "SEQUENCE_STEP_STATE", "AGENT_ABORT_PROCESS", "AGENT_PAUSE_PROCESS", "SEQUENCE_RESET", "FLIPPER_STATE", "MERIDIAN_FLIP", "SEQUENCER_OWNER", "SEQUENCER_RELEASE" };
 	for (unsigned i = 0; i < ARRAY_SIZE(properties); i++) {
@@ -638,9 +638,9 @@ static void focus_batch_snapshot(void) {
 }
 
 static void all_public_constructors(void) {
-	ASSERT_TRUE(run_js("publicMethods=Object.getOwnPropertyNames(Sequence.prototype).filter(function(n){return n!=='constructor'}); publicCalls={}; publicMethods.forEach(function(n){var original=Sequence.prototype[n]; Sequence.prototype[n]=function(){publicCalls[n]=(publicCalls[n]||0)+1; return original.apply(this,arguments)}}); var s=new Sequence('all'); s.enable_reset_loop_content_state(); s.disable_reset_loop_content_state(); s.repeat(1,function(){s.send_message('loop')}); s.enable_verbose(); s.disable_verbose(); s.recovery_point(); s.wait(0); s.wait_until(1704112495); s.continue_on_failure(); s.recover_on_failure(); s.abort_on_failure(); s.break_at(1704112495); s.break_at_ha('01:00:00'); s.wait_until_solar_altitude_below(91); s.wait_until_target_altitude_above(-91,1,2); s.break_if_solar_altitude_above(91); s.break_if_target_altitude_below(-91,1,2); s.resume_point(); s.evaluate('testValue=1'); s.send_message('message'); s.load_config('Config'); s.load_driver('Driver'); s.unload_driver('Driver'); s.select_imager_agent('Imager Agent'); s.select_mount_agent('Mount Agent'); s.select_guider_agent('Guider Agent'); s.select_solver_agent('Astrometry Agent'); s.select_imager_camera('CCD Imager Simulator'); s.select_filter_wheel('CCD Imager Simulator (wheel)'); s.select_focuser('CCD Imager Simulator (focuser)'); s.select_rotator('Field Rotator Simulator'); s.select_mount('Mount Simulator'); s.select_dome('Dome Simulator'); s.select_gps('GPS Simulator'); s.select_guider_camera('CCD Guider Simulator'); s.select_guider('CCD Guider Simulator (guider)'); s.select_frame_type('Light'); s.select_image_format('RAW'); s.set_frame(0,0,100,100); s.reset_frame(); s.select_camera_mode('BIN_1x1'); s.set_gain(10); s.set_offset(5); s.set_gamma(1); s.select_program('M'); s.select_aperture('f/4'); s.select_shutter('1/10'); s.select_iso('800'); s.enable_cooler(-10); s.disable_cooler(); s.enable_dithering(2,3,4); s.disable_dithering(); s.enable_meridian_flip(true,0); s.disable_meridian_flip(); s.enable_filter_offsets(); s.disable_filter_offsets(); s.set_fits_header('OBJECT','M42'); s.remove_fits_header('OBJECT'); s.select_filter('L'); s.set_directory('/tmp'); s.set_file_template('frame'); s.set_object_name('M42'); s.start_preview(0.1); s.stop_preview(); s.capture_batch(2,0.1); s.capture_batch('batch',2,0.1); s.capture_stream(2,0.1); s.capture_stream('stream',2,0.1); s.set_manual_focuser_mode(); s.set_automatic_focuser_mode(); s.focus(0.1); s.focus_ignore_failure(0.1); s.clear_focuser_selection(); s.set_focuser_position(100); s.slew(1,2); s.park(); s.unpark(); s.home(); s.enable_tracking(); s.disable_tracking(); s.dome_slew(90); s.dome_park(); s.dome_unpark(); s.dome_open(); s.dome_close(); s.enable_ha_limit(); s.disable_ha_limit(); s.enable_time_limit(); s.disable_time_limit(); s.enable_dome_slaving(); s.disable_dome_slaving(); s.make_dome_slaving_persistent(); s.make_dome_slaving_not_persistent(); s.enable_field_derotation(); s.disable_field_derotation(); s.make_field_derotation_persistent(); s.make_field_derotation_not_persistent(); s.enable_joystick_control(); s.disable_joystick_control(); s.wait_for_gps(); s.calibrate_guiding(); s.calibrate_guiding(0.1); s.calibrate_guiding(0.1,0.4); s.start_guiding(); s.start_guiding(0.1); s.start_guiding_exposure(0.1); s.stop_guiding(); s.clear_guider_selection(); s.set_solver_filter('L'); s.sync_center(0.1); s.precise_goto(0.1,1,2); s.set_rotator_angle(45); s.estimate(); new Sequence('start').start();"));
+	ASSERT_TRUE(run_js("publicMethods=Object.getOwnPropertyNames(Sequence.prototype).filter(function(n){return n!=='constructor'}); publicCalls={}; publicMethods.forEach(function(n){var original=Sequence.prototype[n]; Sequence.prototype[n]=function(){publicCalls[n]=(publicCalls[n]||0)+1; return original.apply(this,arguments)}}); var s=new Sequence('all'); s.enable_reset_loop_content_state(); s.disable_reset_loop_content_state(); s.repeat(1,function(){s.send_message('loop')}); s.enable_verbose(); s.disable_verbose(); s.recovery_point(); s.wait(0); s.wait_until(1704112495); s.continue_on_failure(); s.recover_on_failure(); s.abort_on_failure(); s.break_at(1704112495); s.break_at_ha('01:00:00'); s.wait_until_solar_altitude_below(91); s.wait_until_target_altitude_above(-91,1,2); s.break_if_solar_altitude_above(91); s.break_if_target_altitude_below(-91,1,2); s.resume_point(); s.evaluate('testValue=1'); s.send_message('message'); s.load_config('Config'); s.load_driver('Driver'); s.unload_driver('Driver'); s.select_imager_agent('Imager Agent'); s.select_mount_agent('Mount Agent'); s.select_guider_agent('Guider Agent'); s.select_solver_agent('Astrometry Agent'); s.select_imager_camera('CCD Imager Simulator'); s.select_filter_wheel('CCD Imager Simulator (wheel)'); s.select_focuser('CCD Imager Simulator (focuser)'); s.select_rotator('Field Rotator Simulator'); s.select_mount('Mount Simulator'); s.select_dome('Dome Simulator'); s.select_gps('GPS Simulator'); s.select_guider_camera('CCD Guider Simulator'); s.select_guider('CCD Guider Simulator (guider)'); s.select_frame_type('Light'); s.select_image_format('RAW'); s.set_frame(0,0,100,100); s.reset_frame(); s.select_camera_mode('BIN_1x1'); s.set_gain(10); s.set_offset(5); s.set_gamma(1); s.select_program('M'); s.select_aperture('f/4'); s.select_shutter('1/10'); s.select_iso('800'); s.enable_cooler(-10); s.disable_cooler(); s.enable_dithering(2,3,4); s.disable_dithering(); s.enable_meridian_flip(true,0); s.disable_meridian_flip(); s.enable_filter_offsets(); s.disable_filter_offsets(); s.set_fits_header('OBJECT','M42'); s.remove_fits_header('OBJECT'); s.select_filter('L'); s.set_directory('/tmp'); s.set_subdirectory('t/%o'); s.set_file_template('frame'); s.set_object_name('M42'); s.start_preview(0.1); s.stop_preview(); s.capture_batch(2,0.1); s.capture_batch('batch',2,0.1); s.capture_stream(2,0.1); s.capture_stream('stream',2,0.1); s.set_manual_focuser_mode(); s.set_automatic_focuser_mode(); s.focus(0.1); s.focus_ignore_failure(0.1); s.clear_focuser_selection(); s.set_focuser_position(100); s.slew(1,2); s.park(); s.unpark(); s.home(); s.enable_tracking(); s.disable_tracking(); s.dome_slew(90); s.dome_park(); s.dome_unpark(); s.dome_open(); s.dome_close(); s.enable_ha_limit(); s.disable_ha_limit(); s.enable_time_limit(); s.disable_time_limit(); s.enable_dome_slaving(); s.disable_dome_slaving(); s.make_dome_slaving_persistent(); s.make_dome_slaving_not_persistent(); s.enable_field_derotation(); s.disable_field_derotation(); s.make_field_derotation_persistent(); s.make_field_derotation_not_persistent(); s.enable_joystick_control(); s.disable_joystick_control(); s.wait_for_gps(); s.calibrate_guiding(); s.calibrate_guiding(0.1); s.calibrate_guiding(0.1,0.4); s.start_guiding(); s.start_guiding(0.1); s.start_guiding_exposure(0.1); s.stop_guiding(); s.clear_guider_selection(); s.set_solver_filter('L'); s.sync_center(0.1); s.precise_goto(0.1,1,2); s.set_rotator_angle(45); s.estimate(); new Sequence('start').start();"));
 	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 5));
-	ASSERT_TRUE(check_js("publicMethods.length===109 && publicMethods.every(function(n){return publicCalls[n]>0}) && s.step>100 && s.progress>100 && s.exposure===0.8 && s.reset_loop_content_state===false"));
+	ASSERT_TRUE(check_js("publicMethods.length===110 && publicMethods.every(function(n){return publicCalls[n]>0}) && s.step>100 && s.progress>100 && s.exposure===0.8 && s.reset_loop_content_state===false"));
 	ASSERT_TRUE(check_js("s.sequence.every(function(entry){var name=entry.execute.substring(0,entry.execute.indexOf('(')); return typeof indigo_sequencer[name]==='function' && Function('return function(){indigo_sequencer.'+entry.execute+'}')})"));
 }
 
@@ -852,6 +852,21 @@ static void simulator_imaging_in_a_folder_that_does_not_exist(void) {
 	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 40));
 	ASSERT_TRUE(wait_message("Sequence finished", 5));
 	ASSERT_TRUE(stat(folder, &st) == 0 && S_ISDIR(st.st_mode));
+}
+
+// set_subdirectory() saves under DIR into the expanded SUBDIR, DIR stays the storage root
+static void simulator_imaging_in_a_subfolder(void) {
+	char script[2048], folder[512];
+	snprintf(folder, sizeof(folder), "%s/t/M 31", test_root);
+	snprintf(script, sizeof(script), "var s=new Sequence('subfolder'); s.select_imager_camera('CCD Imager Simulator'); s.select_image_format('RAW'); s.set_directory('%s/'); s.set_object_name('M 31'); s.set_subdirectory('t/%%o'); s.capture_batch(1,0.05); s.start();", test_root);
+	struct stat st;
+	ASSERT_TRUE(run_js(script));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 40));
+	ASSERT_TRUE(wait_message("Sequence finished", 5));
+	ASSERT_TRUE(stat(folder, &st) == 0 && S_ISDIR(st.st_mode));
+	snprintf(script, sizeof(script), "indigo_devices['Imager Agent'].CCD_LOCAL_MODE.items.DIR==='%s/' && indigo_devices['Imager Agent'].CCD_LOCAL_MODE.items.SUBDIR==='t/%%o'", test_root);
+	ASSERT_TRUE(check_js(script));
+	ASSERT_FALSE(has_message("Warning:"));
 }
 
 static void simulator_preview_and_stream(void) {
@@ -1919,6 +1934,61 @@ static void owner_select_agent_steps_warn_and_continue(void) {
 	ASSERT_TRUE(check_js("indigo_sequencer.devices[SOLVER_AGENT]==='Astrometry Agent'"));
 }
 
+// CCD_LOCAL_MODE of two stand-in imager agents, one without SUBDIR (an older camera driver); the changes are recorded without the items
+// left out (null or undefined, as change_texts() leaves them out) and applied at once
+#define LOCAL_MODE_STANDINS "indigo_on_define_property('Old Imager','CCD_LOCAL_MODE','Local',{DIR:'/data/',PREFIX:'',OBJECT:''},{},'Ok','RW'); indigo_on_define_property('New Imager','CCD_LOCAL_MODE','Local',{DIR:'/data/',PREFIX:'',OBJECT:'',SUBDIR:''},{},'Ok','RW');"
+#define RECORD_LOCAL_MODE "indigo_sequencer.change_texts=function(d,n,items){var sent={}; for(var k in items){if(items[k]!=null){sent[k]=items[k]}} localModeTrace.push(d+' '+JSON.stringify(sent)); indigo_on_update_property(d,n,sent,'Ok',''); indigo_set_timer(indigo_sequencer_next_ok_handler,0)};"
+
+static void subdirectory_falls_back_to_the_storage_root(void) {
+	ASSERT_TRUE(run_js("localModeTrace=[]; " LOCAL_MODE_STANDINS RECORD_LOCAL_MODE));
+	ASSERT_TRUE(run_js("var s=new Sequence('fallback'); s.set_subdirectory('t/A'); s.set_subdirectory(''); s.set_subdirectory('t/B/'); s.start('Old Imager');"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_message("Sequence finished", 5));
+	ASSERT_TRUE(check_js("localModeTrace.join('|')==='Old Imager {\"DIR\":\"/data/t/A/\"}|Old Imager {\"DIR\":\"/data/\"}|Old Imager {\"DIR\":\"/data/t/B/\"}'"));
+	ASSERT_TRUE(has_message("Warning: Old Imager has no subfolder setting, the storage root is changed to '/data/t/A/' instead, frames saved there are not listed for download once it changes again"));
+	ASSERT_EQ_INT(3, count_messages("has no subfolder setting"));
+	// the next folder replaces the previous one under the same storage root, also after a reload of the library; a DIR changed in the meantime is the new root
+	ASSERT_TRUE(load_sequencer());
+	ASSERT_TRUE(run_js("localModeTrace=[]; " RECORD_LOCAL_MODE "var s=new Sequence('reloaded'); s.set_subdirectory('D'); s.set_directory('/other'); s.set_subdirectory('E'); s.start('Old Imager');"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 2, 5));
+	ASSERT_TRUE(check_js("localModeTrace.join('|')==='Old Imager {\"DIR\":\"/data/D/\"}|Old Imager {\"DIR\":\"/other\"}|Old Imager {\"DIR\":\"/other/E/\"}'"));
+	// a camera with SUBDIR gets only SUBDIR
+	ASSERT_TRUE(run_js("localModeTrace=[]; var s=new Sequence('subdir'); s.set_subdirectory('t/%o'); s.start('New Imager');"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 3, 5));
+	ASSERT_TRUE(check_js("localModeTrace.join('|')==='New Imager {\"SUBDIR\":\"t/%o\"}' && indigo_devices['New Imager'].CCD_LOCAL_MODE.items.DIR==='/data/'"));
+	ASSERT_EQ_INT(5, count_messages("has no subfolder setting"));
+	// a folder the driver would refuse fails the step and changes nothing
+	ASSERT_TRUE(run_js("localModeTrace=[]; relativeTrace=0; var s=new Sequence('not relative'); s.continue_on_failure(); s.set_subdirectory('t/../x'); s.set_subdirectory('/abs'); s.set_subdirectory('C:/x'); s.set_subdirectory('./x'); s.evaluate('relativeTrace=1'); s.start('Old Imager');"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 4, 5));
+	ASSERT_TRUE(has_message("Subfolder 't/../x' must be relative to the directory, without '.' or '..'"));
+	ASSERT_EQ_INT(4, count_messages("must be relative to the directory"));
+	ASSERT_TRUE(check_js("relativeTrace===1 && localModeTrace.length===0 && indigo_devices['Old Imager'].CCD_LOCAL_MODE.items.DIR==='/other/E/'"));
+	ASSERT_EQ_INT(5, count_messages("has no subfolder setting"));
+	// without an owner set_directory() does not warn
+	ASSERT_FALSE(has_message("controls the sequencer, frames"));
+}
+
+// the storage root of the owner's imager agent is changed with a warning, setting the same root again and a subfolder without one
+static void owner_set_directory_warns(void) {
+	ASSERT_TRUE(run_js("localModeTrace=[]; " LOCAL_MODE_STANDINS RECORD_LOCAL_MODE));
+	ASSERT_TRUE(run_js(TAKE("New Imager", "Mount Agent", "Guider Agent", "")));
+	ASSERT_TRUE(run_js("var s=new Sequence('owner folders'); s.set_directory('/data/M31/'); s.set_directory('/data/M31/'); s.set_subdirectory('M31'); s.start();"));
+	ASSERT_TRUE(wait_sequence(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_message("Sequence finished", 5));
+	ASSERT_TRUE(has_message("Warning: the storage root is changed to '/data/M31/' while Test Owner controls the sequencer, frames saved there are not listed for download once it changes again, use set_subdirectory()\n"));
+	ASSERT_EQ_INT(1, count_messages("Warning:"));
+	ASSERT_TRUE(check_js("localModeTrace.join('|')==='New Imager {\"DIR\":\"/data/M31/\"}|New Imager {\"DIR\":\"/data/M31/\"}|New Imager {\"SUBDIR\":\"M31\"}'"));
+	// a hook that sets the current root again stays silent, also without the trailing separator the driver adds to DIR
+	ASSERT_TRUE(run_js("var s=new Sequence('same root'); s.set_directory('/data/M31/'); s.set_directory('/data/M31'); s.set_directory('/data/M31\\\\'); s.start();"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 2, 5));
+	ASSERT_EQ_INT(1, count_messages("Warning:"));
+	// another root warns again
+	ASSERT_TRUE(run_js("var s=new Sequence('other root'); s.set_directory('/data/M42'); s.start();"));
+	ASSERT_TRUE(wait_message_count("Sequence finished", 3, 5));
+	ASSERT_TRUE(has_message("Warning: the storage root is changed to '/data/M42' while Test Owner controls the sequencer"));
+	ASSERT_EQ_INT(2, count_messages("Warning:"));
+}
+
 static void owner_selected_solver_has_no_fallback(void) {
 	// another solver is loaded, the one of the owner is not
 	ASSERT_TRUE(rename_solver_peer("Platesolver Agent"));
@@ -2103,6 +2173,7 @@ static const indigo_test_case tests[] = {
 	{ "past waits and breaks", past_waits_and_breaks },
 	{ "simulator imaging", simulator_imaging },
 	{ "simulator imaging in a folder that does not exist", simulator_imaging_in_a_folder_that_does_not_exist },
+	{ "simulator imaging in a subfolder", simulator_imaging_in_a_subfolder },
 	{ "simulator preview", simulator_preview_and_stream },
 	{ "simulator stream", simulator_stream },
 	{ "simulator mount dome GPS rotator", simulator_mount_dome_gps_rotator },
@@ -2160,10 +2231,12 @@ static const indigo_test_case tests[] = {
 	{ "meridian flip failure while altitude poll fires recovers", meridian_flip_failure_while_altitude_poll_fires_recovers },
 	{ "abort after stored flip failure", abort_after_stored_flip_failure },
 	{ "paused stored flip failure recovers", paused_stored_flip_failure_recovers },
+	{ "subdirectory falls back to the storage root", subdirectory_falls_back_to_the_storage_root },
 	{ "owner take and release publish the owner", owner_take_and_release_publish_the_owner },
 	{ "owner start uses owner agents with one warning", owner_start_uses_owner_agents_with_one_warning },
 	{ "owner start while running keeps the running agents", owner_start_while_running_keeps_the_running_agents },
 	{ "owner select agent steps warn and continue", owner_select_agent_steps_warn_and_continue },
+	{ "owner set_directory warns", owner_set_directory_warns },
 	{ "owner selected solver has no fallback", owner_selected_solver_has_no_fallback },
 	{ "owner automatic solver is published", owner_automatic_solver_is_published },
 	{ "owner flip uses owner agents", owner_flip_uses_owner_agents },

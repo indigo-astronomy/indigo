@@ -144,6 +144,7 @@ A client that controls the sequencer, e.g. the Scheduler Agent from its START to
 - the `select_*_agent()` steps do not change the agents; a step naming another agent sends a warning and the sequence continues. `select_solver_agent()` is ignored also when the owner leaves the solver to the automatic choice, and is then compared with the solver selected.
 - a solver set by the owner is used without a fallback to another loaded solver agent: when it is not loaded, the solver steps fail and the meridian flip fails with `Meridian flip failed (no solver agent is loaded)`.
 - the meridian flip uses the agents of the owner, also when it was enabled by an earlier sequence and starts while the sequencer is idle.
+- a `set_directory()` step that changes the storage root sends a warning that the images saved in the new storage root are not listed for download once it changes again, see [FITS headers & file naming](#fits-headers--file-naming). A script tells that the sequencer has an owner from `indigo_sequencer_owner`, which is `null` without one.
 
 The owner is kept when clients send the library again; a restart of the Scripting Agent clears it. `indigo_sequencer_release(name)` releases the sequencer only when `name` is the owner, and `SEQUENCER_RELEASE` releases it by hand, e.g. after the Scheduler Agent that owned it has gone. The agents a sequence runs on are not changed by a release; sequences started afterwards use the agents they ask for. The ownership is cooperative: any script on the Scripting Agent can call these functions.
 
@@ -245,7 +246,8 @@ DSLR specific:
 |---|---|
 | `set_fits_header(keyword, value)` | Add or set a custom FITS header `keyword`/`value`. |
 | `remove_fits_header(keyword)` | Remove a previously set custom FITS header. |
-| `set_directory(directory)` | Set the local directory where captured images are saved. |
+| `set_directory(directory)` | Set `CCD_LOCAL_MODE.DIR`, the storage root where captured images are saved. The Imager Agent lists the images under the current storage root for download, so images saved under an earlier one drop out of that list; use `set_subdirectory()` for a folder per target. While the sequencer has an owner, e.g. the Scheduler Agent, a step that changes the storage root sends a warning, see [Sequence messages](#sequence-messages); setting the current root again is silent. |
+| `set_subdirectory(template)` | Set `CCD_LOCAL_MODE.SUBDIR`, a folder relative to the storage root where captured images are saved, e.g. `"targets/%o"` for a folder per object name; `""` saves into the storage root again. The camera expands the placeholders of the file name template in it and refuses an absolute path, `.` or `..`, see [Subfolders](../../../indigo_docs/CCD_DRIVER_SAVED_IMAGES.md#subfolders). A camera without `SUBDIR` (an older driver) gets the folder appended to `DIR` instead, without expanding placeholders, and the step sends a warning; a folder that is not relative (a leading separator, a drive letter, a `.` or `..` folder name) then fails the step; the next `set_subdirectory()` appends its folder to the same storage root again, unless `DIR` was changed in the meantime. |
 | `set_file_template(template)` | Set the file name template for saved images. |
 | `set_object_name(name)` | Set the object name used in file naming / headers. |
 
@@ -407,6 +409,8 @@ The sequencer reports its progress by messages sent to all clients. In the table
 | `Sequence finished` | The last step of the sequence completed. |
 | `Sequence paused` / `Sequence resumed` | `AGENT_PAUSE_PROCESS.PAUSE_WAIT` of the Scripting Agent is turned on / off while a sequence runs. |
 | `<message>` | A `send_message(message)` step executes. |
+| `Warning: the storage root is changed to '<directory>' while <owner> controls the sequencer, frames saved there are not listed for download once it changes again, use set_subdirectory()` | A `set_directory()` step changes the storage root while the sequencer has an owner; the step continues. |
+| `Warning: <imager agent> has no subfolder setting, the storage root is changed to '<directory>' instead, frames saved there are not listed for download once it changes again` | A `set_subdirectory()` step executes with a camera without `CCD_LOCAL_MODE.SUBDIR`; the step changes `DIR` instead. |
 | `'<device> -> <property> -> <item>' is already selected` / `... is already unselected` | A step selects or deselects a switch item that already has that value; sent only while verbose logging is on (the default, see `enable_verbose()` / `disable_verbose()`), and the step succeeds. |
 
 ### Break and wait messages
@@ -442,6 +446,7 @@ Each failure sends its reason as a message, whatever the failure policy, see [Fa
 | `Step failed: <error>` | Executing the step throws an error. |
 | `Failed to set '<property>' on '<device>'` | A switch step names a property the device does not have. |
 | `There is no <property> on <device>` | A text or number step names a property the device does not have. |
+| `Subfolder '<template>' must be relative to the directory, without '.' or '..'` | A `set_subdirectory()` step with a camera without `CCD_LOCAL_MODE.SUBDIR` names a folder with a leading separator, a drive letter or a `.` or `..` folder name. |
 | `Failed to set '<property>', '<device>' is busy` | The property to change is busy and the step does not allow that. |
 | `Failed to set non-existent option '<item>' for '<device> -> <property>'` | A switch step names an item which is neither an item name nor an item label of the property. |
 | `There is no AGENT_START_PROCESS on <agent>` | `stop_preview()` or `stop_guiding()` finds no `AGENT_START_PROCESS` on the agent. |

@@ -489,7 +489,7 @@ For user ABORT, urgent and unsafe interruptions, aborted foreign sequences and l
 
 ### 9.10 State between executions
 
-The planner sets nothing on the Imager Agent and resets nothing between executions. Bodies label their data (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_directory()`) and set up the state they need; shared settings such as a base folder and the meridian flip belong in a `STARTUP` hook.
+The planner sets nothing on the Imager Agent and resets nothing between executions. Bodies label their data (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_subdirectory()`) and set up the state they need; shared settings such as the storage root (`set_directory()`) and the meridian flip belong in a `STARTUP` hook. While the planner owns the sequencer, `Sequencer.js` sends a warning for a `set_directory()` step that changes the storage root, because the images under the previous root drop out of `AGENT_IMAGER_DOWNLOAD_FILES`; the folder of a task or execution is chosen with `set_subdirectory()`, relative to the root.
 
 ### 9.11 Restart reconciliation (`reconcile()`, `try_reconcile()`, `orphan_outcome()`)
 

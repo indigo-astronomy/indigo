@@ -532,7 +532,7 @@ For example:
 ```js
 var sequence = new Sequence(planner_task.name);
 sequence.set_object_name("M42");
-sequence.set_directory("/data/M42/" + planner_task.execution + "/");
+sequence.set_subdirectory("M42/" + planner_task.execution);
 sequence.set_fits_header("PLTASK", "'" + planner_task.task + "'");
 sequence.set_fits_header("PLEXEC", "'" + planner_task.execution + "'");
 sequence.precise_goto(5, planner_task.ra, planner_task.dec);
@@ -542,8 +542,9 @@ sequence.start();
 ```
 
 - FITS string values carry their own quotes, as above.
+- `set_directory()` changes `CCD_LOCAL_MODE.DIR`, the storage root whose images the Imager Agent lists for download; while the planner controls the sequencer, a `set_directory()` step that changes the root sends a warning, because the images saved under the previous root drop out of that list. Set the root once in a `STARTUP` hook and choose the folder of a task or execution with `set_subdirectory()`, a folder relative to the root, here `/data/planner/M42/<execution>/`.
 - **State carries over.** What one body changes, the folder, the object name, a keyword, the filter, the binning, the cooling, stays for the next execution. Every body sets up the state it relies on.
-- **Set once in `STARTUP`** what all tasks share, such as a base folder or the meridian flip.
+- **Set once in `STARTUP`** what all tasks share, such as the storage root (`set_directory()`) or the meridian flip.
 
 ### Managing tasks
 
