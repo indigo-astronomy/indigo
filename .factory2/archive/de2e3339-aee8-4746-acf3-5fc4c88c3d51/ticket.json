@@ -1,0 +1,759 @@
+{
+  "schema_version": 1,
+  "ticket_id": "de2e3339-aee8-4746-acf3-5fc4c88c3d51",
+  "revision": 38,
+  "title": "indigo_docs: the documents describe SUBDIR, the download tree, set_subdirectory and the scheduler task folders as the code does",
+  "description": "Documentation audit of branch image_download (2026-12-09): bring the INDIGO documents in line with the image_download changes (SUBDIR, Imager Agent tree download list, set_subdirectory, scheduler task folders, FOLDER removal, .bin). Fix the verified findings below. For finding 7 (Canon), correct the documentation only (say the Canon path rejects a camera file without an extension and saves nothing); do not change the Canon code. Out of scope: CHANGELOG.md (written at release), untracked PDF/HTML renders, a SUBDIR field in indigo_server/resource/imager.html. Docs only, no behaviour change; keep code-comment changes to indigo_ccd_driver.h and indigo_agent_scheduler_internal.h comments.\n\n**Verified findings**\n\n1. STALE: `indigo_docs/mcp/agents/imager.md:223` (IMG-21)\n   - Evidence: the doc says the agent \"tracks the local directory\" and that FILE takes \"that exact listed basename\". The code lists the tree under DIR, at most 4 levels and 4095 files (`indigo_agent_imager.c:97-100`, `:2682`). Item names are paths relative to DIR with '/' (`:2604`; PROPERTIES.md:680 example `M31/IMAGE_001.fits`). A bare basename does not match a file in a subfolder and gives ALERT. The MCP agent embeds this file (`agent_mcp/Makefile:26-27`), so AI clients get the old rule.\n   - Fix: say the list is the tree under DIR (4 levels, 4095 files, hidden folders skipped). Say FILE takes the exact listed relative name, and a file directly in DIR keeps its bare name. Say SUBDIR picks the subfolder the camera saves into, that changing DIR rescans, and that frames outside the current DIR are not listed.\n\n2. STALE: `indigo_docs/mcp/agents/imager.md:225` (IMG-22)\n   - Evidence: the doc uses `<listed basename>` and does not say that delete also removes the folders it left empty, up to DIR (`indigo_agent_imager.c:3481-3497`, `:2759-2773`).\n   - Fix: write `<listed relative name>`. Add that the emptied subfolders are removed too, and that DIR itself is kept.\n\n3. MISSING: `indigo_docs/CCD_DRIVER_SAVED_IMAGES.md:108-112` (download section)\n   - Evidence: the DELETE_FILE bullet (:112) does not mention the removal of emptied folders (`:3492`, `:2759-2773`). The section also leaves out rules that PROPERTIES.md:680 and the code have:\n     - the case-sensitive extension filter (`:2583-2602`);\n     - `._` files and zero-size files are skipped (`:2584`, `:2650`);\n     - the list stops at 4095 files (`:2683`);\n     - names of 128 or more characters are skipped (`:2647`);\n     - the list is rebuilt only by REFRESH, a DIR change, after streaming or after a delete (`:3801-3804`).\n   - Fix: add these rules to the bullet, or link to the PROPERTIES.md Imager Agent note.\n\n4. INCONSISTENT: `indigo_docs/CCD_DRIVER_SAVED_IMAGES.md:40-76` (placeholder list)\n   - Evidence: the list has no %N/%-N/%.N, %t/%nt, %d, %h or %J. The code supports them all (`indigo_libs/indigo_ccd_driver.c:1637-1660`, `strchr(\"DNHdhJ\")`, plus the 't' handling). The new SUBDIR/BASE docs use %N as their example: PROPERTIES.md:798, SCHEDULER.md:542, INDIGO_SCHEDULER_GUIDE.md. The Subfolders section (:91) only points back to this incomplete list. The gap predates the branch, but SUBDIR now depends on the list.\n   - Fix: add those placeholders.\n\n5. INCONSISTENT: `indigo_docs/PROPERTIES.md:72` (PREFIX row)\n   - Evidence: the row does not list %I/%nI, %d, %h or %J. The SUBDIR row (:74) says \"except %nS, %I and %M\", naming a %I that the PREFIX row never lists.\n   - Fix: add %I/%nI, %d/%xd, %h/%xh and %J.\n\n6. MISSING: `indigo_docs/CCD_DRIVER_SAVED_IMAGES.md:92` and `PROPERTIES.md:74`\n   - Evidence: both say only that '/' or '\\' in an inserted value becomes '_'. In a folder, `sanitize()` (`indigo_ccd_driver.c:1527-1541`) turns every character outside `[A-Za-z0-9 -_.()[]{}+=@#$%&!~^]` into '_'. This applies to the literal text of SUBDIR and to inserted values (`:1699-1701`, `:1729-1740`), while the item keeps the value as typed. Example: SUBDIR `a:b/M,31` is saved in `a_b/M_31`.\n   - Fix: state the character rule and that the item keeps the typed value.\n\n7. INCONSISTENT: `indigo_docs/CCD_DRIVER_SAVED_IMAGES.md:22`\n   - Evidence: \"the PTP driver saves such a camera file with .bin\" is true only for the generic, Nikon, Fuji and Sony paths (`ptp_file_ext`). The Canon path rejects a file name without an extension with a GeneralError (`indigo_ptp_canon.c:1284-1287`; this code predates the branch, 542449a9f) and saves nothing.\n   - Fix: add \"except Canon, where such a file is rejected\", or make Canon use `ptp_file_ext()`.\n\n8. MISSING: `indigo_libs/indigo/indigo_ccd_driver.h:648-650`\n   - Evidence: the comment on `indigo_process_dslr_image()` still reads only \"Process DSLR image\". Since 4839f80ce the suffix may be NULL, is lower-cased, has .jpg turned into .jpeg and is cut to 15 characters (`indigo_ccd_driver.c:2506-2515`). A file without a listed extension is not offered for download by the Imager Agent.\n   - Fix: document this suffix contract in the header.\n\n9. MISSING (low priority): `indigo_docs/INDI-COMPARISON.md:220-223`\n   - Evidence: the CCD_LOCAL_MODE rows list only DIR and PREFIX. The property also has OBJECT (missing before the branch) and SUBDIR.\n   - Fix: add OBJECT and SUBDIR rows.\n\n10. INCONSISTENT: `indigo_docs/mcp/agents/sequencer.md:129` and `indigo_drivers/agent_scripting/library/Sequencer.md:250`\n    - Evidence: both say SUBDIR takes \"the placeholders of the file name template\" with no exception. The driver refuses %nS, %I and %M and sets ALERT (`indigo_ccd_driver.c:878-882`).\n    - Fix: add \"except %nS, %I and %M, which are refused\".\n\n11. MISSING: `Sequencer.md:250` and `mcp/agents/sequencer.md:129` (sandboxed builds)\n    - Evidence: a sandboxed build has the SUBDIR item, so the sequencer fallback does not apply. The driver clears SUBDIR with a message (`indigo_ccd_driver.c:884-888`), the step succeeds and the frames stay in DIR.\n    - Fix: add one sentence saying so.\n\n12. MISSING: `Sequencer.md:249` and `mcp/agents/sequencer.md:128` (`set_directory()`)\n    - Evidence: `set_directory()` sends only DIR (`Sequencer.js:361-362`). `set_local_mode` passes SUBDIR as undefined (`:1989`) and `change_texts` drops undefined items (`:1470-1473`). So an earlier SUBDIR stays in effect and frames go to `<new DIR>/<old SUBDIR>`. This matters for the planner, which restores nothing.\n    - Fix: state that SUBDIR is kept, and that `set_subdirectory(\"\")` saves into the root again.\n\n13. STALE: `indigo_drivers/agent_scheduler/doc/SCHEDULER.md:1422`\n    - Evidence: the doc says \"287 cases\". `cases[]` at `indigo_test/integration/test_agent_scheduler.c:10258` now has 291 entries.\n    - Fix: change to \"291 cases\".\n\n14. MISSING: `SCHEDULER.md:1422-1470` (\"Together they cover\" list)\n    - Evidence: there is no bullet for the five new folder cases: task folder in SUBDIR, relative BASE prefix, absolute BASE below DIR migrated, absolute BASE outside DIR, camera without SUBDIR.\n    - Fix: add a coverage bullet for them.\n\n15. MISSING: `SCHEDULER.md:1404` (`test_agent_scheduler_records` bullet)\n    - Evidence: the new unit case `log_of_an_earlier_version` (`test_agent_scheduler_records.c:523/617`) is not listed.\n    - Fix: add it to the bullet.\n\n16. STALE: `SCHEDULER.md:1320`\n    - Evidence: the doc says a camera without SUBDIR always gets `<DIR>/<BASE>/<name>/`. In `exec.c:294-295` an absolute BASE gives `<BASE>/<name>/` (it is not migrated without SUBDIR), and an empty BASE gives `<DIR>/<name>/`.\n    - Fix: describe the three cases.\n\n17. MISSING: `SCHEDULER.md:542`, `PROPERTIES.md:798`, `INDIGO_SCHEDULER_GUIDE.md:1344/1347`, and the code comment at `indigo_agent_scheduler_internal.h:496`\n    - Evidence: these present an absolute BASE only as a value \"of an earlier version\". `scheduler_base_valid()` (`exec.c:239-242`) accepts any absolute value set today, including one with '..' such as `/data/../x`. The refusal of '.'/'..'/%nS/%I/%M applies only to a relative BASE.\n    - Fix: say an absolute BASE is still accepted when set, then migrated or used in DIR with a warning. Say the refusal covers only a relative BASE.\n\n18. STALE: `SCHEDULER.md:1314`\n    - Evidence: the list of `Sequencer.js` methods whose properties the scheduler changes leaves out `set_subdirectory()`, although the scheduler now sets SUBDIR. Line 1323 of the same doc already names it.\n    - Fix: add `set_subdirectory()`.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-09T20:43:26.471189Z",
+  "status": "closed",
+  "branch": "ticket/de2e3339-aee8-4746-acf3-5fc4c88c3d51",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "image_download"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "6854e795-3a09-459e-9f97-bb8f3c04a273",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T20:43:40.371296Z",
+          "last_activity_at": "2026-12-09T20:58:08.198083Z",
+          "ended_at": "2026-12-09T20:58:08.198083Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 867826.787,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3b7ea0ff-e2bd-4d23-b71c-e4ccdac69472",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T21:00:38.884901Z",
+          "last_activity_at": "2026-12-09T21:26:24.476540Z",
+          "ended_at": "2026-12-09T21:26:24.476540Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1545591.639,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T20:43:40.371296Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/de2e3339-aee8-4746-acf3-5fc4c88c3d51"
+        },
+        {
+          "at": "2026-12-09T20:58:08.198083Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-09T21:00:38.884901Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-09T21:26:24.476540Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 2413418.426,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "6a72a5ef-0ba2-47c5-ba03-c4773b4155e9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "3e938900-a5c0-43db-be76-554753fd4d15",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-09T20:58:08.198115Z",
+          "last_activity_at": "2026-12-09T21:00:38.884812Z",
+          "ended_at": "2026-12-09T21:00:38.884812Z",
+          "outcome": {
+            "summary": "All 18 findings are addressed, only the 10 in-scope files changed, the anchors resolve (PROPERTIES.md#imager-agent, CCD_DRIVER_SAVED_IMAGES.md#subfolders), and git diff --check is clean. I verified these against the worktree code and found them correct: %t/%nt, %N/%-N/%.N, %d, %h, %J, %I/%nI; the download list (case-sensitive last-extension filter, ._ and zero-size files, the 128-character name limit, the 4095 cap, 4 levels, hidden folders, the rebuild triggers, the incremental add, removal of emptied folders up to DIR); the Canon rejection at indigo_ptp_canon.c:1284; the sequencer statements (normalize_subdir refusals, the sandbox clear with OK state, set_directory sending only DIR so SUBDIR stays); the scheduler statements (291 entries in cases[], the three camera-without-SUBDIR cases in exec.c data_directory, scheduler_base_valid accepting any absolute BASE, migration only with SUBDIR and only when the part after DIR is a valid relative BASE, the five new folder tests, and log_of_an_earlier_version as described). Two concrete inaccuracies need fixing. (1) The example SUBDIR 'a:b/M,31' in CCD_DRIVER_SAVED_IMAGES.md:102 and PROPERTIES.md:74 does not save into 'a_b/M_31'. normalize_subdir() (indigo_ccd_driver.c:576) treats a letter followed by ':' as a drive letter, so the camera refuses it with ALERT, which contradicts the next sentence of both docs. Use an example whose ':' is not the second character, e.g. 'obj:a/M,31' saves into 'obj_a/M_31'. (2) The new indigo_process_dslr_image() comment in indigo_ccd_driver.h says the suffix is the extension of the saved file and the BLOB format unless a JPEG is converted (RAW or AVI streaming). In fact, with CCD_IMAGE_FORMAT FITS or XISF every camera file goes through libraw to FITS/XISF, and with RAW a non-JPEG file also goes through libraw to .raw. In all those cases the suffix is not used. It is the saved extension and BLOB format only with NATIVE, or NATIVE_AVI except a streamed JPEG, which becomes .avi. Reword the excep",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 150686.697,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3c5dd8e4-e195-4c70-85a0-facb47add9b2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-09T21:26:24.476552Z",
+          "last_activity_at": "2026-12-09T21:26:24.476581Z",
+          "ended_at": "2026-12-09T21:26:24.476581Z",
+          "outcome": {
+            "summary": "Re-review of 430ff6d9d..e5d8e80a5 (tree c51e38ffe): all items verified against the code. (1) SUBDIR example obj:a/M,31 -> obj_a/M_31: normalize_subdir only refuses alpha+':' at [0..1] (here 'o','b'), segments 'obj:a' and 'M,31' sanitized by local_folder()/sanitize() to obj_a and M_31; no old a:b example left. (2) indigo_process_dslr_image comment matches the branches: RAW+.jpeg decoded to .raw; FITS/XISF/RAW otherwise via libraw -> indigo_process_image (RAW -> .raw); DSLR drivers resize CCD_IMAGE_FORMAT to 5 items so the remaining case is NATIVE/NATIVE_AVI (items 3/4), where standard_suffix is the file extension and blob.format, streamed JPEG with NATIVE_AVI -> .avi. (a) expand_file_name_pattern comment matches sanitize() allowed set and the folder-only sanitize(replacement); local_folder sanitizes literal segments before expansion. (b) commands.c comment and Alert match scheduler_base_valid (absolute_path() || scheduler_relative_base()); no test or doc asserts the old Alert text (tests only check ALERT state). (c) SCHEDULER.md:1318 correct: handler copies the request as is, base_folder_is_a_subfolder_prefix asserts the item keeps 'archive\\\\night//' while SUBDIR is sent as archive/night/...; migration overwriting an absolute BASE is covered by the next bullet. (d) revision date 09.12.2026. Non-blocking notes: the C comment writes the allowed set in bracket form '[A-Za-z0-9 -_.()[]{}+=@#$%&!~^]', which read as a regex class would make ' -_' a range; the .avi exception changes standard_suffix only inside the local-save branch, so with CLIENT-only upload the BLOB format stays .jpeg (with BOTH it becomes .avi) - the header comment does not distinguish this.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.029,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T20:58:08.198115Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T21:00:38.884812Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "All 18 findings are addressed, only the 10 in-scope files changed, the anchors resolve (PROPERTIES.md#imager-agent, CCD_DRIVER_SAVED_IMAGES.md#subfolders), and git diff --check is clean. I verified these against the worktree code and found them correct: %t/%nt, %N/%-N/%.N, %d, %h, %J, %I/%nI; the download list (case-sensitive last-extension filter, ._ and zero-size files, the 128-character name limit, the 4095 cap, 4 levels, hidden folders, the rebuild triggers, the incremental add, removal of emptied folders up to DIR); the Canon rejection at indigo_ptp_canon.c:1284; the sequencer statements (normalize_subdir refusals, the sandbox clear with OK state, set_directory sending only DIR so SUBDIR stays); the scheduler statements (291 entries in cases[], the three camera-without-SUBDIR cases in exec.c data_directory, scheduler_base_valid accepting any absolute BASE, migration only with SUBDIR and only when the part after DIR is a valid relative BASE, the five new folder tests, and log_of_an_earlier_version as described). Two concrete inaccuracies need fixing. (1) The example SUBDIR 'a:b/M,31' in CCD_DRIVER_SAVED_IMAGES.md:102 and PROPERTIES.md:74 does not save into 'a_b/M_31'. normalize_subdir() (indigo_ccd_driver.c:576) treats a letter followed by ':' as a drive letter, so the camera refuses it with ALERT, which contradicts the next sentence of both docs. Use an example whose ':' is not the second character, e.g. 'obj:a/M,31' saves into 'obj_a/M_31'. (2) The new indigo_process_dslr_image() comment in indigo_ccd_driver.h says the suffix is the extension of the saved file and the BLOB format unless a JPEG is converted (RAW or AVI streaming). In fact, with CCD_IMAGE_FORMAT FITS or XISF every camera file goes through libraw to FITS/XISF, and with RAW a non-JPEG file also goes through libraw to .raw. In all those cases the suffix is not used. It is the saved extension and BLOB format only with NATIVE, or NATIVE_AVI except a streamed JPEG, which becomes .avi. Reword the excep"
+        },
+        {
+          "at": "2026-12-09T21:26:24.476552Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T21:26:24.476581Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of 430ff6d9d..e5d8e80a5 (tree c51e38ffe): all items verified against the code. (1) SUBDIR example obj:a/M,31 -> obj_a/M_31: normalize_subdir only refuses alpha+':' at [0..1] (here 'o','b'), segments 'obj:a' and 'M,31' sanitized by local_folder()/sanitize() to obj_a and M_31; no old a:b example left. (2) indigo_process_dslr_image comment matches the branches: RAW+.jpeg decoded to .raw; FITS/XISF/RAW otherwise via libraw -> indigo_process_image (RAW -> .raw); DSLR drivers resize CCD_IMAGE_FORMAT to 5 items so the remaining case is NATIVE/NATIVE_AVI (items 3/4), where standard_suffix is the file extension and blob.format, streamed JPEG with NATIVE_AVI -> .avi. (a) expand_file_name_pattern comment matches sanitize() allowed set and the folder-only sanitize(replacement); local_folder sanitizes literal segments before expansion. (b) commands.c comment and Alert match scheduler_base_valid (absolute_path() || scheduler_relative_base()); no test or doc asserts the old Alert text (tests only check ALERT state). (c) SCHEDULER.md:1318 correct: handler copies the request as is, base_folder_is_a_subfolder_prefix asserts the item keeps 'archive\\\\night//' while SUBDIR is sent as archive/night/...; migration overwriting an absolute BASE is covered by the next bullet. (d) revision date 09.12.2026. Non-blocking notes: the C comment writes the allowed set in bracket form '[A-Za-z0-9 -_.()[]{}+=@#$%&!~^]', which read as a regex class would make ' -_' a range; the .avi exception changes standard_suffix only inside the local-save branch, so with CLIENT-only upload the BLOB format stays .jpeg (with BOTH it becomes .avi) - the header comment does not distinguish this."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of 430ff6d9d..e5d8e80a5 (tree c51e38ffe): all items verified against the code. (1) SUBDIR example obj:a/M,31 -> obj_a/M_31: normalize_subdir only refuses alpha+':' at [0..1] (here 'o','b'), segments 'obj:a' and 'M,31' sanitized by local_folder()/sanitize() to obj_a and M_31; no old a:b example left. (2) indigo_process_dslr_image comment matches the branches: RAW+.jpeg decoded to .raw; FITS/XISF/RAW otherwise via libraw -> indigo_process_image (RAW -> .raw); DSLR drivers resize CCD_IMAGE_FORMAT to 5 items so the remaining case is NATIVE/NATIVE_AVI (items 3/4), where standard_suffix is the file extension and blob.format, streamed JPEG with NATIVE_AVI -> .avi. (a) expand_file_name_pattern comment matches sanitize() allowed set and the folder-only sanitize(replacement); local_folder sanitizes literal segments before expansion. (b) commands.c comment and Alert match scheduler_base_valid (absolute_path() || scheduler_relative_base()); no test or doc asserts the old Alert text (tests only check ALERT state). (c) SCHEDULER.md:1318 correct: handler copies the request as is, base_folder_is_a_subfolder_prefix asserts the item keeps 'archive\\\\night//' while SUBDIR is sent as archive/night/...; migration overwriting an absolute BASE is covered by the next bullet. (d) revision date 09.12.2026. Non-blocking notes: the C comment writes the allowed set in bracket form '[A-Za-z0-9 -_.()[]{}+=@#$%&!~^]', which read as a regex class would make ' -_' a range; the .avi exception changes standard_suffix only inside the local-save branch, so with CLIENT-only upload the BLOB format stays .jpeg (with BOTH it becomes .avi) - the header comment does not distinguish this.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 150686.726,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "6429e6db-9eff-436b-81aa-988bb5d49b4a",
+      "event": "ticket/created",
+      "at": "2026-12-09T20:43:26.471794Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9995cd53-a23d-457b-86b5-53bea993f396",
+      "event": "ticket/confirmed",
+      "at": "2026-12-09T20:43:30.958025Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "717504a8-938c-463f-a72e-4c07f69be68e",
+      "event": "task/progress",
+      "at": "2026-12-09T20:43:40.371676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Implementation started on branch ticket/de2e3339-aee8-4746-acf3-5fc4c88c3d51"
+    },
+    {
+      "event_id": "d2bbe39e-5b3d-4058-8414-f935c0cfb8b0",
+      "event": "ticket/started",
+      "at": "2026-12-09T20:43:40.372465Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/de2e3339-aee8-4746-acf3-5fc4c88c3d51",
+      "base": "image_download"
+    },
+    {
+      "event_id": "6957d245-c80c-426d-a7a2-8e0ec0a583a2",
+      "event": "task/progress",
+      "at": "2026-12-09T20:43:51.280766Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Implementer started",
+      "attempt_id": "6854e795-3a09-459e-9f97-bb8f3c04a273",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8f6cdb6e-8b57-4afd-89ec-dc65b2f1c80e",
+      "event": "task/progress",
+      "at": "2026-12-09T20:44:06.935204Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Re-checking findings 1-3 (Imager Agent download docs) against code"
+    },
+    {
+      "event_id": "01bac7d8-0582-4733-9660-ddc699ed5597",
+      "event": "task/progress",
+      "at": "2026-12-09T20:45:07.082790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Re-checking scheduler findings 13-18 against exec.c and the tests"
+    },
+    {
+      "event_id": "021604d8-eac4-41b4-88c1-c610d08f57f2",
+      "event": "task/progress",
+      "at": "2026-12-09T20:46:07.924015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Editing mcp/agents/imager.md and CCD_DRIVER_SAVED_IMAGES.md (findings 1-4, 6, 7)"
+    },
+    {
+      "event_id": "c13f564b-7c8a-4437-86f6-b49b7e8910ed",
+      "event": "task/progress",
+      "at": "2026-12-09T20:47:11.129453Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Editing PROPERTIES.md, INDI-COMPARISON.md and the sequencer docs (findings 5, 6, 9-12)"
+    },
+    {
+      "event_id": "54a687a2-8603-405b-998a-7653481b6565",
+      "event": "task/progress",
+      "at": "2026-12-09T20:47:36.585805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Editing SCHEDULER.md, the scheduler guide and the BASE comment (findings 13-18)"
+    },
+    {
+      "event_id": "a4b3d616-d965-4d43-8513-84e99e5dddc5",
+      "event": "task/progress",
+      "at": "2026-12-09T20:48:21.619986Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Running flow check (whitespace and unit)"
+    },
+    {
+      "event_id": "8d07e23e-283a-45fa-83e5-1c83f34a3502",
+      "event": "task/progress",
+      "at": "2026-12-09T20:48:24.253433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "82769835-2df2-4141-a779-ad10b6cfe27f",
+      "event": "task/progress",
+      "at": "2026-12-09T20:48:24.323343Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "cf71bbaf-b8b3-4031-990d-41316b3d1349",
+      "event": "task/progress",
+      "at": "2026-12-09T20:48:24.328203Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "38562308-8f02-4434-a314-c9f8889e78ff",
+      "event": "task/progress",
+      "at": "2026-12-09T20:55:50.259231Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7e1ad52f-e8fb-4688-a8f0-93d1517f5353",
+      "event": "check/passed",
+      "at": "2026-12-09T20:55:50.265192Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "430ff6d9d004bd36d198a79d016f97c31cc50b19",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "e06265c1-5e40-4ce5-ae7a-5b38ccd13986",
+      "event": "task/progress",
+      "at": "2026-12-09T20:58:08.052154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Reviewer started",
+      "attempt_id": "6854e795-3a09-459e-9f97-bb8f3c04a273",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cb4434bc-ed94-47d5-a0d3-1d73cf112f6f",
+      "event": "task/progress",
+      "at": "2026-12-09T20:58:08.198177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a72a5ef-0ba2-47c5-ba03-c4773b4155e9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "328135b7-9463-419c-b1b8-1a7cf15eb257",
+      "event": "review/started",
+      "at": "2026-12-09T20:58:08.198737Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "175c1a30-47e8-4782-9d0f-7d256395d82f",
+      "event": "task/progress",
+      "at": "2026-12-09T21:00:38.884892Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a72a5ef-0ba2-47c5-ba03-c4773b4155e9",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "2c0d8143-64ba-49bd-a516-b0ac182acd8b",
+      "event": "task/progress",
+      "at": "2026-12-09T21:00:38.884931Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "8e0b5874-351a-4a7e-91dd-805352e51cb5",
+      "event": "review/changes_requested",
+      "at": "2026-12-09T21:00:38.885599Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a72a5ef-0ba2-47c5-ba03-c4773b4155e9",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "430ff6d9d004bd36d198a79d016f97c31cc50b19"
+    },
+    {
+      "event_id": "9c82e6ee-a182-4602-bc5c-f42f8116dbac",
+      "event": "task/progress",
+      "at": "2026-12-09T21:01:03.545295Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Fixing review round 1: SUBDIR example and the dslr suffix comment"
+    },
+    {
+      "event_id": "95278e9b-f9ed-47cf-bf54-c9975964fc55",
+      "event": "task/progress",
+      "at": "2026-12-09T21:01:31.305919Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Running flow check after review round 1 fixes"
+    },
+    {
+      "event_id": "f03c791f-6c00-4112-b6fa-54437672a5e9",
+      "event": "task/progress",
+      "at": "2026-12-09T21:01:31.566549Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "012ab29c-5834-49d6-a3b2-f5cbefca62d7",
+      "event": "task/progress",
+      "at": "2026-12-09T21:01:31.636672Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f38a8166-bcca-475c-9d5a-ab81b34e2cf6",
+      "event": "task/progress",
+      "at": "2026-12-09T21:01:31.642089Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "48842c90-017b-438c-8a1c-2c7582584d4a",
+      "event": "task/progress",
+      "at": "2026-12-09T21:07:29.142840Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "895894ba-f1da-42da-8191-7182f05c426a",
+      "event": "check/passed",
+      "at": "2026-12-09T21:07:29.148019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "adaecdeb3fb34c7483760dfb79a71b2d79399dac",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "5d36135d-f907-48f2-8f08-207d0a31bacf",
+      "event": "ticket/note",
+      "at": "2026-12-09T21:18:02.527736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): fix in this ticket too: (a) the expand_file_name_pattern() comment in indigo_ccd_driver.c: every character outside the allowed set becomes '_' in a folder, not only '/' and '\\'; (b) the comment and Alert text at indigo_agent_scheduler_commands.c ~:1000: any absolute BASE is accepted, only an invalid relative BASE is refused (text only, no behaviour change); (c) SCHEDULER.md:1318: the BASE item keeps the value as set, only the SUBDIR prefix it sends is normalized and sanitized; (d) update the revision date of CCD_DRIVER_SAVED_IMAGES.md.",
+      "tokens": null
+    },
+    {
+      "event_id": "c942b261-2335-493a-a187-29506b7394e1",
+      "event": "task/progress",
+      "at": "2026-12-09T21:18:06.109247Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Fixing the four open points (comments, BASE Alert text, SCHEDULER.md, revision date)"
+    },
+    {
+      "event_id": "640ef264-509e-4ba8-acd8-e2ce2ba4444b",
+      "event": "task/progress",
+      "at": "2026-12-09T21:18:27.652843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Running flow check after the open-point fixes"
+    },
+    {
+      "event_id": "459697b4-5c57-458f-9019-4dbb94caf05c",
+      "event": "task/progress",
+      "at": "2026-12-09T21:18:27.950757Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "68ae6e60-1d56-43ac-8326-ae360e2d75e6",
+      "event": "task/progress",
+      "at": "2026-12-09T21:18:28.071123Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "99f6ee30-1884-4de8-8889-ed9fd6f2188d",
+      "event": "task/progress",
+      "at": "2026-12-09T21:18:28.077549Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d42d4a6a-8b04-42dc-b77b-81260afad311",
+      "event": "task/progress",
+      "at": "2026-12-09T21:24:50.495940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "9ba043b8-bfea-4784-919e-013a02196848",
+      "event": "check/passed",
+      "at": "2026-12-09T21:24:50.501936Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e5d8e80a5dff7a47bc5e0886003f9de714cdb9a4",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "69a6b229-28a5-4811-8e5d-ed184bd4d693",
+      "event": "task/progress",
+      "at": "2026-12-09T21:25:11.018450Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "39bea621-41dc-4b75-a899-8f1e28fdbdc2",
+      "text": "Re-review started",
+      "attempt_id": "3b7ea0ff-e2bd-4d23-b71c-e4ccdac69472",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3b2cdd2b-c3df-47d4-b6fe-332c865e4f9e",
+      "event": "task/progress",
+      "at": "2026-12-09T21:26:24.476649Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a72a5ef-0ba2-47c5-ba03-c4773b4155e9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6d5e6dbf-c2c4-4e67-a2fe-e468792a8ae3",
+      "event": "review/passed",
+      "at": "2026-12-09T21:26:24.477492Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "6a72a5ef-0ba2-47c5-ba03-c4773b4155e9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e5d8e80a5dff7a47bc5e0886003f9de714cdb9a4"
+    },
+    {
+      "event_id": "68fc56c7-89b3-45cb-8ebf-22cc2806debc",
+      "event": "ticket/note",
+      "at": "2026-12-09T21:28:15.732693Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): notes, not fixed: the expand_file_name_pattern() comment writes the allowed set as [A-Za-z0-9 -_.()...], which read as a regex class makes ' -_' a range; the indigo_process_dslr_image() comment does not say that the .avi format applies only when the frame is also saved on the server (CLIENT-only upload keeps .jpeg).",
+      "tokens": null
+    },
+    {
+      "event_id": "559885ba-2967-428d-8492-2fd649e57c96",
+      "event": "ticket/closed",
+      "at": "2026-12-09T21:28:16.496581Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-09T21:28:16.496478Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "452707edb8bfe95a221090be6317727bc3cc6311"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "image_download",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "430ff6d9d004bd36d198a79d016f97c31cc50b19",
+        "tree": "8ca461fc4d6a36d8ec3c2fe450bc3f69964d9129",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T20:48:24.322603Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/de2e3339-aee8-4746-acf3-5fc4c88c3d51/8ca461fc4d6a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "430ff6d9d004bd36d198a79d016f97c31cc50b19",
+        "tree": "8ca461fc4d6a36d8ec3c2fe450bc3f69964d9129",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T20:55:50.258334Z",
+        "duration_s": 445.9,
+        "log": "/tmp/factory-flow/de2e3339-aee8-4746-acf3-5fc4c88c3d51/8ca461fc4d6a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "adaecdeb3fb34c7483760dfb79a71b2d79399dac",
+        "tree": "62ab3a832c087ce96f58f4c12b3daa4f81d60a84",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T21:01:31.635758Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/de2e3339-aee8-4746-acf3-5fc4c88c3d51/62ab3a832c08-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "adaecdeb3fb34c7483760dfb79a71b2d79399dac",
+        "tree": "62ab3a832c087ce96f58f4c12b3daa4f81d60a84",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T21:07:29.141834Z",
+        "duration_s": 357.5,
+        "log": "/tmp/factory-flow/de2e3339-aee8-4746-acf3-5fc4c88c3d51/62ab3a832c08-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e5d8e80a5dff7a47bc5e0886003f9de714cdb9a4",
+        "tree": "c51e38ffe1e23a54e043ad0c3b33442a952c312e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T21:18:28.070134Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/de2e3339-aee8-4746-acf3-5fc4c88c3d51/c51e38ffe1e2-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e5d8e80a5dff7a47bc5e0886003f9de714cdb9a4",
+        "tree": "c51e38ffe1e23a54e043ad0c3b33442a952c312e",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T21:24:50.494795Z",
+        "duration_s": 382.4,
+        "log": "/tmp/factory-flow/de2e3339-aee8-4746-acf3-5fc4c88c3d51/c51e38ffe1e2-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "All 18 findings are addressed, only the 10 in-scope files changed, the anchors resolve (PROPERTIES.md#imager-agent, CCD_DRIVER_SAVED_IMAGES.md#subfolders), and git diff --check is clean. I verified these against the worktree code and found them correct: %t/%nt, %N/%-N/%.N, %d, %h, %J, %I/%nI; the download list (case-sensitive last-extension filter, ._ and zero-size files, the 128-character name limit, the 4095 cap, 4 levels, hidden folders, the rebuild triggers, the incremental add, removal of emptied folders up to DIR); the Canon rejection at indigo_ptp_canon.c:1284; the sequencer statements (normalize_subdir refusals, the sandbox clear with OK state, set_directory sending only DIR so SUBDIR stays); the scheduler statements (291 entries in cases[], the three camera-without-SUBDIR cases in exec.c data_directory, scheduler_base_valid accepting any absolute BASE, migration only with SUBDIR and only when the part after DIR is a valid relative BASE, the five new folder tests, and log_of_an_earlier_version as described). Two concrete inaccuracies need fixing. (1) The example SUBDIR 'a:b/M,31' in CCD_DRIVER_SAVED_IMAGES.md:102 and PROPERTIES.md:74 does not save into 'a_b/M_31'. normalize_subdir() (indigo_ccd_driver.c:576) treats a letter followed by ':' as a drive letter, so the camera refuses it with ALERT, which contradicts the next sentence of both docs. Use an example whose ':' is not the second character, e.g. 'obj:a/M,31' saves into 'obj_a/M_31'. (2) The new indigo_process_dslr_image() comment in indigo_ccd_driver.h says the suffix is the extension of the saved file and the BLOB format unless a JPEG is converted (RAW or AVI streaming). In fact, with CCD_IMAGE_FORMAT FITS or XISF every camera file goes through libraw to FITS/XISF, and with RAW a non-JPEG file also goes through libraw to .raw. In all those cases the suffix is not used. It is the saved extension and BLOB format only with NATIVE, or NATIVE_AVI except a streamed JPEG, which becomes .avi. Reword the exception to match.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "430ff6d9d004bd36d198a79d016f97c31cc50b19",
+        "tree": "8ca461fc4d6a36d8ec3c2fe450bc3f69964d9129",
+        "at": "2026-12-09T21:00:38.884784Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of 430ff6d9d..e5d8e80a5 (tree c51e38ffe): all items verified against the code. (1) SUBDIR example obj:a/M,31 -> obj_a/M_31: normalize_subdir only refuses alpha+':' at [0..1] (here 'o','b'), segments 'obj:a' and 'M,31' sanitized by local_folder()/sanitize() to obj_a and M_31; no old a:b example left. (2) indigo_process_dslr_image comment matches the branches: RAW+.jpeg decoded to .raw; FITS/XISF/RAW otherwise via libraw -> indigo_process_image (RAW -> .raw); DSLR drivers resize CCD_IMAGE_FORMAT to 5 items so the remaining case is NATIVE/NATIVE_AVI (items 3/4), where standard_suffix is the file extension and blob.format, streamed JPEG with NATIVE_AVI -> .avi. (a) expand_file_name_pattern comment matches sanitize() allowed set and the folder-only sanitize(replacement); local_folder sanitizes literal segments before expansion. (b) commands.c comment and Alert match scheduler_base_valid (absolute_path() || scheduler_relative_base()); no test or doc asserts the old Alert text (tests only check ALERT state). (c) SCHEDULER.md:1318 correct: handler copies the request as is, base_folder_is_a_subfolder_prefix asserts the item keeps 'archive\\\\night//' while SUBDIR is sent as archive/night/...; migration overwriting an absolute BASE is covered by the next bullet. (d) revision date 09.12.2026. Non-blocking notes: the C comment writes the allowed set in bracket form '[A-Za-z0-9 -_.()[]{}+=@#$%&!~^]', which read as a regex class would make ' -_' a range; the .avi exception changes standard_suffix only inside the local-save branch, so with CLIENT-only upload the BLOB format stays .jpeg (with BOTH it becomes .avi) - the header comment does not distinguish this.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e5d8e80a5dff7a47bc5e0886003f9de714cdb9a4",
+        "tree": "c51e38ffe1e23a54e043ad0c3b33442a952c312e",
+        "at": "2026-12-09T21:26:24.476512Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-09T21:18:02.526845Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): fix in this ticket too: (a) the expand_file_name_pattern() comment in indigo_ccd_driver.c: every character outside the allowed set becomes '_' in a folder, not only '/' and '\\'; (b) the comment and Alert text at indigo_agent_scheduler_commands.c ~:1000: any absolute BASE is accepted, only an invalid relative BASE is refused (text only, no behaviour change); (c) SCHEDULER.md:1318: the BASE item keeps the value as set, only the SUBDIR prefix it sends is normalized and sanitized; (d) update the revision date of CCD_DRIVER_SAVED_IMAGES.md.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T21:28:15.731929Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): notes, not fixed: the expand_file_name_pattern() comment writes the allowed set as [A-Za-z0-9 -_.()...], which read as a regex class makes ' -_' a range; the indigo_process_dslr_image() comment does not say that the .avi format applies only when the frame is also saved on the server (CLIENT-only upload keeps .jpeg).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "452707edb8bfe95a221090be6317727bc3cc6311",
+      "tree": "c51e38ffe1e23a54e043ad0c3b33442a952c312e",
+      "base": "image_download",
+      "at": "2026-12-09T21:28:16.017895Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-09T20:43:26.471189Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-09T20:43:30.957988Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2564105.152,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 4
+    }
+  },
+  "journal": {
+    "entries": 49,
+    "sha256": "ec131c31e29c9f639e112736c08535745e8543d81e7fc56b6586509c9bf4d5f7"
+  }
+}
