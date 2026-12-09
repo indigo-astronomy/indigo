@@ -42,6 +42,7 @@ UNIT_TESTS = \
 	$(UNIT_BUILD)/test_rgb48 \
 	$(UNIT_BUILD)/test_ccd_fits_header \
 	$(UNIT_BUILD)/test_ccd_local_subdir \
+	$(UNIT_BUILD)/test_ccd_dslr_raw \
 	$(UNIT_BUILD)/test_image_math \
 	$(UNIT_BUILD)/test_core_text_bounds \
 	$(UNIT_BUILD)/test_align_math \
@@ -4111,6 +4112,9 @@ $(UNIT_BUILD)/test_ccd_fits_header: unit/test_ccd_fits_header.c test_runner.h $(
 	$(CC) $(TEST_CFLAGS) $< -o $@ $(TEST_LDFLAGS)
 
 $(UNIT_BUILD)/test_ccd_local_subdir: unit/test_ccd_local_subdir.c test_runner.h $(BUILD_LIB)/libindigo.a | $(UNIT_BUILD)
+	$(CC) $(TEST_CFLAGS) $< -o $@ $(TEST_LDFLAGS)
+
+$(UNIT_BUILD)/test_ccd_dslr_raw: unit/test_ccd_dslr_raw.c test_runner.h $(BUILD_LIB)/libindigo.a | $(UNIT_BUILD)
 	$(CC) $(TEST_CFLAGS) $< -o $@ $(TEST_LDFLAGS)
 
 $(UNIT_BUILD)/test_mount_alignment_load: unit/test_mount_alignment_load.c test_runner.h ../indigo_libs/indigo_mount_driver.c | $(UNIT_BUILD)

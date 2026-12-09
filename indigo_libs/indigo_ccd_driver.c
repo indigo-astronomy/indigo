@@ -2548,7 +2548,7 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			jpeg_destroy_decompress(&cinfo.pub);
 			//indigo_process_image(device, intermediate_image, frame_width, frame_height, components * 8, true, true, NULL, streaming);
 			indigo_raw_header *header = (indigo_raw_header *)((char*)image + FITS_HEADER_SIZE - sizeof(indigo_raw_header));
-			header->signature = INDIGO_RAW_RGB24;
+			header->signature = components == 1 ? INDIGO_RAW_MONO8 : INDIGO_RAW_RGB24;
 			header->width = frame_width;
 			header->height = frame_height;
 			if (CCD_UPLOAD_MODE_LOCAL_ITEM->sw.value || CCD_UPLOAD_MODE_BOTH_ITEM->sw.value) {
