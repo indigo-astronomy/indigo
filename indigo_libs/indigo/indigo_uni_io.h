@@ -383,7 +383,7 @@ INDIGO_EXTERN const char* indigo_uni_home_folder(void);
 
 INDIGO_EXTERN const char *indigo_uni_config_folder(void);
 
-/** Create folder.
+/** Create folder including missing parent folders, the path may end with a separator and may contain repeated separators.
  */
 INDIGO_EXTERN bool indigo_uni_mkdir(const char *path);
 

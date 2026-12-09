@@ -2617,19 +2617,23 @@ bool indigo_uni_mkdir(const char *path) {
 	}
 	for (; *p; p++) {
 		if (*p == INDIGO_PATH_SEPATATOR || *p == '/') {
-			*p = '\0';
+			// p > temp here, a leading separator is consumed above; a repeated separator adds no level
+			if (p[-1] != INDIGO_PATH_SEPATATOR) {
+				*p = '\0';
 #if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)
-			if (mkdir(temp, 0777) != 0 && errno != EEXIST) {
-				return false;
-			}
+				if (mkdir(temp, 0777) != 0 && errno != EEXIST) {
+					return false;
+				}
 #elif defined(INDIGO_WINDOWS)
-			if (_mkdir(temp) != 0 && errno != EEXIST) {
-				return false;
-			}
+				if (_mkdir(temp) != 0 && errno != EEXIST) {
+					return false;
+				}
 #else
 #pragma message ("TODO: indigo_uni_mkdir()")
 #endif
-			*p++ = INDIGO_PATH_SEPATATOR;
+			}
+			// the for statement advances p, so the separator is restored in place
+			*p = INDIGO_PATH_SEPATATOR;
 		}
 	}
 #if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)

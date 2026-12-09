@@ -35,6 +35,7 @@
 #include <sys/stat.h>
 #if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)
 #include <errno.h>
+#include <dirent.h>
 #endif
 
 #include <indigo/indigo_bus.h>
@@ -794,6 +795,89 @@ static void is_creatable_accepts_folders_below_a_writable_ancestor(void) {
 	ASSERT_TRUE(relative || access(".", W_OK) != 0);
 	ASSERT_TRUE(is_root || !root);
 }
+
+// Appends the relative path of every entry below base, depth first in directory order, one per line.
+static void mkdir_list_tree(const char *base, const char *relative, char *list, size_t size) {
+	char folder[PATH_MAX];
+	snprintf(folder, sizeof(folder), "%s/%s", base, relative);
+	DIR *dir = opendir(folder);
+	if (dir == NULL) {
+		return;
+	}
+	char names[16][NAME_MAX + 1];
+	int count = 0;
+	struct dirent *entry;
+	while ((entry = readdir(dir)) != NULL && count < 16) {
+		if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, "..")) {
+			snprintf(names[count++], sizeof(names[0]), "%s", entry->d_name);
+		}
+	}
+	closedir(dir);
+	qsort(names, count, sizeof(names[0]), (int (*)(const void *, const void *))strcmp);
+	for (int i = 0; i < count; i++) {
+		char path[PATH_MAX];
+		if (snprintf(path, sizeof(path), "%s%s%s", relative, *relative ? "/" : "", names[i]) >= (int)sizeof(path)) {
+			continue;
+		}
+		size_t length = strlen(list);
+		snprintf(list + length, size - length, "%s\n", path);
+		mkdir_list_tree(base, path, list, size);
+	}
+}
+
+// Creates base/suffix with indigo_uni_mkdir() in a fresh temporary folder and returns the tree below it.
+static bool mkdir_in_fresh_folder(const char *suffix, char *tree, size_t size) {
+	char base[] = "/tmp/indigo_mkdir_XXXXXX";
+	if (mkdtemp(base) == NULL) {
+		return false;
+	}
+	char path[PATH_MAX];
+	snprintf(path, sizeof(path), "%s%s", base, suffix);
+	bool result = indigo_uni_mkdir(path);
+	*tree = '\0';
+	mkdir_list_tree(base, "", tree, size);
+	snprintf(path, sizeof(path), "rm -rf '%s'", base);
+	return system(path) == 0 && result;
+}
+
+static void mkdir_creates_nested_path(void) {
+	char tree[1024];
+	ASSERT_TRUE(mkdir_in_fresh_folder("/a/b/c", tree, sizeof(tree)));
+	ASSERT_STREQ("a\na/b\na/b/c\n", tree);
+}
+
+static void mkdir_accepts_trailing_separator(void) {
+	char tree[1024];
+	ASSERT_TRUE(mkdir_in_fresh_folder("/a/b/c/", tree, sizeof(tree)));
+	ASSERT_STREQ("a\na/b\na/b/c\n", tree);
+}
+
+static void mkdir_accepts_repeated_separators(void) {
+	char tree[1024];
+	ASSERT_TRUE(mkdir_in_fresh_folder("//a///b//c//", tree, sizeof(tree)));
+	ASSERT_STREQ("a\na/b\na/b/c\n", tree);
+}
+
+static void mkdir_accepts_existing_path(void) {
+	char base[] = "/tmp/indigo_mkdir_XXXXXX";
+	ASSERT_TRUE(mkdtemp(base) != NULL);
+	char path[PATH_MAX];
+	snprintf(path, sizeof(path), "%s/a/b", base);
+	bool created = indigo_uni_mkdir(path);
+	bool again = indigo_uni_mkdir(path);
+	snprintf(path, sizeof(path), "%s/a/b/", base);
+	bool again_with_separator = indigo_uni_mkdir(path);
+	bool base_again = indigo_uni_mkdir(base);
+	char tree[1024] = "";
+	mkdir_list_tree(base, "", tree, sizeof(tree));
+	snprintf(path, sizeof(path), "rm -rf '%s'", base);
+	ASSERT_EQ_INT(0, system(path));
+	ASSERT_TRUE(created);
+	ASSERT_TRUE(again);
+	ASSERT_TRUE(again_with_separator);
+	ASSERT_TRUE(base_again);
+	ASSERT_STREQ("a\na/b\n", tree);
+}
 #endif
 
 int main(void) {
@@ -815,6 +899,10 @@ int main(void) {
 		{ "legacy_printf_sends_output_longer_than_its_buffer", legacy_printf_sends_output_longer_than_its_buffer },
 		{ "legacy_printf_sends_short_output_unchanged", legacy_printf_sends_short_output_unchanged },
 		{ "is_creatable_accepts_folders_below_a_writable_ancestor", is_creatable_accepts_folders_below_a_writable_ancestor },
+		{ "mkdir_creates_nested_path", mkdir_creates_nested_path },
+		{ "mkdir_accepts_trailing_separator", mkdir_accepts_trailing_separator },
+		{ "mkdir_accepts_repeated_separators", mkdir_accepts_repeated_separators },
+		{ "mkdir_accepts_existing_path", mkdir_accepts_existing_path },
 #endif
 		{ "wait_for_data_continues_after_signal", wait_for_data_continues_after_signal },
 		{ "wait_for_data_keeps_timeout_after_signal", wait_for_data_keeps_timeout_after_signal },
