@@ -220,6 +220,8 @@
 | | | **CCD_LOCAL_MODE** | | **new!** |
 | | | | DIR | |
 | | | | PREFIX | |
+| | | | OBJECT | |
+| | | | SUBDIR | |
 | STREAMING_EXPOSURE | | **CCD_STREAMING** | | INDI Streaming property -&gt; INDIGO CCD Property |
 | | STREAMING_EXPOSURE_VALUE | | **EXPOSURE** | **rename!** |
 | | STREAMING_DIVISOR_VALUE | | | ? |

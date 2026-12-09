@@ -997,11 +997,12 @@ void command_handler(indigo_device *device, void *data) {
 			schedule_save(device);
 		}
 	} else if (indigo_property_match_changeable(DATA_DIR_PROPERTY, request)) {
-		// BASE is the SUBDIR prefix of the task folders; an absolute BASE of an earlier version is accepted and migrated or used in DIR when a task runs
+		// BASE is the SUBDIR prefix of the task folders; any absolute BASE (as an earlier version used) is accepted and migrated or used in DIR when a task runs,
+		// only a relative BASE with a '.' or '..' folder or with %nS, %I or %M is refused
 		indigo_item *base = indigo_get_item(request, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME);
 		if (base != NULL && !scheduler_base_valid(indigo_get_text_item_value(base))) {
 			DATA_DIR_PROPERTY->state = INDIGO_ALERT_STATE;
-			indigo_update_property(device, DATA_DIR_PROPERTY, "The base folder '%s' must be relative to the Imager Agent folder, without '.' or '..' and without %%nS, %%I or %%M", indigo_get_text_item_value(base));
+			indigo_update_property(device, DATA_DIR_PROPERTY, "The relative base folder '%s' must not have a '.' or '..' folder or %%nS, %%I or %%M", indigo_get_text_item_value(base));
 		} else {
 			indigo_property_copy_values(DATA_DIR_PROPERTY, request, false);
 			DATA_DIR_PROPERTY->state = INDIGO_OK_STATE;

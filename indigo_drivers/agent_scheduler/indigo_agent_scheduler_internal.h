@@ -493,7 +493,8 @@ extern void release_owner(indigo_device *device);
 extern void set_reason(indigo_device *device, const char *reason);
 extern bool request_stop(indigo_device *device, indigo_property_state state, const char *text);
 extern void capture_original(indigo_device *device);
-// whether AGENT_SCHEDULER_DATA_DIR.BASE is accepted: a SUBDIR prefix without a '.' or '..' folder and without %nS, %I or %M, or an absolute folder of an earlier version
+// whether AGENT_SCHEDULER_DATA_DIR.BASE is accepted: a relative SUBDIR prefix without a '.' or '..' folder and without %nS, %I or %M, or any absolute folder
+// (as an earlier version used, '..' included), which is migrated below DIR or used in DIR with a warning when a task folder is set
 extern bool scheduler_base_valid(const char *base);
 extern void stop_scheduler(indigo_device *device, indigo_property_state state, const char *message);
 extern void set_paused(indigo_device *device, bool paused, const char *message);

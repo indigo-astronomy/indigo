@@ -1573,7 +1573,8 @@ static bool render_file_name(const char *expanded, file_name_sequence *sequences
 
 #define MAX_FILE_NAME_SEQUENCES (PATH_MAX / 2)
 
-// appends the pattern expanded at current_time to expanded; in a folder pattern '/' separates folders, '/' and '\\' in every inserted value are mapped to '_'
+// appends the pattern expanded at current_time to expanded; in a folder pattern '/' separates folders and every character of an inserted value outside
+// [A-Za-z0-9 -_.()[]{}+=@#$%&!~^] is mapped to '_' ('/' and '\\' included), as local_folder() does with the literal text before the expansion,
 // and the counter and content placeholders %nS, %I and %M are handled as an unknown placeholder
 static bool expand_file_name_pattern(indigo_device *device, void *blob_value, long blob_size, time_t current_time, const char *pattern, bool folder, char *expanded, size_t capacity, file_name_sequence *sequences, size_t *sequence_count) {
 	struct tm gm_time_info, local_time_info;
