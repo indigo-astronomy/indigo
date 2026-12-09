@@ -2661,6 +2661,17 @@ bool indigo_uni_remove(const char *path) {
 	return false;
 }
 
+bool indigo_uni_rmdir(const char *path) {
+#if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)
+	return rmdir(path) == 0;
+#elif defined(INDIGO_WINDOWS)
+	return _rmdir(path) == 0;
+#else
+#pragma message ("TODO: indigo_uni_rmdir()")
+	return false;
+#endif
+}
+
 bool indigo_uni_is_readable(const char *path) {
 #if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)
 	if (access(path, R_OK) == 0) {
@@ -2899,6 +2910,95 @@ int indigo_uni_scandir(const char* folder, char ***list, bool (*filter)(const ch
 #else
 #pragma message ("TODO: indigo_uni_basename()")
 #endif
+}
+
+// 1 for a file or a link to a file, 2 for a folder that is not a link, 0 for anything else
+static int uni_tree_entry_type(const char *path) {
+#if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)
+	struct stat st;
+	if (lstat(path, &st) != 0) {
+		return 0;
+	}
+	if (S_ISDIR(st.st_mode)) {
+		return 2;
+	}
+	if (S_ISLNK(st.st_mode) && stat(path, &st) != 0) {
+		return 0;
+	}
+	return S_ISREG(st.st_mode) ? 1 : 0;
+#elif defined(INDIGO_WINDOWS)
+	DWORD attributes = GetFileAttributesA(path);
+	if (attributes == INVALID_FILE_ATTRIBUTES) {
+		return 0;
+	}
+	if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
+		return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) ? 0 : 2;
+	}
+	return 1;
+#else
+#pragma message ("TODO: uni_tree_entry_type()")
+	return 0;
+#endif
+}
+
+// root ends with a separator, relative is empty or a relative folder path ending with '/'
+static bool uni_scandir_tree(const char *root, const char *relative, bool (*filter)(const char *), int depth, int max_depth, int max_count, char ***list, int *count, int *size) {
+	char folder[PATH_MAX];
+	if (snprintf(folder, sizeof(folder), "%s%s", root, relative) >= (int)sizeof(folder)) {
+		return false;
+	}
+	char **names;
+	int name_count = indigo_uni_scandir(folder, &names, NULL);
+	if (name_count < 0) {
+		return false;
+	}
+	int *types = indigo_safe_malloc(sizeof(int) * (name_count + 1));
+	char path[PATH_MAX];
+	for (int i = 0; i < name_count; i++) {
+		types[i] = 0;
+		if (strcmp(names[i], ".") && strcmp(names[i], "..") && snprintf(path, sizeof(path), "%s%s", folder, names[i]) < (int)sizeof(path)) {
+			types[i] = uni_tree_entry_type(path);
+		}
+	}
+	for (int i = 0; i < name_count && *count < max_count; i++) {
+		if (types[i] == 1 && (filter == NULL || filter(names[i])) && snprintf(path, sizeof(path), "%s%s", relative, names[i]) < (int)sizeof(path)) {
+			if (*count >= *size) {
+				*size = *size ? 2 * *size : 64;
+				*list = indigo_safe_realloc(*list, sizeof(char *) * *size);
+			}
+			(*list)[(*count)++] = indigo_safe_malloc_copy(strlen(path) + 1, path);
+		}
+	}
+	for (int i = 0; i < name_count && *count < max_count && depth < max_depth; i++) {
+		if (types[i] == 2 && *names[i] != '.' && snprintf(path, sizeof(path), "%s%s/", relative, names[i]) < (int)sizeof(path)) {
+			uni_scandir_tree(root, path, filter, depth + 1, max_depth, max_count, list, count, size);
+		}
+	}
+	for (int i = 0; i < name_count; i++) {
+		indigo_safe_free(names[i]);
+	}
+	indigo_safe_free(names);
+	indigo_safe_free(types);
+	return true;
+}
+
+int indigo_uni_scandir_tree(const char *folder, char ***list, bool (*filter)(const char *), int max_depth, int max_count) {
+	char root[PATH_MAX];
+	size_t length = strlen(folder);
+	*list = NULL;
+	if (length == 0 || length + 2 > sizeof(root)) {
+		return -1;
+	}
+	strcpy(root, folder);
+	if (root[length - 1] != INDIGO_PATH_SEPATATOR && root[length - 1] != '/') {
+		root[length] = INDIGO_PATH_SEPATATOR;
+		root[length + 1] = '\0';
+	}
+	int count = 0, size = 0;
+	if (!uni_scandir_tree(root, "", filter, 0, max_depth, max_count, list, &count, &size)) {
+		return -1;
+	}
+	return count;
 }
 
 void indigo_uni_compress(char *name, char *in_buffer, unsigned in_size, unsigned char *out_buffer, unsigned *out_size) {

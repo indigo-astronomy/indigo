@@ -662,10 +662,10 @@ Source: `indigo_drivers/agent_guider/indigo_agent_guider.c`.
 | AGENT_PAUSE_PROCESS | switch | no | PAUSE, PAUSE_WAIT, PAUSE_AFTER_TRANSIT | Pause modes for the active process. |
 | AGENT_ABORT_PROCESS | switch | no | ABORT | Abort the current imager process. |
 | AGENT_PROCESS_FEATURES | switch | no | ENABLE_DITHERING, DITHER_AFTER_LAST_FRAME, PAUSE_AFTER_TRANSIT, APPLY_FILTER_OFFSETS, MACRO_MODE | Imager process behavior options. |
-| AGENT_IMAGER_DOWNLOAD_FILE | text | no | FILE | Select file to download. |
-| AGENT_IMAGER_DOWNLOAD_FILES | switch | no | REFRESH, dynamic file names | Downloadable image-cache files. |
+| AGENT_IMAGER_DOWNLOAD_FILE | text | no | FILE | Select file to download by its listed name (a path relative to CCD_LOCAL_MODE.DIR). |
+| AGENT_IMAGER_DOWNLOAD_FILES | switch | no | REFRESH, dynamic relative file names | Downloadable files of the tree under CCD_LOCAL_MODE.DIR. |
 | AGENT_IMAGER_DOWNLOAD_IMAGE | blob | yes | IMAGE | Downloaded image data. |
-| AGENT_IMAGER_DELETE_FILE | text | no | FILE | Delete image-cache file. |
+| AGENT_IMAGER_DELETE_FILE | text | no | FILE | Delete a file by its listed name (a path relative to CCD_LOCAL_MODE.DIR). |
 | AGENT_IMAGER_DISK_USAGE | number | yes | TOTAL, USED, FREE | Image-cache disk usage. |
 | AGENT_WHEEL_FILTER | switch | no | dynamic filter slots | Agent-side filter selection. |
 | AGENT_FOCUSER_CONTROL | switch | no | FOCUS_IN, FOCUS_OUT | Agent-side focuser manual control. |
@@ -676,6 +676,8 @@ Source: `indigo_drivers/agent_guider/indigo_agent_guider.c`.
 | AGENT_IMAGER_BREAKPOINT | switch | no | PRE_BATCH, PRE_CAPTURE, POST_CAPTURE, PRE_DELAY, POST_DELAY, POST_BATCH | Breakpoints for scripted imaging flows. |
 | AGENT_IMAGER_RESUME_CONDITION | switch | no | TRIGGER, BARRIER | Resume condition after a breakpoint. |
 | AGENT_IMAGER_BARRIER_STATE | light | yes | dynamic breakpoint names | Barrier state for paused imaging flows. |
+
+AGENT_IMAGER_DOWNLOAD_FILES lists the image files of the tree under CCD_LOCAL_MODE.DIR (taken with a trailing separator when DIR has none), at most 4 folders deep and at most 4095 files (with REFRESH the list stays within the protocol item limit of 4096 items of a client request); the files of a folder come before those of its subfolders. A file is listed when its last extension is, case sensitive, one of `fits`, `xisf`, `raw`, `jpeg`, `tiff`, `tif`, `avi`, `ser`, `nef`, `nrw`, `arw`, `srf`, `sr2`, `srw`, `cr2`, `cr3`, `crw`, `raf`, `orf`, `rw2`, `pef`, `dng`, `hif`, `heic`, `heif`: the formats the CCD driver writes and the camera native files it saves with the lower case suffix of the camera file. `x.crash`, `f.cr`, `f.crt`, `notes.fits.txt`, `photo.jpg` (INDIGO saves JPEG as `.jpeg`) and `IMG_1.PEF` are not listed, nor are AppleDouble files (names starting with `._`) and files of zero size. Hidden folders (starting with '.') and symbolic links to folders are not entered, and a file whose relative name has 128 or more characters is not listed (a log message names it). An item name is the path of the file relative to DIR with '/' as separator, for example `M31/IMAGE_001.fits`; a file directly in DIR keeps its bare name. AGENT_IMAGER_DOWNLOAD_FILE and AGENT_IMAGER_DELETE_FILE accept only a listed name and refuse a name starting with a separator or containing a `..` segment (ALERT). Deleting a file also removes the folders it left empty, up to but not including DIR. The list is rebuilt by REFRESH, by a change of CCD_LOCAL_MODE.DIR (not of its other items), after streaming, after a deleted file and when CCD_LOCAL_MODE is deleted (the list is then empty); a frame the camera saved under DIR is added to it without a rescan. Frames saved outside DIR, for example while DIR pointed elsewhere, are not downloadable through the agent. AGENT_IMAGER_DISK_USAGE is the usage of the volume of DIR.
 
 Source: `indigo_drivers/agent_imager/indigo_agent_imager.c`.
 
