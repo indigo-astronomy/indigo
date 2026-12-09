@@ -25,7 +25,7 @@
  \file indigo_agent_imager.c
  */
 
-#define DRIVER_VERSION 0x03000049
+#define DRIVER_VERSION 0x0300004A
 #define DRIVER_NAME	"indigo_agent_imager"
 
 #include <stdio.h>
@@ -2585,8 +2585,9 @@ static bool image_filter(const char *name) {
 		return false;
 	}
 	// only the last extension counts (case sensitive): the formats the CCD driver writes and the camera native files indigo_process_dslr_image()
-	// saves with the lower case suffix of the camera file (Canon, Nikon, Sony, Samsung, Fuji, Olympus, Panasonic, Pentax, Leica, HEIF)
-	static const char *extensions[] = { "fits", "xisf", "raw", "jpeg", "tiff", "tif", "avi", "ser", "nef", "nrw", "arw", "srf", "sr2", "srw", "cr2", "cr3", "crw", "raf", "orf", "rw2", "pef", "dng", "hif", "heic", "heif" };
+	// saves with the lower case suffix of the camera file (Canon, Nikon, Sony, Samsung, Fuji, Olympus, Panasonic, Pentax, Leica, HEIF),
+	// and "bin", a camera file whose name had no extension, saved by the PTP driver as the camera delivered it (format unknown)
+	static const char *extensions[] = { "fits", "xisf", "raw", "jpeg", "tiff", "tif", "avi", "ser", "nef", "nrw", "arw", "srf", "sr2", "srw", "cr2", "cr3", "crw", "raf", "orf", "rw2", "pef", "dng", "hif", "heic", "heif", "bin" };
 	const char *extension = strrchr(name, '.');
 	if (extension == NULL) {
 		return false;

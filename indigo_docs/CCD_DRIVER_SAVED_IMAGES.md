@@ -19,7 +19,7 @@ In INDIGO, saving images from the camera driver is controlled by two separate pr
 
 * **CCD_LOCAL_MODE** - This property sets the path and the file name template of the driver saved copy of the image. It has four items:
 	- **DIR** - the directory where the image will be saved. It does not have to exist: it is accepted when it can be created, and it is created, with any missing parent folders, when the first image is saved. A sandboxed build creates no folders, there **DIR** must be an existing writable folder.
-	- **PREFIX** - the file name prefix or the file name template. There are two ways to provide the filename template. The first is the legacy, INDI style, where you can provide a prefix and a file number placeholder. The second is more complex with various placeholders. The image format extension is automatically appended.
+	- **PREFIX** - the file name prefix or the file name template. There are two ways to provide the filename template. The first is the legacy, INDI style, where you can provide a prefix and a file number placeholder. The second is more complex with various placeholders. The image format extension is automatically appended. A DSLR image saved in the camera's own format gets the lower case extension of the camera file name, cut to 15 characters including the dot; a file name without an extension saves without one, and the PTP driver saves such a camera file with ".bin". A ".bin" file is a camera file whose name had no extension, saved as the camera delivered it; its format is unknown. The Imager Agent lists it for download.
 	- **OBJECT** - the object name %o expands to this value.
 	- **SUBDIR** - an optional subfolder template relative to **DIR**, see [Subfolders](#subfolders). Empty (the default) saves into **DIR**.
 

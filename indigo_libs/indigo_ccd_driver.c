@@ -2503,8 +2503,11 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			CCD_CONTEXT->last_report = start;
 		}
 	}
-	char standard_suffix[16];
-	strncpy(standard_suffix, suffix, sizeof(standard_suffix));
+	// a NULL suffix (a camera file name without an extension) is an empty one, a longer suffix is cut to 15 characters
+	char standard_suffix[16] = { 0 };
+	if (suffix != NULL) {
+		strncpy(standard_suffix, suffix, sizeof(standard_suffix) - 1);
+	}
 	for (char *pnt = standard_suffix; *pnt; pnt++) {
 		*pnt = tolower(*pnt);
 	}

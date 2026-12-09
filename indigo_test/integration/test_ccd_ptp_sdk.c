@@ -85,6 +85,9 @@ static atomic_int sony_bounds_done;
 static bool canon_transfer_large;
 static atomic_int canon_transfer_received, canon_transfer_first_request, canon_transfer_protocol_errors;
 static char canon_transfer_blob_format[16];
+// The name GetObjectInfo reports for a plain image and the format of the last published image.
+static const char *object_filename = "FAKE.JPG";
+static char blob_format[INDIGO_NAME_SIZE];
 static atomic_int mirror_reject, mirror_writes, mirror_value;
 // 1 = DeviceBusy for a DriveMode write of the value the camera already has.
 static atomic_int drive_reject, drive_writes;
@@ -718,7 +721,7 @@ static void prepare(fake_camera *c) {
 		uint8_t *size = p + 8;
 		word32(&size, (nikon_dual_profile && arg == 2 ? dng_size : jpeg_size) + object_info_delta);
 		p += 52;
-		string(&p, nikon_dual_profile && arg == 2 ? "FAKE.DNG" : sony_dual_order && ((sony_memory_objects == 2) == (sony_dual_order == 1)) ? "FAKE.ARW" : "FAKE.JPG");
+		string(&p, nikon_dual_profile && arg == 2 ? "FAKE.DNG" : sony_dual_order && ((sony_memory_objects == 2) == (sony_dual_order == 1)) ? "FAKE.ARW" : object_filename);
 		if (object_info_short) {
 			p = c->input + 20;
 		}
@@ -1224,6 +1227,7 @@ static indigo_result image_update(indigo_client *client, indigo_device *device, 
 		atomic_fetch_add(&preview_blobs, 1);
 	}
 	if (!strcmp(property->name, CCD_IMAGE_PROPERTY_NAME) && property->state == INDIGO_OK_STATE && property->count && property->items->blob.value) {
+		snprintf(blob_format, sizeof(blob_format), "%s", property->items->blob.format);
 		atomic_fetch_add(&blobs, 1);
 		if (canon_transfer_event) {
 			snprintf(canon_transfer_blob_format, sizeof(canon_transfer_blob_format), "%s", property->items->blob.format);
@@ -1276,6 +1280,7 @@ static void reset_fake(uint16_t vendor, uint16_t product) {
 	atomic_store(&canon_transfer_first_request, 0);
 	atomic_store(&canon_transfer_protocol_errors, 0);
 	canon_transfer_blob_format[0] = 0;
+	blob_format[0] = 0;
 	atomic_store(&mirror_reject, 0);
 	atomic_store(&mirror_writes, 0);
 	atomic_store(&mirror_value, 0);
@@ -1445,6 +1450,7 @@ static void end_profile(void) {
 	canon_transfer_event = 0;
 	canon_transfer_format = 0xB108;
 	canon_transfer_filename = "IMG_778.CR3";
+	object_filename = "FAKE.JPG";
 	canon_transfer_fault = 0;
 	canon_transfer_large = false;
 	device_info_fault = descriptor_fault = canon_custom_func_fault = object_info_delta = 0;
@@ -1514,6 +1520,25 @@ static void sony_exposure(void) {
 
 static void olympus_exposure(void) {
 	profile(0x07b4, 0x0136);
+}
+
+// A camera file name without an extension is published with the driver's default suffix instead of crashing the driver.
+static void no_extension_exposure(uint16_t vendor, uint16_t product) {
+	object_filename = "FAKE";
+	profile(vendor, product);
+	ASSERT_STREQ(".bin", blob_format);
+}
+
+static void nikon_no_extension(void) {
+	no_extension_exposure(0x04b0, 0x0421);
+}
+
+static void fuji_no_extension(void) {
+	no_extension_exposure(0x04cb, 0x02bf);
+}
+
+static void sony_no_extension(void) {
+	no_extension_exposure(0x054c, 0x0d18);
 }
 
 enum { SC_STREAM, SC_ABORT, SC_START_ERROR, SC_TIMEOUT, SC_RECONNECT, SC_BAD_RESPONSE, SC_UNPLUG, SC_DISCONNECT, SC_STREAM_ERROR, SC_STREAM_BAD };
@@ -4102,6 +4127,9 @@ int main(void) {
 		{ "fuji_exposure", fuji_exposure },
 		{ "sony_exposure", sony_exposure },
 		{ "olympus_exposure", olympus_exposure },
+		{ "nikon_no_extension", nikon_no_extension },
+		{ "fuji_no_extension", fuji_no_extension },
+		{ "sony_no_extension", sony_no_extension },
 		{ "canon_stream", canon_stream },
 		{ "canon_abort", canon_abort },
 		{ "canon_start_error", canon_start_error },

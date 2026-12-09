@@ -1007,7 +1007,7 @@ static void download_filter_and_folder_separator(void) {
 	const char payload[] = "INDIGO separator payload";
 	ASSERT_TRUE(write_tree_file(root, "frame.fits", "frame"));
 	ASSERT_TRUE(write_tree_file(root, "raw.cr2", "raw"));
-	const char *camera_suffixes[] = { "fits", "xisf", "raw", "jpeg", "tiff", "tif", "avi", "ser", "nef", "nrw", "arw", "srf", "sr2", "srw", "raf", "cr3", "crw", "orf", "rw2", "pef", "dng", "hif", "heic", "heif" };
+	const char *camera_suffixes[] = { "fits", "xisf", "raw", "jpeg", "tiff", "tif", "avi", "ser", "nef", "nrw", "arw", "srf", "sr2", "srw", "raf", "cr3", "crw", "orf", "rw2", "pef", "dng", "hif", "heic", "heif", "bin" };
 	char camera_name[64];
 	for (int i = 0; i < ARRAY_SIZE(camera_suffixes); i++) {
 		snprintf(camera_name, sizeof(camera_name), "camera.%s", camera_suffixes[i]);
@@ -1039,6 +1039,7 @@ static void download_filter_and_folder_separator(void) {
 		ASSERT_TRUE(write_tree_file(root, family_not_listed[i], "family"));
 	}
 	ASSERT_TRUE(write_tree_file(root, "x.crash", "not an image"));
+	ASSERT_TRUE(write_tree_file(root, "x.binx", "not an image"));
 	ASSERT_TRUE(write_tree_file(root, "notes.fits.txt", "not an image"));
 	ASSERT_TRUE(write_tree_file(root, "UPPER.CR2", "case sensitive as before"));
 	ASSERT_TRUE(write_tree_file(root, "sub/y.fits", payload));
@@ -1050,6 +1051,7 @@ static void download_filter_and_folder_separator(void) {
 	ASSERT_TRUE(wait_listed("frame.fits"));
 	ASSERT_TRUE(listed("raw.cr2"));
 	ASSERT_TRUE(not_listed("x.crash"));
+	ASSERT_TRUE(not_listed("x.binx"));
 	ASSERT_TRUE(not_listed("notes.fits.txt"));
 	ASSERT_TRUE(not_listed("UPPER.CR2"));
 	for (int i = 0; i < ARRAY_SIZE(camera_suffixes); i++) {
