@@ -70,16 +70,17 @@ bool indigo_stop_serving(const char *prefix, const char *path);
 
 Build the URL by percent-encoding everything except unreserved characters (`A-Z a-z 0-9 - . _ ~`) and `/`. The server decodes `%HH` once; `+` is not decoded to a space.
 
-POSIX prefixes start with `/`, so their URLs contain a double slash. The leading slash may also be encoded as `%2F`:
+The leading `/` of a POSIX prefix is normally left out, because the `/` after `files` stands for it. Writing it as a double slash or encoding it as `%2F` is accepted as well, so the first three URLs below address the same file:
 
 ```
+/files/Users/peter/indigo_image_cache/M31_0001.fits
 /files//Users/peter/indigo_image_cache/M31_0001.fits
 /files/%2FUsers/peter/indigo_image_cache/M31_0001.fits
-/files//Users/peter/indigo_image_cache/M31%20%2350.fits
+/files/Users/peter/indigo_image_cache/M31%20%2350.fits
 /files/C:/Users/peter/indigo_image_cache/M31_0001.fits
 ```
 
-The target is looked up in the list: for GET, a target equal to a record prefix returns that prefix's listing; otherwise it must equal `prefix + path` of a record.
+The target is looked up in the list: for GET, a target equal to a record prefix returns that prefix's listing; otherwise it must equal `prefix + path` of a record. When the decoded target does not start with `/` and matches nothing as written, it is looked up once more with a leading `/`. Windows prefixes such as `C:/` match as written.
 
 ## Endpoints
 
@@ -148,10 +149,10 @@ The server answers HTTP only when the first request on a connection starts with 
 # list prefixes
 curl http://localhost:7624/files
 # list the files of a prefix
-curl 'http://localhost:7624/files//Users/peter/indigo_image_cache/'
+curl 'http://localhost:7624/files/Users/peter/indigo_image_cache/'
 # download a file, then check whether it changed
-curl -OJ 'http://localhost:7624/files//Users/peter/indigo_image_cache/M31_0001.fits'
-curl -i -H 'If-None-Match: "4087a37f68ca9356b6c619fdb669a288"' 'http://localhost:7624/files//Users/peter/indigo_image_cache/M31_0001.fits'
+curl -OJ 'http://localhost:7624/files/Users/peter/indigo_image_cache/M31_0001.fits'
+curl -i -H 'If-None-Match: "4087a37f68ca9356b6c619fdb669a288"' 'http://localhost:7624/files/Users/peter/indigo_image_cache/M31_0001.fits'
 # delete it on the server
-curl -X DELETE 'http://localhost:7624/files//Users/peter/indigo_image_cache/M31_0001.fits'
+curl -X DELETE 'http://localhost:7624/files/Users/peter/indigo_image_cache/M31_0001.fits'
 ```

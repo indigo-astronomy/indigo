@@ -852,6 +852,51 @@ static void percent_decoding(void) {
 	ASSERT_TRUE(!strncmp(response.body, expected, strlen(expected)));
 }
 
+// /files/ + prefix + path with the leading '/' of the POSIX prefix left out (/files/tmp/... instead of /files//tmp/...)
+static void single_slash_url(const char *prefix, const char *path, char *url, size_t capacity) {
+	file_url(prefix, path, url, capacity);
+	ASSERT_TRUE(!strncmp(url, "/files//", 8));
+	memmove(url + 7, url + 8, strlen(url + 8) + 1);
+}
+
+static void single_slash_form(void) {
+	ASSERT_TRUE(use_server(0));
+	reset_list();
+	char prefix[PATH_MAX], url[PATH_MAX * 3], file_name[PATH_MAX], md5[33], expected[PATH_MAX * 2], request[PATH_MAX * 4];
+	long long size = 0;
+	data_dir("single slash", prefix, sizeof(prefix));
+	make_file(prefix, "a.fits", 600, 4);
+	make_file(prefix, "b.fits", 300, 5);
+	ASSERT_TRUE(indigo_start_serving(prefix, "a.fits"));
+	ASSERT_TRUE(indigo_start_serving(prefix, "b.fits"));
+	single_slash_url(prefix, "", url, sizeof(url));
+	ASSERT_TRUE(get(url, NULL, &response));
+	ASSERT_EQ_INT(200, response.status);
+	snprintf(file_name, sizeof(file_name), "%sa.fits", prefix);
+	ASSERT_TRUE(describe_file(file_name, md5, &size));
+	snprintf(expected, sizeof(expected), "a.fits\t600\t%s\n", md5);
+	ASSERT_TRUE(!strncmp(response.body, expected, strlen(expected)));
+	single_slash_url(prefix, "a.fits", url, sizeof(url));
+	ASSERT_TRUE(get(url, NULL, &response));
+	ASSERT_EQ_INT(200, response.status);
+	ASSERT_EQ_INT(600, response.body_length);
+	ASSERT_EQ_INT(pattern_byte(0, 4), (unsigned char)response.body[0]);
+	single_slash_url(prefix, "unknown.fits", url, sizeof(url));
+	ASSERT_TRUE(get(url, NULL, &response));
+	ASSERT_EQ_INT(404, response.status);
+	single_slash_url(prefix, "../single slash/a.fits", url, sizeof(url));
+	ASSERT_TRUE(get(url, NULL, &response));
+	ASSERT_EQ_INT(400, response.status);
+	single_slash_url(prefix, "b.fits", url, sizeof(url));
+	snprintf(request, sizeof(request), "DELETE %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", url);
+	ASSERT_TRUE(exchange(request, &response, NULL));
+	ASSERT_EQ_INT(204, response.status);
+	snprintf(file_name, sizeof(file_name), "%sb.fits", prefix);
+	ASSERT_FALSE(path_exists(file_name));
+	ASSERT_FALSE(has_record(read_list(), prefix, "b.fits"));
+	ASSERT_TRUE(listed(prefix, "a.fits"));
+}
+
 static void traversal_and_malformed_targets(void) {
 	ASSERT_TRUE(use_server(0));
 	reset_list();
@@ -1306,6 +1351,7 @@ int main(void) {
 		{ "missing_file_cleans_record", missing_file_cleans_record },
 		{ "delete_file", delete_file },
 		{ "percent_decoding", percent_decoding },
+		{ "single_slash_form", single_slash_form },
 		{ "traversal_and_malformed_targets", traversal_and_malformed_targets },
 		{ "symlink_outside_prefix_forbidden", symlink_outside_prefix_forbidden },
 		{ "unregistered_file_not_served", unregistered_file_not_served },

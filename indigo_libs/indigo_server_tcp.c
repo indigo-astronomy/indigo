@@ -913,19 +913,30 @@ static bool serve_files(indigo_uni_handle *handle, indigo_uni_handle **file_hand
 			text = files_listing(&list, NULL, &text_length);
 		}
 	} else {
-		for (int i = 0; i < list.count && !delete && text == NULL; i++) {
-			if (!strcmp(list.records[i].prefix, decoded)) {
-				text = files_listing(&list, decoded, &text_length);
+		// The target is matched as written first; POSIX prefixes start with '/', so /files/Users/... is retried as /Users/...
+		char candidate[BUFFER_SIZE + 1];
+		snprintf(candidate, sizeof(candidate), "%s", decoded);
+		for (int attempt = 0; attempt < 2 && text == NULL && !found; attempt++) {
+			if (attempt == 1) {
+				if (*decoded == '/') {
+					break;
+				}
+				snprintf(candidate, sizeof(candidate), "/%s", decoded);
 			}
-		}
-		for (int i = 0; i < list.count && text == NULL && !found; i++) {
-			char joined[PATH_MAX];
-			files_join(list.records[i].prefix, list.records[i].path, joined, sizeof(joined));
-			if (!strcmp(joined, decoded)) {
-				snprintf(prefix, sizeof(prefix), "%s", list.records[i].prefix);
-				snprintf(path, sizeof(path), "%s", list.records[i].path);
-				strcpy(md5, list.records[i].md5);
-				found = true;
+			for (int i = 0; i < list.count && !delete && text == NULL; i++) {
+				if (!strcmp(list.records[i].prefix, candidate)) {
+					text = files_listing(&list, candidate, &text_length);
+				}
+			}
+			for (int i = 0; i < list.count && text == NULL && !found; i++) {
+				char joined[PATH_MAX];
+				files_join(list.records[i].prefix, list.records[i].path, joined, sizeof(joined));
+				if (!strcmp(joined, candidate)) {
+					snprintf(prefix, sizeof(prefix), "%s", list.records[i].prefix);
+					snprintf(path, sizeof(path), "%s", list.records[i].path);
+					strcpy(md5, list.records[i].md5);
+					found = true;
+				}
 			}
 		}
 	}
