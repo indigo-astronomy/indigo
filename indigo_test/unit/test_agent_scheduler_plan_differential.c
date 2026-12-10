@@ -28,7 +28,10 @@
 // and the previous plan passed with its starts, as an order alone, perturbed
 // or after a change of the tasks. Both must return the same runs, starts and
 // decision, bit for bit; the test also checks that every treatment of the
-// previous plan and every result was reached. Every task gets the lookahead
+// previous plan and every result was reached. Some of them are rare, and tiny
+// floating-point differences between platforms change which random nights reach
+// them, so when NIGHTS nights leave one below its minimum the test goes on with
+// further seeded nights, at most MAX_NIGHTS. Every task gets the lookahead
 // bonus the agent computes from its runnable nights (indigo_scheduler_lookahead_count()
 // on a 30-night grid) at LOOKAHEAD_WEIGHT 0, so the lookahead code runs and must
 // leave the plans unchanged. The same nights at the default weight 1 must change the
@@ -61,6 +64,7 @@
 #ifndef NIGHTS
 #define NIGHTS				250
 #endif
+#define MAX_NIGHTS		(40 * NIGHTS)
 #define STEPS					8
 #define MIN_HITS			3
 
@@ -325,10 +329,15 @@ static void change_tasks(void) {
 	}
 }
 
-static void run_nights(void) {
+// the nights from 0, at least min_nights and then, while reached() says not yet, up to max_nights; returns the number of nights
+static int run_nights(int min_nights, int max_nights, bool (*reached)(void)) {
 	static plan_result plan;
 	static scheduler_plan_run previous[MAX_RUNS];
-	for (int night = 0; night < NIGHTS; night++) {
+	int night;
+	for (night = 0; night < max_nights; night++) {
+		if (night >= min_nights && (reached == NULL || reached())) {
+			break;
+		}
 		random_state = (unsigned long long)night * 2654435761ULL + 20261204;
 		time_t now = random_now();
 		random_night(now);
@@ -407,6 +416,12 @@ static void run_nights(void) {
 			have_previous = chance(95);
 		}
 	}
+	return night;
+}
+
+// every treatment of the previous plan and every decision reached as often as test_visibility_matches_reference asserts
+static bool coverage_reached(void) {
+	return reference_hits.previous_none >= MIN_HITS && reference_hits.previous_failed >= MIN_HITS && reference_hits.previous_seed >= MIN_HITS && reference_hits.previous_repaired >= MIN_HITS && reference_hits.previous_exact >= MIN_HITS && reference_hits.kept_final >= MIN_HITS && reference_hits.kept_replaced >= MIN_HITS && reference_hits.kept_fewer_than_compact >= 1 && results[SCHEDULER_VISIBILITY_PLANNED] >= MIN_HITS && results[SCHEDULER_VISIBILITY_NOT_BETTER] >= MIN_HITS && results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT] >= MIN_HITS && results[SCHEDULER_VISIBILITY_TOO_LARGE] >= MIN_HITS;
 }
 
 static void test_visibility_matches_reference(void) {
@@ -416,8 +431,8 @@ static void test_visibility_matches_reference(void) {
 	memset(&reference_hits, 0, sizeof(reference_hits));
 	cases = mismatches = 0;
 	memset(results, 0, sizeof(results));
-	run_nights();
-	printf("    %d plans compared, %d differ\n", cases, mismatches);
+	int nights = run_nights(NIGHTS, MAX_NIGHTS, coverage_reached);
+	printf("    %d nights, %d plans compared, %d differ\n", nights, cases, mismatches);
 	printf("    previous plan: none %d, failed %d, seed %d, repaired %d, exact %d; kept %d, replaced by more runs %d, kept with fewer runs than COMPACT %d\n", reference_hits.previous_none, reference_hits.previous_failed, reference_hits.previous_seed, reference_hits.previous_repaired, reference_hits.previous_exact, reference_hits.kept_final, reference_hits.kept_replaced, reference_hits.kept_fewer_than_compact);
 	printf("    results: planned %d, not better %d, no arrangement %d, too large %d\n", results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE]);
 	ASSERT_EQ_INT(0, mismatches);
@@ -444,7 +459,7 @@ static void test_lookahead_changes_plans(void) {
 	lookahead_weight = 1;
 	cases = mismatches = value_changes = fewer_without_previous = 0;
 	memset(results, 0, sizeof(results));
-	run_nights();
+	run_nights(NIGHTS, NIGHTS, NULL);
 	lookahead_weight = 0;
 	printf("    %d plans at LOOKAHEAD_WEIGHT 1, %d with another value, %d with other runs or starts than the reference, %d with fewer runs than COMPACT without a kept plan\n", cases, value_changes, mismatches, fewer_without_previous);
 	printf("    results: planned %d, not better %d, no arrangement %d, too large %d\n", results[SCHEDULER_VISIBILITY_PLANNED], results[SCHEDULER_VISIBILITY_NOT_BETTER], results[SCHEDULER_VISIBILITY_NO_ARRANGEMENT], results[SCHEDULER_VISIBILITY_TOO_LARGE]);
