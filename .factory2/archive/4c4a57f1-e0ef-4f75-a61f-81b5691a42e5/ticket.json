@@ -1,0 +1,502 @@
+{
+  "schema_version": 1,
+  "ticket_id": "4c4a57f1-e0ef-4f75-a61f-81b5691a42e5",
+  "revision": 25,
+  "title": "indigo_test: test_agent_scheduler_plan_differential reaches its rare coverage cases on any platform instead of relying on one seed that misses them on Apple M3",
+  "description": "Reported failure of indigo_test/unit/test_agent_scheduler_plan_differential. Planner and reference agree (0 differ) for every seed tried, but visibility_matches_reference also asserts coverage counters reached by the seeded random nights: kept_fewer_than_compact >= 1 (hit exactly once with seed 20261204) and kept_replaced >= MIN_HITS (hit 4 times, MIN_HITS 3). With seeds 1-7 instead, 6 of 7 fail on these counters with 0 plan differences. Small floating-point differences in the sky model on another platform/compiler have the same effect. Fix the test so the coverage of rare cases does not depend on a single seed (e.g. continue generating nights, bounded, until every coverage counter reaches its minimum), keeping the full plan-vs-reference comparison. No planner change.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-10T22:18:05.583884Z",
+  "status": "closed",
+  "branch": "ticket/4c4a57f1-e0ef-4f75-a61f-81b5691a42e5",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f4cc873a-2c64-40a3-b0b6-320fba63a47f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T22:18:23.242915Z",
+          "last_activity_at": "2026-12-10T22:40:20.674016Z",
+          "ended_at": "2026-12-10T22:40:20.674016Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1317431.101,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T22:18:23.242915Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/4c4a57f1-e0ef-4f75-a61f-81b5691a42e5"
+        },
+        {
+          "at": "2026-12-10T22:40:20.674016Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1317431.101,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "b7fa0229-1551-4824-b3cd-f906024e6795",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "218e04d8-46df-455c-8db9-b6fdff2e787a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T22:40:20.674069Z",
+          "last_activity_at": "2026-12-10T22:45:16.271787Z",
+          "ended_at": "2026-12-10T22:45:16.271787Z",
+          "outcome": {
+            "summary": "No defects. run_nights() runs nights 0..min-1 unconditionally, then stops at the first night >= min where reached() is true, at most max_nights; returns the count run. Each night reseeds random_state from the night index and random_night() resets task/hook state, so night N is identical regardless of how many nights precede it, and extra nights only add to the counters. coverage_reached() mirrors all 12 coverage assertions of test_visibility_matches_reference exactly (same thresholds, kept_fewer_than_compact >= 1). No assertion was weakened; ASSERT_EQ_INT(0, mismatches) still applies to every compared plan. test_lookahead_changes_plans calls run_nights(NIGHTS, NIGHTS, NULL), so it runs the same nights 0..249 as before. Verified with scratch builds against the worktree build: the shipped seed gives output identical to master (1497 plans, same counters, 250 nights, ~10 s); seed 12 needs 1771 nights (~38 s) and passes with 0 differ; with coverage_reached() made unreachable the loop stops at MAX_NIGHTS = 10000 nights after ~174 s, a bounded failure case. Formatting: single-line calls, braces, tab-aligned define; git diff --check clean. Comments describe the behaviour correctly.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 295597.718,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T22:40:20.674069Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T22:45:16.271787Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "No defects. run_nights() runs nights 0..min-1 unconditionally, then stops at the first night >= min where reached() is true, at most max_nights; returns the count run. Each night reseeds random_state from the night index and random_night() resets task/hook state, so night N is identical regardless of how many nights precede it, and extra nights only add to the counters. coverage_reached() mirrors all 12 coverage assertions of test_visibility_matches_reference exactly (same thresholds, kept_fewer_than_compact >= 1). No assertion was weakened; ASSERT_EQ_INT(0, mismatches) still applies to every compared plan. test_lookahead_changes_plans calls run_nights(NIGHTS, NIGHTS, NULL), so it runs the same nights 0..249 as before. Verified with scratch builds against the worktree build: the shipped seed gives output identical to master (1497 plans, same counters, 250 nights, ~10 s); seed 12 needs 1771 nights (~38 s) and passes with 0 differ; with coverage_reached() made unreachable the loop stops at MAX_NIGHTS = 10000 nights after ~174 s, a bounded failure case. Formatting: single-line calls, braces, tab-aligned define; git diff --check clean. Comments describe the behaviour correctly."
+        }
+      ],
+      "result": {
+        "summary": "No defects. run_nights() runs nights 0..min-1 unconditionally, then stops at the first night >= min where reached() is true, at most max_nights; returns the count run. Each night reseeds random_state from the night index and random_night() resets task/hook state, so night N is identical regardless of how many nights precede it, and extra nights only add to the counters. coverage_reached() mirrors all 12 coverage assertions of test_visibility_matches_reference exactly (same thresholds, kept_fewer_than_compact >= 1). No assertion was weakened; ASSERT_EQ_INT(0, mismatches) still applies to every compared plan. test_lookahead_changes_plans calls run_nights(NIGHTS, NIGHTS, NULL), so it runs the same nights 0..249 as before. Verified with scratch builds against the worktree build: the shipped seed gives output identical to master (1497 plans, same counters, 250 nights, ~10 s); seed 12 needs 1771 nights (~38 s) and passes with 0 differ; with coverage_reached() made unreachable the loop stops at MAX_NIGHTS = 10000 nights after ~174 s, a bounded failure case. Formatting: single-line calls, braces, tab-aligned define; git diff --check clean. Comments describe the behaviour correctly.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 295597.718,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3ce977d2-91fa-4337-9ace-b5dcb3984c7b",
+      "event": "ticket/created",
+      "at": "2026-12-10T22:18:05.585777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "8e2401ff-1a06-4235-823f-f901f27fa330",
+      "event": "ticket/confirmed",
+      "at": "2026-12-10T22:18:08.947969Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "a46266ce-6ba0-4c8e-a5e4-0d576e30d782",
+      "event": "task/progress",
+      "at": "2026-12-10T22:18:23.243146Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Implementation started on branch ticket/4c4a57f1-e0ef-4f75-a61f-81b5691a42e5"
+    },
+    {
+      "event_id": "5bec119f-642c-4545-b664-0fe66941b496",
+      "event": "ticket/started",
+      "at": "2026-12-10T22:18:23.243857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/4c4a57f1-e0ef-4f75-a61f-81b5691a42e5",
+      "base": "master"
+    },
+    {
+      "event_id": "c6b35022-5120-48bd-914b-5900c7cbf290",
+      "event": "task/progress",
+      "at": "2026-12-10T22:18:29.615573Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Reworking coverage of rare cases in plan_differential test",
+      "attempt_id": "f4cc873a-2c64-40a3-b0b6-320fba63a47f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "39844fc4-8b27-42a4-9895-67c76eab828e",
+      "event": "task/progress",
+      "at": "2026-12-10T22:18:57.458421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Running the changed test with seeds 1-7 and the default seed"
+    },
+    {
+      "event_id": "016d4fc3-e730-4487-b3b9-0a8cb7f35937",
+      "event": "task/progress",
+      "at": "2026-12-10T22:21:53.856560Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "49f70f2e-367e-434b-81da-348b8fe89d89",
+      "event": "task/progress",
+      "at": "2026-12-10T22:21:53.869658Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f91be3b8-3b5f-489a-9fc7-82455023d55a",
+      "event": "task/progress",
+      "at": "2026-12-10T22:21:53.874120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "7fe30082-7239-4f46-b95c-c4c6273822df",
+      "event": "task/progress",
+      "at": "2026-12-10T22:31:53.917428Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Check unit timed out after 600 s"
+    },
+    {
+      "event_id": "4eeb0f16-286b-4cfe-b450-dbf43519cf82",
+      "event": "check/failed",
+      "at": "2026-12-10T22:31:53.928033Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f0e680bbdd00c73c809df1b17738ee66c85ba610",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "81e10b94-3583-4ce7-ac26-1a9f20ab4b6c",
+      "event": "task/progress",
+      "at": "2026-12-10T22:32:16.085952Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "890cc4f0-8025-403c-9bd7-0c4acafed304",
+      "event": "task/progress",
+      "at": "2026-12-10T22:32:16.115981Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a6804465-5a30-4199-92b7-51c3aca12206",
+      "event": "task/progress",
+      "at": "2026-12-10T22:32:16.126826Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5808b31c-344d-4e61-a0dd-f107e5cb0868",
+      "event": "task/progress",
+      "at": "2026-12-10T22:40:12.414520Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c52d9019-f686-4905-a74b-33050e61757f",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "669b376f-d8a2-4847-aa26-b72beb5b4cce",
+      "event": "check/passed",
+      "at": "2026-12-10T22:40:12.423142Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f0e680bbdd00c73c809df1b17738ee66c85ba610",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "c651526b-42f2-411b-a02c-6bbc742b762b",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:40:20.447326Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (before fix): planner and reference agree for every seed, but with the run_nights seed constant 20261204 replaced by 1..7, six of seven seeds failed visibility_matches_reference on coverage only (kept_fewer_than_compact >= 1 for seeds 1,2,5,6,7; kept_replaced >= MIN_HITS for seed 3), all with 0 differ. The shipped seed reaches kept_fewer_than_compact exactly once. Not reproducible on x86_64 Linux gcc 13.3 with the shipped seed at -O0/-O2 -mfma -ffp-contract=fast/-O3 -march=native/ASan+UBSan or under five TZ values; the report's platform is unknown. After fix: test 1 runs NIGHTS (250) nights and continues with further seeded nights, up to MAX_NIGHTS = 40*NIGHTS, until every asserted coverage counter is reached; assertions unchanged. Shipped seed: 250 nights, identical counts, ~7 s. Seeds 1..19: all pass, 0 differ, needing 250..1771 nights (max seed 12: 1771, ~25 s). flow check unit: first run timed out at 600 s while building library externals in the fresh worktree (the differential test itself had passed); rerun passed in 476 s.",
+      "tokens": null
+    },
+    {
+      "event_id": "ce02fcf1-0ef7-4614-80e8-cae1e930c81c",
+      "event": "task/progress",
+      "at": "2026-12-10T22:40:20.674158Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7fa0229-1551-4824-b3cd-f906024e6795",
+      "text": "Review started"
+    },
+    {
+      "event_id": "54ed756d-2033-4917-b0ba-f0ebd81310e5",
+      "event": "review/started",
+      "at": "2026-12-10T22:40:20.675045Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "dafcb35b-aaed-4998-8659-6d6e24b049a4",
+      "event": "task/progress",
+      "at": "2026-12-10T22:40:38.178731Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7fa0229-1551-4824-b3cd-f906024e6795",
+      "text": "Reviewer launched; reading the diff",
+      "attempt_id": "218e04d8-46df-455c-8db9-b6fdff2e787a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c7a147c1-95aa-4074-96a4-2b197dafe9ab",
+      "event": "task/progress",
+      "at": "2026-12-10T22:41:02.515909Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7fa0229-1551-4824-b3cd-f906024e6795",
+      "text": "Building scratch variants of the differential test (shipped, other seed, unreachable)"
+    },
+    {
+      "event_id": "6e5bfeb6-9142-4bab-b16c-7b6b6cce06c0",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:42:04.928388Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: the failing platform is Apple M3 (arm64 macOS, Apple clang: FP contraction to FMA by default on arm64 and Apple libm). Not reproducible here (x86_64 Linux, gcc only). Expected to be the coverage-only failure; confirm on the M3 that the failing line is a coverage assertion with 0 differ and that the fixed test passes there.",
+      "tokens": null
+    },
+    {
+      "event_id": "d58f005e-0671-4ea7-b551-b145b6e60b48",
+      "event": "task/progress",
+      "at": "2026-12-10T22:45:16.271867Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7fa0229-1551-4824-b3cd-f906024e6795",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "ce0354a7-5eb0-49f5-9dde-4aa9d209bfc3",
+      "event": "review/passed",
+      "at": "2026-12-10T22:45:16.272515Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b7fa0229-1551-4824-b3cd-f906024e6795",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f0e680bbdd00c73c809df1b17738ee66c85ba610"
+    },
+    {
+      "event_id": "25bc8a6e-6eb3-45fa-92e0-ede1466389dd",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:48:57.767754Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision on open points: (1) MAX_NIGHTS 40*NIGHTS kept; a coverage failure then takes ~3 min, acceptable since it signals a real regression. (2) Noted: the unit flow check took 476 s of its 600 s timeout from a fresh worktree; the first run timed out while building library externals. (3) Noted: indigo_test/Makefile does not rebuild build/drivers/indigo_agent_scheduler.a, so unit tests can run against a stale driver archive; candidate for a separate ticket. (4) Closed before confirmation on the Apple M3; reopen if the M3 run shows a non-zero differ count.",
+      "tokens": null
+    },
+    {
+      "event_id": "f7e8adfe-d929-48ec-a488-f4aa48ff470b",
+      "event": "ticket/title_changed",
+      "at": "2026-12-10T22:48:58.215201Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "test_agent_scheduler_plan_differential: coverage assertions depend on one random seed",
+      "title": "indigo_test: test_agent_scheduler_plan_differential reaches its rare coverage cases on any platform instead of relying on one seed that misses them on Apple M3"
+    },
+    {
+      "event_id": "e88a1874-b31c-4244-b9d4-ebab9ce2bd79",
+      "event": "ticket/closed",
+      "at": "2026-12-10T22:49:02.981404Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-10T22:49:02.981347Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7f340326f26cbcd245fda1eba06abcc9fc6a785f"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f0e680bbdd00c73c809df1b17738ee66c85ba610",
+        "tree": "51ce23213d69e67f9da981374e08887decf722cb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:32:16.114576Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/4c4a57f1-e0ef-4f75-a61f-81b5691a42e5/51ce23213d69-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f0e680bbdd00c73c809df1b17738ee66c85ba610",
+        "tree": "51ce23213d69e67f9da981374e08887decf722cb",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:40:12.413226Z",
+        "duration_s": 476.3,
+        "log": "/tmp/factory-flow/4c4a57f1-e0ef-4f75-a61f-81b5691a42e5/51ce23213d69-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "No defects. run_nights() runs nights 0..min-1 unconditionally, then stops at the first night >= min where reached() is true, at most max_nights; returns the count run. Each night reseeds random_state from the night index and random_night() resets task/hook state, so night N is identical regardless of how many nights precede it, and extra nights only add to the counters. coverage_reached() mirrors all 12 coverage assertions of test_visibility_matches_reference exactly (same thresholds, kept_fewer_than_compact >= 1). No assertion was weakened; ASSERT_EQ_INT(0, mismatches) still applies to every compared plan. test_lookahead_changes_plans calls run_nights(NIGHTS, NIGHTS, NULL), so it runs the same nights 0..249 as before. Verified with scratch builds against the worktree build: the shipped seed gives output identical to master (1497 plans, same counters, 250 nights, ~10 s); seed 12 needs 1771 nights (~38 s) and passes with 0 differ; with coverage_reached() made unreachable the loop stops at MAX_NIGHTS = 10000 nights after ~174 s, a bounded failure case. Formatting: single-line calls, braces, tab-aligned define; git diff --check clean. Comments describe the behaviour correctly.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f0e680bbdd00c73c809df1b17738ee66c85ba610",
+        "tree": "51ce23213d69e67f9da981374e08887decf722cb",
+        "at": "2026-12-10T22:45:16.271760Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-10T22:40:20.446572Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (before fix): planner and reference agree for every seed, but with the run_nights seed constant 20261204 replaced by 1..7, six of seven seeds failed visibility_matches_reference on coverage only (kept_fewer_than_compact >= 1 for seeds 1,2,5,6,7; kept_replaced >= MIN_HITS for seed 3), all with 0 differ. The shipped seed reaches kept_fewer_than_compact exactly once. Not reproducible on x86_64 Linux gcc 13.3 with the shipped seed at -O0/-O2 -mfma -ffp-contract=fast/-O3 -march=native/ASan+UBSan or under five TZ values; the report's platform is unknown. After fix: test 1 runs NIGHTS (250) nights and continues with further seeded nights, up to MAX_NIGHTS = 40*NIGHTS, until every asserted coverage counter is reached; assertions unchanged. Shipped seed: 250 nights, identical counts, ~7 s. Seeds 1..19: all pass, 0 differ, needing 250..1771 nights (max seed 12: 1771, ~25 s). flow check unit: first run timed out at 600 s while building library externals in the fresh worktree (the differential test itself had passed); rerun passed in 476 s.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T22:42:04.927168Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner: the failing platform is Apple M3 (arm64 macOS, Apple clang: FP contraction to FMA by default on arm64 and Apple libm). Not reproducible here (x86_64 Linux, gcc only). Expected to be the coverage-only failure; confirm on the M3 that the failing line is a coverage assertion with 0 differ and that the fixed test passes there.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T22:48:57.766803Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision on open points: (1) MAX_NIGHTS 40*NIGHTS kept; a coverage failure then takes ~3 min, acceptable since it signals a real regression. (2) Noted: the unit flow check took 476 s of its 600 s timeout from a fresh worktree; the first run timed out while building library externals. (3) Noted: indigo_test/Makefile does not rebuild build/drivers/indigo_agent_scheduler.a, so unit tests can run against a stale driver archive; candidate for a separate ticket. (4) Closed before confirmation on the Apple M3; reopen if the M3 run shows a non-zero differ count.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "7f340326f26cbcd245fda1eba06abcc9fc6a785f",
+      "tree": "51ce23213d69e67f9da981374e08887decf722cb",
+      "base": "master",
+      "at": "2026-12-10T22:49:02.795821Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-10T22:18:05.583884Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-10T22:18:08.947928Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1613028.819,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "6da0978c917735af9f750749c3d7999a54cc8e0c72aa230b86de73b72b0fd441"
+  }
+}
