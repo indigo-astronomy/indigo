@@ -4696,15 +4696,17 @@ static void moon_separation_and_brightness(void) {
 	ASSERT_TRUE(unplanned_with_reason("Beside", "too close to the moon", ""));
 	ASSERT_TRUE(wait_task_reason("Fixed", "UNPLANNED", "too close to the moon", 5));
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Fixed'"));
+	// an unfinished task stays in the list at every step, otherwise the scheduler may stop by itself, all tasks finished, before the next upload
 	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Beside", INDIGO_OK_STATE, NULL));
-	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Fixed", INDIGO_OK_STATE, NULL));
 	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Never", INDIGO_OK_STATE, NULL));
 	REQUIRE(upload_placed("Never", 0, moon_dec + toward * 40, "// @priority high\n// @illumination < 0\n// @duration 5\n"));
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Fixed", INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(unplanned_with_reason("Never", "moon too bright", NULL));
 	// twelve hours of sidereal time later the moon is below the horizon and its limits are ignored
 	set_site(moon_dec, fmod(longitude + 180, 360));
-	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Never", INDIGO_OK_STATE, NULL));
 	REQUIRE(upload_placed("Moonless", 0, moon_dec, "// @moon > 90\n// @illumination < 0\n// @duration 5\n"));
+	// Never stands below the horizon now
+	REQUIRE(change_text(AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "Never", INDIGO_OK_STATE, NULL));
 	ASSERT_TRUE(wait_task_state("Moonless", "DONE", 15));
 }
 
