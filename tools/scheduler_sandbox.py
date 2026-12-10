@@ -350,10 +350,9 @@ class Sandbox:
 		self.wait_for(lambda: (self.client.property(*key) or {}).get("state") in ("Ok", "Alert") and self.client.property(*key) is not before, 5)
 		time.sleep(0.2)
 
-	def command(self, name, item):
-		self.client.change("Text", AGENT, "AGENT_SCHEDULER_TASK_NAME", {"NAME": name})
-		time.sleep(0.2)
-		self.client.change("Switch", AGENT, "AGENT_SCHEDULER_TASK_COMMAND", {item: True})
+	def command(self, name, verb):
+		# AGENT_SCHEDULER_RESET_TASK, AGENT_SCHEDULER_ENABLE_TASK or AGENT_SCHEDULER_DISABLE_TASK, the task named in the same request
+		self.client.change("Text", AGENT, "AGENT_SCHEDULER_%s_TASK" % verb, {"NAME": name})
 		time.sleep(0.3)
 
 	def show_table(self, name, title):

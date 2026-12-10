@@ -639,44 +639,51 @@ static void delete_all_tasks(indigo_device *device) {
 	}
 }
 
-static void task_command(indigo_device *device, indigo_property *request) {
-	indigo_property_copy_values(TASK_COMMAND_PROPERTY, request, false);
-	const char *name = indigo_get_text_item_value(TASK_NAME_NAME_ITEM);
-	bool reset = TASK_COMMAND_RESET_ITEM->sw.value, enable = TASK_COMMAND_ENABLE_ITEM->sw.value, disable = TASK_COMMAND_DISABLE_ITEM->sw.value, reset_all = TASK_COMMAND_RESET_ALL_ITEM->sw.value, delete_all = TASK_COMMAND_DELETE_ALL_ITEM->sw.value;
-	for (int i = 0; i < TASK_COMMAND_PROPERTY->count; i++) {
-		TASK_COMMAND_PROPERTY->items[i].sw.value = false;
-	}
-	if (reset_all || delete_all) {
-		if (reset_all) {
-			reset_all_tasks(device);
-		} else {
-			delete_all_tasks(device);
-		}
-		schedule_save(device);
-		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
-		return;
-	}
+// AGENT_SCHEDULER_RESET_TASK, AGENT_SCHEDULER_ENABLE_TASK and AGENT_SCHEDULER_DISABLE_TASK name their task in the request itself, so the commands of several clients never reach a task another client named
+static void task_command(indigo_device *device, indigo_property *target, indigo_property *request) {
+	indigo_item *item = indigo_get_item(request, target->items[0].name);
+	const char *name = item ? indigo_get_text_item_value(item) : "";
+	indigo_set_text_item_value(target->items, "");
 	// "#<id>" or the name
 	int slot = find_task(device, name);
 	if (slot < 0) {
-		reject(device, TASK_COMMAND_PROPERTY, "Task '%s' not found", name);
+		reject(device, target, "Task '%s' not found", name);
 		return;
 	}
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
-	if (reset) {
+	if (target == RESET_TASK_PROPERTY) {
 		if (task_is_running(device, slot)) {
-			reject(device, TASK_COMMAND_PROPERTY, "Task '%s' is running and cannot be reset", name);
+			reject(device, target, "Task '%s' is running and cannot be reset", name);
 			return;
 		}
 		reset_task(device, slot);
 		task->urgent_order = ++PRIVATE_DATA->urgent_counter;
-	} else if (enable) {
-		task->disabled = false;
-	} else if (disable) {
-		task->disabled = true;
+	} else {
+		task->disabled = target == DISABLE_TASK_PROPERTY;
 	}
-	TASK_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, TASK_COMMAND_PROPERTY, NULL);
+	target->state = INDIGO_OK_STATE;
+	indigo_update_property(device, target, NULL);
+	schedule_save(device);
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+}
+
+// RESET_ALL and DELETE_ALL, a request with neither switched on changes nothing
+static void all_tasks_command(indigo_device *device, indigo_property *request) {
+	indigo_property_copy_values(TASK_COMMAND_PROPERTY, request, false);
+	bool reset_all = TASK_COMMAND_RESET_ALL_ITEM->sw.value, delete_all = TASK_COMMAND_DELETE_ALL_ITEM->sw.value;
+	for (int i = 0; i < TASK_COMMAND_PROPERTY->count; i++) {
+		TASK_COMMAND_PROPERTY->items[i].sw.value = false;
+	}
+	if (!reset_all && !delete_all) {
+		TASK_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, TASK_COMMAND_PROPERTY, NULL);
+		return;
+	}
+	if (reset_all) {
+		reset_all_tasks(device);
+	} else {
+		delete_all_tasks(device);
+	}
 	schedule_save(device);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
@@ -896,12 +903,10 @@ void command_handler(indigo_device *device, void *data) {
 		delete_task(device, request);
 	} else if (indigo_property_match_changeable(URGENT_TASK_PROPERTY, request)) {
 		urgent_task(device, request);
-	} else if (indigo_property_match_changeable(TASK_NAME_PROPERTY, request)) {
-		indigo_property_copy_values(TASK_NAME_PROPERTY, request, false);
-		TASK_NAME_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, TASK_NAME_PROPERTY, NULL);
+	} else if (indigo_property_match_changeable(RESET_TASK_PROPERTY, request) || indigo_property_match_changeable(ENABLE_TASK_PROPERTY, request) || indigo_property_match_changeable(DISABLE_TASK_PROPERTY, request)) {
+		task_command(device, command->target, request);
 	} else if (indigo_property_match_changeable(TASK_COMMAND_PROPERTY, request)) {
-		task_command(device, request);
+		all_tasks_command(device, request);
 	} else if (indigo_property_match_changeable(START_PROCESS_PROPERTY, request)) {
 		start_process(device, request);
 	} else if (indigo_property_match_changeable(ABORT_PROCESS_PROPERTY, request)) {

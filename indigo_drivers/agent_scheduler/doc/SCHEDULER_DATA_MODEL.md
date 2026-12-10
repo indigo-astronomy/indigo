@@ -25,7 +25,7 @@ Two ideas are taken from the Planner Agent:
 - IDs run from 1 to 2147483646. Once the last one is given, the IDs are used up and `ADD_TASK` and `URGENT_TASK` are refused with `Task rejected: the task IDs are used up` (`Urgent task rejected: ...`).
 - It never changes. A rename keeps the ID, so the history stays linked.
 - The name stays the display name taken from `@task`, 1–40 bytes, unique among stored and urgent tasks, compared without regard to case. `|` and control characters are refused in names. A name starting with `#` is refused, so `#<n>` in a command always means a task ID.
-- `AGENT_SCHEDULER_TASK_NAME`, `AGENT_SCHEDULER_DELETE_TASK` and the items of `AGENT_SCHEDULER_HOOKS` accept `#42` or the name.
+- `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK`, `AGENT_SCHEDULER_ENABLE_TASK`, `AGENT_SCHEDULER_DISABLE_TASK` and the items of `AGENT_SCHEDULER_HOOKS` accept `#42` or the name.
 - **The agent never changes a task text.** It stores the text and returns it byte for byte as the client uploaded or edited it. The ID is not written into the text; it is the number in the name of the task's property, `AGENT_SCHEDULER_TASK_42` (section 5.2), and it appears in the task list and in the saved status. A task copied to another agent or profile therefore carries no ID and simply gets a new one there.
 - **The ID is also the tie order.** Where the score, or the value of a `VISIBILITY` plan, ties, the task with the lower ID wins, that is the older task. A preference between tasks is expressed by the priority level (0–100 within a class); there are no commands that move a task.
 
@@ -152,10 +152,10 @@ One property per stored task, item `TASK`, group "Tasks", label equal to the tas
 - **Read:** a client reads the property. `TASK` holds the text exactly as uploaded or edited.
 - **Edit:** a client writes `TASK`. The new text replaces the old one unchanged, and the ID stays. A rename through `@task` changes the label, so the property is defined again under the same name.
 - **Add:** after `ADD_TASK` the agent defines the new property and reports `Task #43 'M31' added`. If two clients add tasks at once, each finds its own by name, because names are unique.
-- **State:** Busy from the upload, the restore from the configuration and every accepted edit or `RESET` of a script error until the duration estimate of its text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...`; it stays Busy while no Scripting Agent is present, an estimate that times out leaves it Ok. An edit of a running task keeps it Busy until the edit is applied and estimated.
+- **State:** Busy from the upload, the restore from the configuration and every accepted edit or reset of a script error until the duration estimate of its text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...`; it stays Busy while no Scripting Agent is present, an estimate that times out leaves it Ok. An edit of a running task keeps it Busy until the edit is applied and estimated.
 - **Delete:** deleting a task deletes its property. An ID never returns for another task, so a client may cache tasks by property name.
 - **One-off urgent tasks** get a task ID and a row in the task list, but no property, and they are never saved.
-- **Cost:** the number of properties grows with the number of tasks, but a task property changes only with a request on the task (an edit, also a rejected one, or a `RESET` of a script error) and with the estimate of its text. All the data that changes during the night is in `AGENT_SCHEDULER_TASKS`. The cost is the enumeration at connect: with 1024 tasks of 1–2 KB about 1–2 MB, at most 16 MiB with every text at the 16 KiB limit.
+- **Cost:** the number of properties grows with the number of tasks, but a task property changes only with a request on the task (an edit, also a rejected one, or a reset of a script error) and with the estimate of its text. All the data that changes during the night is in `AGENT_SCHEDULER_TASKS`. The cost is the enumeration at connect: with 1024 tasks of 1–2 KB about 1–2 MB, at most 16 MiB with every text at the 16 KiB limit.
 
 ### 5.3 Plan: `AGENT_SCHEDULER_PLAN` (text, read-only)
 
@@ -230,8 +230,8 @@ From the agent, the whole timeline right after the `GRACEFUL_STOP` of the exampl
 |---|---|
 | `AGENT_SCHEDULER_CURRENT` | `CURRENT` is the running run by its run ID and name, `#42.2 Orion Nebula`, empty when nothing runs |
 | `AGENT_SCHEDULER_TASK_PROGRESS` | `PROGRESS` of the running run, 0 when nothing runs; not saved, see SCHEDULER.md "Progress" |
-| `AGENT_SCHEDULER_TASK_NAME`, `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_HOOKS` | accept `#42` or a name |
-| `AGENT_SCHEDULER_TASK_COMMAND` | `RESET`, `ENABLE`, `DISABLE`, `RESET_ALL`, `DELETE_ALL`; ties are broken by the task ID |
+| `AGENT_SCHEDULER_DELETE_TASK`, `AGENT_SCHEDULER_RESET_TASK`, `AGENT_SCHEDULER_ENABLE_TASK`, `AGENT_SCHEDULER_DISABLE_TASK`, `AGENT_SCHEDULER_HOOKS` | accept `#42` or a name; the four commands name their task in `NAME` of the same request |
+| `AGENT_SCHEDULER_TASK_COMMAND` | `RESET_ALL`, `DELETE_ALL`; ties are broken by the task ID |
 | `AGENT_SCHEDULER_ADD_TASK` | `STATUS` carries the saved status with `id` and `next_run`, section 6.1; clients leave it empty |
 | `AGENT_SCHEDULER_RESTORE_STATE` | restore-only: the ID counters, the urgent counters and the safety state, section 6.1 |
 | `AGENT_SCHEDULER_STATE` | `URGENT_DONE` and `URGENT_FAILED` are saved in `AGENT_SCHEDULER_RESTORE_STATE` and reset by `CLEAR_HISTORY` |
