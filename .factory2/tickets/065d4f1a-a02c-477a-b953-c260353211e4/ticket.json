@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "ticket_id": "065d4f1a-a02c-477a-b953-c260353211e4",
+  "revision": 1,
+  "title": "/files: CCD records must use CCD_LOCAL_MODE.DIR as prefix and SUBDIR/file as path",
+  "description": "Reported by the owner after merging upstream CCD_LOCAL_MODE.SUBDIR (0c862a377) with the /files feature (23672e1b, merge 950f89615).\n\nCurrent behavior: indigo_libs/indigo_ccd_driver.c registers saved files through serve_saved_file()/unserve_existing_file(), which call split_saved_file_name(): the prefix is everything up to the last separator of the saved file name. Since frames can now be saved in a subfolder expanded from CCD_LOCAL_MODE.SUBDIR under CCD_LOCAL_MODE.DIR (local_folder()), the expanded subfolder ends up in the prefix, so every date/target subfolder becomes its own prefix in GET /files.\n\nExpected (owner): for the CCD driver the CCD_LOCAL_MODE.DIR value belongs to the prefix and the expanded subdirectory belongs to the path: record '<DIR>\\t<subdir>/<file>\\t<size>\\t<md5>'. Without SUBDIR the record is unchanged ('<DIR>\\t<file>'). The DIR used is the one in effect when the file was created, also for AVI/SER streams that are registered at finalize after the client may have changed DIR (keep the prefix split known at stream open, e.g. in the CCD context). Applies to all registration and withdrawal points (image save, RAW, DSLR files, AVI/SER and native AVI finalize). The record path may contain '/' (already accepted by indigo_start_serving).\n\nTests: extend indigo_test/integration/test_server_files.c with SUBDIR cases (record prefix = DIR, path = subdir/file; GET /files/<DIR> lists subdir/file; file GET and DELETE through /files; overwrite withdrawal; stream with DIR changed during streaming). Update indigo_docs/SERVER_FILE_ACCESS.md (and the CCD saved-images doc pointer if it describes the prefix). Bump nothing in drivers unless a driver source changes.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-10T22:38:39.377779Z",
+  "status": "open",
+  "branch": null,
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [],
+  "history": [
+    {
+      "event_id": "784f9713-fcd1-4fdf-8fd1-8e94ce5a24ec",
+      "event": "ticket/created",
+      "at": "2026-12-10T22:38:39.379033Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    }
+  ],
+  "closure": null,
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple"
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-10T22:38:39.377779Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": null,
+    "confirmed_by": null
+  },
+  "metrics": {
+    "duration_ms": 0.0,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 0
+    }
+  },
+  "journal": {
+    "entries": 1,
+    "sha256": "31f45dd952a64784630305bf9596df472c8bbb72fb65b2eda8c6fa9651b43117"
+  }
+}
