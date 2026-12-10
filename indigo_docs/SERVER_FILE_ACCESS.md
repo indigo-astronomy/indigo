@@ -18,8 +18,8 @@ Only files that a driver or agent has registered are served. Nothing outside the
 
 | Source | Registered file | Prefix | When |
 | --- | --- | --- | --- |
-| CCD base driver (`indigo_ccd_driver.c`) | every image saved with `CCD_UPLOAD_MODE` LOCAL or BOTH: FITS, XISF, RAW, JPEG, TIFF, DSLR native files and DSLR JPEG converted to RAW | the directory part of the saved file name, which is `CCD_LOCAL_MODE.DIR` at the time the file was created | after the file is closed, only when the save succeeded |
-| CCD base driver | streamed `.avi` (JPEG + AVI, DSLR native AVI) and `.ser` (RAW + SER) | as above | when the stream is finalized and the file is closed, not while it is recorded |
+| CCD base driver (`indigo_ccd_driver.c`) | every image saved with `CCD_UPLOAD_MODE` LOCAL or BOTH: FITS, XISF, RAW, JPEG, TIFF, DSLR native files and DSLR JPEG converted to RAW | `CCD_LOCAL_MODE.DIR` at the time the file was created; the path is the file name, preceded by the expanded `CCD_LOCAL_MODE.SUBDIR` and `/` when the file is saved in a subfolder (e.g. `2026-12-10/M31/M31_0001.fits`) | after the file is closed, only when the save succeeded |
+| CCD base driver | streamed `.avi` (JPEG + AVI, DSLR native AVI) and `.ser` (RAW + SER) | as above, with `CCD_LOCAL_MODE.DIR` as it was when the stream was opened, even if it changed while the stream was recorded | when the stream is finalized and the file is closed, not while it is recorded |
 | Guider agent | guiding and calibration log | `AGENT_GUIDER_LOG.DIR` | when the log is closed at the end of the process |
 
 A writer withdraws the record of an existing file before it re-creates the file under the same name, for example a CCD file name template without a sequence number or a guiding log template without a time stamp. The file is registered again with its new size and md5 once it is closed. A failed save registers nothing.
@@ -40,7 +40,7 @@ The list is UTF-8 text with one LF terminated record per line and TAB separated 
 ```
 
 - `prefix` is the directory the file was registered under, e.g. `/Users/peter/indigo_image_cache/`.
-- `path` is the file name relative to the prefix, with `/` separators, e.g. `M31_0001.fits`. The file is `prefix + path`; a `/` is inserted when the prefix does not end with one.
+- `path` is the file name relative to the prefix, with `/` separators, e.g. `M31_0001.fits` or `2026-12-10/M31_0001.fits`. The file is `prefix + path`; a `/` is inserted when the prefix does not end with one.
 - `size` is the decimal file size at registration.
 - `md5` is 32 lower-case hex digits: the MD5 of the first 10240 bytes of the file, or of the whole file when it is shorter.
 

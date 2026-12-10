@@ -600,6 +600,7 @@ typedef struct {
 	indigo_property *ccd_jpeg_stretch_presets;				///< CCD_JPEG_STRETCH_PRESETS property pointer
 	indigo_property *ccd_rbi_flush_enable_property; ///< CCD_RBI_FLUSH_ENABLE property pointer
 	indigo_property *ccd_rbi_flush_property;			///< CCD_RBI_FLUSH property pointer
+	size_t video_stream_dir_length;								///< length of the CCD_LOCAL_MODE.DIR part of the video stream file name
 } indigo_ccd_context;
 
 /** Suspend countdown.

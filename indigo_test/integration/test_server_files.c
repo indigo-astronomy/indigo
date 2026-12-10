@@ -1284,6 +1284,192 @@ cleanup:
 	}
 }
 
+// The record of the file CCD_IMAGE_FILE names when it is saved in subdir under DIR: prefix is DIR, path is subdir + base name.
+static bool ccd_file_listed_in(indigo_device *device, const char *prefix, const char *subdir) {
+	const char *file_name = CCD_IMAGE_FILE_ITEM->text.value;
+	size_t length = strlen(prefix), subdir_length = strlen(subdir);
+	if (strncmp(file_name, prefix, length) || strncmp(file_name + length, subdir, subdir_length) || strchr(file_name + length + subdir_length, '/')) {
+		fprintf(stderr, "    %s is not a file in %s%s\n", file_name, prefix, subdir);
+		return false;
+	}
+	if (!listed(prefix, file_name + length)) {
+		fprintf(stderr, "    %s not listed as %s + %s:\n%s", file_name, prefix, file_name + length, read_list());
+		return false;
+	}
+	return true;
+}
+
+static void ccd_subdir_saved_image_registered(void) {
+	indigo_device camera, *device = &camera;
+	bool attached = false;
+	char prefix[PATH_MAX], url[PATH_MAX * 3], request[PATH_MAX * 4], file_name[PATH_MAX], md5[33], expected[PATH_MAX * 2];
+	long long size = 0;
+	CHECK(use_server(0));
+	reset_list();
+	CHECK(attached = ccd_begin(device, "Files CCD"));
+	data_dir("ccd_subdir", prefix, sizeof(prefix));
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_DIR_ITEM->text.value, prefix);
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_SUBDIR_ITEM->text.value, "night/lights");
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_PREFIX_ITEM->text.value, "image_XXX");
+	ccd_format(device, CCD_IMAGE_FORMAT_FITS_ITEM);
+	ccd_frame(frame, 1);
+	indigo_process_image(device, frame, 16, 16, 8, true, true, NULL, false);
+	CHECK(CCD_IMAGE_FILE_PROPERTY->state == INDIGO_OK_STATE);
+	snprintf(file_name, sizeof(file_name), "%s", CCD_IMAGE_FILE_ITEM->text.value);
+	CHECK(ccd_file_listed_in(device, prefix, "night/lights/"));
+	CHECK(count_lines(read_list()) == 1);
+	// GET /files lists DIR only, GET /files/<DIR> lists the subfolder path of the file
+	CHECK(get("/files", NULL, &response));
+	snprintf(expected, sizeof(expected), "%s\n", prefix);
+	CHECK(response.status == 200 && !strcmp(expected, response.body));
+	file_url(prefix, "", url, sizeof(url));
+	CHECK(get(url, NULL, &response));
+	CHECK(describe_file(file_name, md5, &size));
+	snprintf(expected, sizeof(expected), "%s\t%lld\t%s\n", file_name + strlen(prefix), size, md5);
+	CHECK(response.status == 200 && !strcmp(expected, response.body));
+	CHECK(fetch_and_compare(prefix, file_name + strlen(prefix), "application/fits"));
+	// DELETE through /files removes the file and its record
+	file_url(prefix, file_name + strlen(prefix), url, sizeof(url));
+	snprintf(request, sizeof(request), "DELETE %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", url);
+	CHECK(exchange(request, &response, NULL));
+	CHECK(response.status == 204);
+	CHECK(!path_exists(file_name));
+	CHECK(count_lines(read_list()) == 0);
+cleanup:
+	if (attached) {
+		ccd_end(device);
+	}
+}
+
+static void ccd_subdir_overwrite_withdraws_record(void) {
+	indigo_device camera, *device = &camera;
+	bool attached = false;
+	char prefix[PATH_MAX], file_name[PATH_MAX], first[PATH_MAX * 2], second[PATH_MAX * 2];
+	CHECK(use_server(0));
+	reset_list();
+	CHECK(attached = ccd_begin(device, "Files CCD"));
+	data_dir("ccd_subdir_overwrite", prefix, sizeof(prefix));
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_DIR_ITEM->text.value, prefix);
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_SUBDIR_ITEM->text.value, "flats");
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_PREFIX_ITEM->text.value, "same_name");
+	ccd_format(device, CCD_IMAGE_FORMAT_FITS_ITEM);
+	ccd_frame(frame, 1);
+	indigo_process_image(device, frame, 16, 16, 8, true, true, NULL, false);
+	CHECK(CCD_IMAGE_FILE_PROPERTY->state == INDIGO_OK_STATE);
+	snprintf(file_name, sizeof(file_name), "%s", CCD_IMAGE_FILE_ITEM->text.value);
+	CHECK(ccd_file_listed_in(device, prefix, "flats/"));
+	CHECK(record_line(prefix, file_name + strlen(prefix), first, sizeof(first)));
+	// the same name again: the record is replaced by one describing the new content
+	ccd_frame(frame, 2);
+	indigo_process_image(device, frame, 16, 16, 8, true, true, NULL, false);
+	CHECK(CCD_IMAGE_FILE_PROPERTY->state == INDIGO_OK_STATE);
+	CHECK(!strcmp(file_name, CCD_IMAGE_FILE_ITEM->text.value));
+	CHECK(record_line(prefix, file_name + strlen(prefix), second, sizeof(second)));
+	CHECK(strcmp(first, second));
+	CHECK(contains_line(read_list(), second));
+	CHECK(count_lines(read_list()) == 1);
+	// the file can not be re-created: only the withdrawal before re-creation remains
+	CHECK(chmod(file_name, 0444) == 0);
+	ccd_frame(frame, 3);
+	indigo_process_image(device, frame, 16, 16, 8, true, true, NULL, false);
+	chmod(file_name, 0644);
+	CHECK(CCD_IMAGE_FILE_PROPERTY->state == INDIGO_ALERT_STATE);
+	CHECK(path_exists(file_name));
+	CHECK(count_lines(read_list()) == 0);
+cleanup:
+	if (attached) {
+		ccd_end(device);
+	}
+}
+
+static void ccd_subdir_stream_keeps_original_dir(void) {
+	indigo_device camera, *device = &camera;
+	bool attached = false;
+	char prefix[PATH_MAX], other[PATH_MAX];
+	CHECK(use_server(0));
+	reset_list();
+	CHECK(attached = ccd_begin(device, "Files CCD"));
+	data_dir("ccd_subdir_stream", prefix, sizeof(prefix));
+	data_dir("ccd_subdir_stream_other", other, sizeof(other));
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_PREFIX_ITEM->text.value, "stream_XXX");
+	indigo_item *formats[] = { CCD_IMAGE_FORMAT_JPEG_AVI_ITEM, CCD_IMAGE_FORMAT_RAW_SER_ITEM };
+	for (int i = 0; i < ARRAY_SIZE(formats); i++) {
+		INDIGO_COPY_VALUE(CCD_LOCAL_MODE_DIR_ITEM->text.value, prefix);
+		INDIGO_COPY_VALUE(CCD_LOCAL_MODE_SUBDIR_ITEM->text.value, "video");
+		ccd_format(device, formats[i]);
+		for (int frame_index = 0; frame_index < 3; frame_index++) {
+			ccd_frame(frame, frame_index);
+			indigo_process_image(device, frame, 16, 16, 8, true, true, NULL, true);
+			CHECK(CCD_IMAGE_FILE_PROPERTY->state == INDIGO_OK_STATE);
+			// a client may change the directory and the subfolder while the stream is recorded
+			INDIGO_COPY_VALUE(CCD_LOCAL_MODE_DIR_ITEM->text.value, other);
+			INDIGO_COPY_VALUE(CCD_LOCAL_MODE_SUBDIR_ITEM->text.value, "elsewhere/deeper");
+		}
+		CHECK(count_lines(read_list()) == i);
+		indigo_finalize_video_stream(device);
+		CHECK(ccd_file_listed_in(device, prefix, "video/"));
+	}
+	CHECK(count_lines(read_list()) == 2);
+cleanup:
+	if (attached) {
+		ccd_end(device);
+	}
+}
+
+static void ccd_subdir_dslr_files_registered(void) {
+	indigo_device camera, *device = &camera;
+	bool attached = false;
+	char prefix[PATH_MAX], other[PATH_MAX];
+	unsigned char *jpeg = NULL;
+	long jpeg_size = 0;
+	CHECK(use_server(0));
+	reset_list();
+	CHECK(attached = ccd_begin(device, "Files DSLR"));
+	data_dir("dslr_subdir", prefix, sizeof(prefix));
+	data_dir("dslr_subdir_other", other, sizeof(other));
+	indigo_set_switch(CCD_UPLOAD_MODE_PROPERTY, CCD_UPLOAD_MODE_CLIENT_ITEM, true);
+	ccd_format(device, CCD_IMAGE_FORMAT_JPEG_ITEM);
+	ccd_frame(frame, 5);
+	indigo_process_image(device, frame, 16, 16, 8, true, true, NULL, false);
+	CHECK(CCD_IMAGE_ITEM->blob.value != NULL && CCD_IMAGE_ITEM->blob.size > 0);
+	jpeg_size = CCD_IMAGE_ITEM->blob.size;
+	jpeg = malloc(jpeg_size);
+	CHECK(jpeg != NULL);
+	memcpy(jpeg, CCD_IMAGE_ITEM->blob.value, jpeg_size);
+	indigo_set_switch(CCD_UPLOAD_MODE_PROPERTY, CCD_UPLOAD_MODE_LOCAL_ITEM, true);
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_DIR_ITEM->text.value, prefix);
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_SUBDIR_ITEM->text.value, "dslr/native");
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_PREFIX_ITEM->text.value, "native_XXX");
+	ccd_format(device, CCD_IMAGE_FORMAT_NATIVE_ITEM);
+	indigo_process_dslr_image(device, jpeg, jpeg_size, ".jpg", false);
+	CHECK(CCD_IMAGE_FILE_PROPERTY->state == INDIGO_OK_STATE);
+	CHECK(ccd_file_listed_in(device, prefix, "dslr/native/"));
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_SUBDIR_ITEM->text.value, "dslr/raw");
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_PREFIX_ITEM->text.value, "converted_XXX");
+	ccd_format(device, CCD_IMAGE_FORMAT_RAW_ITEM);
+	indigo_process_dslr_image(device, jpeg, jpeg_size, ".jpg", false);
+	CHECK(CCD_IMAGE_FILE_PROPERTY->state == INDIGO_OK_STATE);
+	CHECK(ccd_file_listed_in(device, prefix, "dslr/raw/"));
+	// native AVI: registered at finalization with DIR as it was when the stream was opened
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_SUBDIR_ITEM->text.value, "dslr/video");
+	INDIGO_COPY_VALUE(CCD_LOCAL_MODE_PREFIX_ITEM->text.value, "video_XXX");
+	ccd_format(device, CCD_IMAGE_FORMAT_NATIVE_AVI_ITEM);
+	for (int i = 0; i < 3; i++) {
+		indigo_process_dslr_image(device, jpeg, jpeg_size, ".jpg", true);
+		CHECK(CCD_IMAGE_FILE_PROPERTY->state == INDIGO_OK_STATE);
+		INDIGO_COPY_VALUE(CCD_LOCAL_MODE_DIR_ITEM->text.value, other);
+	}
+	CHECK(count_lines(read_list()) == 2);
+	indigo_finalize_dslr_video_stream(device);
+	CHECK(ccd_file_listed_in(device, prefix, "dslr/video/"));
+	CHECK(count_lines(read_list()) == 3);
+cleanup:
+	free(jpeg);
+	if (attached) {
+		ccd_end(device);
+	}
+}
+
 /* RLIMIT_FSIZE = 0 makes every write to a regular file fail with EFBIG, the same -1 result as a full disk */
 static void ccd_failed_save_not_registered(void) {
 	indigo_device camera, *device = &camera;
@@ -1362,7 +1548,11 @@ int main(void) {
 		{ "ccd_overwrite_withdraws_record", ccd_overwrite_withdraws_record },
 		{ "ccd_stream_registered_after_finalize", ccd_stream_registered_after_finalize },
 		{ "ccd_dslr_files_registered", ccd_dslr_files_registered },
-		{ "ccd_failed_save_not_registered", ccd_failed_save_not_registered }
+		{ "ccd_failed_save_not_registered", ccd_failed_save_not_registered },
+		{ "ccd_subdir_saved_image_registered", ccd_subdir_saved_image_registered },
+		{ "ccd_subdir_overwrite_withdraws_record", ccd_subdir_overwrite_withdraws_record },
+		{ "ccd_subdir_stream_keeps_original_dir", ccd_subdir_stream_keeps_original_dir },
+		{ "ccd_subdir_dslr_files_registered", ccd_subdir_dslr_files_registered }
 	};
 	int result = 1;
 	if (indigo_start() == INDIGO_OK) {
