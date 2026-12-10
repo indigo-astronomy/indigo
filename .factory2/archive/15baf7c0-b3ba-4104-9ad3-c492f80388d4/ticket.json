@@ -1,0 +1,645 @@
+{
+  "schema_version": 1,
+  "ticket_id": "15baf7c0-b3ba-4104-9ad3-c492f80388d4",
+  "revision": 32,
+  "title": "indigo_agent_scheduler: refuse START while a hook names no task, AGENT_SCHEDULER_HOOKS Alert while an item names no task",
+  "description": "A hook item of AGENT_SCHEDULER_HOOKS that names no task is reported only when the hook is due (send_hook_notice() in indigo_agent_scheduler_hooks.c: 'The <role> hook ... names no task') and is skipped. For the unsafe or shutdown hook this means the dome or mount is not secured, with one message in the night as the only sign. Such items arise from a typo, or from the race between a HOOKS write by name and a concurrent rename of the task (the write restores the old name after rename_hooks() has moved the items).\n\nFix (option A, owner-approved direction):\n- AGENT_SCHEDULER_HOOKS keeps accepting any value, so the configuration restore, which replays hooks independently of tasks, keeps working.\n- AGENT_SCHEDULER_HOOKS is Alert while any non-empty item names no task, with a message naming those hooks, and Ok again once all items match a task; recomputed whenever a task is added, deleted or renamed and when HOOKS changes (for example in the pass that publishes the views).\n- START is refused (AGENT_SCHEDULER_START_PROCESS Alert) while a non-empty hook item names no task, with a message listing every such hook, e.g. 'Start refused: the unsafe hook 'Close dome' names no task'. Applies to all hooks.\n- A hook that names a disabled task stays a warning only (the existing 'disabled, skipped' notice); START is not refused for it.\n- Documentation states that clients should name hooks by '#<id>': an ID never moves or returns and a task named by a hook cannot be deleted, so an '#id' item cannot be broken by a concurrent rename; a name item can be bound to another task by a concurrent rename, which no check can detect. Names stay accepted and rename_hooks() stays.\n- Update indigo_docs/PROPERTIES.md, indigo_docs/INDIGO_SCHEDULER_GUIDE.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md, the driver version, and indigo_test/integration/test_agent_scheduler.c: HOOKS Alert/Ok transitions (typo, task deleted from an '#id' item is impossible so use a write of a missing name, then add the task), START refused and accepted after the fix, disabled hook task does not block START, configuration restore with hooks before tasks still starts.\n\nOut of scope: converting names to IDs in the agent (option B).",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-10T18:53:50.133366Z",
+  "status": "closed",
+  "branch": "ticket/15baf7c0-b3ba-4104-9ad3-c492f80388d4",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "0aaf943e-58ee-4098-b3ea-653fdaeb82e9",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8c817ae4-671b-42fc-a3b7-68cc510816f4",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T20:34:49.213198Z",
+          "last_activity_at": "2026-12-10T21:01:52.440452Z",
+          "ended_at": "2026-12-10T21:01:52.440452Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1623227.254,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T20:34:49.213198Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/15baf7c0-b3ba-4104-9ad3-c492f80388d4"
+        },
+        {
+          "at": "2026-12-10T21:01:52.440452Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1623227.254,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "93e29089-19c7-4eb3-ac9a-ea13a9a914bc",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T21:01:52.440530Z",
+          "last_activity_at": "2026-12-10T21:04:47.415773Z",
+          "ended_at": "2026-12-10T21:04:47.415773Z",
+          "outcome": {
+            "summary": "Pass. Checked against option A: HOOKS accepts any value; check_hooks() (hooks.c) gives Alert/Ok with the list and publishes only on change, and a client write is always answered because command_handler sets the target Busy first (commands.c ~911). hooks_dirty is set in create_task (add, urgent, restore), remove_task (delete, DELETE_ALL, one-off urgent completion exec.c:688/737) and replace_text (direct and pending edits, exec.c:131), and consumed in publish_views on every pass. The config-reader path answers Ok and checks in the first pass after the restore; hooks are saved before tasks (persist.c:45 vs 56). START refusal in start_process runs right after copy_values, before startup_pending, events, hold, owner flags or started are touched, then reject() Alert with START off: no inconsistent state. started stays true until stop_scheduler, so START during the shutdown hook or an abort is not checked, as documented. unmatched_hooks maps item i to RUN_STARTUP_HOOK+i (matches HOOKS_* item order), uses find_task like send_hook_notice, snprintf truncation safe. Agent-queue-only reads of HOOKS without property_mutex are consistent with existing code (mutex guards writes for client enumeration). Built worktree agent + test; ran the 4 new cases, the 5 adapted cases and both rename cases: all PASS. 296 cases matches SCHEDULER.md. Docs (PROPERTIES.md, guide, SCHEDULER.md) match the code. Self-reported open points are not defects within scope. Out of scope: a client START arriving while a stopped-scheduler restore is still replaying (hooks restored, tasks not yet) is refused.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 174975.243,
+          "tokens": null
+        },
+        {
+          "attempt_id": "f6efbe1c-fbe1-41e1-8d8d-6903d60b639e",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T21:41:26.020798Z",
+          "last_activity_at": "2026-12-10T21:44:57.319406Z",
+          "ended_at": "2026-12-10T21:44:57.319406Z",
+          "outcome": {
+            "summary": "Pass. Follow-up 1: send_hook_notice() (indigo_agent_scheduler_hooks.c:39) now sends \"The %s hook '%s' names no task, skipped\"; the HOOKS Alert text from unmatched_hooks() is unchanged. The five adapted cases (missing_night/idle/unsafe/safe, shutdown_hook_that_cannot_run, start_is_refused) assert the Alert exactly via wait_hooks_state (strcmp on the HOOKS message) and count the \", skipped\" notice exactly once; the Alert text is not a substring of the notice count key. git grep finds no stale quote of the old notice in indigo_docs, the driver docs or indigo_test; GUIDE message table splits the two messages, SCHEDULER.md 614/798 and PROPERTIES.md are accurate. Follow-up 2: delete_all_tasks() (commands.c:633) skips is_hook() tasks, and scheduler_is_hook() matches every non-empty item by name or #id, so DELETE_ALL cannot unbind a hook; delete_all_keeps_the_hooks_state checks both Ok and Alert stay with no HOOKS publication (take_states, ordering is deterministic since check_hooks runs in the same publish_views pass that removes the task row awaited by wait_task_gone). It cannot by construction detect a missing hooks_dirty, as nothing changes. finished_urgent_task_named_by_hooks_turns_them_alert reaches remove_task() via remove_finished_task() (exec.c:688); after the run no other path sets hooks_dirty or calls check_hooks, so dropping hooks_dirty from remove_task() would make the final Alert wait time out. Verified: 298 entries in cases[] (matches SCHEDULER.md), git diff --check clean, no README/PDF/pbxproj changes, only the 9 scheduler/doc/test files. Rebuilt and ran: all hook-related cases pass (delete_all_keeps_the_hooks_state, finished_urgent..., 8 missing_* cases, shutdown_hook_that_cannot_run, start_is_refused, restore_of_hooks, hooks_alert, disabled_hook_task); both new cases 5/5 repeated runs; moon_separation_and_brightness passed once. Full suite not rerun by reviewer; mutation check done by code reasoning, not by execution.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 211298.608,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T21:01:52.440530Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T21:04:47.415773Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Checked against option A: HOOKS accepts any value; check_hooks() (hooks.c) gives Alert/Ok with the list and publishes only on change, and a client write is always answered because command_handler sets the target Busy first (commands.c ~911). hooks_dirty is set in create_task (add, urgent, restore), remove_task (delete, DELETE_ALL, one-off urgent completion exec.c:688/737) and replace_text (direct and pending edits, exec.c:131), and consumed in publish_views on every pass. The config-reader path answers Ok and checks in the first pass after the restore; hooks are saved before tasks (persist.c:45 vs 56). START refusal in start_process runs right after copy_values, before startup_pending, events, hold, owner flags or started are touched, then reject() Alert with START off: no inconsistent state. started stays true until stop_scheduler, so START during the shutdown hook or an abort is not checked, as documented. unmatched_hooks maps item i to RUN_STARTUP_HOOK+i (matches HOOKS_* item order), uses find_task like send_hook_notice, snprintf truncation safe. Agent-queue-only reads of HOOKS without property_mutex are consistent with existing code (mutex guards writes for client enumeration). Built worktree agent + test; ran the 4 new cases, the 5 adapted cases and both rename cases: all PASS. 296 cases matches SCHEDULER.md. Docs (PROPERTIES.md, guide, SCHEDULER.md) match the code. Self-reported open points are not defects within scope. Out of scope: a client START arriving while a stopped-scheduler restore is still replaying (hooks restored, tasks not yet) is refused."
+        },
+        {
+          "at": "2026-12-10T21:41:26.020798Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T21:44:57.319406Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Follow-up 1: send_hook_notice() (indigo_agent_scheduler_hooks.c:39) now sends \"The %s hook '%s' names no task, skipped\"; the HOOKS Alert text from unmatched_hooks() is unchanged. The five adapted cases (missing_night/idle/unsafe/safe, shutdown_hook_that_cannot_run, start_is_refused) assert the Alert exactly via wait_hooks_state (strcmp on the HOOKS message) and count the \", skipped\" notice exactly once; the Alert text is not a substring of the notice count key. git grep finds no stale quote of the old notice in indigo_docs, the driver docs or indigo_test; GUIDE message table splits the two messages, SCHEDULER.md 614/798 and PROPERTIES.md are accurate. Follow-up 2: delete_all_tasks() (commands.c:633) skips is_hook() tasks, and scheduler_is_hook() matches every non-empty item by name or #id, so DELETE_ALL cannot unbind a hook; delete_all_keeps_the_hooks_state checks both Ok and Alert stay with no HOOKS publication (take_states, ordering is deterministic since check_hooks runs in the same publish_views pass that removes the task row awaited by wait_task_gone). It cannot by construction detect a missing hooks_dirty, as nothing changes. finished_urgent_task_named_by_hooks_turns_them_alert reaches remove_task() via remove_finished_task() (exec.c:688); after the run no other path sets hooks_dirty or calls check_hooks, so dropping hooks_dirty from remove_task() would make the final Alert wait time out. Verified: 298 entries in cases[] (matches SCHEDULER.md), git diff --check clean, no README/PDF/pbxproj changes, only the 9 scheduler/doc/test files. Rebuilt and ran: all hook-related cases pass (delete_all_keeps_the_hooks_state, finished_urgent..., 8 missing_* cases, shutdown_hook_that_cannot_run, start_is_refused, restore_of_hooks, hooks_alert, disabled_hook_task); both new cases 5/5 repeated runs; moon_separation_and_brightness passed once. Full suite not rerun by reviewer; mutation check done by code reasoning, not by execution."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Follow-up 1: send_hook_notice() (indigo_agent_scheduler_hooks.c:39) now sends \"The %s hook '%s' names no task, skipped\"; the HOOKS Alert text from unmatched_hooks() is unchanged. The five adapted cases (missing_night/idle/unsafe/safe, shutdown_hook_that_cannot_run, start_is_refused) assert the Alert exactly via wait_hooks_state (strcmp on the HOOKS message) and count the \", skipped\" notice exactly once; the Alert text is not a substring of the notice count key. git grep finds no stale quote of the old notice in indigo_docs, the driver docs or indigo_test; GUIDE message table splits the two messages, SCHEDULER.md 614/798 and PROPERTIES.md are accurate. Follow-up 2: delete_all_tasks() (commands.c:633) skips is_hook() tasks, and scheduler_is_hook() matches every non-empty item by name or #id, so DELETE_ALL cannot unbind a hook; delete_all_keeps_the_hooks_state checks both Ok and Alert stay with no HOOKS publication (take_states, ordering is deterministic since check_hooks runs in the same publish_views pass that removes the task row awaited by wait_task_gone). It cannot by construction detect a missing hooks_dirty, as nothing changes. finished_urgent_task_named_by_hooks_turns_them_alert reaches remove_task() via remove_finished_task() (exec.c:688); after the run no other path sets hooks_dirty or calls check_hooks, so dropping hooks_dirty from remove_task() would make the final Alert wait time out. Verified: 298 entries in cases[] (matches SCHEDULER.md), git diff --check clean, no README/PDF/pbxproj changes, only the 9 scheduler/doc/test files. Rebuilt and ran: all hook-related cases pass (delete_all_keeps_the_hooks_state, finished_urgent..., 8 missing_* cases, shutdown_hook_that_cannot_run, start_is_refused, restore_of_hooks, hooks_alert, disabled_hook_task); both new cases 5/5 repeated runs; moon_separation_and_brightness passed once. Full suite not rerun by reviewer; mutation check done by code reasoning, not by execution.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 386273.851,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d2c80204-85e5-48f4-a65b-04aaa76004a7",
+      "event": "ticket/created",
+      "at": "2026-12-10T18:53:50.133978Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "61f38130-7dac-41a1-a7f1-5baf470b6ec9",
+      "event": "ticket/confirmed",
+      "at": "2026-12-10T18:56:37.037122Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "7af98062-6d90-45b9-be7f-ebfa36a22884",
+      "event": "ticket/note",
+      "at": "2026-12-10T18:56:37.190596Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: start this ticket once ticket 6f320721-cf8b-48ac-ba35-3687aaead876 is closed; both change indigo_agent_scheduler_commands.c and the same documents.",
+      "tokens": null
+    },
+    {
+      "event_id": "09eb242a-7f6f-4d11-8079-74fcc064bbef",
+      "event": "task/progress",
+      "at": "2026-12-10T20:34:49.213325Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aaf943e-58ee-4098-b3ea-653fdaeb82e9",
+      "text": "Implementation started on branch ticket/15baf7c0-b3ba-4104-9ad3-c492f80388d4"
+    },
+    {
+      "event_id": "27c52885-aef9-479c-9316-70ead513a775",
+      "event": "ticket/started",
+      "at": "2026-12-10T20:34:49.214506Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/15baf7c0-b3ba-4104-9ad3-c492f80388d4",
+      "base": "master"
+    },
+    {
+      "event_id": "0de0cc46-3260-47fb-9e2d-54aab8f22d87",
+      "event": "task/progress",
+      "at": "2026-12-10T20:35:07.746552Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aaf943e-58ee-4098-b3ea-653fdaeb82e9",
+      "text": "Implementer started",
+      "attempt_id": "8c817ae4-671b-42fc-a3b7-68cc510816f4",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d1515689-e9ed-4422-8b77-141464647b05",
+      "event": "task/progress",
+      "at": "2026-12-10T20:40:11.952469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aaf943e-58ee-4098-b3ea-653fdaeb82e9",
+      "text": "Reproducing before the fix: new hook cases against the unchanged agent"
+    },
+    {
+      "event_id": "960dea14-f330-40f3-bfea-993bf45a7618",
+      "event": "task/progress",
+      "at": "2026-12-10T20:42:30.016103Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aaf943e-58ee-4098-b3ea-653fdaeb82e9",
+      "text": "Running full scheduler integration suite: test_agent_scheduler"
+    },
+    {
+      "event_id": "48564bf0-5b78-45b7-984d-e0bb2b959f33",
+      "event": "ticket/note",
+      "at": "2026-12-10T20:43:43.358607Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction before the fix (agent 0x0300004E, driver sources stashed, new cases of test_agent_scheduler run with INDIGO_TEST_CASE_FILTER): hooks_alert_while_a_hook_names_no_task FAILED - a write of UNSAFE=Close dom (no such task) was answered Ok with no message (timeout waiting for Alert); start_is_refused_while_a_hook_names_no_task FAILED - START with UNSAFE=Close dome naming no task was accepted (AGENT_START_PROCESS never Alert, scheduler started); restore_of_hooks_before_their_tasks_starts FAILED - a saved SHUTDOWN=Nope stayed Ok after the restore; disabled_hook_task_does_not_block_start PASSED (unchanged behaviour). Before the fix the only sign of a hook naming no task was the runtime notice when the hook is due (existing cases missing_*_hook_* asserted START accepted with such a hook). After the fix (agent 0x0300004F) all four cases PASS: HOOKS Alert with the list of unmatched hooks, Ok after the task is added/renamed or the items cleared; START refused with Alert and e.g. Start refused: the shutdown hook Park and the unsafe hook Close dome name no task; hooks restored before their tasks never Alert and START works; a saved unmatched hook is Alert after the restore and START is refused.",
+      "tokens": null
+    },
+    {
+      "event_id": "666d6159-b287-4277-b8af-c412aefbb999",
+      "event": "task/progress",
+      "at": "2026-12-10T20:52:03.800039Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aaf943e-58ee-4098-b3ea-653fdaeb82e9",
+      "text": "Rerunning full scheduler integration suite after test fixes"
+    },
+    {
+      "event_id": "9d5183e9-5f2c-4bfd-b91e-b76123af134d",
+      "event": "task/progress",
+      "at": "2026-12-10T21:01:09.824715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aaf943e-58ee-4098-b3ea-653fdaeb82e9",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "04ddfcae-5c9e-4ce2-bf12-37ed80f6d475",
+      "event": "task/progress",
+      "at": "2026-12-10T21:01:09.863532Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "0aaf943e-58ee-4098-b3ea-653fdaeb82e9",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c95255a6-3dde-4982-976a-a6f57836c730",
+      "event": "check/passed",
+      "at": "2026-12-10T21:01:09.870651Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "7fd2c6627fbaf937a6114785d9c0f47820407b98",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f99e7472-f75e-47e4-90b9-ba47434281b5",
+      "event": "ticket/note",
+      "at": "2026-12-10T21:01:19.882254Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "After the fix: full test_agent_scheduler (worktree build, agent 0x0300004F) 296 run, 296 passed, 0 failed (first full run 294/296: two test-side errors fixed - the HOOKS Alert message has the same text as the due-time notice, so the adapted cases count 2 occurrences; the night case names the hook while the startup hook runs). Existing cases that named a missing hook before START (night start, idle, shutdown, unsafe, safe) now name it after START, which keeps the runtime notice covered. START while already started is not checked (keeps cancelling a graceful stop); documented in SCHEDULER.md. flow check: whitespace passed (unit not selected for these paths). shell_compliance not run.",
+      "tokens": null
+    },
+    {
+      "event_id": "5d32db5f-a4e7-4455-bf47-f37508c26d2a",
+      "event": "task/progress",
+      "at": "2026-12-10T21:01:52.440635Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "text": "Review started"
+    },
+    {
+      "event_id": "de2e68d7-ae1c-4f5c-8802-f99e7eefde64",
+      "event": "review/started",
+      "at": "2026-12-10T21:01:52.441500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "6c1fc75c-322f-4987-8837-063e9db2c46e",
+      "event": "task/progress",
+      "at": "2026-12-10T21:01:54.908321Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "text": "Reviewer launched: reading the diff",
+      "attempt_id": "93e29089-19c7-4eb3-ac9a-ea13a9a914bc",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e52f29fd-1a8e-48cb-b3a7-a4bf10a46598",
+      "event": "task/progress",
+      "at": "2026-12-10T21:03:21.438410Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "text": "Building scheduler agent and running the new/changed hook cases"
+    },
+    {
+      "event_id": "2e1a2def-9e58-4249-825f-651ac992e38f",
+      "event": "task/progress",
+      "at": "2026-12-10T21:04:47.415928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "5da412ec-a262-4933-b5db-b206553ba88b",
+      "event": "review/passed",
+      "at": "2026-12-10T21:04:47.416849Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "7fd2c6627fbaf937a6114785d9c0f47820407b98"
+    },
+    {
+      "event_id": "4658b478-2c52-4b43-9fe3-90744d8673a6",
+      "event": "ticket/note",
+      "at": "2026-12-10T21:19:29.210180Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Accepted by the owner, recorded as notes: (2) a hook item naming the pending new name of a running task (edit waiting for the run to end) shows HOOKS Alert until the edit applies; (3) a CONFIG LOAD while the scheduler is started may briefly show HOOKS Alert until the tasks are replayed; (4) out of scope: a client START that arrives during the configuration restore of a stopped scheduler after the hooks but before the tasks is refused; a retry succeeds. Owner asked for (5): tests that drive the hooks recompute through DELETE_ALL and through the removal of a finished one-off urgent task.",
+      "tokens": null
+    },
+    {
+      "event_id": "d31534e7-b0fd-42a6-990c-f26f8c0d7ade",
+      "event": "task/progress",
+      "at": "2026-12-10T21:20:24.246820Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running new DELETE_ALL and urgent-removal hook cases"
+    },
+    {
+      "event_id": "a7cc0f7d-a2bf-429d-af89-40650a8034e1",
+      "event": "ticket/note",
+      "at": "2026-12-10T21:20:40.216796Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: fix (1) in this ticket: the due-time notice becomes \"The <role> hook <name> names no task, skipped\" (matching \"is disabled, skipped\"), so it differs from the HOOKS Alert message; update tests and docs that quote it.",
+      "tokens": null
+    },
+    {
+      "event_id": "3765f9cb-57e5-466f-9bdc-bbde3a18f7d1",
+      "event": "task/progress",
+      "at": "2026-12-10T21:21:32.248673Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running full scheduler integration suite after notice change and new cases"
+    },
+    {
+      "event_id": "dad082d6-b492-4b43-8564-0da178d4a650",
+      "event": "task/progress",
+      "at": "2026-12-10T21:40:54.632338Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "8f692d07-68ed-47dc-9ae5-798e35b5c2f9",
+      "event": "task/progress",
+      "at": "2026-12-10T21:40:54.670303Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8e11808b-808a-42c4-ab00-439cc4833589",
+      "event": "check/passed",
+      "at": "2026-12-10T21:40:54.675359Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "852b6251dffed741d7380d7325c0b4720bc1e108",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "438a6aad-3eb9-4495-a489-4752abcedee2",
+      "event": "ticket/note",
+      "at": "2026-12-10T21:40:59.133454Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner follow-up: due-time notice is now \"The <role> hook <name> names no task, skipped\" (HOOKS Alert text unchanged); adapted cases assert the HOOKS Alert via wait_hooks_state and the skipped notice once. Added cases delete_all_keeps_the_hooks_state (DELETE_ALL never removes a hook-named task, so a hook cannot lose its task through it; HOOKS stays Ok / stays Alert with no new publication) and finished_urgent_task_named_by_hooks_turns_them_alert (hooks written by name and #id while a one-off urgent task runs are Ok; after it completes and leaves the list HOOKS is Alert naming both). Full test_agent_scheduler: 298 run, 298 passed. One earlier full run (stale test binary after a compile error) had moon_separation_and_brightness fail once; it passed in the clean rerun and is unrelated to hooks. flow check: whitespace passed.",
+      "tokens": null
+    },
+    {
+      "event_id": "67d42bfc-02ad-4c44-b966-1d11f98f5c9d",
+      "event": "task/progress",
+      "at": "2026-12-10T21:41:26.020884Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "text": "Review started"
+    },
+    {
+      "event_id": "1570b94d-3bf9-4b59-8a1c-3706d364c866",
+      "event": "review/started",
+      "at": "2026-12-10T21:41:26.021550Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "97e8b0e7-7f46-4f0f-a22f-de78ec494c53",
+      "event": "task/progress",
+      "at": "2026-12-10T21:41:32.612945Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "text": "Reviewer launched: reviewing follow-ups since 7fd2c6627",
+      "attempt_id": "f6efbe1c-fbe1-41e1-8d8d-6903d60b639e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3e72f242-596b-4a48-a86c-adaed99cea75",
+      "event": "task/progress",
+      "at": "2026-12-10T21:42:17.499574Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "text": "Building and running the changed hook cases of test_agent_scheduler"
+    },
+    {
+      "event_id": "622a3b04-be86-432b-abd8-8c42ee6d6fd4",
+      "event": "task/progress",
+      "at": "2026-12-10T21:44:57.319485Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "6651ee53-5094-4668-99b3-13128c1bcb81",
+      "event": "review/passed",
+      "at": "2026-12-10T21:44:57.320186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "47efb180-10e3-42b2-a85e-e9a0b61c1367",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "852b6251dffed741d7380d7325c0b4720bc1e108"
+    },
+    {
+      "event_id": "b44f5e37-5bd5-4d13-9632-a248459a8585",
+      "event": "ticket/note",
+      "at": "2026-12-10T21:49:53.034980Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: recorded as note, out of scope and pre-existing: a one-off urgent task that hook items name is still removed automatically when its run finishes, so the hooks then name no task; \"a task named by a hook cannot be deleted\" does not cover this removal. HOOKS now turns Alert, so it is visible (test finished_urgent_task_named_by_hooks_turns_them_alert). Owner: the one-off failure of moon_separation_and_brightness goes to a separate ticket.",
+      "tokens": null
+    },
+    {
+      "event_id": "e0c66cdb-f535-45c7-bdc6-9037dd60e274",
+      "event": "ticket/closed",
+      "at": "2026-12-10T21:49:53.505100Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-10T21:49:53.505074Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "aa7791a293800385c78eb4fb8d1e180605a6332c"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "7fd2c6627fbaf937a6114785d9c0f47820407b98",
+        "tree": "2f8070d26d64a671cdba3ef782d7486ec88ce207",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T21:01:09.862725Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/15baf7c0-b3ba-4104-9ad3-c492f80388d4/2f8070d26d64-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "852b6251dffed741d7380d7325c0b4720bc1e108",
+        "tree": "6611d8e30803aa1e9eaec60f0f4087912cae3be0",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T21:40:54.669400Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/15baf7c0-b3ba-4104-9ad3-c492f80388d4/6611d8e30803-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Checked against option A: HOOKS accepts any value; check_hooks() (hooks.c) gives Alert/Ok with the list and publishes only on change, and a client write is always answered because command_handler sets the target Busy first (commands.c ~911). hooks_dirty is set in create_task (add, urgent, restore), remove_task (delete, DELETE_ALL, one-off urgent completion exec.c:688/737) and replace_text (direct and pending edits, exec.c:131), and consumed in publish_views on every pass. The config-reader path answers Ok and checks in the first pass after the restore; hooks are saved before tasks (persist.c:45 vs 56). START refusal in start_process runs right after copy_values, before startup_pending, events, hold, owner flags or started are touched, then reject() Alert with START off: no inconsistent state. started stays true until stop_scheduler, so START during the shutdown hook or an abort is not checked, as documented. unmatched_hooks maps item i to RUN_STARTUP_HOOK+i (matches HOOKS_* item order), uses find_task like send_hook_notice, snprintf truncation safe. Agent-queue-only reads of HOOKS without property_mutex are consistent with existing code (mutex guards writes for client enumeration). Built worktree agent + test; ran the 4 new cases, the 5 adapted cases and both rename cases: all PASS. 296 cases matches SCHEDULER.md. Docs (PROPERTIES.md, guide, SCHEDULER.md) match the code. Self-reported open points are not defects within scope. Out of scope: a client START arriving while a stopped-scheduler restore is still replaying (hooks restored, tasks not yet) is refused.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "7fd2c6627fbaf937a6114785d9c0f47820407b98",
+        "tree": "2f8070d26d64a671cdba3ef782d7486ec88ce207",
+        "at": "2026-12-10T21:04:47.415709Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Follow-up 1: send_hook_notice() (indigo_agent_scheduler_hooks.c:39) now sends \"The %s hook '%s' names no task, skipped\"; the HOOKS Alert text from unmatched_hooks() is unchanged. The five adapted cases (missing_night/idle/unsafe/safe, shutdown_hook_that_cannot_run, start_is_refused) assert the Alert exactly via wait_hooks_state (strcmp on the HOOKS message) and count the \", skipped\" notice exactly once; the Alert text is not a substring of the notice count key. git grep finds no stale quote of the old notice in indigo_docs, the driver docs or indigo_test; GUIDE message table splits the two messages, SCHEDULER.md 614/798 and PROPERTIES.md are accurate. Follow-up 2: delete_all_tasks() (commands.c:633) skips is_hook() tasks, and scheduler_is_hook() matches every non-empty item by name or #id, so DELETE_ALL cannot unbind a hook; delete_all_keeps_the_hooks_state checks both Ok and Alert stay with no HOOKS publication (take_states, ordering is deterministic since check_hooks runs in the same publish_views pass that removes the task row awaited by wait_task_gone). It cannot by construction detect a missing hooks_dirty, as nothing changes. finished_urgent_task_named_by_hooks_turns_them_alert reaches remove_task() via remove_finished_task() (exec.c:688); after the run no other path sets hooks_dirty or calls check_hooks, so dropping hooks_dirty from remove_task() would make the final Alert wait time out. Verified: 298 entries in cases[] (matches SCHEDULER.md), git diff --check clean, no README/PDF/pbxproj changes, only the 9 scheduler/doc/test files. Rebuilt and ran: all hook-related cases pass (delete_all_keeps_the_hooks_state, finished_urgent..., 8 missing_* cases, shutdown_hook_that_cannot_run, start_is_refused, restore_of_hooks, hooks_alert, disabled_hook_task); both new cases 5/5 repeated runs; moon_separation_and_brightness passed once. Full suite not rerun by reviewer; mutation check done by code reasoning, not by execution.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "852b6251dffed741d7380d7325c0b4720bc1e108",
+        "tree": "6611d8e30803aa1e9eaec60f0f4087912cae3be0",
+        "at": "2026-12-10T21:44:57.319380Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-10T18:56:37.190100Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner: start this ticket once ticket 6f320721-cf8b-48ac-ba35-3687aaead876 is closed; both change indigo_agent_scheduler_commands.c and the same documents.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T20:43:43.358058Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction before the fix (agent 0x0300004E, driver sources stashed, new cases of test_agent_scheduler run with INDIGO_TEST_CASE_FILTER): hooks_alert_while_a_hook_names_no_task FAILED - a write of UNSAFE=Close dom (no such task) was answered Ok with no message (timeout waiting for Alert); start_is_refused_while_a_hook_names_no_task FAILED - START with UNSAFE=Close dome naming no task was accepted (AGENT_START_PROCESS never Alert, scheduler started); restore_of_hooks_before_their_tasks_starts FAILED - a saved SHUTDOWN=Nope stayed Ok after the restore; disabled_hook_task_does_not_block_start PASSED (unchanged behaviour). Before the fix the only sign of a hook naming no task was the runtime notice when the hook is due (existing cases missing_*_hook_* asserted START accepted with such a hook). After the fix (agent 0x0300004F) all four cases PASS: HOOKS Alert with the list of unmatched hooks, Ok after the task is added/renamed or the items cleared; START refused with Alert and e.g. Start refused: the shutdown hook Park and the unsafe hook Close dome name no task; hooks restored before their tasks never Alert and START works; a saved unmatched hook is Alert after the restore and START is refused.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T21:01:19.881643Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "After the fix: full test_agent_scheduler (worktree build, agent 0x0300004F) 296 run, 296 passed, 0 failed (first full run 294/296: two test-side errors fixed - the HOOKS Alert message has the same text as the due-time notice, so the adapted cases count 2 occurrences; the night case names the hook while the startup hook runs). Existing cases that named a missing hook before START (night start, idle, shutdown, unsafe, safe) now name it after START, which keeps the runtime notice covered. START while already started is not checked (keeps cancelling a graceful stop); documented in SCHEDULER.md. flow check: whitespace passed (unit not selected for these paths). shell_compliance not run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T21:19:29.209320Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Accepted by the owner, recorded as notes: (2) a hook item naming the pending new name of a running task (edit waiting for the run to end) shows HOOKS Alert until the edit applies; (3) a CONFIG LOAD while the scheduler is started may briefly show HOOKS Alert until the tasks are replayed; (4) out of scope: a client START that arrives during the configuration restore of a stopped scheduler after the hooks but before the tasks is refused; a retry succeeds. Owner asked for (5): tests that drive the hooks recompute through DELETE_ALL and through the removal of a finished one-off urgent task.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T21:20:40.216115Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner: fix (1) in this ticket: the due-time notice becomes \"The <role> hook <name> names no task, skipped\" (matching \"is disabled, skipped\"), so it differs from the HOOKS Alert message; update tests and docs that quote it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T21:40:59.132613Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner follow-up: due-time notice is now \"The <role> hook <name> names no task, skipped\" (HOOKS Alert text unchanged); adapted cases assert the HOOKS Alert via wait_hooks_state and the skipped notice once. Added cases delete_all_keeps_the_hooks_state (DELETE_ALL never removes a hook-named task, so a hook cannot lose its task through it; HOOKS stays Ok / stays Alert with no new publication) and finished_urgent_task_named_by_hooks_turns_them_alert (hooks written by name and #id while a one-off urgent task runs are Ok; after it completes and leaves the list HOOKS is Alert naming both). Full test_agent_scheduler: 298 run, 298 passed. One earlier full run (stale test binary after a compile error) had moon_separation_and_brightness fail once; it passed in the clean rerun and is unrelated to hooks. flow check: whitespace passed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T21:49:53.034058Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner: recorded as note, out of scope and pre-existing: a one-off urgent task that hook items name is still removed automatically when its run finishes, so the hooks then name no task; \"a task named by a hook cannot be deleted\" does not cover this removal. HOOKS now turns Alert, so it is visible (test finished_urgent_task_named_by_hooks_turns_them_alert). Owner: the one-off failure of moon_separation_and_brightness goes to a separate ticket.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "aa7791a293800385c78eb4fb8d1e180605a6332c",
+      "tree": "6611d8e30803aa1e9eaec60f0f4087912cae3be0",
+      "base": "master",
+      "at": "2026-12-10T21:49:53.258836Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-10T18:53:50.133366Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-10T18:56:37.037092Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2009501.105,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 42,
+    "sha256": "251fc0e27a029fbfa59a696c0ba3a99bec81d60170b124665059f30af9bcf174"
+  }
+}
