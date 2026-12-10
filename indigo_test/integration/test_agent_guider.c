@@ -24,8 +24,14 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/wait.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <indigo/indigo_ccd_driver.h>
 #include <indigo/indigo_ao_driver.h>
+#include <indigo/indigo_md5.h>
+#include <indigo/indigo_server_tcp.h>
 #include <indigo_drivers/agent_guider/indigo_agent_guider.h>
 #include <indigo_drivers/ccd_simulator/indigo_ccd_simulator.h>
 #include "../test_runner.h"
@@ -935,11 +941,16 @@ static void remove_test_files(void) {
 
 static void cleanup_related(void);
 static void install_ao_spy(void);
+static void stop_files_server(void);
+static bool files_server_started;
 static int start_states_now(void);
 static double first_idle_start_state(int first);
 static void abort_at_handover(double seconds);
 
 static void cleanup(void) {
+	if (files_server_started) {
+		stop_files_server();
+	}
 	if (agent_started) {
 		indigo_change_switch_property_1(&client, AGENT, "AGENT_ABORT_PROCESS", "ABORT", true);
 		wait_state(AGENT, "AGENT_START_PROCESS", 0, -1);
@@ -2084,6 +2095,160 @@ static void logging(void) {
 	ASSERT_TRUE(all);
 	ASSERT_EQ_INT(0, ao_moves);
 	ASSERT_EQ_INT(0, count_events(0, EVENT_AO_RESET));
+}
+
+// Loopback server of the case, so the agent can register its closed logs for /files.
+static atomic_bool files_server_listening, files_server_finished;
+static pthread_t files_server_thread;
+
+static void files_server_callback(int count) {
+	atomic_store(&files_server_listening, true);
+}
+
+static void *files_server_run(void *data) {
+	indigo_server_start(files_server_callback);
+	atomic_store(&files_server_finished, true);
+	return NULL;
+}
+
+static bool start_files_server(void) {
+	indigo_use_bonjour = false;
+	indigo_server_tcp_port = 0;
+	REQUIRE(pthread_create(&files_server_thread, NULL, files_server_run, NULL) == 0);
+	files_server_started = true;
+	double deadline = indigo_monotonic_time() + 5;
+	while (!(atomic_load(&files_server_listening) && indigo_server_tcp_port != 0) && indigo_monotonic_time() < deadline) {
+		indigo_usleep(5000);
+	}
+	REQUIRE(atomic_load(&files_server_listening) && indigo_server_tcp_port != 0);
+	return true;
+}
+
+static int connect_files_server(void) {
+	int fd = socket(AF_INET, SOCK_STREAM, 0);
+	struct sockaddr_in address = { 0 };
+	address.sin_family = AF_INET;
+	address.sin_port = htons(indigo_server_tcp_port);
+	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	if (fd >= 0 && connect(fd, (struct sockaddr *)&address, sizeof(address)) < 0) {
+		close(fd);
+		return -1;
+	}
+	struct timeval timeout = { 5, 0 };
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+	return fd;
+}
+
+static void stop_files_server(void) {
+	files_server_started = false;
+	indigo_server_shutdown();
+	// the listener may stay in accept() after its socket is shut down, a connection wakes it
+	double deadline = indigo_monotonic_time() + 5;
+	while (!atomic_load(&files_server_finished) && indigo_monotonic_time() < deadline) {
+		int fd = connect_files_server();
+		if (fd >= 0) {
+			close(fd);
+		}
+		indigo_usleep(50000);
+	}
+	if (atomic_load(&files_server_finished)) {
+		pthread_join(files_server_thread, NULL);
+	} else {
+		pthread_detach(files_server_thread);
+	}
+}
+
+// Length of the body of GET target, -1 when the reply is not 200
+static long files_server_get_length(const char *target) {
+	int fd = connect_files_server();
+	if (fd < 0) {
+		return -1;
+	}
+	char request[256], reply[65536];
+	snprintf(request, sizeof(request), "GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", target);
+	size_t used = 0;
+	if (write(fd, request, strlen(request)) == (ssize_t)strlen(request)) {
+		ssize_t count;
+		while (used < sizeof(reply) - 1 && (count = read(fd, reply + used, sizeof(reply) - 1 - used)) > 0) {
+			used += count;
+		}
+	}
+	close(fd);
+	reply[used] = 0;
+	char *body = strstr(reply, "\r\n\r\n");
+	if (strncmp(reply, "HTTP/1.1 200 ", 13) || body == NULL) {
+		return -1;
+	}
+	return (long)(used - (body + 4 - reply));
+}
+
+// The record the files list holds for prefix + path: 1 when it describes the file as it is now, 0 when there is none, -1 when it is stale.
+static int log_record_state(const char *prefix, const char *path) {
+	char list_name[1024], file_name[1024], text[8192], record[2048], md5[33], buffer[10240];
+	snprintf(list_name, sizeof(list_name), "%s/.indigo/files.list", config_folder);
+	FILE *file = fopen(list_name, "r");
+	size_t size = file ? fread(text, 1, sizeof(text) - 1, file) : 0;
+	if (file) {
+		fclose(file);
+	}
+	text[size] = 0;
+	snprintf(record, sizeof(record), "%s\t%s\t", prefix, path);
+	char *line = strstr(text, record);
+	if (line == NULL) {
+		return 0;
+	}
+	snprintf(file_name, sizeof(file_name), "%s%s", prefix, path);
+	file = fopen(file_name, "rb");
+	if (file == NULL) {
+		return -1;
+	}
+	size_t count = fread(buffer, 1, sizeof(buffer), file);
+	fseek(file, 0, SEEK_END);
+	long length = ftell(file);
+	fclose(file);
+	indigo_md5(md5, buffer, (long)count);
+	snprintf(record, sizeof(record), "%s\t%s\t%ld\t%s\n", prefix, path, length, md5);
+	return strncmp(line, record, strlen(record)) ? -1 : 1;
+}
+
+static bool wait_log_record(const char *prefix, const char *path, int expected) {
+	double deadline = indigo_monotonic_time() + 10;
+	while (log_record_state(prefix, path) != expected && indigo_monotonic_time() < deadline) {
+		indigo_usleep(10000);
+	}
+	REQUIRE(log_record_state(prefix, path) == expected);
+	return true;
+}
+
+// The closed log is registered for /files under the log directory; a re-created log is withdrawn until it is closed again.
+static void logging_file_served(void) {
+	char prefix[1024];
+	snprintf(prefix, sizeof(prefix), "%s/", config_folder);
+	ASSERT_TRUE(start_files_server());
+	ASSERT_TRUE(configured_guiding());
+	ASSERT_TRUE(txt(AGENT, "AGENT_GUIDER_LOG", "DIR", config_folder, INDIGO_OK_STATE));
+	ASSERT_TRUE(txt(AGENT, "AGENT_GUIDER_LOG", "TEMPLATE", "test.csv", INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "AGENT_PROCESS_FEATURES", "ENABLE_LOGGING", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(3));
+	ASSERT_EQ_INT(0, log_record_state(prefix, "test.csv"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_log_record(prefix, "test.csv", 1));
+	char file_name[1024];
+	snprintf(file_name, sizeof(file_name), "%stest.csv", prefix);
+	struct stat first;
+	ASSERT_EQ_INT(0, stat(file_name, &first));
+	// the /guiding resource still serves the log
+	ASSERT_EQ_INT((long)first.st_size, files_server_get_length("/guiding"));
+	// the same template re-creates the log: its record is withdrawn while it is written
+	ASSERT_TRUE(run("GUIDING", INDIGO_BUSY_STATE));
+	ASSERT_TRUE(frames(3));
+	ASSERT_EQ_INT(0, log_record_state(prefix, "test.csv"));
+	ASSERT_TRUE(frames(6));
+	ASSERT_EQ_INT(0, log_record_state(prefix, "test.csv"));
+	ASSERT_TRUE(abort_running());
+	ASSERT_TRUE(wait_log_record(prefix, "test.csv", 1));
+	stop_files_server();
 }
 
 static void configuration_reload(void) {
@@ -5769,6 +5934,7 @@ static const indigo_test_case tests[] = {
 	{ "selection regions binning", selection_regions_binning },
 	{ "feature policies", feature_policies },
 	{ "logging", logging },
+	{ "logging_file_served", logging_file_served },
 	{ "configuration reload", configuration_reload },
 	{ "metadata", metadata },
 	{ "missing devices", missing_devices },

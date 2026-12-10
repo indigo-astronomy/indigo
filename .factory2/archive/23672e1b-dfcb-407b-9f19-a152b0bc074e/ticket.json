@@ -1,0 +1,981 @@
+{
+  "schema_version": 1,
+  "ticket_id": "23672e1b-dfcb-407b-9f19-a152b0bc074e",
+  "revision": 54,
+  "title": "HTTP download of saved images and logs through the server (/files)",
+  "description": "Add a mechanism for downloading files stored on the server host (captured images, guiding logs, etc.) over HTTP through the INDIGO TCP server.\n\nRequested behavior (as specified by the owner):\n1. Downloads of stored images, logs etc. go over HTTP through the existing TCP server (indigo_libs/indigo_server_tcp.c).\n2. For every running server a file is created in ~/.indigo: files_<port>.list when the server port is neither ephemeral nor 7624, otherwise files.list.\n3. New function indigo_start_serving() appends a record '<prefix> <path> <size> <md5>' to the list, where md5 is computed from the first 8 kB of the file. It is called after a captured image is saved to the file system, with CCD_LOCAL_MODE_DIR_ITEM as the prefix (indigo_libs/indigo_ccd_driver.c), and for the guiding log, with AGENT_GUIDER_LOG_DIR_ITEM as the prefix (indigo_drivers/agent_guider/indigo_agent_guider.c).\n4. New function indigo_stop_serving() removes the record for the given <prefix> <path> pair.\n5. GET /files returns the list of all prefixes present in the list as text/plain.\n6. GET /files/<prefix> returns all records for that prefix as '<path> <size> <md5>' lines, text/plain.\n7. GET /files/<prefix>/<path> returns the file content with its <md5> in the ETag header. If the file no longer exists, the server returns 404 Not Found and removes its record from the list. If the request carries If-None-Match equal to the file md5, the server returns 304 Not Modified.\n8. DELETE /files/<prefix>/<path> deletes the file and removes its record.\n\nSource notes: the HTTP dispatcher in indigo_server_tcp.c currently enters HTTP parsing only for requests starting with 'G' or 'P', so DELETE needs a new branch. The guider agent already publishes the current log as the /guiding resource via indigo_server_add_file_resource().\n\nProperty, documentation and test requirements follow the repository rules (indigo_docs/PROPERTIES.md if properties change, version bumps of changed drivers/agents, integration tests under indigo_test/). Open design points are settled in the design stage.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-10T20:19:18.631891Z",
+  "status": "closed",
+  "branch": "ticket/23672e1b-dfcb-407b-9f19-a152b0bc074e",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "ab4dce14-0eac-4f4a-a239-83eebf84d40f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T20:35:03.072756Z",
+          "last_activity_at": "2026-12-10T21:31:42.387255Z",
+          "ended_at": "2026-12-10T21:31:42.387255Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 3399314.499,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T20:35:03.072756Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/23672e1b-dfcb-407b-9f19-a152b0bc074e"
+        },
+        {
+          "at": "2026-12-10T21:31:42.387255Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 3399314.499,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "title": "Design",
+      "type": "planning",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "b7a06c48-ed41-46a4-890d-2b0e7b3cc50b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-10T20:35:06.104248Z",
+          "last_activity_at": "2026-12-10T20:50:07.754322Z",
+          "ended_at": "2026-12-10T20:50:07.754322Z",
+          "outcome": {
+            "summary": "Owner returns the design with these decisions: (a) Drop Range support entirely: no Range parsing, no 206/416, no Content-Range; a Range header is ignored and the full file is returned with 200. This removes open questions 4 (If-Range) and 5 (32-bit seek). (b) Drop HEAD: /files supports only GET and DELETE; other methods get 405 with 'Allow: GET, DELETE'; the dispatcher does not get an 'H' branch. (c) Q1: omit Content-Length on 204 and 304 - agreed. (d) Q2: DELETE to targets other than /files gets 501 and connection close; OPTIONS/TRACE/CONNECT stay unanswered as today - agreed. (e) Q3: a file resolving outside its prefix gets 403 and its record is kept - agreed. (f) Q6: writers call indigo_stop_serving() before re-creating an existing file - yes. (g) Q7: send Content-Disposition like existing file resources - yes. (h) Q8: no size limit or pruning of the list - accepted. (i) Q9: add one-line pointers to CCD_DRIVER_SAVED_IMAGES.md and PROTOCOLS.md - yes. (j) Q10: no AddressSanitizer variant. Update design.md accordingly (remove the corresponding tests and open questions) and resubmit.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 901650.074,
+          "tokens": null
+        },
+        {
+          "attempt_id": "bff62fa0-a1ac-4fbe-bd23-422baa5e01f1",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-10T20:53:02.089714Z",
+          "last_activity_at": "2026-12-10T20:53:02.089733Z",
+          "ended_at": "2026-12-10T20:53:02.089733Z",
+          "outcome": {
+            "summary": "Approved design.md",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.019,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T20:35:06.104248Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design started"
+        },
+        {
+          "at": "2026-12-10T20:50:07.754322Z",
+          "status": "failed",
+          "actor": "human/Peter Polakovic",
+          "reason": "Owner returns the design with these decisions: (a) Drop Range support entirely: no Range parsing, no 206/416, no Content-Range; a Range header is ignored and the full file is returned with 200. This removes open questions 4 (If-Range) and 5 (32-bit seek). (b) Drop HEAD: /files supports only GET and DELETE; other methods get 405 with 'Allow: GET, DELETE'; the dispatcher does not get an 'H' branch. (c) Q1: omit Content-Length on 204 and 304 - agreed. (d) Q2: DELETE to targets other than /files gets 501 and connection close; OPTIONS/TRACE/CONNECT stay unanswered as today - agreed. (e) Q3: a file resolving outside its prefix gets 403 and its record is kept - agreed. (f) Q6: writers call indigo_stop_serving() before re-creating an existing file - yes. (g) Q7: send Content-Disposition like existing file resources - yes. (h) Q8: no size limit or pruning of the list - accepted. (i) Q9: add one-line pointers to CCD_DRIVER_SAVED_IMAGES.md and PROTOCOLS.md - yes. (j) Q10: no AddressSanitizer variant. Update design.md accordingly (remove the corresponding tests and open questions) and resubmit."
+        },
+        {
+          "at": "2026-12-10T20:53:02.089714Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Design presented"
+        },
+        {
+          "at": "2026-12-10T20:53:02.089733Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Approved design.md"
+        }
+      ],
+      "result": {
+        "summary": "Approved design.md",
+        "source": "owner",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "phase": "design",
+      "action": "implement",
+      "workflow_step": "design/implement",
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 901650.093,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "d94851ee-ad9e-4fea-b62d-00c29358dc2a",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "17bffab0-4223-43e8-8040-5b0a524a70a7",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T21:31:42.387407Z",
+          "last_activity_at": "2026-12-10T21:52:37.582758Z",
+          "ended_at": "2026-12-10T21:52:37.582758Z",
+          "outcome": {
+            "summary": "Diff matches approved design rev 2 (10 kB md5, TAB fields, no Range/HEAD, GET+DELETE, 405/501, 204/304 without Content-Length). Security: decode is bounded (BUFFER_SIZE), rejects malformed escapes, NUL, TAB, CR, LF and '..' after decoding; only listed records are served; realpath containment works with and without a trailing separator; regular-file check; the resolved path is opened or deleted. Locking: one mutex, never held during network I/O, no lock-order cycle with the server callback; atomic tmp+rename rewrite. Framing: Content-Length on every body; 400/405/501 close; streaming errors close the connection; file handle closed on all paths. CCD W1-W3/C1-C6 and guider close_log/open_log follow the design; guider version bumped; Xcode membership present. Tests drive a real loopback server and the real CCD/guider code. Ran: test-server-files 28/28 PASS, test-agent-guider 173/173 incl. logging_file_served. Non-blocking observations: (1) TOCTOU between the realpath check and open/unlink, only exploitable by a local writer in the prefix (O_NOFOLLOW/openat would close it); (2) race: a DELETE or 404 cleanup can remove a record re-registered between lookup and removal (narrow window); (3) on Windows, stat maps to 32-bit _stat, so AVI/SER over 2 GB likely fail files_digest and the serve-time stat, a pre-existing pattern in this file; (4) the guider test skips stop_files_server when an assert fails early.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 1255195.351,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0b7f4c57-176d-448a-ab7d-4a2d5d8ca586",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-10T22:07:42.974955Z",
+          "last_activity_at": "2026-12-10T22:07:42.974990Z",
+          "ended_at": "2026-12-10T22:07:42.974990Z",
+          "outcome": {
+            "summary": "Re-review of the delta d35c39dd1..HEAD (d840d7715). open_log(): the previously no-op statement now NUL-terminates log_file_name after strncpy. That is correct, and no further version bump is needed because 0x03000045 is already new in this ticket. test_agent_guider.c: logging_file_served now sets files_server_started after pthread_create, stop_files_server() clears it first, and the shared cleanup() stops the server before aborting the agent. The guider log registration after the abort still works because the list path stays set after shutdown. This removes the leak on early assert. Verified: the agent and test binaries are up to date with HEAD; test_agent_guider logging gave 5/5 PASS, including logging_file_served. The rest of the change was reviewed earlier and passed; the remaining observations were accepted by the owner as known limitations.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 0.035,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T21:31:42.387407Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T21:52:37.582758Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Diff matches approved design rev 2 (10 kB md5, TAB fields, no Range/HEAD, GET+DELETE, 405/501, 204/304 without Content-Length). Security: decode is bounded (BUFFER_SIZE), rejects malformed escapes, NUL, TAB, CR, LF and '..' after decoding; only listed records are served; realpath containment works with and without a trailing separator; regular-file check; the resolved path is opened or deleted. Locking: one mutex, never held during network I/O, no lock-order cycle with the server callback; atomic tmp+rename rewrite. Framing: Content-Length on every body; 400/405/501 close; streaming errors close the connection; file handle closed on all paths. CCD W1-W3/C1-C6 and guider close_log/open_log follow the design; guider version bumped; Xcode membership present. Tests drive a real loopback server and the real CCD/guider code. Ran: test-server-files 28/28 PASS, test-agent-guider 173/173 incl. logging_file_served. Non-blocking observations: (1) TOCTOU between the realpath check and open/unlink, only exploitable by a local writer in the prefix (O_NOFOLLOW/openat would close it); (2) race: a DELETE or 404 cleanup can remove a record re-registered between lookup and removal (narrow window); (3) on Windows, stat maps to 32-bit _stat, so AVI/SER over 2 GB likely fail files_digest and the serve-time stat, a pre-existing pattern in this file; (4) the guider test skips stop_files_server when an assert fails early."
+        },
+        {
+          "at": "2026-12-10T22:07:42.974955Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T22:07:42.974990Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Re-review of the delta d35c39dd1..HEAD (d840d7715). open_log(): the previously no-op statement now NUL-terminates log_file_name after strncpy. That is correct, and no further version bump is needed because 0x03000045 is already new in this ticket. test_agent_guider.c: logging_file_served now sets files_server_started after pthread_create, stop_files_server() clears it first, and the shared cleanup() stops the server before aborting the agent. The guider log registration after the abort still works because the list path stays set after shutdown. This removes the leak on early assert. Verified: the agent and test binaries are up to date with HEAD; test_agent_guider logging gave 5/5 PASS, including logging_file_served. The rest of the change was reviewed earlier and passed; the remaining observations were accepted by the owner as known limitations."
+        }
+      ],
+      "result": {
+        "summary": "Re-review of the delta d35c39dd1..HEAD (d840d7715). open_log(): the previously no-op statement now NUL-terminates log_file_name after strncpy. That is correct, and no further version bump is needed because 0x03000045 is already new in this ticket. test_agent_guider.c: logging_file_served now sets files_server_started after pthread_create, stop_files_server() clears it first, and the shared cleanup() stops the server before aborting the agent. The guider log registration after the abort still works because the list path stays set after shutdown. This removes the leak on early assert. Verified: the agent and test binaries are up to date with HEAD; test_agent_guider logging gave 5/5 PASS, including logging_file_served. The rest of the change was reviewed earlier and passed; the remaining observations were accepted by the owner as known limitations.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1255195.386,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "3b093852-f55d-4e52-8689-e841ddfd6583",
+      "event": "ticket/created",
+      "at": "2026-12-10T20:19:18.633288Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full"
+    },
+    {
+      "event_id": "2f3a8dc4-df6b-4ef7-ae90-65f08a6e5363",
+      "event": "ticket/note",
+      "at": "2026-12-10T20:33:01.912657Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions (2026-12-10) and resulting proposals:\n1. Guiding log: registered with indigo_start_serving() only after the log file is closed.\n2. md5 is computed from the first 10 kB of the file (not 8 kB).\n3. Fields in the list file are separated by TAB: <prefix>\\t<path>\\t<size>\\t<md5>; listing responses use the same TAB separator.\n4. URL resolution: /files/<prefix>/<path> is resolved by lookup in the list, matching the request remainder against the record's prefix + path (prefix may contain '/', may end with a separator). GET /files/<prefix> matches the prefix exactly. URL is percent-decoded before matching (spaces etc.).\n5. Security: serve and delete only files that have a record; reject '..' components, percent-encoded traversal and paths resolving outside the prefix (symlinks resolved with realpath-equivalent before the check).\n6. indigo_start_serving() and indigo_stop_serving() share one mutex, also used by the server when it rewrites the list (404 cleanup, DELETE). Rewrite through a temporary file and rename. Repeated start_serving for the same <prefix> <path> updates the record instead of duplicating it.\n7. Records survive a server restart. Multiple concurrent ephemeral-port servers sharing files.list are out of scope (macOS apps only).\n8. Drivers running outside the server process are not supported by this feature.\n9. All file save paths in indigo_ccd_driver.c (image, RAW, streamed AVI/SER, ...) are registered, each only after the file is closed.\n10. HTTP proposal: Content-Type by extension (fits/fit/fts application/fits, xisf application/octet-stream, jpg/jpeg image/jpeg, png image/png, tif/tiff image/tiff, avi video/x-msvideo, ser/raw application/octet-stream, csv text/csv, txt/log text/plain; default application/octet-stream); always Content-Length; ETag as quoted \"<md5>\"; If-None-Match accepts quoted/unquoted value, comma lists and '*'; lists as text/plain; charset=UTF-8; single byte Range -> 206, unsatisfiable -> 416; HEAD supported like GET without b",
+      "tokens": null
+    },
+    {
+      "event_id": "33f06dcb-6dab-45fd-8c0c-5ad1fcf199ec",
+      "event": "ticket/confirmed",
+      "at": "2026-12-10T20:34:57.078729Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "full",
+      "corrected": null
+    },
+    {
+      "event_id": "43f74640-e4a6-4bd0-bb7b-b383776f5cdc",
+      "event": "task/progress",
+      "at": "2026-12-10T20:35:03.073166Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Implementation started on branch ticket/23672e1b-dfcb-407b-9f19-a152b0bc074e"
+    },
+    {
+      "event_id": "face40b0-4afb-4f3c-83b5-24a5980d0f17",
+      "event": "ticket/started",
+      "at": "2026-12-10T20:35:03.075124Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/23672e1b-dfcb-407b-9f19-a152b0bc074e",
+      "base": "master"
+    },
+    {
+      "event_id": "4abe7b27-9c11-4a9b-bca2-48396cc5b048",
+      "event": "task/progress",
+      "at": "2026-12-10T20:35:06.104425Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "text": "Design started"
+    },
+    {
+      "event_id": "a052681b-d913-42db-b9c8-7617a44c5ba3",
+      "event": "stage/started",
+      "at": "2026-12-10T20:35:06.105545Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2"
+    },
+    {
+      "event_id": "3cfa4ed8-9cdb-47da-9c2f-3fd8b5941dbe",
+      "event": "task/progress",
+      "at": "2026-12-10T20:35:42.030203Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "text": "Design worker started: studying server dispatcher, CCD save paths and guider log",
+      "attempt_id": "b7a06c48-ed41-46a4-890d-2b0e7b3cc50b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5718cdd6-3ed3-46a6-aa58-1960c549fab2",
+      "event": "task/progress",
+      "at": "2026-12-10T20:40:43.890969Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "text": "Writing design.md: API, list format, HTTP behavior, call sites, test plan"
+    },
+    {
+      "event_id": "7901ee80-ac3e-4109-9873-28fe6322450d",
+      "event": "task/progress",
+      "at": "2026-12-10T20:42:30.535774Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "text": "design.md written: API, list format, HTTP, call sites, tests, 10 open questions"
+    },
+    {
+      "event_id": "6efa925d-5061-49df-a3f2-7a090121c6c7",
+      "event": "stage/presented",
+      "at": "2026-12-10T20:42:54.129866Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "56447ac0-fb8e-4cf1-9cbe-6a68328a2443",
+      "event": "task/progress",
+      "at": "2026-12-10T20:50:07.754381Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "text": "Design returned by the owner"
+    },
+    {
+      "event_id": "c8bc618b-122c-4125-aa4f-0dbeb227a612",
+      "event": "stage/returned",
+      "at": "2026-12-10T20:50:07.755718Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "file": "design.md"
+    },
+    {
+      "event_id": "67a31180-1970-4f84-9486-12082feb9aca",
+      "event": "task/progress",
+      "at": "2026-12-10T20:50:22.503672Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Revising design.md with owner decisions (no Range/HEAD, Q1-Q10 answers)"
+    },
+    {
+      "event_id": "81097a20-0661-4888-94b0-bee31cf3bc8a",
+      "event": "task/progress",
+      "at": "2026-12-10T20:51:51.711835Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "design.md revision 2 written; no open questions left"
+    },
+    {
+      "event_id": "ec41fd3e-0f59-4f77-b488-596a1dabfba5",
+      "event": "stage/presented",
+      "at": "2026-12-10T20:52:04.130288Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "file": "design.md"
+    },
+    {
+      "event_id": "2b5cdeb0-4332-41f9-a69b-6e0b6992d5d9",
+      "event": "task/progress",
+      "at": "2026-12-10T20:53:02.089781Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "text": "Design approved: design.md"
+    },
+    {
+      "event_id": "2d693431-335d-4a5a-be9e-9271544ed9b1",
+      "event": "stage/approved",
+      "at": "2026-12-10T20:53:02.090897Z",
+      "actor": "human/Peter Polakovic",
+      "stage": "design",
+      "task_id": "43a8865e-f8d6-478c-957b-2b465f302fa2",
+      "file": "design.md"
+    },
+    {
+      "event_id": "8f4e9880-97d7-4b20-9479-a8d57338a7d1",
+      "event": "task/progress",
+      "at": "2026-12-10T20:53:22.716642Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Implementer launched; reading server, CCD and guider sources",
+      "attempt_id": "ab4dce14-0eac-4f4a-a239-83eebf84d40f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "ce47f014-d313-4f62-9252-104b1afe014d",
+      "event": "task/progress",
+      "at": "2026-12-10T20:56:32.832077Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Implementing /files list management and HTTP handling in indigo_server_tcp.c"
+    },
+    {
+      "event_id": "c2e9f337-87cf-498e-addc-c6a24f2201eb",
+      "event": "task/progress",
+      "at": "2026-12-10T21:02:11.903832Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Writing integration test test_server_files.c"
+    },
+    {
+      "event_id": "a8baad4e-420e-487b-9176-a446153ed601",
+      "event": "task/progress",
+      "at": "2026-12-10T21:05:30.666243Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Running new integration test: make -C indigo_test test-server-files"
+    },
+    {
+      "event_id": "65dc802f-45ad-418d-bbbf-7cdfcf95562f",
+      "event": "task/progress",
+      "at": "2026-12-10T21:07:32.488274Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Running guider logging cases: test_agent_guider logging"
+    },
+    {
+      "event_id": "5ae51762-3332-4600-951d-ad0eef2d5c07",
+      "event": "task/progress",
+      "at": "2026-12-10T21:07:54.504192Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Running full guider suite: make -C indigo_test test-agent-guider"
+    },
+    {
+      "event_id": "31484d94-9fe8-46c6-aa31-a18984162ec5",
+      "event": "task/progress",
+      "at": "2026-12-10T21:26:28.229620Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check command-1 started: make -C indigo_test test-server-files build/integration/test_ccd_file_names test-server-websocket && indigo_test/build/integration/test_ccd_file_names"
+    },
+    {
+      "event_id": "2024d921-cf32-4a7e-8d2e-9f2f176f3845",
+      "event": "task/progress",
+      "at": "2026-12-10T21:26:52.960625Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "794096d4-0975-4103-b81a-ff359bb86d40",
+      "event": "check/failed",
+      "at": "2026-12-10T21:26:52.962883Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "2c0b5b71-462f-495b-9bce-27c83004248c",
+      "event": "task/progress",
+      "at": "2026-12-10T21:27:00.561980Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "780a570a-ae05-42f8-bc97-3b312bd4cc1e",
+      "event": "task/progress",
+      "at": "2026-12-10T21:27:00.605342Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "452053a1-bfdc-43d4-bf0e-430ed76bd89a",
+      "event": "task/progress",
+      "at": "2026-12-10T21:27:00.607749Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "cbfa4bc5-0fb8-46ed-a946-9f467ce400ed",
+      "event": "task/progress",
+      "at": "2026-12-10T21:27:56.683113Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check unit failed: exit code 2"
+    },
+    {
+      "event_id": "02e3c04e-3b31-4aa7-ac0c-618c0be14552",
+      "event": "check/failed",
+      "at": "2026-12-10T21:27:56.685162Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+      "checks": "whitespace passed, unit FAILED"
+    },
+    {
+      "event_id": "97136def-97b2-41fe-a3f6-37fb0c17d88a",
+      "event": "task/progress",
+      "at": "2026-12-10T21:28:14.078517Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check command-1 started: cd indigo_test && fail=0; n=0; for t in $(make -s -p -n test-unit 2>/dev/null | sed -n \"s/^UNIT_TESTS := //p\" | head -1); do case \"$t\" in *agent_sched"
+    },
+    {
+      "event_id": "4396085a-1360-4d36-a082-50088f89b7a8",
+      "event": "task/progress",
+      "at": "2026-12-10T21:28:14.122487Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check command-1 failed: exit code 1"
+    },
+    {
+      "event_id": "27a3dec9-1b6d-4d8c-8e50-b17c13c0fa29",
+      "event": "check/failed",
+      "at": "2026-12-10T21:28:14.124630Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "917be69f-0139-4841-a98a-1c9187c266eb",
+      "event": "task/progress",
+      "at": "2026-12-10T21:28:26.803703Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check command-1 started: cd indigo_test && printf \"print-unit-tests:\\n\\t@echo \\$(UNIT_TESTS)\\n\" > build/print_unit_tests.mk && list=$(make -s -f Makefile -f build/print_unit_t"
+    },
+    {
+      "event_id": "e6698bf2-0440-4c6c-84f3-fe8ae9821943",
+      "event": "task/progress",
+      "at": "2026-12-10T21:30:26.666551Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "0092a2e7-6e57-445b-b8ab-40a93aef6f6f",
+      "event": "check/passed",
+      "at": "2026-12-10T21:30:26.673272Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "bd6fe1e2-1e59-4404-851b-eaf9499e6e2d",
+      "event": "task/progress",
+      "at": "2026-12-10T21:30:33.289705Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check command-1 started: make -C indigo_test test-server-files build/integration/test_ccd_file_names test-server-websocket && (cd indigo_test && build/integration/test_ccd_fil"
+    },
+    {
+      "event_id": "4e26c430-70c9-49da-99d6-29019f3a9b7c",
+      "event": "task/progress",
+      "at": "2026-12-10T21:31:06.033681Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4a83928f-e291-40a6-a682-f193dad9cda4",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "3ff3e07b-e8a8-4315-85b6-c1544a603019",
+      "event": "check/passed",
+      "at": "2026-12-10T21:31:06.036079Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "859290fd-4fb9-4304-a8ce-d18d23e0fc38",
+      "event": "task/progress",
+      "at": "2026-12-10T21:31:42.387473Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d94851ee-ad9e-4fea-b62d-00c29358dc2a",
+      "text": "Review started"
+    },
+    {
+      "event_id": "364e6495-4668-4c89-ac3a-f2dcfa2f0354",
+      "event": "review/started",
+      "at": "2026-12-10T21:31:42.388768Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "a694ba7c-8f0d-41ed-b12f-880fe96e0885",
+      "event": "task/progress",
+      "at": "2026-12-10T21:31:58.711950Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d94851ee-ad9e-4fea-b62d-00c29358dc2a",
+      "text": "Reviewer launched: reading design and diff",
+      "attempt_id": "17bffab0-4223-43e8-8040-5b0a524a70a7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1c81d0a4-c2ca-4f81-b6e9-5f18e9167443",
+      "event": "task/progress",
+      "at": "2026-12-10T21:33:50.567257Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d94851ee-ad9e-4fea-b62d-00c29358dc2a",
+      "text": "Running test-server-files and test-agent-guider"
+    },
+    {
+      "event_id": "f2571edd-8f6c-44af-bf10-161aea54d1a9",
+      "event": "task/progress",
+      "at": "2026-12-10T21:52:37.582881Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d94851ee-ad9e-4fea-b62d-00c29358dc2a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "26056e60-62b8-4fae-9c82-a0f0e32727e5",
+      "event": "review/passed",
+      "at": "2026-12-10T21:52:37.585115Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d94851ee-ad9e-4fea-b62d-00c29358dc2a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6"
+    },
+    {
+      "event_id": "162ccf43-363a-48d7-b8db-7bda3f42b8c0",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:05:28.617525Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decisions on open points (2026-12-10): (1) the configured unit check fails only in test_agent_scheduler_plan_differential (agent_scheduler, ignored by local rule), so flow close is blocked; the owner authorizes manual closure: merge to master as a product commit plus a separate factory: commit, rerun the affected tests on master, ticket close, no push. (2) fix the no-op 'log_file_name[PATH_MAX - 1];' in agent_guider open_log() in this ticket. (3) fix test hygiene in test_agent_guider.c logging_file_served (stop the files server on early assert failure) in this ticket. Recorded as known limitations, not fixed: (4) narrow race between lookup and removal by (prefix, path) for DELETE / 404 cleanup in indigo_server_tcp.c serve_files - a record re-registered by a driver in that window can be removed or its new file deleted; (5) check-then-use gap between realpath containment check and open/unlink - a local user with write access in the prefix could swap a path component for a symlink (O_NOFOLLOW/openat would close it), out of approved scope; (6) Windows: stat maps to _stat with 32-bit st_size, so files over 2 GB (long AVI/SER) are not registered / are treated as missing; same pattern exists elsewhere; (7) test-server-security-sanitize fails in a fresh worktree until build/unit exists - unrelated pre-existing Makefile gap; (8) not automated: port-7624 list name branch, Windows separators/_fullpath, end-to-end indigo_server with real drivers.",
+      "tokens": null
+    },
+    {
+      "event_id": "7068a4a6-ef46-4dcb-ad59-272ed7b261f4",
+      "event": "task/progress",
+      "at": "2026-12-10T22:05:54.013770Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Owner follow-up: log_file_name NUL fix, guider test stops files server in cleanup"
+    },
+    {
+      "event_id": "8dbfee24-ce89-49e9-a2bf-0a77565f1be1",
+      "event": "task/progress",
+      "at": "2026-12-10T22:05:54.109299Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running whitespace check"
+    },
+    {
+      "event_id": "6386c4ef-670d-49dd-bd98-57ea76dfe979",
+      "event": "task/progress",
+      "at": "2026-12-10T22:05:54.504838Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3e1d1b5e-dd32-4976-87a3-4c38243bfb2f",
+      "event": "task/progress",
+      "at": "2026-12-10T22:05:54.548151Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "10fe0f36-570d-4b68-a77d-1a37ce65b6d7",
+      "event": "check/passed",
+      "at": "2026-12-10T22:05:54.550747Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d840d77158258bce0a2fd1c3148eebf07f6a862b",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "2a8ebd81-aaf7-4cfe-ac5f-c7ed0934f835",
+      "event": "task/progress",
+      "at": "2026-12-10T22:05:54.638011Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Running guider logging cases: test_agent_guider logging"
+    },
+    {
+      "event_id": "02013803-7141-436e-8815-b0fd024d7485",
+      "event": "task/progress",
+      "at": "2026-12-10T22:05:54.811939Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 started: make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_guider && cd indigo_test && buil"
+    },
+    {
+      "event_id": "bb66e601-3b0e-4c20-b156-8443be6be5b6",
+      "event": "task/progress",
+      "at": "2026-12-10T22:06:11.936819Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "3c62bd5c-b654-4822-8a91-2c241c49e9d8",
+      "event": "check/passed",
+      "at": "2026-12-10T22:06:11.946505Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "d840d77158258bce0a2fd1c3148eebf07f6a862b",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "eef3fd68-df96-4abc-9b4e-33a30f76d1cc",
+      "event": "task/progress",
+      "at": "2026-12-10T22:07:09.650959Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": null,
+      "text": "Re-review delta: running test_agent_guider logging"
+    },
+    {
+      "event_id": "18f26c7f-c77c-4039-ab06-ef0a008a114f",
+      "event": "task/progress",
+      "at": "2026-12-10T22:07:42.975057Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d94851ee-ad9e-4fea-b62d-00c29358dc2a",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3a45aa16-4b12-4b29-82b2-db6905d6b8f1",
+      "event": "review/passed",
+      "at": "2026-12-10T22:07:42.976468Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "d94851ee-ad9e-4fea-b62d-00c29358dc2a",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d840d77158258bce0a2fd1c3148eebf07f6a862b"
+    },
+    {
+      "event_id": "7f29ef74-2cf2-4c6e-9fde-766f3448cca7",
+      "event": "ticket/closed",
+      "at": "2026-12-10T22:08:34.810574Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Owner-authorized manual closure: flow close is blocked only by the configured unit check failing in test_agent_scheduler_plan_differential (agent_scheduler, ignored by local rule). Design approved, code review pass (and re-review pass after fixes 2/3). Product change landed on master as e64f515da (tree identical to ticket branch). Rerun on master: test-server-files 28/28 passed, test_agent_guider logging 5/5 passed. Known limitations 4-8 recorded in ticket notes.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-10T22:08:34.810435Z",
+    "reason": "Owner-authorized manual closure: flow close is blocked only by the configured unit check failing in test_agent_scheduler_plan_differential (agent_scheduler, ignored by local rule). Design approved, code review pass (and re-review pass after fixes 2/3). Product change landed on master as e64f515da (tree identical to ticket branch). Rerun on master: test-server-files 28/28 passed, test_agent_guider logging 5/5 passed. Known limitations 4-8 recorded in ticket notes.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "full",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+        "tree": "bc9bba9c86fd0da3de17dad849a0935049856eea",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T21:27:00.604351Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/23672e1b-dfcb-407b-9f19-a152b0bc074e/bc9bba9c86fd-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+        "tree": "bc9bba9c86fd0da3de17dad849a0935049856eea",
+        "exit_code": 2,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-10T21:27:56.682053Z",
+        "duration_s": 56.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/23672e1b-dfcb-407b-9f19-a152b0bc074e/bc9bba9c86fd-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-server-files build/integration/test_ccd_file_names test-server-websocket && (cd indigo_test && build/integration/test_ccd_file_names) && make -C indigo_test test-server-security-sanitize",
+        "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+        "tree": "bc9bba9c86fd0da3de17dad849a0935049856eea",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T21:31:06.032568Z",
+        "duration_s": 32.7,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/23672e1b-dfcb-407b-9f19-a152b0bc074e/bc9bba9c86fd-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d840d77158258bce0a2fd1c3148eebf07f6a862b",
+        "tree": "d02daf4c4c45b8eb3e3dbe56fd65f033bb5e3f5a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:05:54.547003Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/23672e1b-dfcb-407b-9f19-a152b0bc074e/d02daf4c4c45-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -j8 -C indigo_drivers/agent_guider -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_guider && cd indigo_test && build/integration/test_agent_guider logging",
+        "commit": "d840d77158258bce0a2fd1c3148eebf07f6a862b",
+        "tree": "d02daf4c4c45b8eb3e3dbe56fd65f033bb5e3f5a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:06:11.931551Z",
+        "duration_s": 17.1,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/23672e1b-dfcb-407b-9f19-a152b0bc074e/d02daf4c4c45-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff matches approved design rev 2 (10 kB md5, TAB fields, no Range/HEAD, GET+DELETE, 405/501, 204/304 without Content-Length). Security: decode is bounded (BUFFER_SIZE), rejects malformed escapes, NUL, TAB, CR, LF and '..' after decoding; only listed records are served; realpath containment works with and without a trailing separator; regular-file check; the resolved path is opened or deleted. Locking: one mutex, never held during network I/O, no lock-order cycle with the server callback; atomic tmp+rename rewrite. Framing: Content-Length on every body; 400/405/501 close; streaming errors close the connection; file handle closed on all paths. CCD W1-W3/C1-C6 and guider close_log/open_log follow the design; guider version bumped; Xcode membership present. Tests drive a real loopback server and the real CCD/guider code. Ran: test-server-files 28/28 PASS, test-agent-guider 173/173 incl. logging_file_served. Non-blocking observations: (1) TOCTOU between the realpath check and open/unlink, only exploitable by a local writer in the prefix (O_NOFOLLOW/openat would close it); (2) race: a DELETE or 404 cleanup can remove a record re-registered between lookup and removal (narrow window); (3) on Windows, stat maps to 32-bit _stat, so AVI/SER over 2 GB likely fail files_digest and the serve-time stat, a pre-existing pattern in this file; (4) the guider test skips stop_files_server when an assert fails early.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d35c39dd1e0699e2c1ceaed9ca3b600746c331c6",
+        "tree": "bc9bba9c86fd0da3de17dad849a0935049856eea",
+        "at": "2026-12-10T21:52:37.582281Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of the delta d35c39dd1..HEAD (d840d7715). open_log(): the previously no-op statement now NUL-terminates log_file_name after strncpy. That is correct, and no further version bump is needed because 0x03000045 is already new in this ticket. test_agent_guider.c: logging_file_served now sets files_server_started after pthread_create, stop_files_server() clears it first, and the shared cleanup() stops the server before aborting the agent. The guider log registration after the abort still works because the list path stays set after shutdown. This removes the leak on early assert. Verified: the agent and test binaries are up to date with HEAD; test_agent_guider logging gave 5/5 PASS, including logging_file_served. The rest of the change was reviewed earlier and passed; the remaining observations were accepted by the owner as known limitations.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "d840d77158258bce0a2fd1c3148eebf07f6a862b",
+        "tree": "d02daf4c4c45b8eb3e3dbe56fd65f033bb5e3f5a",
+        "at": "2026-12-10T22:07:42.974787Z"
+      }
+    ],
+    "approvals": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": false,
+        "text": "Owner returns the design with these decisions: (a) Drop Range support entirely: no Range parsing, no 206/416, no Content-Range; a Range header is ignored and the full file is returned with 200. This removes open questions 4 (If-Range) and 5 (32-bit seek). (b) Drop HEAD: /files supports only GET and DELETE; other methods get 405 with 'Allow: GET, DELETE'; the dispatcher does not get an 'H' branch. (c) Q1: omit Content-Length on 204 and 304 - agreed. (d) Q2: DELETE to targets other than /files gets 501 and connection close; OPTIONS/TRACE/CONNECT stay unanswered as today - agreed. (e) Q3: a file resolving outside its prefix gets 403 and its record is kept - agreed. (f) Q6: writers call indigo_stop_serving() before re-creating an existing file - yes. (g) Q7: send Content-Disposition like existing file resources - yes. (h) Q8: no size limit or pruning of the list - accepted. (i) Q9: add one-line pointers to CCD_DRIVER_SAVED_IMAGES.md and PROTOCOLS.md - yes. (j) Q10: no AddressSanitizer variant. Update design.md accordingly (remove the corresponding tests and open questions) and resubmit.",
+        "sha256": "9245a30f7b639b5668bd4b901acdcb91a9683ddf4d332a0588636b7b0b0f50eb",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-10T20:50:07.753299Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "approved": true,
+        "text": "",
+        "sha256": "a408dd7ad098bac8ff957c65ec36501f5a7e9a6807ccb9c0cab63d1d4a593b50",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-10T20:53:02.088760Z"
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-10T20:33:01.911239Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions (2026-12-10) and resulting proposals:\n1. Guiding log: registered with indigo_start_serving() only after the log file is closed.\n2. md5 is computed from the first 10 kB of the file (not 8 kB).\n3. Fields in the list file are separated by TAB: <prefix>\\t<path>\\t<size>\\t<md5>; listing responses use the same TAB separator.\n4. URL resolution: /files/<prefix>/<path> is resolved by lookup in the list, matching the request remainder against the record's prefix + path (prefix may contain '/', may end with a separator). GET /files/<prefix> matches the prefix exactly. URL is percent-decoded before matching (spaces etc.).\n5. Security: serve and delete only files that have a record; reject '..' components, percent-encoded traversal and paths resolving outside the prefix (symlinks resolved with realpath-equivalent before the check).\n6. indigo_start_serving() and indigo_stop_serving() share one mutex, also used by the server when it rewrites the list (404 cleanup, DELETE). Rewrite through a temporary file and rename. Repeated start_serving for the same <prefix> <path> updates the record instead of duplicating it.\n7. Records survive a server restart. Multiple concurrent ephemeral-port servers sharing files.list are out of scope (macOS apps only).\n8. Drivers running outside the server process are not supported by this feature.\n9. All file save paths in indigo_ccd_driver.c (image, RAW, streamed AVI/SER, ...) are registered, each only after the file is closed.\n10. HTTP proposal: Content-Type by extension (fits/fit/fts application/fits, xisf application/octet-stream, jpg/jpeg image/jpeg, png image/png, tif/tiff image/tiff, avi video/x-msvideo, ser/raw application/octet-stream, csv text/csv, txt/log text/plain; default application/octet-stream); always Content-Length; ETag as quoted \"<md5>\"; If-None-Match accepts quoted/unquoted value, comma lists and '*'; lists as text/plain; charset=UTF-8; single byte Range -> 206, unsatisfiable -> 416; HEAD supported like GET without body; DELETE success -> 204, missing file -> record removed and 404; unknown prefix/record -> 404; malformed path -> 400; other methods on /files -> 405 with Allow: GET, HEAD, DELETE. The dispatcher must accept requests starting with 'D' (and 'H' for HEAD). Final HTTP details to be confirmed in the design stage.\n11. The existing /guiding resource of the guider agent stays unchanged for now.\n12. Windows: paths are stored in the list and exposed in URLs with '/' separators (e.g. C:/Users/...), converted to native form only when the file is opened or deleted.\n13. Document the protocol in a new indigo_docs/*.md in the standard doc format (Revision / Author / e-mail header block), added to the Xcode project. indigo_tools and the web client are out of scope.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T22:05:28.615702Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decisions on open points (2026-12-10): (1) the configured unit check fails only in test_agent_scheduler_plan_differential (agent_scheduler, ignored by local rule), so flow close is blocked; the owner authorizes manual closure: merge to master as a product commit plus a separate factory: commit, rerun the affected tests on master, ticket close, no push. (2) fix the no-op 'log_file_name[PATH_MAX - 1];' in agent_guider open_log() in this ticket. (3) fix test hygiene in test_agent_guider.c logging_file_served (stop the files server on early assert failure) in this ticket. Recorded as known limitations, not fixed: (4) narrow race between lookup and removal by (prefix, path) for DELETE / 404 cleanup in indigo_server_tcp.c serve_files - a record re-registered by a driver in that window can be removed or its new file deleted; (5) check-then-use gap between realpath containment check and open/unlink - a local user with write access in the prefix could swap a path component for a symlink (O_NOFOLLOW/openat would close it), out of approved scope; (6) Windows: stat maps to _stat with 32-bit st_size, so files over 2 GB (long AVI/SER) are not registered / are treated as missing; same pattern exists elsewhere; (7) test-server-security-sanitize fails in a fresh worktree until build/unit exists - unrelated pre-existing Makefile gap; (8) not automated: port-7624 list name branch, Windows separators/_fullpath, end-to-end indigo_server with real drivers.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-10T20:42:54.128511Z"
+      },
+      {
+        "stage": "design",
+        "file": "design.md",
+        "actor": "human/Peter Polakovic",
+        "at": "2026-12-10T20:52:04.129095Z"
+      }
+    ]
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "full",
+    "at": "2026-12-10T20:19:18.631891Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-10T20:34:57.078518Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 5556159.978,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 69,
+    "sha256": "3e6d6d7067970af8e14d9945ed17dffaa648df7044ed3f561568454d7cf0ecea"
+  }
+}

@@ -1,0 +1,469 @@
+{
+  "schema_version": 1,
+  "ticket_id": "681886e4-9ffc-45ad-aea4-15c83f6d2973",
+  "revision": 20,
+  "title": "/files: prefix URL without double slash is not found (/files/Users/... vs /files//Users/...)",
+  "description": "Reported by the owner after ticket 23672e1b (HTTP /files download) landed (e64f515da).\n\nSymptom: GET http://localhost:7624/files lists the prefix '/Users/polakovic/Desktop/', and files.list contains the record '/Users/polakovic/Desktop/<TAB>IMAGE_001.fits<TAB>3844800<TAB>203a68d7...'. GET http://localhost:7624/files/Users/polakovic/Desktop/ returns no listing, and the same holds for the file URL.\n\nCause: indigo_libs/indigo_server_tcp.c matches the text after '/files/' literally against the record's prefix (+ path). A POSIX prefix starts with '/', so it only matches as /files//Users/... (or /files/%2FUsers/...). indigo_docs/SERVER_FILE_ACCESS.md documents that double slash, but the natural form /files/<prefix without the leading slash> does not resolve, so users and simple clients get nothing.\n\nExpected: /files/Users/polakovic/Desktop/ and /files/Users/polakovic/Desktop/IMAGE_001.fits resolve to the record with prefix '/Users/polakovic/Desktop/' (GET listing, GET file, DELETE). The documented double-slash and %2F forms keep working, and Windows prefixes (C:/...) stay unchanged. Update SERVER_FILE_ACCESS.md and add regression cases to indigo_test/integration/test_server_files.c (listing, file GET, DELETE through the single-slash form).",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-10T22:18:29.965314Z",
+  "status": "closed",
+  "branch": "ticket/681886e4-9ffc-45ad-aea4-15c83f6d2973",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c53b34ff-36a7-4849-b726-9fac804bbc43",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T22:21:02.217979Z",
+          "last_activity_at": "2026-12-10T22:26:11.848153Z",
+          "ended_at": "2026-12-10T22:26:11.848153Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 309630.174,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T22:21:02.217979Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/681886e4-9ffc-45ad-aea4-15c83f6d2973"
+        },
+        {
+          "at": "2026-12-10T22:26:11.848153Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 309630.174,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "bc175fcc-22a9-43e8-a180-f51c117f2726",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "c25eb4cf-80ef-49e5-b712-044d30316645",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T22:26:11.848354Z",
+          "last_activity_at": "2026-12-10T22:26:43.085513Z",
+          "ended_at": "2026-12-10T22:26:43.085513Z",
+          "outcome": {
+            "summary": "Pass. serve_files() (indigo_libs/indigo_server_tcp.c:916-941) matches the decoded target as written, then retries once with '/' prepended only when the target does not start with '/'. Listing is still skipped for DELETE, and the first match wins, so the double-slash, %2F and C:/ forms behave as before. Bounds: candidate[BUFFER_SIZE + 1] holds '/' plus decoded (at most BUFFER_SIZE - 1 chars) without truncation. Security: the 400 '..' check runs on decoded before matching, prepending '/' cannot create a '..' component, only registered records can match, and files_valid_record and the realpath containment are unchanged. Test single_slash_form (indigo_test/integration/test_server_files.c:855-898) uses absolute mkdtemp prefixes and covers listing, GET, unknown 404, '..' 400 and DELETE with the record removed and the sibling kept. Its listing assertion fails without the fix: the ticket note records 28/1, then 29/0. The SERVER_FILE_ACCESS.md text and the curl examples match the behavior. No defects found. I did not rerun any tests; I relied on the recorded whitespace, unit and test-server-files checks at e88961dbeb.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 31237.159,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T22:26:11.848354Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T22:26:43.085513Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Pass. serve_files() (indigo_libs/indigo_server_tcp.c:916-941) matches the decoded target as written, then retries once with '/' prepended only when the target does not start with '/'. Listing is still skipped for DELETE, and the first match wins, so the double-slash, %2F and C:/ forms behave as before. Bounds: candidate[BUFFER_SIZE + 1] holds '/' plus decoded (at most BUFFER_SIZE - 1 chars) without truncation. Security: the 400 '..' check runs on decoded before matching, prepending '/' cannot create a '..' component, only registered records can match, and files_valid_record and the realpath containment are unchanged. Test single_slash_form (indigo_test/integration/test_server_files.c:855-898) uses absolute mkdtemp prefixes and covers listing, GET, unknown 404, '..' 400 and DELETE with the record removed and the sibling kept. Its listing assertion fails without the fix: the ticket note records 28/1, then 29/0. The SERVER_FILE_ACCESS.md text and the curl examples match the behavior. No defects found. I did not rerun any tests; I relied on the recorded whitespace, unit and test-server-files checks at e88961dbeb."
+        }
+      ],
+      "result": {
+        "summary": "Pass. serve_files() (indigo_libs/indigo_server_tcp.c:916-941) matches the decoded target as written, then retries once with '/' prepended only when the target does not start with '/'. Listing is still skipped for DELETE, and the first match wins, so the double-slash, %2F and C:/ forms behave as before. Bounds: candidate[BUFFER_SIZE + 1] holds '/' plus decoded (at most BUFFER_SIZE - 1 chars) without truncation. Security: the 400 '..' check runs on decoded before matching, prepending '/' cannot create a '..' component, only registered records can match, and files_valid_record and the realpath containment are unchanged. Test single_slash_form (indigo_test/integration/test_server_files.c:855-898) uses absolute mkdtemp prefixes and covers listing, GET, unknown 404, '..' 400 and DELETE with the record removed and the sibling kept. Its listing assertion fails without the fix: the ticket note records 28/1, then 29/0. The SERVER_FILE_ACCESS.md text and the curl examples match the behavior. No defects found. I did not rerun any tests; I relied on the recorded whitespace, unit and test-server-files checks at e88961dbeb.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 31237.159,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "4e7b7612-7a54-4b8c-9823-86aa0e6287da",
+      "event": "ticket/created",
+      "at": "2026-12-10T22:18:29.966835Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "2ae1b8ff-dc9a-48bc-a756-d637d073dbf3",
+      "event": "ticket/confirmed",
+      "at": "2026-12-10T22:20:56.031376Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "59edad62-def1-4dc2-b64a-9ad8e39a7b23",
+      "event": "task/progress",
+      "at": "2026-12-10T22:21:02.218379Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Implementation started on branch ticket/681886e4-9ffc-45ad-aea4-15c83f6d2973"
+    },
+    {
+      "event_id": "ca0486c4-0abb-4524-a890-96be8429da30",
+      "event": "ticket/started",
+      "at": "2026-12-10T22:21:02.220222Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/681886e4-9ffc-45ad-aea4-15c83f6d2973",
+      "base": "master"
+    },
+    {
+      "event_id": "9655a370-496a-44f8-a7c0-b6993ec50d86",
+      "event": "task/progress",
+      "at": "2026-12-10T22:21:17.193417Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Implementer started: reading /files handler and tests",
+      "attempt_id": "c53b34ff-36a7-4849-b726-9fac804bbc43",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4c549aec-836a-476b-a88a-d668af2533e5",
+      "event": "task/progress",
+      "at": "2026-12-10T22:21:45.022020Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Reproducing: running test-server-files with new single_slash_form case before fix"
+    },
+    {
+      "event_id": "53c2fa3d-5df8-4987-8e0c-74b40048bbcf",
+      "event": "task/progress",
+      "at": "2026-12-10T22:22:49.154427Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Fix applied; rerunning test-server-files"
+    },
+    {
+      "event_id": "f49a5601-127c-46d0-a91e-a3119576fdea",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:23:11.267219Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction: added single_slash_form to indigo_test/integration/test_server_files.c (listing, file GET, unknown 404, '..' 400 and DELETE through /files/<prefix without leading slash>). Before the fix make -C indigo_test test-server-files: 28 passed, 1 failed (single_slash_form, test_server_files.c:874 expected 200, got 404 on the prefix listing). Fix: serve_files() in indigo_libs/indigo_server_tcp.c matches the decoded target as written and, when nothing matches and it does not start with '/', retries once with '/' prepended; the 400 traversal check on the decoded target and the realpath containment of the matched record are unchanged; C:/ prefixes match on the first attempt. After the fix: 29 passed, 0 failed (double-slash and %2F cases in percent_decoding and all existing cases still pass).",
+      "tokens": null
+    },
+    {
+      "event_id": "e92ef762-c6e8-41b4-8aec-21c0b7f4d181",
+      "event": "task/progress",
+      "at": "2026-12-10T22:23:14.306107Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "ed6a51fa-30d9-4b83-a385-469830ef0558",
+      "event": "task/progress",
+      "at": "2026-12-10T22:23:14.329434Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "546780fd-1ae8-4b74-8b2d-6deffbf9d433",
+      "event": "task/progress",
+      "at": "2026-12-10T22:23:14.331062Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "ddaedb72-0ef4-4bd4-9b0b-68734cc74259",
+      "event": "task/progress",
+      "at": "2026-12-10T22:25:50.696962Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "e6fe625b-81b2-4833-b538-bf65b4dadcb4",
+      "event": "check/passed",
+      "at": "2026-12-10T22:25:50.701105Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e88961dbebb952eb8de51b0b6b2e93c9170ee3c0",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a96fea7a-9363-46ed-a022-a543b85b4f0c",
+      "event": "task/progress",
+      "at": "2026-12-10T22:25:54.617329Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Check command-1 started: make -C indigo_test test-server-files"
+    },
+    {
+      "event_id": "96c7f38d-8336-45b6-bc60-9c9f76318620",
+      "event": "task/progress",
+      "at": "2026-12-10T22:25:55.974500Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "fd41e90a-1c22-4447-abad-fa5d1778c9c2",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "974e59d3-1ec2-459d-b5ae-3cfdd94fd51f",
+      "event": "check/passed",
+      "at": "2026-12-10T22:25:55.976412Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "e88961dbebb952eb8de51b0b6b2e93c9170ee3c0",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ca252340-c198-424f-979a-d33c7ffb7c26",
+      "event": "task/progress",
+      "at": "2026-12-10T22:26:11.848436Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc175fcc-22a9-43e8-a180-f51c117f2726",
+      "text": "Review started"
+    },
+    {
+      "event_id": "02384e67-5c6d-48d9-a321-55d634227c71",
+      "event": "review/started",
+      "at": "2026-12-10T22:26:11.849887Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "041075fa-422d-459a-bd5b-db7bf39e2450",
+      "event": "task/progress",
+      "at": "2026-12-10T22:26:23.705601Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc175fcc-22a9-43e8-a180-f51c117f2726",
+      "text": "Reviewer started: reading diff",
+      "attempt_id": "c25eb4cf-80ef-49e5-b712-044d30316645",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8e93a64c-4a9e-4e3c-aad1-a989617a4803",
+      "event": "task/progress",
+      "at": "2026-12-10T22:26:43.085611Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc175fcc-22a9-43e8-a180-f51c117f2726",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "359a9d54-9bb9-439f-8b03-234e7a3901bf",
+      "event": "review/passed",
+      "at": "2026-12-10T22:26:43.086956Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "bc175fcc-22a9-43e8-a180-f51c117f2726",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e88961dbebb952eb8de51b0b6b2e93c9170ee3c0"
+    },
+    {
+      "event_id": "b3baaafa-336a-41fb-a028-62b13461c16c",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:27:34.981625Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision before close: the implementer's edge case (records with prefixes X and /X, the as-written target wins; relative prefixes are rejected on POSIX) is dropped. Owner asked to close without push.",
+      "tokens": null
+    },
+    {
+      "event_id": "0a95ad61-277f-49b7-b0a7-7fca90243673",
+      "event": "ticket/closed",
+      "at": "2026-12-10T22:27:35.062765Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Owner asked to close without push; flow close would push (auto_push true), so closed manually. Review pass; whitespace, unit and test-server-files passed on the ticket tree. Product change landed on master as ac04a2700 (tree identical to ticket branch); rerun on master: test-server-files 29/29 passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-10T22:27:35.062645Z",
+    "reason": "Owner asked to close without push; flow close would push (auto_push true), so closed manually. Review pass; whitespace, unit and test-server-files passed on the ticket tree. Product change landed on master as ac04a2700 (tree identical to ticket branch); rerun on master: test-server-files 29/29 passed.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e88961dbebb952eb8de51b0b6b2e93c9170ee3c0",
+        "tree": "34d10790a2ec1285f3bdb93f3cf74b02d7b5be92",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:23:14.328705Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/681886e4-9ffc-45ad-aea4-15c83f6d2973/34d10790a2ec-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test -f Makefile -f /Users/polakovic/Development/indigo/.factory2/local/unit-no-scheduler.mk test-unit",
+        "commit": "e88961dbebb952eb8de51b0b6b2e93c9170ee3c0",
+        "tree": "34d10790a2ec1285f3bdb93f3cf74b02d7b5be92",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:25:50.694598Z",
+        "duration_s": 156.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/681886e4-9ffc-45ad-aea4-15c83f6d2973/34d10790a2ec-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-server-files",
+        "commit": "e88961dbebb952eb8de51b0b6b2e93c9170ee3c0",
+        "tree": "34d10790a2ec1285f3bdb93f3cf74b02d7b5be92",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:25:55.973641Z",
+        "duration_s": 1.4,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/681886e4-9ffc-45ad-aea4-15c83f6d2973/34d10790a2ec-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. serve_files() (indigo_libs/indigo_server_tcp.c:916-941) matches the decoded target as written, then retries once with '/' prepended only when the target does not start with '/'. Listing is still skipped for DELETE, and the first match wins, so the double-slash, %2F and C:/ forms behave as before. Bounds: candidate[BUFFER_SIZE + 1] holds '/' plus decoded (at most BUFFER_SIZE - 1 chars) without truncation. Security: the 400 '..' check runs on decoded before matching, prepending '/' cannot create a '..' component, only registered records can match, and files_valid_record and the realpath containment are unchanged. Test single_slash_form (indigo_test/integration/test_server_files.c:855-898) uses absolute mkdtemp prefixes and covers listing, GET, unknown 404, '..' 400 and DELETE with the record removed and the sibling kept. Its listing assertion fails without the fix: the ticket note records 28/1, then 29/0. The SERVER_FILE_ACCESS.md text and the curl examples match the behavior. No defects found. I did not rerun any tests; I relied on the recorded whitespace, unit and test-server-files checks at e88961dbeb.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "e88961dbebb952eb8de51b0b6b2e93c9170ee3c0",
+        "tree": "34d10790a2ec1285f3bdb93f3cf74b02d7b5be92",
+        "at": "2026-12-10T22:26:43.085355Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-10T22:23:11.265957Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction: added single_slash_form to indigo_test/integration/test_server_files.c (listing, file GET, unknown 404, '..' 400 and DELETE through /files/<prefix without leading slash>). Before the fix make -C indigo_test test-server-files: 28 passed, 1 failed (single_slash_form, test_server_files.c:874 expected 200, got 404 on the prefix listing). Fix: serve_files() in indigo_libs/indigo_server_tcp.c matches the decoded target as written and, when nothing matches and it does not start with '/', retries once with '/' prepended; the 400 traversal check on the decoded target and the realpath containment of the matched record are unchanged; C:/ prefixes match on the first attempt. After the fix: 29 passed, 0 failed (double-slash and %2F cases in percent_decoding and all existing cases still pass).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T22:27:34.980313Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision before close: the implementer's edge case (records with prefixes X and /X, the as-written target wins; relative prefixes are rejected on POSIX) is dropped. Owner asked to close without push.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-10T22:18:29.965314Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-10T22:20:56.031256Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 340867.333,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 27,
+    "sha256": "80613fe408389110c56ae05ace14dd4cfe6106e7eeaa251a2facf153a8596c4b"
+  }
+}
