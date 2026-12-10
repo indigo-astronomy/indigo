@@ -1,0 +1,779 @@
+{
+  "schema_version": 1,
+  "ticket_id": "6f320721-cf8b-48ac-ba35-3687aaead876",
+  "revision": 32,
+  "title": "indigo_agent_scheduler: per-task commands as one text property each, AGENT_SCHEDULER_TASK_NAME + AGENT_SCHEDULER_TASK_COMMAND raced between clients",
+  "description": "AGENT_SCHEDULER_TASK_NAME stores a selection and AGENT_SCHEDULER_TASK_COMMAND (RESET, ENABLE, DISABLE) reads it later (task_command() in indigo_agent_scheduler_commands.c). The INDIGO protocol has no compound transactions, so when two clients select different tasks the command of one client is applied to the task selected by the other, without notice.\n\nFix (owner-approved design):\n- Add text properties AGENT_SCHEDULER_RESET_TASK, AGENT_SCHEDULER_ENABLE_TASK and AGENT_SCHEDULER_DISABLE_TASK, each with one item NAME that accepts '#<id>' or a task name, following AGENT_SCHEDULER_DELETE_TASK: the agent empties NAME after each request, Alert with 'Task ... not found' when nothing matches; enable and disable are separate idempotent commands.\n- Remove AGENT_SCHEDULER_TASK_NAME and the RESET, ENABLE and DISABLE items of AGENT_SCHEDULER_TASK_COMMAND; AGENT_SCHEDULER_TASK_COMMAND keeps RESET_ALL and DELETE_ALL with their warn_on_set hints.\n- AGENT_SCHEDULER_DELETE_TASK unchanged. AGENT_SCHEDULER_HOOKS unchanged: refusing names of nonexistent tasks is explicitly rejected by the owner, because the configuration restore replays hooks independently of tasks and it would introduce another race.\n- No compatibility layer: the agent was not released.\n- Update indigo_names.h, the agent sources, the driver version, indigo_docs/PROPERTIES.md, indigo_docs/INDIGO_SCHEDULER_GUIDE.md, indigo_drivers/agent_scheduler/doc/SCHEDULER.md and SCHEDULER_DATA_MODEL.md, indigo_test/integration/test_agent_scheduler.c, run_scheduler_simulators.py, run_scheduler_two_servers.py and tools/scheduler_sandbox.py. Tests cover each new property with '#id' and with a name, not-found Alert, the emptied NAME, and that the commands of two clients addressing different tasks reach the right tasks.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-10T18:36:22.396837Z",
+  "status": "closed",
+  "branch": "ticket/6f320721-cf8b-48ac-ba35-3687aaead876",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "47b1d41c-eb44-4195-b4e3-ca97c5c82548",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T18:36:35.578882Z",
+          "last_activity_at": "2026-12-10T18:58:36.481972Z",
+          "ended_at": "2026-12-10T18:58:36.481972Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1320903.09,
+          "tokens": null
+        },
+        {
+          "attempt_id": "04991182-6cb7-4e8f-8ad4-aaf634897f9f",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-10T19:01:04.423815Z",
+          "last_activity_at": "2026-12-10T19:01:13.880149Z",
+          "ended_at": "2026-12-10T19:01:13.880149Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 9456.334,
+          "tokens": null
+        },
+        {
+          "attempt_id": "cd252c02-3d7d-49de-a22a-2445fd2463c4",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-10T19:01:13.880262Z",
+          "last_activity_at": "2026-12-10T20:27:18.860380Z",
+          "ended_at": "2026-12-10T20:27:18.860380Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 5164980.118,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T18:36:35.578882Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/6f320721-cf8b-48ac-ba35-3687aaead876"
+        },
+        {
+          "at": "2026-12-10T18:58:36.481972Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-10T19:01:04.423815Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-10T19:01:13.880149Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-10T19:01:13.880262Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-10T20:27:18.860380Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 6495339.542,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0e71d950-ec8f-4fd0-af3b-130d95de903e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-10T18:58:36.482013Z",
+          "last_activity_at": "2026-12-10T19:01:04.423728Z",
+          "ended_at": "2026-12-10T19:01:04.423728Z",
+          "outcome": {
+            "summary": "Code is correct: the three properties are defined/enumerated/owned/released/dispatched like DELETE_TASK; behaviour of the old task_command() preserved (running-task reset refusal, urgent_order, script-error re-estimate via reset_task, save, plan dirty flags, messages); NAME emptied before every outcome; TASK_COMMAND count 2 with correct item indices, the neither-item path only publishes Ok; no AGENT_SCHEDULER_TASK_NAME left except the test asserting its absence; version 0x4D->0x4E; whitespace clean; 8 affected integration cases pass locally. Changes needed: (1) Stale docs: backticked command names of the removed items remain in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:213 (transition table ', '), :477 ('An edit,  or '), :520 ('accepted edit or  of a script error' - the same sentence was fixed in PROPERTIES.md), :659 (', , ... '), :796 ('( or )', ' makes it run again' - the guide's twin passage was fixed), :1467 (' of the running task'), and SCHEDULER_DATA_MODEL.md:155 and :158 (' of a script error'). Replace them with the new property names or 'a reset/enable/disable' as done elsewhere (the state-diagram event labels at SCHEDULER.md:480,501-502 and the unit-test transition name at :1404 may stay as abstract event names). (2) Ineffective part of commands_of_two_clients_reach_their_tasks (test_agent_scheduler.c, second held batch): the final waits do not prove the last three queued commands were handled - wait_task('One','STATE=QUEUED;FLAGS=-') is satisfied by the first queued command, wait_task('Two','STATE=QUEUED;FLAGS=disabled') is already true before the batch, and count_messages('not found') is read immediately. Synchronise on the end of the batch (e.g. hold();release_hold() again, or wait for the revision/Ok of the properties of the last request) before asserting, so a misrouted DISABLE Two or ENABLE One would be caught. The first batch does test the race and would fail on the old design.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 147941.715,
+          "tokens": null
+        },
+        {
+          "attempt_id": "1a6ddc3f-736b-45e2-b56b-1fc97211340a",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-10T19:01:13.880161Z",
+          "last_activity_at": "2026-12-10T19:01:13.880187Z",
+          "ended_at": "2026-12-10T19:01:13.880187Z",
+          "outcome": {
+            "summary": "(Supersedes the previous record of this round, whose text was damaged by shell quoting.) Code is correct: the three properties are defined/enumerated/owned/released/dispatched like DELETE_TASK; behaviour of the old task_command() preserved (running-task reset refusal, urgent_order, script-error re-estimate via reset_task, save, plan dirty flags, messages); NAME emptied before every outcome; TASK_COMMAND count 2 with correct item indices, the neither-item path only publishes Ok; no AGENT_SCHEDULER_TASK_NAME left except the test asserting its absence; version 0x4D->0x4E; whitespace clean; 8 affected integration cases pass locally. Changes needed: (1) Stale docs: backticked command names of the removed items remain in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:213 (transition table \"`RESET`, `RESET_ALL`\"), :477 (\"An edit, `RESET` or `RESET_ALL`\"), :520 (\"accepted edit or `RESET` of a script error\" - the same sentence was fixed in PROPERTIES.md), :659 (\"`ENABLE`, `RESET`, ... `DISABLE`\"), :796 (\"(`DISABLE` or `@enabled no`)\", \"`ENABLE` makes it run again\" - the guide's twin passage was fixed), :1467 (\"`RESET` of the running task\"), and SCHEDULER_DATA_MODEL.md:155 and :158 (\"`RESET` of a script error\"). Replace them with the new property names or \"a reset/enable/disable\" as done elsewhere (the state-diagram event labels at SCHEDULER.md:480,501-502 and the unit-test transition name at :1404 may stay as abstract event names). (2) Ineffective part of commands_of_two_clients_reach_their_tasks (test_agent_scheduler.c, second held batch): the final waits do not prove the last three queued commands were handled - wait_task(\"One\", \"STATE=QUEUED;FLAGS=-\") is satisfied by the first queued command, wait_task(\"Two\", \"STATE=QUEUED;FLAGS=disabled\") is already true before the batch, and count_messages(\"not found\") is read immediately. Synchronise on the end of the batch (e.g. hold(); release_hold() again, or wait for the Ok of the property of the last request) before asserting, so",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        },
+        {
+          "attempt_id": "ca004a47-aeef-4d9d-80df-c45f432f02d7",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T20:27:18.860419Z",
+          "last_activity_at": "2026-12-10T20:30:09.272354Z",
+          "ended_at": "2026-12-10T20:30:09.272354Z",
+          "outcome": {
+            "summary": "Re-review pass. Both earlier findings are fixed. (1) No RESET/ENABLE/DISABLE command names are left in SCHEDULER.md, SCHEDULER_DATA_MODEL.md or INDIGO_SCHEDULER_GUIDE.md. The only remaining uses are the allowed ones: the state-diagram labels (SCHEDULER.md:480, 501-502) and the unit-test transition list (:1404). (2) In commands_of_two_clients_reach_their_tasks, the barrier RESET_TASK.NAME=Barrier is queued behind the second held batch. Its test waits for state Alert, which none of the batch requests produce, so the assertions now read the state after the whole batch. count_messages(\"not found\")==1 confirms that no batch request missed its task. Independent review: RESET_TASK, ENABLE_TASK and DISABLE_TASK are wired in every place DELETE_TASK is (attach init/define, enumerate define_copy, own_property, detach release, internal.h macros and private fields, indigo_names.h, command_handler dispatch). task_command() matches the old code on master: find_task with #id or name, a running task refuses reset, a reset bumps urgent_order, enable and disable set the flag idempotently, and it calls schedule_save and sets the dirty flags. NAME is emptied before lookup, as delete_task does. TASK_COMMAND keeps 2 items with warn_on_set hints, and a request with neither item set returns Ok. No AGENT_SCHEDULER_TASK_NAME or TASK_COMMAND RESET/ENABLE/DISABLE remains anywhere (git grep); the Python harnesses never used them; scheduler_sandbox.py is updated. PROPERTIES.md, the SCHEDULER.md property table and its anchors, the data model and the guide match the code. The driver version goes from 0x0300004D to 0x0300004E. No README or pbxproj changes. git diff --check is clean. Run in the worktree after building the agent archive and test_agent_scheduler, every case passed: commands_by_id_and_name, commands_of_two_clients_reach_their_tasks (also 5 more repeats), task_property_follows_the_estimate, reset_rejected_while_running..., disabled_* (4), reset_all_* (2), commands_queued_at_shutdown_are_",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 170411.935,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T18:58:36.482013Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T19:01:04.423728Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Code is correct: the three properties are defined/enumerated/owned/released/dispatched like DELETE_TASK; behaviour of the old task_command() preserved (running-task reset refusal, urgent_order, script-error re-estimate via reset_task, save, plan dirty flags, messages); NAME emptied before every outcome; TASK_COMMAND count 2 with correct item indices, the neither-item path only publishes Ok; no AGENT_SCHEDULER_TASK_NAME left except the test asserting its absence; version 0x4D->0x4E; whitespace clean; 8 affected integration cases pass locally. Changes needed: (1) Stale docs: backticked command names of the removed items remain in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:213 (transition table ', '), :477 ('An edit,  or '), :520 ('accepted edit or  of a script error' - the same sentence was fixed in PROPERTIES.md), :659 (', , ... '), :796 ('( or )', ' makes it run again' - the guide's twin passage was fixed), :1467 (' of the running task'), and SCHEDULER_DATA_MODEL.md:155 and :158 (' of a script error'). Replace them with the new property names or 'a reset/enable/disable' as done elsewhere (the state-diagram event labels at SCHEDULER.md:480,501-502 and the unit-test transition name at :1404 may stay as abstract event names). (2) Ineffective part of commands_of_two_clients_reach_their_tasks (test_agent_scheduler.c, second held batch): the final waits do not prove the last three queued commands were handled - wait_task('One','STATE=QUEUED;FLAGS=-') is satisfied by the first queued command, wait_task('Two','STATE=QUEUED;FLAGS=disabled') is already true before the batch, and count_messages('not found') is read immediately. Synchronise on the end of the batch (e.g. hold();release_hold() again, or wait for the revision/Ok of the properties of the last request) before asserting, so a misrouted DISABLE Two or ENABLE One would be caught. The first batch does test the race and would fail on the old design."
+        },
+        {
+          "at": "2026-12-10T19:01:13.880161Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T19:01:13.880187Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "(Supersedes the previous record of this round, whose text was damaged by shell quoting.) Code is correct: the three properties are defined/enumerated/owned/released/dispatched like DELETE_TASK; behaviour of the old task_command() preserved (running-task reset refusal, urgent_order, script-error re-estimate via reset_task, save, plan dirty flags, messages); NAME emptied before every outcome; TASK_COMMAND count 2 with correct item indices, the neither-item path only publishes Ok; no AGENT_SCHEDULER_TASK_NAME left except the test asserting its absence; version 0x4D->0x4E; whitespace clean; 8 affected integration cases pass locally. Changes needed: (1) Stale docs: backticked command names of the removed items remain in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:213 (transition table \"`RESET`, `RESET_ALL`\"), :477 (\"An edit, `RESET` or `RESET_ALL`\"), :520 (\"accepted edit or `RESET` of a script error\" - the same sentence was fixed in PROPERTIES.md), :659 (\"`ENABLE`, `RESET`, ... `DISABLE`\"), :796 (\"(`DISABLE` or `@enabled no`)\", \"`ENABLE` makes it run again\" - the guide's twin passage was fixed), :1467 (\"`RESET` of the running task\"), and SCHEDULER_DATA_MODEL.md:155 and :158 (\"`RESET` of a script error\"). Replace them with the new property names or \"a reset/enable/disable\" as done elsewhere (the state-diagram event labels at SCHEDULER.md:480,501-502 and the unit-test transition name at :1404 may stay as abstract event names). (2) Ineffective part of commands_of_two_clients_reach_their_tasks (test_agent_scheduler.c, second held batch): the final waits do not prove the last three queued commands were handled - wait_task(\"One\", \"STATE=QUEUED;FLAGS=-\") is satisfied by the first queued command, wait_task(\"Two\", \"STATE=QUEUED;FLAGS=disabled\") is already true before the batch, and count_messages(\"not found\") is read immediately. Synchronise on the end of the batch (e.g. hold(); release_hold() again, or wait for the Ok of the property of the last request) before asserting, so"
+        },
+        {
+          "at": "2026-12-10T20:27:18.860419Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T20:30:09.272354Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review pass. Both earlier findings are fixed. (1) No RESET/ENABLE/DISABLE command names are left in SCHEDULER.md, SCHEDULER_DATA_MODEL.md or INDIGO_SCHEDULER_GUIDE.md. The only remaining uses are the allowed ones: the state-diagram labels (SCHEDULER.md:480, 501-502) and the unit-test transition list (:1404). (2) In commands_of_two_clients_reach_their_tasks, the barrier RESET_TASK.NAME=Barrier is queued behind the second held batch. Its test waits for state Alert, which none of the batch requests produce, so the assertions now read the state after the whole batch. count_messages(\"not found\")==1 confirms that no batch request missed its task. Independent review: RESET_TASK, ENABLE_TASK and DISABLE_TASK are wired in every place DELETE_TASK is (attach init/define, enumerate define_copy, own_property, detach release, internal.h macros and private fields, indigo_names.h, command_handler dispatch). task_command() matches the old code on master: find_task with #id or name, a running task refuses reset, a reset bumps urgent_order, enable and disable set the flag idempotently, and it calls schedule_save and sets the dirty flags. NAME is emptied before lookup, as delete_task does. TASK_COMMAND keeps 2 items with warn_on_set hints, and a request with neither item set returns Ok. No AGENT_SCHEDULER_TASK_NAME or TASK_COMMAND RESET/ENABLE/DISABLE remains anywhere (git grep); the Python harnesses never used them; scheduler_sandbox.py is updated. PROPERTIES.md, the SCHEDULER.md property table and its anchors, the data model and the guide match the code. The driver version goes from 0x0300004D to 0x0300004E. No README or pbxproj changes. git diff --check is clean. Run in the worktree after building the agent archive and test_agent_scheduler, every case passed: commands_by_id_and_name, commands_of_two_clients_reach_their_tasks (also 5 more repeats), task_property_follows_the_estimate, reset_rejected_while_running..., disabled_* (4), reset_all_* (2), commands_queued_at_shutdown_are_"
+        }
+      ],
+      "result": {
+        "summary": "Re-review pass. Both earlier findings are fixed. (1) No RESET/ENABLE/DISABLE command names are left in SCHEDULER.md, SCHEDULER_DATA_MODEL.md or INDIGO_SCHEDULER_GUIDE.md. The only remaining uses are the allowed ones: the state-diagram labels (SCHEDULER.md:480, 501-502) and the unit-test transition list (:1404). (2) In commands_of_two_clients_reach_their_tasks, the barrier RESET_TASK.NAME=Barrier is queued behind the second held batch. Its test waits for state Alert, which none of the batch requests produce, so the assertions now read the state after the whole batch. count_messages(\"not found\")==1 confirms that no batch request missed its task. Independent review: RESET_TASK, ENABLE_TASK and DISABLE_TASK are wired in every place DELETE_TASK is (attach init/define, enumerate define_copy, own_property, detach release, internal.h macros and private fields, indigo_names.h, command_handler dispatch). task_command() matches the old code on master: find_task with #id or name, a running task refuses reset, a reset bumps urgent_order, enable and disable set the flag idempotently, and it calls schedule_save and sets the dirty flags. NAME is emptied before lookup, as delete_task does. TASK_COMMAND keeps 2 items with warn_on_set hints, and a request with neither item set returns Ok. No AGENT_SCHEDULER_TASK_NAME or TASK_COMMAND RESET/ENABLE/DISABLE remains anywhere (git grep); the Python harnesses never used them; scheduler_sandbox.py is updated. PROPERTIES.md, the SCHEDULER.md property table and its anchors, the data model and the guide match the code. The driver version goes from 0x0300004D to 0x0300004E. No README or pbxproj changes. git diff --check is clean. Run in the worktree after building the agent archive and test_agent_scheduler, every case passed: commands_by_id_and_name, commands_of_two_clients_reach_their_tasks (also 5 more repeats), task_property_follows_the_estimate, reset_rejected_while_running..., disabled_* (4), reset_all_* (2), commands_queued_at_shutdown_are_",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 318353.676,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "d0f2c1b3-6216-476c-bec4-2c2e1e7dde16",
+      "event": "ticket/created",
+      "at": "2026-12-10T18:36:22.397673Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "0e849ddf-1ec8-4acf-be4f-4f91d5e49f9b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-10T18:36:25.186877Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "2ace19ff-d3ee-4028-9378-4499d75ec706",
+      "event": "task/progress",
+      "at": "2026-12-10T18:36:35.579033Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Implementation started on branch ticket/6f320721-cf8b-48ac-ba35-3687aaead876"
+    },
+    {
+      "event_id": "520b1539-cf4e-4c1a-a7d7-bc7ee091e64c",
+      "event": "ticket/started",
+      "at": "2026-12-10T18:36:35.581956Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/6f320721-cf8b-48ac-ba35-3687aaead876",
+      "base": "master"
+    },
+    {
+      "event_id": "7679999e-a5d3-4f80-8806-0df7ae77b5de",
+      "event": "task/progress",
+      "at": "2026-12-10T18:36:59.087135Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Implementer started",
+      "attempt_id": "47b1d41c-eb44-4195-b4e3-ca97c5c82548",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "8df757c2-18c3-4579-afbd-01202ce67a1f",
+      "event": "task/progress",
+      "at": "2026-12-10T18:39:17.519889Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Reproducing the TASK_NAME race on the unchanged agent with a temporary test case"
+    },
+    {
+      "event_id": "b09e86a3-1dc1-4beb-844b-488c61b56572",
+      "event": "task/progress",
+      "at": "2026-12-10T18:41:43.434248Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Building the agent and running the new scheduler integration cases"
+    },
+    {
+      "event_id": "04e35e92-466b-45e4-960f-ac9338496beb",
+      "event": "task/progress",
+      "at": "2026-12-10T18:42:16.747037Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Running the full test_agent_scheduler integration suite"
+    },
+    {
+      "event_id": "3fcee3a6-7385-4ca1-9e48-b61d8b886ce8",
+      "event": "ticket/note",
+      "at": "2026-12-10T18:42:44.185433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Bug reproduction (old design, ticket worktree at 0a66a2bcb before the change): a temporary integration case held the agent's handler queue and queued, from two attached clients, AGENT_SCHEDULER_TASK_NAME=One (client A), AGENT_SCHEDULER_TASK_NAME=Two (client B), TASK_COMMAND.DISABLE (A), TASK_COMMAND.DISABLE (B). Result: FAIL - task Two became DISABLED, task One stayed QUEUED ('Timeout waiting for task One in state DISABLED, shown as QUEUED'); both commands were applied to the name stored last, without any notice, because task_command() reads the stored TASK_NAME item. After the fix: the new case commands_of_two_clients_reach_their_tasks queues DISABLE_TASK One (A) and DISABLE_TASK #2 (B), then ENABLE_TASK #1 (A), RESET_TASK Two (B), DISABLE_TASK Two (A), ENABLE_TASK One (B), interleaved behind a held queue; each command reaches the task named in its own request (One QUEUED and enabled, Two QUEUED and disabled, no 'not found'). PASS. The temporary reproduction case was removed.",
+      "tokens": null
+    },
+    {
+      "event_id": "b55ca1d7-51b0-43fd-b93d-1297f153435c",
+      "event": "task/progress",
+      "at": "2026-12-10T18:51:16.427094Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "cef90d52-7936-4545-a7e5-98b7c0ed928c",
+      "event": "task/progress",
+      "at": "2026-12-10T18:51:16.465111Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a64ac431-c255-426b-aec2-484961e98e75",
+      "event": "task/progress",
+      "at": "2026-12-10T18:51:16.469595Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "23ab4c4b-f43b-44a8-948d-96dc1c566f7a",
+      "event": "task/progress",
+      "at": "2026-12-10T18:57:59.205671Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "c1a14b02-b681-4cb5-9632-c5398dd7d3f5",
+      "event": "check/passed",
+      "at": "2026-12-10T18:57:59.210223Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "8cc77625af1b6c82339b037fe9c25bee104aaefb",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "9e1a8837-ec56-41e2-8b2a-278b4b159fca",
+      "event": "task/progress",
+      "at": "2026-12-10T18:58:36.482080Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "70df08a1-98a0-4ef6-bcaa-d8988876ad8f",
+      "event": "review/started",
+      "at": "2026-12-10T18:58:36.482657Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "eea113d4-c82f-428d-91f2-a36ecef29da9",
+      "event": "task/progress",
+      "at": "2026-12-10T18:58:38.803290Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Reviewer launched: reading the diff",
+      "attempt_id": "0e71d950-ec8f-4fd0-af3b-130d95de903e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "85575142-ffac-4ef6-a16c-c418403668f6",
+      "event": "task/progress",
+      "at": "2026-12-10T18:59:56.916034Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Building and running test_agent_scheduler command cases"
+    },
+    {
+      "event_id": "046f13b7-eabe-4627-b12b-c86e423582e5",
+      "event": "task/progress",
+      "at": "2026-12-10T19:01:04.423806Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "70ae8c77-f8cd-47aa-974a-f81791ef1e8c",
+      "event": "task/progress",
+      "at": "2026-12-10T19:01:04.423843Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "b98c4c3e-254a-4c4d-bc7c-cf276763e7b0",
+      "event": "review/changes_requested",
+      "at": "2026-12-10T19:01:04.424474Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "8cc77625af1b6c82339b037fe9c25bee104aaefb"
+    },
+    {
+      "event_id": "4efe076b-2092-4314-90c4-ab8f7756b403",
+      "event": "task/progress",
+      "at": "2026-12-10T19:01:13.880253Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "db9a49c8-54d7-477d-98c9-ae898a36afe1",
+      "event": "task/progress",
+      "at": "2026-12-10T19:01:13.880288Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "92deda45-e595-4b29-b7a5-988b81f1aa43",
+      "event": "review/changes_requested",
+      "at": "2026-12-10T19:01:13.880948Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "8cc77625af1b6c82339b037fe9c25bee104aaefb"
+    },
+    {
+      "event_id": "cc394391-793a-416d-a27f-7e42df0621fa",
+      "event": "question/answered",
+      "at": "2026-12-10T20:07:39.385016Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: continue. The two changes verdicts are one review round recorded twice (shell quoting damaged the first text). Send the review notes back to the implementer: fix the stale RESET/ENABLE/DISABLE command names in doc/SCHEDULER.md and doc/SCHEDULER_DATA_MODEL.md and make the second batch of commands_of_two_clients_reach_their_tasks wait for the end of the batch before asserting; then check and review again."
+    },
+    {
+      "event_id": "e1deb03e-0f11-44c7-b500-96216d2afef3",
+      "event": "task/progress",
+      "at": "2026-12-10T20:08:32.609588Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Review fixes: rebuilding and running the two-client case and the full test_agent_scheduler"
+    },
+    {
+      "event_id": "3c09bc4e-006e-4c0c-8aff-47740ca9ec0a",
+      "event": "task/progress",
+      "at": "2026-12-10T20:20:12.003555Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "554ae54f-2a5a-44c1-95bf-68fa628af898",
+      "event": "task/progress",
+      "at": "2026-12-10T20:20:12.042018Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "602e6f25-0ddb-4b19-9de8-239f6e77137c",
+      "event": "task/progress",
+      "at": "2026-12-10T20:20:12.047615Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "02e4b88f-05d7-4613-99d7-c8939b5864ac",
+      "event": "task/progress",
+      "at": "2026-12-10T20:26:48.548923Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5ecee997-ec3b-4467-a9c7-23175bf79ef9",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "078a4930-cb57-4ae9-9a3c-3367387d8d85",
+      "event": "check/passed",
+      "at": "2026-12-10T20:26:48.555113Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "f1455d2b27c610cb0f567ac0a7bf96370280924f",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a6615f0f-bda9-42e6-b2c5-c86420d373f1",
+      "event": "task/progress",
+      "at": "2026-12-10T20:27:18.860528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "f2620b71-a37d-4847-a729-73810a5de8a0",
+      "event": "review/started",
+      "at": "2026-12-10T20:27:18.861314Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "b520b831-cb83-41cb-bd37-8b2cfa48c96f",
+      "event": "task/progress",
+      "at": "2026-12-10T20:27:21.368631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Re-review started: reading the diff",
+      "attempt_id": "ca004a47-aeef-4d9d-80df-c45f432f02d7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f5f00780-bbef-4228-be92-eab12db0d2cd",
+      "event": "task/progress",
+      "at": "2026-12-10T20:28:21.692556Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Building and running test_agent_scheduler cases touched by the change"
+    },
+    {
+      "event_id": "7b29a5d4-8ef1-46c6-8771-8d0b63ee9a52",
+      "event": "task/progress",
+      "at": "2026-12-10T20:30:09.272430Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "70f18cd7-7e3b-40e2-8de6-741726bc5ec5",
+      "event": "review/passed",
+      "at": "2026-12-10T20:30:09.273174Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c992d6a-ea09-4d1b-9417-3d225511288c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "f1455d2b27c610cb0f567ac0a7bf96370280924f"
+    },
+    {
+      "event_id": "08b27c6a-e148-4d43-b6f7-defd2fbb1542",
+      "event": "ticket/note",
+      "at": "2026-12-10T20:34:35.060114Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Open points at closure (owner: record as note): (1) out of scope, pre-existing wording: indigo_docs/PROPERTIES.md and the property table of indigo_drivers/agent_scheduler/doc/SCHEDULER.md put the sentence on score ties going to the lower task ID in the AGENT_SCHEDULER_TASK_COMMAND row, where it does not belong. (2) test_agent_scheduler.c builds with two pre-existing -Wformat-truncation warnings on the JSON needle snprintf lines in reset_all_keeps_running_task_and_urgent_order. (3) Not run: the ASan build test_agent_scheduler_asan, run_scheduler_simulators.py, run_scheduler_two_servers.py and tools/run_driver_test.py.",
+      "tokens": null
+    },
+    {
+      "event_id": "3dd9ae7f-c8a8-483d-9733-b2eb6eb73dfc",
+      "event": "ticket/closed",
+      "at": "2026-12-10T20:34:35.522987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-10T20:34:35.522961Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "88fc71c52f247e873821a8ddb9d6421b158cdfb2"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "8cc77625af1b6c82339b037fe9c25bee104aaefb",
+        "tree": "fa5c70d7b4e46bf8c6bce8d85ccf225c9be03f09",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T18:51:16.464349Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/6f320721-cf8b-48ac-ba35-3687aaead876/fa5c70d7b4e4-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "8cc77625af1b6c82339b037fe9c25bee104aaefb",
+        "tree": "fa5c70d7b4e46bf8c6bce8d85ccf225c9be03f09",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T18:57:59.204939Z",
+        "duration_s": 402.7,
+        "log": "/tmp/factory-flow/6f320721-cf8b-48ac-ba35-3687aaead876/fa5c70d7b4e4-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "f1455d2b27c610cb0f567ac0a7bf96370280924f",
+        "tree": "706a7119b95737b863e93702d766fb2931fccbda",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T20:20:12.041027Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/6f320721-cf8b-48ac-ba35-3687aaead876/706a7119b957-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "f1455d2b27c610cb0f567ac0a7bf96370280924f",
+        "tree": "706a7119b95737b863e93702d766fb2931fccbda",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T20:26:48.547922Z",
+        "duration_s": 396.5,
+        "log": "/tmp/factory-flow/6f320721-cf8b-48ac-ba35-3687aaead876/706a7119b957-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code is correct: the three properties are defined/enumerated/owned/released/dispatched like DELETE_TASK; behaviour of the old task_command() preserved (running-task reset refusal, urgent_order, script-error re-estimate via reset_task, save, plan dirty flags, messages); NAME emptied before every outcome; TASK_COMMAND count 2 with correct item indices, the neither-item path only publishes Ok; no AGENT_SCHEDULER_TASK_NAME left except the test asserting its absence; version 0x4D->0x4E; whitespace clean; 8 affected integration cases pass locally. Changes needed: (1) Stale docs: backticked command names of the removed items remain in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:213 (transition table ', '), :477 ('An edit,  or '), :520 ('accepted edit or  of a script error' - the same sentence was fixed in PROPERTIES.md), :659 (', , ... '), :796 ('( or )', ' makes it run again' - the guide's twin passage was fixed), :1467 (' of the running task'), and SCHEDULER_DATA_MODEL.md:155 and :158 (' of a script error'). Replace them with the new property names or 'a reset/enable/disable' as done elsewhere (the state-diagram event labels at SCHEDULER.md:480,501-502 and the unit-test transition name at :1404 may stay as abstract event names). (2) Ineffective part of commands_of_two_clients_reach_their_tasks (test_agent_scheduler.c, second held batch): the final waits do not prove the last three queued commands were handled - wait_task('One','STATE=QUEUED;FLAGS=-') is satisfied by the first queued command, wait_task('Two','STATE=QUEUED;FLAGS=disabled') is already true before the batch, and count_messages('not found') is read immediately. Synchronise on the end of the batch (e.g. hold();release_hold() again, or wait for the revision/Ok of the properties of the last request) before asserting, so a misrouted DISABLE Two or ENABLE One would be caught. The first batch does test the race and would fail on the old design.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "8cc77625af1b6c82339b037fe9c25bee104aaefb",
+        "tree": "fa5c70d7b4e46bf8c6bce8d85ccf225c9be03f09",
+        "at": "2026-12-10T19:01:04.423703Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "(Supersedes the previous record of this round, whose text was damaged by shell quoting.) Code is correct: the three properties are defined/enumerated/owned/released/dispatched like DELETE_TASK; behaviour of the old task_command() preserved (running-task reset refusal, urgent_order, script-error re-estimate via reset_task, save, plan dirty flags, messages); NAME emptied before every outcome; TASK_COMMAND count 2 with correct item indices, the neither-item path only publishes Ok; no AGENT_SCHEDULER_TASK_NAME left except the test asserting its absence; version 0x4D->0x4E; whitespace clean; 8 affected integration cases pass locally. Changes needed: (1) Stale docs: backticked command names of the removed items remain in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:213 (transition table \"`RESET`, `RESET_ALL`\"), :477 (\"An edit, `RESET` or `RESET_ALL`\"), :520 (\"accepted edit or `RESET` of a script error\" - the same sentence was fixed in PROPERTIES.md), :659 (\"`ENABLE`, `RESET`, ... `DISABLE`\"), :796 (\"(`DISABLE` or `@enabled no`)\", \"`ENABLE` makes it run again\" - the guide's twin passage was fixed), :1467 (\"`RESET` of the running task\"), and SCHEDULER_DATA_MODEL.md:155 and :158 (\"`RESET` of a script error\"). Replace them with the new property names or \"a reset/enable/disable\" as done elsewhere (the state-diagram event labels at SCHEDULER.md:480,501-502 and the unit-test transition name at :1404 may stay as abstract event names). (2) Ineffective part of commands_of_two_clients_reach_their_tasks (test_agent_scheduler.c, second held batch): the final waits do not prove the last three queued commands were handled - wait_task(\"One\", \"STATE=QUEUED;FLAGS=-\") is satisfied by the first queued command, wait_task(\"Two\", \"STATE=QUEUED;FLAGS=disabled\") is already true before the batch, and count_messages(\"not found\") is read immediately. Synchronise on the end of the batch (e.g. hold(); release_hold() again, or wait for the Ok of the property of the last request) before asserting, so a misrouted DISABLE Two or ENABLE One would be caught. The first batch does test the race and would fail on the old design.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "8cc77625af1b6c82339b037fe9c25bee104aaefb",
+        "tree": "fa5c70d7b4e46bf8c6bce8d85ccf225c9be03f09",
+        "at": "2026-12-10T19:01:13.880127Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review pass. Both earlier findings are fixed. (1) No RESET/ENABLE/DISABLE command names are left in SCHEDULER.md, SCHEDULER_DATA_MODEL.md or INDIGO_SCHEDULER_GUIDE.md. The only remaining uses are the allowed ones: the state-diagram labels (SCHEDULER.md:480, 501-502) and the unit-test transition list (:1404). (2) In commands_of_two_clients_reach_their_tasks, the barrier RESET_TASK.NAME=Barrier is queued behind the second held batch. Its test waits for state Alert, which none of the batch requests produce, so the assertions now read the state after the whole batch. count_messages(\"not found\")==1 confirms that no batch request missed its task. Independent review: RESET_TASK, ENABLE_TASK and DISABLE_TASK are wired in every place DELETE_TASK is (attach init/define, enumerate define_copy, own_property, detach release, internal.h macros and private fields, indigo_names.h, command_handler dispatch). task_command() matches the old code on master: find_task with #id or name, a running task refuses reset, a reset bumps urgent_order, enable and disable set the flag idempotently, and it calls schedule_save and sets the dirty flags. NAME is emptied before lookup, as delete_task does. TASK_COMMAND keeps 2 items with warn_on_set hints, and a request with neither item set returns Ok. No AGENT_SCHEDULER_TASK_NAME or TASK_COMMAND RESET/ENABLE/DISABLE remains anywhere (git grep); the Python harnesses never used them; scheduler_sandbox.py is updated. PROPERTIES.md, the SCHEDULER.md property table and its anchors, the data model and the guide match the code. The driver version goes from 0x0300004D to 0x0300004E. No README or pbxproj changes. git diff --check is clean. Run in the worktree after building the agent archive and test_agent_scheduler, every case passed: commands_by_id_and_name, commands_of_two_clients_reach_their_tasks (also 5 more repeats), task_property_follows_the_estimate, reset_rejected_while_running..., disabled_* (4), reset_all_* (2), commands_queued_at_shutdown_are_released, repeated_shutdown_during_a_running_task, run_ids_count_every_start, persistence_across_restart, task_list_is_defined_again_only_on_add_and_delete. Not run: the full integration suite, the ASAN build, and the Python simulator harnesses. Out of scope: PROPERTIES.md and the SCHEDULER.md table still attach the sentence about score ties going to the lower task ID to AGENT_SCHEDULER_TASK_COMMAND, where it does not belong. This wording predates the change.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "f1455d2b27c610cb0f567ac0a7bf96370280924f",
+        "tree": "706a7119b95737b863e93702d766fb2931fccbda",
+        "at": "2026-12-10T20:30:09.272328Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-10T18:42:44.184883Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Bug reproduction (old design, ticket worktree at 0a66a2bcb before the change): a temporary integration case held the agent's handler queue and queued, from two attached clients, AGENT_SCHEDULER_TASK_NAME=One (client A), AGENT_SCHEDULER_TASK_NAME=Two (client B), TASK_COMMAND.DISABLE (A), TASK_COMMAND.DISABLE (B). Result: FAIL - task Two became DISABLED, task One stayed QUEUED ('Timeout waiting for task One in state DISABLED, shown as QUEUED'); both commands were applied to the name stored last, without any notice, because task_command() reads the stored TASK_NAME item. After the fix: the new case commands_of_two_clients_reach_their_tasks queues DISABLE_TASK One (A) and DISABLE_TASK #2 (B), then ENABLE_TASK #1 (A), RESET_TASK Two (B), DISABLE_TASK Two (A), ENABLE_TASK One (B), interleaved behind a held queue; each command reaches the task named in its own request (One QUEUED and enabled, Two QUEUED and disabled, no 'not found'). PASS. The temporary reproduction case was removed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T20:34:35.059039Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Open points at closure (owner: record as note): (1) out of scope, pre-existing wording: indigo_docs/PROPERTIES.md and the property table of indigo_drivers/agent_scheduler/doc/SCHEDULER.md put the sentence on score ties going to the lower task ID in the AGENT_SCHEDULER_TASK_COMMAND row, where it does not belong. (2) test_agent_scheduler.c builds with two pre-existing -Wformat-truncation warnings on the JSON needle snprintf lines in reset_all_keeps_running_task_and_urgent_order. (3) Not run: the ASan build test_agent_scheduler_asan, run_scheduler_simulators.py, run_scheduler_two_servers.py and tools/run_driver_test.py.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": null,
+        "at": "2026-12-10T20:07:39.384324Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner: continue. The two changes verdicts are one review round recorded twice (shell quoting damaged the first text). Send the review notes back to the implementer: fix the stale RESET/ENABLE/DISABLE command names in doc/SCHEDULER.md and doc/SCHEDULER_DATA_MODEL.md and make the second batch of commands_of_two_clients_reach_their_tasks wait for the end of the batch before asserting; then check and review again.",
+        "answered_at": "2026-12-10T20:07:39.384324Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "88fc71c52f247e873821a8ddb9d6421b158cdfb2",
+      "tree": "706a7119b95737b863e93702d766fb2931fccbda",
+      "base": "master",
+      "at": "2026-12-10T20:34:35.287640Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-10T18:36:22.396837Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-10T18:36:25.186847Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 6813693.218,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 49,
+    "sha256": "31d6b0a89cfe5fddef037914f802cd322a467c129d83e009ecb13c646166d25a"
+  }
+}
