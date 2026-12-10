@@ -152,6 +152,8 @@ static int create_task(indigo_device *device, const char *text, scheduler_header
 	if (stored) {
 		define_task_property(device, slot);
 	}
+	// a hook item may name the new task
+	PRIVATE_DATA->hooks_dirty = true;
 	return slot;
 }
 
@@ -180,6 +182,8 @@ void remove_task(indigo_device *device, int slot) {
 	if (PRIVATE_DATA->estimate_slot == slot) {
 		PRIVATE_DATA->estimate_slot = -1;
 	}
+	// a hook item may have named the removed task
+	PRIVATE_DATA->hooks_dirty = true;
 }
 
 // the hook items that refer to a renamed task by its old name get the new name, published and saved like any hooks change; an item that refers to it by "#<id>" is left as it is
@@ -195,8 +199,8 @@ static void rename_hooks(indigo_device *device, scheduler_task *task, const char
 		}
 	}
 	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+	// the state of AGENT_SCHEDULER_HOOKS is left to check_hooks()
 	if (changed) {
-		HOOKS_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, HOOKS_PROPERTY, NULL);
 		schedule_save(device);
 	}
@@ -207,6 +211,8 @@ void replace_text(indigo_device *device, int slot, const char *text, scheduler_h
 	bool renamed = strcmp(task->header.name, header->name) != 0;
 	if (renamed) {
 		rename_hooks(device, task, header->name);
+		// a hook item that names the task by its new name now names a task
+		PRIVATE_DATA->hooks_dirty = true;
 	}
 	// the text is the client's value, the agent never alters it; the durations of the old text are forgotten and WAITING becomes QUEUED
 	scheduler_task_edit(task, text, header);
@@ -728,6 +734,15 @@ static void start_process(indigo_device *device, indigo_property *request) {
 	scheduler_process_state from = process_state(device);
 	indigo_property_copy_values(START_PROCESS_PROPERTY, request, false);
 	bool start = START_PROCESS_START_ITEM->sw.value, stop = START_PROCESS_GRACEFUL_STOP_ITEM->sw.value;
+	if (start && !PRIVATE_DATA->started) {
+		// a hook item that names no task would leave its equipment unattended when the hook is due, so the scheduler does not start; a START while started changes nothing about the hooks
+		char unmatched[INDIGO_VALUE_SIZE];
+		if (unmatched_hooks(device, unmatched, sizeof(unmatched))) {
+			START_PROCESS_START_ITEM->sw.value = false;
+			reject(device, START_PROCESS_PROPERTY, "Start refused: %s", unmatched);
+			return;
+		}
+	}
 	if (start) {
 		bool postponed = false;
 		if (!PRIVATE_DATA->started) {
@@ -914,10 +929,16 @@ void command_handler(indigo_device *device, void *data) {
 	} else if (indigo_property_match_changeable(PAUSE_PROCESS_PROPERTY, request)) {
 		pause_process(device, request);
 	} else if (indigo_property_match_changeable(HOOKS_PROPERTY, request)) {
+		// any value is accepted; AGENT_SCHEDULER_HOOKS is Alert while an item names no task, see check_hooks()
 		indigo_property_copy_values(HOOKS_PROPERTY, request, false);
-		HOOKS_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, HOOKS_PROPERTY, NULL);
-		if (!command->config_reader) {
+		if (command->config_reader) {
+			// the restore replays the hooks before the tasks, they are checked at the first pass after the restore
+			HOOKS_PROPERTY->state = INDIGO_OK_STATE;
+			INDIGO_COPY_VALUE(PRIVATE_DATA->hooks_message, "");
+			PRIVATE_DATA->hooks_dirty = true;
+			indigo_update_property(device, HOOKS_PROPERTY, NULL);
+		} else {
+			check_hooks(device);
 			schedule_save(device);
 		}
 		// a task named as a hook, or no longer named, is judged again

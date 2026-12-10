@@ -921,12 +921,28 @@ static bool wait_sequence_state(indigo_property_state state, double timeout) {
 	return false;
 }
 
+// AGENT_SCHEDULER_HOOKS answers a write with Ok, or with Alert while an item names no task
+static bool wait_hooks_answer(unsigned before) {
+	for (int i = 0; i < 1000; i++) {
+		pthread_mutex_lock(&cache_mutex);
+		observation *entry = find(AGENT, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
+		bool ready = entry && entry->property && entry->revision > before && entry->property->state != INDIGO_BUSY_STATE;
+		pthread_mutex_unlock(&cache_mutex);
+		if (ready) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for the answer of %s\n", AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
+	return false;
+}
+
 static bool set_hooks(const char *startup, const char *shutdown, const char *idle) {
 	unsigned before = revision(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
 	const char *items[] = { AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME, AGENT_SCHEDULER_HOOKS_SHUTDOWN_ITEM_NAME, AGENT_SCHEDULER_HOOKS_IDLE_ITEM_NAME };
 	const char *values[] = { startup, shutdown, idle };
 	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, 3, items, values);
-	return wait_property_state(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+	return wait_hooks_answer(before);
 }
 
 static bool set_night_hooks(const char *night_start, const char *night_end, const char *resume) {
@@ -934,7 +950,7 @@ static bool set_night_hooks(const char *night_start, const char *night_end, cons
 	const char *items[] = { AGENT_SCHEDULER_HOOKS_NIGHT_START_ITEM_NAME, AGENT_SCHEDULER_HOOKS_NIGHT_END_ITEM_NAME, AGENT_SCHEDULER_HOOKS_RESUME_ITEM_NAME };
 	const char *values[] = { night_start, night_end, resume };
 	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, 3, items, values);
-	return wait_property_state(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+	return wait_hooks_answer(before);
 }
 
 static bool set_strategy(const char *item) {
@@ -1272,7 +1288,7 @@ static bool set_safety_hooks(const char *unsafe, const char *safe) {
 	const char *items[] = { AGENT_SCHEDULER_HOOKS_UNSAFE_ITEM_NAME, AGENT_SCHEDULER_HOOKS_SAFE_ITEM_NAME };
 	const char *values[] = { unsafe, safe };
 	indigo_change_text_property(&observer, AGENT, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, 2, items, values);
-	return wait_property_state(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, before, INDIGO_OK_STATE, NULL);
+	return wait_hooks_answer(before);
 }
 
 // how a missing safety counts: as safe (the default) or as unsafe
@@ -1822,6 +1838,7 @@ static bool waits_with_reason(const char *name, const char *reason, const char *
 static void hhmm(time_t t, char *text);
 static bool all_command(const char *item, indigo_property_state expected, char *message);
 static bool saved_configuration_contains(const char *text, double timeout);
+static bool wait_hooks_state(indigo_property_state state, const char *message, double timeout);
 
 static void store_edit_and_delete(void) {
 	REQUIRE(upload("// @task Alpha\n// @priority high 70\n\n" BODY_WAIT(1)));
@@ -3502,12 +3519,19 @@ static void plan_lasts_until_a_late_night_end(void) {
 	ASSERT_TRUE(indigo_scheduler_sun_altitude(hook, NIGHT_LATITUDE, site_property->items[1].number.value, NIGHT_ELEVATION) > 10);
 }
 
+// START is refused while a hook names no task, so the hook is named after START, while the startup hook runs; the night start hook is due after it
 static void missing_night_hook_task_is_reported(void) {
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(2)));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
-	REQUIRE(set_night_hooks("Nope", "", ""));
+	REQUIRE(set_hooks("Prepare", "", ""));
 	set_site(NIGHT_LATITUDE, night_longitude(time(NULL) - 3600, false));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
-	ASSERT_TRUE(wait_message("The night start hook 'Nope' names no task", 1, 15));
+	ASSERT_TRUE(wait_message("Starting hook 'Prepare'", 1, 15));
+	REQUIRE(set_night_hooks("Nope", "", ""));
+	// the Alert of AGENT_SCHEDULER_HOOKS when the hook is named, the notice ending with ', skipped' when the hook is due
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The night start hook 'Nope' names no task", 5));
+	ASSERT_TRUE(wait_message("The night start hook 'Nope' names no task, skipped", 1, 15));
+	ASSERT_EQ_INT(1, count_messages("The night start hook 'Nope' names no task, skipped"));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 }
 
@@ -3520,18 +3544,21 @@ static void missing_idle_hook_task_is_reported_once(void) {
 	char text[256];
 	snprintf(text, sizeof(text), "// @task Later\n// @window %s ..\n" BODY_WAIT(1), future);
 	REQUIRE(upload(text));
-	REQUIRE(set_hooks("", "", "Nope"));
+	// START is refused while a hook names no task, the hook is named after START
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(set_hooks("", "", "Nope"));
+	// the Alert of AGENT_SCHEDULER_HOOKS when the hook is named, the notice ending with ', skipped' when the hook is due
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The idle hook 'Nope' names no task", 5));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
 	// nothing is eligible until the window of Later opens, the idle period is reported once
-	ASSERT_TRUE(wait_message("The idle hook 'Nope' names no task", 1, 15));
+	ASSERT_TRUE(wait_message("The idle hook 'Nope' names no task, skipped", 1, 15));
 	indigo_usleep(3000000);
-	ASSERT_EQ_INT(1, count_messages("The idle hook 'Nope' names no task"));
-	ASSERT_TRUE(message_position("Task 'Work' completed") < message_position("The idle hook 'Nope' names no task"));
+	ASSERT_EQ_INT(1, count_messages("The idle hook 'Nope' names no task, skipped"));
+	ASSERT_TRUE(message_position("Task 'Work' completed") < message_position("The idle hook 'Nope' names no task, skipped"));
 	// the report does not keep the hook from running in the same idle period once its task exists
 	REQUIRE(upload("// @task Nope\n" BODY_WAIT(1)));
 	ASSERT_TRUE(wait_message("Starting hook 'Nope'", 1, 15));
-	ASSERT_EQ_INT(1, count_messages("The idle hook 'Nope' names no task"));
+	ASSERT_EQ_INT(1, count_messages("The idle hook 'Nope' names no task, skipped"));
 }
 
 static void no_night_is_reported(void) {
@@ -3933,6 +3960,198 @@ static void rename_of_a_hook_task_updates_the_hooks(void) {
 	ASSERT_TRUE(wait_message("Hook 'Parking' completed", 1, 15));
 	ASSERT_TRUE(message_position("Starting hook 'Ready'") < message_position("Starting task 'Work'"));
 	ASSERT_EQ_INT(0, count_messages("names no task"));
+}
+
+// AGENT_SCHEDULER_HOOKS has the state and, when message is not NULL, the message of its latest publication
+static bool wait_hooks_state(indigo_property_state state, const char *message, double timeout) {
+	char seen[INDIGO_VALUE_SIZE] = "";
+	for (double t = 0; t < timeout; t += 0.01) {
+		pthread_mutex_lock(&cache_mutex);
+		observation *entry = find(AGENT, AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
+		bool ready = entry && entry->property && entry->property->state == state;
+		if (entry) {
+			strcpy(seen, entry->message_revision == entry->revision ? entry->message : "");
+		}
+		pthread_mutex_unlock(&cache_mutex);
+		if (ready && (message == NULL || !strcmp(seen, message))) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for %s state %d with '%s', last message '%s'\n", AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, state, message ? message : "", seen);
+	return false;
+}
+
+// AGENT_SCHEDULER_HOOKS accepts any value, it is Alert while a non-empty item names no task, with a message naming those hooks, and Ok again once every item names a task: after a write, a task added and a task renamed
+static void hooks_alert_while_a_hook_names_no_task(void) {
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	// a typo
+	REQUIRE(set_safety_hooks("Close dom", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The unsafe hook 'Close dom' names no task", 5));
+	indigo_property *hooks = snapshot(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME);
+	REQUIRE(hooks != NULL);
+	ASSERT_STREQ("Close dom", indigo_get_text_item_value(indigo_get_item(hooks, AGENT_SCHEDULER_HOOKS_UNSAFE_ITEM_NAME)));
+	indigo_release_property(hooks);
+	// every hook that names no task is listed, an ID of no task too
+	REQUIRE(set_hooks("Prepare", "#99", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The startup hook 'Prepare', the shutdown hook '#99' and the unsafe hook 'Close dom' name no task", 5));
+	// the hooks follow the tasks added
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The shutdown hook '#99' and the unsafe hook 'Close dom' name no task", 5));
+	REQUIRE(set_hooks("Prepare", "#1", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The unsafe hook 'Close dom' names no task", 5));
+	// a task renamed to the name the hook gives; the shutdown hook names the same task by its ID
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_1", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Close dom\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+	// a rename moves the startup hook to the new name; the write of the old name by a client that has not seen the rename names no task
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_2"));
+	ASSERT_TRUE(change_text("AGENT_SCHEDULER_TASK_2", AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, "// @task Ready\n" BODY_WAIT(1), INDIGO_OK_STATE, NULL));
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME, "Ready", 5));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+	REQUIRE(set_hooks("Prepare", "#1", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The startup hook 'Prepare' names no task", 5));
+	// cleared, the hooks are Ok
+	REQUIRE(set_hooks("", "", ""));
+	REQUIRE(set_safety_hooks("", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+}
+
+// START is refused while a hook names no task, with a message listing every such hook; the scheduler does not start, and START is accepted once the hooks name tasks
+static void start_is_refused_while_a_hook_names_no_task(void) {
+	char message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_safety_hooks("Close dome", ""));
+	unsigned before = revision(AGENT_START_PROCESS_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, true);
+	ASSERT_TRUE(wait_property_state(AGENT_START_PROCESS_PROPERTY_NAME, before, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Start refused: the unsafe hook 'Close dome' names no task", message);
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 1));
+	REQUIRE(set_hooks("", "Park", ""));
+	before = revision(AGENT_START_PROCESS_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, true);
+	ASSERT_TRUE(wait_property_state(AGENT_START_PROCESS_PROPERTY_NAME, before, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Start refused: the shutdown hook 'Park' and the unsafe hook 'Close dome' name no task", message);
+	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, count_messages("Scheduler started"));
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
+	ASSERT_TRUE(wait_process_state(AGENT_START_PROCESS_PROPERTY_NAME, NULL, INDIGO_ALERT_STATE, 1));
+	ASSERT_FALSE(wait_scheduler_state(INDIGO_BUSY_STATE, 0.1));
+	// with the tasks the hooks name, START is accepted
+	REQUIRE(upload("// @task Close dome\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	ASSERT_EQ_INT(1, count_messages("Scheduler started"));
+	// a hook written while the scheduler runs is not refused, START again while started is not refused either and keeps the scheduler running
+	REQUIRE(set_hooks("", "Nope", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The shutdown hook 'Nope' names no task", 5));
+	int refused = count_messages("Start refused");
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_EQ_INT(refused, count_messages("Start refused"));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 5));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	// the notice when the hook is due ends with ', skipped', unlike the Alert of AGENT_SCHEDULER_HOOKS
+	ASSERT_TRUE(wait_message("The shutdown hook 'Nope' names no task, skipped", 1, 10));
+	ASSERT_EQ_INT(1, count_messages("The shutdown hook 'Nope' names no task, skipped"));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+}
+
+// a hook that names a disabled task names a task: AGENT_SCHEDULER_HOOKS stays Ok, START is accepted and the hook is skipped with a notice when it is due
+static void disabled_hook_task_does_not_block_start(void) {
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Park\n" BODY_WAIT(1)));
+	REQUIRE(command("Park", AGENT_SCHEDULER_DISABLE_TASK_PROPERTY_NAME));
+	REQUIRE(set_hooks("", "Park", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_message("The shutdown hook 'Park' is disabled, skipped", 1, 10));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages("Start refused"));
+	ASSERT_EQ_INT(0, count_messages("Starting hook 'Park'"));
+}
+
+// the configuration restore replays the hooks before their tasks: AGENT_SCHEDULER_HOOKS is never Alert for them and the scheduler starts; a saved hook that names no task is Alert once the restore has ended, and START is refused
+static void restore_of_hooks_before_their_tasks_starts(void) {
+	char states[64], message[INDIGO_VALUE_SIZE];
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prepare", "", ""));
+	REQUIRE(set_safety_hooks("#1", ""));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME "'>Prepare</oneText>", 5));
+	stop_scheduler();
+	take_states(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, NULL);
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_hook_value(AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME, "Prepare", 5));
+	ASSERT_EQ_INT(2, task_count());
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Hook 'Prepare' completed", 1, 15));
+	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
+	take_states(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, states);
+	ASSERT_TRUE(strchr(states, 'A') == NULL);
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 1));
+	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 10));
+	// a saved hook naming no task
+	REQUIRE(set_hooks("Prepare", "Nope", ""));
+	ASSERT_TRUE(saved_configuration_contains("<oneText name='" AGENT_SCHEDULER_HOOKS_SHUTDOWN_ITEM_NAME "'>Nope</oneText>", 5));
+	stop_scheduler();
+	REQUIRE(start_scheduler());
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The shutdown hook 'Nope' names no task", 10));
+	unsigned before = revision(AGENT_START_PROCESS_PROPERTY_NAME);
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_START_PROCESS_PROPERTY_NAME, AGENT_SCHEDULER_START_ITEM_NAME, true);
+	ASSERT_TRUE(wait_property_state(AGENT_START_PROCESS_PROPERTY_NAME, before, INDIGO_ALERT_STATE, message));
+	ASSERT_STREQ("Start refused: the shutdown hook 'Nope' names no task", message);
+}
+
+// DELETE_ALL never removes a task a hook names, by its name or by "#<id>", so it cannot make a hook name no task: with every hook matched AGENT_SCHEDULER_HOOKS stays Ok, and with a hook naming no task it stays Alert, rechecked after the removal but not published again since neither the state nor the message changed
+static void delete_all_keeps_the_hooks_state(void) {
+	char message[INDIGO_VALUE_SIZE], states[64];
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Other\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prepare", "#1", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The startup hook 'Prepare' names no task", 5));
+	REQUIRE(upload("// @task Prepare\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+	take_states(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, NULL);
+	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Tasks deleted: 1, hook tasks kept: 2", message);
+	ASSERT_TRUE(wait_task_gone("Other", 5));
+	indigo_usleep(300000);
+	take_states(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, states);
+	ASSERT_STREQ("", states);
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 1));
+	// a hook naming no task stays Alert with the same message
+	REQUIRE(upload("// @task Other\n" BODY_WAIT(1)));
+	REQUIRE(set_hooks("Prepare", "#1", "Nope"));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The idle hook 'Nope' names no task", 5));
+	take_states(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, NULL);
+	REQUIRE(all_command(AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME, INDIGO_OK_STATE, message));
+	ASSERT_STREQ("Tasks deleted: 1, hook tasks kept: 2", message);
+	ASSERT_TRUE(wait_task_gone("Other", 5));
+	indigo_usleep(300000);
+	take_states(AGENT_SCHEDULER_HOOKS_PROPERTY_NAME, states);
+	ASSERT_STREQ("", states);
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The idle hook 'Nope' names no task", 1));
+	ASSERT_TRUE(task_matches("Work", "ID=#1") && task_matches("Prepare", "NAME=Prepare"));
+	ASSERT_EQ_INT(2, task_count());
+}
+
+// a one-off urgent task leaves the task list when its run has finished: hook items written while it runs, by its name and by "#<id>", name it and AGENT_SCHEDULER_HOOKS is Ok; after the removal it is Alert naming both hooks
+static void finished_urgent_task_named_by_hooks_turns_them_alert(void) {
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(urgent("// @task Flat\n" BODY_WAIT(3)));
+	ASSERT_TRUE(wait_message("Starting task 'Flat'", 1, 15));
+	ASSERT_TRUE(task_matches("Flat", "ID=#1"));
+	REQUIRE(set_hooks("", "#1", "Flat"));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_OK_STATE, NULL, 5));
+	ASSERT_TRUE(wait_message("Task 'Flat' completed", 1, 15));
+	ASSERT_TRUE(wait_task_gone("Flat", 5));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The shutdown hook '#1' and the idle hook 'Flat' name no task", 5));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
 // the rename of a running hook is applied when the run ends, the hook items follow it then: every AGENT_SCHEDULER_HOOKS publication before the message of the end of the run keeps the old name
@@ -7745,13 +7964,16 @@ static void failed_safe_hook_stops_the_scheduler(void) {
 static void missing_unsafe_hook_is_reported(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
-	REQUIRE(set_safety_hooks("Nope", ""));
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
 	REQUIRE(start_with_work_running());
+	// START is refused while a hook names no task, the hook is named after START
+	REQUIRE(set_safety_hooks("Nope", ""));
+	// the Alert of AGENT_SCHEDULER_HOOKS when the hook is named, the notice ending with ', skipped' when the hook is due
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The unsafe hook 'Nope' names no task", 5));
 	set_safety(INDIGO_ALERT_STATE);
-	ASSERT_TRUE(wait_message("The unsafe hook 'Nope' names no task", 1, 15));
+	ASSERT_TRUE(wait_message("The unsafe hook 'Nope' names no task, skipped", 1, 15));
 	indigo_usleep(2000000);
-	ASSERT_EQ_INT(1, count_messages("The unsafe hook 'Nope' names no task"));
+	ASSERT_EQ_INT(1, count_messages("The unsafe hook 'Nope' names no task, skipped"));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_BUSY_STATE, 1));
 	ASSERT_EQ_INT(0, count_messages("the scheduler stopped"));
 	set_safety(INDIGO_OK_STATE);
@@ -9289,11 +9511,16 @@ static void shutdown_hook_that_cannot_run_is_reported(void) {
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Close'"));
 	abort_sequence_by_hand();
 	ASSERT_TRUE(wait_sequence_state(INDIGO_ALERT_STATE, 10) || wait_sequence_state(INDIGO_OK_STATE, 1));
-	REQUIRE(set_hooks("", "Nope", ""));
+	// START is refused while a hook names no task, the hook is named after START
+	REQUIRE(set_hooks("", "", ""));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	REQUIRE(set_hooks("", "Nope", ""));
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The shutdown hook 'Nope' names no task", 5));
 	indigo_usleep(1500000);
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
-	ASSERT_TRUE(wait_message("The shutdown hook 'Nope' names no task", 1, 10));
+	// the notice when the hook is due ends with ', skipped', unlike the Alert of AGENT_SCHEDULER_HOOKS
+	ASSERT_TRUE(wait_message("The shutdown hook 'Nope' names no task, skipped", 1, 10));
+	ASSERT_EQ_INT(1, count_messages("The shutdown hook 'Nope' names no task, skipped"));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
 	ASSERT_EQ_INT(0, count_messages("Starting hook"));
 }
@@ -9449,17 +9676,20 @@ static void night_end_hook_after_the_same_idle_hook_runs_once(void) {
 static void missing_safe_hook_task_is_reported(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
-	REQUIRE(set_safety_hooks("", "Nope"));
 	site_in_night();
 	REQUIRE(aux_attach(INDIGO_OK_STATE));
 	REQUIRE(start_with_work_running());
+	// START is refused while a hook names no task, the hook is named after START
+	REQUIRE(set_safety_hooks("", "Nope"));
+	// the Alert of AGENT_SCHEDULER_HOOKS when the hook is named, the notice ending with ', skipped' when the hook is due
+	ASSERT_TRUE(wait_hooks_state(INDIGO_ALERT_STATE, "The safe hook 'Nope' names no task", 5));
 	set_safety(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Task 'Work' aborted by unsafe conditions, it will be retried", 1, 10));
 	set_safety(INDIGO_OK_STATE);
-	ASSERT_TRUE(wait_message("The safe hook 'Nope' names no task", 1, 10));
+	ASSERT_TRUE(wait_message("The safe hook 'Nope' names no task, skipped", 1, 10));
 	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends, the scheduler continues in standby", 1, 5));
 	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 10));
-	ASSERT_EQ_INT(1, count_messages("The safe hook 'Nope' names no task"));
+	ASSERT_EQ_INT(1, count_messages("The safe hook 'Nope' names no task, skipped"));
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
@@ -10431,6 +10661,12 @@ static const indigo_test_case cases[] = {
 	{ "delete_of_a_running_hook_is_refused", delete_of_a_running_hook_is_refused },
 	{ "rename_of_a_hook_task_updates_the_hooks", rename_of_a_hook_task_updates_the_hooks },
 	{ "pending_rename_of_a_running_hook_updates_the_hooks", pending_rename_of_a_running_hook_updates_the_hooks },
+	{ "hooks_alert_while_a_hook_names_no_task", hooks_alert_while_a_hook_names_no_task },
+	{ "start_is_refused_while_a_hook_names_no_task", start_is_refused_while_a_hook_names_no_task },
+	{ "disabled_hook_task_does_not_block_start", disabled_hook_task_does_not_block_start },
+	{ "restore_of_hooks_before_their_tasks_starts", restore_of_hooks_before_their_tasks_starts },
+	{ "delete_all_keeps_the_hooks_state", delete_all_keeps_the_hooks_state },
+	{ "finished_urgent_task_named_by_hooks_turns_them_alert", finished_urgent_task_named_by_hooks_turns_them_alert },
 	{ "delete_all_keeps_hooks_and_needs_a_stopped_scheduler", delete_all_keeps_hooks_and_needs_a_stopped_scheduler },
 	{ "reset_all_runs_finished_work_again", reset_all_runs_finished_work_again },
 	{ "delete_all_waits_for_the_shutdown_hook", delete_all_waits_for_the_shutdown_hook },

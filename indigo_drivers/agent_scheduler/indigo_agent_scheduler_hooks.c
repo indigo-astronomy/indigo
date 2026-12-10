@@ -36,9 +36,50 @@ int hook_slot(indigo_device *device, indigo_item *item) {
 void send_hook_notice(indigo_device *device, const char *role, indigo_item *item) {
 	const char *name = indigo_get_text_item_value(item);
 	if (find_task(device, name) < 0) {
-		indigo_send_message(device, NULL, "The %s hook '%s' names no task", role, name);
+		indigo_send_message(device, NULL, "The %s hook '%s' names no task, skipped", role, name);
 	} else {
 		indigo_send_message(device, NULL, "The %s hook '%s' is disabled, skipped", role, name);
+	}
+}
+
+// the non-empty hook items that name no task, as "the <role> hook '<name>', ... and ... name no task"; false with an empty text when every item names a task or is empty. A hook naming a disabled task names a task
+bool unmatched_hooks(indigo_device *device, char *text, size_t size) {
+	int unmatched[RUN_KIND_COUNT];
+	int count = 0;
+	for (int i = 0; i < HOOKS_PROPERTY->count; i++) {
+		const char *name = indigo_get_text_item_value(HOOKS_PROPERTY->items + i);
+		if (*name && find_task(device, name) < 0) {
+			unmatched[count++] = i;
+		}
+	}
+	*text = 0;
+	for (int i = 0; i < count; i++) {
+		size_t length = strlen(text);
+		// the items are in the order of the hook run kinds
+		snprintf(text + length, size - length, "%sthe %s hook '%s'", i == 0 ? "" : i == count - 1 ? " and " : ", ", plan_hook_name((run_kind)(RUN_STARTUP_HOOK + unmatched[i])), indigo_get_text_item_value(HOOKS_PROPERTY->items + unmatched[i]));
+	}
+	if (count > 0) {
+		size_t length = strlen(text);
+		snprintf(text + length, size - length, "%s", count == 1 ? " names no task" : " name no task");
+	}
+	return count > 0;
+}
+
+// AGENT_SCHEDULER_HOOKS is Alert while a non-empty item names no task, with a message naming those hooks, and Ok otherwise; published only when its state or the message changes
+void check_hooks(indigo_device *device) {
+	char text[INDIGO_VALUE_SIZE];
+	PRIVATE_DATA->hooks_dirty = false;
+	indigo_property_state state = unmatched_hooks(device, text, sizeof(text)) ? INDIGO_ALERT_STATE : INDIGO_OK_STATE;
+	if (state == HOOKS_PROPERTY->state && !strcmp(text, PRIVATE_DATA->hooks_message)) {
+		return;
+	}
+	INDIGO_COPY_VALUE(PRIVATE_DATA->hooks_message, text);
+	HOOKS_PROPERTY->state = state;
+	if (*text) {
+		text[0] = (char)toupper((unsigned char)text[0]);
+		indigo_update_property(device, HOOKS_PROPERTY, "%s", text);
+	} else {
+		indigo_update_property(device, HOOKS_PROPERTY, NULL);
 	}
 }
 

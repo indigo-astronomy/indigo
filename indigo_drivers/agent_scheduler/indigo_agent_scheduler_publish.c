@@ -753,6 +753,10 @@ static void plan_night_text(indigo_device *device, char *text, size_t size) {
 
 // SCHEDULER_DATA_MODEL.md section 3: the only writer of the view texts, at the end of every pass. The task list comes from the task table, the history, the plan and the timeline from the record store, so a run has the same values in every view; a view is published only when it changed, in the order of publish_pending(). The run views are built again only when the store changed, the HOURS window changed or a record can have left it, otherwise their texts would be the same
 void publish_views(indigo_device *device, time_t now) {
+	// AGENT_SCHEDULER_HOOKS follows the tasks only when a task was added, deleted or renamed or the hooks were restored
+	if (PRIVATE_DATA->hooks_dirty) {
+		check_hooks(device);
+	}
 	scheduler_model model;
 	build_model(device, &model);
 	build_task_list(device, &model);

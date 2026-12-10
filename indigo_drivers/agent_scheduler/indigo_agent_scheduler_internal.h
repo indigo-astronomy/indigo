@@ -417,6 +417,9 @@ typedef struct {
 	hold_kind hold;
 	bool unsafe_hook_done;
 	bool hand_abort_done;
+	// AGENT_SCHEDULER_HOOKS is checked again at the next pass after a task was added, deleted or renamed or the hooks were restored; the message it was last published with
+	bool hooks_dirty;
+	char hooks_message[INDIGO_VALUE_SIZE];
 	// the measured sky conditions of AUX_CLOUD and AUX_WEATHER as the tasks compare them, and whether the running task is stopped as a preemption by its @conditions abort
 	scheduler_conditions conditions;
 	bool stop_conditions;
@@ -516,6 +519,8 @@ extern void tick_handler(indigo_device *device);
 // indigo_agent_scheduler_hooks.c
 extern int hook_slot(indigo_device *device, indigo_item *item);
 extern void send_hook_notice(indigo_device *device, const char *role, indigo_item *item);
+extern bool unmatched_hooks(indigo_device *device, char *text, size_t size);
+extern void check_hooks(indigo_device *device);
 extern void refresh_nights(indigo_device *device, time_t now);
 extern bool start_night_hook(indigo_device *device, indigo_item *item, run_kind kind);
 extern bool process_night_end(indigo_device *device, time_t now);
