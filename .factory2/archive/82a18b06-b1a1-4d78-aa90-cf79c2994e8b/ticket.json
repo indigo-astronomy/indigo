@@ -1,0 +1,471 @@
+{
+  "schema_version": 1,
+  "ticket_id": "82a18b06-b1a1-4d78-aa90-cf79c2994e8b",
+  "revision": 24,
+  "title": "indigo_test: moon_separation_and_brightness uploads each replacement task before deleting the last unfinished one, the automatic stop made it fail under load",
+  "description": "Observed 2026-12-10 during ticket 15baf7c0-b3ba-4104-9ad3-c492f80388d4: one full run of indigo_test/integration/test_agent_scheduler had moon_separation_and_brightness fail because task Moonless never reached DONE. That run used a stale test binary (the new test file had failed to compile), so the agent and the test were the state of commit 3e328a89c plus the agent changes of that ticket; the case does not use hooks. The following clean full run (298/298) and a single run by the reviewer passed. Not reproduced so far.\n\nNext: run the case repeatedly (e.g. 50 runs with INDIGO_TEST_CASE_FILTER=moon_separation_and_brightness, also under load and in the ASan build) to establish whether it is flaky; if it is, find the cause (test timing vs. agent behaviour) and fix it without weakening the assertions. Severity unknown until reproduced.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-10T21:50:01.805174Z",
+  "status": "closed",
+  "branch": "ticket/82a18b06-b1a1-4d78-aa90-cf79c2994e8b",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "85ac735f-4c5d-4cc2-811e-f4d29889ba9b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T21:52:52.426982Z",
+          "last_activity_at": "2026-12-10T22:21:31.611323Z",
+          "ended_at": "2026-12-10T22:21:31.611323Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1719184.341,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T21:52:52.426982Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/82a18b06-b1a1-4d78-aa90-cf79c2994e8b"
+        },
+        {
+          "at": "2026-12-10T22:21:31.611323Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1719184.341,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "5736d2d8-3318-4a1d-9819-50d0ccd762ca",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7807cb07-ad49-40b3-8a18-a3bc51e5fad5",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T22:21:31.611370Z",
+          "last_activity_at": "2026-12-10T22:28:57.024871Z",
+          "ended_at": "2026-12-10T22:28:57.024871Z",
+          "outcome": {
+            "summary": "Pass. Diff touches only indigo_test/integration/test_agent_scheduler.c moon_separation_and_brightness (lines ~4699-4710): reorders deletes/uploads, adds two comments, no assertion changed. Cause confirmed in agent code: scheduler_all_tasks_finished() (indigo_agent_scheduler_select.c:189) counts only enabled, non-terminal, error-free, reachable non-hook tasks; idle_all_finished() (indigo_agent_scheduler_exec.c:1406) requests the automatic stop and idle_cancel_automatic_stop() (:1308) cancels it only before the shutdown step ran. This is documented behaviour (INDIGO_SCHEDULER_GUIDE.md:925), not an agent defect. Gap analysis of the new order: Fixed+Never(old) -> Fixed -> Fixed+Never(new) -> Never(new) -> (site change, latitude unchanged, Never still reachable: culminates at 50 deg >= 20) -> Never+Moonless -> Moonless; UNPLANNED is not terminal and unreachable is altitude-only, so no step leaves only finished tasks. Never cannot start (illumination < 0 with the moon up, lower culmination at the new site), Fixed was already present in that window before, and the state at each assertion (unplanned_with_reason Never, Moonless DONE) is the same as before. Reproduced with scratch builds (same agent archives, only the test source differs), 16 parallel + 12 yes loops on 6 CPUs: master test 48/128 passed, all 80 failures the reported Moonless QUEUED timeout with All tasks finished between Never and Moonless additions; ticket test 128/128 passed. Formatting consistent (tabs, one-line calls); whitespace check passed. No ASan or full-suite rerun by the reviewer.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 445413.501,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T22:21:31.611370Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T22:28:57.024871Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. Diff touches only indigo_test/integration/test_agent_scheduler.c moon_separation_and_brightness (lines ~4699-4710): reorders deletes/uploads, adds two comments, no assertion changed. Cause confirmed in agent code: scheduler_all_tasks_finished() (indigo_agent_scheduler_select.c:189) counts only enabled, non-terminal, error-free, reachable non-hook tasks; idle_all_finished() (indigo_agent_scheduler_exec.c:1406) requests the automatic stop and idle_cancel_automatic_stop() (:1308) cancels it only before the shutdown step ran. This is documented behaviour (INDIGO_SCHEDULER_GUIDE.md:925), not an agent defect. Gap analysis of the new order: Fixed+Never(old) -> Fixed -> Fixed+Never(new) -> Never(new) -> (site change, latitude unchanged, Never still reachable: culminates at 50 deg >= 20) -> Never+Moonless -> Moonless; UNPLANNED is not terminal and unreachable is altitude-only, so no step leaves only finished tasks. Never cannot start (illumination < 0 with the moon up, lower culmination at the new site), Fixed was already present in that window before, and the state at each assertion (unplanned_with_reason Never, Moonless DONE) is the same as before. Reproduced with scratch builds (same agent archives, only the test source differs), 16 parallel + 12 yes loops on 6 CPUs: master test 48/128 passed, all 80 failures the reported Moonless QUEUED timeout with All tasks finished between Never and Moonless additions; ticket test 128/128 passed. Formatting consistent (tabs, one-line calls); whitespace check passed. No ASan or full-suite rerun by the reviewer."
+        }
+      ],
+      "result": {
+        "summary": "Pass. Diff touches only indigo_test/integration/test_agent_scheduler.c moon_separation_and_brightness (lines ~4699-4710): reorders deletes/uploads, adds two comments, no assertion changed. Cause confirmed in agent code: scheduler_all_tasks_finished() (indigo_agent_scheduler_select.c:189) counts only enabled, non-terminal, error-free, reachable non-hook tasks; idle_all_finished() (indigo_agent_scheduler_exec.c:1406) requests the automatic stop and idle_cancel_automatic_stop() (:1308) cancels it only before the shutdown step ran. This is documented behaviour (INDIGO_SCHEDULER_GUIDE.md:925), not an agent defect. Gap analysis of the new order: Fixed+Never(old) -> Fixed -> Fixed+Never(new) -> Never(new) -> (site change, latitude unchanged, Never still reachable: culminates at 50 deg >= 20) -> Never+Moonless -> Moonless; UNPLANNED is not terminal and unreachable is altitude-only, so no step leaves only finished tasks. Never cannot start (illumination < 0 with the moon up, lower culmination at the new site), Fixed was already present in that window before, and the state at each assertion (unplanned_with_reason Never, Moonless DONE) is the same as before. Reproduced with scratch builds (same agent archives, only the test source differs), 16 parallel + 12 yes loops on 6 CPUs: master test 48/128 passed, all 80 failures the reported Moonless QUEUED timeout with All tasks finished between Never and Moonless additions; ticket test 128/128 passed. Formatting consistent (tabs, one-line calls); whitespace check passed. No ASan or full-suite rerun by the reviewer.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 445413.501,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "42e93b69-1627-4389-a8a0-34971fc58aae",
+      "event": "ticket/created",
+      "at": "2026-12-10T21:50:01.805848Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e70a5be6-64c6-4ff4-a2a1-25c319f9c5da",
+      "event": "ticket/confirmed",
+      "at": "2026-12-10T21:52:40.967937Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "bf156ca2-6904-48a7-9801-2169f0355794",
+      "event": "task/progress",
+      "at": "2026-12-10T21:52:52.427083Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Implementation started on branch ticket/82a18b06-b1a1-4d78-aa90-cf79c2994e8b"
+    },
+    {
+      "event_id": "45d413f1-5837-46f0-b468-ebf3d777c0e4",
+      "event": "ticket/started",
+      "at": "2026-12-10T21:52:52.431280Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/82a18b06-b1a1-4d78-aa90-cf79c2994e8b",
+      "base": "master"
+    },
+    {
+      "event_id": "9bb5f4a0-8480-4634-bbcc-3a6d93d4e2d3",
+      "event": "task/progress",
+      "at": "2026-12-10T21:53:06.713608Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Implementer started",
+      "attempt_id": "85ac735f-4c5d-4cc2-811e-f4d29889ba9b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cd1e6901-6eff-4c41-a262-7fe9af80e004",
+      "event": "task/progress",
+      "at": "2026-12-10T21:53:31.048841Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Building libindigo, scheduler and scripting agents and test_agent_scheduler"
+    },
+    {
+      "event_id": "692098ad-4e45-4c0b-8be2-ab777a8b4b4e",
+      "event": "task/progress",
+      "at": "2026-12-10T21:55:08.572565Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Running moon_separation_and_brightness 50 times serially"
+    },
+    {
+      "event_id": "41096ec2-8ef2-4769-9e18-cb929d3665d9",
+      "event": "task/progress",
+      "at": "2026-12-10T22:00:48.267956Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Running the case under load: 8 parallel instances plus 6 yes loops, 5 rounds"
+    },
+    {
+      "event_id": "afe50f51-013e-4988-8d6f-1f11103b7cfe",
+      "event": "task/progress",
+      "at": "2026-12-10T22:01:25.689549Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Running the case under heavier load: 16 parallel instances plus 12 yes loops, 5 rounds"
+    },
+    {
+      "event_id": "e401aeab-a772-49cc-b0c1-605df4f2b2b1",
+      "event": "task/progress",
+      "at": "2026-12-10T22:03:21.841793Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Reproduced (3/80 under heavy load); fixed delete/upload order in the test, rerunning under load"
+    },
+    {
+      "event_id": "ee3402c0-54ac-4beb-86cf-5a1b2f27c8ac",
+      "event": "task/progress",
+      "at": "2026-12-10T22:05:06.344225Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Running fixed case in the ASan build (serial and under load) and 30 plain serial runs"
+    },
+    {
+      "event_id": "f5112bfa-0f5b-4095-888b-4010adc653dd",
+      "event": "task/progress",
+      "at": "2026-12-10T22:11:41.263988Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Running full test_agent_scheduler"
+    },
+    {
+      "event_id": "dda63e24-d9af-421e-9e1c-9d32b6019a6e",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:11:48.143649Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction and fix. Before the fix: 50/50 serial runs of INDIGO_TEST_CASE_FILTER=moon_separation_and_brightness passed (6 CPUs, about 6.5 s each); 40/40 passed with 8 parallel instances plus 6 yes busy loops; 3/80 FAILED with 16 parallel instances plus 12 yes loops (all three in the same round). Failure output: Moonless shown as QUEUED, messages end with \"Task #7 Never added\", \"All tasks finished, the scheduler stopped\", \"Task #8 Moonless added\". Cause (test defect, agent behaves as documented): the case deleted the last unfinished tasks before uploading their replacements. Beside is unreachable and Away/Lorentzian/Any phase are DONE, so deleting Fixed and Never, and later Never again, leaves only finished tasks; idle_all_finished() in indigo_agent_scheduler_exec.c then makes the automatic stop, and once the stop has completed a later upload does not restart the scheduler (idle_cancel_automatic_stop only cancels a pending automatic stop). Normally the upload wins the race against the next idle check; under load the idle check ran first. Not related to the Moon position or wall-clock time: Moonless stands at the zenith and the Moon at its lower culmination (altitude 2|dec|-90). Fix in indigo_test/integration/test_agent_scheduler.c only: delete Beside and the old Never, upload the new Never, then delete Fixed; after the site change upload Moonless before deleting Never (which then stands below the horizon at its lower culmination). Assertions unchanged. After the fix: 160/160 with 16 parallel plus 12 yes loops (10 rounds), 30/30 serial, ASan build test_agent_scheduler_asan 20/20 serial and 48/48 with 16 parallel plus 12 yes loops.",
+      "tokens": null
+    },
+    {
+      "event_id": "c1c096ff-4e90-4f03-906c-3d73572425da",
+      "event": "task/progress",
+      "at": "2026-12-10T22:20:59.593684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7c2f35e2-f829-4245-9550-04305d44cc09",
+      "event": "task/progress",
+      "at": "2026-12-10T22:20:59.641727Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c9c63aa4-cbfe-4aca-a93f-147fb8116665",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d1ca5082-fd13-4342-aadd-daf14d706635",
+      "event": "check/passed",
+      "at": "2026-12-10T22:20:59.648475Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "cba6e0402d84d2e88bfdd1feb25f3002701fe0f6",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "64b55793-c642-446d-8b92-d1addbb75ad9",
+      "event": "task/progress",
+      "at": "2026-12-10T22:21:31.611449Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5736d2d8-3318-4a1d-9819-50d0ccd762ca",
+      "text": "Review started"
+    },
+    {
+      "event_id": "7678f732-ac26-4ab3-b94f-9ba100fff259",
+      "event": "review/started",
+      "at": "2026-12-10T22:21:31.612133Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "1f395261-e61d-4d31-b18a-bdd818da81b2",
+      "event": "task/progress",
+      "at": "2026-12-10T22:21:34.802899Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5736d2d8-3318-4a1d-9819-50d0ccd762ca",
+      "text": "Reviewer launched: reading diff and agent auto-stop code",
+      "attempt_id": "7807cb07-ad49-40b3-8a18-a3bc51e5fad5",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "27dc64cb-85d8-465d-95ae-99d701fefb38",
+      "event": "task/progress",
+      "at": "2026-12-10T22:22:48.518750Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5736d2d8-3318-4a1d-9819-50d0ccd762ca",
+      "text": "Building before/after test_agent_scheduler binaries for a load reproduction"
+    },
+    {
+      "event_id": "80c1958f-45e1-445a-a34c-d4d9525694e9",
+      "event": "task/progress",
+      "at": "2026-12-10T22:23:51.983967Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5736d2d8-3318-4a1d-9819-50d0ccd762ca",
+      "text": "Running moon_separation_and_brightness under load (16 parallel + 12 yes), before and after"
+    },
+    {
+      "event_id": "c94d71b2-73cf-4ebd-88e4-0bb9cfed5413",
+      "event": "task/progress",
+      "at": "2026-12-10T22:28:57.025012Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5736d2d8-3318-4a1d-9819-50d0ccd762ca",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9f540c40-9856-474c-bf8c-5f054945e354",
+      "event": "review/passed",
+      "at": "2026-12-10T22:28:57.026288Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "5736d2d8-3318-4a1d-9819-50d0ccd762ca",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "cba6e0402d84d2e88bfdd1feb25f3002701fe0f6"
+    },
+    {
+      "event_id": "76a02daf-9134-4e27-bb40-991ede6a5c61",
+      "event": "ticket/title_changed",
+      "at": "2026-12-10T22:31:27.172885Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_test: moon_separation_and_brightness of test_agent_scheduler failed once, Moonless never reached DONE",
+      "title": "indigo_test: moon_separation_and_brightness uploads each replacement task before deleting the last unfinished one, the automatic stop made it fail under load"
+    },
+    {
+      "event_id": "909b61ad-1a04-4006-9268-4ff51af8f414",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:31:27.396626Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner: recorded as note. The reviewer searched test_agent_scheduler.c for the same delete-then-upload pattern: unknown_site_blocks_only_sky_constraints (Dark only stays unfinished throughout) and ties_go_to_the_lower_task_id (before START) are safe; no other instance found.",
+      "tokens": null
+    },
+    {
+      "event_id": "76c873a4-f1bc-4f4d-b556-53de3fe6ca0b",
+      "event": "ticket/closed",
+      "at": "2026-12-10T22:31:28.108781Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-10T22:31:28.108695Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "00af69d92c7d84529af147a3b404a5b995653a29"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "cba6e0402d84d2e88bfdd1feb25f3002701fe0f6",
+        "tree": "8b72ec91fcc3650ba6faa435bea39dae0b378404",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:20:59.640929Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/82a18b06-b1a1-4d78-aa90-cf79c2994e8b/8b72ec91fcc3-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. Diff touches only indigo_test/integration/test_agent_scheduler.c moon_separation_and_brightness (lines ~4699-4710): reorders deletes/uploads, adds two comments, no assertion changed. Cause confirmed in agent code: scheduler_all_tasks_finished() (indigo_agent_scheduler_select.c:189) counts only enabled, non-terminal, error-free, reachable non-hook tasks; idle_all_finished() (indigo_agent_scheduler_exec.c:1406) requests the automatic stop and idle_cancel_automatic_stop() (:1308) cancels it only before the shutdown step ran. This is documented behaviour (INDIGO_SCHEDULER_GUIDE.md:925), not an agent defect. Gap analysis of the new order: Fixed+Never(old) -> Fixed -> Fixed+Never(new) -> Never(new) -> (site change, latitude unchanged, Never still reachable: culminates at 50 deg >= 20) -> Never+Moonless -> Moonless; UNPLANNED is not terminal and unreachable is altitude-only, so no step leaves only finished tasks. Never cannot start (illumination < 0 with the moon up, lower culmination at the new site), Fixed was already present in that window before, and the state at each assertion (unplanned_with_reason Never, Moonless DONE) is the same as before. Reproduced with scratch builds (same agent archives, only the test source differs), 16 parallel + 12 yes loops on 6 CPUs: master test 48/128 passed, all 80 failures the reported Moonless QUEUED timeout with All tasks finished between Never and Moonless additions; ticket test 128/128 passed. Formatting consistent (tabs, one-line calls); whitespace check passed. No ASan or full-suite rerun by the reviewer.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "cba6e0402d84d2e88bfdd1feb25f3002701fe0f6",
+        "tree": "8b72ec91fcc3650ba6faa435bea39dae0b378404",
+        "at": "2026-12-10T22:28:57.024822Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-10T22:11:48.143102Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction and fix. Before the fix: 50/50 serial runs of INDIGO_TEST_CASE_FILTER=moon_separation_and_brightness passed (6 CPUs, about 6.5 s each); 40/40 passed with 8 parallel instances plus 6 yes busy loops; 3/80 FAILED with 16 parallel instances plus 12 yes loops (all three in the same round). Failure output: Moonless shown as QUEUED, messages end with \"Task #7 Never added\", \"All tasks finished, the scheduler stopped\", \"Task #8 Moonless added\". Cause (test defect, agent behaves as documented): the case deleted the last unfinished tasks before uploading their replacements. Beside is unreachable and Away/Lorentzian/Any phase are DONE, so deleting Fixed and Never, and later Never again, leaves only finished tasks; idle_all_finished() in indigo_agent_scheduler_exec.c then makes the automatic stop, and once the stop has completed a later upload does not restart the scheduler (idle_cancel_automatic_stop only cancels a pending automatic stop). Normally the upload wins the race against the next idle check; under load the idle check ran first. Not related to the Moon position or wall-clock time: Moonless stands at the zenith and the Moon at its lower culmination (altitude 2|dec|-90). Fix in indigo_test/integration/test_agent_scheduler.c only: delete Beside and the old Never, upload the new Never, then delete Fixed; after the site change upload Moonless before deleting Never (which then stands below the horizon at its lower culmination). Assertions unchanged. After the fix: 160/160 with 16 parallel plus 12 yes loops (10 rounds), 30/30 serial, ASan build test_agent_scheduler_asan 20/20 serial and 48/48 with 16 parallel plus 12 yes loops.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T22:31:27.395452Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner: recorded as note. The reviewer searched test_agent_scheduler.c for the same delete-then-upload pattern: unknown_site_blocks_only_sky_constraints (Dark only stays unfinished throughout) and ties_go_to_the_lower_task_id (before START) are safe; no other instance found.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "00af69d92c7d84529af147a3b404a5b995653a29",
+      "tree": "8b72ec91fcc3650ba6faa435bea39dae0b378404",
+      "base": "master",
+      "at": "2026-12-10T22:31:27.809061Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-10T21:50:01.805174Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-10T21:52:40.967859Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2164597.842,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 30,
+    "sha256": "519e2e8d3b7a9d6ce65221090909c635540be6d49896bf64e12c71ac25513140"
+  }
+}
