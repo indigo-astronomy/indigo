@@ -5149,6 +5149,7 @@
 		59FA7C17301E2DC300A35CFB /* INDIGO_SCRIPT_GUIDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = INDIGO_SCRIPT_GUIDE.md; sourceTree = "<group>"; };
 		59FA7C18301E2DCF00A35CFB /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		59FA7C1A301E348B00A35CFB /* SERIAL_DEVICE_SIMULATORS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = SERIAL_DEVICE_SIMULATORS.md; sourceTree = "<group>"; };
+		5F1E0A4C2D9B7E3100C0FFEE /* SERVER_FILE_ACCESS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = SERVER_FILE_ACCESS.md; sourceTree = "<group>"; };
 		59FC2EB5210CA76100730343 /* indigo_ccd_mi_main.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_ccd_mi_main.c; sourceTree = "<group>"; };
 		59FC2EB6210CA76100730343 /* indigo_ccd_mi.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = indigo_ccd_mi.c; sourceTree = "<group>"; wrapsLines = 0; };
 		59FC2EB7210CA76100730343 /* indigo_ccd_mi.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = indigo_ccd_mi.h; sourceTree = "<group>"; };
@@ -5230,6 +5231,7 @@
 		8C1DF2B8D2A94785B77A2A01 /* doc/BAHTINOV.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = doc/BAHTINOV.md; sourceTree = "<group>"; };
 		8C1FC871C19C3024C359D9DF /* test_aux_skyalert_transport.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_aux_skyalert_transport.c; sourceTree = "<group>"; };
 		8F4EA6F415E6514CA9C5EDC2 /* test_server_websocket.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_server_websocket.c; sourceTree = "<group>"; };
+		5F1E0A4C2D9B7E3200C0FFEE /* test_server_files.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_server_files.c; sourceTree = "<group>"; };
 		908C6C80EAAC4D34DD01BF7E /* test_mount_manual_motion.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = test_mount_manual_motion.js; sourceTree = "<group>"; };
 		911ED5BCFB940CD89E832EBB /* test_focuser_motion.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_focuser_motion.c; sourceTree = "<group>"; };
 		94BE8552FF00DAB86CD2672A /* test_focuser_lunatico_simulator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = test_focuser_lunatico_simulator.c; sourceTree = "<group>"; };
@@ -6634,6 +6636,7 @@
 				5920893A2F857B5800E4A595 /* DRIVER_GENERATOR_BASICS.md */,
 				592089392F857B5800E4A595 /* DRIVER_GENERATOR_MIGRATION.md */,
 				59FA7C1A301E348B00A35CFB /* SERIAL_DEVICE_SIMULATORS.md */,
+				5F1E0A4C2D9B7E3100C0FFEE /* SERVER_FILE_ACCESS.md */,
 				957E5C34484DC6F1804D36D2 /* INDIGO_PLANNER_GUIDE.md */,
 				767609D1E68E1EA8C49F6839 /* INDIGO_SCHEDULER_GUIDE.md */,
 				471EC95D19BCE74E6795E9C3 /* SCHEDULER_TASK_RULES_CHEATSHEET.md */,
@@ -14678,6 +14681,7 @@
 				36FF378D02C5475095BC7292 /* test_additional_instances.c */,
 				C0DE20260926D0AB00000001 /* test_detach_abort.c */,
 				8F4EA6F415E6514CA9C5EDC2 /* test_server_websocket.c */,
+				5F1E0A4C2D9B7E3200C0FFEE /* test_server_files.c */,
 				C0DE20261006D0AB00000001 /* test_server_driver_stress.c */,
 				B7E2D41C9A0F4C3E85D61A27 /* test_server_static_driver.c */,
 				C0DE20260911000100000001 /* test_ccd_altair_sdk.c */,

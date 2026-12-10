@@ -89,6 +89,16 @@ INDIGO_EXTERN void indigo_server_remove_resource(const char *path);
  */
 INDIGO_EXTERN void indigo_server_remove_resources(void);
 	
+/** Register a closed file for download through /files. path is relative to prefix; the file is prefix + path
+ * (a '/' is inserted when prefix does not end with a separator). An existing record for the same prefix and path
+ * is replaced. Returns false when no TCP server runs in this process, on invalid arguments or on I/O failure.
+ */
+INDIGO_EXTERN bool indigo_start_serving(const char *prefix, const char *path);
+
+/** Remove the record for prefix and path. Returns true when a record was removed.
+ */
+INDIGO_EXTERN bool indigo_stop_serving(const char *prefix, const char *path);
+
 /** Start network server (function will block until server is active).
  */
 INDIGO_EXTERN indigo_result indigo_server_start(void (*callback)(int));

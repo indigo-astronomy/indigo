@@ -168,6 +168,7 @@ INTEGRATION_TESTS = $(INTEGRATION_BUILD)/test_additional_instances \
 	$(INTEGRATION_BUILD)/test_bus_lifecycle \
 	$(INTEGRATION_BUILD)/test_detach_abort \
 	$(INTEGRATION_BUILD)/test_server_websocket \
+	$(INTEGRATION_BUILD)/test_server_files \
 	$(INTEGRATION_BUILD)/test_server_static_driver \
 	$(INTEGRATION_BUILD)/test_ccd_countdown \
 	$(INTEGRATION_BUILD)/test_agent_imager \
@@ -698,6 +699,14 @@ test-agent-mcp-sanitize: check-lib $(INTEGRATION_BUILD)/test_agent_mcp_sanitize
 
 $(INTEGRATION_BUILD)/test_server_websocket_sanitize: integration/test_server_websocket.c ../indigo_libs/indigo_server_tcp.c test_runner.h $(BUILD_LIB)/libindigo.a | $(INTEGRATION_BUILD)
 	$(CC) $(SERVER_WEBSOCKET_SANITIZE_CFLAGS) -o $@ $< ../indigo_libs/indigo_server_tcp.c $(SERVER_WEBSOCKET_SANITIZE_LDFLAGS)
+
+# Downloadable files through /files: list file, HTTP GET/DELETE on a loopback server, CCD registrations.
+$(INTEGRATION_BUILD)/test_server_files: integration/test_server_files.c test_runner.h $(BUILD_LIB)/libindigo.a | $(INTEGRATION_BUILD)
+	$(CC) $(TEST_CFLAGS) -o $@ $< $(TEST_LDFLAGS)
+
+.PHONY: test-server-files
+test-server-files: check-lib $(INTEGRATION_BUILD)/test_server_files
+	$(INTEGRATION_BUILD)/test_server_files
 
 .PHONY: test-server-websocket test-server-websocket-sanitize
 test-server-websocket: check-lib $(INTEGRATION_BUILD)/test_server_websocket

@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000044
+#define DRIVER_VERSION 0x03000045
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -417,6 +417,7 @@ typedef struct {
 	pthread_mutex_t mutex;
 	indigo_uni_handle *log_file;
 	char log_file_name[PATH_MAX];
+	size_t log_dir_length;
 	int stars_used_at_start;
 	bool no_guiding_star;
 	bool first_frame;
@@ -564,15 +565,34 @@ static bool validate_related_agent(indigo_device *device, indigo_property *info_
 	return false;
 }
 
+// The log directory part of log_file_name, the prefix of the log's /files record.
+static void log_prefix(indigo_device *device, char *prefix) {
+	memcpy(prefix, DEVICE_PRIVATE_DATA->log_file_name, DEVICE_PRIVATE_DATA->log_dir_length);
+	prefix[DEVICE_PRIVATE_DATA->log_dir_length] = 0;
+}
+
+static void close_log(indigo_device *device) {
+	if (DEVICE_PRIVATE_DATA->log_file != NULL) {
+		indigo_uni_close(&DEVICE_PRIVATE_DATA->log_file);
+		char prefix[PATH_MAX];
+		log_prefix(device, prefix);
+		indigo_start_serving(prefix, DEVICE_PRIVATE_DATA->log_file_name + DEVICE_PRIVATE_DATA->log_dir_length);
+	}
+}
+
 static void open_log(indigo_device *device) {
+	close_log(device);
 	time_t now = time(NULL);
 	struct tm *local = localtime(&now);
 	strncpy(DEVICE_PRIVATE_DATA->log_file_name, AGENT_GUIDER_LOG_DIR_ITEM->text.value, PATH_MAX);
-	DEVICE_PRIVATE_DATA->log_file_name[PATH_MAX - 1];
+	DEVICE_PRIVATE_DATA->log_file_name[PATH_MAX - 1] = 0;
 	int len = (int)strlen(DEVICE_PRIVATE_DATA->log_file_name);
+	DEVICE_PRIVATE_DATA->log_dir_length = len;
 	strftime(DEVICE_PRIVATE_DATA->log_file_name + len, PATH_MAX - len, AGENT_GUIDER_LOG_TEMPLATE_ITEM->text.value, local);
-	if (DEVICE_PRIVATE_DATA->log_file != NULL) {
-		indigo_uni_close(&DEVICE_PRIVATE_DATA->log_file);
+	if (indigo_uni_is_readable(DEVICE_PRIVATE_DATA->log_file_name)) {
+		char prefix[PATH_MAX];
+		log_prefix(device, prefix);
+		indigo_stop_serving(prefix, DEVICE_PRIVATE_DATA->log_file_name + len);
 	}
 	DEVICE_PRIVATE_DATA->log_file = indigo_uni_create_file(DEVICE_PRIVATE_DATA->log_file_name, INDIGO_LOG_TRACE);
 	if (DEVICE_PRIVATE_DATA->log_file == NULL) {
@@ -736,10 +756,6 @@ static void write_log_record(indigo_device *device) {
 			AGENT_GUIDER_STATS_DITHERING_ITEM->number.value != 0 ? 1 : 0
 		);
 	}
-}
-
-static void close_log(indigo_device *device) {
-	indigo_uni_close(&DEVICE_PRIVATE_DATA->log_file);
 }
 
 static void allow_abort_by_mount_agent(indigo_device *device, bool state) {

@@ -24,6 +24,8 @@ In INDIGO, saving images from the camera driver is controlled by two separate pr
 
 In client-server setup the camera driver saved images are saved on the server. In this context "LOCAL" stands for local for the server and the clients can access them through the INDIGO Imager Agent.
 
+Saved images and videos can also be downloaded or deleted over HTTP through the server, see [Downloading saved files over HTTP](SERVER_FILE_ACCESS.md).
+
 ## Legacy file name templates
 
 The legacy file name templates come as INDI standard heritage. Here **PREFIX** item is in format "image_XXX" or "image_XXXX", where "image" is a string literal and "XXX" or "XXXX" suffix is a placeholder for the file number.

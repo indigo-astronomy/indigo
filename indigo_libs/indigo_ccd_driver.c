@@ -44,6 +44,7 @@
 #include <indigo/indigo_dslr_raw.h>
 #include <indigo/indigo_md5.h>
 #include <indigo/indigo_stretch.h>
+#include <indigo/indigo_server_tcp.h>
 
 #define OBJECT_LENGTH 41
 
@@ -59,6 +60,40 @@ static void file_remove(char *file_name) {
 	if (file_name && file_name[0] != '\0' && stat(file_name, &file_stat) >= 0) {
 		INDIGO_DEBUG(indigo_debug("Removing file '%s'", file_name));
 		remove(file_name);
+	}
+}
+
+// Splits a saved file name after its last separator; the directory part is CCD_LOCAL_MODE_DIR_ITEM as it was when the file was created.
+static bool split_saved_file_name(const char *file_name, char *prefix, const char **path) {
+	const char *separator = NULL;
+	for (const char *p = file_name; *p; p++) {
+		if (*p == '/' || *p == INDIGO_PATH_SEPATATOR) {
+			separator = p;
+		}
+	}
+	if (separator == NULL || separator - file_name + 1 >= PATH_MAX) {
+		return false;
+	}
+	memcpy(prefix, file_name, separator - file_name + 1);
+	prefix[separator - file_name + 1] = 0;
+	*path = separator + 1;
+	return true;
+}
+
+static void serve_saved_file(const char *file_name) {
+	char prefix[PATH_MAX];
+	const char *path;
+	if (split_saved_file_name(file_name, prefix, &path)) {
+		indigo_start_serving(prefix, path);
+	}
+}
+
+// Withdraws the record of a file that is about to be re-created; a new file needs no list rewrite.
+static void unserve_existing_file(const char *file_name) {
+	char prefix[PATH_MAX];
+	const char *path;
+	if (indigo_uni_is_readable(file_name) && split_saved_file_name(file_name, prefix, &path)) {
+		indigo_stop_serving(prefix, path);
 	}
 }
 
@@ -2265,6 +2300,7 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 		if (!(use_avi || use_ser) || CCD_CONTEXT->video_stream == NULL) {
 			if (indigo_is_sandboxed || indigo_uni_mkdir(CCD_LOCAL_MODE_DIR_ITEM->text.value)) {
 				if (create_file_name(device, blob_value, blob_size, CCD_LOCAL_MODE_DIR_ITEM->text.value, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, suffix, file_name, sizeof(file_name))) {
+					unserve_existing_file(file_name);
 					INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 					CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 					if (use_avi) {
@@ -2303,6 +2339,8 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 			indigo_uni_close(&handle);
 			if (CCD_IMAGE_FILE_PROPERTY->state == INDIGO_ALERT_STATE) {
 				file_remove(file_name);
+			} else {
+				serve_saved_file(file_name);
 			}
 		} else if (message == NULL) {
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -2412,6 +2450,7 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 				char *message = NULL;
 				if (indigo_is_sandboxed || indigo_uni_mkdir(CCD_LOCAL_MODE_DIR_ITEM->text.value)) {
 					if (create_file_name(device, data, data_size, CCD_LOCAL_MODE_DIR_ITEM->text.value, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, ".raw", file_name, sizeof(file_name))) {
+						unserve_existing_file(file_name);
 						INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 						CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 						indigo_uni_handle *handle = indigo_uni_create_file(file_name, -INDIGO_LOG_TRACE);
@@ -2423,6 +2462,8 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 							indigo_uni_close(&handle);
 							if (CCD_IMAGE_FILE_PROPERTY->state == INDIGO_ALERT_STATE) {
 								file_remove(file_name);
+							} else {
+								serve_saved_file(file_name);
 							}
 						} else {
 							CCD_IMAGE_FILE_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -2498,6 +2539,7 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 		if (!use_avi || CCD_CONTEXT->video_stream == NULL) {
 			if (indigo_is_sandboxed || indigo_uni_mkdir(CCD_LOCAL_MODE_DIR_ITEM->text.value)) {
 				if (create_file_name(device, data, data_size, CCD_LOCAL_MODE_DIR_ITEM->text.value, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, standard_suffix, file_name, sizeof(file_name))) {
+					unserve_existing_file(file_name);
 					INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 					CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 					if (use_avi) {
@@ -2546,6 +2588,8 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			indigo_uni_close(&handle);
 			if (CCD_IMAGE_FILE_PROPERTY->state == INDIGO_ALERT_STATE) {
 				file_remove(file_name);
+			} else {
+				serve_saved_file(file_name);
 			}
 		} else {
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -2645,11 +2689,13 @@ void indigo_finalize_video_stream(indigo_device *device) {
 		if (CCD_IMAGE_FORMAT_JPEG_AVI_ITEM->sw.value) {
 			gwavi_close((struct gwavi_t *)(CCD_CONTEXT->video_stream));
 			CCD_CONTEXT->video_stream = NULL;
+			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value);
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, CCD_IMAGE_FILE_PROPERTY, NULL);
 		} else if (CCD_IMAGE_FORMAT_RAW_SER_ITEM->sw.value) {
 			indigo_ser_close((indigo_ser *)(CCD_CONTEXT->video_stream));
 			CCD_CONTEXT->video_stream = NULL;
+			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value);
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, CCD_IMAGE_FILE_PROPERTY, NULL);
 		}
@@ -2665,6 +2711,7 @@ void indigo_finalize_dslr_video_stream(indigo_device *device) {
 		if (CCD_IMAGE_FORMAT_NATIVE_AVI_ITEM->sw.value) {
 			gwavi_close((struct gwavi_t *)(CCD_CONTEXT->video_stream));
 			CCD_CONTEXT->video_stream = NULL;
+			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value);
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, CCD_IMAGE_FILE_PROPERTY, NULL);
 		}

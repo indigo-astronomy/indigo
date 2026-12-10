@@ -33,6 +33,7 @@
 #include <stdarg.h>
 #include <dns_sd.h>
 #include <sys/stat.h>
+#include <ctype.h>
 
 #if defined(INDIGO_LINUX)
 #include <signal.h>
@@ -49,6 +50,7 @@
 #include <indigo/indigo_base64.h>
 #include <indigo/indigo_uni_io.h>
 #include <indigo/indigo_timer.h>
+#include <indigo/indigo_md5.h>
 
 #define SHA1_SIZE 20
 #if _MSC_VER
@@ -343,6 +345,703 @@ static int receive_blob_upload(indigo_uni_handle *handle, indigo_blob_entry *ent
 	return status;
 }
 
+// Downloadable files (/files): records of closed files registered by drivers and agents of this process.
+
+#define FILES_MD5_LENGTH	10240
+#define FILES_BODY_BUFFER	(128 * 1024)
+
+// Guards the list file and its name: start/stop serving, listing and lookup reads, and server rewrites.
+static pthread_mutex_t files_list_mutex = PTHREAD_MUTEX_INITIALIZER;
+// Empty until the first server of this process listens; kept after shutdown.
+static char files_list_path[PATH_MAX] = "";
+
+typedef struct {
+	char *prefix;
+	char *path;
+	long long size;
+	char md5[33];
+} files_record;
+
+typedef struct {
+	char *text;
+	files_record *records;
+	int count;
+	int capacity;
+	bool dropped;
+} files_list;
+
+static void server_socket_callback(int count) {
+	pthread_mutex_lock(&files_list_mutex);
+	if (indigo_is_ephemeral_port || indigo_server_tcp_port == 7624) {
+		snprintf(files_list_path, sizeof(files_list_path), "%s%cfiles.list", indigo_uni_config_folder(), INDIGO_PATH_SEPATATOR);
+	} else {
+		snprintf(files_list_path, sizeof(files_list_path), "%s%cfiles_%d.list", indigo_uni_config_folder(), INDIGO_PATH_SEPATATOR, indigo_server_tcp_port);
+	}
+	pthread_mutex_unlock(&files_list_mutex);
+	server_callback(count);
+}
+
+static void files_to_slash(char *text) {
+	if (INDIGO_PATH_SEPATATOR != '/') {
+		for (char *p = text; *p; p++) {
+			if (*p == INDIGO_PATH_SEPATATOR) {
+				*p = '/';
+			}
+		}
+	}
+}
+
+static void files_to_native(char *text) {
+	if (INDIGO_PATH_SEPATATOR != '/') {
+		for (char *p = text; *p; p++) {
+			if (*p == '/') {
+				*p = INDIGO_PATH_SEPATATOR;
+			}
+		}
+	}
+}
+
+// Components are split at '/' and, on every platform, at '\'.
+static bool files_has_parent_component(const char *text) {
+	const char *start = text;
+	while (true) {
+		const char *end = start;
+		while (*end && *end != '/' && *end != '\\') {
+			end++;
+		}
+		if (end - start == 2 && start[0] == '.' && start[1] == '.') {
+			return true;
+		}
+		if (*end == 0) {
+			return false;
+		}
+		start = end + 1;
+	}
+}
+
+// Expects separators already normalized to '/'.
+static bool files_valid_record(const char *prefix, const char *path) {
+	if (prefix == NULL || path == NULL || *prefix == 0 || *path == 0) {
+		return false;
+	}
+	if (strlen(prefix) + strlen(path) > PATH_MAX - 2) {
+		return false;
+	}
+	if (strpbrk(prefix, "\t\r\n") || strpbrk(path, "\t\r\n")) {
+		return false;
+	}
+	if (*path == '/' || (INDIGO_PATH_SEPATATOR == '\\' && isalpha((unsigned char)path[0]) && path[1] == ':')) {
+		return false;
+	}
+	return !files_has_parent_component(prefix) && !files_has_parent_component(path);
+}
+
+static bool files_normalize(const char *prefix, const char *path, char *normalized_prefix, char *normalized_path) {
+	if (prefix == NULL || path == NULL || strlen(prefix) >= PATH_MAX || strlen(path) >= PATH_MAX) {
+		return false;
+	}
+	strcpy(normalized_prefix, prefix);
+	strcpy(normalized_path, path);
+	files_to_slash(normalized_prefix);
+	files_to_slash(normalized_path);
+	return files_valid_record(normalized_prefix, normalized_path);
+}
+
+static void files_join(const char *prefix, const char *path, char *file, size_t capacity) {
+	size_t length = strlen(prefix);
+	snprintf(file, capacity, "%s%s%s", prefix, length && prefix[length - 1] == '/' ? "" : "/", path);
+}
+
+static bool files_digest(const char *file, long long *size, char md5[33]) {
+	struct stat file_stat;
+	if (stat(file, &file_stat) < 0 || (file_stat.st_mode & S_IFMT) != S_IFREG) {
+		return false;
+	}
+	indigo_uni_handle *handle = indigo_uni_open_file(file, -INDIGO_LOG_TRACE);
+	if (handle == NULL) {
+		return false;
+	}
+	char *buffer = indigo_safe_malloc(FILES_MD5_LENGTH);
+	long length = 0;
+	while (length < FILES_MD5_LENGTH) {
+		long count = indigo_uni_read_available(handle, buffer + length, FILES_MD5_LENGTH - length);
+		if (count < 0) {
+			indigo_uni_close(&handle);
+			free(buffer);
+			return false;
+		}
+		if (count == 0) {
+			break;
+		}
+		length += count;
+	}
+	indigo_uni_close(&handle);
+	indigo_md5(md5, buffer, length);
+	free(buffer);
+	*size = (long long)file_stat.st_size;
+	return true;
+}
+
+static void files_append_record(files_list *list, char *prefix, char *path, long long size, const char *md5) {
+	if (list->count == list->capacity) {
+		list->capacity = list->capacity ? 2 * list->capacity : 16;
+		list->records = indigo_safe_realloc(list->records, list->capacity * sizeof(files_record));
+	}
+	files_record *record = list->records + list->count++;
+	record->prefix = prefix;
+	record->path = path;
+	record->size = size;
+	strcpy(record->md5, md5);
+}
+
+// Splits a line in place; accepts four TAB separated fields, a decimal size and a 32 hex digit md5.
+static bool files_parse_line(char *line, files_list *list) {
+	char *fields[4] = { line };
+	int count = 1;
+	for (char *p = line; *p; p++) {
+		if (*p == '\t') {
+			if (count == 4) {
+				return false;
+			}
+			*p = 0;
+			fields[count++] = p + 1;
+		}
+	}
+	if (count != 4 || *fields[0] == 0 || *fields[1] == 0) {
+		return false;
+	}
+	size_t digits = strlen(fields[2]);
+	if (digits == 0 || digits > 18 || strspn(fields[2], "0123456789") != digits) {
+		return false;
+	}
+	if (strlen(fields[3]) != 32 || strspn(fields[3], "0123456789abcdefABCDEF") != 32) {
+		return false;
+	}
+	files_append_record(list, fields[0], fields[1], strtoll(fields[2], NULL, 10), fields[3]);
+	return true;
+}
+
+static void files_free_list(files_list *list) {
+	free(list->text);
+	free(list->records);
+	memset(list, 0, sizeof(*list));
+}
+
+// Called with files_list_mutex held. A missing list is empty; malformed lines are skipped.
+static bool files_read_list(files_list *list) {
+	memset(list, 0, sizeof(*list));
+	if (*files_list_path == 0) {
+		return true;
+	}
+	indigo_uni_handle *handle = indigo_uni_open_file(files_list_path, -INDIGO_LOG_TRACE);
+	if (handle == NULL) {
+		return true;
+	}
+	size_t size = 0, capacity = 4096;
+	char *text = indigo_safe_malloc(capacity);
+	while (true) {
+		if (size + 1 >= capacity) {
+			capacity *= 2;
+			text = indigo_safe_realloc(text, capacity);
+		}
+		long count = indigo_uni_read_available(handle, text + size, (long)(capacity - size - 1));
+		if (count < 0) {
+			indigo_uni_close(&handle);
+			free(text);
+			return false;
+		}
+		if (count == 0) {
+			break;
+		}
+		size += count;
+	}
+	indigo_uni_close(&handle);
+	text[size] = 0;
+	list->text = text;
+	char *line = text;
+	while (*line) {
+		char *end = strchr(line, '\n');
+		if (end) {
+			*end = 0;
+		}
+		if (!files_parse_line(line, list) && *line) {
+			list->dropped = true;
+		}
+		if (end == NULL) {
+			break;
+		}
+		line = end + 1;
+	}
+	return true;
+}
+
+// Called with files_list_mutex held. Writes a temporary file and renames it over the list.
+static bool files_write_list(files_list *list) {
+	if (list->dropped) {
+		INDIGO_DEBUG(indigo_debug("Malformed records dropped from %s", files_list_path));
+	}
+	size_t capacity = 1;
+	for (int i = 0; i < list->count; i++) {
+		capacity += strlen(list->records[i].prefix) + strlen(list->records[i].path) + 64;
+	}
+	char *text = indigo_safe_malloc(capacity);
+	size_t length = 0;
+	for (int i = 0; i < list->count; i++) {
+		files_record *record = list->records + i;
+		length += snprintf(text + length, capacity - length, "%s\t%s\t%lld\t%s\n", record->prefix, record->path, record->size, record->md5);
+	}
+	char temporary[PATH_MAX + 8];
+	snprintf(temporary, sizeof(temporary), "%s.tmp", files_list_path);
+	indigo_uni_mkdir(indigo_uni_config_folder());
+	bool result = false;
+	indigo_uni_handle *handle = indigo_uni_create_file(temporary, -INDIGO_LOG_TRACE);
+	if (handle != NULL) {
+		result = (length == 0 || indigo_uni_write(handle, text, (long)length) == (long)length) && indigo_uni_sync_file(handle);
+		indigo_uni_close(&handle);
+		result = result && indigo_uni_replace_file(temporary, files_list_path);
+		if (!result) {
+			indigo_uni_remove(temporary);
+		}
+	}
+	free(text);
+	if (!result) {
+		indigo_error("Failed to update %s", files_list_path);
+	}
+	return result;
+}
+
+static int files_find(files_list *list, const char *prefix, const char *path) {
+	for (int i = 0; i < list->count; i++) {
+		if (!strcmp(list->records[i].prefix, prefix) && !strcmp(list->records[i].path, path)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// Called with files_list_mutex held.
+static bool files_remove_locked(const char *prefix, const char *path) {
+	files_list list;
+	bool result = false;
+	if (files_read_list(&list)) {
+		int index = files_find(&list, prefix, path);
+		if (index >= 0) {
+			memmove(list.records + index, list.records + index + 1, (list.count - index - 1) * sizeof(files_record));
+			list.count--;
+			result = files_write_list(&list);
+		}
+	}
+	files_free_list(&list);
+	return result;
+}
+
+bool indigo_start_serving(const char *prefix, const char *path) {
+	char normalized_prefix[PATH_MAX], normalized_path[PATH_MAX], file[PATH_MAX];
+	if (!files_normalize(prefix, path, normalized_prefix, normalized_path)) {
+		INDIGO_DEBUG(indigo_debug("Can't serve '%s' '%s', invalid arguments", prefix ? prefix : "(null)", path ? path : "(null)"));
+		return false;
+	}
+	files_join(normalized_prefix, normalized_path, file, sizeof(file));
+	files_to_native(file);
+	bool result = false;
+	pthread_mutex_lock(&files_list_mutex);
+	if (*files_list_path == 0) {
+		INDIGO_DEBUG(indigo_debug("Can't serve '%s', no server runs in this process", file));
+	} else {
+		long long size = 0;
+		char md5[33];
+		if (!files_digest(file, &size, md5)) {
+			INDIGO_DEBUG(indigo_debug("Can't serve '%s', not a readable regular file", file));
+		} else {
+			files_list list;
+			if (files_read_list(&list)) {
+				int index = files_find(&list, normalized_prefix, normalized_path);
+				if (index < 0) {
+					files_append_record(&list, normalized_prefix, normalized_path, size, md5);
+				} else {
+					list.records[index].size = size;
+					strcpy(list.records[index].md5, md5);
+				}
+				result = files_write_list(&list);
+			}
+			files_free_list(&list);
+		}
+	}
+	pthread_mutex_unlock(&files_list_mutex);
+	return result;
+}
+
+bool indigo_stop_serving(const char *prefix, const char *path) {
+	char normalized_prefix[PATH_MAX], normalized_path[PATH_MAX];
+	if (!files_normalize(prefix, path, normalized_prefix, normalized_path)) {
+		INDIGO_DEBUG(indigo_debug("Can't stop serving '%s' '%s', invalid arguments", prefix ? prefix : "(null)", path ? path : "(null)"));
+		return false;
+	}
+	bool result = false;
+	pthread_mutex_lock(&files_list_mutex);
+	if (*files_list_path == 0) {
+		INDIGO_DEBUG(indigo_debug("Can't stop serving '%s' '%s', no server runs in this process", normalized_prefix, normalized_path));
+	} else {
+		result = files_remove_locked(normalized_prefix, normalized_path);
+	}
+	pthread_mutex_unlock(&files_list_mutex);
+	return result;
+}
+
+static bool files_target(const char *path) {
+	return !strncmp(path, "/files", 6) && (path[6] == 0 || path[6] == '/' || path[6] == '?' || path[6] == ' ');
+}
+
+static const char *files_reason(int status) {
+	switch (status) {
+		case 200:
+			return "OK";
+		case 204:
+			return "No Content";
+		case 304:
+			return "Not Modified";
+		case 400:
+			return "Bad Request";
+		case 403:
+			return "Forbidden";
+		case 404:
+			return "Not Found";
+		case 405:
+			return "Method Not Allowed";
+		case 501:
+			return "Not Implemented";
+	}
+	return "Internal Server Error";
+}
+
+// Response without a body; 400, 405 and 501 always close the connection.
+static bool files_empty_response(indigo_uni_handle *handle, int status, bool keep_alive) {
+	if (status == 400 || status == 405 || status == 501) {
+		keep_alive = false;
+	}
+	INDIGO_PRINTF(handle, "HTTP/1.1 %d %s\r\n", status, files_reason(status));
+	INDIGO_PRINTF(handle, "Server: INDIGO/%d.%d-%s\r\n", (INDIGO_VERSION_CURRENT >> 8) & 0xFF, INDIGO_VERSION_CURRENT & 0xFF, INDIGO_BUILD);
+	if (status == 405) {
+		INDIGO_PRINTF(handle, "Allow: GET, DELETE\r\n");
+	}
+	if (status != 204) {
+		INDIGO_PRINTF(handle, "Content-Length: 0\r\n");
+	}
+	INDIGO_PRINTF(handle, "Connection: %s\r\n\r\n", keep_alive ? "keep-alive" : "close");
+	return keep_alive;
+failure:
+	return false;
+}
+
+static int files_hex(char c) {
+	if (c >= '0' && c <= '9') {
+		return c - '0';
+	}
+	if (c >= 'a' && c <= 'f') {
+		return c - 'a' + 10;
+	}
+	if (c >= 'A' && c <= 'F') {
+		return c - 'A' + 10;
+	}
+	return -1;
+}
+
+// Decodes %HH once; '+' stays as is. A malformed escape, NUL, TAB, CR or LF is rejected.
+static bool files_decode(const char *text, char *decoded, size_t capacity) {
+	size_t length = 0;
+	while (*text) {
+		int c = (unsigned char)*text;
+		if (c == '%') {
+			int high = files_hex(text[1]);
+			int low = high < 0 ? -1 : files_hex(text[2]);
+			if (low < 0) {
+				return false;
+			}
+			c = high * 16 + low;
+			text += 3;
+		} else {
+			text++;
+		}
+		if (c == 0 || c == '\t' || c == '\r' || c == '\n' || length + 1 >= capacity) {
+			return false;
+		}
+		decoded[length++] = (char)c;
+	}
+	decoded[length] = 0;
+	return true;
+}
+
+// Weak comparison: comma separated elements, optional W/ prefix and quotes, '*' matches any file.
+static bool files_etag_matches(const char *header, const char *md5) {
+	char copy[BUFFER_SIZE];
+	snprintf(copy, sizeof(copy), "%s", header);
+	char *element = copy;
+	while (element) {
+		char *comma = strchr(element, ',');
+		if (comma) {
+			*comma = 0;
+		}
+		while (*element == ' ' || *element == '\t') {
+			element++;
+		}
+		char *end = element + strlen(element);
+		while (end > element && (end[-1] == ' ' || end[-1] == '\t')) {
+			*--end = 0;
+		}
+		if (!strncmp(element, "W/", 2)) {
+			element += 2;
+		}
+		size_t length = strlen(element);
+		if (length >= 2 && element[0] == '"' && element[length - 1] == '"') {
+			element[length - 1] = 0;
+			element++;
+		}
+		if (!strcmp(element, "*") || !strcasecmp(element, md5)) {
+			return true;
+		}
+		element = comma ? comma + 1 : NULL;
+	}
+	return false;
+}
+
+static const char *files_content_type(const char *name) {
+	static const char *types[][2] = {
+		{ "fits", "application/fits" }, { "fit", "application/fits" }, { "fts", "application/fits" },
+		{ "xisf", "application/octet-stream" }, { "jpg", "image/jpeg" }, { "jpeg", "image/jpeg" },
+		{ "png", "image/png" }, { "tif", "image/tiff" }, { "tiff", "image/tiff" },
+		{ "avi", "video/x-msvideo" }, { "ser", "application/octet-stream" }, { "raw", "application/octet-stream" },
+		{ "csv", "text/csv" }, { "txt", "text/plain" }, { "log", "text/plain" }
+	};
+	const char *dot = strrchr(name, '.');
+	if (dot != NULL) {
+		for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+			if (!strcasecmp(dot + 1, types[i][0])) {
+				return types[i][1];
+			}
+		}
+	}
+	return "application/octet-stream";
+}
+
+// Escapes '"' and '\' for a quoted Content-Disposition file name.
+static void files_quote(const char *name, char *quoted, size_t capacity) {
+	size_t length = 0;
+	for (; *name && length + 3 < capacity; name++) {
+		if (*name == '"' || *name == '\\') {
+			quoted[length++] = '\\';
+		}
+		quoted[length++] = *name;
+	}
+	quoted[length] = 0;
+}
+
+// Collects the request headers /files cares about besides Connection.
+static void files_capture_header(const char *header, char *if_none_match, size_t capacity, bool *has_body) {
+	if (!strncasecmp(header, "If-None-Match:", 14)) {
+		snprintf(if_none_match, capacity, "%s", header + 14);
+	} else if (!strncasecmp(header, "Content-Length:", 15)) {
+		const char *value = header + 15;
+		value += strspn(value, " \t");
+		size_t zeros = strspn(value, "0");
+		if (zeros == 0 || value[zeros + strspn(value + zeros, " \t")] != 0) {
+			*has_body = true;
+		}
+	} else if (!strncasecmp(header, "Transfer-Encoding:", 18)) {
+		*has_body = true;
+	}
+}
+
+// Prefix listing for an empty selector, record listing of the given prefix otherwise.
+static char *files_listing(files_list *list, const char *prefix, size_t *length) {
+	size_t capacity = 1;
+	for (int i = 0; i < list->count; i++) {
+		capacity += strlen(list->records[i].prefix) + strlen(list->records[i].path) + 64;
+	}
+	char *text = indigo_safe_malloc(capacity);
+	*length = 0;
+	for (int i = 0; i < list->count; i++) {
+		files_record *record = list->records + i;
+		if (prefix == NULL) {
+			bool seen = false;
+			for (int j = 0; j < i && !seen; j++) {
+				seen = !strcmp(list->records[j].prefix, record->prefix);
+			}
+			if (!seen) {
+				*length += snprintf(text + *length, capacity - *length, "%s\n", record->prefix);
+			}
+		} else if (!strcmp(record->prefix, prefix)) {
+			*length += snprintf(text + *length, capacity - *length, "%s\t%lld\t%s\n", record->path, record->size, record->md5);
+		}
+	}
+	text[*length] = 0;
+	return text;
+}
+
+static bool files_send_text(indigo_uni_handle *handle, char *text, size_t length, bool keep_alive) {
+	INDIGO_PRINTF(handle, "HTTP/1.1 200 OK\r\n");
+	INDIGO_PRINTF(handle, "Server: INDIGO/%d.%d-%s\r\n", (INDIGO_VERSION_CURRENT >> 8) & 0xFF, INDIGO_VERSION_CURRENT & 0xFF, INDIGO_BUILD);
+	INDIGO_PRINTF(handle, "Content-Type: text/plain; charset=UTF-8\r\n");
+	INDIGO_PRINTF(handle, "Content-Length: %lu\r\n", (unsigned long)length);
+	INDIGO_PRINTF(handle, "Connection: %s\r\n\r\n", keep_alive ? "keep-alive" : "close");
+	if (length && indigo_uni_write(handle, text, (long)length) != (long)length) {
+		goto failure;
+	}
+	free(text);
+	return keep_alive;
+failure:
+	free(text);
+	return false;
+}
+
+// Handles GET and DELETE of a /files target (the request path without its query). Returns whether the connection stays open.
+static bool serve_files(indigo_uni_handle *handle, indigo_uni_handle **file_handle, bool delete, const char *target, const char *if_none_match, bool keep_alive) {
+	const char *remainder = target[6] == '/' ? target + 7 : target + 6;
+	char decoded[BUFFER_SIZE];
+	if (!files_decode(remainder, decoded, sizeof(decoded)) || files_has_parent_component(decoded)) {
+		INDIGO_TRACE(indigo_trace("%d <- // Malformed /files target", handle->index));
+		return files_empty_response(handle, 400, false);
+	}
+	char prefix[PATH_MAX] = "", path[PATH_MAX] = "", md5[33] = "";
+	char *text = NULL;
+	size_t text_length = 0;
+	bool found = false;
+	files_list list;
+	pthread_mutex_lock(&files_list_mutex);
+	files_read_list(&list);
+	if (*decoded == 0) {
+		if (!delete) {
+			text = files_listing(&list, NULL, &text_length);
+		}
+	} else {
+		for (int i = 0; i < list.count && !delete && text == NULL; i++) {
+			if (!strcmp(list.records[i].prefix, decoded)) {
+				text = files_listing(&list, decoded, &text_length);
+			}
+		}
+		for (int i = 0; i < list.count && text == NULL && !found; i++) {
+			char joined[PATH_MAX];
+			files_join(list.records[i].prefix, list.records[i].path, joined, sizeof(joined));
+			if (!strcmp(joined, decoded)) {
+				snprintf(prefix, sizeof(prefix), "%s", list.records[i].prefix);
+				snprintf(path, sizeof(path), "%s", list.records[i].path);
+				strcpy(md5, list.records[i].md5);
+				found = true;
+			}
+		}
+	}
+	files_free_list(&list);
+	pthread_mutex_unlock(&files_list_mutex);
+	if (text != NULL) {
+		return files_send_text(handle, text, text_length, keep_alive);
+	}
+	if (!found) {
+		return files_empty_response(handle, 404, keep_alive);
+	}
+	int status = 0;
+	bool missing = false;
+	struct stat file_stat = { 0 };
+	char real_file[PATH_MAX] = "";
+	if (!files_valid_record(prefix, path)) {
+		missing = true;
+	} else {
+		char native_file[PATH_MAX], native_prefix[PATH_MAX], real_prefix[PATH_MAX];
+		files_join(prefix, path, native_file, sizeof(native_file));
+		files_to_native(native_file);
+		snprintf(native_prefix, sizeof(native_prefix), "%s", prefix);
+		files_to_native(native_prefix);
+		if (indigo_uni_realpath(native_file, real_file) == NULL || indigo_uni_realpath(native_prefix, real_prefix) == NULL) {
+			if (errno == ENOENT || errno == ENOTDIR) {
+				missing = true;
+			} else {
+				status = errno == EACCES || errno == EPERM ? 403 : 500;
+			}
+		} else {
+			char check_file[PATH_MAX];
+			snprintf(check_file, sizeof(check_file), "%s", real_file);
+			files_to_slash(check_file);
+			files_to_slash(real_prefix);
+			size_t length = strlen(real_prefix);
+			bool inside = !strncmp(check_file, real_prefix, length) && ((length && real_prefix[length - 1] == '/') || check_file[length] == '/');
+			if (!inside) {
+				INDIGO_TRACE(indigo_trace("%d <- // %s resolves outside its prefix", handle->index, real_file));
+				status = 403;
+			} else if (stat(real_file, &file_stat) < 0 || (file_stat.st_mode & S_IFMT) != S_IFREG) {
+				missing = true;
+			}
+		}
+	}
+	if (!missing && status == 0) {
+		if (delete) {
+			if (indigo_uni_remove(real_file)) {
+				status = 204;
+			} else if (errno == ENOENT) {
+				missing = true;
+			} else {
+				status = errno == EACCES || errno == EPERM ? 403 : 500;
+			}
+		} else if (if_none_match != NULL && files_etag_matches(if_none_match, md5)) {
+			status = 304;
+		} else if ((*file_handle = indigo_uni_open_file(real_file, -INDIGO_LOG_TRACE)) == NULL) {
+			struct stat check;
+			if (stat(real_file, &check) < 0) {
+				missing = true;
+			} else {
+				status = 403;
+			}
+		} else {
+			status = 200;
+		}
+	}
+	if (missing || status == 204) {
+		pthread_mutex_lock(&files_list_mutex);
+		files_remove_locked(prefix, path);
+		pthread_mutex_unlock(&files_list_mutex);
+	}
+	if (missing) {
+		return files_empty_response(handle, 404, keep_alive);
+	}
+	if (status == 304) {
+		INDIGO_PRINTF(handle, "HTTP/1.1 304 Not Modified\r\n");
+		INDIGO_PRINTF(handle, "Server: INDIGO/%d.%d-%s\r\n", (INDIGO_VERSION_CURRENT >> 8) & 0xFF, INDIGO_VERSION_CURRENT & 0xFF, INDIGO_BUILD);
+		INDIGO_PRINTF(handle, "ETag: \"%s\"\r\n", md5);
+		INDIGO_PRINTF(handle, "Connection: %s\r\n\r\n", keep_alive ? "keep-alive" : "close");
+		return keep_alive;
+	}
+	if (status != 200) {
+		return files_empty_response(handle, status, keep_alive);
+	}
+	const char *base_name = strrchr(path, '/');
+	base_name = base_name ? base_name + 1 : path;
+	char quoted[2 * PATH_MAX];
+	files_quote(base_name, quoted, sizeof(quoted));
+	INDIGO_PRINTF(handle, "HTTP/1.1 200 OK\r\n");
+	INDIGO_PRINTF(handle, "Server: INDIGO/%d.%d-%s\r\n", (INDIGO_VERSION_CURRENT >> 8) & 0xFF, INDIGO_VERSION_CURRENT & 0xFF, INDIGO_BUILD);
+	INDIGO_PRINTF(handle, "Content-Type: %s\r\n", files_content_type(base_name));
+	INDIGO_PRINTF(handle, "Content-Length: %lld\r\n", (long long)file_stat.st_size);
+	INDIGO_PRINTF(handle, "ETag: \"%s\"\r\n", md5);
+	INDIGO_PRINTF(handle, "Content-Disposition: attachment; filename=\"%s\"\r\n", quoted);
+	INDIGO_PRINTF(handle, "Connection: %s\r\n\r\n", keep_alive ? "keep-alive" : "close");
+	long long remaining = (long long)file_stat.st_size;
+	char *buffer = indigo_safe_malloc(FILES_BODY_BUFFER);
+	int log_level = handle->log_level;
+	handle->log_level = -abs(log_level);
+	while (remaining > 0) {
+		long count = indigo_uni_read_available(*file_handle, buffer, remaining < FILES_BODY_BUFFER ? (long)remaining : FILES_BODY_BUFFER);
+		if (count <= 0 || indigo_uni_write(handle, buffer, count) != count) {
+			keep_alive = false;
+			break;
+		}
+		remaining -= count;
+	}
+	handle->log_level = log_level;
+	free(buffer);
+	indigo_uni_close(file_handle);
+	return keep_alive;
+failure:
+	indigo_uni_close(file_handle);
+	return false;
+}
+
 static void start_worker_thread(indigo_uni_worker_data *data) {
 	indigo_rename_thread("Server worker");
 	indigo_uni_handle *handle = data->handle;
@@ -371,7 +1070,7 @@ static void start_worker_thread(indigo_uni_worker_data *data) {
 			indigo_json_parse(NULL, protocol_adapter);
 			indigo_detach_client(protocol_adapter);
 			indigo_release_json_device_adapter(protocol_adapter);
-		} else if (c == 'G' || c == 'P') {
+		} else if (c == 'G' || c == 'P' || c == 'D') {
 			char request[BUFFER_SIZE];
 			char header[BUFFER_SIZE];
 			while (http_header_ready(handle) && (res = indigo_uni_read_line(handle, request, sizeof(request) - 1)) > 0) {
@@ -390,6 +1089,8 @@ static void start_worker_thread(indigo_uni_worker_data *data) {
 					bool websocket_key_too_long = false;
 					bool use_gzip = false;
 					bool use_imagebytes = false;
+					char if_none_match[BUFFER_SIZE] = "";
+					bool has_body = false;
 					while (indigo_uni_read_line(handle, header, sizeof(header) - 1) > 0) {
 						if (!strncasecmp(header, "Sec-WebSocket-Key: ", 19)) {
 							// the GUID is appended in place before hashing, so the key must leave room for it and the NUL
@@ -410,6 +1111,7 @@ static void start_worker_thread(indigo_uni_worker_data *data) {
 							if (strstr(header + 7, "application/imagebytes"))
 								use_imagebytes = true;
 						}
+						files_capture_header(header, if_none_match, sizeof(if_none_match), &has_body);
 					}
 					if (!strcmp(path, "/")) {
 						if (websocket_key_too_long) {
@@ -448,6 +1150,8 @@ static void start_worker_thread(indigo_uni_worker_data *data) {
 							INDIGO_PRINTF(handle, "<a href='/mng.html'>INDIGO Server Manager</a>");
 						}
 						keep_alive = false;
+					} else if (files_target(path)) {
+						keep_alive = serve_files(handle, &file_handle, false, path, *if_none_match ? if_none_match : NULL, keep_alive && !has_body);
 					} else if (!strncmp(path, "/blob/", 6)) {
 						indigo_item *item;
 						indigo_blob_entry *entry;
@@ -586,7 +1290,10 @@ static void start_worker_thread(indigo_uni_worker_data *data) {
 					if (space) {
 						*space = 0;
 					}
-					if (!strncmp(path, "/blob/", 6)) {
+					if (files_target(path)) {
+						files_empty_response(handle, 405, false);
+						keep_alive = false;
+					} else if (!strncmp(path, "/blob/", 6)) {
 						if (post) {
 							INDIGO_PRINTF(handle, "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, PUT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 							goto failure;
@@ -618,6 +1325,37 @@ static void start_worker_thread(indigo_uni_worker_data *data) {
 							INDIGO_PRINTF(handle, "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 							goto failure;
 						}
+					}
+				} else if (!strncmp(request, "DELETE /", 8)) {
+					char *path = request + 7;
+					char *space = strchr(path, ' ');
+					if (space) {
+						*space = 0;
+					}
+					char *params = strchr(path, '?');
+					if (params) {
+						*params = 0;
+					}
+					char if_none_match[BUFFER_SIZE] = "";
+					bool has_body = false;
+					while (indigo_uni_read_line(handle, header, sizeof(header) - 1) > 0) {
+						if (!strcasecmp(header, "Connection: close")) {
+							keep_alive = false;
+						}
+						files_capture_header(header, if_none_match, sizeof(if_none_match), &has_body);
+					}
+					if (files_target(path)) {
+						keep_alive = serve_files(handle, &file_handle, true, path, NULL, keep_alive && !has_body);
+					} else {
+						files_empty_response(handle, 501, false);
+						keep_alive = false;
+					}
+				} else {
+					// other methods keep their handling, only /files answers them
+					char *target = strchr(request, ' ');
+					if (target && files_target(target + 1)) {
+						files_empty_response(handle, 405, false);
+						keep_alive = false;
 					}
 				}
 				release_resource(resource_at_exit);
@@ -782,7 +1520,7 @@ indigo_result indigo_server_start(void (*callback)(int)) {
 #if defined(INDIGO_LINUX) || defined(INDIGO_MACOS)
 	signal(SIGPIPE, SIG_IGN);
 #endif
-	indigo_uni_open_tcp_server_socket(&indigo_server_tcp_port, &server_handle, start_worker_thread, NULL, server_callback, INDIGO_LOG_TRACE);
+	indigo_uni_open_tcp_server_socket(&indigo_server_tcp_port, &server_handle, start_worker_thread, NULL, server_socket_callback, INDIGO_LOG_TRACE);
 	server_callback(0);
 	return INDIGO_OK;
 }
