@@ -719,6 +719,35 @@ cleanup:
 	indigo_test_remove_tree(base);
 }
 
+// CCD_LOCAL_MODE.SUBDIR "a/%o" saves below DIR into a/<object>/, creating the folders, and CCD_IMAGE_FILE reports the full path;
+// the '/' of the object name is mapped to '_', so it never adds a folder
+static void simulator_local_mode_subdir_saves_below_dir(void) {
+	char base[] = "/tmp/indigo_local_subdir_XXXXXX";
+	char expected[PATH_MAX];
+	bool created = mkdtemp(base) != NULL;
+	if (!created) {
+		perror("mkdtemp");
+		indigo_test_failures++;
+		return;
+	}
+	snprintf(expected, sizeof(expected), "%s/a/NGC 7000_Ha/IMAGE_001.raw", base);
+	sim_begin(&ccd_imager_simulator);
+	SIM_CHECK(sim_local_mode_dir(base, INDIGO_OK_STATE));
+	int before = atomic_load(&sim_revisions[sim_property_index("CCD_LOCAL_MODE")]);
+	SIM_CHECK(indigo_change_text_property(&simulator_test_client, context.driver_case->device_name, "CCD_LOCAL_MODE", 3, (const char *[]){ "SUBDIR", "OBJECT", "PREFIX" }, (const char *[]){ "a/%o", "NGC 7000/Ha", "IMAGE_XXX" }) == INDIGO_OK);
+	SIM_CHECK(sim_wait_revision("CCD_LOCAL_MODE", INDIGO_OK_STATE, before));
+	SIM_CHECK(!strcmp(indigo_get_text_item_value(indigo_get_item(find_cached_property("CCD_LOCAL_MODE"), "SUBDIR")), "a/%o"));
+	SIM_CHECK(sim_switch("CCD_UPLOAD_MODE", "BOTH", INDIGO_OK_STATE));
+	SIM_CHECK(sim_expose());
+	indigo_property *file = find_cached_property("CCD_IMAGE_FILE");
+	SIM_CHECK(file != NULL && file->state == INDIGO_OK_STATE);
+	SIM_CHECK(!strcmp(indigo_get_text_item_value(file->items), expected));
+	SIM_CHECK(sim_exists(expected));
+cleanup:
+	sim_end(&ccd_imager_simulator);
+	indigo_test_remove_tree(base);
+}
+
 static void simulator_raw_geometry_and_bins(void) {
 	sim_begin(&ccd_imager_simulator);
 	SIM_CHECK(sim_expose());
@@ -1734,6 +1763,7 @@ int main(int argc, char **argv) {
 		{ "simulator_fractional_exposure_and_finite_stream_timing", simulator_fractional_exposure_and_finite_stream_timing },
 		{ "simulator_guider_replacement_and_simultaneous_axes", simulator_guider_replacement_and_simultaneous_axes },
 		{ "simulator_local_mode_accepts_a_folder_that_can_be_created", simulator_local_mode_accepts_a_folder_that_can_be_created },
+		{ "simulator_local_mode_subdir_saves_below_dir", simulator_local_mode_subdir_saves_below_dir },
 		{ "simulator_raw_geometry_and_bins", simulator_raw_geometry_and_bins },
 		{ "simulator_hot_pixels_respect_subframe_edges", simulator_hot_pixels_respect_subframe_edges },
 		{ "simulator_imager_binning_averages_the_bin_block", simulator_imager_binning_averages_the_bin_block },

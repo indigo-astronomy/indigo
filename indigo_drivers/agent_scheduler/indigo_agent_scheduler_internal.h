@@ -88,14 +88,15 @@
 #define URGENT_TASK_TASK_ITEM			(URGENT_TASK_PROPERTY->items + 0)
 #define TASKS_PROPERTY						(PRIVATE_DATA->tasks_property)
 #define TASKS_HEADER_ITEM					(TASKS_PROPERTY->items + 0)
-#define TASK_NAME_PROPERTY				(PRIVATE_DATA->task_name_property)
-#define TASK_NAME_NAME_ITEM				(TASK_NAME_PROPERTY->items + 0)
+#define RESET_TASK_PROPERTY				(PRIVATE_DATA->reset_task_property)
+#define RESET_TASK_NAME_ITEM			(RESET_TASK_PROPERTY->items + 0)
+#define ENABLE_TASK_PROPERTY			(PRIVATE_DATA->enable_task_property)
+#define ENABLE_TASK_NAME_ITEM			(ENABLE_TASK_PROPERTY->items + 0)
+#define DISABLE_TASK_PROPERTY			(PRIVATE_DATA->disable_task_property)
+#define DISABLE_TASK_NAME_ITEM		(DISABLE_TASK_PROPERTY->items + 0)
 #define TASK_COMMAND_PROPERTY			(PRIVATE_DATA->task_command_property)
-#define TASK_COMMAND_RESET_ITEM		(TASK_COMMAND_PROPERTY->items + 0)
-#define TASK_COMMAND_ENABLE_ITEM	(TASK_COMMAND_PROPERTY->items + 1)
-#define TASK_COMMAND_DISABLE_ITEM	(TASK_COMMAND_PROPERTY->items + 2)
-#define TASK_COMMAND_RESET_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 3)
-#define TASK_COMMAND_DELETE_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 4)
+#define TASK_COMMAND_RESET_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 0)
+#define TASK_COMMAND_DELETE_ALL_ITEM	(TASK_COMMAND_PROPERTY->items + 1)
 #define START_PROCESS_PROPERTY		(PRIVATE_DATA->start_process_property)
 #define START_PROCESS_START_ITEM	(START_PROCESS_PROPERTY->items + 0)
 #define START_PROCESS_GRACEFUL_STOP_ITEM	(START_PROCESS_PROPERTY->items + 1)
@@ -258,7 +259,9 @@ typedef struct {
 	indigo_property *delete_task_property;
 	indigo_property *urgent_task_property;
 	indigo_property *tasks_property;
-	indigo_property *task_name_property;
+	indigo_property *reset_task_property;
+	indigo_property *enable_task_property;
+	indigo_property *disable_task_property;
 	indigo_property *task_command_property;
 	indigo_property *start_process_property;
 	indigo_property *abort_process_property;
@@ -304,9 +307,11 @@ typedef struct {
 	char plan_night_date[SCHEDULER_DATE_SIZE];
 	time_t plan_night_start, plan_night_end, plan_end;
 	scheduler_observed observed;
-	// the directory and the object name of the Imager Agent before the first run, restored after every run
+	// the directory, the subfolder and the object name of the Imager Agent before the first run, restored after every run
 	bool original_valid;
+	bool original_has_subdir;
 	char original_dir[INDIGO_VALUE_SIZE];
+	char original_subdir[INDIGO_VALUE_SIZE];
 	char original_object[INDIGO_VALUE_SIZE];
 	// what the running task or hook has set on the Imager Agent
 	bool context_applied;
@@ -412,6 +417,9 @@ typedef struct {
 	hold_kind hold;
 	bool unsafe_hook_done;
 	bool hand_abort_done;
+	// AGENT_SCHEDULER_HOOKS is checked again at the next pass after a task was added, deleted or renamed or the hooks were restored; the message it was last published with
+	bool hooks_dirty;
+	char hooks_message[INDIGO_VALUE_SIZE];
 	// the measured sky conditions of AUX_CLOUD and AUX_WEATHER as the tasks compare them, and whether the running task is stopped as a preemption by its @conditions abort
 	scheduler_conditions conditions;
 	bool stop_conditions;
@@ -491,6 +499,9 @@ extern void release_owner(indigo_device *device);
 extern void set_reason(indigo_device *device, const char *reason);
 extern bool request_stop(indigo_device *device, indigo_property_state state, const char *text);
 extern void capture_original(indigo_device *device);
+// whether AGENT_SCHEDULER_DATA_DIR.BASE is accepted: a relative SUBDIR prefix without a '.' or '..' folder and without %nS, %I or %M, or any absolute folder
+// (as an earlier version used, '..' included), which is migrated below DIR or used in DIR with a warning when a task folder is set
+extern bool scheduler_base_valid(const char *base);
 extern void stop_scheduler(indigo_device *device, indigo_property_state state, const char *message);
 extern void set_paused(indigo_device *device, bool paused, const char *message);
 extern void forward_pause(indigo_device *device);
@@ -508,6 +519,8 @@ extern void tick_handler(indigo_device *device);
 // indigo_agent_scheduler_hooks.c
 extern int hook_slot(indigo_device *device, indigo_item *item);
 extern void send_hook_notice(indigo_device *device, const char *role, indigo_item *item);
+extern bool unmatched_hooks(indigo_device *device, char *text, size_t size);
+extern void check_hooks(indigo_device *device);
 extern void refresh_nights(indigo_device *device, time_t now);
 extern bool start_night_hook(indigo_device *device, indigo_item *item, run_kind kind);
 extern bool process_night_end(indigo_device *device, time_t now);

@@ -357,8 +357,14 @@ Sequence.prototype.select_filter = function(filter) {
 	this.sequence.push({ execute: 'select_filter(' + sequencer_string(filter) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
+// changes CCD_LOCAL_MODE.DIR, the storage root of the Imager Agent; under an owner, e.g. the Scheduler Agent, a step that changes it warns that frames saved there drop out of the download list once DIR changes again
 Sequence.prototype.set_directory = function(directory) {
 	this.sequence.push({ execute: 'set_local_mode(' + sequencer_string(directory) + ',null,null)', step: this.step++, progress: this.progress++, exposure: this.exposure });
+};
+
+// sets CCD_LOCAL_MODE.SUBDIR, a folder template relative to DIR with the placeholders of the file name template, "" saves into DIR again
+Sequence.prototype.set_subdirectory = function(template) {
+	this.sequence.push({ execute: 'set_local_mode(null,null,null,' + sequencer_string(template) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
 Sequence.prototype.set_file_template = function(template) {
@@ -687,6 +693,15 @@ function indigo_meridian_flip_items() {
 // the client that controls the agents of the sequencer, e.g. { name: "Scheduler Agent", imager: "...", mount: "...", guider: "...", solver: "" } with "" for an automatic solver;
 // kept by a reload like the running sequence and the flip, null when the sequencer is free; published by SEQUENCER_OWNER
 var indigo_sequencer_owner = typeof indigo_sequencer_owner !== "undefined" && indigo_sequencer_owner != null ? indigo_sequencer_owner : null;
+
+// the DIR of a camera without CCD_LOCAL_MODE.SUBDIR before set_subdirectory() appended a folder to it, and the DIR it set, e.g. { agent: "Imager Agent", root: "/data/", dir: "/data/M31/" };
+// kept by a reload, so that the folder of the next task replaces that of the previous one instead of nesting in it
+var indigo_sequencer_subdir_fallback = typeof indigo_sequencer_subdir_fallback !== "undefined" ? indigo_sequencer_subdir_fallback : null;
+
+// true when two folders differ at most in a trailing separator, '/' or '\', e.g. "/data" and "/data/" as the CCD driver stores DIR
+function sequencer_same_directory(a, b) {
+	return a != null && b != null && String(a).replace(/[\/\\]+$/, "") == String(b).replace(/[\/\\]+$/, "");
+}
 
 // the values of SEQUENCER_OWNER last published, as JSON
 var indigo_sequencer_owner_published = null;
@@ -1951,8 +1966,27 @@ var indigo_sequencer = {
 		this.select_switch(this.devices[IMAGER_AGENT], "AGENT_WHEEL_FILTER", filter);
 	},
 
-	set_local_mode: function(directory, prefix, object) {
-		this.change_texts(this.devices[IMAGER_AGENT], "CCD_LOCAL_MODE", { DIR: directory, PREFIX: prefix, OBJECT: object});
+	// subdir sets SUBDIR; a camera without SUBDIR (an older driver) gets the folder appended to DIR instead, without expanding placeholders,
+	// and a folder that is not relative (a leading separator, a drive letter, a '.' or '..' segment) fails the step as the driver refuses it
+	set_local_mode: function(directory, prefix, object, subdir) {
+		var agent = this.devices[IMAGER_AGENT];
+		var property = indigo_devices[agent] == null ? null : indigo_devices[agent].CCD_LOCAL_MODE;
+		if (directory != null && indigo_sequencer_owner != null && (property == null || !sequencer_same_directory(property.items.DIR, directory))) {
+			indigo_send_message("Warning: the storage root is changed to '" + directory + "' while " + indigo_sequencer_owner.name + " controls the sequencer, frames saved there are not listed for download once it changes again, use set_subdirectory()");
+		}
+		if (subdir != null && property != null && property.items.SUBDIR === undefined) {
+			if (/^[\/\\]|^[A-Za-z]:/.test(subdir) || subdir.split(/[\/\\]/).some(function(segment) { return segment == "." || segment == ".."; })) {
+				this.failure("Subfolder '" + subdir + "' must be relative to the directory, without '.' or '..'");
+				return;
+			}
+			var fallback = indigo_sequencer_subdir_fallback;
+			var root = directory != null ? directory : (fallback != null && fallback.agent == agent && sequencer_same_directory(fallback.dir, property.items.DIR) ? fallback.root : property.items.DIR);
+			directory = subdir == "" ? root : root + (/[\/\\]$/.test(root) ? "" : "/") + subdir + (/[\/\\]$/.test(subdir) ? "" : "/");
+			indigo_sequencer_subdir_fallback = { agent: agent, root: root, dir: directory };
+			indigo_send_message("Warning: " + agent + " has no subfolder setting, the storage root is changed to '" + directory + "' instead, frames saved there are not listed for download once it changes again");
+			subdir = undefined;
+		}
+		this.change_texts(agent, "CCD_LOCAL_MODE", { DIR: directory, PREFIX: prefix, OBJECT: object, SUBDIR: subdir });
 	},
 
 	save_batch: function() {

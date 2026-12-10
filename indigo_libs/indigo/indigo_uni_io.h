@@ -383,13 +383,17 @@ INDIGO_EXTERN const char* indigo_uni_home_folder(void);
 
 INDIGO_EXTERN const char *indigo_uni_config_folder(void);
 
-/** Create folder.
+/** Create folder including missing parent folders, the path may end with a separator and may contain repeated separators.
  */
 INDIGO_EXTERN bool indigo_uni_mkdir(const char *path);
 
 /** Remove file.
  */
 INDIGO_EXTERN bool indigo_uni_remove(const char *path);
+
+/** Remove empty folder.
+ */
+INDIGO_EXTERN bool indigo_uni_rmdir(const char *path);
 
 /** Check if path is readable.
  */
@@ -429,6 +433,14 @@ INDIGO_EXTERN char *indigo_uni_getcwd();
  */
 
 INDIGO_EXTERN int indigo_uni_scandir(const char* folder, char ***list, bool (*filter)(const char *));
+
+/** Scan the tree under folder for files whose names match filter, at most max_depth folders below folder and at most
+ max_count files. The names are paths relative to folder with '/' as separator; the files of a folder come before those of
+ its subfolders. Hidden folders (starting with '.') and symbolic links to folders are not entered. Returns the count of
+ names in list, or -1 if folder can't be scanned; free each name and the list with indigo_safe_free().
+ */
+
+INDIGO_EXTERN int indigo_uni_scandir_tree(const char* folder, char ***list, bool (*filter)(const char *), int max_depth, int max_count);
 
 /** Compress with gzip.
  On return out_size is the size of the complete gzip stream, or 0 when compression failed or the stream does not fit out_size bytes.

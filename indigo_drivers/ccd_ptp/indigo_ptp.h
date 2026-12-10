@@ -33,7 +33,7 @@
 #include <indigo/indigo_driver.h>
 
 #define PRIVATE_DATA                ((ptp_private_data *)device->private_data)
-#define DRIVER_VERSION 							0x0300003F
+#define DRIVER_VERSION 							0x03000040
 #define DRIVER_NAME                 "indigo_ccd_ptp"
 
 #define PTP_TIMEOUT                 10000
@@ -517,6 +517,7 @@ extern bool ptp_set_property(indigo_device *device, ptp_property *property);
 extern bool ptp_exposure(indigo_device *device);
 extern bool ptp_set_host_time(indigo_device *device);
 extern bool ptp_check_jpeg_ext(const char *ext);
+extern const char *ptp_file_ext(const char *filename);
 
 extern void ptp_capture_start(indigo_device *device, bool bulb, double delay);
 extern bool ptp_capture_wait(indigo_device *device);

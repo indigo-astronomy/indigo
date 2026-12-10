@@ -1,0 +1,1031 @@
+{
+  "schema_version": 1,
+  "ticket_id": "953f5a0d-6b20-4fe9-a48b-869f46b7789b",
+  "revision": 56,
+  "title": "Sequencer.js: set_subdirectory() for per-target folders under DIR",
+  "description": "Part 4 of 4 of the per-task image folder change (branch image_download). Depends on part 1 (CCD_LOCAL_MODE.SUBDIR): implement after part 1 is on image_download.\n\nProblem: sequences choose a per-target folder with set_directory() (indigo_drivers/agent_scripting/library/Sequencer.js around :360-370) or set_local_mode (:1954-1956), which change CCD_LOCAL_MODE.DIR, the storage root the Imager Agent lists. Frames saved there drop out of AGENT_IMAGER_DOWNLOAD_FILES when DIR changes again.\n\nChange:\n- Add set_subdirectory(template) next to set_directory: it sets CCD_LOCAL_MODE.SUBDIR on the Imager Agent. If the camera has no SUBDIR item (old driver), fall back to changing DIR and send a warning.\n- Add an optional subdir argument to set_local_mode.\n- Keep set_directory working; document it as changing the storage root. During a scheduler run, set_directory sends a warning that the frames will not be listed for download (the owner may decide later to map it onto SUBDIR when the path is under DIR).\n- Regenerate the embedded copies of the library that must follow Sequencer.js (indigo_drivers/agent_scheduler/Sequencer.js.dat per its Makefile.inc rule, and any other generated copy) so the scheduler loads the new version.\n- Update the sequencer/scripting documentation that lists the Sequence methods, and indigo_docs/PROPERTIES.md if needed.\n\nTests: extend the sequencer integration test (indigo_test/integration/sequencer_simulators.js or its harness) so set_subdirectory(\"t/%o\") saves into DIR/t/<object>/ with DIR unchanged, and the fallback path warns on a camera without SUBDIR if it can be simulated.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-09T08:41:23.876177Z",
+  "status": "closed",
+  "branch": "ticket/953f5a0d-6b20-4fe9-a48b-869f46b7789b",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "image_download"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "2c632536-cc45-46a9-9aa4-ef67f206b98d",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T10:16:44.402954Z",
+          "last_activity_at": "2026-12-09T10:55:02.353433Z",
+          "ended_at": "2026-12-09T10:55:02.353433Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2297950.479,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4c1cdeef-93a5-4d77-a2f9-0b4a432f71e1",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T10:55:02.353548Z",
+          "last_activity_at": "2026-12-09T11:06:13.711560Z",
+          "ended_at": "2026-12-09T11:06:13.711560Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 671358.012,
+          "tokens": null
+        },
+        {
+          "attempt_id": "62221c2f-adad-4e84-b2ec-e6fc3c1001dc",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T11:06:13.711675Z",
+          "last_activity_at": "2026-12-09T11:28:39.452720Z",
+          "ended_at": "2026-12-09T11:28:39.452720Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1345741.045,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T10:16:44.402954Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/953f5a0d-6b20-4fe9-a48b-869f46b7789b"
+        },
+        {
+          "at": "2026-12-09T10:55:02.353433Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-09T10:55:02.353548Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-09T11:06:13.711560Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-09T11:06:13.711675Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-09T11:28:39.452720Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 4315049.536,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    },
+    {
+      "task_id": "d4332769-66d1-45c9-a310-9aaa2ed7e5aa",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "8191d5f3-75d0-47cc-afb8-5b70a166a1c3",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-09T10:55:02.353463Z",
+          "last_activity_at": "2026-12-09T10:55:02.353477Z",
+          "ended_at": "2026-12-09T10:55:02.353477Z",
+          "outcome": {
+            "summary": "Code is correct and proportional; one doc/behavior inconsistency must be fixed. BLOCKING: the set_directory() warning fires under any owner, including the Planner, but indigo_docs/INDIGO_PLANNER_GUIDE.md still recommends set_directory() in task bodies ('Where the data goes' example: set_directory(\"/data/M42/\" + planner_task.execution + \"/\"), line ~535) and in the STARTUP hook example (set_directory(\"/data/planner/\"), line ~452), and indigo_drivers/agent_planner/doc/DESIGN.md (~492) lists set_directory() as how bodies label data. Following the official Planner guide now emits 'Warning: the storage root is changed ... use set_subdirectory()' on every execution. Fix: update the per-execution example to set_subdirectory() (e.g. set_subdirectory(\"M42/\" + planner_task.execution) with the root set once in the STARTUP hook) and say in the guide/DESIGN that set_directory() under the Planner warns; optionally warn only when the new DIR differs from the current DIR so a hook that re-sets the same root stays silent. Also consider a set_subdirectory() mention next to set_directory() in INDIGO_SCHEDULER_GUIDE.md 'What is put back' (~804). VERIFIED OK: Sequencer.js.dat decodes byte-for-byte to the final Sequencer.js and indigo_hexdump regenerates it identically (cmp); prototype counts 110->111 and public 109->110 match the single new method; fallback logic (root reuse only when DIR still equals the DIR it set and same agent, new root after set_directory or an external DIR change, '' returns to root, global survives reload) matches the tests and docs; change_texts drops the undefined SUBDIR for old cameras. Fallback '..'/absolute: not a regression (set_directory already sets any DIR, absolute template stays under root as root//x/), acceptable; non-blocking suggestion to reject '..' in the fallback for parity with the driver. Non-blocking doc nit: the fallback memory is lost on a Scripting Agent restart (next set_subdirectory then nests under the old folder). TESTS: test_agent_scrip",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.014,
+          "tokens": null
+        },
+        {
+          "attempt_id": "4c327710-6198-4bbf-8409-566092897806",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "failed",
+          "started_at": "2026-12-09T11:06:13.711572Z",
+          "last_activity_at": "2026-12-09T11:06:13.711599Z",
+          "ended_at": "2026-12-09T11:06:13.711599Z",
+          "outcome": {
+            "summary": "Re-review of tree c9d456f1 (changes). Verified OK: Sequencer.js.dat decodes byte-for-byte to Sequencer.js (105011 bytes); fallback rejection matches normalize_subdir() in indigo_ccd_driver.c (leading / or \\, drive letter, '.'/'..' segment; %nS/%I/%M are irrelevant because the fallback does not expand) and fails through this.failure() before any change_texts or fallback state update, test covers 4 forms with continue_on_failure and an empty trace; fallback root tracking across reloads and after a DIR change is correct and tested; uncached CCD_LOCAL_MODE warns conservatively; Planner examples now use set_subdirectory(); no doc claims that the scheduler restores SUBDIR. Must fix: (1) the same-root check compares property.items.DIR != directory raw, but the CCD driver always stores DIR with a trailing INDIGO_PATH_SEPATATOR (indigo_ccd_driver.c ~:902-909) and the Imager Agent mirrors that value, so set_directory('/data/planner') in a STARTUP hook warns 'the storage root is changed' on every run although DIR does not change; this contradicts Sequencer.md 'setting the current root again is silent' and the first review's 'warn only when DIR actually changes'. Compare with a trailing '/' or '\\\\' appended to the argument when missing (and ideally treat both separators alike); owner_set_directory_warns only uses '/data/M31/' with a slash, add a case without it. (2) INDIGO_SCHEDULER_GUIDE.md 'Choosing a folder in a task' says the Imager Agent lists images under the storage root 'also in its subfolders' for download; on image_download setup_download() still scans only current_folder non-recursively (indigo_uni_scandir); recursive listing is ticket aa3f8ffd (in progress, not on the base). Drop or qualify that clause (Sequencer.md / mcp sequencer.md 'under the current root' wording is acceptable but would read better once aa3f8ffd lands), or make the merge order explicit. Not rerun: in-process suite and simulator runner (recorded 94/94 on c9d456f1 by the implementer).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.027,
+          "tokens": null
+        },
+        {
+          "attempt_id": "aa9efd75-2ccb-4dd8-81aa-cb06f52ae790",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-09T11:28:39.452731Z",
+          "last_activity_at": "2026-12-09T11:28:39.452754Z",
+          "ended_at": "2026-12-09T11:28:39.452754Z",
+          "outcome": {
+            "summary": "Third review of tree f8a1cbc0 (commit a302676c1), diff c9d456f1..HEAD plus a skim of image_download...HEAD. (1) sequencer_same_directory(a,b) strips trailing runs of '/' or '\\' from both sides and returns false for null/undefined. It matches the CCD driver, which appends INDIGO_PATH_SEPATATOR to a non-empty DIR (indigo_ccd_driver.c:902-909). '/data/planner' vs the stored '/data/planner/' is now silent. Edge cases: '/', '//' and '' all reduce to '' and compare equal. 'C:\\\\' vs 'C:' compares equal. A separator-only path equals root. None of these matters in practice. The fallback (fallback.dir vs DIR) uses the helper in the same way. Its result is unchanged for every DIR the driver can store: fallback.dir always ends in a separator, except for subdir '', where root and root+'/' produce the same appended path. (2) The expected slow object in sequencer_simulators.js lists the same 14 keys in the same order as the Sequence constructor (Sequencer.js:22). estimate() copies them in that order, and the outer key order exposure, frames, operations, slow, waits, unknown matches Sequencer.js:646. No assertion was loosened: the case gained an exact check of e.slow. (3) Sequencer.js.dat decodes to 105343 bytes, identical to Sequencer.js. (4) The docs still match the behaviour ('setting the current root again is silent'). Owner test: '/data/M31/', '/data/M31' and '/data/M31\\\\' are silent, and '/data/M42' warns (count 2). Rerun on f8a1cbc0: make test-agent-scripting-sequencer 94/94, git diff --check clean, test-clean done. I did not rerun the simulator run. No defects.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.023,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T10:55:02.353463Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T10:55:02.353477Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Code is correct and proportional; one doc/behavior inconsistency must be fixed. BLOCKING: the set_directory() warning fires under any owner, including the Planner, but indigo_docs/INDIGO_PLANNER_GUIDE.md still recommends set_directory() in task bodies ('Where the data goes' example: set_directory(\"/data/M42/\" + planner_task.execution + \"/\"), line ~535) and in the STARTUP hook example (set_directory(\"/data/planner/\"), line ~452), and indigo_drivers/agent_planner/doc/DESIGN.md (~492) lists set_directory() as how bodies label data. Following the official Planner guide now emits 'Warning: the storage root is changed ... use set_subdirectory()' on every execution. Fix: update the per-execution example to set_subdirectory() (e.g. set_subdirectory(\"M42/\" + planner_task.execution) with the root set once in the STARTUP hook) and say in the guide/DESIGN that set_directory() under the Planner warns; optionally warn only when the new DIR differs from the current DIR so a hook that re-sets the same root stays silent. Also consider a set_subdirectory() mention next to set_directory() in INDIGO_SCHEDULER_GUIDE.md 'What is put back' (~804). VERIFIED OK: Sequencer.js.dat decodes byte-for-byte to the final Sequencer.js and indigo_hexdump regenerates it identically (cmp); prototype counts 110->111 and public 109->110 match the single new method; fallback logic (root reuse only when DIR still equals the DIR it set and same agent, new root after set_directory or an external DIR change, '' returns to root, global survives reload) matches the tests and docs; change_texts drops the undefined SUBDIR for old cameras. Fallback '..'/absolute: not a regression (set_directory already sets any DIR, absolute template stays under root as root//x/), acceptable; non-blocking suggestion to reject '..' in the fallback for parity with the driver. Non-blocking doc nit: the fallback memory is lost on a Scripting Agent restart (next set_subdirectory then nests under the old folder). TESTS: test_agent_scrip"
+        },
+        {
+          "at": "2026-12-09T11:06:13.711572Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T11:06:13.711599Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of tree c9d456f1 (changes). Verified OK: Sequencer.js.dat decodes byte-for-byte to Sequencer.js (105011 bytes); fallback rejection matches normalize_subdir() in indigo_ccd_driver.c (leading / or \\, drive letter, '.'/'..' segment; %nS/%I/%M are irrelevant because the fallback does not expand) and fails through this.failure() before any change_texts or fallback state update, test covers 4 forms with continue_on_failure and an empty trace; fallback root tracking across reloads and after a DIR change is correct and tested; uncached CCD_LOCAL_MODE warns conservatively; Planner examples now use set_subdirectory(); no doc claims that the scheduler restores SUBDIR. Must fix: (1) the same-root check compares property.items.DIR != directory raw, but the CCD driver always stores DIR with a trailing INDIGO_PATH_SEPATATOR (indigo_ccd_driver.c ~:902-909) and the Imager Agent mirrors that value, so set_directory('/data/planner') in a STARTUP hook warns 'the storage root is changed' on every run although DIR does not change; this contradicts Sequencer.md 'setting the current root again is silent' and the first review's 'warn only when DIR actually changes'. Compare with a trailing '/' or '\\\\' appended to the argument when missing (and ideally treat both separators alike); owner_set_directory_warns only uses '/data/M31/' with a slash, add a case without it. (2) INDIGO_SCHEDULER_GUIDE.md 'Choosing a folder in a task' says the Imager Agent lists images under the storage root 'also in its subfolders' for download; on image_download setup_download() still scans only current_folder non-recursively (indigo_uni_scandir); recursive listing is ticket aa3f8ffd (in progress, not on the base). Drop or qualify that clause (Sequencer.md / mcp sequencer.md 'under the current root' wording is acceptable but would read better once aa3f8ffd lands), or make the merge order explicit. Not rerun: in-process suite and simulator runner (recorded 94/94 on c9d456f1 by the implementer)."
+        },
+        {
+          "at": "2026-12-09T11:28:39.452731Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T11:28:39.452754Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Third review of tree f8a1cbc0 (commit a302676c1), diff c9d456f1..HEAD plus a skim of image_download...HEAD. (1) sequencer_same_directory(a,b) strips trailing runs of '/' or '\\' from both sides and returns false for null/undefined. It matches the CCD driver, which appends INDIGO_PATH_SEPATATOR to a non-empty DIR (indigo_ccd_driver.c:902-909). '/data/planner' vs the stored '/data/planner/' is now silent. Edge cases: '/', '//' and '' all reduce to '' and compare equal. 'C:\\\\' vs 'C:' compares equal. A separator-only path equals root. None of these matters in practice. The fallback (fallback.dir vs DIR) uses the helper in the same way. Its result is unchanged for every DIR the driver can store: fallback.dir always ends in a separator, except for subdir '', where root and root+'/' produce the same appended path. (2) The expected slow object in sequencer_simulators.js lists the same 14 keys in the same order as the Sequence constructor (Sequencer.js:22). estimate() copies them in that order, and the outer key order exposure, frames, operations, slow, waits, unknown matches Sequencer.js:646. No assertion was loosened: the case gained an exact check of e.slow. (3) Sequencer.js.dat decodes to 105343 bytes, identical to Sequencer.js. (4) The docs still match the behaviour ('setting the current root again is silent'). Owner test: '/data/M31/', '/data/M31' and '/data/M31\\\\' are silent, and '/data/M42' warns (count 2). Rerun on f8a1cbc0: make test-agent-scripting-sequencer 94/94, git diff --check clean, test-clean done. I did not rerun the simulator run. No defects."
+        }
+      ],
+      "result": {
+        "summary": "Third review of tree f8a1cbc0 (commit a302676c1), diff c9d456f1..HEAD plus a skim of image_download...HEAD. (1) sequencer_same_directory(a,b) strips trailing runs of '/' or '\\' from both sides and returns false for null/undefined. It matches the CCD driver, which appends INDIGO_PATH_SEPATATOR to a non-empty DIR (indigo_ccd_driver.c:902-909). '/data/planner' vs the stored '/data/planner/' is now silent. Edge cases: '/', '//' and '' all reduce to '' and compare equal. 'C:\\\\' vs 'C:' compares equal. A separator-only path equals root. None of these matters in practice. The fallback (fallback.dir vs DIR) uses the helper in the same way. Its result is unchanged for every DIR the driver can store: fallback.dir always ends in a separator, except for subdir '', where root and root+'/' produce the same appended path. (2) The expected slow object in sequencer_simulators.js lists the same 14 keys in the same order as the Sequence constructor (Sequencer.js:22). estimate() copies them in that order, and the outer key order exposure, frames, operations, slow, waits, unknown matches Sequencer.js:646. No assertion was loosened: the case gained an exact check of e.slow. (3) Sequencer.js.dat decodes to 105343 bytes, identical to Sequencer.js. (4) The docs still match the behaviour ('setting the current root again is silent'). Owner test: '/data/M31/', '/data/M31' and '/data/M31\\\\' are silent, and '/data/M42' warns (count 2). Rerun on f8a1cbc0: make test-agent-scripting-sequencer 94/94, git diff --check clean, test-clean done. I did not rerun the simulator run. No defects.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 0.064,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 3
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "2eae6cb7-2406-4c8f-bb43-12f185bc027a",
+      "event": "ticket/created",
+      "at": "2026-12-09T08:41:23.876761Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "e3d8e98d-37dc-411a-82ed-9d7df4eb86f5",
+      "event": "ticket/confirmed",
+      "at": "2026-12-09T08:41:32.491042Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "282c2c1f-bb7f-4d59-81c4-26abc90b6dc8",
+      "event": "task/progress",
+      "at": "2026-12-09T10:16:44.403089Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Implementation started on branch ticket/953f5a0d-6b20-4fe9-a48b-869f46b7789b"
+    },
+    {
+      "event_id": "a4304e36-2a77-472d-94c1-dc92ea4e5990",
+      "event": "ticket/started",
+      "at": "2026-12-09T10:16:44.403706Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/953f5a0d-6b20-4fe9-a48b-869f46b7789b",
+      "base": "image_download"
+    },
+    {
+      "event_id": "05ede82c-a1fc-4058-8d8b-4a5e64dc1d45",
+      "event": "task/progress",
+      "at": "2026-12-09T10:17:20.091735Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Implementer started",
+      "attempt_id": "2c632536-cc45-46a9-9aa4-ef67f206b98d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "7e7996b8-7f23-4404-9437-2652b2870bfe",
+      "event": "task/progress",
+      "at": "2026-12-09T10:20:00.439434Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Adding set_subdirectory() and the SUBDIR argument of set_local_mode to Sequencer.js"
+    },
+    {
+      "event_id": "e93803f4-7a08-43be-8796-aca59c33c4ce",
+      "event": "task/progress",
+      "at": "2026-12-09T10:21:02.131481Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Building the worktree (make all) for the sequencer tests and the regenerated Sequencer.js.dat"
+    },
+    {
+      "event_id": "28461a55-1dde-4085-be4f-78edd2b7c183",
+      "event": "task/progress",
+      "at": "2026-12-09T10:23:00.151876Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Running test_agent_scripting_sequencer: new subfolder, fallback and owner warning cases"
+    },
+    {
+      "event_id": "ee71ad7c-356f-4bff-92ae-467d4f48d510",
+      "event": "task/progress",
+      "at": "2026-12-09T10:26:23.741676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Running run_sequencer_simulators.py for the subfolder case and its preparation"
+    },
+    {
+      "event_id": "f3fe910e-4bfb-45a4-b129-9c049802b4b4",
+      "event": "task/progress",
+      "at": "2026-12-09T10:26:33.242596Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "830d25bd-f297-4dd8-bd62-14d055c2bcb6",
+      "event": "task/progress",
+      "at": "2026-12-09T10:26:33.312582Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "9856772c-d9ef-4a8b-a52b-f0677e8ff986",
+      "event": "check/passed",
+      "at": "2026-12-09T10:26:33.316868Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9c312f4082df90ef084ac7268e2b70b9d15a57fe",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "fb5dbde1-875b-479e-8777-f56a14a77342",
+      "event": "task/progress",
+      "at": "2026-12-09T10:26:38.852303Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scripting-sequencer"
+    },
+    {
+      "event_id": "59d84d46-b27b-42ff-9518-fe14d07e7d7e",
+      "event": "task/progress",
+      "at": "2026-12-09T10:32:31.152183Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "931f7f5f-4cf7-4324-a519-905b81b89721",
+      "event": "check/passed",
+      "at": "2026-12-09T10:32:31.167504Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "9c312f4082df90ef084ac7268e2b70b9d15a57fe",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3f752820-8630-480b-b143-e5ed2794b65e",
+      "event": "task/progress",
+      "at": "2026-12-09T10:33:14.422755Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 started: python3 indigo_test/integration/run_sequencer_simulators.py --output /tmp/claude-1000/-home-rumen-work-indigo-imager-git/6acc8265-cb25-4214-aa45-ce507"
+    },
+    {
+      "event_id": "d7ad1394-b509-4400-92a4-64b92f7342aa",
+      "event": "task/progress",
+      "at": "2026-12-09T10:37:11.100676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 failed: exit code 1"
+    },
+    {
+      "event_id": "1bd0bb8d-1de1-4332-b7aa-a5f113f259ab",
+      "event": "check/failed",
+      "at": "2026-12-09T10:37:11.106372Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "860f8e561b655a7b437a4d2a6a62f584c4ada6f5",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "b53366a3-099f-44cd-85f1-f7fa356c1b65",
+      "event": "task/progress",
+      "at": "2026-12-09T10:37:23.033659Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d52154b4-dcbf-41ff-839c-f08826da70e1",
+      "event": "task/progress",
+      "at": "2026-12-09T10:37:23.103992Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f6db1a50-9cf2-4796-b63e-c08bc2acd68c",
+      "event": "check/passed",
+      "at": "2026-12-09T10:37:23.108428Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "860f8e561b655a7b437a4d2a6a62f584c4ada6f5",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "b4442721-c165-42d8-a2af-869492042fff",
+      "event": "task/progress",
+      "at": "2026-12-09T10:37:27.403292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Implementation done; simulator suite fails only the stale estimate expectation (baseline)"
+    },
+    {
+      "event_id": "14a8417f-7f47-4226-83f3-3e8196b80905",
+      "event": "task/progress",
+      "at": "2026-12-09T10:38:06.623662Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Reviewer started",
+      "attempt_id": "2c632536-cc45-46a9-9aa4-ef67f206b98d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e61cf7b3-cb9a-425d-922c-6a9b20bf9838",
+      "event": "task/progress",
+      "at": "2026-12-09T10:39:40.220894Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Reviewer running test_agent_scripting_sequencer and run_sequencer_simulators.py on HEAD, then the simulators on image_download for the baseline failure",
+      "attempt_id": "2c632536-cc45-46a9-9aa4-ef67f206b98d",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1f2ed231-5f16-4f53-b5df-889b2d6b4b26",
+      "event": "task/progress",
+      "at": "2026-12-09T10:55:02.353539Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d4332769-66d1-45c9-a310-9aaa2ed7e5aa",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "65c0d239-7391-429c-b29e-354ebfba649b",
+      "event": "task/progress",
+      "at": "2026-12-09T10:55:02.353573Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "37c77a52-387d-4e23-aaf3-186e8b67c4b9",
+      "event": "review/changes_requested",
+      "at": "2026-12-09T10:55:02.354193Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d4332769-66d1-45c9-a310-9aaa2ed7e5aa",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "860f8e561b655a7b437a4d2a6a62f584c4ada6f5"
+    },
+    {
+      "event_id": "18e32010-34af-4d29-b842-05cf4f0049f6",
+      "event": "task/progress",
+      "at": "2026-12-09T10:55:31.109358Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Addressing review: planner docs, warn only on a changed DIR, scheduler guide, fallback validation"
+    },
+    {
+      "event_id": "e0e9d822-fdf3-4e2a-bd7a-6c97fb8399b9",
+      "event": "task/progress",
+      "at": "2026-12-09T10:57:36.861385Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "01f7d9da-704a-44da-bbaf-474156ab1ad8",
+      "event": "task/progress",
+      "at": "2026-12-09T10:57:36.931321Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "93b3b39f-6273-481c-8356-0a6e582af9e8",
+      "event": "check/passed",
+      "at": "2026-12-09T10:57:36.938891Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fbe42248b6f15cc99031b10b63605e6a4f5b362c",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a2cb928f-6e3e-43c0-810c-d7b78fc84b80",
+      "event": "task/progress",
+      "at": "2026-12-09T10:57:42.203739Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scripting-sequencer"
+    },
+    {
+      "event_id": "cfddd133-a794-4180-b438-d421620ee0c4",
+      "event": "task/progress",
+      "at": "2026-12-09T11:03:33.257796Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "800ab64c-885b-4e70-bfe7-b88dbafcf86f",
+      "event": "check/passed",
+      "at": "2026-12-09T11:03:33.263526Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "fbe42248b6f15cc99031b10b63605e6a4f5b362c",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "61e0f25b-ca6f-4659-bab4-fb27a5939ae3",
+      "event": "task/progress",
+      "at": "2026-12-09T11:03:37.672916Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Review fixes done; sequencer suite recorded"
+    },
+    {
+      "event_id": "2b3c4129-117c-4040-8ea8-db142193aff0",
+      "event": "task/progress",
+      "at": "2026-12-09T11:04:20.842987Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Re-review started",
+      "attempt_id": "4c1cdeef-93a5-4d77-a2f9-0b4a432f71e1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "60347b0e-395e-4125-851f-bfb65627df0f",
+      "event": "task/progress",
+      "at": "2026-12-09T11:06:13.711666Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d4332769-66d1-45c9-a310-9aaa2ed7e5aa",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "8883f9f8-8cbe-46c3-839a-cb5e5c8b8643",
+      "event": "task/progress",
+      "at": "2026-12-09T11:06:13.711702Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "24cdfad2-8f06-49b5-add2-caa8dface8fd",
+      "event": "review/changes_requested",
+      "at": "2026-12-09T11:06:13.712495Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d4332769-66d1-45c9-a310-9aaa2ed7e5aa",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "fbe42248b6f15cc99031b10b63605e6a4f5b362c"
+    },
+    {
+      "event_id": "bec5ac4a-d113-4fe4-9f55-0ae722093b63",
+      "event": "question/asked",
+      "at": "2026-12-09T11:06:31.480992Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Second review asked for changes: (1) the same-root check compares raw strings, DIR is stored with a trailing separator, so set_directory('/data/planner') warns every run; fix: normalize the trailing separator before comparing, add a test. (2) the scheduler guide says the Imager Agent lists subfolders, which is only true after ticket aa3f8ffd lands. Continue with the same implementer to fix (1), and resolve (2) by landing aa3f8ffd before this ticket?"
+    },
+    {
+      "event_id": "eb34df62-9640-42db-9b52-a4ddc8c4af13",
+      "event": "question/answered",
+      "at": "2026-12-09T11:09:11.514500Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): agreed. The same implementer fixes the same-root comparison (normalize the trailing separator, test without trailing slash); the scheduler guide sentence is resolved by landing aa3f8ffd before this ticket; also fix the stale 'estimate counts exposures, frames and waits' expectation (slow object) in sequencer_simulators.js in this ticket."
+    },
+    {
+      "event_id": "81bdfb12-b37f-403b-9ea8-b52f733f12ee",
+      "event": "task/progress",
+      "at": "2026-12-09T11:09:16.263420Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Second review: normalize the root before the same-root check, fix the stale estimate expectation"
+    },
+    {
+      "event_id": "d0636e2e-6cd3-4718-b103-5c384a06a231",
+      "event": "task/progress",
+      "at": "2026-12-09T11:10:39.439416Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "07530057-7344-4ceb-b2c2-2712bc6ceb44",
+      "event": "task/progress",
+      "at": "2026-12-09T11:10:39.509714Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f0496f74-f0d8-42bc-b574-ef73ff75f7c7",
+      "event": "check/passed",
+      "at": "2026-12-09T11:10:39.515305Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "61d44f704c45ba29f9a74f6e2d9f805f06bcee7a",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "e545c587-b4a1-4860-a61c-10b1fed81487",
+      "event": "task/progress",
+      "at": "2026-12-09T11:10:52.505631Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "c74f16ca-d588-4aee-90cc-1d18e5e2e5b9",
+      "event": "task/progress",
+      "at": "2026-12-09T11:10:52.577365Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "66525597-15f8-4e68-a68c-3d4bb74b0ff2",
+      "event": "check/passed",
+      "at": "2026-12-09T11:10:52.582989Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a302676c1ad3daf442cdde61cf97894e317664fd",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "7a3e0c8d-dff1-44ea-8070-bf9991e5af4c",
+      "event": "task/progress",
+      "at": "2026-12-09T11:10:52.772369Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scripting-sequencer"
+    },
+    {
+      "event_id": "767ef5c4-d27d-414a-bc07-2877f6c43678",
+      "event": "task/progress",
+      "at": "2026-12-09T11:16:42.600175Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "04b5df35-b0a3-4c7f-be5d-34f47d3adc69",
+      "event": "check/passed",
+      "at": "2026-12-09T11:16:42.606939Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a302676c1ad3daf442cdde61cf97894e317664fd",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "72ae5c43-39be-41ff-b245-0dd30d1d70a7",
+      "event": "task/progress",
+      "at": "2026-12-09T11:16:42.800307Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 started: python3 indigo_test/integration/run_sequencer_simulators.py --output /tmp/claude-1000/-home-rumen-work-indigo-imager-git/6acc8265-cb25-4214-aa45-ce507"
+    },
+    {
+      "event_id": "415d1105-28be-43c4-92bb-b99334f7cab5",
+      "event": "task/progress",
+      "at": "2026-12-09T11:20:38.751873Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "6c9112df-1e5b-43a4-acf3-01dbde9e9f3f",
+      "event": "check/passed",
+      "at": "2026-12-09T11:20:38.757682Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a302676c1ad3daf442cdde61cf97894e317664fd",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "12ce447c-8f59-42f2-bb7e-68027dea7624",
+      "event": "task/progress",
+      "at": "2026-12-09T11:20:49.420385Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Second review fixes done; both sequencer suites pass and are recorded"
+    },
+    {
+      "event_id": "4ed4e96f-cbb3-4d18-887f-19d1ae6a7bbb",
+      "event": "task/progress",
+      "at": "2026-12-09T11:21:13.994114Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "8c6e93fb-1a24-4924-b682-7b5e1e28a209",
+      "text": "Third review started",
+      "attempt_id": "62221c2f-adad-4e84-b2ec-e6fc3c1001dc",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "cec1c38b-5636-41f3-b1f2-6719b06ab2b7",
+      "event": "task/progress",
+      "at": "2026-12-09T11:28:39.452817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d4332769-66d1-45c9-a310-9aaa2ed7e5aa",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f1cf8794-ff42-4ee1-86ba-7c08c82a0e27",
+      "event": "review/passed",
+      "at": "2026-12-09T11:28:39.453622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d4332769-66d1-45c9-a310-9aaa2ed7e5aa",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a302676c1ad3daf442cdde61cf97894e317664fd"
+    },
+    {
+      "event_id": "78ba8715-d8a2-4d26-9218-89c8b4ef50d4",
+      "event": "ticket/note",
+      "at": "2026-12-09T12:29:02.912084Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09) on the third review points: (2) dropped: a trailing backslash on Linux is treated as a separator; (3) dropped: the fallback test mock stores DIR without the trailing separator; (4) note: the owner warning cannot tell the scheduler from the planner except by name, it fires under any owner and names it. Points (1) set_directory('') and (5) mapping set_directory onto SUBDIR are pending an explanation to the owner.",
+      "tokens": null
+    },
+    {
+      "event_id": "fe760c7f-56ba-473b-8fea-ebe2c254eb0a",
+      "event": "ticket/note",
+      "at": "2026-12-09T12:48:19.798469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): (1) note: set_directory('') is replaced by the driver with its default image path, the same-root check does not model that, so the owner warning can be wrong in both directions (warns when DIR already is the default path, silent when DIR is '/'); (5) note, possible follow-up: set_directory() with a path under the current DIR is not mapped onto SUBDIR.",
+      "tokens": null
+    },
+    {
+      "event_id": "abdf9657-2293-407e-ad20-9ec0d22491ab",
+      "event": "ticket/closed",
+      "at": "2026-12-09T12:48:26.314575Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-09T12:48:26.314544Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "7e29fd5c72fcc953b668fe8baa3e021918ec1bc2"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "image_download",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "9c312f4082df90ef084ac7268e2b70b9d15a57fe",
+        "tree": "bee581431db473282d3993c84798afed33ce49ca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:26:33.311881Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/bee581431db4-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scripting-sequencer",
+        "commit": "9c312f4082df90ef084ac7268e2b70b9d15a57fe",
+        "tree": "bee581431db473282d3993c84798afed33ce49ca",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:32:31.148612Z",
+        "duration_s": 352.3,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/bee581431db4-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "python3 indigo_test/integration/run_sequencer_simulators.py --output /tmp/claude-1000/-home-rumen-work-indigo-imager-git/6acc8265-cb25-4214-aa45-ce50707a34c8/scratchpad/seqfull",
+        "commit": "860f8e561b655a7b437a4d2a6a62f584c4ada6f5",
+        "tree": "047f7b3390cc073233e8686968a304f2b161ec01",
+        "exit_code": 1,
+        "counts": null,
+        "passed": false,
+        "at": "2026-12-09T10:37:11.099904Z",
+        "duration_s": 236.7,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/047f7b3390cc-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "860f8e561b655a7b437a4d2a6a62f584c4ada6f5",
+        "tree": "047f7b3390cc073233e8686968a304f2b161ec01",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:37:23.103211Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/047f7b3390cc-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "fbe42248b6f15cc99031b10b63605e6a4f5b362c",
+        "tree": "c9d456f1e32ad49c6affe49b91a182484e40649b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:57:36.930358Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/c9d456f1e32a-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-agent-scripting-sequencer",
+        "commit": "fbe42248b6f15cc99031b10b63605e6a4f5b362c",
+        "tree": "c9d456f1e32ad49c6affe49b91a182484e40649b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:03:33.256804Z",
+        "duration_s": 351.1,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/c9d456f1e32a-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "61d44f704c45ba29f9a74f6e2d9f805f06bcee7a",
+        "tree": "cf90441d473e6ff659bb642580194efea116ac22",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:10:39.508590Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/cf90441d473e-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a302676c1ad3daf442cdde61cf97894e317664fd",
+        "tree": "f8a1cbc0cdf2796ef8020e79808497f7ca897cb1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:10:52.576213Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/f8a1cbc0cdf2-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "python3 indigo_test/integration/run_sequencer_simulators.py --output /tmp/claude-1000/-home-rumen-work-indigo-imager-git/6acc8265-cb25-4214-aa45-ce50707a34c8/scratchpad/seqfull",
+        "commit": "a302676c1ad3daf442cdde61cf97894e317664fd",
+        "tree": "f8a1cbc0cdf2796ef8020e79808497f7ca897cb1",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:20:38.750660Z",
+        "duration_s": 236.0,
+        "log": "/tmp/factory-flow/953f5a0d-6b20-4fe9-a48b-869f46b7789b/f8a1cbc0cdf2-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Code is correct and proportional; one doc/behavior inconsistency must be fixed. BLOCKING: the set_directory() warning fires under any owner, including the Planner, but indigo_docs/INDIGO_PLANNER_GUIDE.md still recommends set_directory() in task bodies ('Where the data goes' example: set_directory(\"/data/M42/\" + planner_task.execution + \"/\"), line ~535) and in the STARTUP hook example (set_directory(\"/data/planner/\"), line ~452), and indigo_drivers/agent_planner/doc/DESIGN.md (~492) lists set_directory() as how bodies label data. Following the official Planner guide now emits 'Warning: the storage root is changed ... use set_subdirectory()' on every execution. Fix: update the per-execution example to set_subdirectory() (e.g. set_subdirectory(\"M42/\" + planner_task.execution) with the root set once in the STARTUP hook) and say in the guide/DESIGN that set_directory() under the Planner warns; optionally warn only when the new DIR differs from the current DIR so a hook that re-sets the same root stays silent. Also consider a set_subdirectory() mention next to set_directory() in INDIGO_SCHEDULER_GUIDE.md 'What is put back' (~804). VERIFIED OK: Sequencer.js.dat decodes byte-for-byte to the final Sequencer.js and indigo_hexdump regenerates it identically (cmp); prototype counts 110->111 and public 109->110 match the single new method; fallback logic (root reuse only when DIR still equals the DIR it set and same agent, new root after set_directory or an external DIR change, '' returns to root, global survives reload) matches the tests and docs; change_texts drops the undefined SUBDIR for old cameras. Fallback '..'/absolute: not a regression (set_directory already sets any DIR, absolute template stays under root as root//x/), acceptable; non-blocking suggestion to reject '..' in the fallback for parity with the driver. Non-blocking doc nit: the fallback memory is lost on a Scripting Agent restart (next set_subdirectory then nests under the old folder). TESTS: test_agent_scripting_sequencer 94/94 pass incl. the 3 new cases; run_sequencer_simulators.py HEAD 136 pass/1 fail, base sources (image_download Sequencer.js + runner + JS on the same server build) 135 pass/1 fail, the same 'estimate counts exposures, frames and waits' failure (test expects no 'slow' field in estimate()) - pre-existing, confirmed. Frame landed in images/t/Subfolder Target/subfolder_001.fits. test-clean run.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "860f8e561b655a7b437a4d2a6a62f584c4ada6f5",
+        "tree": "047f7b3390cc073233e8686968a304f2b161ec01",
+        "at": "2026-12-09T10:55:02.353411Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Re-review of tree c9d456f1 (changes). Verified OK: Sequencer.js.dat decodes byte-for-byte to Sequencer.js (105011 bytes); fallback rejection matches normalize_subdir() in indigo_ccd_driver.c (leading / or \\, drive letter, '.'/'..' segment; %nS/%I/%M are irrelevant because the fallback does not expand) and fails through this.failure() before any change_texts or fallback state update, test covers 4 forms with continue_on_failure and an empty trace; fallback root tracking across reloads and after a DIR change is correct and tested; uncached CCD_LOCAL_MODE warns conservatively; Planner examples now use set_subdirectory(); no doc claims that the scheduler restores SUBDIR. Must fix: (1) the same-root check compares property.items.DIR != directory raw, but the CCD driver always stores DIR with a trailing INDIGO_PATH_SEPATATOR (indigo_ccd_driver.c ~:902-909) and the Imager Agent mirrors that value, so set_directory('/data/planner') in a STARTUP hook warns 'the storage root is changed' on every run although DIR does not change; this contradicts Sequencer.md 'setting the current root again is silent' and the first review's 'warn only when DIR actually changes'. Compare with a trailing '/' or '\\\\' appended to the argument when missing (and ideally treat both separators alike); owner_set_directory_warns only uses '/data/M31/' with a slash, add a case without it. (2) INDIGO_SCHEDULER_GUIDE.md 'Choosing a folder in a task' says the Imager Agent lists images under the storage root 'also in its subfolders' for download; on image_download setup_download() still scans only current_folder non-recursively (indigo_uni_scandir); recursive listing is ticket aa3f8ffd (in progress, not on the base). Drop or qualify that clause (Sequencer.md / mcp sequencer.md 'under the current root' wording is acceptable but would read better once aa3f8ffd lands), or make the merge order explicit. Not rerun: in-process suite and simulator runner (recorded 94/94 on c9d456f1 by the implementer).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "fbe42248b6f15cc99031b10b63605e6a4f5b362c",
+        "tree": "c9d456f1e32ad49c6affe49b91a182484e40649b",
+        "at": "2026-12-09T11:06:13.711534Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Third review of tree f8a1cbc0 (commit a302676c1), diff c9d456f1..HEAD plus a skim of image_download...HEAD. (1) sequencer_same_directory(a,b) strips trailing runs of '/' or '\\' from both sides and returns false for null/undefined. It matches the CCD driver, which appends INDIGO_PATH_SEPATATOR to a non-empty DIR (indigo_ccd_driver.c:902-909). '/data/planner' vs the stored '/data/planner/' is now silent. Edge cases: '/', '//' and '' all reduce to '' and compare equal. 'C:\\\\' vs 'C:' compares equal. A separator-only path equals root. None of these matters in practice. The fallback (fallback.dir vs DIR) uses the helper in the same way. Its result is unchanged for every DIR the driver can store: fallback.dir always ends in a separator, except for subdir '', where root and root+'/' produce the same appended path. (2) The expected slow object in sequencer_simulators.js lists the same 14 keys in the same order as the Sequence constructor (Sequencer.js:22). estimate() copies them in that order, and the outer key order exposure, frames, operations, slow, waits, unknown matches Sequencer.js:646. No assertion was loosened: the case gained an exact check of e.slow. (3) Sequencer.js.dat decodes to 105343 bytes, identical to Sequencer.js. (4) The docs still match the behaviour ('setting the current root again is silent'). Owner test: '/data/M31/', '/data/M31' and '/data/M31\\\\' are silent, and '/data/M42' warns (count 2). Rerun on f8a1cbc0: make test-agent-scripting-sequencer 94/94, git diff --check clean, test-clean done. I did not rerun the simulator run. No defects.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a302676c1ad3daf442cdde61cf97894e317664fd",
+        "tree": "f8a1cbc0cdf2796ef8020e79808497f7ca897cb1",
+        "at": "2026-12-09T11:28:39.452700Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-09T12:29:02.911292Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09) on the third review points: (2) dropped: a trailing backslash on Linux is treated as a separator; (3) dropped: the fallback test mock stores DIR without the trailing separator; (4) note: the owner warning cannot tell the scheduler from the planner except by name, it fires under any owner and names it. Points (1) set_directory('') and (5) mapping set_directory onto SUBDIR are pending an explanation to the owner.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T12:48:19.797638Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): (1) note: set_directory('') is replaced by the driver with its default image path, the same-root check does not model that, so the owner warning can be wrong in both directions (warns when DIR already is the default path, silent when DIR is '/'); (5) note, possible follow-up: set_directory() with a path under the current DIR is not mapped onto SUBDIR.",
+        "tokens": null
+      }
+    ],
+    "questions": [
+      {
+        "text": "Second review asked for changes: (1) the same-root check compares raw strings, DIR is stored with a trailing separator, so set_directory('/data/planner') warns every run; fix: normalize the trailing separator before comparing, add a test. (2) the scheduler guide says the Imager Agent lists subfolders, which is only true after ticket aa3f8ffd lands. Continue with the same implementer to fix (1), and resolve (2) by landing aa3f8ffd before this ticket?",
+        "at": "2026-12-09T11:06:31.480278Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "answer": "Owner (2026-12-09): agreed. The same implementer fixes the same-root comparison (normalize the trailing separator, test without trailing slash); the scheduler guide sentence is resolved by landing aa3f8ffd before this ticket; also fix the stale 'estimate counts exposures, frames and waits' expectation (slow object) in sequencer_simulators.js in this ticket.",
+        "answered_at": "2026-12-09T11:09:11.513760Z",
+        "answered_by": "human/Rumen G.Bogdanovski"
+      }
+    ],
+    "presented": [],
+    "landing": {
+      "commit": "7e29fd5c72fcc953b668fe8baa3e021918ec1bc2",
+      "tree": "f8a1cbc0cdf2796ef8020e79808497f7ca897cb1",
+      "base": "image_download",
+      "at": "2026-12-09T12:48:26.206822Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-09T08:41:23.876177Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-09T08:41:32.491015Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 4315049.6,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 6
+    }
+  },
+  "journal": {
+    "entries": 68,
+    "sha256": "a35c5de272bd0d711531a99df0b612cdfdc7734efc19a85648e1df38a268ab21"
+  }
+}

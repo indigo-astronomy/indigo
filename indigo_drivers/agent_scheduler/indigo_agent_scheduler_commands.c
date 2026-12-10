@@ -152,6 +152,8 @@ static int create_task(indigo_device *device, const char *text, scheduler_header
 	if (stored) {
 		define_task_property(device, slot);
 	}
+	// a hook item may name the new task
+	PRIVATE_DATA->hooks_dirty = true;
 	return slot;
 }
 
@@ -180,6 +182,8 @@ void remove_task(indigo_device *device, int slot) {
 	if (PRIVATE_DATA->estimate_slot == slot) {
 		PRIVATE_DATA->estimate_slot = -1;
 	}
+	// a hook item may have named the removed task
+	PRIVATE_DATA->hooks_dirty = true;
 }
 
 // the hook items that refer to a renamed task by its old name get the new name, published and saved like any hooks change; an item that refers to it by "#<id>" is left as it is
@@ -195,8 +199,8 @@ static void rename_hooks(indigo_device *device, scheduler_task *task, const char
 		}
 	}
 	pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
+	// the state of AGENT_SCHEDULER_HOOKS is left to check_hooks()
 	if (changed) {
-		HOOKS_PROPERTY->state = INDIGO_OK_STATE;
 		indigo_update_property(device, HOOKS_PROPERTY, NULL);
 		schedule_save(device);
 	}
@@ -207,6 +211,8 @@ void replace_text(indigo_device *device, int slot, const char *text, scheduler_h
 	bool renamed = strcmp(task->header.name, header->name) != 0;
 	if (renamed) {
 		rename_hooks(device, task, header->name);
+		// a hook item that names the task by its new name now names a task
+		PRIVATE_DATA->hooks_dirty = true;
 	}
 	// the text is the client's value, the agent never alters it; the durations of the old text are forgotten and WAITING becomes QUEUED
 	scheduler_task_edit(task, text, header);
@@ -639,44 +645,51 @@ static void delete_all_tasks(indigo_device *device) {
 	}
 }
 
-static void task_command(indigo_device *device, indigo_property *request) {
-	indigo_property_copy_values(TASK_COMMAND_PROPERTY, request, false);
-	const char *name = indigo_get_text_item_value(TASK_NAME_NAME_ITEM);
-	bool reset = TASK_COMMAND_RESET_ITEM->sw.value, enable = TASK_COMMAND_ENABLE_ITEM->sw.value, disable = TASK_COMMAND_DISABLE_ITEM->sw.value, reset_all = TASK_COMMAND_RESET_ALL_ITEM->sw.value, delete_all = TASK_COMMAND_DELETE_ALL_ITEM->sw.value;
-	for (int i = 0; i < TASK_COMMAND_PROPERTY->count; i++) {
-		TASK_COMMAND_PROPERTY->items[i].sw.value = false;
-	}
-	if (reset_all || delete_all) {
-		if (reset_all) {
-			reset_all_tasks(device);
-		} else {
-			delete_all_tasks(device);
-		}
-		schedule_save(device);
-		PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
-		return;
-	}
+// AGENT_SCHEDULER_RESET_TASK, AGENT_SCHEDULER_ENABLE_TASK and AGENT_SCHEDULER_DISABLE_TASK name their task in the request itself, so the commands of several clients never reach a task another client named
+static void task_command(indigo_device *device, indigo_property *target, indigo_property *request) {
+	indigo_item *item = indigo_get_item(request, target->items[0].name);
+	const char *name = item ? indigo_get_text_item_value(item) : "";
+	indigo_set_text_item_value(target->items, "");
 	// "#<id>" or the name
 	int slot = find_task(device, name);
 	if (slot < 0) {
-		reject(device, TASK_COMMAND_PROPERTY, "Task '%s' not found", name);
+		reject(device, target, "Task '%s' not found", name);
 		return;
 	}
 	scheduler_task *task = PRIVATE_DATA->tasks + slot;
-	if (reset) {
+	if (target == RESET_TASK_PROPERTY) {
 		if (task_is_running(device, slot)) {
-			reject(device, TASK_COMMAND_PROPERTY, "Task '%s' is running and cannot be reset", name);
+			reject(device, target, "Task '%s' is running and cannot be reset", name);
 			return;
 		}
 		reset_task(device, slot);
 		task->urgent_order = ++PRIVATE_DATA->urgent_counter;
-	} else if (enable) {
-		task->disabled = false;
-	} else if (disable) {
-		task->disabled = true;
+	} else {
+		task->disabled = target == DISABLE_TASK_PROPERTY;
 	}
-	TASK_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
-	indigo_update_property(device, TASK_COMMAND_PROPERTY, NULL);
+	target->state = INDIGO_OK_STATE;
+	indigo_update_property(device, target, NULL);
+	schedule_save(device);
+	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
+}
+
+// RESET_ALL and DELETE_ALL, a request with neither switched on changes nothing
+static void all_tasks_command(indigo_device *device, indigo_property *request) {
+	indigo_property_copy_values(TASK_COMMAND_PROPERTY, request, false);
+	bool reset_all = TASK_COMMAND_RESET_ALL_ITEM->sw.value, delete_all = TASK_COMMAND_DELETE_ALL_ITEM->sw.value;
+	for (int i = 0; i < TASK_COMMAND_PROPERTY->count; i++) {
+		TASK_COMMAND_PROPERTY->items[i].sw.value = false;
+	}
+	if (!reset_all && !delete_all) {
+		TASK_COMMAND_PROPERTY->state = INDIGO_OK_STATE;
+		indigo_update_property(device, TASK_COMMAND_PROPERTY, NULL);
+		return;
+	}
+	if (reset_all) {
+		reset_all_tasks(device);
+	} else {
+		delete_all_tasks(device);
+	}
 	schedule_save(device);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
@@ -721,6 +734,15 @@ static void start_process(indigo_device *device, indigo_property *request) {
 	scheduler_process_state from = process_state(device);
 	indigo_property_copy_values(START_PROCESS_PROPERTY, request, false);
 	bool start = START_PROCESS_START_ITEM->sw.value, stop = START_PROCESS_GRACEFUL_STOP_ITEM->sw.value;
+	if (start && !PRIVATE_DATA->started) {
+		// a hook item that names no task would leave its equipment unattended when the hook is due, so the scheduler does not start; a START while started changes nothing about the hooks
+		char unmatched[INDIGO_VALUE_SIZE];
+		if (unmatched_hooks(device, unmatched, sizeof(unmatched))) {
+			START_PROCESS_START_ITEM->sw.value = false;
+			reject(device, START_PROCESS_PROPERTY, "Start refused: %s", unmatched);
+			return;
+		}
+	}
 	if (start) {
 		bool postponed = false;
 		if (!PRIVATE_DATA->started) {
@@ -896,12 +918,10 @@ void command_handler(indigo_device *device, void *data) {
 		delete_task(device, request);
 	} else if (indigo_property_match_changeable(URGENT_TASK_PROPERTY, request)) {
 		urgent_task(device, request);
-	} else if (indigo_property_match_changeable(TASK_NAME_PROPERTY, request)) {
-		indigo_property_copy_values(TASK_NAME_PROPERTY, request, false);
-		TASK_NAME_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, TASK_NAME_PROPERTY, NULL);
+	} else if (indigo_property_match_changeable(RESET_TASK_PROPERTY, request) || indigo_property_match_changeable(ENABLE_TASK_PROPERTY, request) || indigo_property_match_changeable(DISABLE_TASK_PROPERTY, request)) {
+		task_command(device, command->target, request);
 	} else if (indigo_property_match_changeable(TASK_COMMAND_PROPERTY, request)) {
-		task_command(device, request);
+		all_tasks_command(device, request);
 	} else if (indigo_property_match_changeable(START_PROCESS_PROPERTY, request)) {
 		start_process(device, request);
 	} else if (indigo_property_match_changeable(ABORT_PROCESS_PROPERTY, request)) {
@@ -909,10 +929,16 @@ void command_handler(indigo_device *device, void *data) {
 	} else if (indigo_property_match_changeable(PAUSE_PROCESS_PROPERTY, request)) {
 		pause_process(device, request);
 	} else if (indigo_property_match_changeable(HOOKS_PROPERTY, request)) {
+		// any value is accepted; AGENT_SCHEDULER_HOOKS is Alert while an item names no task, see check_hooks()
 		indigo_property_copy_values(HOOKS_PROPERTY, request, false);
-		HOOKS_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, HOOKS_PROPERTY, NULL);
-		if (!command->config_reader) {
+		if (command->config_reader) {
+			// the restore replays the hooks before the tasks, they are checked at the first pass after the restore
+			HOOKS_PROPERTY->state = INDIGO_OK_STATE;
+			INDIGO_COPY_VALUE(PRIVATE_DATA->hooks_message, "");
+			PRIVATE_DATA->hooks_dirty = true;
+			indigo_update_property(device, HOOKS_PROPERTY, NULL);
+		} else {
+			check_hooks(device);
 			schedule_save(device);
 		}
 		// a task named as a hook, or no longer named, is judged again
@@ -997,11 +1023,19 @@ void command_handler(indigo_device *device, void *data) {
 			schedule_save(device);
 		}
 	} else if (indigo_property_match_changeable(DATA_DIR_PROPERTY, request)) {
-		indigo_property_copy_values(DATA_DIR_PROPERTY, request, false);
-		DATA_DIR_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_update_property(device, DATA_DIR_PROPERTY, NULL);
-		if (!command->config_reader) {
-			schedule_save(device);
+		// BASE is the SUBDIR prefix of the task folders; any absolute BASE (as an earlier version used) is accepted and migrated or used in DIR when a task runs,
+		// only a relative BASE with a '.' or '..' folder or with %nS, %I or %M is refused
+		indigo_item *base = indigo_get_item(request, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME);
+		if (base != NULL && !scheduler_base_valid(indigo_get_text_item_value(base))) {
+			DATA_DIR_PROPERTY->state = INDIGO_ALERT_STATE;
+			indigo_update_property(device, DATA_DIR_PROPERTY, "The relative base folder '%s' must not have a '.' or '..' folder or %%nS, %%I or %%M", indigo_get_text_item_value(base));
+		} else {
+			indigo_property_copy_values(DATA_DIR_PROPERTY, request, false);
+			DATA_DIR_PROPERTY->state = INDIGO_OK_STATE;
+			indigo_update_property(device, DATA_DIR_PROPERTY, NULL);
+			if (!command->config_reader) {
+				schedule_save(device);
+			}
 		}
 	} else if (indigo_property_match_changeable(AGENTS_PROPERTY, request)) {
 		change_agents(device, request, command->config_reader, NULL);

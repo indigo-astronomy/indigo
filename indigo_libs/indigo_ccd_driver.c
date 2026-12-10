@@ -227,13 +227,14 @@ indigo_result indigo_ccd_attach(indigo_device *device, const char* driver_name, 
 			indigo_init_switch_item(CCD_PREVIEW_ENABLED_ITEM, CCD_PREVIEW_ENABLED_ITEM_NAME, "Enabled", false);
 			indigo_init_switch_item(CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM, CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM_NAME, "Enabled with histogram", false);
 			// -------------------------------------------------------------------------------- CCD_LOCAL_MODE
-			CCD_LOCAL_MODE_PROPERTY = indigo_init_text_property(NULL, device->name, CCD_LOCAL_MODE_PROPERTY_NAME, CCD_MAIN_GROUP, "Save on server", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
+			CCD_LOCAL_MODE_PROPERTY = indigo_init_text_property(NULL, device->name, CCD_LOCAL_MODE_PROPERTY_NAME, CCD_MAIN_GROUP, "Save on server", INDIGO_OK_STATE, INDIGO_RW_PERM, 4);
 			if (CCD_LOCAL_MODE_PROPERTY == NULL) {
 				return INDIGO_FAILED;
 			}
 			indigo_init_text_item_raw(CCD_LOCAL_MODE_DIR_ITEM, CCD_LOCAL_MODE_DIR_ITEM_NAME, "Directory", default_image_path);
 			indigo_init_text_item(CCD_LOCAL_MODE_PREFIX_ITEM, CCD_LOCAL_MODE_PREFIX_ITEM_NAME, "File name template", "IMAGE_XXX");
 			indigo_init_text_item(CCD_LOCAL_MODE_OBJECT_ITEM, CCD_LOCAL_MODE_OBJECT_ITEM_NAME, "Object name", "");
+			indigo_init_text_item(CCD_LOCAL_MODE_SUBDIR_ITEM, CCD_LOCAL_MODE_SUBDIR_ITEM_NAME, "Subfolder template", "");
 			// -------------------------------------------------------------------------------- CCD_MODE
 			CCD_MODE_PROPERTY = indigo_init_switch_property(NULL, device->name, CCD_MODE_PROPERTY_NAME, CCD_MAIN_GROUP, "Capture mode", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 256);
 			if (CCD_MODE_PROPERTY == NULL) {
@@ -575,6 +576,54 @@ indigo_result indigo_ccd_abort_exposure_cleanup(indigo_device *device) {
 	return INDIGO_OK;
 }
 
+// reads the placeholder at p ('%' and its token, with an optional digit or '.'/'-' modifier) and returns its length
+static size_t file_name_placeholder(const char *p, char *token, char *modifier) {
+	*token = p[1];
+	*modifier = 0;
+	if ((isdigit((unsigned char)p[1]) && p[2] && strchr("EtTSI", p[2])) || ((p[1] == '.' || p[1] == '-') && p[2] && strchr("DNHdh", p[2]))) {
+		*modifier = p[1];
+		*token = p[2];
+		return 3;
+	}
+	return 2;
+}
+
+// SUBDIR is a folder relative to DIR: '/' and '\\' separate folders and are stored as '/', repeated and trailing separators are dropped;
+// an absolute path, a drive letter, a leading separator, a '.' or '..' segment and the counter and content placeholders %nS, %I and %M are refused
+static bool normalize_subdir(char *subdir) {
+	if (subdir[0] == '/' || subdir[0] == '\\' || (isalpha((unsigned char)subdir[0]) && subdir[1] == ':')) {
+		return false;
+	}
+	for (const char *p = subdir; *p; p++) {
+		if (*p == '%') {
+			char token, modifier;
+			file_name_placeholder(p, &token, &modifier);
+			if ((token == 'S' && modifier) || token == 'I' || token == 'M') {
+				return false;
+			}
+		}
+	}
+	char *out = subdir;
+	for (char *p = subdir; *p;) {
+		if (*p == '/' || *p == '\\') {
+			p++;
+			continue;
+		}
+		size_t length = strcspn(p, "/\\");
+		if ((length == 1 && p[0] == '.') || (length == 2 && p[0] == '.' && p[1] == '.')) {
+			return false;
+		}
+		if (out != subdir) {
+			*out++ = '/';
+		}
+		memmove(out, p, length);
+		out += length;
+		p += length;
+	}
+	*out = 0;
+	return true;
+}
+
 indigo_result indigo_ccd_change_property(indigo_device *device, indigo_client *client, indigo_property *property) {
 	assert(device != NULL);
 	assert(DEVICE_CONTEXT != NULL);
@@ -671,7 +720,14 @@ indigo_result indigo_ccd_change_property(indigo_device *device, indigo_client *c
 			indigo_save_property(device, NULL, CCD_MODE_PROPERTY);
 			indigo_save_property(device, NULL, CCD_READ_MODE_PROPERTY);
 			indigo_save_property(device, NULL, CCD_UPLOAD_MODE_PROPERTY);
-			indigo_save_property(device, NULL, CCD_LOCAL_MODE_PROPERTY);
+			// SUBDIR is not persistent, the configuration never keeps the folder of a task
+			indigo_property *local_mode = indigo_copy_property(NULL, CCD_LOCAL_MODE_PROPERTY);
+			indigo_item *subdir = indigo_get_item(local_mode, CCD_LOCAL_MODE_SUBDIR_ITEM_NAME);
+			if (subdir != NULL) {
+				indigo_set_text_item_value(subdir, "");
+			}
+			indigo_save_property(device, NULL, local_mode);
+			indigo_release_property(local_mode);
 			indigo_save_property(device, NULL, CCD_FRAME_PROPERTY);
 			indigo_save_property(device, NULL, CCD_BIN_PROPERTY);
 			indigo_save_property(device, NULL, CCD_OFFSET_PROPERTY);
@@ -846,7 +902,28 @@ indigo_result indigo_ccd_change_property(indigo_device *device, indigo_client *c
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(CCD_LOCAL_MODE_PROPERTY, property)) {
 		// -------------------------------------------------------------------------------- CCD_LOCAL_MODE
+		char subdir[INDIGO_VALUE_SIZE];
+		const char *message = NULL;
+		INDIGO_COPY_VALUE(subdir, CCD_LOCAL_MODE_SUBDIR_ITEM->text.value);
+		indigo_item *subdir_item = indigo_get_item(property, CCD_LOCAL_MODE_SUBDIR_ITEM_NAME);
+		if (client != NULL && !strcmp(client->name, CONFIG_READER)) {
+			// SUBDIR is not persistent, so frames taken after a restart never go to the folder of an interrupted task
+			subdir[0] = 0;
+		} else if (subdir_item != NULL) {
+			INDIGO_COPY_VALUE(subdir, indigo_get_text_item_value(subdir_item));
+			if (!normalize_subdir(subdir)) {
+				CCD_LOCAL_MODE_PROPERTY->state = INDIGO_ALERT_STATE;
+				indigo_update_property(device, CCD_LOCAL_MODE_PROPERTY, "Subfolder \"%s\" must be relative to the directory, without '.' or '..' and without %%nS, %%I or %%M", indigo_get_text_item_value(subdir_item));
+				return INDIGO_OK;
+			}
+			if (indigo_is_sandboxed && subdir[0]) {
+				// a sandboxed build never creates folders, so the frames stay in DIR
+				subdir[0] = 0;
+				message = "Subfolders are not supported in a sandboxed build, the subfolder is ignored";
+			}
+		}
 		indigo_property_copy_values(CCD_LOCAL_MODE_PROPERTY, property, false);
+		INDIGO_COPY_VALUE(CCD_LOCAL_MODE_SUBDIR_ITEM->text.value, subdir);
 		CCD_LOCAL_MODE_OBJECT_ITEM->text.value[OBJECT_LENGTH - 1] = '\0';
 		long len = (long)strlen(CCD_LOCAL_MODE_DIR_ITEM->text.value);
 		if (len == 0) {
@@ -871,10 +948,10 @@ indigo_result indigo_ccd_change_property(indigo_device *device, indigo_client *c
 		if (indigo_is_sandboxed ? indigo_uni_is_writable(CCD_LOCAL_MODE_DIR_ITEM->text.value) : indigo_uni_is_creatable(CCD_LOCAL_MODE_DIR_ITEM->text.value)) {
 			CCD_LOCAL_MODE_PROPERTY->state = INDIGO_OK_STATE;
 		} else {
-			indigo_send_message(device, ALERT_PROPERTY, "Folder \"%s\" is not writtable", CCD_LOCAL_MODE_DIR_ITEM->text.value);
+			indigo_send_message(device, ALERT_PROPERTY, "Folder \"%s\" is not writable", CCD_LOCAL_MODE_DIR_ITEM->text.value);
 			CCD_LOCAL_MODE_PROPERTY->state = INDIGO_ALERT_STATE;
 		}
-		indigo_update_property(device, CCD_LOCAL_MODE_PROPERTY, NULL);
+		indigo_update_property(device, CCD_LOCAL_MODE_PROPERTY, message);
 		return INDIGO_OK;
 	} else if (indigo_property_match_changeable(CCD_SET_FITS_HEADER_PROPERTY, property)) {
 		// -------------------------------------------------------------------------------- CCD_SET_FITS_HEADER
@@ -1529,28 +1606,12 @@ static bool render_file_name(const char *expanded, file_name_sequence *sequences
 	return append_file_name(result, capacity, expanded + start, strlen(expanded + start));
 }
 
-static bool create_file_name(indigo_device *device, void *blob_value, long blob_size, const char *dir, const char *prefix, const char *suffix, char *file_name, size_t capacity) {
-	char pattern[PATH_MAX] = "", expanded[PATH_MAX] = "";
-	file_name_sequence sequences[PATH_MAX / 2];
-	size_t sequence_count = 0;
-	if (capacity == 0 || strlen(prefix) >= sizeof(pattern) || !append_file_name(expanded, sizeof(expanded), dir, strlen(dir))) {
-		return false;
-	}
-	strcpy(pattern, prefix);
-	sanitize(pattern);
-	if (!strchr(pattern, '%')) {
-		char *placeholder = strstr(pattern, "XXX");
-		if (placeholder) {
-			size_t offset = placeholder - pattern;
-			bool four = placeholder[3] == 'X';
-			char converted[PATH_MAX] = "";
-			if (!append_file_name(converted, sizeof(converted), pattern, offset) || !append_file_name(converted, sizeof(converted), four ? "%4S" : "%3S", 3) || !append_file_name(converted, sizeof(converted), placeholder + (four ? 4 : 3), strlen(placeholder + (four ? 4 : 3)))) {
-				return false;
-			}
-			strcpy(pattern, converted);
-		}
-	}
-	time_t current_time = time(NULL);
+#define MAX_FILE_NAME_SEQUENCES (PATH_MAX / 2)
+
+// appends the pattern expanded at current_time to expanded; in a folder pattern '/' separates folders and every character of an inserted value outside
+// [A-Za-z0-9 -_.()[]{}+=@#$%&!~^] is mapped to '_' ('/' and '\\' included), as local_folder() does with the literal text before the expansion,
+// and the counter and content placeholders %nS, %I and %M are handled as an unknown placeholder
+static bool expand_file_name_pattern(indigo_device *device, void *blob_value, long blob_size, time_t current_time, const char *pattern, bool folder, char *expanded, size_t capacity, file_name_sequence *sequences, size_t *sequence_count) {
 	struct tm gm_time_info, local_time_info;
 	struct tm *time_info = gmtime(&current_time);
 	if (!time_info) {
@@ -1564,34 +1625,27 @@ static bool create_file_name(indigo_device *device, void *blob_value, long blob_
 	local_time_info = *time_info;
 	for (const char *p = pattern; *p;) {
 		if (*p != '%') {
-			if (!append_file_name(expanded, sizeof(expanded), p++, 1)) {
+			char literal = folder && *p == '/' ? INDIGO_PATH_SEPATATOR : *p;
+			if (!append_file_name(expanded, capacity, &literal, 1)) {
 				return false;
 			}
+			p++;
 			continue;
 		}
 		char replacement[PATH_MAX] = "";
-		char token = p[1], modifier = 0;
-		size_t skip = 2;
-		if (isdigit((unsigned char)token) && p[2] && strchr("EtTSI", p[2])) {
-			modifier = token;
-			token = p[2];
-			skip = 3;
-		} else if ((token == '.' || token == '-') && p[2] && strchr("DNHdh", p[2])) {
-			modifier = token;
-			token = p[2];
-			skip = 3;
-		}
+		char token, modifier;
+		size_t skip = file_name_placeholder(p, &token, &modifier);
 		int length = 0;
-		if ((token == 'S' && modifier) || token == 'I') {
-			if (sequence_count == sizeof(sequences) / sizeof(sequences[0])) {
+		if (!folder && ((token == 'S' && modifier) || token == 'I')) {
+			if (*sequence_count == MAX_FILE_NAME_SEQUENCES) {
 				return false;
 			}
 			int width = modifier ? modifier - '0' : 3;
 			if (width < 1 || width > 5) {
 				width = 3;
 			}
-			sequences[sequence_count++] = (file_name_sequence) { strlen(expanded), width, 1, token == 'I' };
-		} else if (token == 'M') {
+			sequences[(*sequence_count)++] = (file_name_sequence) { strlen(expanded), width, 1, token == 'I' };
+		} else if (!folder && token == 'M') {
 			indigo_md5_partial(replacement, blob_value, blob_size, INDIGO_PARTIAL_MD5_LEN);
 		} else if (token == 'o') {
 			snprintf(replacement, sizeof(replacement), "%s", *CCD_LOCAL_MODE_OBJECT_ITEM->text.value ? CCD_LOCAL_MODE_OBJECT_ITEM->text.value : "unknown");
@@ -1681,10 +1735,98 @@ static bool create_file_name(indigo_device *device, void *blob_value, long blob_
 			strcpy(replacement, "_");
 			skip = 1;
 		}
-		if (length < 0 || length >= sizeof(replacement) || !append_file_name(expanded, sizeof(expanded), replacement, strlen(replacement))) {
+		if (folder) {
+			sanitize(replacement);
+		}
+		if (length < 0 || length >= sizeof(replacement) || !append_file_name(expanded, capacity, replacement, strlen(replacement))) {
 			return false;
 		}
 		p += skip;
+	}
+	return true;
+}
+
+// the folder of a frame saved at current_time: DIR, followed by the expanded SUBDIR and a separator when SUBDIR is not empty
+static bool local_folder(indigo_device *device, time_t current_time, char *folder, size_t capacity) {
+	const char *dir = CCD_LOCAL_MODE_DIR_ITEM->text.value;
+	const char separator[] = { INDIGO_PATH_SEPATATOR, 0 };
+	char pattern[INDIGO_VALUE_SIZE], relative[PATH_MAX] = "";
+	if (capacity == 0) {
+		return false;
+	}
+	folder[0] = 0;
+	if (!append_file_name(folder, capacity, dir, strlen(dir))) {
+		return false;
+	}
+	if (CCD_LOCAL_MODE_SUBDIR_ITEM->text.value[0] == 0) {
+		return true;
+	}
+	INDIGO_COPY_VALUE(pattern, CCD_LOCAL_MODE_SUBDIR_ITEM->text.value);
+	for (char *segment = pattern; segment;) {
+		char *next = strchr(segment, '/');
+		if (next) {
+			*next = 0;
+		}
+		sanitize(segment);
+		if (next) {
+			*next = '/';
+			next++;
+		}
+		segment = next;
+	}
+	if (!expand_file_name_pattern(device, NULL, 0, current_time, pattern, true, relative, sizeof(relative), NULL, NULL)) {
+		return false;
+	}
+	// a placeholder value can leave an empty, '.' or '..' folder name: the empty ones are dropped, the others become '_' and '__'
+	char *out = relative;
+	for (char *p = relative; *p;) {
+		if (*p == INDIGO_PATH_SEPATATOR) {
+			p++;
+			continue;
+		}
+		size_t length = strcspn(p, separator);
+		bool dots = (length == 1 && p[0] == '.') || (length == 2 && p[0] == '.' && p[1] == '.');
+		if (out != relative) {
+			*out++ = INDIGO_PATH_SEPATATOR;
+		}
+		for (size_t i = 0; i < length; i++) {
+			*out++ = dots ? '_' : p[i];
+		}
+		p += length;
+	}
+	*out = 0;
+	if (relative[0] == 0) {
+		return true;
+	}
+	if ((folder[0] && folder[strlen(folder) - 1] != INDIGO_PATH_SEPATATOR && !append_file_name(folder, capacity, separator, 1)) || !append_file_name(folder, capacity, relative, strlen(relative))) {
+		return false;
+	}
+	return append_file_name(folder, capacity, separator, 1);
+}
+
+static bool create_file_name(indigo_device *device, void *blob_value, long blob_size, time_t current_time, const char *dir, const char *prefix, const char *suffix, char *file_name, size_t capacity) {
+	char pattern[PATH_MAX] = "", expanded[PATH_MAX] = "";
+	file_name_sequence sequences[MAX_FILE_NAME_SEQUENCES];
+	size_t sequence_count = 0;
+	if (capacity == 0 || strlen(prefix) >= sizeof(pattern) || !append_file_name(expanded, sizeof(expanded), dir, strlen(dir))) {
+		return false;
+	}
+	strcpy(pattern, prefix);
+	sanitize(pattern);
+	if (!strchr(pattern, '%')) {
+		char *placeholder = strstr(pattern, "XXX");
+		if (placeholder) {
+			size_t offset = placeholder - pattern;
+			bool four = placeholder[3] == 'X';
+			char converted[PATH_MAX] = "";
+			if (!append_file_name(converted, sizeof(converted), pattern, offset) || !append_file_name(converted, sizeof(converted), four ? "%4S" : "%3S", 3) || !append_file_name(converted, sizeof(converted), placeholder + (four ? 4 : 3), strlen(placeholder + (four ? 4 : 3)))) {
+				return false;
+			}
+			strcpy(pattern, converted);
+		}
+	}
+	if (!expand_file_name_pattern(device, blob_value, blob_size, current_time, pattern, false, expanded, sizeof(expanded), sequences, &sequence_count)) {
+		return false;
 	}
 	if (!append_file_name(expanded, sizeof(expanded), suffix, strlen(suffix))) {
 		return false;
@@ -2298,8 +2440,11 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 		indigo_uni_handle *handle = { 0 };
 		char file_name[INDIGO_VALUE_SIZE] = { 0 };
 		if (!(use_avi || use_ser) || CCD_CONTEXT->video_stream == NULL) {
-			if (indigo_is_sandboxed || indigo_uni_mkdir(CCD_LOCAL_MODE_DIR_ITEM->text.value)) {
-				if (create_file_name(device, blob_value, blob_size, CCD_LOCAL_MODE_DIR_ITEM->text.value, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, suffix, file_name, sizeof(file_name))) {
+			// the folder and the file name are expanded at the same time, so their date and time placeholders agree
+			time_t save_time = time(NULL);
+			char folder[PATH_MAX];
+			if (local_folder(device, save_time, folder, sizeof(folder)) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
+				if (create_file_name(device, blob_value, blob_size, save_time, folder, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, suffix, file_name, sizeof(file_name))) {
 					unserve_existing_file(file_name);
 					INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 					CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
@@ -2397,8 +2542,11 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			CCD_CONTEXT->last_report = start;
 		}
 	}
-	char standard_suffix[16];
-	strncpy(standard_suffix, suffix, sizeof(standard_suffix));
+	// a NULL suffix (a camera file name without an extension) is an empty one, a longer suffix is cut to 15 characters
+	char standard_suffix[16] = { 0 };
+	if (suffix != NULL) {
+		strncpy(standard_suffix, suffix, sizeof(standard_suffix) - 1);
+	}
 	for (char *pnt = standard_suffix; *pnt; pnt++) {
 		*pnt = tolower(*pnt);
 	}
@@ -2442,14 +2590,17 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			jpeg_destroy_decompress(&cinfo.pub);
 			//indigo_process_image(device, intermediate_image, frame_width, frame_height, components * 8, true, true, NULL, streaming);
 			indigo_raw_header *header = (indigo_raw_header *)((char*)image + FITS_HEADER_SIZE - sizeof(indigo_raw_header));
-			header->signature = INDIGO_RAW_RGB24;
+			header->signature = components == 1 ? INDIGO_RAW_MONO8 : INDIGO_RAW_RGB24;
 			header->width = frame_width;
 			header->height = frame_height;
 			if (CCD_UPLOAD_MODE_LOCAL_ITEM->sw.value || CCD_UPLOAD_MODE_BOTH_ITEM->sw.value) {
 				char file_name[INDIGO_VALUE_SIZE] = {0};
 				char *message = NULL;
-				if (indigo_is_sandboxed || indigo_uni_mkdir(CCD_LOCAL_MODE_DIR_ITEM->text.value)) {
-					if (create_file_name(device, data, data_size, CCD_LOCAL_MODE_DIR_ITEM->text.value, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, ".raw", file_name, sizeof(file_name))) {
+				// the folder and the file name are expanded at the same time, so their date and time placeholders agree
+				time_t save_time = time(NULL);
+				char folder[PATH_MAX];
+				if (local_folder(device, save_time, folder, sizeof(folder)) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
+					if (create_file_name(device, data, data_size, save_time, folder, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, ".raw", file_name, sizeof(file_name))) {
 						unserve_existing_file(file_name);
 						INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 						CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
@@ -2537,8 +2688,11 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			use_avi = true;
 		}
 		if (!use_avi || CCD_CONTEXT->video_stream == NULL) {
-			if (indigo_is_sandboxed || indigo_uni_mkdir(CCD_LOCAL_MODE_DIR_ITEM->text.value)) {
-				if (create_file_name(device, data, data_size, CCD_LOCAL_MODE_DIR_ITEM->text.value, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, standard_suffix, file_name, sizeof(file_name))) {
+			// the folder and the file name are expanded at the same time, so their date and time placeholders agree
+			time_t save_time = time(NULL);
+			char folder[PATH_MAX];
+			if (local_folder(device, save_time, folder, sizeof(folder)) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
+				if (create_file_name(device, data, data_size, save_time, folder, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, standard_suffix, file_name, sizeof(file_name))) {
 					unserve_existing_file(file_name);
 					INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 					CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;

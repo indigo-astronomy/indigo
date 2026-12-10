@@ -775,11 +775,19 @@ By default, the Imager Agent saves the frames of all tasks into the same folder.
 - the **object name** to the task name, so `%o` in the file name prefix stands for the task;
 - the FITS keywords **`SCHTASK`**, **`SCHRUN`** and **`SCHNIGHT`**: the task name, the run ID and the date of the night;
 - the FITS keywords **`OBSERVER`**, **`PI_NAME`** and **`PROPID`**, from the header keys `@observer`, `@pi` and `@project`;
-- a **folder** of the task's own, if you ask for it.
+- a **folder** of the task's own, if you ask for it: a subfolder below the folder of the Imager Agent, so the frames can be downloaded and deleted through the Imager Agent like any other.
 
 `SCHNIGHT` is the same date as the `NIGHT` column of the history. It is counted from the mean solar time at the longitude of the site, so it is right also when the server runs in another time zone, for example in UTC at a remote observatory. `%N` in the file name prefix uses the time zone of the server and gives the same date only when that zone matches the site. Use `SCHNIGHT` to match flats and darks with the lights of the same night.
 
-**Switching it on and off.** `AGENT_SCHEDULER_DATA` has three switches. `OBJECT` and `FITS` are on by default. `FOLDER` is off. With `FOLDER` on, every task saves into a subfolder named after it.
+**Switching it on and off.** `AGENT_SCHEDULER_DATA` has three switches. `OBJECT` and `FITS` are on by default. `FOLDER` is off. With `FOLDER` on, every task saves into a subfolder named after it. The scheduler sets it in `CCD_LOCAL_MODE.SUBDIR` of the Imager Agent, below `DIR`, which it only puts back after the run.
+
+**A common parent folder.** `AGENT_SCHEDULER_DATA_DIR.BASE` puts all task folders under a subfolder of the Imager Agent folder. It may use the placeholders of the file name template, for example a folder per night:
+
+```
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_DATA_DIR.BASE=scheduler/%-N"
+```
+
+With `DIR` = `/data/`, the frames of the task `M31 LRGB` of the night of 20 November 2026 go to `/data/scheduler/2026-11-20/M31 LRGB/`.
 
 **One folder for several tasks.** `@folder` chooses the folder of one task, whether `FOLDER` is on or off:
 
@@ -801,7 +809,9 @@ Give the lights of M31 the same key, and the lights and the flats share the fold
 
 The frames then carry `OBSERVER = 'Jane Doe'`, `PI_NAME = 'Prof. Smith'` and `PROPID = 'SURVEY-7'`, as long as `FITS` is on. Each key is optional.
 
-**What is put back.** After every run, whatever its outcome, the scheduler puts the folder and the object name back. It also removes the keywords it set. A task may change these values itself with `sequence.set_object_name()`, `sequence.set_directory()` and `sequence.set_fits_header()`. If the scheduler set any of its values for the run, it also undoes the task's own folder and object name. With `OBJECT`, `FITS` and `FOLDER` off and no `@folder <name>`, the scheduler sets nothing, so the task's changes stay. Other FITS keywords that the task adds itself stay.
+**What is put back.** After every run, whatever its outcome, the scheduler puts the folder (`DIR`), the subfolder and the object name back as they were when the scheduler was started. It also removes the keywords it set. A task may change these values itself with `sequence.set_object_name()`, `sequence.set_directory()`, `sequence.set_subdirectory()` and `sequence.set_fits_header()`. If the scheduler set any of its values for the run, it also undoes the task's own folder, subfolder and object name, so neither a directory set with `sequence.set_directory()` nor a subfolder set with `sequence.set_subdirectory()` outlives the run. With `OBJECT`, `FITS` and `FOLDER` off and no `@folder <name>`, the scheduler sets nothing, so the task's changes stay. Other FITS keywords that the task adds itself stay.
+
+**Choosing a folder in a task.** A task that wants its own folder uses `sequence.set_subdirectory()`, a folder relative to the storage root, for example `sequence.set_subdirectory("targets/%o")` for a folder per object name. The step replaces the folder that `FOLDER` or `@folder` gave the task for the rest of the run, and the scheduler puts the subfolder back after the run; the Imager Agent lists the images under the storage root, also in its subfolders, for download. `sequence.set_directory()` changes the storage root itself: the images saved under the previous root drop out of that list, so a `set_directory()` step that changes the root while the scheduler controls the sequencer sends a warning.
 
 **Hooks are different.** A hook run gets no object name and no FITS keywords. It gets a folder only from `@folder <name>` in its own header.
 
@@ -860,7 +870,7 @@ A task can run several times, and it can run again after a failure.
 - **`@repeat 3 every 60`** runs the task three times. At least 60 minutes pass between the end of one run and the start of the next. Other tasks can run in between. The task is `DONE` after three successful runs.
 - **`@retry 2 after 10`** allows two reruns after failures. Each rerun starts at least ten minutes after the failure.
 
-All runs of a task, including the repeats, share its retries. In the example, the third failure makes the task `FAILED`. `RESET` gives the retries back.
+All runs of a task, including the repeats, share its retries. In the example, the third failure makes the task `FAILED`. A reset with `AGENT_SCHEDULER_RESET_TASK` gives the retries back.
 
 Every run, including a rerun, executes the whole sequence from the beginning. Frames saved by an interrupted run stay on disk.
 
@@ -1140,7 +1150,7 @@ The class is compared first: any `high` task wins over any `normal` task, whatev
 Edge cases:
 
 - Equal scores: the task with the lower task ID, the older task, wins. The task list is in task ID order, so it is the task higher in the list.
-- An urgent task has no score. Urgent tasks start in submission order. A stored urgent task that becomes ready again goes to the end of that order. This happens after a repeat or retry delay, and after `RESET`.
+- An urgent task has no score. Urgent tasks start in submission order. A stored urgent task that becomes ready again goes to the end of that order. This happens after a repeat or retry delay, and after a reset with `AGENT_SCHEDULER_RESET_TASK`.
 - `@priority hook` takes no level. `@priority hook 50` is a header error.
 
 See also: [Priorities](#priorities).
@@ -1221,16 +1231,16 @@ A hook aborted by the unsafe hold is not a failure. Its history entry has the re
 
 - A hook names its task. When an edit renames the task, every hook item that names it by its old name gets the new name; `AGENT_SCHEDULER_HOOKS` is updated and saved as after any change. The edit of a running hook task renames the items when it takes effect, after the run. An item that names the task by its ID is left as it is.
 - A task named in a hook item, by its name or its ID, cannot be deleted. `AGENT_SCHEDULER_DELETE_TASK` turns Alert with a message such as `Task 'Park' is the shutdown and idle hook, clear the hooks first`, and the task and a running hook run are left alone. Clear the hook items first, then delete the task.
-- A hook that names no task is skipped with a message, such as `The night start hook 'Evening' names no task`.
+- A hook item that names no task, for example after a typo, makes `AGENT_SCHEDULER_HOOKS` Alert with a message such as `The unsafe hook 'Close dome' names no task`; it turns Ok again once every item names a task, for example after you upload the missing task. The value is kept, so you can name a hook before you upload its task. While an item names no task, `START` is refused: `AGENT_START_PROCESS` turns Alert with a message such as `Start refused: the unsafe hook 'Close dome' names no task`, which lists every such hook, and the scheduler does not start. A hook that names a disabled task does not block `START`. A hook changed while the scheduler runs is not refused; if it names no task, it is skipped with a message, such as `The night start hook 'Evening' names no task, skipped`, when it is due.
 - One task may serve several hooks, for example `Park` as `SHUTDOWN`, `NIGHT_END` and `IDLE`. The task list shows the first of them, in the order of the `AGENT_SCHEDULER_HOOKS` items.
 - When two hooks naming the same task are due one right after the other, the task runs once. An example is `STARTUP` and `NIGHT_START` on `START` during the night.
 - A hook task is never scheduled as an ordinary task. Its constraints are ignored.
 - The task list shows it with the flag `hook`, for example `#4 | Park | QUEUED | hook | hook shutdown | - | - | 0h05 set | - | #4.2 SUCCEEDED | -`. The history shows its runs with the kind `hook`, `-` as the repeat and the hook as the priority, for example `hook shutdown`.
 - Only the night hooks appear in the night plan in advance. `@duration` sets their length there.
-- A hook item takes the task name or the task ID, for example `SHUTDOWN=#4`. The ID keeps naming the task after a rename.
+- A hook item takes the task name or the task ID, for example `SHUTDOWN=#4`. The ID keeps naming the task after a rename. Clients and scripts should prefer the ID: an ID never moves to another task, and a task named by a hook cannot be deleted, so an ID item cannot be broken by a rename made at the same time from another client. A name item written while another client renames the task can end up with the old name, naming no task or another task that took that name meanwhile.
 - To remove a hook, set its item to an empty value: `indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_HOOKS.IDLE="`. Its task then becomes an ordinary task, unless it has `@priority hook`.
 
-**Disabled hook tasks.** A hook task disabled with `DISABLE` or `@enabled no` does not run. The scheduler sends a message such as `The idle hook 'Park' is disabled, skipped`, once per idle period. It continues as for a hook that names no task. The night plan leaves the hook out. The task list shows it as, for example for `Park` named as the `SHUTDOWN` and `IDLE` hook, `#4 | Park | QUEUED | disabled,hook | hook shutdown | - | - | 0h05 set | - | #4.2 SUCCEEDED | -`: the priority column names the first of its hooks. `ENABLE` makes the hook run again from the next occasion.
+**Disabled hook tasks.** A hook task disabled with `AGENT_SCHEDULER_DISABLE_TASK` or `@enabled no` does not run. The scheduler sends a message such as `The idle hook 'Park' is disabled, skipped`, once per idle period. It continues as for a hook that names no task. The night plan leaves the hook out. The task list shows it as, for example for `Park` named as the `SHUTDOWN` and `IDLE` hook, `#4 | Park | QUEUED | disabled,hook | hook shutdown | - | - | 0h05 set | - | #4.2 SUCCEEDED | -`: the priority column names the first of its hooks. `AGENT_SCHEDULER_ENABLE_TASK` makes the hook run again from the next occasion.
 
 **`@priority hook`.** Such a task is a hook task even while no hook names it. It is never scheduled as an ordinary task. Upload it before you name it in `AGENT_SCHEDULER_HOOKS`, so that it does not start at once on a running scheduler.
 
@@ -1305,7 +1315,7 @@ An urgent task never ignores its own constraints. An urgent target below its `@a
 
 **One-off urgent tasks.** `@repeat` and `@retry` have no effect. The task is removed when it ends: succeeded, failed, aborted or expired. `ABORT` discards it, and a server restart loses it. It cannot have `@priority hook`.
 
-**Order.** Urgent tasks start in the order of submission. A stored urgent task that becomes ready again, after a repeat or retry delay or after `RESET`, queues behind the urgent tasks already waiting.
+**Order.** Urgent tasks start in the order of submission. A stored urgent task that becomes ready again, after a repeat or retry delay or after a reset with `AGENT_SCHEDULER_RESET_TASK`, queues behind the urgent tasks already waiting.
 
 **The interrupted task.** With `@preempted retry`, it runs again from the beginning, after its `@retry` delay if it has one. It does not use one of its retries. The history records the interrupted run as `PREEMPTED`, with the name of the urgent task as the reason.
 
@@ -1323,20 +1333,23 @@ See also: [Urgent tasks](#urgent-tasks).
 |---|---|---|
 | `OBJECT` | on | Set the object name (`CCD_LOCAL_MODE.OBJECT`) to the task name |
 | `FITS` | on | Set `SCHTASK`, `SCHRUN` and `SCHNIGHT`, and `OBSERVER`, `PI_NAME` and `PROPID` for the tasks that have the keys |
-| `FOLDER` | off | Save every task in a subfolder named after it (`CCD_LOCAL_MODE.DIR`) |
+| `FOLDER` | off | Save every task in a subfolder named after it (`CCD_LOCAL_MODE.SUBDIR`) |
 
 **FITS keywords.** `SCHTASK` is the task name, in quotes. `SCHRUN` is the run ID `#<task ID>.<run>`, in quotes, for example `'#3.2'`: the run number counts every start of the task, also failed, preempted, aborted and hook runs, so every frame leads to exactly one run. It is not `scheduler_task.run`, which counts the successful runs towards `@repeat`. `SCHNIGHT` is the date of the night, as the `NIGHT` column of the history, for example `'2026-11-16'`: the date of the local mean solar time at the site longitude moved back by 12 hours (longitude 0 while the site is not known). `%N` in the file name prefix uses the time zone of the server instead.
 
 **Folders.**
 
-- The folder is `<base>/<name>/`. The name is the task name, or the `@folder` of the task.
-- The base is `AGENT_SCHEDULER_DATA_DIR.BASE`. When it is empty, the base is the folder the Imager Agent had when the scheduler was started.
-- Every character that the CCD driver does not allow in a file name is replaced by `_`.
-- `@folder none` leaves the folder of the Imager Agent alone, as with `FOLDER` off. `BASE` then does not apply.
+- The folder is `<base>/<name>` in `CCD_LOCAL_MODE.SUBDIR`, below `DIR` of the Imager Agent. The name is the task name, or the `@folder` of the task. The folder is not set in `DIR`.
+- The Imager Agent lists the files for download and delete only in the folders at most 4 levels below `DIR`. The task folder is one level, so keep `BASE` at 3 levels or fewer: with `scheduler/%-N` (2 levels) the frames are in `DIR/scheduler/2026-11-20/M31 LRGB/`, 3 levels deep. With a `BASE` of 4 or more levels the frames are saved, but the Imager Agent does not list them.
+- The base is `AGENT_SCHEDULER_DATA_DIR.BASE`, a subfolder relative to `DIR`, for example `scheduler` or `scheduler/%-N`. It may use the placeholders of the file name template except `%nS`, `%I` and `%M`, and it may not contain a `.` or `..` folder; such a relative value is refused. When it is empty, the task folders are directly below `DIR`.
+- Every character that the CCD driver does not allow in a file name is replaced by `_`, and so is `%`: a task named `50% M%I` gets the folder `50_ M_I`.
+- `@folder none` leaves the subfolder of the Imager Agent alone, as with `FOLDER` off. `BASE` then does not apply.
+- An absolute `BASE`, as earlier versions used, is still accepted when you set it (these checks apply only to a relative one), and it is converted when the next task folder is set: `/data/archive/` with `DIR` `/data/` becomes `archive`, with a message. An absolute `BASE` outside `DIR` still works as before: the scheduler sets the folder in `DIR` and restores `DIR` after the run, and it sends a warning, because the Imager Agent does not list those frames.
+- A camera whose driver has no `SUBDIR` gets the folder in `DIR` as before, with a warning.
 
 **Restoring.** After every run, whatever its outcome, the scheduler puts back what it set. It removes `SCHTASK`, `SCHRUN`, `SCHNIGHT` and the keywords from `@observer`, `@pi` and `@project`.
 
-- When the scheduler set any value for the run, it puts the folder and the object name back as it found them. This also undoes a change that the task made itself.
+- When the scheduler set any value for the run, it puts `DIR`, the subfolder and the object name back as it found them when it was started. This also undoes a change that the task made itself, for example with `sequence.set_directory()`.
 - When it set nothing, it puts nothing back, and the task's own changes stay. The scheduler sets nothing when `OBJECT` and `FITS` are off and the task gets no folder: `FOLDER` is off and there is no `@folder <name>`, or the task has `@folder none`. It also sets nothing when the Imager Agent is not loaded or has no `CCD_LOCAL_MODE`.
 - FITS keywords that the task adds itself, other than those above, stay.
 
@@ -1371,24 +1384,28 @@ See also: [Tasks](#tasks), [Meridian flips](#meridian-flips).
 
 ### Managing tasks
 
-**Task commands.** A command uses two properties. First write the task name to `AGENT_SCHEDULER_TASK_NAME`. Then switch on the command in `AGENT_SCHEDULER_TASK_COMMAND`:
+**Task commands.** Each command for one task is its own property. Write the task to its `NAME` item:
 
 ```
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TASK_NAME.NAME=M31 LRGB"
-indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_TASK_COMMAND.DISABLE=ON"
+indigo_prop_tool set "Scheduler Agent.AGENT_SCHEDULER_DISABLE_TASK.NAME=M31 LRGB"
 ```
 
-`NAME` takes the task name or the task ID, for example `#3`. A task name never starts with `#`.
+`NAME` takes the task name or the task ID, for example `#3`. A task name never starts with `#`. The command and the task travel in one request, so commands of several clients never mix up their tasks. The agent empties `NAME` after each request. When no task matches, the property turns Alert with the message `Task '<name>' not found`.
+
+| Property | What it does |
+|---|---|
+| `AGENT_SCHEDULER_RESET_TASK` | Puts the task back to `QUEUED` and clears its run and retry counters. Use it to run a `DONE`, `FAILED` or `EXPIRED` task again, or to retry a task after a script error. A running task cannot be reset |
+| `AGENT_SCHEDULER_DISABLE_TASK` | Keeps the task but never selects it. A running task finishes its run first. A disabled hook task is skipped like a hook that names no task |
+| `AGENT_SCHEDULER_ENABLE_TASK` | Undoes a disable. A task with `@enabled no` in its header stays disabled until you edit the header |
+
+Enabling an enabled task or disabling a disabled one changes nothing. The commands for all tasks are the items of `AGENT_SCHEDULER_TASK_COMMAND`:
 
 | Command | What it does |
 |---|---|
-| `RESET` | Puts the task back to `QUEUED` and clears its run and retry counters. Use it to run a `DONE`, `FAILED` or `EXPIRED` task again, or to retry a task after a script error. A running task cannot be reset |
-| `DISABLE` | Keeps the task but never selects it. A running task finishes its run first. A disabled hook task is skipped like a hook that names no task |
-| `ENABLE` | Undoes `DISABLE`. A task with `@enabled no` in its header stays disabled until you edit the header |
-| `RESET_ALL` | Resets every task as `RESET` does. A running task is left alone, and the message says so. Pending urgent tasks keep their order |
+| `RESET_ALL` | Resets every task as `AGENT_SCHEDULER_RESET_TASK` does. A running task is left alone, and the message says so. Pending urgent tasks keep their order |
 | `DELETE_ALL` | Deletes every stored and urgent task, except the hook tasks. Hook tasks are the tasks named as hooks and the tasks with `@priority hook`. It is accepted only while the scheduler is stopped |
 
-`RESET_ALL` and `DELETE_ALL` do not use the task name. They carry a `warn_on_set` hint, so INDIGO clients that follow the hint ask for a confirmation first.
+`RESET_ALL` and `DELETE_ALL` carry a `warn_on_set` hint, so INDIGO clients that follow the hint ask for a confirmation first.
 
 > **Warning:** Command-line tools and scripts do not ask for a confirmation. This command deletes the tasks at once:
 >
@@ -1419,9 +1436,9 @@ indigo_prop_tool set_script -s "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK=m31.
 
 - An edit is checked like an upload. An invalid edit is rejected, and the stored task stays unchanged.
 - An edit may rename the task by changing `@task`. The new name must be unique. The task keeps its ID.
-- An edit keeps the task's state and counters, but resets its measured duration. The edited task is a different task that has not run yet, so until its next successful run its duration comes from `@duration` or a new estimate. To run a finished task again, use `RESET`.
+- An edit keeps the task's state and counters, but resets its measured duration. The edited task is a different task that has not run yet, so until its next successful run its duration comes from `@duration` or a new estimate. To run a finished task again, reset it with `AGENT_SCHEDULER_RESET_TASK`.
 - An edit of a running task takes effect when the run ends. Until then the property is Busy.
-- The state of the property shows the check of the text: Busy from the upload, the restore from the configuration and every accepted edit until the duration estimate of the text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...` when the body has an error. A `RESET` of a task with a script error makes it Busy again until the new estimate. While no Scripting Agent is present the property stays Busy; an estimate that times out leaves it Ok.
+- The state of the property shows the check of the text: Busy from the upload, the restore from the configuration and every accepted edit until the duration estimate of the text arrives, then Ok, or Alert with the message `Task '<name>' has a script error: ...` when the body has an error. A reset of a task with a script error makes it Busy again until the new estimate. While no Scripting Agent is present the property stays Busy; an estimate that times out leaves it Ok.
 
 Keep your task files, which are the easiest copy to edit. `indigo_prop_tool get` prints only the first 80 characters of a long text; with `-f` it prints the whole text, for example `indigo_prop_tool get -f "Scheduler Agent.AGENT_SCHEDULER_TASK_3.TASK" > m31.task`. An INDIGO client shows the full text too.
 
@@ -1652,7 +1669,7 @@ The result of a run:
 
 In the plan and the timeline a run in progress has the state `RUNNING` and a planned run `PLANNED`; an event in progress has the state `ACTIVE` and its start as its end until it ends.
 
-The history survives restarts: every row is appended to the log file `Scheduler_Agent.history` beside the configuration `Scheduler_Agent.config` in the INDIGO configuration folder, and the newest rows are read from it when the configuration is loaded. Another profile or server port gives both files the same suffix, for example `Scheduler_Agent#1.history`. The first line of the file is `# ` and the header; every other line is a row. A run that is still running when the server shuts down is written as `ABORTED` with the reason `agent stopped`, and an event in progress as `ENDED`.
+The history survives restarts: every row is appended to the log file `Scheduler_Agent.history` beside the configuration `Scheduler_Agent.config` in the INDIGO configuration folder, and the newest rows are read from it when the configuration is loaded. Another profile or server port gives both files the same suffix, for example `Scheduler_Agent#1.history`. The first line of the file is `# ` and the header; every other line is a row. A file written by an earlier version keeps its rows; the first new row is preceded by a line with `# ` and the current header, and every row has the columns of the header line above it. A run that is still running when the server shuts down is written as `ABORTED` with the reason `agent stopped`, and an event in progress as `ENDED`.
 
 `AGENT_SCHEDULER_HISTORY_LENGTH.LENGTH`, 1 to 1024, sets how many entries the history shows; it is saved with the configuration. When a new entry would exceed it, the oldest entry leaves the history. The log file keeps every entry, so a shorter length deletes nothing and a longer one shows older entries from the log again. To show the last 500 entries:
 
@@ -1695,7 +1712,9 @@ The scheduler reports events as INDIGO messages of the device "Scheduler Agent".
 | `The startup hook failed, the scheduler stopped` | The `STARTUP` hook failed |
 | `The night start hook failed, the scheduler stopped`, `The resume hook failed, the scheduler stopped` | The `NIGHT_START` or `RESUME` hook failed. `SHUTDOWN` ran |
 | `No task can run tonight, the night start hook is skipped` | A scheduler night without work |
-| `The night start hook 'Evening' names no task`, and the same for the other hooks | A hook item names a task that does not exist |
+| `The night start hook 'Evening' names no task`, and the same for the other hooks | A hook item names a task that does not exist; `AGENT_SCHEDULER_HOOKS` is Alert with this message |
+| `The night start hook 'Evening' names no task, skipped`, and the same for the other hooks | A hook changed while the scheduler runs names no task when it is due, and is skipped |
+| `Start refused: the unsafe hook 'Close dome' names no task` | `START` while a hook item names no task; upload the task or correct the item |
 | `The Sun does not go below the night limit within a day, the night hooks do not run` | No night at the night limit, for example near the poles in summer |
 | `The Sun does not rise above the night limit, the night does not end` | A polar night. `NIGHT_END` does not run until it ends |
 | `The sequence or an agent did not stop in time, the scheduler stopped` | An aborted sequence did not stop within `STOP_TIMEOUT` |
@@ -1774,7 +1793,7 @@ See also: [Starting, stopping and restarting](#starting-stopping-and-restarting)
 | The upload is rejected | The message of the Scheduler Agent names the line and the problem. See [Header keys](#header-keys) |
 | A task has the flag `unreachable` | Its target can never stand within `MIN_ALTITUDE`, `MAX_ALTITUDE` and its `@altitude` at this site. The reason column of the task list and the message give the numbers. Lower `MIN_ALTITUDE` or the task's `@altitude`, or raise `MAX_ALTITUDE` |
 | A low target waits with `target below the altitude limit`, although its `@altitude` is lower | `MIN_ALTITUDE` (default 20°) is higher. Lower it |
-| A task has the flag `script error` | The message names the JavaScript error. Fix the body with an edit. Or `RESET` the task after fixing an agent the body needed |
+| A task has the flag `script error` | The message names the JavaScript error. Fix the body with an edit. Or reset the task with `AGENT_SCHEDULER_RESET_TASK` after fixing an agent the body needed |
 | A task shows `1h00 default` | The duration cannot be estimated from the sequence. Set `@duration`. See [Task duration](#task-duration) |
 | `another sequence is running` | A sequence started by hand occupies the Scripting Agent. Stop it, or submit an urgent task, which aborts it |
 | `REASON` stays `loading Sequencer.js` after the message `The Scripting Agent '<name>' has no embedded Sequencer.js, update INDIGO on its host or load Sequencer.js from a client` | The Scripting Agent, usually one on another server, comes from an older INDIGO without the embedded `Sequencer.js`. Update INDIGO on its host, or load `Sequencer.js` into it from a client. The scheduler tries again every 30 seconds and uses the library as soon as it is there |
@@ -1788,7 +1807,7 @@ See also: [Starting, stopping and restarting](#starting-stopping-and-restarting)
 | An urgent task does not interrupt the running task | Its own constraints do not hold yet, its duration estimate is pending, the running task is a hook, or a `GRACEFUL_STOP` is pending. See `REASON` |
 | A run continues past the end of its window or after its target set | The duration is a forecast, not a limit. Set `@duration`, or shorten the sequence, so the run fits its window and the time its target stays up. See [Constraints](#constraints) |
 | A failed run in the history has no reason | The sequence was aborted by hand outside the scheduler, for example in an INDIGO client or through `AGENT_ABORT_PROCESS` of the Scripting Agent |
-| A finished task should run again | `RESET` it, or `RESET_ALL` for all tasks |
+| A finished task should run again | Reset it with `AGENT_SCHEDULER_RESET_TASK`, or `RESET_ALL` for all tasks |
 | The tasks run in an unexpected order | The priority class, the level and the setting and altitude bonuses decide the order, not the list. See [Priorities](#priorities) |
 
 ### Property reference
@@ -1801,8 +1820,10 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_TASK_<id>` | text | `TASK` | One stored task, named by its task ID: read to download, write to edit; Busy until the estimate of its text arrives, then Ok, or Alert with a script error |
 | `AGENT_SCHEDULER_URGENT_TASK` | text | `TASK` | Submit a one-off urgent task |
 | `AGENT_SCHEDULER_DELETE_TASK` | text | `NAME` | Delete a task, by name or `#<id>`; a task named in `AGENT_SCHEDULER_HOOKS` is not deleted |
-| `AGENT_SCHEDULER_TASK_NAME` | text | `NAME` | The task that `AGENT_SCHEDULER_TASK_COMMAND` applies to, by name or `#<id>` |
-| `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET`, `ENABLE`, `DISABLE`, `RESET_ALL`, `DELETE_ALL` | Task commands. The last two apply to all tasks and ask for a confirmation |
+| `AGENT_SCHEDULER_RESET_TASK` | text | `NAME` | Reset a task, by name or `#<id>` |
+| `AGENT_SCHEDULER_ENABLE_TASK` | text | `NAME` | Enable a task, by name or `#<id>` |
+| `AGENT_SCHEDULER_DISABLE_TASK` | text | `NAME` | Disable a task, by name or `#<id>` |
+| `AGENT_SCHEDULER_TASK_COMMAND` | switch | `RESET_ALL`, `DELETE_ALL` | Commands for all tasks; both ask for a confirmation |
 | `AGENT_START_PROCESS` | switch | `START`, `GRACEFUL_STOP` | Start the scheduler, or stop it after the running task. Busy while the scheduler runs |
 | `AGENT_ABORT_PROCESS` | switch | `ABORT` | Abort the running task and stop the scheduler. Busy until the scheduler has stopped |
 | `AGENT_SCHEDULER_STATE` | number | `DONE`, `FAILED`, `URGENT_DONE`, `URGENT_FAILED`, `TOTAL` | Scheduler state and task counters |
@@ -1818,7 +1839,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_SCHEDULER_SETTINGS` | number | see [Settings](#settings) | Settings |
 | `AGENT_SCHEDULER_OPERATION_DURATIONS` | number | `FOCUS`, `PRECISE_GOTO`, `SLEW`, `SYNC_CENTER`, `PARK`, `HOME`, `DOME_SLEW`, `DOME_PARK`, `DOME_OPEN`, `DOME_CLOSE`, `CALIBRATE_GUIDING`, `COOLER`, `FILTER_CHANGE`, `ROTATOR_GOTO`, `FRAME_OVERHEAD`, `OPERATION_OVERHEAD` | Average durations of the slow steps and the overheads for the duration estimate, see [Settings](#settings) |
 | `AGENT_SCHEDULER_DATA` | switch | `OBJECT`, `FITS`, `FOLDER` | What the scheduler sets on the Imager Agent for a run |
-| `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent folder of the task folders, empty for the folder of the Imager Agent |
+| `AGENT_SCHEDULER_DATA_DIR` | text | `BASE` | Parent subfolder of the task folders, relative to the folder of the Imager Agent; empty for none |
 | `AGENT_SCHEDULER_HOOKS` | text | `STARTUP`, `SHUTDOWN`, `NIGHT_START`, `NIGHT_END`, `IDLE`, `RESUME`, `UNSAFE`, `SAFE` | Hook tasks, by name or `#<id>` |
 | `AGENT_SCHEDULER_NIGHT` | switch | `CIVIL`, `NAUTICAL`, `ASTRONOMICAL` | The night limit of the scheduler night |
 | `AGENT_SCHEDULER_STRATEGY` | switch | `COMPACT`, `VISIBILITY` | How the next task is chosen |

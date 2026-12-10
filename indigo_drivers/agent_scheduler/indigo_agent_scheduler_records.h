@@ -205,7 +205,7 @@ extern char *scheduler_records_plan_text(const scheduler_records *records);
  */
 extern char *scheduler_records_timeline_text(const scheduler_records *records, time_t now, double hours);
 
-/** Append the row of a record to the log file and flush it; NULL appends nothing. A new or empty file gets the header line "# " SCHEDULER_RECORD_HEADER first, and a last line without a line feed, left by a crash, is ended first, so the new row starts on its own line.
+/** Append the row of a record to the log file and flush it; NULL appends nothing. A new or empty file gets the header line "# " SCHEDULER_RECORD_HEADER first, and a last line without a line feed, left by a crash, is ended first, so the new row starts on its own line. A file whose last header line is not the current one, written by an earlier version, gets the current header line before the row, so its older rows keep their columns.
  */
 extern bool scheduler_log_append(const char *path, const scheduler_record *record);
 
@@ -213,7 +213,7 @@ extern bool scheduler_log_append(const char *path, const scheduler_record *recor
  */
 extern time_t scheduler_records_timeline_expiry(const scheduler_records *records, time_t now, double hours);
 
-/** Replace the finished records by the newest rows of the log file, at most the limit of the store (all with no limit), read from the end of the file, oldest first; a last line without a line feed and lines that are not valid rows are ignored. Returns the count read, 0 when the file is missing or empty.
+/** Replace the finished records by the newest rows of the log file, at most the limit of the store (all with no limit), read from the end of the file, oldest first; a last line without a line feed and lines that are not valid rows are ignored. A row has the columns of the nearest header line above it. Returns the count read, 0 when the file is missing or empty.
  */
 extern int scheduler_log_read_newest(const char *path, scheduler_records *records);
 

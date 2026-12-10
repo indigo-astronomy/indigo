@@ -161,8 +161,8 @@ class Client:
 def verify_files(root, cases):
 	"""Validate artifacts independently of the in-agent sequence state."""
 	results = []
-	expected_cases = {"batch_plain": "capture batch named=false", "batch_named": "capture batch named=true", "stream_plain": "capture stream named=false", "stream_named": "capture stream named=true", "header_present": "FITS custom header present", "header_removed": "FITS custom header removed"}
-	for prefix, minimum in (("batch_plain", 2), ("batch_named", 2), ("stream_plain", 3), ("stream_named", 3), ("header_present", 1), ("header_removed", 1)):
+	expected_cases = {"batch_plain": "capture batch named=false", "batch_named": "capture batch named=true", "stream_plain": "capture stream named=false", "stream_named": "capture stream named=true", "header_present": "FITS custom header present", "header_removed": "FITS custom header removed", "t/Subfolder Target/subfolder": "per-target subfolder under the storage root"}
+	for prefix, minimum in (("batch_plain", 2), ("batch_named", 2), ("stream_plain", 3), ("stream_named", 3), ("header_present", 1), ("header_removed", 1), ("t/Subfolder Target/subfolder", 1)):
 		if expected_cases[prefix] not in cases:
 			continue
 		files = list(root.glob(prefix + "*"))

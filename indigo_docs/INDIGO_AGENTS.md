@@ -212,7 +212,7 @@ The planner runs a body on the Scripting Agent after it loaded the embedded `Seq
 | `planner_task.estimate` | `true` when the body runs for an estimate |
 | `planner_task.ra`, `planner_task.dec` | the `@target` coordinates (hours, degrees), only with `@target` |
 
-The planner sets nothing on the Imager Agent: no object name, FITS keyword or folder, and it restores nothing after a run. A body labels its data with its own steps (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_directory()`), and must set up every other state it relies on (filter, binning, cooling) as well, because the previous execution may have changed it. A base folder or the meridian flip is best set once, in a `STARTUP` hook. FITS string values carry their own quotes.
+The planner sets nothing on the Imager Agent: no object name, FITS keyword or folder, and it restores nothing after a run. A body labels its data with its own steps (`set_object_name()`, `set_fits_header()`, `remove_fits_header()`, `set_subdirectory()`), and must set up every other state it relies on (filter, binning, cooling) as well, because the previous execution may have changed it. The storage root (`set_directory()`) or the meridian flip is best set once, in a `STARTUP` hook; a `set_directory()` step that changes the root while the planner controls the sequencer sends a warning, because the images under the previous root are no longer listed for download. FITS string values carry their own quotes.
 
 ### Example
 
@@ -230,7 +230,7 @@ An ordinary task: three executions at least an hour apart, retried once after a 
 
 var sequence = new Sequence(planner_task.name);
 sequence.set_object_name("M42");
-sequence.set_directory("/data/M42/" + planner_task.execution + "/");
+sequence.set_subdirectory("M42/" + planner_task.execution);
 sequence.set_fits_header("PLTASK", "'" + planner_task.task + "'");
 sequence.set_fits_header("PLEXEC", "'" + planner_task.execution + "'");
 sequence.precise_goto(5, planner_task.ra, planner_task.dec);

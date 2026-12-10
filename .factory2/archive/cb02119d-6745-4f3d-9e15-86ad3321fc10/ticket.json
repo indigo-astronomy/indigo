@@ -1,0 +1,963 @@
+{
+  "schema_version": 1,
+  "ticket_id": "cb02119d-6745-4f3d-9e15-86ad3321fc10",
+  "revision": 67,
+  "title": "indigo_agent_scheduler: the views and the history log no longer have a FOLDER column",
+  "description": "Owner decision (2026-12-09): remove the FOLDER column from the Scheduler Agent views again. Ticket 5bbe3e13 (commit 8fdb2ee0d on image_download) added FOLDER to the task list/plan/timeline/history row format (12 columns) and to the history log. It holds the unexpanded SUBDIR template (e.g. scheduler/%-N/M31), which does not name a real folder and misses a folder chosen by the task script (set_subdirectory/set_directory); a run's frames are already identified by the SCHTASK/SCHRUN/SCHNIGHT FITS headers, and the location is predictable from BASE and the task name or @folder. The column is not worth its cost.\n\nChange: return to the previous row format NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | REASON (11 columns) in every view and in HEADER; remove the record folder field, scheduler_record_set_folder and the FOLDER parsing; restore SCHEDULER_ROW_SIZE if it was only raised for FOLDER; history log: a log written by 5bbe3e13 has a '# <12-column header>' line and 12-column rows — decide with minimal code whether the reader keeps its multi-header support so such logs (only from the unreleased image_download branch) still read back, or whether the multi-header reader is removed with them (state the choice; nothing released ever wrote FOLDER). Keep everything else of 5bbe3e13: task folders in SUBDIR, relative BASE, migration of an absolute BASE, restore of DIR/SUBDIR/OBJECT after every run, the depth-limit docs, the two-server runner (without the FOLDER assertions). Bump the agent version.\n\nDocs: SCHEDULER.md, SCHEDULER_DATA_MODEL.md, INDIGO_SCHEDULER_GUIDE.md, PROPERTIES.md, PROPERTY_MANIPULATION.md — remove FOLDER from the row format, examples and descriptions (including the sentence that set_subdirectory replaces the task folder \"which the FOLDER column still names\").\n\nTests: undo the FOLDER expectations in test_agent_scheduler_records.c, test_agent_scheduler.c, run_scheduler_simulators.py and run_scheduler_two_servers.py while keeping their SUBDIR/DIR checks; all scheduler suites pass.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-09T16:34:02.326372Z",
+  "status": "closed",
+  "branch": "ticket/cb02119d-6745-4f3d-9e15-86ad3321fc10",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "image_download"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "0e7ee9bd-9501-486a-be1d-04bd0b55df57",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T16:34:15.411107Z",
+          "last_activity_at": "2026-12-09T18:30:02.600459Z",
+          "ended_at": "2026-12-09T18:30:02.600459Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 6947189.352,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T16:34:15.411107Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/cb02119d-6745-4f3d-9e15-86ad3321fc10"
+        },
+        {
+          "at": "2026-12-09T18:30:02.600459Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 6947189.352,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "e558f09f-d914-45ab-82e1-cbc9a93cf173",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "52690282-1ffa-4c60-bb6f-8b13b59e357e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T18:30:02.600516Z",
+          "last_activity_at": "2026-12-09T18:30:02.600530Z",
+          "ended_at": "2026-12-09T18:30:02.600530Z",
+          "outcome": {
+            "summary": "PASS. FOLDER column fully removed: COLUMN_FOLDER, column_names/current_layout back to 11, row snprintf, parse of folder, record.folder field, scheduler_record_set_folder (decl+def) and its only call in apply_context (exec.c) all gone; SCHEDULER_RECORD_COLUMNS 11, HEADER back to NIGHT..QUALITY | REASON, SCHEDULER_ROW_SIZE 1024. Net diff vs 8fdb2ee0d~1 of records.[ch] is now only the multi-header log reader and its doc comments; exec.c/commands.c/observe/internal keep SUBDIR folders, relative BASE, migrate_base, restore of DIR/SUBDIR/OBJECT; DATA FOLDER switch untouched. Version 0x0300004C -> 0x0300004D. Multi-header reader: scheduler_record_layout ignores the unknown FOLDER name so a 12-col header is a valid non-current layout (append adds one 11-col header line; rows read with REASON intact); an old 11-col log has the current header so no extra line (unit log_partial_last_line asserts '| SUCC\\n2026-11-12 | '); partial last line after a FOLDER header is ended before the new header (unit log_of_an_earlier_version). Integration history_from_the_log now writes a FOLDER log and asserts REASON=a | b, which would fail if the folder leaked into REASON. Docs: SCHEDULER.md, DATA_MODEL (11 columns, examples 10 separators, log Format text), guide ('first ten separators', examples), PROPERTIES (HISTORY HEADER without FOLDER), PROPERTY_MANIPULATION identical to pre-5bbe3e13 (+161 characters verified). Script check: every example row in the five docs has 10 separators except the intentionally truncated one. grep finds no FOLDER column remnants (only DATA FOLDER switch, @folder key, FOLDER_* kinds, LOG_HEADER_WITH_FOLDER test fixtures). Runner case 11 clears UNSAFE/SAFE hooks and deletes Shelter/Reopen with waits; two-server FOLDER assertions dropped. Reviewer ran: git diff --check clean, test_agent_scheduler_records all passed; relied on recorded simulators 13/13, agent-scheduler 291/291, two-servers 10/10. Minor: the case-11 cleanup runs only when its asserts pass (a failing case",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.014,
+          "tokens": null
+        },
+        {
+          "attempt_id": "0c00a704-4885-4872-b83b-0d45a6b53fd2",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-09T19:21:55.324965Z",
+          "last_activity_at": "2026-12-09T19:21:55.324990Z",
+          "ended_at": "2026-12-09T19:21:55.324990Z",
+          "outcome": {
+            "summary": "Reviewed b543b4c7d..4c5c43d81 (tree d3207db2fb): only indigo_test/integration/run_scheduler_simulators.py changed. Run.case: for cases without cleanup the recorded status/detail are identical (pass/'' or fail/str(error)); the new defaults status='fail', detail='' only matter when a non-Assertion/Timeout exception propagates, which never reaches results.append, as before. The snapshot is taken in the except branch before finally runs the cleanup. A cleanup exception is caught (Exception) and only turns a passing case into fail with detail 'cleanup: ...'; after a case failure or a propagating exception it is swallowed, so the case's detail and the original exception are preserved. Other exceptions still propagate after the cleanup has run; acceptable (a dead connection makes the cleanup fail fast via poll/sendall and is swallowed; KeyboardInterrupt is not caught by except Exception). unsafe_hold_cleanup is robust when the case failed early: change_text is fire-and-forget, the hooks-cleared predicate is true at once if the hooks were never set, DELETE_TASK of a missing task is rejected by the agent with an alert (no client exception), and the deleted-tasks predicate is true at once when no row exists; the agent processes the hooks change before the deletes, and a hook task still running gets begin_stop, at worst a 10 s timeout that is swallowed after a failure. Minor: a cleanup failure on a passing case is recorded without a snapshot (results_snapshot is None), acceptable. Style matches the file (tabs, comment lines). test-scheduler-simulators passed on d3207db2fb: 13 passed, case 11 'unsafe weather holds the scheduler and the hooks run' PASS.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T18:30:02.600516Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T18:30:02.600530Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "PASS. FOLDER column fully removed: COLUMN_FOLDER, column_names/current_layout back to 11, row snprintf, parse of folder, record.folder field, scheduler_record_set_folder (decl+def) and its only call in apply_context (exec.c) all gone; SCHEDULER_RECORD_COLUMNS 11, HEADER back to NIGHT..QUALITY | REASON, SCHEDULER_ROW_SIZE 1024. Net diff vs 8fdb2ee0d~1 of records.[ch] is now only the multi-header log reader and its doc comments; exec.c/commands.c/observe/internal keep SUBDIR folders, relative BASE, migrate_base, restore of DIR/SUBDIR/OBJECT; DATA FOLDER switch untouched. Version 0x0300004C -> 0x0300004D. Multi-header reader: scheduler_record_layout ignores the unknown FOLDER name so a 12-col header is a valid non-current layout (append adds one 11-col header line; rows read with REASON intact); an old 11-col log has the current header so no extra line (unit log_partial_last_line asserts '| SUCC\\n2026-11-12 | '); partial last line after a FOLDER header is ended before the new header (unit log_of_an_earlier_version). Integration history_from_the_log now writes a FOLDER log and asserts REASON=a | b, which would fail if the folder leaked into REASON. Docs: SCHEDULER.md, DATA_MODEL (11 columns, examples 10 separators, log Format text), guide ('first ten separators', examples), PROPERTIES (HISTORY HEADER without FOLDER), PROPERTY_MANIPULATION identical to pre-5bbe3e13 (+161 characters verified). Script check: every example row in the five docs has 10 separators except the intentionally truncated one. grep finds no FOLDER column remnants (only DATA FOLDER switch, @folder key, FOLDER_* kinds, LOG_HEADER_WITH_FOLDER test fixtures). Runner case 11 clears UNSAFE/SAFE hooks and deletes Shelter/Reopen with waits; two-server FOLDER assertions dropped. Reviewer ran: git diff --check clean, test_agent_scheduler_records all passed; relied on recorded simulators 13/13, agent-scheduler 291/291, two-servers 10/10. Minor: the case-11 cleanup runs only when its asserts pass (a failing case"
+        },
+        {
+          "at": "2026-12-09T19:21:55.324965Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T19:21:55.324990Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Reviewed b543b4c7d..4c5c43d81 (tree d3207db2fb): only indigo_test/integration/run_scheduler_simulators.py changed. Run.case: for cases without cleanup the recorded status/detail are identical (pass/'' or fail/str(error)); the new defaults status='fail', detail='' only matter when a non-Assertion/Timeout exception propagates, which never reaches results.append, as before. The snapshot is taken in the except branch before finally runs the cleanup. A cleanup exception is caught (Exception) and only turns a passing case into fail with detail 'cleanup: ...'; after a case failure or a propagating exception it is swallowed, so the case's detail and the original exception are preserved. Other exceptions still propagate after the cleanup has run; acceptable (a dead connection makes the cleanup fail fast via poll/sendall and is swallowed; KeyboardInterrupt is not caught by except Exception). unsafe_hold_cleanup is robust when the case failed early: change_text is fire-and-forget, the hooks-cleared predicate is true at once if the hooks were never set, DELETE_TASK of a missing task is rejected by the agent with an alert (no client exception), and the deleted-tasks predicate is true at once when no row exists; the agent processes the hooks change before the deletes, and a hook task still running gets begin_stop, at worst a 10 s timeout that is swallowed after a failure. Minor: a cleanup failure on a passing case is recorded without a snapshot (results_snapshot is None), acceptable. Style matches the file (tabs, comment lines). test-scheduler-simulators passed on d3207db2fb: 13 passed, case 11 'unsafe weather holds the scheduler and the hooks run' PASS."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed b543b4c7d..4c5c43d81 (tree d3207db2fb): only indigo_test/integration/run_scheduler_simulators.py changed. Run.case: for cases without cleanup the recorded status/detail are identical (pass/'' or fail/str(error)); the new defaults status='fail', detail='' only matter when a non-Assertion/Timeout exception propagates, which never reaches results.append, as before. The snapshot is taken in the except branch before finally runs the cleanup. A cleanup exception is caught (Exception) and only turns a passing case into fail with detail 'cleanup: ...'; after a case failure or a propagating exception it is swallowed, so the case's detail and the original exception are preserved. Other exceptions still propagate after the cleanup has run; acceptable (a dead connection makes the cleanup fail fast via poll/sendall and is swallowed; KeyboardInterrupt is not caught by except Exception). unsafe_hold_cleanup is robust when the case failed early: change_text is fire-and-forget, the hooks-cleared predicate is true at once if the hooks were never set, DELETE_TASK of a missing task is rejected by the agent with an alert (no client exception), and the deleted-tasks predicate is true at once when no row exists; the agent processes the hooks change before the deletes, and a hook task still running gets begin_stop, at worst a 10 s timeout that is swallowed after a failure. Minor: a cleanup failure on a passing case is recorded without a snapshot (results_snapshot is None), acceptable. Style matches the file (tabs, comment lines). test-scheduler-simulators passed on d3207db2fb: 13 passed, case 11 'unsafe weather holds the scheduler and the hooks run' PASS.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 0.039,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "7777e8ac-3732-4e97-9f2e-1be26079d216",
+      "event": "ticket/created",
+      "at": "2026-12-09T16:34:02.327746Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "772769b3-64d0-41ff-9d57-22b259fb1c1e",
+      "event": "ticket/confirmed",
+      "at": "2026-12-09T16:34:06.064550Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "90a7e04f-ea81-486d-932d-c96849e91501",
+      "event": "task/progress",
+      "at": "2026-12-09T16:34:15.411199Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Implementation started on branch ticket/cb02119d-6745-4f3d-9e15-86ad3321fc10"
+    },
+    {
+      "event_id": "33a9d52e-4079-42e6-aec1-7323d8fc467b",
+      "event": "ticket/started",
+      "at": "2026-12-09T16:34:15.411850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/cb02119d-6745-4f3d-9e15-86ad3321fc10",
+      "base": "image_download"
+    },
+    {
+      "event_id": "7aa4ab59-60aa-4a28-b6a6-48c2cb72d2af",
+      "event": "task/progress",
+      "at": "2026-12-09T16:34:31.490113Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Implementer started",
+      "attempt_id": "0e7ee9bd-9501-486a-be1d-04bd0b55df57",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "125f6513-27f6-401b-b3a4-54f98480df3c",
+      "event": "task/progress",
+      "at": "2026-12-09T16:35:21.379875Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Removing FOLDER from the record, row format and exec code of the Scheduler Agent"
+    },
+    {
+      "event_id": "6dce315d-a5cc-45ce-8251-da6984c75bf6",
+      "event": "task/progress",
+      "at": "2026-12-09T16:35:47.134976Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Undoing the FOLDER expectations in the scheduler unit and integration tests"
+    },
+    {
+      "event_id": "2ad4b772-160e-44f4-b013-bae919633c47",
+      "event": "task/progress",
+      "at": "2026-12-09T16:37:01.885734Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Removing FOLDER from the scheduler documentation"
+    },
+    {
+      "event_id": "b22f67c4-aacc-4b7c-bcf9-e878fe18a6c9",
+      "event": "task/progress",
+      "at": "2026-12-09T16:38:19.311019Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7382ec3a-06ce-49f6-8dc2-db13eaf512e2",
+      "event": "task/progress",
+      "at": "2026-12-09T16:38:19.430817Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "571c9510-b8be-4bbb-916b-3093da33ed21",
+      "event": "task/progress",
+      "at": "2026-12-09T16:38:19.436685Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0676b415-6957-4170-a374-51a9253f25e2",
+      "event": "task/progress",
+      "at": "2026-12-09T16:45:56.669530Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "ef644480-5576-435c-bce8-9995644a8442",
+      "event": "check/passed",
+      "at": "2026-12-09T16:45:56.674799Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "22528c15-2ae9-41dc-ae8c-898d351b32bf",
+      "event": "task/progress",
+      "at": "2026-12-09T16:47:45.243244Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Running make -C indigo_test test-agent-scheduler through flow check"
+    },
+    {
+      "event_id": "52750ba5-2a53-4b87-947d-78699504c33f",
+      "event": "task/progress",
+      "at": "2026-12-09T16:47:48.354834Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "9fcca8e5-9438-4cab-a062-d694c3ee8bf6",
+      "event": "task/progress",
+      "at": "2026-12-09T16:47:48.377255Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "93d1f3fc-8dd9-4758-99d6-b3b6541bbd5b",
+      "event": "check/failed",
+      "at": "2026-12-09T16:47:48.382267Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "175b2da9-1532-4810-b8df-820c72dc93d7",
+      "event": "task/progress",
+      "at": "2026-12-09T16:51:21.885320Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "573f8554-ea31-4319-8bec-80758f9c3799",
+      "event": "task/progress",
+      "at": "2026-12-09T16:57:46.996736Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 started: make -C indigo_test test-agent-scheduler"
+    },
+    {
+      "event_id": "61728323-0304-4d2e-821c-23ab48f01bac",
+      "event": "task/progress",
+      "at": "2026-12-09T17:00:46.391051Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "4e747ffb-b9eb-4f47-ba6d-6c5d58c271cf",
+      "event": "check/passed",
+      "at": "2026-12-09T17:00:46.397647Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "d419fc37-6bee-4ad5-9845-b266f1081d1d",
+      "event": "task/progress",
+      "at": "2026-12-09T17:06:32.553326Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "3a79fd90-ead2-4535-8a39-fe722870dc68",
+      "event": "check/passed",
+      "at": "2026-12-09T17:06:32.559191Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "18a1b516-f00b-440d-af34-bd0022874221",
+      "event": "task/progress",
+      "at": "2026-12-09T17:06:38.003752Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Building indigo_server, tools and the simulator drivers for the scheduler runners"
+    },
+    {
+      "event_id": "afb456eb-630a-42d0-899e-f386ede8bec4",
+      "event": "task/progress",
+      "at": "2026-12-09T17:07:10.146493Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Running the scheduler simulator runner through flow check"
+    },
+    {
+      "event_id": "340f31a3-5079-4e07-9d0a-25a6d4546544",
+      "event": "task/progress",
+      "at": "2026-12-09T17:07:10.327751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 started: make -C indigo_test test-scheduler-simulators"
+    },
+    {
+      "event_id": "1e8b7861-25b4-452d-b81c-dfd7e3dbf33b",
+      "event": "task/progress",
+      "at": "2026-12-09T17:11:06.919189Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 failed: exit code 2"
+    },
+    {
+      "event_id": "561104bb-207f-48df-baf1-4c257f187dfd",
+      "event": "check/failed",
+      "at": "2026-12-09T17:11:06.926674Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+      "checks": "command-1 FAILED"
+    },
+    {
+      "event_id": "d213073a-fac8-4048-a01a-ce85f483aeb1",
+      "event": "task/progress",
+      "at": "2026-12-09T17:11:40.032510Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Simulator case 12 fails in fresh_start after case 11 left hook tasks; running it alone"
+    },
+    {
+      "event_id": "829c2f51-51b9-45de-8bc7-75bb71e82595",
+      "event": "task/progress",
+      "at": "2026-12-09T17:11:40.212120Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 started: SCHEDULER_SIMULATORS_ONLY='task folder is a subfolder of the Imager Agent folder' make -C indigo_test test-scheduler-simulators"
+    },
+    {
+      "event_id": "fa8d0beb-c684-4e8e-9b92-3d4ae4c6f577",
+      "event": "task/progress",
+      "at": "2026-12-09T17:11:43.192563Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "9e26022d-4cbc-4255-896a-70a993476ca3",
+      "event": "check/passed",
+      "at": "2026-12-09T17:11:43.200732Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "d201c6cd-ae98-4f29-a262-b8034648f4c4",
+      "event": "task/progress",
+      "at": "2026-12-09T17:11:49.654621Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Running make -C indigo_test test-scheduler-two-servers through flow check"
+    },
+    {
+      "event_id": "c1a74249-bf63-42cd-be2b-828b6bbb259f",
+      "event": "task/progress",
+      "at": "2026-12-09T17:11:49.832411Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 started: make -C indigo_test test-scheduler-two-servers"
+    },
+    {
+      "event_id": "e8975a30-bad3-4788-9b1a-55ec9bcaebaf",
+      "event": "task/progress",
+      "at": "2026-12-09T17:13:42.952186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "775eaae7-0d01-45f9-8c93-9004be6366ee",
+      "event": "check/passed",
+      "at": "2026-12-09T17:13:42.958735Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "2818381e-0c59-47d4-b945-827ee90bfa6a",
+      "event": "task/progress",
+      "at": "2026-12-09T17:13:52.141054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Implementation done: checks pass except a pre-existing simulator case-order failure, reported"
+    },
+    {
+      "event_id": "e9b4c69d-e8fb-480e-b1f1-4fbce7718163",
+      "event": "ticket/note",
+      "at": "2026-12-09T18:11:44.335077Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): fix here: the scheduler simulator runner case 11 (unsafe hold) leaves its hook-class tasks Shelter and Reopen, which DELETE_ALL keeps, so case 12 times out in fresh_start in the full run; case 11 deletes its hook tasks at its end (test-only change, introduced with 5bbe3e13). Rerun the full simulator runner.",
+      "tokens": null
+    },
+    {
+      "event_id": "20dde436-5886-40aa-bb60-ba462a711cc4",
+      "event": "task/progress",
+      "at": "2026-12-09T18:11:48.239833Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Case 11 of the simulator runner deletes its hook tasks Shelter and Reopen"
+    },
+    {
+      "event_id": "53b9eaa6-2914-4c49-8398-44ff706db30a",
+      "event": "task/progress",
+      "at": "2026-12-09T18:12:11.316456Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Running the full scheduler simulator runner through flow check"
+    },
+    {
+      "event_id": "343649bc-1b7f-4994-92e2-bdf62680751a",
+      "event": "task/progress",
+      "at": "2026-12-09T18:12:16.428730Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 started: make -C indigo_test test-scheduler-simulators"
+    },
+    {
+      "event_id": "b9367817-898e-4892-b154-776f1e65b0b4",
+      "event": "task/progress",
+      "at": "2026-12-09T18:16:06.792575Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "500c0eb1-8578-4725-85cf-d67134ecdba5",
+      "event": "check/passed",
+      "at": "2026-12-09T18:16:06.820157Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b543b4c7d28caaa7d0bb457c546bad00179b871b",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "ba6aca28-eb0e-4c16-955a-6387ff568590",
+      "event": "task/progress",
+      "at": "2026-12-09T18:16:14.173869Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Full simulator runner passed 13/13; running plain flow check"
+    },
+    {
+      "event_id": "db526e3e-ebc0-4a86-bdfb-97e8f1cffddc",
+      "event": "task/progress",
+      "at": "2026-12-09T18:16:14.366401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "06bd7f9d-64c6-4660-854b-baf64e507f1e",
+      "event": "task/progress",
+      "at": "2026-12-09T18:16:14.487903Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "ea74050e-1239-4175-b66b-7b14c3a088d7",
+      "event": "task/progress",
+      "at": "2026-12-09T18:16:14.493488Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "e806b2ad-6f47-4d11-b912-4827989185b2",
+      "event": "task/progress",
+      "at": "2026-12-09T18:22:48.857602Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "cd499695-b53c-45be-bc20-d980a77d5ed4",
+      "event": "check/passed",
+      "at": "2026-12-09T18:22:48.863274Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "b543b4c7d28caaa7d0bb457c546bad00179b871b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "1aa57704-61fb-4664-bd76-08508ed3acd4",
+      "event": "task/progress",
+      "at": "2026-12-09T18:22:55.536040Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Runner fix done: simulators 13/13 and plain flow check passed on tree 4ce10794"
+    },
+    {
+      "event_id": "40353a45-78e4-4de0-ad2b-4f92c8026bc7",
+      "event": "task/progress",
+      "at": "2026-12-09T18:28:12.283089Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Reviewer started",
+      "attempt_id": "0e7ee9bd-9501-486a-be1d-04bd0b55df57",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4345a815-5b10-406d-8a2d-bb810ca872d8",
+      "event": "task/progress",
+      "at": "2026-12-09T18:29:27.599816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "dea8f68c-22d6-4016-a34e-028f15622385",
+      "text": "Code/doc review done, running unit tests and whitespace check in the worktree",
+      "attempt_id": "0e7ee9bd-9501-486a-be1d-04bd0b55df57",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "83c3160a-ac22-4a20-91de-3652295a1054",
+      "event": "task/progress",
+      "at": "2026-12-09T18:30:02.600613Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e558f09f-d914-45ab-82e1-cbc9a93cf173",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3c67b4ba-9f5e-4104-9967-7ff1fa8617c0",
+      "event": "review/passed",
+      "at": "2026-12-09T18:30:02.601387Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e558f09f-d914-45ab-82e1-cbc9a93cf173",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "b543b4c7d28caaa7d0bb457c546bad00179b871b"
+    },
+    {
+      "event_id": "aeddd428-151c-420e-945e-c0a18e002367",
+      "event": "ticket/note",
+      "at": "2026-12-09T19:16:17.604408Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): (1) note: a 5bbe3e13 history log row longer than 1023 bytes is skipped when read, since SCHEDULER_ROW_SIZE is back to 1024 (unreleased branch only); (2) fix here: run_scheduler_simulators.py case 11 cleans up its hooks and the Shelter/Reopen tasks in a finally block, so the cleanup also runs when case 11 fails.",
+      "tokens": null
+    },
+    {
+      "event_id": "c34ec1aa-387e-4841-8e77-5636baf2078f",
+      "event": "task/progress",
+      "at": "2026-12-09T19:16:21.010425Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Moving the case 11 hook cleanup into a finally block"
+    },
+    {
+      "event_id": "9c28d5e8-814d-4ca0-8e7a-47585ec9b610",
+      "event": "task/progress",
+      "at": "2026-12-09T19:16:58.161323Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running the full scheduler simulator runner through flow check"
+    },
+    {
+      "event_id": "a87bea33-7146-4d48-865b-2ea75890eadf",
+      "event": "task/progress",
+      "at": "2026-12-09T19:16:58.419800Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_test test-scheduler-simulators"
+    },
+    {
+      "event_id": "a1d38adf-a767-419a-a29a-0d1888bd9589",
+      "event": "task/progress",
+      "at": "2026-12-09T19:20:49.333374Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "3c4da18e-1aa3-451c-86ce-a5ff0ce408e9",
+      "event": "check/passed",
+      "at": "2026-12-09T19:20:49.353751Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4c5c43d8101fdba08a83fa77fa0222ad49be2254",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "797e12c0-280e-48b5-8cc3-eaeb74d583f9",
+      "event": "task/progress",
+      "at": "2026-12-09T19:20:55.916135Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Simulators 13/13 with the case cleanup; running plain flow check"
+    },
+    {
+      "event_id": "2855a440-b1dd-44a1-a8ed-b8d45fba99e5",
+      "event": "task/progress",
+      "at": "2026-12-09T19:20:56.106831Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "6af9a8b7-4174-4b71-93c6-868d33ef2821",
+      "event": "task/progress",
+      "at": "2026-12-09T19:20:56.179319Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0d0548db-30fa-4211-ad5a-e329c47f70ee",
+      "event": "task/progress",
+      "at": "2026-12-09T19:20:56.185135Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "6d5dcc7e-3a10-43be-9623-dd2d9216d936",
+      "event": "task/progress",
+      "at": "2026-12-09T19:21:16.056659Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e558f09f-d914-45ab-82e1-cbc9a93cf173",
+      "text": "Review of the case 11 cleanup started",
+      "attempt_id": "52690282-1ffa-4c60-bb6f-8b13b59e357e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c44821cd-8f7f-4c92-b061-5a20a85da3f8",
+      "event": "task/progress",
+      "at": "2026-12-09T19:21:55.325062Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e558f09f-d914-45ab-82e1-cbc9a93cf173",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "8baa6572-f04e-4028-8422-13eda8b9bdfc",
+      "event": "review/passed",
+      "at": "2026-12-09T19:21:55.325890Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "e558f09f-d914-45ab-82e1-cbc9a93cf173",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4c5c43d8101fdba08a83fa77fa0222ad49be2254"
+    },
+    {
+      "event_id": "a88bd3aa-2d7a-4a6a-aa89-9d947790f865",
+      "event": "ticket/note",
+      "at": "2026-12-09T19:24:47.142921Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): dropped: a cleanup failure on a passing case is recorded without the failure snapshot; after a case 11 failure a still running hook task may take up to 10 s to clear (timeout swallowed).",
+      "tokens": null
+    },
+    {
+      "event_id": "0306fdf2-c741-4594-96ed-9a1bb77db488",
+      "event": "ticket/closed",
+      "at": "2026-12-09T19:24:47.592563Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-09T19:24:47.592533Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e0e7789f7e96ae15b9145a777f47ac8401935559"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "image_download",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+        "tree": "02d951813bfca95216e4aa52c27a9c2f755cfe14",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T16:38:19.429858Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/cb02119d-6745-4f3d-9e15-86ad3321fc10/02d951813bfc-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+        "tree": "02d951813bfca95216e4aa52c27a9c2f755cfe14",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T16:45:56.668599Z",
+        "duration_s": 457.2,
+        "log": "/tmp/factory-flow/cb02119d-6745-4f3d-9e15-86ad3321fc10/02d951813bfc-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-scheduler-two-servers",
+        "commit": "3c55069acc1b75cd54ec69aab0a7b941ee225000",
+        "tree": "02d951813bfca95216e4aa52c27a9c2f755cfe14",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T17:13:42.950064Z",
+        "duration_s": 113.1,
+        "log": "/tmp/factory-flow/cb02119d-6745-4f3d-9e15-86ad3321fc10/02d951813bfc-command-1.log"
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-scheduler-simulators",
+        "commit": "b543b4c7d28caaa7d0bb457c546bad00179b871b",
+        "tree": "4ce10794362ecfe7a3c0cce755e7be9b309bfaa8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T18:16:06.791604Z",
+        "duration_s": 230.4,
+        "log": "/tmp/factory-flow/cb02119d-6745-4f3d-9e15-86ad3321fc10/4ce10794362e-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "b543b4c7d28caaa7d0bb457c546bad00179b871b",
+        "tree": "4ce10794362ecfe7a3c0cce755e7be9b309bfaa8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T18:16:14.486847Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/cb02119d-6745-4f3d-9e15-86ad3321fc10/4ce10794362e-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "b543b4c7d28caaa7d0bb457c546bad00179b871b",
+        "tree": "4ce10794362ecfe7a3c0cce755e7be9b309bfaa8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T18:22:48.856134Z",
+        "duration_s": 394.4,
+        "log": "/tmp/factory-flow/cb02119d-6745-4f3d-9e15-86ad3321fc10/4ce10794362e-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test test-scheduler-simulators",
+        "commit": "4c5c43d8101fdba08a83fa77fa0222ad49be2254",
+        "tree": "d3207db2fb72041a2e52838b4c9a22564da33f9b",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T19:20:49.327627Z",
+        "duration_s": 230.9,
+        "log": "/tmp/factory-flow/cb02119d-6745-4f3d-9e15-86ad3321fc10/d3207db2fb72-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "PASS. FOLDER column fully removed: COLUMN_FOLDER, column_names/current_layout back to 11, row snprintf, parse of folder, record.folder field, scheduler_record_set_folder (decl+def) and its only call in apply_context (exec.c) all gone; SCHEDULER_RECORD_COLUMNS 11, HEADER back to NIGHT..QUALITY | REASON, SCHEDULER_ROW_SIZE 1024. Net diff vs 8fdb2ee0d~1 of records.[ch] is now only the multi-header log reader and its doc comments; exec.c/commands.c/observe/internal keep SUBDIR folders, relative BASE, migrate_base, restore of DIR/SUBDIR/OBJECT; DATA FOLDER switch untouched. Version 0x0300004C -> 0x0300004D. Multi-header reader: scheduler_record_layout ignores the unknown FOLDER name so a 12-col header is a valid non-current layout (append adds one 11-col header line; rows read with REASON intact); an old 11-col log has the current header so no extra line (unit log_partial_last_line asserts '| SUCC\\n2026-11-12 | '); partial last line after a FOLDER header is ended before the new header (unit log_of_an_earlier_version). Integration history_from_the_log now writes a FOLDER log and asserts REASON=a | b, which would fail if the folder leaked into REASON. Docs: SCHEDULER.md, DATA_MODEL (11 columns, examples 10 separators, log Format text), guide ('first ten separators', examples), PROPERTIES (HISTORY HEADER without FOLDER), PROPERTY_MANIPULATION identical to pre-5bbe3e13 (+161 characters verified). Script check: every example row in the five docs has 10 separators except the intentionally truncated one. grep finds no FOLDER column remnants (only DATA FOLDER switch, @folder key, FOLDER_* kinds, LOG_HEADER_WITH_FOLDER test fixtures). Runner case 11 clears UNSAFE/SAFE hooks and deletes Shelter/Reopen with waits; two-server FOLDER assertions dropped. Reviewer ran: git diff --check clean, test_agent_scheduler_records all passed; relied on recorded simulators 13/13, agent-scheduler 291/291, two-servers 10/10. Minor: the case-11 cleanup runs only when its asserts pass (a failing case 11 can still cascade into case 12).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "b543b4c7d28caaa7d0bb457c546bad00179b871b",
+        "tree": "4ce10794362ecfe7a3c0cce755e7be9b309bfaa8",
+        "at": "2026-12-09T18:30:02.600437Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed b543b4c7d..4c5c43d81 (tree d3207db2fb): only indigo_test/integration/run_scheduler_simulators.py changed. Run.case: for cases without cleanup the recorded status/detail are identical (pass/'' or fail/str(error)); the new defaults status='fail', detail='' only matter when a non-Assertion/Timeout exception propagates, which never reaches results.append, as before. The snapshot is taken in the except branch before finally runs the cleanup. A cleanup exception is caught (Exception) and only turns a passing case into fail with detail 'cleanup: ...'; after a case failure or a propagating exception it is swallowed, so the case's detail and the original exception are preserved. Other exceptions still propagate after the cleanup has run; acceptable (a dead connection makes the cleanup fail fast via poll/sendall and is swallowed; KeyboardInterrupt is not caught by except Exception). unsafe_hold_cleanup is robust when the case failed early: change_text is fire-and-forget, the hooks-cleared predicate is true at once if the hooks were never set, DELETE_TASK of a missing task is rejected by the agent with an alert (no client exception), and the deleted-tasks predicate is true at once when no row exists; the agent processes the hooks change before the deletes, and a hook task still running gets begin_stop, at worst a 10 s timeout that is swallowed after a failure. Minor: a cleanup failure on a passing case is recorded without a snapshot (results_snapshot is None), acceptable. Style matches the file (tabs, comment lines). test-scheduler-simulators passed on d3207db2fb: 13 passed, case 11 'unsafe weather holds the scheduler and the hooks run' PASS.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "4c5c43d8101fdba08a83fa77fa0222ad49be2254",
+        "tree": "d3207db2fb72041a2e52838b4c9a22564da33f9b",
+        "at": "2026-12-09T19:21:55.324940Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-09T18:11:44.334415Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): fix here: the scheduler simulator runner case 11 (unsafe hold) leaves its hook-class tasks Shelter and Reopen, which DELETE_ALL keeps, so case 12 times out in fresh_start in the full run; case 11 deletes its hook tasks at its end (test-only change, introduced with 5bbe3e13). Rerun the full simulator runner.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T19:16:17.603569Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): (1) note: a 5bbe3e13 history log row longer than 1023 bytes is skipped when read, since SCHEDULER_ROW_SIZE is back to 1024 (unreleased branch only); (2) fix here: run_scheduler_simulators.py case 11 cleans up its hooks and the Shelter/Reopen tasks in a finally block, so the cleanup also runs when case 11 fails.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T19:24:47.142037Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): dropped: a cleanup failure on a passing case is recorded without the failure snapshot; after a case 11 failure a still running hook task may take up to 10 s to clear (timeout swallowed).",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e0e7789f7e96ae15b9145a777f47ac8401935559",
+      "tree": "d3207db2fb72041a2e52838b4c9a22564da33f9b",
+      "base": "image_download",
+      "at": "2026-12-09T19:24:47.359547Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-09T16:34:02.326372Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-09T16:34:06.064515Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 6947189.391,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 3
+    }
+  },
+  "journal": {
+    "entries": 73,
+    "sha256": "e88fb390dc3d5cf4e6e429f4a3ef0bb368ba53da9bd6159c7c8eb63b96dc268b"
+  }
+}

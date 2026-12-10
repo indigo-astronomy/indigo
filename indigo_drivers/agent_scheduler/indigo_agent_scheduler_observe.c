@@ -356,9 +356,12 @@ void scheduler_observe_property(scheduler_observed *observed, indigo_property *p
 	if (!strcmp(property->device, observed->agents[ROLE_IMAGER]) && !strcmp(property->name, CCD_LOCAL_MODE_PROPERTY_NAME)) {
 		indigo_item *dir = indigo_get_item(property, CCD_LOCAL_MODE_DIR_ITEM_NAME);
 		indigo_item *object = indigo_get_item(property, CCD_LOCAL_MODE_OBJECT_ITEM_NAME);
+		indigo_item *subdir = indigo_get_item(property, CCD_LOCAL_MODE_SUBDIR_ITEM_NAME);
 		if (dir && object) {
 			INDIGO_COPY_VALUE(observed->imager_dir, indigo_get_text_item_value(dir));
 			INDIGO_COPY_VALUE(observed->imager_object, indigo_get_text_item_value(object));
+			INDIGO_COPY_VALUE(observed->imager_subdir, subdir ? indigo_get_text_item_value(subdir) : "");
+			observed->imager_has_subdir = subdir != NULL;
 			observed->imager_known = true;
 		}
 	}

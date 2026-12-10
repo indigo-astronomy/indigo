@@ -27,6 +27,8 @@
 #include <indigo/indigo_ccd_driver.h>
 #include <indigo/indigo_platesolver.h>
 #include <indigo/indigo_filter.h>
+#include <indigo/indigo_xml.h>
+#include <indigo/indigo_driver_xml.h>
 #include <indigo_drivers/agent_imager/indigo_agent_imager.h>
 #include <indigo_drivers/ccd_simulator/indigo_ccd_simulator.h>
 #include "../test_runner.h"
@@ -846,6 +848,378 @@ static void download_listing_payload_delete(void) {
 	ASSERT_TRUE(value(AGENT, "AGENT_IMAGER_DISK_USAGE", "TOTAL") > 0);
 }
 
+// The agent rebuilds its download list while it snoops a mirrored camera property, inside the same bus publication that
+// reached this client. A change request takes the bus lock only after that publication has ended.
+static void finish_publication(void) {
+	indigo_change_switch_property_1(&client, "No such device", "NO_SUCH_PROPERTY", "NO_SUCH_ITEM", true);
+}
+
+static bool listed(const char *name) {
+	indigo_property *p = snapshot(AGENT, "AGENT_IMAGER_DOWNLOAD_FILES");
+	bool result = false;
+	for (int i = 1; p && i < p->count; i++) {
+		result = result || !strcmp(p->items[i].name, name);
+	}
+	indigo_release_property(p);
+	return result;
+}
+
+static bool wait_listed(const char *name) {
+	double deadline = indigo_monotonic_time() + 20;
+	while (indigo_monotonic_time() < deadline) {
+		if (listed(name)) {
+			return true;
+		}
+		indigo_usleep(1000);
+	}
+	fprintf(stderr, "Timeout: '%s' is not listed for download\n", name);
+	return false;
+}
+
+static bool not_listed(const char *name) {
+	finish_publication();
+	if (listed(name)) {
+		fprintf(stderr, "'%s' is listed for download\n", name);
+		return false;
+	}
+	return true;
+}
+
+// Writes root + name, creating the folders of the relative name.
+static bool write_tree_file(const char *root, const char *name, const char *payload) {
+	char path[1024];
+	snprintf(path, sizeof(path), "%s%s", root, name);
+	for (char *c = path + strlen(root); *c; c++) {
+		if (*c == '/') {
+			*c = '\0';
+			REQUIRE(mkdir(path, 0755) == 0 || errno == EEXIST);
+			*c = '/';
+		}
+	}
+	FILE *file = fopen(path, "wb");
+	REQUIRE(file != NULL);
+	size_t size = strlen(payload) + 1;
+	REQUIRE(fwrite(payload, 1, size, file) == size);
+	fclose(file);
+	return true;
+}
+
+static bool tree_path_exists(const char *root, const char *name) {
+	char path[1024];
+	snprintf(path, sizeof(path), "%s%s", root, name);
+	return access(path, F_OK) == 0;
+}
+
+static void download_tree_relative_names(void) {
+	ASSERT_TRUE(connect_camera());
+	char root[512], absolute[1024];
+	snprintf(root, sizeof(root), "%s/images/", config_folder);
+	ASSERT_TRUE(mkdir(root, 0755) == 0);
+	const char payload[] = "INDIGO tree image payload";
+	_Static_assert(sizeof(payload) <= sizeof(((observation *)0)->blob_prefix), "payload must fit the captured blob prefix");
+	ASSERT_TRUE(write_tree_file(root, "top.fits", "top"));
+	ASSERT_TRUE(write_tree_file(root, "a/b/x.fits", payload));
+	ASSERT_TRUE(write_tree_file(root, ".hidden/h.fits", "hidden"));
+	ASSERT_TRUE(write_tree_file(root, "z/1/2/3/shallow.fits", "depth 4"));
+	ASSERT_TRUE(write_tree_file(root, "z/1/2/3/4/deep.fits", "depth 5"));
+	snprintf(absolute, sizeof(absolute), "%slink", root);
+	ASSERT_TRUE(symlink("a", absolute) == 0);
+	// a new DIR rescans the tree: relative names with '/', no hidden folder, no linked folder, at most 4 folders deep
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "DIR", root, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_listed("top.fits"));
+	ASSERT_TRUE(wait_listed("a/b/x.fits"));
+	ASSERT_TRUE(wait_listed("z/1/2/3/shallow.fits"));
+	ASSERT_TRUE(not_listed(".hidden/h.fits"));
+	ASSERT_TRUE(not_listed("link/b/x.fits"));
+	ASSERT_TRUE(not_listed("z/1/2/3/4/deep.fits"));
+	// a listed relative name downloads its file
+	ASSERT_TRUE(txt(AGENT, "AGENT_IMAGER_DOWNLOAD_FILE", "FILE", "a/b/x.fits", INDIGO_OK_STATE));
+	pthread_mutex_lock(&cache_mutex);
+	observation *entry = find(AGENT, "AGENT_IMAGER_DOWNLOAD_IMAGE");
+	bool matches = entry && entry->blob_size == sizeof(payload) && !memcmp(entry->blob_prefix, payload, sizeof(payload));
+	pthread_mutex_unlock(&cache_mutex);
+	ASSERT_TRUE(matches);
+	// absolute names and names with a '..' segment are refused
+	snprintf(absolute, sizeof(absolute), "%stop.fits", root);
+	const char *refused[] = { absolute, "/top.fits", "a/../top.fits", "../images/top.fits", "a/b/../../top.fits" };
+	for (int i = 0; i < ARRAY_SIZE(refused); i++) {
+		ASSERT_TRUE(txt(AGENT, "AGENT_IMAGER_DOWNLOAD_FILE", "FILE", refused[i], INDIGO_ALERT_STATE));
+		ASSERT_TRUE(txt(AGENT, "AGENT_IMAGER_DELETE_FILE", "FILE", refused[i], INDIGO_ALERT_STATE));
+	}
+	ASSERT_TRUE(tree_path_exists(root, "top.fits"));
+	// OBJECT and PREFIX changes don't rescan, REFRESH does
+	ASSERT_TRUE(write_tree_file(root, "late.fits", "late"));
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "OBJECT", "M31", INDIGO_OK_STATE));
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "PREFIX", "new_XXX", INDIGO_OK_STATE));
+	ASSERT_TRUE(not_listed("late.fits"));
+	ASSERT_TRUE(listed("a/b/x.fits"));
+	ASSERT_TRUE(sw(AGENT, "AGENT_IMAGER_DOWNLOAD_FILES", "REFRESH", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_listed("late.fits"));
+	// names are relative to the new DIR
+	char subfolder[1024];
+	snprintf(subfolder, sizeof(subfolder), "%sa/", root);
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "DIR", subfolder, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_listed("b/x.fits"));
+	ASSERT_TRUE(not_listed("top.fits"));
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "DIR", root, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_listed("a/b/x.fits"));
+	// a saved frame is added to the list without a rescan
+	ASSERT_TRUE(write_tree_file(root, "sneak.fits", "sneak"));
+	ASSERT_TRUE(sw(AGENT, "CCD_UPLOAD_MODE", "BOTH", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(sw(AGENT, "CCD_IMAGE_FORMAT", "FITS", true, INDIGO_OK_STATE));
+	ASSERT_TRUE(batch(1));
+	ASSERT_TRUE(run("EXPOSURE", INDIGO_OK_STATE));
+	indigo_property *file = snapshot(AGENT, "CCD_IMAGE_FILE");
+	ASSERT_TRUE(file != NULL);
+	char saved[INDIGO_VALUE_SIZE];
+	snprintf(saved, sizeof(saved), "%s", file->items[0].text.value);
+	indigo_release_property(file);
+	ASSERT_TRUE(!strncmp(saved, root, strlen(root)));
+	ASSERT_TRUE(wait_listed(saved + strlen(root)));
+	ASSERT_TRUE(not_listed("sneak.fits"));
+	// deleting a file removes the folders it emptied, never DIR itself
+	ASSERT_TRUE(txt(AGENT, "AGENT_IMAGER_DELETE_FILE", "FILE", "a/b/x.fits", INDIGO_OK_STATE));
+	ASSERT_TRUE(!tree_path_exists(root, "a/b/x.fits"));
+	ASSERT_TRUE(!tree_path_exists(root, "a/b"));
+	ASSERT_TRUE(!tree_path_exists(root, "a"));
+	ASSERT_TRUE(tree_path_exists(root, ""));
+	ASSERT_TRUE(not_listed("a/b/x.fits"));
+	ASSERT_TRUE(txt(AGENT, "AGENT_IMAGER_DELETE_FILE", "FILE", "top.fits", INDIGO_OK_STATE));
+	ASSERT_TRUE(tree_path_exists(root, ""));
+	ASSERT_TRUE(txt(AGENT, "AGENT_IMAGER_DELETE_FILE", "FILE", "z/1/2/3/shallow.fits", INDIGO_OK_STATE));
+	ASSERT_TRUE(tree_path_exists(root, "z/1/2/3/4/deep.fits"));
+}
+
+// Publishes a CCD_LOCAL_MODE.DIR or a CCD_IMAGE_FILE the camera driver itself never would, as a camera of another driver could.
+static void publish_camera_text(bool local_mode, const char *value) {
+	indigo_device *device = camera_device;
+	indigo_property *property = local_mode ? CCD_LOCAL_MODE_PROPERTY : CCD_IMAGE_FILE_PROPERTY;
+	INDIGO_COPY_VALUE(property->items[0].text.value, value);
+	property->state = INDIGO_OK_STATE;
+	indigo_update_property(device, property, NULL);
+}
+
+static void download_filter_and_folder_separator(void) {
+	ASSERT_TRUE(connect_camera());
+	char root[512], folder[1024], file[1024];
+	snprintf(root, sizeof(root), "%s/images/", config_folder);
+	ASSERT_TRUE(mkdir(root, 0755) == 0);
+	const char payload[] = "INDIGO separator payload";
+	ASSERT_TRUE(write_tree_file(root, "frame.fits", "frame"));
+	ASSERT_TRUE(write_tree_file(root, "raw.cr2", "raw"));
+	const char *camera_suffixes[] = { "fits", "xisf", "raw", "jpeg", "tiff", "tif", "avi", "ser", "nef", "nrw", "arw", "srf", "sr2", "srw", "raf", "cr3", "crw", "orf", "rw2", "pef", "dng", "hif", "heic", "heif", "bin" };
+	char camera_name[64];
+	for (int i = 0; i < ARRAY_SIZE(camera_suffixes); i++) {
+		snprintf(camera_name, sizeof(camera_name), "camera.%s", camera_suffixes[i]);
+		ASSERT_TRUE(write_tree_file(root, camera_name, "camera"));
+	}
+	ASSERT_TRUE(write_tree_file(root, "photo.jpg", "not saved by INDIGO, .jpg becomes .jpeg"));
+	ASSERT_TRUE(write_tree_file(root, "IMG_1.PEF", "case sensitive"));
+	ASSERT_TRUE(write_tree_file(root, "sidecar.dng.xmp", "not an image"));
+	// AppleDouble files are never listed, in DIR or in a subfolder
+	ASSERT_TRUE(write_tree_file(root, "._frame.fits", "AppleDouble"));
+	ASSERT_TRUE(write_tree_file(root, "apple/._z.fits", "AppleDouble"));
+	// a zero size file is not listed, a 1-byte file next to it is
+	snprintf(file, sizeof(file), "%sempty.fits", root);
+	FILE *empty = fopen(file, "wb");
+	ASSERT_TRUE(empty != NULL);
+	fclose(empty);
+	snprintf(file, sizeof(file), "%sone.fits", root);
+	FILE *one = fopen(file, "wb");
+	ASSERT_TRUE(one != NULL);
+	ASSERT_EQ_INT(1, fwrite("x", 1, 1, one));
+	fclose(one);
+	// the Canon (cr2, cr3, crw), Sony (sr2, srf) and Samsung (srw) raw suffixes are listed one by one, nothing else starting with cr or sr
+	const char *family_listed[] = { "f.cr2", "f.cr3", "f.crw", "f.sr2", "f.srf", "f.srw" };
+	const char *family_not_listed[] = { "f.cr", "f.sr", "f.crt", "f.srt", "f.crxx", "f.srxx", "f.cr22", "f.c", "f.s" };
+	for (int i = 0; i < ARRAY_SIZE(family_listed); i++) {
+		ASSERT_TRUE(write_tree_file(root, family_listed[i], "family"));
+	}
+	for (int i = 0; i < ARRAY_SIZE(family_not_listed); i++) {
+		ASSERT_TRUE(write_tree_file(root, family_not_listed[i], "family"));
+	}
+	ASSERT_TRUE(write_tree_file(root, "x.crash", "not an image"));
+	ASSERT_TRUE(write_tree_file(root, "x.binx", "not an image"));
+	ASSERT_TRUE(write_tree_file(root, "notes.fits.txt", "not an image"));
+	ASSERT_TRUE(write_tree_file(root, "UPPER.CR2", "case sensitive as before"));
+	ASSERT_TRUE(write_tree_file(root, "sub/y.fits", payload));
+	snprintf(folder, sizeof(folder), "%s/images2/", config_folder);
+	ASSERT_TRUE(mkdir(folder, 0755) == 0);
+	ASSERT_TRUE(write_tree_file(folder, "z.fits", "sibling"));
+	// an image extension counts only at the end of the name
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "DIR", root, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_listed("frame.fits"));
+	ASSERT_TRUE(listed("raw.cr2"));
+	ASSERT_TRUE(not_listed("x.crash"));
+	ASSERT_TRUE(not_listed("x.binx"));
+	ASSERT_TRUE(not_listed("notes.fits.txt"));
+	ASSERT_TRUE(not_listed("UPPER.CR2"));
+	for (int i = 0; i < ARRAY_SIZE(camera_suffixes); i++) {
+		snprintf(camera_name, sizeof(camera_name), "camera.%s", camera_suffixes[i]);
+		ASSERT_TRUE(listed(camera_name));
+	}
+	ASSERT_TRUE(not_listed("photo.jpg"));
+	ASSERT_TRUE(not_listed("IMG_1.PEF"));
+	ASSERT_TRUE(not_listed("sidecar.dng.xmp"));
+	ASSERT_TRUE(not_listed("._frame.fits"));
+	ASSERT_TRUE(not_listed("apple/._z.fits"));
+	ASSERT_TRUE(not_listed("empty.fits"));
+	ASSERT_TRUE(listed("one.fits"));
+	for (int i = 0; i < ARRAY_SIZE(family_listed); i++) {
+		ASSERT_TRUE(listed(family_listed[i]));
+	}
+	for (int i = 0; i < ARRAY_SIZE(family_not_listed); i++) {
+		ASSERT_TRUE(not_listed(family_not_listed[i]));
+	}
+	// a DIR without a trailing separator is the same root: downloads, added frames and emptied folders stay inside it
+	snprintf(folder, sizeof(folder), "%ssub/", root);
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "DIR", folder, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_listed("y.fits"));
+	snprintf(folder, sizeof(folder), "%s/images", config_folder);
+	publish_camera_text(true, folder);
+	ASSERT_TRUE(wait_listed("sub/y.fits"));
+	ASSERT_TRUE(txt(AGENT, "AGENT_IMAGER_DOWNLOAD_FILE", "FILE", "sub/y.fits", INDIGO_OK_STATE));
+	pthread_mutex_lock(&cache_mutex);
+	observation *entry = find(AGENT, "AGENT_IMAGER_DOWNLOAD_IMAGE");
+	bool matches = entry && entry->blob_size == sizeof(payload) && !memcmp(entry->blob_prefix, payload, sizeof(payload));
+	pthread_mutex_unlock(&cache_mutex);
+	ASSERT_TRUE(matches);
+	ASSERT_TRUE(write_tree_file(root, "late.fits", "late"));
+	ASSERT_TRUE(write_tree_file(root, "sneak.fits", "sneak"));
+	snprintf(file, sizeof(file), "%s/images2/z.fits", config_folder);
+	publish_camera_text(false, file);
+	ASSERT_TRUE(wait_listed("sneak.fits"));
+	ASSERT_TRUE(not_listed("2/z.fits"));
+	ASSERT_TRUE(write_tree_file(root, "later.fits", "later"));
+	ASSERT_TRUE(write_tree_file(root, "sneakier.fits", "sneakier"));
+	snprintf(file, sizeof(file), "%slater.fits", root);
+	publish_camera_text(false, file);
+	ASSERT_TRUE(wait_listed("later.fits"));
+	ASSERT_TRUE(not_listed("sneakier.fits"));
+	ASSERT_TRUE(txt(AGENT, "AGENT_IMAGER_DELETE_FILE", "FILE", "sub/y.fits", INDIGO_OK_STATE));
+	ASSERT_TRUE(!tree_path_exists(root, "sub"));
+	ASSERT_TRUE(tree_path_exists(root, "frame.fits"));
+	snprintf(folder, sizeof(folder), "%s/images2/", config_folder);
+	ASSERT_TRUE(tree_path_exists(folder, "z.fits"));
+}
+
+static atomic_int too_long_logs, cap_logs;
+
+static void capture_download_log(indigo_log_levels level, const char *message) {
+	if (strstr(message, "is not listed for download, its name is too long")) {
+		atomic_fetch_add(&too_long_logs, 1);
+	} else if (strstr(message, "files under") && strstr(message, "are listed for download")) {
+		atomic_fetch_add(&cap_logs, 1);
+	}
+}
+
+static int listed_count(void) {
+	indigo_property *p = snapshot(AGENT, "AGENT_IMAGER_DOWNLOAD_FILES");
+	int count = p ? p->count : -1;
+	indigo_release_property(p);
+	return count;
+}
+
+static bool wait_listed_count(int count) {
+	double deadline = indigo_monotonic_time() + 60;
+	while (indigo_monotonic_time() < deadline) {
+		if (listed_count() == count) {
+			return true;
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout: the download list has %d items, not %d\n", listed_count(), count);
+	return false;
+}
+
+// The whole list sent back as one client request, through the XML parser of a remote client, the last file switched on.
+static bool send_whole_list(void) {
+	indigo_property *p = snapshot(AGENT, "AGENT_IMAGER_DOWNLOAD_FILES");
+	REQUIRE(p != NULL);
+	size_t capacity = (size_t)p->count * (INDIGO_NAME_SIZE + 64) + 512;
+	char *request = malloc(capacity);
+	REQUIRE(request != NULL);
+	size_t used = snprintf(request, capacity, "<newSwitchVector device='%s' name='AGENT_IMAGER_DOWNLOAD_FILES'>", AGENT);
+	for (int i = 0; i < p->count; i++) {
+		used += snprintf(request + used, capacity - used, "<oneSwitch name='%s'>%s</oneSwitch>", p->items[i].name, i == p->count - 1 ? "On" : "Off");
+	}
+	used += snprintf(request + used, capacity - used, "</newSwitchVector>");
+	indigo_release_property(p);
+	FILE *file = tmpfile();
+	bool written = file != NULL && fwrite(request, 1, used, file) == used && fflush(file) == 0;
+	free(request);
+	if (file && written) {
+		rewind(file);
+		indigo_uni_handle *input = indigo_uni_create_file_handle(dup(fileno(file)), INDIGO_LOG_NONE);
+		if (input) {
+			indigo_client *adapter = indigo_xml_device_adapter(input, input);
+			indigo_xml_parse(NULL, adapter);
+			indigo_release_xml_device_adapter(adapter);
+			indigo_uni_close(&input);
+		} else {
+			written = false;
+		}
+	}
+	if (file) {
+		fclose(file);
+	}
+	REQUIRE(written);
+	return true;
+}
+
+static void download_list_cap_and_long_names(void) {
+	ASSERT_TRUE(connect_camera());
+	indigo_log_levels saved_level = indigo_get_log_level();
+	indigo_set_log_level(INDIGO_LOG_INFO);
+	indigo_log_message_handler = capture_download_log;
+	char root[512], name[256];
+	// a relative name of INDIGO_NAME_SIZE characters or more is skipped with a log line, a shorter one is listed
+	snprintf(root, sizeof(root), "%s/names/", config_folder);
+	ASSERT_TRUE(mkdir(root, 0755) == 0);
+	char folder_part[64], short_part[64], long_part[64];
+	memset(folder_part, 'd', 60);
+	folder_part[60] = '\0';
+	memset(short_part, 's', 61);
+	short_part[61] = '\0';
+	memset(long_part, 'l', 62);
+	long_part[62] = '\0';
+	char short_name[256], long_name[256];
+	snprintf(short_name, sizeof(short_name), "%s/%s.fits", folder_part, short_part);
+	snprintf(long_name, sizeof(long_name), "%s/%s.fits", folder_part, long_part);
+	ASSERT_EQ_INT(INDIGO_NAME_SIZE - 1, strlen(short_name));
+	ASSERT_EQ_INT(INDIGO_NAME_SIZE, strlen(long_name));
+	ASSERT_TRUE(write_tree_file(root, short_name, "short"));
+	ASSERT_TRUE(write_tree_file(root, long_name, "long"));
+	ASSERT_TRUE(write_tree_file(root, "plain.fits", "plain"));
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "DIR", root, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_listed(short_name));
+	ASSERT_TRUE(listed("plain.fits"));
+	ASSERT_EQ_INT(3, listed_count());
+	ASSERT_TRUE(atomic_load(&too_long_logs) > 0);
+	// at most INDIGO_PROTOCOL_ITEM_LIMIT - 1 files, so the list with REFRESH can be sent back whole by a client
+	snprintf(root, sizeof(root), "%s/many/", config_folder);
+	ASSERT_TRUE(mkdir(root, 0755) == 0);
+	for (int i = 0; i < INDIGO_PROTOCOL_ITEM_LIMIT; i++) {
+		snprintf(name, sizeof(name), "f%04d.fits", i);
+		ASSERT_TRUE(write_tree_file(root, name, "x"));
+	}
+	ASSERT_TRUE(txt(AGENT, "CCD_LOCAL_MODE", "DIR", root, INDIGO_OK_STATE));
+	ASSERT_TRUE(wait_listed_count(INDIGO_PROTOCOL_ITEM_LIMIT));
+	ASSERT_TRUE(listed("f4094.fits"));
+	ASSERT_TRUE(!listed("f4095.fits"));
+	ASSERT_TRUE(atomic_load(&cap_logs) > 0);
+	indigo_log_message_handler = NULL;
+	indigo_set_log_level(saved_level);
+	unsigned before = revision(AGENT, "AGENT_IMAGER_DOWNLOAD_FILE");
+	ASSERT_TRUE(send_whole_list());
+	ASSERT_TRUE(wait_state(AGENT, "AGENT_IMAGER_DOWNLOAD_FILE", before, INDIGO_OK_STATE));
+	pthread_mutex_lock(&cache_mutex);
+	observation *entry = find(AGENT, "AGENT_IMAGER_DOWNLOAD_IMAGE");
+	bool matches = entry && entry->blob_size == 2 && !memcmp(entry->blob_prefix, "x", 2);
+	pthread_mutex_unlock(&cache_mutex);
+	ASSERT_TRUE(matches);
+}
+
 static void dither_cadence_failure_and_abort(void) {
 	ASSERT_TRUE(connect_camera());
 	ASSERT_TRUE(attach_peer(0, "Guider Agent Test", "AGENT_GUIDER_DITHER", "TRIGGER"));
@@ -1656,6 +2030,9 @@ static const indigo_test_case tests[] = {
 	{ "autofocus estimators", autofocus_estimators },
 	{ "autofocus abort and failure", autofocus_abort_and_failure },
 	{ "download listing payload delete", download_listing_payload_delete },
+	{ "download tree relative names", download_tree_relative_names },
+	{ "download filter and folder separator", download_filter_and_folder_separator },
+	{ "download list cap and long names", download_list_cap_and_long_names },
 
 	{ "metadata and missing devices", metadata_and_missing_devices },
 	{ "finite capture preview batch and streaming", finite_acquisitions },

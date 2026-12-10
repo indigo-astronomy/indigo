@@ -190,6 +190,10 @@ extern "C" {
  */
 #define CCD_LOCAL_MODE_OBJECT_ITEM        (CCD_LOCAL_MODE_PROPERTY->items+2)
 
+/** CCD_LOCAL_MODE.SUBDIR property item pointer, a relative subfolder template below DIR, not persistent.
+ */
+#define CCD_LOCAL_MODE_SUBDIR_ITEM        (CCD_LOCAL_MODE_PROPERTY->items+3)
+
 /** CCD_EXPOSURE property pointer, property is mandatory, property change request handler should set property items and state and call indigo_ccd_change_property().
  */
 #define CCD_EXPOSURE_PROPERTY             (CCD_CONTEXT->ccd_exposure_property)
@@ -642,6 +646,12 @@ INDIGO_EXTERN void indigo_process_image(indigo_device *device, void *data, int f
 INDIGO_EXTERN void indigo_process_image_with_binning(indigo_device *device, void *data, int frame_width, int frame_height, int bpp, int horizontal_bin, int vertical_bin, bool little_endian, bool byte_order_rgb, indigo_fits_keyword *keywords, bool streaming);
 
 /** Process DSLR image in image buffer (starting on data).
+ * suffix is the extension of the camera file name including the dot, e.g. ".CR2"; NULL (a file name without an extension) is an empty suffix.
+ * The suffix is lower-cased, ".jpg" becomes ".jpeg" and a longer suffix is cut to 15 characters.
+ * With CCD_IMAGE_FORMAT FITS or XISF the camera file is converted through libraw, with RAW a JPEG is decoded and any other camera file
+ * is converted through libraw, both to ".raw"; only otherwise (NATIVE, NATIVE_AVI) is the suffix the extension of the saved file and
+ * the BLOB format, except a JPEG streamed with NATIVE_AVI, which goes to ".avi".
+ * The Imager Agent offers a saved file for download only when its extension is one it lists, see AGENT_IMAGER_DOWNLOAD_FILES in indigo_docs/PROPERTIES.md.
  */
 INDIGO_EXTERN void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long blobsize, const char *suffix, bool streaming);
 

@@ -25,7 +25,7 @@
  \file indigo_agent_imager.c
  */
 
-#define DRIVER_VERSION 0x03000048
+#define DRIVER_VERSION 0x0300004A
 #define DRIVER_NAME	"indigo_agent_imager"
 
 #include <stdio.h>
@@ -94,7 +94,10 @@
 
 #define AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY	(DEVICE_PRIVATE_DATA->agent_imager_download_files_property)
 #define AGENT_IMAGER_DOWNLOAD_FILES_REFRESH_ITEM    (AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->items+0)
-#define DOWNLOAD_MAX_COUNT										(INDIGO_MAX_ITEMS - 1)
+// the download list covers the files at most DOWNLOAD_MAX_DEPTH folders below CCD_LOCAL_MODE.DIR, at most DOWNLOAD_MAX_COUNT of them;
+// with REFRESH the list stays within the item limit of a client request, so a client may send it back whole
+#define DOWNLOAD_MAX_COUNT										(INDIGO_PROTOCOL_ITEM_LIMIT - 1)
+#define DOWNLOAD_MAX_DEPTH										4
 
 #define AGENT_IMAGER_DOWNLOAD_IMAGE_PROPERTY	(DEVICE_PRIVATE_DATA->agent_imager_download_image_property)
 #define AGENT_IMAGER_DOWNLOAD_IMAGE_ITEM    	(AGENT_IMAGER_DOWNLOAD_IMAGE_PROPERTY->items+0)
@@ -271,6 +274,8 @@ typedef struct {
 	bool light_frame;
 	indigo_property_state steps_state;
 	char current_folder[INDIGO_VALUE_SIZE];
+	char **download_paths; // full path of AGENT_IMAGER_DOWNLOAD_FILES item i + 1
+	int download_paths_size;
 	void *image_buffer;
 	size_t image_buffer_size;
 	double focuser_position;
@@ -491,12 +496,15 @@ static bool save_config(indigo_device *device) {
 		bool saved = DEVICE_CONTEXT->property_save_file_handle != NULL;
 		if (saved) {
 			indigo_uni_close(&DEVICE_CONTEXT->property_save_file_handle);
-			// With a saved file LOAD and REMOVE apply, a later CONFIG.LOAD reads the file only with them.
-			if (CONFIG_PROPERTY->count != 3) {
-				indigo_delete_property(device, CONFIG_PROPERTY, NULL);
-				CONFIG_PROPERTY->count = 3;
-				indigo_define_property(device, CONFIG_PROPERTY, NULL);
-			}
+		}
+		// CONFIG is published without the agent mutex: publishing takes the bus mutex, and the change and snoop handlers take the
+		// agent mutex with the bus mutex held, so holding both here in the opposite order could deadlock.
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->mutex);
+		// With a saved file LOAD and REMOVE apply, a later CONFIG.LOAD reads the file only with them.
+		if (saved && CONFIG_PROPERTY->count != 3) {
+			indigo_delete_property(device, CONFIG_PROPERTY, NULL);
+			CONFIG_PROPERTY->count = 3;
+			indigo_define_property(device, CONFIG_PROPERTY, NULL);
 		}
 		// A running configuration load keeps CONFIG BUSY until it ends.
 		if (CONFIG_PROPERTY->state != INDIGO_BUSY_STATE) {
@@ -504,7 +512,6 @@ static bool save_config(indigo_device *device) {
 			CONFIG_SAVE_ITEM->sw.value = false;
 			indigo_update_property(device, CONFIG_PROPERTY, NULL);
 		}
-		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->mutex);
 		return true;
 	}
 	return false;
@@ -2577,38 +2584,191 @@ static bool image_filter(const char *name) {
 	if (!strncmp(name, "._", 2)) {
 		return false;
 	}
-	return strstr(name, ".fits") || strstr(name, ".xisf") || strstr(name, ".raw") || strstr(name, ".jpeg") || strstr(name, ".tiff") || strstr(name, ".avi") || strstr(name, ".ser") || strstr(name, ".nef") || strstr(name, ".cr") || strstr(name, ".sr") || strstr(name, ".arw") || strstr(name, ".raf");
+	// only the last extension counts (case sensitive): the formats the CCD driver writes and the camera native files indigo_process_dslr_image()
+	// saves with the lower case suffix of the camera file (Canon, Nikon, Sony, Samsung, Fuji, Olympus, Panasonic, Pentax, Leica, HEIF),
+	// and "bin", a camera file whose name had no extension, saved by the PTP driver as the camera delivered it (format unknown)
+	static const char *extensions[] = { "fits", "xisf", "raw", "jpeg", "tiff", "tif", "avi", "ser", "nef", "nrw", "arw", "srf", "sr2", "srw", "cr2", "cr3", "crw", "raf", "orf", "rw2", "pef", "dng", "hif", "heic", "heif", "bin" };
+	const char *extension = strrchr(name, '.');
+	if (extension == NULL) {
+		return false;
+	}
+	extension++;
+	for (int i = 0; i < (int)(sizeof(extensions) / sizeof(extensions[0])); i++) {
+		if (!strcmp(extension, extensions[i])) {
+			return true;
+		}
+	}
+	return false;
 }
 
+// A download name is a path relative to current_folder with '/' as separator; it never starts with a separator and has no ".." segment.
+static bool is_download_name(const char *name) {
+	if (*name == '\0' || *name == '/' || *name == '\\') {
+		return false;
+	}
+	while (true) {
+		size_t length = strcspn(name, "/\\");
+		if (length == 2 && !strncmp(name, "..", 2)) {
+			return false;
+		}
+		if (name[length] == '\0') {
+			return true;
+		}
+		name += length + 1;
+	}
+}
+
+// The index of the listed item of the name, 0 if it isn't listed.
+static int find_download_item(indigo_device *device, const char *name) {
+	if (is_download_name(name)) {
+		for (int i = 1; i < AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->count; i++) {
+			if (!strcmp(AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->items[i].name, name)) {
+				return i;
+			}
+		}
+	}
+	return 0;
+}
+
+static void clear_download_paths(indigo_device *device) {
+	for (int i = 0; i < DEVICE_PRIVATE_DATA->download_paths_size; i++) {
+		indigo_safe_free(DEVICE_PRIVATE_DATA->download_paths[i]);
+	}
+	indigo_safe_free(DEVICE_PRIVATE_DATA->download_paths);
+	DEVICE_PRIVATE_DATA->download_paths = NULL;
+	DEVICE_PRIVATE_DATA->download_paths_size = 0;
+}
+
+// Sets the item at index (Refresh is 0) to the file of the name and keeps its full path; the item must be allocated.
+static bool init_download_item(indigo_device *device, int index, const char *name, const char *path) {
+	char label[INDIGO_VALUE_SIZE];
+	struct stat file_stat;
+	if (strlen(name) >= INDIGO_NAME_SIZE) {
+		INDIGO_DRIVER_LOG(DRIVER_NAME, "'%s' is not listed for download, its name is too long", name);
+		return false;
+	}
+	if (stat(path, &file_stat) < 0 || file_stat.st_size <= 0) {
+		return false;
+	}
+	if (file_stat.st_size < 1024) {
+		snprintf(label, sizeof(label), "%s (%dB)", name, (int)file_stat.st_size);
+	} else if (file_stat.st_size < 1048576) {
+		snprintf(label, sizeof(label), "%s (%.1fKB)", name, file_stat.st_size / 1024.0);
+	} else {
+		snprintf(label, sizeof(label), "%s (%.1fMB)", name, file_stat.st_size / 1048576.0);
+	}
+	indigo_init_switch_item(AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->items + index, name, label, false);
+	if (index > DEVICE_PRIVATE_DATA->download_paths_size) {
+		int size = 2 * DEVICE_PRIVATE_DATA->download_paths_size;
+		if (size < index) {
+			size = index + 63;
+		}
+		DEVICE_PRIVATE_DATA->download_paths = indigo_safe_realloc(DEVICE_PRIVATE_DATA->download_paths, sizeof(char *) * size);
+		memset(DEVICE_PRIVATE_DATA->download_paths + DEVICE_PRIVATE_DATA->download_paths_size, 0, sizeof(char *) * (size - DEVICE_PRIVATE_DATA->download_paths_size));
+		DEVICE_PRIVATE_DATA->download_paths_size = size;
+	}
+	indigo_safe_free(DEVICE_PRIVATE_DATA->download_paths[index - 1]);
+	DEVICE_PRIVATE_DATA->download_paths[index - 1] = indigo_safe_malloc_copy(strlen(path) + 1, (void *)path);
+	return true;
+}
+
+// Lists the files of the tree under current_folder, see DOWNLOAD_MAX_DEPTH and DOWNLOAD_MAX_COUNT; an empty current_folder lists none.
 static void setup_download(indigo_device *device) {
+	indigo_delete_property(device, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, NULL);
+	clear_download_paths(device);
+	AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->count = 1; /* Refresh item is 0 */
 	if (*DEVICE_PRIVATE_DATA->current_folder) {
-		indigo_delete_property(device, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, NULL);
 		char **list;
-		int count = indigo_uni_scandir(DEVICE_PRIVATE_DATA->current_folder, &list, image_filter);
+		int count = indigo_uni_scandir_tree(DEVICE_PRIVATE_DATA->current_folder, &list, image_filter, DOWNLOAD_MAX_DEPTH, DOWNLOAD_MAX_COUNT + 1);
+		if (count > DOWNLOAD_MAX_COUNT) {
+			INDIGO_DRIVER_LOG(DRIVER_NAME, "Only the first %d files under '%s' are listed for download", DOWNLOAD_MAX_COUNT, DEVICE_PRIVATE_DATA->current_folder);
+		}
 		if (count >= 0) {
-			AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY = indigo_resize_property(AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, count + 1);
-			char file_name[PATH_MAX], label[INDIGO_VALUE_SIZE];
-			struct stat file_stat;
-			int valid_count = 1; /* Refresh item is 0 */
+			AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY = indigo_resize_property(AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, (count > DOWNLOAD_MAX_COUNT ? DOWNLOAD_MAX_COUNT : count) + 1);
+			char file_name[PATH_MAX];
+			int valid_count = 1;
+			size_t root_length = strlen(DEVICE_PRIVATE_DATA->current_folder);
 			for (int i = 0; i < count; i++) {
-				snprintf(file_name, sizeof(file_name), "%s%s", DEVICE_PRIVATE_DATA->current_folder, list[i]);
-				if (stat(file_name, &file_stat) >= 0 && file_stat.st_size > 0) {
-					if (file_stat.st_size < 1024) {
-						snprintf(label, sizeof(label), "%s (%dB)", list[i], (int)file_stat.st_size);
-					} else if (file_stat.st_size < 1048576) {
-						snprintf(label, sizeof(label), "%s (%.1fKB)", list[i], file_stat.st_size / 1024.0);
-					} else {
-						snprintf(label, sizeof(label), "%s (%.1fMB)", list[i], file_stat.st_size / 1048576.0);
+				if (i < DOWNLOAD_MAX_COUNT && snprintf(file_name, sizeof(file_name), "%s%s", DEVICE_PRIVATE_DATA->current_folder, list[i]) < (int)sizeof(file_name)) {
+					for (char *c = file_name + root_length; *c; c++) {
+						if (*c == '/') {
+							*c = INDIGO_PATH_SEPATATOR;
+						}
 					}
-					indigo_init_switch_item(AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->items + valid_count++, list[i], label, false);
+					if (init_download_item(device, valid_count, list[i], file_name)) {
+						valid_count++;
+					}
 				}
 				indigo_safe_free(list[i]);
 			}
 			AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->count = valid_count;
 			indigo_safe_free(list);
 		}
-		AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->state = INDIGO_OK_STATE;
-		indigo_define_property(device, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, NULL);
+	}
+	AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_define_property(device, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, NULL);
+}
+
+// Adds the file the camera saved under current_folder to the list without scanning the tree; false if it isn't under current_folder.
+static bool add_download_file(indigo_device *device, const char *path) {
+	const char *root = DEVICE_PRIVATE_DATA->current_folder;
+	size_t root_length = strlen(root);
+	if (root_length == 0 || (root[root_length - 1] != INDIGO_PATH_SEPATATOR && root[root_length - 1] != '/') || strncmp(path, root, root_length)) {
+		return false;
+	}
+	char name[PATH_MAX];
+	indigo_safe_strncpy(name, path + root_length, sizeof(name));
+	if (!is_download_name(name)) {
+		return false;
+	}
+	// the rules of the scan of the tree: no deeper than DOWNLOAD_MAX_DEPTH, no hidden folder, a name passing image_filter()
+	int depth = 0;
+	bool hidden = false;
+	char *base = name;
+	for (char *c = name; *c; c++) {
+		if (*c == INDIGO_PATH_SEPATATOR || *c == '/') {
+			*c = '/';
+			depth++;
+			hidden = hidden || *base == '.';
+			base = c + 1;
+		}
+	}
+	if (depth > DOWNLOAD_MAX_DEPTH || hidden || !image_filter(base)) {
+		return true;
+	}
+	int count = AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->count;
+	int index = find_download_item(device, name);
+	if (index == 0 && count > DOWNLOAD_MAX_COUNT) {
+		INDIGO_DRIVER_LOG(DRIVER_NAME, "'%s' is not listed for download, the list has %d files", name, DOWNLOAD_MAX_COUNT);
+		return true;
+	}
+	indigo_delete_property(device, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, NULL);
+	if (index == 0) {
+		AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY = indigo_resize_property(AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, count + 1);
+		if (!init_download_item(device, count, name, path)) {
+			AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->count = count;
+		}
+	} else {
+		init_download_item(device, index, name, path);
+	}
+	AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_define_property(device, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY, NULL);
+	return true;
+}
+
+// Removes the folders of a deleted file that became empty, up to but not including current_folder.
+static void remove_empty_download_folders(indigo_device *device, const char *name) {
+	char path[PATH_MAX];
+	size_t root_length = strlen(DEVICE_PRIVATE_DATA->current_folder);
+	if (snprintf(path, sizeof(path), "%s%s", DEVICE_PRIVATE_DATA->current_folder, name) >= (int)sizeof(path)) {
+		return;
+	}
+	char *separator;
+	while ((separator = strrchr(path + root_length, '/')) != NULL) {
+		*separator = '\0';
+		if (!indigo_uni_rmdir(path)) {
+			break;
+		}
 	}
 }
 
@@ -3267,10 +3427,10 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		AGENT_IMAGER_DOWNLOAD_IMAGE_PROPERTY->state = INDIGO_ALERT_STATE;
 		for (int i = 1; i < AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->count; i++) {
 			indigo_item *item = AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->items + i;
-			if (!strcmp(item->name, AGENT_IMAGER_DOWNLOAD_FILE_ITEM->text.value)) {
-				char file_name[PATH_MAX];
+			// only a listed relative name is accepted, its file is the full path kept with the list
+			if (!strcmp(item->name, AGENT_IMAGER_DOWNLOAD_FILE_ITEM->text.value) && is_download_name(AGENT_IMAGER_DOWNLOAD_FILE_ITEM->text.value)) {
+				const char *file_name = DEVICE_PRIVATE_DATA->download_paths[i - 1];
 				struct stat file_stat;
-				snprintf(file_name, sizeof(file_name), "%s%s", DEVICE_PRIVATE_DATA->current_folder, AGENT_IMAGER_DOWNLOAD_FILE_ITEM->text.value);
 				if (stat(file_name, &file_stat) < 0 || file_stat.st_size == 0) {
 					break;
 				}
@@ -3318,10 +3478,10 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 		AGENT_IMAGER_DELETE_FILE_PROPERTY->state = INDIGO_ALERT_STATE;
 		for (int i = 1; i < AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->count; i++) {
 			indigo_item *item = AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY->items + i;
-			if (!strcmp(item->name, AGENT_IMAGER_DELETE_FILE_ITEM->text.value)) {
-				char file_name[PATH_MAX];
+			// only a listed relative name is accepted, its file is the full path kept with the list
+			if (!strcmp(item->name, AGENT_IMAGER_DELETE_FILE_ITEM->text.value) && is_download_name(AGENT_IMAGER_DELETE_FILE_ITEM->text.value)) {
+				const char *file_name = DEVICE_PRIVATE_DATA->download_paths[i - 1];
 				struct stat file_stat;
-				snprintf(file_name, sizeof(file_name), "%s%s", DEVICE_PRIVATE_DATA->current_folder, AGENT_IMAGER_DELETE_FILE_ITEM->text.value);
 				if (stat(file_name, &file_stat) < 0) {
 					break;
 				}
@@ -3329,6 +3489,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 				if (!indigo_uni_remove(file_name)) {
 					break;
 				}
+				remove_empty_download_folders(device, item->name);
 				AGENT_IMAGER_DELETE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 				break;
 			}
@@ -3507,6 +3668,7 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	indigo_release_property(AGENT_IMAGER_DOWNLOAD_IMAGE_PROPERTY);
 	indigo_release_property(AGENT_IMAGER_DOWNLOAD_FILE_PROPERTY);
 	indigo_release_property(AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY);
+	clear_download_paths(device);
 	indigo_release_property(AGENT_IMAGER_DELETE_FILE_PROPERTY);
 	indigo_release_property(AGENT_IMAGER_DISK_USAGE_PROPERTY);
 	indigo_release_property(AGENT_IMAGER_STARS_PROPERTY);
@@ -3565,7 +3727,9 @@ static void snoop_changes(indigo_client *client, indigo_device *device, indigo_p
 			}
 		}
 		if (DEVICE_PRIVATE_DATA->streaming_state == INDIGO_BUSY_STATE && property->state != INDIGO_BUSY_STATE) {
+			pthread_mutex_lock(&DEVICE_PRIVATE_DATA->mutex);
 			setup_download(FILTER_CLIENT_CONTEXT->device);
+			pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->mutex);
 		}
 		DEVICE_PRIVATE_DATA->streaming_state = property->state;
 	} else if (!strcmp(property->name, CCD_FRAME_TYPE_PROPERTY_NAME)) {
@@ -3614,19 +3778,48 @@ static void snoop_changes(indigo_client *client, indigo_device *device, indigo_p
 			}
 		}
 	} else if (!strcmp(property->name, CCD_LOCAL_MODE_PROPERTY_NAME)) {
-		*DEVICE_PRIVATE_DATA->current_folder = 0;
+		char folder[INDIGO_VALUE_SIZE] = { 0 };
 		for (int i = 0; i < property->count; i++) {
 			indigo_item *item = property->items + i;
 			if (strcmp(item->name, CCD_LOCAL_MODE_DIR_ITEM_NAME) == 0) {
-				INDIGO_COPY_VALUE(CLIENT_PRIVATE_DATA->current_folder, item->text.value);
+				INDIGO_COPY_VALUE(folder, item->text.value);
 				break;
 			}
 		}
-		update_disk_usage(FILTER_CLIENT_CONTEXT->device);
-		setup_download(FILTER_CLIENT_CONTEXT->device);
+		// the root of the list ends with a separator, so a relative name joined to it never names a sibling folder outside DIR
+		size_t length = strlen(folder);
+		if (length > 0 && folder[length - 1] != INDIGO_PATH_SEPATATOR && folder[length - 1] != '/') {
+			if (length + 1 < sizeof(folder)) {
+				folder[length] = INDIGO_PATH_SEPATATOR;
+				folder[length + 1] = '\0';
+			} else {
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "'%s' is too long, its files are not listed for download", folder);
+				*folder = '\0';
+			}
+		}
+		// only a change of DIR rescans, a change of the other items (OBJECT, PREFIX, ...) doesn't
+		if (strcmp(folder, CLIENT_PRIVATE_DATA->current_folder)) {
+			pthread_mutex_lock(&DEVICE_PRIVATE_DATA->mutex);
+			INDIGO_COPY_VALUE(CLIENT_PRIVATE_DATA->current_folder, folder);
+			setup_download(FILTER_CLIENT_CONTEXT->device);
+			pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->mutex);
+			update_disk_usage(FILTER_CLIENT_CONTEXT->device);
+		}
 	} else if (!strcmp(property->name, CCD_IMAGE_FILE_PROPERTY_NAME)) {
 		if (property->state != INDIGO_BUSY_STATE && DEVICE_PRIVATE_DATA->streaming_state != INDIGO_BUSY_STATE) {
-			setup_download(FILTER_CLIENT_CONTEXT->device);
+			const char *file = "";
+			for (int i = 0; i < property->count; i++) {
+				if (strcmp(property->items[i].name, CCD_IMAGE_FILE_ITEM_NAME) == 0) {
+					file = property->items[i].text.value;
+					break;
+				}
+			}
+			// a frame saved under DIR is added to the list, anything else rescans the tree
+			pthread_mutex_lock(&DEVICE_PRIVATE_DATA->mutex);
+			if (property->state != INDIGO_OK_STATE || !add_download_file(FILTER_CLIENT_CONTEXT->device, file)) {
+				setup_download(FILTER_CLIENT_CONTEXT->device);
+			}
+			pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->mutex);
 		}
 	} else if (!strcmp(property->name, FILTER_AUX_1_LIST_PROPERTY_NAME)) { // Snoop AUX_1 ...
 		if (!INDIGO_FILTER_AUX_1_SELECTED) {
@@ -3953,7 +4146,11 @@ static indigo_result agent_delete_property(indigo_client *client, indigo_device 
 			DEVICE_PRIVATE_DATA->streaming_state = INDIGO_ALERT_STATE;
 		}
 		if (!strcmp(property->name, CCD_LOCAL_MODE_PROPERTY_NAME) || *property->name == 0) {
+			// without a folder the list is emptied, no stale name stays listed
+			pthread_mutex_lock(&DEVICE_PRIVATE_DATA->mutex);
 			*CLIENT_PRIVATE_DATA->current_folder = 0;
+			setup_download(FILTER_CLIENT_CONTEXT->device);
+			pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->mutex);
 			update_disk_usage(FILTER_CLIENT_CONTEXT->device);
 		}
 	}

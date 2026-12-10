@@ -1570,7 +1570,7 @@ bool ptp_sony_handle_event(indigo_device *device, ptp_event_code code, uint32_t 
 				// Publish the bytes actually received; ObjectInfo size is only advisory.
 				if (size && ptp_transaction_1_0_i(device, ptp_operation_GetObject, params[0], &buffer, &size) && size) {
 					SONY_PRIVATE_DATA->downloaded_objects++;
-					const char *ext = strchr(filename, '.');
+					const char *ext = ptp_file_ext(filename);
 					if (PRIVATE_DATA->check_dual_compression(device) && ptp_check_jpeg_ext(ext)) {
 						if (CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
 							indigo_process_dslr_preview_image(device, buffer, size);

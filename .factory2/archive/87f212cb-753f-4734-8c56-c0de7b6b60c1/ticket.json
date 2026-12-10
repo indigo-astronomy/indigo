@@ -1,0 +1,1104 @@
+{
+  "schema_version": 1,
+  "ticket_id": "87f212cb-753f-4734-8c56-c0de7b6b60c1",
+  "revision": 65,
+  "title": "indigo_ccd_driver: CCD_LOCAL_MODE.SUBDIR saves frames in a subfolder template under DIR, the subfolder is not kept in the config",
+  "description": "Part 1 of 4 of the per-task image folder change (branch image_download). Parts 3 (Scheduler Agent) and 4 (Sequencer.js) depend on this one.\n\nProblem: CCD_LOCAL_MODE.DIR is both the station's storage root and, through the Scheduler Agent and Sequencer.js set_directory(), the folder of each task. The Imager Agent lists, downloads, deletes and measures disk usage only in the current DIR (indigo_agent_imager.c current_folder, setup_download), so frames of earlier tasks disappear from AGENT_IMAGER_DOWNLOAD_FILES as soon as DIR moves on, and clients cannot find them. PREFIX cannot express subfolders because sanitize() maps '/' and '\\' to '_' (indigo_ccd_driver.c:1450-1464, 1505).\n\nChange: DIR stays the storage root (set by the user); a task chooses only a relative subfolder.\n- Add item CCD_LOCAL_MODE.SUBDIR (\"Subfolder template\", default \"\") to indigo_names.h after the CCD_LOCAL_MODE items and to CCD_LOCAL_MODE in indigo_ccd_driver.c (now 4 items, :195-201).\n- Factor the placeholder expansion of create_file_name (:1497-1640) so it can expand SUBDIR with the same placeholders (%o, %N, %D, %F, %C, %E, %B ...). In SUBDIR a literal '/' is a folder separator and is kept; values inserted by placeholders still have '/' and '\\' mapped to '_'. The counter and content placeholders (%nS, %I, %M) are not allowed in SUBDIR (treated as an unknown token or rejected; choose and document).\n- In the CCD_LOCAL_MODE change handler (:812-843) reject an absolute SUBDIR, a drive letter, a leading separator, or any '.' or '..' segment: ALERT with a message, value not applied. Collapse repeated separators.\n- In the three save paths (:2233-2311, :2410-2439, :2489-2554) the target folder is DIR + expand(SUBDIR) + separator; indigo_uni_mkdir(target) (mkdir -p) before create_file_name(..., target, PREFIX, ...). %I numbering then scans the target folder. CCD_IMAGE_FILE.FILE stays the full absolute path. Empty SUBDIR behaves exactly as today.\n- SUBDIR is not persistent: clear it after the config is loaded at attach (CCD_LOCAL_MODE is saved as a whole at :638-639), so an interrupted run does not send later manual frames into a task folder.\n- Sandboxed builds skip mkdir (:2266): decide and document (ignore SUBDIR with a warning, or create inside the sandbox home).\n- Bump the framework/driver version where the repository rules require it, update indigo_docs/PROPERTIES.md (CCD_LOCAL_MODE section) and any document describing the file name template.\n\nTests: unit tests for SUBDIR validation (absolute, '..', '.', drive letter, repeated separators), for '/' kept as separator but '/' in %o mapped to '_', and for the empty-SUBDIR path being unchanged; an integration test with the CCD simulator saving with SUBDIR \"a/%o\" into DIR/a/<object>/ and reporting the full path in CCD_IMAGE_FILE.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-09T08:41:23.499641Z",
+  "status": "closed",
+  "branch": "ticket/87f212cb-753f-4734-8c56-c0de7b6b60c1",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "image_download"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "7291c9bd-986f-4a5f-80cb-61ba4fd66f72",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T08:41:41.449819Z",
+          "last_activity_at": "2026-12-09T09:02:05.874341Z",
+          "ended_at": "2026-12-09T09:02:05.874341Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1224424.522,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T08:41:41.449819Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/87f212cb-753f-4734-8c56-c0de7b6b60c1"
+        },
+        {
+          "at": "2026-12-09T09:02:05.874341Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1224424.522,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "212f7e72-7850-44eb-bc92-bf5e861d0c0a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T09:02:05.874378Z",
+          "last_activity_at": "2026-12-09T09:07:18.484685Z",
+          "ended_at": "2026-12-09T09:07:18.484685Z",
+          "outcome": {
+            "summary": "PASS. Reviewed image_download...HEAD (ae615bc9f). Correctness: (1) Path traversal: the handler (normalize_subdir, indigo_ccd_driver.c:556-590) refuses leading '/' or '\\', a drive letter, '.'/'..' segments and %nS/%I/%M, collapses repeated/trailing separators and stores '/'. local_folder (indigo_ccd_driver.c:1708-1764) is independently safe: it sanitizes each literal segment (':' and '\\' become '_'), sanitizes every inserted value in folder mode, drops empty segments and maps any '.'/'..' segment produced after expansion to '_'/'__', so even an unvalidated value (e.g. the config value copied for a moment before the CONFIG_READER clear) cannot leave DIR. '%%M' is correctly refused because expansion has no '%%' escape. (2) Empty SUBDIR: local_folder returns DIR unchanged, mkdir/sandbox logic and create_file_name receive the same string as before. (3) All three save paths (process_image_with_binning incl. AVI/SER first frame, DSLR .raw copy, DSLR standard suffix) use local_folder + indigo_uni_mkdir (recursive) + create_file_name; CCD_IMAGE_FILE keeps the full path. (4) Refactor: file_name_placeholder reproduces the old token/modifier parsing exactly; non-folder mode keeps literals and replacements untouched and sequence offsets still include the dir prefix, so file names are unchanged (test_ccd_file_names passes). (5) Config: any CONFIG_READER request clears SUBDIR; the ticket asks for clearing at attach, clearing on every config load is consistent with not persistent and documented. (6) Sandbox: SUBDIR is cleared with a message, documented in both docs. (7) Invalid SUBDIR rejects the whole request with ALERT, nothing applied, documented. No version bump is consistent with the rules (framework, no DRIVER_VERSION). Tests: new unit test covers absolute, backslash, drive letters, '.', '..', mixed separators, %I/%nS/%M, normalization, '/' and '\\' in %o mapped to '_', '..' from a value, empty folder name from a value, %I numbering per folder, empty SUBDIR, config reader clea",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 312610.307,
+          "tokens": null
+        },
+        {
+          "attempt_id": "615d7f29-ac68-4999-b4b7-2998338d7d8b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T09:27:25.475269Z",
+          "last_activity_at": "2026-12-09T09:27:25.475295Z",
+          "ended_at": "2026-12-09T09:27:25.475295Z",
+          "outcome": {
+            "summary": "Re-review of ff01b933d (delta ae615bc9f..HEAD, whole change image_download...HEAD). No defects found.\n(1) One clock read per save: all three save paths (indigo_ccd_driver.c:2405 indigo_process_image_with_binning, :2555 DSLR raw, :2644 DSLR standard) read time(NULL) once into save_time and pass it to both local_folder() and create_file_name(); expand_file_name_pattern() no longer calls time(). create_file_name/local_folder/expand_file_name_pattern are static to indigo_ccd_driver.c and have no other callers anywhere in the repo (grepped all .c/.h/.cpp/.m outside .factory2/archive), so the signature change breaks nothing.\n(2) CONFIG SAVE (:688-692): indigo_copy_property(NULL, ...) duplicates long values, indigo_set_text_item_value on the copy frees any long value, indigo_release_property frees long values and the copy: no leak. The copy keeps device/name/perm/hidden, so indigo_save_property writes it to the same DEVICE_CONTEXT->property_save_file_handle under the same config_mutex trylock as before; the live SUBDIR stays; the other saved properties and their order are unchanged. Thread safety is the same as the previous direct save of the live property. SUBDIR always exists (4 items at attach, no driver resizes CCD_LOCAL_MODE).\n(3) Docs: CCD_DRIVER_SAVED_IMAGES.md:21 matches the handler (indigo_uni_is_creatable at change, indigo_uni_mkdir creates parents at save, indigo_uni_is_writable in sandboxed builds); the Subfolders bullets and the PROPERTIES.md row describe the blank config save and the shared expansion time correctly; no 'should exist' left.\nTests: test_ccd_local_subdir 8/8 pass locally; checks whitespace and unit pass on tree facf12865. On Linux the executable exports time (nm -D: T time) and libindigo.so imports time@GLIBC_2.2.5, so the override reaches the library. Mutation check: reintroducing a second time(NULL) for create_file_name in the process_image path makes folder_and_file_name_use_the_same_time fail, so the test detects the regression. The override",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        },
+        {
+          "attempt_id": "8b7e373d-5b5f-432a-9807-e3f596a3f6d7",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T09:59:20.770373Z",
+          "last_activity_at": "2026-12-09T09:59:20.770399Z",
+          "ended_at": "2026-12-09T09:59:20.770399Z",
+          "outcome": {
+            "summary": "Delta ff01b933d..d1c73b4d9 reviewed, plus the full image_download...HEAD diff. (a) indigo_test/unit/test_ccd_local_subdir.c:239-286 covers indigo_process_image RAW, indigo_process_dslr_image JPEG->RAW and JPEG kept. The JPEG input is made by the base driver from a fixed 16x16 frame in client mode, and the stepping clock starts at fixed values, so the case is deterministic. strace on the built test shows each path really saves (clock/164000/164000.raw, clock/164140/164140.raw, clock/164320/164320.jpeg in local time), so both DSLR branches run. Files sit in the private test home, which indigo_test_remove_private_home deletes; the jpeg buffer is freed at cleanup. (c) indigo_ccd_driver.c:690-693 is correct: indigo_copy_property duplicates the text items, the NULL guard covers a missing item, and the copy is released. (d) the typo is fixed, and no 'writtable' is left in indigo_libs. (e) the doc line at CCD_DRIVER_SAVED_IMAGES.md:108 matches aa3f8ffd's line exactly. The whitespace and unit checks pass (CCD local subfolder: all tests passed). Non-blocking suggestion: in test_ccd_local_subdir.c:263-268 the JPEG->RAW step would still pass if indigo_process_dslr_image returned early without saving (for example on a decompression error), because CCD_IMAGE_FILE_ITEM still holds step 1's valid HHMMSS/HHMMSS.raw path with OK state. Clearing CCD_IMAGE_FILE_ITEM->text.value and setting the state to IDLE before each save, or checking that the path differs from the previous one, would make that step self-proving. Today it does save, as strace confirms.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.026,
+          "tokens": null
+        },
+        {
+          "attempt_id": "3b07a608-0919-48fc-85a6-d006a05d3a6c",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-09T10:16:01.997837Z",
+          "last_activity_at": "2026-12-09T10:16:01.997862Z",
+          "ended_at": "2026-12-09T10:16:01.997862Z",
+          "outcome": {
+            "summary": "e84d9629c changes only indigo_test/unit/test_ccd_local_subdir.c relative to d1c73b4d9 (+11/-6). start_stepping_clock() empties CCD_IMAGE_FILE_ITEM (text.value[0] = 0), sets CCD_IMAGE_FILE_PROPERTY to IDLE and starts the stepping clock; it is called before each of the three saves, so saved_at_one_time() (which requires state OK, a fresh HHMMSS/HHMMSS path and the file) can only pass on the save that just ran. Mutation in a scratch copy (driver linked into the test binary): with the local save of the DSLR JPEG->RAW path disabled, the d1c73b4d9 test still passed on the stale path, the new test fails at line 280 with 'saved as \"\", state 0'; with the file name of that path expanded from a second time() read, both fail; the unmutated driver passes both. Formatting: tabs, K&R, single-line calls, no blank lines inside functions, git diff --check clean. Recorded unit check is for the current tree ef9af2c8 and lists folder_and_file_name_use_the_same_time as PASS.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T09:02:05.874378Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T09:07:18.484685Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "PASS. Reviewed image_download...HEAD (ae615bc9f). Correctness: (1) Path traversal: the handler (normalize_subdir, indigo_ccd_driver.c:556-590) refuses leading '/' or '\\', a drive letter, '.'/'..' segments and %nS/%I/%M, collapses repeated/trailing separators and stores '/'. local_folder (indigo_ccd_driver.c:1708-1764) is independently safe: it sanitizes each literal segment (':' and '\\' become '_'), sanitizes every inserted value in folder mode, drops empty segments and maps any '.'/'..' segment produced after expansion to '_'/'__', so even an unvalidated value (e.g. the config value copied for a moment before the CONFIG_READER clear) cannot leave DIR. '%%M' is correctly refused because expansion has no '%%' escape. (2) Empty SUBDIR: local_folder returns DIR unchanged, mkdir/sandbox logic and create_file_name receive the same string as before. (3) All three save paths (process_image_with_binning incl. AVI/SER first frame, DSLR .raw copy, DSLR standard suffix) use local_folder + indigo_uni_mkdir (recursive) + create_file_name; CCD_IMAGE_FILE keeps the full path. (4) Refactor: file_name_placeholder reproduces the old token/modifier parsing exactly; non-folder mode keeps literals and replacements untouched and sequence offsets still include the dir prefix, so file names are unchanged (test_ccd_file_names passes). (5) Config: any CONFIG_READER request clears SUBDIR; the ticket asks for clearing at attach, clearing on every config load is consistent with not persistent and documented. (6) Sandbox: SUBDIR is cleared with a message, documented in both docs. (7) Invalid SUBDIR rejects the whole request with ALERT, nothing applied, documented. No version bump is consistent with the rules (framework, no DRIVER_VERSION). Tests: new unit test covers absolute, backslash, drive letters, '.', '..', mixed separators, %I/%nS/%M, normalization, '/' and '\\' in %o mapped to '_', '..' from a value, empty folder name from a value, %I numbering per folder, empty SUBDIR, config reader clea"
+        },
+        {
+          "at": "2026-12-09T09:27:25.475269Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T09:27:25.475295Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review of ff01b933d (delta ae615bc9f..HEAD, whole change image_download...HEAD). No defects found.\n(1) One clock read per save: all three save paths (indigo_ccd_driver.c:2405 indigo_process_image_with_binning, :2555 DSLR raw, :2644 DSLR standard) read time(NULL) once into save_time and pass it to both local_folder() and create_file_name(); expand_file_name_pattern() no longer calls time(). create_file_name/local_folder/expand_file_name_pattern are static to indigo_ccd_driver.c and have no other callers anywhere in the repo (grepped all .c/.h/.cpp/.m outside .factory2/archive), so the signature change breaks nothing.\n(2) CONFIG SAVE (:688-692): indigo_copy_property(NULL, ...) duplicates long values, indigo_set_text_item_value on the copy frees any long value, indigo_release_property frees long values and the copy: no leak. The copy keeps device/name/perm/hidden, so indigo_save_property writes it to the same DEVICE_CONTEXT->property_save_file_handle under the same config_mutex trylock as before; the live SUBDIR stays; the other saved properties and their order are unchanged. Thread safety is the same as the previous direct save of the live property. SUBDIR always exists (4 items at attach, no driver resizes CCD_LOCAL_MODE).\n(3) Docs: CCD_DRIVER_SAVED_IMAGES.md:21 matches the handler (indigo_uni_is_creatable at change, indigo_uni_mkdir creates parents at save, indigo_uni_is_writable in sandboxed builds); the Subfolders bullets and the PROPERTIES.md row describe the blank config save and the shared expansion time correctly; no 'should exist' left.\nTests: test_ccd_local_subdir 8/8 pass locally; checks whitespace and unit pass on tree facf12865. On Linux the executable exports time (nm -D: T time) and libindigo.so imports time@GLIBC_2.2.5, so the override reaches the library. Mutation check: reintroducing a second time(NULL) for create_file_name in the process_image path makes folder_and_file_name_use_the_same_time fail, so the test detects the regression. The override"
+        },
+        {
+          "at": "2026-12-09T09:59:20.770373Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T09:59:20.770399Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Delta ff01b933d..d1c73b4d9 reviewed, plus the full image_download...HEAD diff. (a) indigo_test/unit/test_ccd_local_subdir.c:239-286 covers indigo_process_image RAW, indigo_process_dslr_image JPEG->RAW and JPEG kept. The JPEG input is made by the base driver from a fixed 16x16 frame in client mode, and the stepping clock starts at fixed values, so the case is deterministic. strace on the built test shows each path really saves (clock/164000/164000.raw, clock/164140/164140.raw, clock/164320/164320.jpeg in local time), so both DSLR branches run. Files sit in the private test home, which indigo_test_remove_private_home deletes; the jpeg buffer is freed at cleanup. (c) indigo_ccd_driver.c:690-693 is correct: indigo_copy_property duplicates the text items, the NULL guard covers a missing item, and the copy is released. (d) the typo is fixed, and no 'writtable' is left in indigo_libs. (e) the doc line at CCD_DRIVER_SAVED_IMAGES.md:108 matches aa3f8ffd's line exactly. The whitespace and unit checks pass (CCD local subfolder: all tests passed). Non-blocking suggestion: in test_ccd_local_subdir.c:263-268 the JPEG->RAW step would still pass if indigo_process_dslr_image returned early without saving (for example on a decompression error), because CCD_IMAGE_FILE_ITEM still holds step 1's valid HHMMSS/HHMMSS.raw path with OK state. Clearing CCD_IMAGE_FILE_ITEM->text.value and setting the state to IDLE before each save, or checking that the path differs from the previous one, would make that step self-proving. Today it does save, as strace confirms."
+        },
+        {
+          "at": "2026-12-09T10:16:01.997837Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T10:16:01.997862Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "e84d9629c changes only indigo_test/unit/test_ccd_local_subdir.c relative to d1c73b4d9 (+11/-6). start_stepping_clock() empties CCD_IMAGE_FILE_ITEM (text.value[0] = 0), sets CCD_IMAGE_FILE_PROPERTY to IDLE and starts the stepping clock; it is called before each of the three saves, so saved_at_one_time() (which requires state OK, a fresh HHMMSS/HHMMSS path and the file) can only pass on the save that just ran. Mutation in a scratch copy (driver linked into the test binary): with the local save of the DSLR JPEG->RAW path disabled, the d1c73b4d9 test still passed on the stale path, the new test fails at line 280 with 'saved as \"\", state 0'; with the file name of that path expanded from a second time() read, both fail; the unmutated driver passes both. Formatting: tabs, K&R, single-line calls, no blank lines inside functions, git diff --check clean. Recorded unit check is for the current tree ef9af2c8 and lists folder_and_file_name_use_the_same_time as PASS."
+        }
+      ],
+      "result": {
+        "summary": "e84d9629c changes only indigo_test/unit/test_ccd_local_subdir.c relative to d1c73b4d9 (+11/-6). start_stepping_clock() empties CCD_IMAGE_FILE_ITEM (text.value[0] = 0), sets CCD_IMAGE_FILE_PROPERTY to IDLE and starts the stepping clock; it is called before each of the three saves, so saved_at_one_time() (which requires state OK, a fresh HHMMSS/HHMMSS path and the file) can only pass on the save that just ran. Mutation in a scratch copy (driver linked into the test binary): with the local save of the DSLR JPEG->RAW path disabled, the d1c73b4d9 test still passed on the stale path, the new test fails at line 280 with 'saved as \"\", state 0'; with the file name of that path expanded from a second time() read, both fail; the unmutated driver passes both. Formatting: tabs, K&R, single-line calls, no blank lines inside functions, git diff --check clean. Recorded unit check is for the current tree ef9af2c8 and lists folder_and_file_name_use_the_same_time as PASS.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 312610.384,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "a8da5ff4-8a0c-406e-8493-66db74bffff9",
+      "event": "ticket/created",
+      "at": "2026-12-09T08:41:23.500327Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "ccc6ae87-7c3d-4fb5-a70f-c233216587d1",
+      "event": "ticket/confirmed",
+      "at": "2026-12-09T08:41:32.133371Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "dba72e48-46db-4376-8a30-7182fa3d2446",
+      "event": "task/progress",
+      "at": "2026-12-09T08:41:41.449944Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Implementation started on branch ticket/87f212cb-753f-4734-8c56-c0de7b6b60c1"
+    },
+    {
+      "event_id": "c2e93c0e-94d4-419c-aaf6-78bd7bd701a6",
+      "event": "ticket/started",
+      "at": "2026-12-09T08:41:41.450661Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/87f212cb-753f-4734-8c56-c0de7b6b60c1",
+      "base": "image_download"
+    },
+    {
+      "event_id": "9a70f317-e8cf-444c-82d3-ee3edbaae9e3",
+      "event": "task/progress",
+      "at": "2026-12-09T08:42:38.993282Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Implementer started",
+      "attempt_id": "7291c9bd-986f-4a5f-80cb-61ba4fd66f72",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "dd6d5ce9-c2d2-4277-95b7-dcfd578e4fe8",
+      "event": "task/progress",
+      "at": "2026-12-09T08:46:03.507092Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Implementing SUBDIR item, template expansion refactor and save paths in indigo_ccd_driver.c"
+    },
+    {
+      "event_id": "a8f11d73-2474-4346-b15b-92f8e9110aec",
+      "event": "task/progress",
+      "at": "2026-12-09T08:49:08.656822Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Writing unit tests for SUBDIR validation and expansion and a CCD simulator integration case"
+    },
+    {
+      "event_id": "dcd3e249-a8e8-45b1-81d5-e3cd214b5fb2",
+      "event": "task/progress",
+      "at": "2026-12-09T08:50:07.017828Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Running new unit test test_ccd_local_subdir"
+    },
+    {
+      "event_id": "75e16268-fb68-4a56-a603-0bff98ccd757",
+      "event": "task/progress",
+      "at": "2026-12-09T08:50:36.801623Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Building CCD simulator and running test_ccd_simulator local mode cases"
+    },
+    {
+      "event_id": "f088fbcb-9298-4295-ba02-7a347324d98b",
+      "event": "task/progress",
+      "at": "2026-12-09T08:51:09.089177Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Running test_ccd_file_names and full test_ccd_simulator"
+    },
+    {
+      "event_id": "5b93f6a6-2345-4845-ac31-d1d03764d74c",
+      "event": "task/progress",
+      "at": "2026-12-09T08:54:33.475572Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Updating PROPERTIES.md, CCD_DRIVER_SAVED_IMAGES.md and the Xcode project"
+    },
+    {
+      "event_id": "272fead4-709c-4f82-a6a5-3ac2d7703d0d",
+      "event": "task/progress",
+      "at": "2026-12-09T08:54:49.572612Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "d8185972-4cd5-46ec-ad81-23813891f0a7",
+      "event": "task/progress",
+      "at": "2026-12-09T08:54:49.610038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e8f1d384-a4cf-490e-8dc3-f8dd222a1fb5",
+      "event": "task/progress",
+      "at": "2026-12-09T08:54:49.614560Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "dceddfda-58d5-450d-a5bf-18fc27f8867f",
+      "event": "task/progress",
+      "at": "2026-12-09T09:01:31.255543Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "c80e797b-c5c9-4950-a9c7-29282ce0634c",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "dc5fd47e-f44f-4c7a-be4e-4c223908c55b",
+      "event": "check/passed",
+      "at": "2026-12-09T09:01:31.261544Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ae615bc9f80a68301dab5716dc2b8f2f9029d85b",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f05d62b6-8132-4df3-a188-f8719f5713b7",
+      "event": "task/progress",
+      "at": "2026-12-09T09:02:05.874447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Review started"
+    },
+    {
+      "event_id": "63cc6aa5-eada-4a9e-9980-b0e03a65800d",
+      "event": "review/started",
+      "at": "2026-12-09T09:02:05.875033Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "90538774-0408-47f5-b98c-58f602548cd7",
+      "event": "task/progress",
+      "at": "2026-12-09T09:02:22.994482Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Reviewer started",
+      "attempt_id": "212f7e72-7850-44eb-bc92-bf5e861d0c0a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "05b8f4dd-86ad-446d-9757-8d1c3e70a908",
+      "event": "task/progress",
+      "at": "2026-12-09T09:03:43.046720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Reviewer running unit test_ccd_local_subdir and integration test_ccd_simulator",
+      "attempt_id": "212f7e72-7850-44eb-bc92-bf5e861d0c0a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1a4da18c-bbcb-4695-aa2c-be56aa09c4f8",
+      "event": "task/progress",
+      "at": "2026-12-09T09:07:18.484767Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "11269d9f-929a-451d-945e-f42277bc8e90",
+      "event": "review/passed",
+      "at": "2026-12-09T09:07:18.485445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ae615bc9f80a68301dab5716dc2b8f2f9029d85b"
+    },
+    {
+      "event_id": "0c254ba9-dea1-4eba-82fd-4edd3bde68bd",
+      "event": "ticket/note",
+      "at": "2026-12-09T09:13:43.674581Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on open points (2026-12-09): fix in this ticket: (1) read the time once and use it for both the SUBDIR folder and the file name so date placeholders agree; (2) CONFIG SAVE writes SUBDIR blank; (5) CCD_DRIVER_SAVED_IMAGES.md no longer says DIR should exist. Notes: (3) an explicit CONFIG LOAD mid-run clears SUBDIR, accepted, the scheduler sets it per task; (4) a DIR failing the too-long/not-writable checks is still applied as before this change; (6) indigo_server/resource/imager.html has no SUBDIR field, possible follow-up; (7) sandboxed builds ignore SUBDIR, macOS could allow subfolders below a granted DIR later. Dropped: (8) Windows renames folder names ending in dots, still inside DIR.",
+      "tokens": null
+    },
+    {
+      "event_id": "ff616913-b63f-4d9c-a562-350737c30890",
+      "event": "task/progress",
+      "at": "2026-12-09T09:13:59.887169Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner follow-up: one time value per save, blank SUBDIR on CONFIG SAVE, DIR creation docs"
+    },
+    {
+      "event_id": "df2a4ad5-8e98-4c67-bb63-397f949549ee",
+      "event": "task/progress",
+      "at": "2026-12-09T09:15:18.739819Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Rebuilding libindigo and running test_ccd_local_subdir with the new cases"
+    },
+    {
+      "event_id": "e23909c9-f00c-427f-9041-c25c2f394caa",
+      "event": "task/progress",
+      "at": "2026-12-09T09:15:43.346068Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3d2117a6-abf0-4d86-bdbf-8f2540dbb855",
+      "event": "task/progress",
+      "at": "2026-12-09T09:15:43.384252Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "0b3c18d8-e70a-42e9-bdd6-5a2e11790c3c",
+      "event": "task/progress",
+      "at": "2026-12-09T09:15:43.389099Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "68515106-b42e-4d1b-bdc3-721e3bac6d43",
+      "event": "task/progress",
+      "at": "2026-12-09T09:22:12.346308Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f114313e-9e22-4c94-8bd1-c94e5878e710",
+      "event": "check/passed",
+      "at": "2026-12-09T09:22:12.351567Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ff01b933d43d02bd00db235bb709fa8eff8e6e20",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "fbea9083-39e1-4a12-acc1-f9d2dd4e5ff9",
+      "event": "task/progress",
+      "at": "2026-12-09T09:22:24.092001Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Rerunning test_ccd_file_names and test_ccd_simulator"
+    },
+    {
+      "event_id": "48b52db0-6022-4304-bf2e-609e1bc0c94e",
+      "event": "task/progress",
+      "at": "2026-12-09T09:25:07.728292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Re-review started",
+      "attempt_id": "212f7e72-7850-44eb-bc92-bf5e861d0c0a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "fa3cb963-c977-4d5a-95ec-726e721e2036",
+      "event": "task/progress",
+      "at": "2026-12-09T09:26:31.043665Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Building and running test_ccd_local_subdir and checking the time() override binding"
+    },
+    {
+      "event_id": "c4b1043b-a33a-4f8a-9ccd-cd2af0ea02ca",
+      "event": "task/progress",
+      "at": "2026-12-09T09:26:48.778166Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "321cd67f-0d47-4b3d-9b0f-2a37ac490250",
+      "event": "task/progress",
+      "at": "2026-12-09T09:26:48.816247Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "20a98e76-fdcc-4b4c-9115-e27107a876f4",
+      "event": "check/passed",
+      "at": "2026-12-09T09:26:48.822326Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "ff01b933d43d02bd00db235bb709fa8eff8e6e20",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "a49aeb0b-d72d-47c3-8291-023e9d5b8d30",
+      "event": "task/progress",
+      "at": "2026-12-09T09:27:25.475361Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "db28b83a-df3e-4a8e-abdd-b1dce650abc3",
+      "event": "review/passed",
+      "at": "2026-12-09T09:27:25.476061Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "ff01b933d43d02bd00db235bb709fa8eff8e6e20"
+    },
+    {
+      "event_id": "b0454bcb-613c-4f98-8268-7d5ed63de449",
+      "event": "ticket/note",
+      "at": "2026-12-09T09:41:44.803093Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on re-review points (2026-12-09): (a) add same-time tests for the two DSLR save paths; (b) note: the test's stepping clock counter is not atomic, harmless, a ThreadSanitizer build would flag it; (c) check indigo_get_item for NULL in the CONFIG SAVE copy anyway; (d) fix the typo 'writtable'; (e) update the AGENT_IMAGER_DOWNLOAD_FILES paragraph of CCD_DRIVER_SAVED_IMAGES.md with the same wording ticket aa3f8ffd uses, so both branches carry an identical hunk.",
+      "tokens": null
+    },
+    {
+      "event_id": "266c09c5-96b6-46ff-bb1e-3f1948de71b7",
+      "event": "task/progress",
+      "at": "2026-12-09T09:41:49.098211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner follow-up: DSLR same-time test, NULL check, writable typo, download files doc line"
+    },
+    {
+      "event_id": "53cc70eb-f175-4fbb-b303-1b1d8a77617c",
+      "event": "task/progress",
+      "at": "2026-12-09T09:42:28.802520Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running test_ccd_local_subdir with the DSLR same-time paths"
+    },
+    {
+      "event_id": "8ba7a9d1-1267-4245-a78d-d35ff6a83eec",
+      "event": "task/progress",
+      "at": "2026-12-09T09:42:50.520152Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "80f0c3d7-3039-4ee6-b61b-94f535a721d3",
+      "event": "task/progress",
+      "at": "2026-12-09T09:42:50.591938Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d6cb12ea-1897-4612-bc11-dee3b66521ef",
+      "event": "task/progress",
+      "at": "2026-12-09T09:42:50.599167Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "d49ab0f1-80a4-47de-9326-84e263a7de16",
+      "event": "task/progress",
+      "at": "2026-12-09T09:49:19.654392Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "4bd1ec8f-db32-4fff-91f7-a687a7f6603a",
+      "event": "check/passed",
+      "at": "2026-12-09T09:49:19.660518Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d1c73b4d949796351e95b44f1eaf480f2b9e5d21",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3c98b8c2-1c85-4ea8-b60b-542af1212155",
+      "event": "task/progress",
+      "at": "2026-12-09T09:49:27.927790Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Rerunning test_ccd_simulator"
+    },
+    {
+      "event_id": "57787a85-35da-44f4-b793-3cf10a3760b1",
+      "event": "task/progress",
+      "at": "2026-12-09T09:52:05.801899Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Final review started",
+      "attempt_id": "615d7f29-ac68-4999-b4b7-2998338d7d8b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "64429d1a-fe41-4b9c-95d5-4782b06f4e0d",
+      "event": "task/progress",
+      "at": "2026-12-09T09:52:42.782501Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Running whitespace and unit checks",
+      "attempt_id": "615d7f29-ac68-4999-b4b7-2998338d7d8b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "3ac557ff-49ed-42a7-8686-47dda0eea7e4",
+      "event": "task/progress",
+      "at": "2026-12-09T09:52:42.984928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "df57d53f-8da1-469c-8f63-b7bacf0fa589",
+      "event": "task/progress",
+      "at": "2026-12-09T09:52:43.024870Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "645933e8-c41f-4869-ab90-e3a10efabb61",
+      "event": "check/passed",
+      "at": "2026-12-09T09:52:43.030947Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d1c73b4d949796351e95b44f1eaf480f2b9e5d21",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "f42b6b87-37b5-4cae-8db9-1e10ac29dc1f",
+      "event": "task/progress",
+      "at": "2026-12-09T09:52:43.229700Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f91ed33e-e3c3-4433-81c7-7d6e1ae07559",
+      "event": "ticket/title_changed",
+      "at": "2026-12-09T09:54:21.737174Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_ccd_driver: CCD_LOCAL_MODE.SUBDIR, a relative subfolder template under DIR",
+      "title": "indigo_ccd_driver: CCD_LOCAL_MODE.SUBDIR saves frames in a subfolder template under DIR, the subfolder is not kept in the config"
+    },
+    {
+      "event_id": "a1e6ce44-b183-40b2-9c45-3fa85a2bacd9",
+      "event": "task/progress",
+      "at": "2026-12-09T09:59:10.305154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8933c603-cbfe-4484-8725-5d838de3f752",
+      "event": "check/passed",
+      "at": "2026-12-09T09:59:10.312110Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d1c73b4d949796351e95b44f1eaf480f2b9e5d21",
+      "checks": "unit passed"
+    },
+    {
+      "event_id": "e0a4ea62-05bd-4166-b56e-cf6449099125",
+      "event": "task/progress",
+      "at": "2026-12-09T09:59:20.770464Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "47f7de7f-e50c-46d1-ae4a-f2e09879b30b",
+      "event": "review/passed",
+      "at": "2026-12-09T09:59:20.771268Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d1c73b4d949796351e95b44f1eaf480f2b9e5d21"
+    },
+    {
+      "event_id": "9c995e3d-77a5-4b08-9c70-722b8b9ac298",
+      "event": "ticket/note",
+      "at": "2026-12-09T10:07:36.269953Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on final review points (2026-12-09): (a) fix here: the same-time test clears CCD_IMAGE_FILE (value and state) before each save, so each step proves its own save. (b) separate ticket for the mono JPEG -> RAW header written as RGB24 in indigo_process_dslr_image.",
+      "tokens": null
+    },
+    {
+      "event_id": "10a9d449-9bd7-4ab0-9485-a3adf710010e",
+      "event": "task/progress",
+      "at": "2026-12-09T10:07:40.410911Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner follow-up: each same-time step clears CCD_IMAGE_FILE before its save"
+    },
+    {
+      "event_id": "f469e172-449c-426b-81a1-3ab80adc3877",
+      "event": "task/progress",
+      "at": "2026-12-09T10:07:55.126866Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Mutation check: JPEG to RAW DSLR path returns early"
+    },
+    {
+      "event_id": "f92f241c-00db-4058-98fe-1da0e4797a7f",
+      "event": "task/progress",
+      "at": "2026-12-09T10:08:03.229826Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2aa46b5d-4692-48b7-a88a-83745550500c",
+      "event": "task/progress",
+      "at": "2026-12-09T10:08:03.268705Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c1d688f1-cbb6-494b-a7cd-f01a2a011a10",
+      "event": "task/progress",
+      "at": "2026-12-09T10:08:03.274872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "f17b116c-8ea6-418d-9849-9a9f2c7bf26c",
+      "event": "task/progress",
+      "at": "2026-12-09T10:14:31.873864Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "a0b25eff-fca9-4e25-ad2b-4346a15206eb",
+      "event": "check/passed",
+      "at": "2026-12-09T10:14:31.881400Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "e84d9629c7756bbd2c5392ebe79bdaf9cb063478",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "ede3faf2-ce5e-4acf-95a4-f8e875001af8",
+      "event": "task/progress",
+      "at": "2026-12-09T10:14:57.557297Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Review of the test fix started",
+      "attempt_id": "8b7e373d-5b5f-432a-9807-e3f596a3f6d7",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "5ed7c513-e32e-4b45-a16e-f05de9c08eb3",
+      "event": "task/progress",
+      "at": "2026-12-09T10:16:01.997926Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "fa01b58c-81dc-4a1c-9bfe-1df4531c6e7d",
+      "event": "review/passed",
+      "at": "2026-12-09T10:16:01.998731Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "2a39ddaf-f40a-4b8b-8c1b-7443cb976b9c",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "e84d9629c7756bbd2c5392ebe79bdaf9cb063478"
+    },
+    {
+      "event_id": "d1a02773-48eb-4e04-a714-afead3309ebf",
+      "event": "ticket/closed",
+      "at": "2026-12-09T10:16:18.678421Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-09T10:16:18.678393Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "0c862a37720740f6e3dd0e943f32ee3441db5d17"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "image_download",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ae615bc9f80a68301dab5716dc2b8f2f9029d85b",
+        "tree": "5095479021004a1aca6d735cfcd43a34ce3d7bd7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T08:54:49.609321Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/87f212cb-753f-4734-8c56-c0de7b6b60c1/509547902100-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ae615bc9f80a68301dab5716dc2b8f2f9029d85b",
+        "tree": "5095479021004a1aca6d735cfcd43a34ce3d7bd7",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:01:31.254688Z",
+        "duration_s": 401.6,
+        "log": "/tmp/factory-flow/87f212cb-753f-4734-8c56-c0de7b6b60c1/509547902100-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "ff01b933d43d02bd00db235bb709fa8eff8e6e20",
+        "tree": "facf12865dd744acfa76d840bffd51bae83510ec",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:22:12.345338Z",
+        "duration_s": 389.0,
+        "log": "/tmp/factory-flow/87f212cb-753f-4734-8c56-c0de7b6b60c1/facf12865dd7-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "ff01b933d43d02bd00db235bb709fa8eff8e6e20",
+        "tree": "facf12865dd744acfa76d840bffd51bae83510ec",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:26:48.815272Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/87f212cb-753f-4734-8c56-c0de7b6b60c1/facf12865dd7-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d1c73b4d949796351e95b44f1eaf480f2b9e5d21",
+        "tree": "1a09ef534a80a990f7aabbdabdc06bd60874295d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:52:43.023712Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/87f212cb-753f-4734-8c56-c0de7b6b60c1/1a09ef534a80-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d1c73b4d949796351e95b44f1eaf480f2b9e5d21",
+        "tree": "1a09ef534a80a990f7aabbdabdc06bd60874295d",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:59:10.303910Z",
+        "duration_s": 387.1,
+        "log": "/tmp/factory-flow/87f212cb-753f-4734-8c56-c0de7b6b60c1/1a09ef534a80-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "e84d9629c7756bbd2c5392ebe79bdaf9cb063478",
+        "tree": "ef9af2c833fae18046db4404b50c78270555b098",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:08:03.267455Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/87f212cb-753f-4734-8c56-c0de7b6b60c1/ef9af2c833fa-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "e84d9629c7756bbd2c5392ebe79bdaf9cb063478",
+        "tree": "ef9af2c833fae18046db4404b50c78270555b098",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:14:31.872269Z",
+        "duration_s": 388.6,
+        "log": "/tmp/factory-flow/87f212cb-753f-4734-8c56-c0de7b6b60c1/ef9af2c833fa-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "PASS. Reviewed image_download...HEAD (ae615bc9f). Correctness: (1) Path traversal: the handler (normalize_subdir, indigo_ccd_driver.c:556-590) refuses leading '/' or '\\', a drive letter, '.'/'..' segments and %nS/%I/%M, collapses repeated/trailing separators and stores '/'. local_folder (indigo_ccd_driver.c:1708-1764) is independently safe: it sanitizes each literal segment (':' and '\\' become '_'), sanitizes every inserted value in folder mode, drops empty segments and maps any '.'/'..' segment produced after expansion to '_'/'__', so even an unvalidated value (e.g. the config value copied for a moment before the CONFIG_READER clear) cannot leave DIR. '%%M' is correctly refused because expansion has no '%%' escape. (2) Empty SUBDIR: local_folder returns DIR unchanged, mkdir/sandbox logic and create_file_name receive the same string as before. (3) All three save paths (process_image_with_binning incl. AVI/SER first frame, DSLR .raw copy, DSLR standard suffix) use local_folder + indigo_uni_mkdir (recursive) + create_file_name; CCD_IMAGE_FILE keeps the full path. (4) Refactor: file_name_placeholder reproduces the old token/modifier parsing exactly; non-folder mode keeps literals and replacements untouched and sequence offsets still include the dir prefix, so file names are unchanged (test_ccd_file_names passes). (5) Config: any CONFIG_READER request clears SUBDIR; the ticket asks for clearing at attach, clearing on every config load is consistent with not persistent and documented. (6) Sandbox: SUBDIR is cleared with a message, documented in both docs. (7) Invalid SUBDIR rejects the whole request with ALERT, nothing applied, documented. No version bump is consistent with the rules (framework, no DRIVER_VERSION). Tests: new unit test covers absolute, backslash, drive letters, '.', '..', mixed separators, %I/%nS/%M, normalization, '/' and '\\' in %o mapped to '_', '..' from a value, empty folder name from a value, %I numbering per folder, empty SUBDIR, config reader clearing and sandbox; integration test saves SUBDIR 'a/%o' with object 'NGC 7000/Ha' into DIR/a/NGC 7000_Ha/ and checks CCD_IMAGE_FILE. Reran locally: test_ccd_local_subdir 6/6 pass, full test_ccd_simulator pass, test_ccd_file_names pass. Docs: PROPERTIES.md row and CCD_DRIVER_SAVED_IMAGES.md Subfolders section accurate (example verified against %-D and %F). Formatting: tabs, K&R, single-line calls, no blank lines inside functions. No defects found. Preferences only: the pbxproj file reference 995C4D3D... is inserted out of the ID sort order (Xcode re-sorts on save); the '.'/'..' segment test is duplicated in normalize_subdir and local_folder (acceptable defence in depth). Observations outside scope: SUBDIR is still written to the config file by CONFIG SAVE and only ignored on load; the Imager Agent download/listing of driver-saved images still looks only at DIR (parts 2-4); on Windows a folder name of only dots or ending in dots/spaces (e.g. '...', 'M31.') is normalized by Win32 to a different name, still inside DIR; macOS sandbox would allow mkdir below a granted DIR, so ignoring SUBDIR there could be relaxed later; local_folder and create_file_name read the clock separately, so a date placeholder in SUBDIR and PREFIX can differ across a second/midnight boundary.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ae615bc9f80a68301dab5716dc2b8f2f9029d85b",
+        "tree": "5095479021004a1aca6d735cfcd43a34ce3d7bd7",
+        "at": "2026-12-09T09:07:18.484653Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review of ff01b933d (delta ae615bc9f..HEAD, whole change image_download...HEAD). No defects found.\n(1) One clock read per save: all three save paths (indigo_ccd_driver.c:2405 indigo_process_image_with_binning, :2555 DSLR raw, :2644 DSLR standard) read time(NULL) once into save_time and pass it to both local_folder() and create_file_name(); expand_file_name_pattern() no longer calls time(). create_file_name/local_folder/expand_file_name_pattern are static to indigo_ccd_driver.c and have no other callers anywhere in the repo (grepped all .c/.h/.cpp/.m outside .factory2/archive), so the signature change breaks nothing.\n(2) CONFIG SAVE (:688-692): indigo_copy_property(NULL, ...) duplicates long values, indigo_set_text_item_value on the copy frees any long value, indigo_release_property frees long values and the copy: no leak. The copy keeps device/name/perm/hidden, so indigo_save_property writes it to the same DEVICE_CONTEXT->property_save_file_handle under the same config_mutex trylock as before; the live SUBDIR stays; the other saved properties and their order are unchanged. Thread safety is the same as the previous direct save of the live property. SUBDIR always exists (4 items at attach, no driver resizes CCD_LOCAL_MODE).\n(3) Docs: CCD_DRIVER_SAVED_IMAGES.md:21 matches the handler (indigo_uni_is_creatable at change, indigo_uni_mkdir creates parents at save, indigo_uni_is_writable in sandboxed builds); the Subfolders bullets and the PROPERTIES.md row describe the blank config save and the shared expansion time correctly; no 'should exist' left.\nTests: test_ccd_local_subdir 8/8 pass locally; checks whitespace and unit pass on tree facf12865. On Linux the executable exports time (nm -D: T time) and libindigo.so imports time@GLIBC_2.2.5, so the override reaches the library. Mutation check: reintroducing a second time(NULL) for create_file_name in the process_image path makes folder_and_file_name_use_the_same_time fail, so the test detects the regression. The override only steps the clock while stepping_clock is set (reset in cleanup) and otherwise returns CLOCK_REALTIME seconds; it is confined to this test binary. On macOS -lindigo links the dylib (two-level namespace) so the case passes without testing, as the comment says; this is no build failure. The unit suite is not built on Windows (POSIX Makefile; the Xcode project only references the file).\nNotes, not blocking: the time test covers only the indigo_process_image path (DSLR paths use identical code); stepping_time is not atomic if another thread calls time() while stepping (harmless here).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "ff01b933d43d02bd00db235bb709fa8eff8e6e20",
+        "tree": "facf12865dd744acfa76d840bffd51bae83510ec",
+        "at": "2026-12-09T09:27:25.475245Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Delta ff01b933d..d1c73b4d9 reviewed, plus the full image_download...HEAD diff. (a) indigo_test/unit/test_ccd_local_subdir.c:239-286 covers indigo_process_image RAW, indigo_process_dslr_image JPEG->RAW and JPEG kept. The JPEG input is made by the base driver from a fixed 16x16 frame in client mode, and the stepping clock starts at fixed values, so the case is deterministic. strace on the built test shows each path really saves (clock/164000/164000.raw, clock/164140/164140.raw, clock/164320/164320.jpeg in local time), so both DSLR branches run. Files sit in the private test home, which indigo_test_remove_private_home deletes; the jpeg buffer is freed at cleanup. (c) indigo_ccd_driver.c:690-693 is correct: indigo_copy_property duplicates the text items, the NULL guard covers a missing item, and the copy is released. (d) the typo is fixed, and no 'writtable' is left in indigo_libs. (e) the doc line at CCD_DRIVER_SAVED_IMAGES.md:108 matches aa3f8ffd's line exactly. The whitespace and unit checks pass (CCD local subfolder: all tests passed). Non-blocking suggestion: in test_ccd_local_subdir.c:263-268 the JPEG->RAW step would still pass if indigo_process_dslr_image returned early without saving (for example on a decompression error), because CCD_IMAGE_FILE_ITEM still holds step 1's valid HHMMSS/HHMMSS.raw path with OK state. Clearing CCD_IMAGE_FILE_ITEM->text.value and setting the state to IDLE before each save, or checking that the path differs from the previous one, would make that step self-proving. Today it does save, as strace confirms.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "d1c73b4d949796351e95b44f1eaf480f2b9e5d21",
+        "tree": "1a09ef534a80a990f7aabbdabdc06bd60874295d",
+        "at": "2026-12-09T09:59:20.770349Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "e84d9629c changes only indigo_test/unit/test_ccd_local_subdir.c relative to d1c73b4d9 (+11/-6). start_stepping_clock() empties CCD_IMAGE_FILE_ITEM (text.value[0] = 0), sets CCD_IMAGE_FILE_PROPERTY to IDLE and starts the stepping clock; it is called before each of the three saves, so saved_at_one_time() (which requires state OK, a fresh HHMMSS/HHMMSS path and the file) can only pass on the save that just ran. Mutation in a scratch copy (driver linked into the test binary): with the local save of the DSLR JPEG->RAW path disabled, the d1c73b4d9 test still passed on the stale path, the new test fails at line 280 with 'saved as \"\", state 0'; with the file name of that path expanded from a second time() read, both fail; the unmutated driver passes both. Formatting: tabs, K&R, single-line calls, no blank lines inside functions, git diff --check clean. Recorded unit check is for the current tree ef9af2c8 and lists folder_and_file_name_use_the_same_time as PASS.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "e84d9629c7756bbd2c5392ebe79bdaf9cb063478",
+        "tree": "ef9af2c833fae18046db4404b50c78270555b098",
+        "at": "2026-12-09T10:16:01.997814Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-09T09:13:43.673941Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on open points (2026-12-09): fix in this ticket: (1) read the time once and use it for both the SUBDIR folder and the file name so date placeholders agree; (2) CONFIG SAVE writes SUBDIR blank; (5) CCD_DRIVER_SAVED_IMAGES.md no longer says DIR should exist. Notes: (3) an explicit CONFIG LOAD mid-run clears SUBDIR, accepted, the scheduler sets it per task; (4) a DIR failing the too-long/not-writable checks is still applied as before this change; (6) indigo_server/resource/imager.html has no SUBDIR field, possible follow-up; (7) sandboxed builds ignore SUBDIR, macOS could allow subfolders below a granted DIR later. Dropped: (8) Windows renames folder names ending in dots, still inside DIR.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T09:41:44.802359Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on re-review points (2026-12-09): (a) add same-time tests for the two DSLR save paths; (b) note: the test's stepping clock counter is not atomic, harmless, a ThreadSanitizer build would flag it; (c) check indigo_get_item for NULL in the CONFIG SAVE copy anyway; (d) fix the typo 'writtable'; (e) update the AGENT_IMAGER_DOWNLOAD_FILES paragraph of CCD_DRIVER_SAVED_IMAGES.md with the same wording ticket aa3f8ffd uses, so both branches carry an identical hunk.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T10:07:36.268962Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on final review points (2026-12-09): (a) fix here: the same-time test clears CCD_IMAGE_FILE (value and state) before each save, so each step proves its own save. (b) separate ticket for the mono JPEG -> RAW header written as RGB24 in indigo_process_dslr_image.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "0c862a37720740f6e3dd0e943f32ee3441db5d17",
+      "tree": "ef9af2c833fae18046db4404b50c78270555b098",
+      "base": "image_download",
+      "at": "2026-12-09T10:16:18.426400Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-09T08:41:23.499641Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-09T08:41:32.133341Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1537034.906,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 77,
+    "sha256": "a3816cb8fc1baefec1bca9ce8d37bd4809b56850a7980d8d47beca3d8c3c10b0"
+  }
+}

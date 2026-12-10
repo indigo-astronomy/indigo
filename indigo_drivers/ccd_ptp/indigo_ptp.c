@@ -1852,8 +1852,8 @@ bool ptp_handle_event(indigo_device *device, ptp_event_code code, uint32_t *para
 						if (size != metadata_size) {
 							INDIGO_DRIVER_DEBUG(DRIVER_NAME, "ptp_event_ObjectAdded: handle = %08x, received %u bytes, ObjectInfo size %u", params[0], size, metadata_size);
 						}
-						const char *ext = strchr(filename, '.');
-						if (ext != NULL && PRIVATE_DATA->check_dual_compression != NULL && PRIVATE_DATA->check_dual_compression(device) && ptp_check_jpeg_ext(ext)) {
+						const char *ext = ptp_file_ext(filename);
+						if (PRIVATE_DATA->check_dual_compression != NULL && PRIVATE_DATA->check_dual_compression(device) && ptp_check_jpeg_ext(ext)) {
 							if (CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
 								indigo_process_dslr_preview_image(device, buffer, size);
 							}
@@ -1972,6 +1972,16 @@ bool ptp_set_host_time(indigo_device *device) {
 
 bool ptp_check_jpeg_ext(const char *ext) {
 	return ext && (strcmp(ext, ".JPG") == 0 || strcmp(ext, ".jpg") == 0 || strcmp(ext, ".JPEG") == 0 || strcmp(ext, ".jpeg") == 0);
+}
+
+// The suffix of a camera file name; a name without one is saved and published with ".bin".
+const char *ptp_file_ext(const char *filename) {
+	const char *ext = strchr(filename, '.');
+	if (ext == NULL) {
+		INDIGO_DRIVER_LOG(DRIVER_NAME, "'%s' has no extension, saved as .bin", filename);
+		return ".bin";
+	}
+	return ext;
 }
 
 // Each vendor acquisition callback performs one bounded protocol step.

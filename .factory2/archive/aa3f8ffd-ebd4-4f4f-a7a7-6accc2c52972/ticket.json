@@ -1,0 +1,1857 @@
+{
+  "schema_version": 1,
+  "ticket_id": "aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972",
+  "revision": 118,
+  "title": "indigo_agent_imager: the download list covers the folders under DIR with relative names, save_config releases its lock before updating CONFIG",
+  "description": "Part 2 of 4 of the per-task image folder change (branch image_download). Independent of part 1 (it works for any tree under DIR), but designed so that part 1's SUBDIR folders become visible.\n\nProblem: the Imager Agent keeps one current_folder copied from CCD_LOCAL_MODE.DIR (indigo_agent_imager.c:273, 3616-3626). setup_download (:2576-2613) scans only that folder, non-recursively, and lists bare file names in AGENT_IMAGER_DOWNLOAD_FILES; DOWNLOAD_FILE and DELETE_FILE (:3268-3273, :3319-3324) require a list match and then use current_folder + name. Frames in subfolders, or saved while DIR pointed elsewhere, cannot be listed, downloaded or deleted.\n\nChange:\n- setup_download walks the tree under current_folder recursively with a bounded depth (about 4), skipping hidden folders and following no symlinked folders. Add the walk as a helper next to indigo_uni_scandir in indigo_libs/indigo_uni_io.c if that is the right place. Item names are paths relative to the root with '/' as separator (\"M31/IMAGE_idx001_<md5>.fits\"); files in the root keep their bare names exactly as today. A relative path of INDIGO_NAME_SIZE or more is skipped with a log message (a truncated name can never match). Decide and document a cap on the number of items.\n- Keep a parallel table of full paths built with the list; DOWNLOAD_FILE and DELETE_FILE use the table entry of the matched item, not current_folder + name. Keep the exact-match whitelist; additionally reject names that start with a separator or contain a '..' segment.\n- After DELETE_FILE remove parent folders that became empty, up to but not including the root.\n- In the CCD_LOCAL_MODE snoop (:3616-3626) rescan only when DIR really changed (an OBJECT/PREFIX/SUBDIR change must not rescan). Take DEVICE_PRIVATE_DATA->mutex around setup_download in the snoop paths (:3625, :3629) as DOWNLOAD/DELETE do.\n- On CCD_IMAGE_FILE OK (not streaming), when FILE is under the root, add that one item (relative name) instead of rescanning the whole tree; fall back to a rescan otherwise.\n- On CCD_LOCAL_MODE delete (:3955-3958) delete or rebuild the list so no stale names remain with an empty current_folder.\n- REFRESH rescans the tree. Disk usage stays for the root.\n- Bump the agent version, update indigo_docs/PROPERTIES.md (AGENT_IMAGER_DOWNLOAD_FILES / DOWNLOAD_FILE / DELETE_FILE: names are relative paths).\n\nOut of scope (owner may open later): listing folders outside DIR (old scripts calling set_directory with an absolute path); those frames are documented as not downloadable through the agent.\n\nTests: integration test with the CCD simulator: files in DIR and in DIR/a/b/ are listed with relative names; DOWNLOAD_FILE of \"a/b/x.fits\" returns that file; DELETE_FILE removes it and the emptied folders but not the root; '..' and absolute names are refused; a DIR change rescans, an OBJECT change does not; a new frame is added without a rescan.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-09T08:41:23.629950Z",
+  "status": "closed",
+  "branch": "ticket/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972",
+  "related_ticket_id": null,
+  "config_overrides": {
+    "git": {
+      "target_branch": "image_download"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "64ddced5-4987-4333-833a-1037b038f903",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T08:41:49.967949Z",
+          "last_activity_at": "2026-12-09T09:07:27.161077Z",
+          "ended_at": "2026-12-09T09:07:27.161077Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1537193.128,
+          "tokens": null
+        },
+        {
+          "attempt_id": "b3806c55-deb5-40be-9c24-1b0e5de9d58b",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T09:14:04.177916Z",
+          "last_activity_at": "2026-12-09T10:15:19.914427Z",
+          "ended_at": "2026-12-09T10:15:19.914427Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 3675736.511,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T08:41:49.967949Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972"
+        },
+        {
+          "at": "2026-12-09T09:07:27.161077Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        },
+        {
+          "at": "2026-12-09T09:14:04.177916Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Changes requested by review"
+        },
+        {
+          "at": "2026-12-09T10:15:19.914427Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 5212929.639,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 2
+        }
+      }
+    },
+    {
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "a49522fd-394c-4b10-8df9-b1d78831edfb",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "failed",
+          "started_at": "2026-12-09T09:07:27.161115Z",
+          "last_activity_at": "2026-12-09T09:14:04.177832Z",
+          "ended_at": "2026-12-09T09:14:04.177832Z",
+          "outcome": {
+            "summary": "Verdict: changes (one small defect; the rest is correct).\n\nDefect\n1. The item cap is one above the protocol limit. In indigo_agent_imager.c:98, DOWNLOAD_MAX_COUNT is 4096. With REFRESH, a full list has 4097 items. INDIGO_PROTOCOL_ITEM_LIMIT is 4096 (indigo_bus.h:701), and the server parsers enforce it on client requests: indigo_xml.c:378 (new_switch_vector_handler) and indigo_json.c:259/304. Over the limit, the parser sets context->failed, and indigo_xml.c:1528 ends the parse loop, which drops the connection. So when the list is at the cap, a client that sends the whole DOWNLOAD_FILES vector (usual for INDI-style clients) is disconnected. The old macro, (INDIGO_MAX_ITEMS - 1), showed the intent: the protocol limit minus REFRESH. Fix: `#define DOWNLOAD_MAX_COUNT (INDIGO_PROTOCOL_ITEM_LIMIT - 1)`, and change \"at most 4096 files\" in PROPERTIES.md:679 to 4095.\n\nMinor (fix if convenient)\n- The new test adds 3 -Wformat-truncation warnings: test_agent_imager.c:923, 941 and 958 (snprintf of a 1024-byte root plus a suffix into a 1024-byte buffer). Make the target buffers larger or check the return value.\n\nVerified correct\n- Path traversal: DOWNLOAD_FILE and DELETE_FILE accept only an exact match of a listed item, also require is_download_name, and use the stored full path download_paths[i-1]. The client text is never concatenated into a path. The scan cannot produce a \"..\" segment, because \".\" and \"..\" are skipped and so are hidden folders.\n- The path table and the item list stay consistent. setup_download clears the table first. init_download_item sets the item and its path at the same index, and valid_count only advances on success. add_download_file restores count when init fails. Growth (index > size) is correct, and the table is freed on detach. Neither DOWNLOAD nor DELETE can reach a NULL path.\n- Removing empty folders: strrchr searches only after root_length, and DIR's own trailing separator lies before that point, so DIR is never removed. rmdir stops at the first fol",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 397016.717,
+          "tokens": null
+        },
+        {
+          "attempt_id": "556f5ac9-2d3f-4899-a6ef-9ee800021d7f",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T10:15:19.914438Z",
+          "last_activity_at": "2026-12-09T10:15:19.914462Z",
+          "ended_at": "2026-12-09T10:15:19.914462Z",
+          "outcome": {
+            "summary": "Re-review at 0c839e954 (3f3819cdc..HEAD and image_download...HEAD). Both first-review items are fixed. (1) Cap: DOWNLOAD_MAX_COUNT = INDIGO_PROTOCOL_ITEM_LIMIT - 1, so the list plus REFRESH is at most 4096 items. The XML and JSON parsers reject only count >= limit when they add an item, so a whole-vector request is accepted. add_download_file keeps the same bound (count > DOWNLOAD_MAX_COUNT). (2) This change adds no new -Wformat-truncation warning to test_agent_imager.c. The one left, at line 1861 (config_load_after_first_save), predates this ticket (fecffa4f2d). save_config: the agent mutex is taken once and released once, with no early return in between. Only indigo_save_property/_items and closing the file run under it; these take the config_mutex with trylock and log, and they never take the bus mutex. Publishing CONFIG (delete/define/update) now happens after the unlock. I traced indigo_bus.c: bus_mutex is recursive and is held across change_property dispatch and every define/update/delete client callback, so the change handlers, the snoop handlers and agent_delete_property all lock in the order bus -> agent. The only agent -> bus path was save_config called from additional_instances_handler and agent_device_detach, which do not hold the bus mutex. That path is gone, so the order is now bus -> agent everywhere in the agent. Concurrent saves: writing the file is still serialized by the agent mutex. After the unlock, CONFIG count and state are read without a lock, but each publish call takes the bus mutex. The worst interleaving is a redundant delete+define of CONFIG, or the last save deciding the OK/ALERT state. The agent mutex never guarded CONFIG against the bus-thread handlers anyway, so this is acceptable. Filter: in indigo_process_dslr_image the CCD driver base lowercases the DSLR suffix and turns jpg into jpeg, then appends it as the last extension in create_file_name. The suffixes it produces (fits, xisf, raw, jpeg, tiff, avi, ser, plus cr2/cr3/crw, nef, ",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.024,
+          "tokens": null
+        },
+        {
+          "attempt_id": "41cec179-5dfc-4e59-8670-9b3e44dbedb1",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T10:31:27.686013Z",
+          "last_activity_at": "2026-12-09T10:31:27.686040Z",
+          "ended_at": "2026-12-09T10:31:27.686040Z",
+          "outcome": {
+            "summary": "Pass at 83daa048c (diff 0c839e954..HEAD). Suffixes checked against the drivers. indigo_process_dslr_image (indigo_ccd_driver.c:2341) lowercases the suffix it gets, turns .jpg into .jpeg and passes it unchanged to create_file_name, and its RAW path saves .raw. indigo_process_image saves .fits/.xisf/.raw/.jpeg/.tiff/.avi/.ser. Pentax passes .jpeg/.pef/.dng. ccd_ptp (generic, Canon, Fuji, Sony; Nikon and Olympus through the generic handler) passes strchr(camera file name, '.'), so the suffix is whatever the camera names its file. The vendors in ptp_camera_model.h are Canon, Nikon, Sony, Fuji, Olympus/OM, Apple iPhone and Lumia, and their still formats (cr2/cr3/crw, nef/nrw/tif, arw/srf/sr2, raf, orf, hif/heic, dng) are all accepted. rw2 and the Leica dng have no driver in the tree but do no harm. The simulator passes .jpeg. No other driver writes into CCD_LOCAL_MODE.DIR. Filter code: strrchr NULL gives false, a name ending in '.' gives an empty extension that matches nothing (the strncmp on an empty string and the length check reject it), and nothing is read out of bounds. Test: the camera_suffixes loop with negatives photo.jpg, IMG_1.PEF and sidecar.dng.xmp. Running the download cases 3 times gave 4/4 each time, with no /tmp/indigo_imager_test_* left behind, then test-clean. The worktree is clean. PROPERTIES.md matches the code: zero size is rejected in init_download_item with st_size <= 0, and the '._' prefix in image_filter. Formatting: tabs, K&R, no blank lines, no trailing whitespace. Minor, not blocking: '._' and zero-size files are documented but no test covers them; the 'cr'/'sr' entries, which predate this change, also accept bare .cr/.sr and things like .crt/.src/.srt.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.027,
+          "tokens": null
+        },
+        {
+          "attempt_id": "c71ed258-178d-4ce1-a250-1e0b12d9baab",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-09T11:18:16.040295Z",
+          "last_activity_at": "2026-12-09T11:18:16.040320Z",
+          "ended_at": "2026-12-09T11:18:16.040320Z",
+          "outcome": {
+            "summary": "83daa048c..909776e35 touches only indigo_agent_imager.c (image_filter), test_agent_imager.c (download_filter_and_folder_separator) and PROPERTIES.md; git diff --check clean. image_filter: '._' prefix rejected, last extension compared exactly against a list that now holds srf, sr2, srw, cr2, cr3, crw in place of the cr/sr prefix rule, so it falls through to false; correct. Driver check: indigo_process_dslr_image lowercases the suffix (.jpg -> .jpeg) and saves with it; ccd_ptp Canon/Sony/Fuji/generic take the suffix from the camera filename (strchr '.'), Canon's synthesized LFN names are RAM.JPG/RAM.CR2/RAM.CR3; Canon cameras write CR2/CR3/CRW, Sony ARW/SR2/SRF; pentax uses .jpeg/.pef/.dng; no in-tree source of another cr?/sr? suffix (ccd_gphoto2/ica are obsoleted). Tests: AppleDouble in DIR and in apple/, zero-size empty.fits next to 1-byte one.fits (init_download_item drops st_size <= 0), six suffixes listed, f.cr/f.sr/f.crt/f.srt/f.crxx/f.srxx/f.cr22/f.c/f.s not listed. Deterministic: fresh mkdtemp root, wait_listed on the full scan then snapshot checks; not_listed ends the publication first. Built and ran the download cases 3x: 4/4 passed each time; no new warnings; temp folder removed; test-clean run, worktree clean. PROPERTIES.md matches the list and the examples (f.cr, f.crt). Nits, not blocking: srw is Samsung, not Sony, so the test comment 'Canon and Sony raw suffixes' and the code's vendor list (no Samsung) are slightly off; camera_suffixes already holds srf/sr2/srw/cr3/crw, so family_listed duplicates those.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        },
+        {
+          "attempt_id": "15f58277-c4e9-4be8-92c7-2aee53be3cfa",
+          "number": 5,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-09T12:36:27.490355Z",
+          "last_activity_at": "2026-12-09T12:36:27.490380Z",
+          "ended_at": "2026-12-09T12:36:27.490380Z",
+          "outcome": {
+            "summary": "909776e35..d9bc22a1a changes only two comment lines (indigo_agent_imager.c image_filter, test_agent_imager.c download_filter_and_folder_separator); no code, list or test data changed. Attributions are accurate: cr2/cr3/crw Canon, sr2/srf Sony, srw Samsung; the image_filter vendor list now names Samsung and covers every suffix in extensions[] (nef/nrw Nikon, arw/srf/sr2 Sony, srw Samsung, raf Fuji, orf Olympus, rw2 Panasonic, pef Pentax, dng Leica, hif/heic/heif HEIF). git diff --check is clean, tabs indentation kept. No other Sony/Samsung mention left to fix.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 0.025,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-09T09:07:27.161115Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T09:14:04.177832Z",
+          "status": "failed",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Verdict: changes (one small defect; the rest is correct).\n\nDefect\n1. The item cap is one above the protocol limit. In indigo_agent_imager.c:98, DOWNLOAD_MAX_COUNT is 4096. With REFRESH, a full list has 4097 items. INDIGO_PROTOCOL_ITEM_LIMIT is 4096 (indigo_bus.h:701), and the server parsers enforce it on client requests: indigo_xml.c:378 (new_switch_vector_handler) and indigo_json.c:259/304. Over the limit, the parser sets context->failed, and indigo_xml.c:1528 ends the parse loop, which drops the connection. So when the list is at the cap, a client that sends the whole DOWNLOAD_FILES vector (usual for INDI-style clients) is disconnected. The old macro, (INDIGO_MAX_ITEMS - 1), showed the intent: the protocol limit minus REFRESH. Fix: `#define DOWNLOAD_MAX_COUNT (INDIGO_PROTOCOL_ITEM_LIMIT - 1)`, and change \"at most 4096 files\" in PROPERTIES.md:679 to 4095.\n\nMinor (fix if convenient)\n- The new test adds 3 -Wformat-truncation warnings: test_agent_imager.c:923, 941 and 958 (snprintf of a 1024-byte root plus a suffix into a 1024-byte buffer). Make the target buffers larger or check the return value.\n\nVerified correct\n- Path traversal: DOWNLOAD_FILE and DELETE_FILE accept only an exact match of a listed item, also require is_download_name, and use the stored full path download_paths[i-1]. The client text is never concatenated into a path. The scan cannot produce a \"..\" segment, because \".\" and \"..\" are skipped and so are hidden folders.\n- The path table and the item list stay consistent. setup_download clears the table first. init_download_item sets the item and its path at the same index, and valid_count only advances on success. add_download_file restores count when init fails. Growth (index > size) is correct, and the table is freed on detach. Neither DOWNLOAD nor DELETE can reach a NULL path.\n- Removing empty folders: strrchr searches only after root_length, and DIR's own trailing separator lies before that point, so DIR is never removed. rmdir stops at the first fol"
+        },
+        {
+          "at": "2026-12-09T10:15:19.914438Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T10:15:19.914462Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Re-review at 0c839e954 (3f3819cdc..HEAD and image_download...HEAD). Both first-review items are fixed. (1) Cap: DOWNLOAD_MAX_COUNT = INDIGO_PROTOCOL_ITEM_LIMIT - 1, so the list plus REFRESH is at most 4096 items. The XML and JSON parsers reject only count >= limit when they add an item, so a whole-vector request is accepted. add_download_file keeps the same bound (count > DOWNLOAD_MAX_COUNT). (2) This change adds no new -Wformat-truncation warning to test_agent_imager.c. The one left, at line 1861 (config_load_after_first_save), predates this ticket (fecffa4f2d). save_config: the agent mutex is taken once and released once, with no early return in between. Only indigo_save_property/_items and closing the file run under it; these take the config_mutex with trylock and log, and they never take the bus mutex. Publishing CONFIG (delete/define/update) now happens after the unlock. I traced indigo_bus.c: bus_mutex is recursive and is held across change_property dispatch and every define/update/delete client callback, so the change handlers, the snoop handlers and agent_delete_property all lock in the order bus -> agent. The only agent -> bus path was save_config called from additional_instances_handler and agent_device_detach, which do not hold the bus mutex. That path is gone, so the order is now bus -> agent everywhere in the agent. Concurrent saves: writing the file is still serialized by the agent mutex. After the unlock, CONFIG count and state are read without a lock, but each publish call takes the bus mutex. The worst interleaving is a redundant delete+define of CONFIG, or the last save deciding the OK/ALERT state. The agent mutex never guarded CONFIG against the bus-thread handlers anyway, so this is acceptable. Filter: in indigo_process_dslr_image the CCD driver base lowercases the DSLR suffix and turns jpg into jpeg, then appends it as the last extension in create_file_name. The suffixes it produces (fits, xisf, raw, jpeg, tiff, avi, ser, plus cr2/cr3/crw, nef, "
+        },
+        {
+          "at": "2026-12-09T10:31:27.686013Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T10:31:27.686040Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass at 83daa048c (diff 0c839e954..HEAD). Suffixes checked against the drivers. indigo_process_dslr_image (indigo_ccd_driver.c:2341) lowercases the suffix it gets, turns .jpg into .jpeg and passes it unchanged to create_file_name, and its RAW path saves .raw. indigo_process_image saves .fits/.xisf/.raw/.jpeg/.tiff/.avi/.ser. Pentax passes .jpeg/.pef/.dng. ccd_ptp (generic, Canon, Fuji, Sony; Nikon and Olympus through the generic handler) passes strchr(camera file name, '.'), so the suffix is whatever the camera names its file. The vendors in ptp_camera_model.h are Canon, Nikon, Sony, Fuji, Olympus/OM, Apple iPhone and Lumia, and their still formats (cr2/cr3/crw, nef/nrw/tif, arw/srf/sr2, raf, orf, hif/heic, dng) are all accepted. rw2 and the Leica dng have no driver in the tree but do no harm. The simulator passes .jpeg. No other driver writes into CCD_LOCAL_MODE.DIR. Filter code: strrchr NULL gives false, a name ending in '.' gives an empty extension that matches nothing (the strncmp on an empty string and the length check reject it), and nothing is read out of bounds. Test: the camera_suffixes loop with negatives photo.jpg, IMG_1.PEF and sidecar.dng.xmp. Running the download cases 3 times gave 4/4 each time, with no /tmp/indigo_imager_test_* left behind, then test-clean. The worktree is clean. PROPERTIES.md matches the code: zero size is rejected in init_download_item with st_size <= 0, and the '._' prefix in image_filter. Formatting: tabs, K&R, no blank lines, no trailing whitespace. Minor, not blocking: '._' and zero-size files are documented but no test covers them; the 'cr'/'sr' entries, which predate this change, also accept bare .cr/.sr and things like .crt/.src/.srt."
+        },
+        {
+          "at": "2026-12-09T11:18:16.040295Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T11:18:16.040320Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "83daa048c..909776e35 touches only indigo_agent_imager.c (image_filter), test_agent_imager.c (download_filter_and_folder_separator) and PROPERTIES.md; git diff --check clean. image_filter: '._' prefix rejected, last extension compared exactly against a list that now holds srf, sr2, srw, cr2, cr3, crw in place of the cr/sr prefix rule, so it falls through to false; correct. Driver check: indigo_process_dslr_image lowercases the suffix (.jpg -> .jpeg) and saves with it; ccd_ptp Canon/Sony/Fuji/generic take the suffix from the camera filename (strchr '.'), Canon's synthesized LFN names are RAM.JPG/RAM.CR2/RAM.CR3; Canon cameras write CR2/CR3/CRW, Sony ARW/SR2/SRF; pentax uses .jpeg/.pef/.dng; no in-tree source of another cr?/sr? suffix (ccd_gphoto2/ica are obsoleted). Tests: AppleDouble in DIR and in apple/, zero-size empty.fits next to 1-byte one.fits (init_download_item drops st_size <= 0), six suffixes listed, f.cr/f.sr/f.crt/f.srt/f.crxx/f.srxx/f.cr22/f.c/f.s not listed. Deterministic: fresh mkdtemp root, wait_listed on the full scan then snapshot checks; not_listed ends the publication first. Built and ran the download cases 3x: 4/4 passed each time; no new warnings; temp folder removed; test-clean run, worktree clean. PROPERTIES.md matches the list and the examples (f.cr, f.crt). Nits, not blocking: srw is Samsung, not Sony, so the test comment 'Canon and Sony raw suffixes' and the code's vendor list (no Samsung) are slightly off; camera_suffixes already holds srf/sr2/srw/cr3/crw, so family_listed duplicates those."
+        },
+        {
+          "at": "2026-12-09T12:36:27.490355Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-09T12:36:27.490380Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "909776e35..d9bc22a1a changes only two comment lines (indigo_agent_imager.c image_filter, test_agent_imager.c download_filter_and_folder_separator); no code, list or test data changed. Attributions are accurate: cr2/cr3/crw Canon, sr2/srf Sony, srw Samsung; the image_filter vendor list now names Samsung and covers every suffix in extensions[] (nef/nrw Nikon, arw/srf/sr2 Sony, srw Samsung, raf Fuji, orf Olympus, rw2 Panasonic, pef Pentax, dng Leica, hif/heic/heif HEIF). git diff --check is clean, tabs indentation kept. No other Sony/Samsung mention left to fix."
+        }
+      ],
+      "result": {
+        "summary": "909776e35..d9bc22a1a changes only two comment lines (indigo_agent_imager.c image_filter, test_agent_imager.c download_filter_and_folder_separator); no code, list or test data changed. Attributions are accurate: cr2/cr3/crw Canon, sr2/srf Sony, srw Samsung; the image_filter vendor list now names Samsung and covers every suffix in extensions[] (nef/nrw Nikon, arw/srf/sr2 Sony, srw Samsung, raf Fuji, orf Olympus, rw2 Panasonic, pef Pentax, dng Leica, hif/heic/heif HEIF). git diff --check is clean, tabs indentation kept. No other Sony/Samsung mention left to fix.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 397016.818,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 5
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "b5acccd5-52ca-4c8d-94fb-4358757efb97",
+      "event": "ticket/created",
+      "at": "2026-12-09T08:41:23.630582Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "d5093710-b144-4130-a7fb-07ab9d1bd20d",
+      "event": "ticket/confirmed",
+      "at": "2026-12-09T08:41:32.250750Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "86880689-d114-427a-983f-fdc4d35cf6ac",
+      "event": "task/progress",
+      "at": "2026-12-09T08:41:49.968093Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Implementation started on branch ticket/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972"
+    },
+    {
+      "event_id": "f2541747-a873-4f34-aade-58b72cdfc699",
+      "event": "ticket/started",
+      "at": "2026-12-09T08:41:49.968850Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972",
+      "base": "image_download"
+    },
+    {
+      "event_id": "e55ea0b5-55a1-4664-9630-6393c182e3fc",
+      "event": "task/progress",
+      "at": "2026-12-09T08:42:38.666224Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Implementer started",
+      "attempt_id": "64ddced5-4987-4333-833a-1037b038f903",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e2068d9b-8e27-40f9-a926-3ae29d4cfb71",
+      "event": "task/progress",
+      "at": "2026-12-09T08:45:43.875262Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Adding tree walk and rmdir helpers to indigo_uni_io"
+    },
+    {
+      "event_id": "29b6dfbd-b6de-42a3-9a4b-64b53a167d68",
+      "event": "task/progress",
+      "at": "2026-12-09T08:46:49.638185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Reworking the Imager Agent download list on the tree walk"
+    },
+    {
+      "event_id": "f788b5de-cbee-428f-bfad-543c298b1945",
+      "event": "task/progress",
+      "at": "2026-12-09T08:50:34.675303Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Building libindigo and the imager agent and CCD simulator"
+    },
+    {
+      "event_id": "ea683324-a15a-4c46-87bf-3fc84d85068f",
+      "event": "task/progress",
+      "at": "2026-12-09T08:53:47.003198Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Running the new download tree case of test_agent_imager"
+    },
+    {
+      "event_id": "61db008f-e7b8-4ab2-bfd2-d4b09368f3cd",
+      "event": "task/progress",
+      "at": "2026-12-09T08:55:10.101231Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Running the full test_agent_imager suite for regressions"
+    },
+    {
+      "event_id": "0f252643-b61f-4552-abe4-8a1893386225",
+      "event": "task/progress",
+      "at": "2026-12-09T09:00:04.117015Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "dc1712a1-9182-4207-aa3c-2c4443f62d6c",
+      "event": "task/progress",
+      "at": "2026-12-09T09:00:04.138720Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "4cc21cd7-51c7-417c-9acb-bb95ec8356e2",
+      "event": "task/progress",
+      "at": "2026-12-09T09:00:04.143345Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "5fafb583-ee04-476e-84b3-9f757c29d9b4",
+      "event": "task/progress",
+      "at": "2026-12-09T09:06:42.513846Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "5ac1f766-371d-4de3-94c5-27cdcabb8b66",
+      "event": "check/passed",
+      "at": "2026-12-09T09:06:42.518715Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3f3819cdcca7bf4abbb5e60f098c6f200e5b107a",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8fdd1dd3-7688-43d3-ad10-383ebddf7f19",
+      "event": "task/progress",
+      "at": "2026-12-09T09:06:50.214589Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Recording the test_agent_imager download cases through flow check --command"
+    },
+    {
+      "event_id": "7c0a5088-4288-4da4-89c9-c9a7c53f1fa4",
+      "event": "task/progress",
+      "at": "2026-12-09T09:06:50.391896Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check command-1 started: make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test"
+    },
+    {
+      "event_id": "78eec9af-cb7d-4078-a1af-c3c9d97178e6",
+      "event": "task/progress",
+      "at": "2026-12-09T09:06:56.229793Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "4c0d61ab-001f-42d4-a555-e9c02ef02d06",
+      "event": "check/passed",
+      "at": "2026-12-09T09:06:56.242124Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3f3819cdcca7bf4abbb5e60f098c6f200e5b107a",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "60f2654a-5fd7-498c-826d-f4700485bee4",
+      "event": "task/progress",
+      "at": "2026-12-09T09:07:27.161184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review started"
+    },
+    {
+      "event_id": "26121686-4716-41f6-9fc5-1b15b3f0ce23",
+      "event": "review/started",
+      "at": "2026-12-09T09:07:27.161777Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "63c31138-f7f4-4570-82ca-4032b7fb9f74",
+      "event": "task/progress",
+      "at": "2026-12-09T09:07:45.367684Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Reviewer started",
+      "attempt_id": "a49522fd-394c-4b10-8df9-b1d78831edfb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "1345e454-6fe4-4c41-a9ba-be75548a9ffd",
+      "event": "task/progress",
+      "at": "2026-12-09T09:11:31.392923Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Reviewer rerunning check command-1 (agent imager download integration tests)",
+      "attempt_id": "a49522fd-394c-4b10-8df9-b1d78831edfb",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "319cdc07-b5ac-4b43-9c37-96033ecab80c",
+      "event": "task/progress",
+      "at": "2026-12-09T09:14:04.177907Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review finished: changes requested"
+    },
+    {
+      "event_id": "13933b0d-9dbb-4c76-9f17-334eec4e07f5",
+      "event": "task/progress",
+      "at": "2026-12-09T09:14:04.177944Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Implementation resumed: the review requested changes"
+    },
+    {
+      "event_id": "35b37c76-21d7-4cfc-bbbf-ebaf335f4fbd",
+      "event": "review/changes_requested",
+      "at": "2026-12-09T09:14:04.178615Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "kind": "code",
+      "verdict": "changes",
+      "commit": "3f3819cdcca7bf4abbb5e60f098c6f200e5b107a"
+    },
+    {
+      "event_id": "72c6a032-6588-473b-89a9-55af4d17a4c2",
+      "event": "task/progress",
+      "at": "2026-12-09T09:14:34.512098Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Fixing review notes: item cap below protocol limit, test buffer sizes"
+    },
+    {
+      "event_id": "e238815b-60c2-4841-88e3-c7b49c603f3c",
+      "event": "task/progress",
+      "at": "2026-12-09T09:14:56.295226Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Rerunning test_agent_imager download cases after the review fixes"
+    },
+    {
+      "event_id": "2b732362-ca83-4f59-bd82-662fc2af00d3",
+      "event": "task/progress",
+      "at": "2026-12-09T09:15:02.589580Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "0a04a081-9b65-4a57-b667-f8ca41098d68",
+      "event": "task/progress",
+      "at": "2026-12-09T09:15:02.611267Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b6cbcb1b-7306-4e51-9f90-835b39b68bdc",
+      "event": "task/progress",
+      "at": "2026-12-09T09:15:02.616651Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "87d365a2-1a40-4f34-bf16-eecc4fa76c6a",
+      "event": "task/progress",
+      "at": "2026-12-09T09:21:29.784236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "27391ace-c2d0-4bd2-aa9b-d8c4d76e8037",
+      "event": "check/passed",
+      "at": "2026-12-09T09:21:29.790256Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "287fe5ed064e30fc853d2324cad960251ecbf2c5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "6a4c119b-b5d8-406f-8666-0f51dfbe07cc",
+      "event": "task/progress",
+      "at": "2026-12-09T09:22:22.529342Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Recording the download cases of test_agent_imager after the review fixes"
+    },
+    {
+      "event_id": "08734b6e-46a6-4ef2-be6d-9be80844d4ff",
+      "event": "task/progress",
+      "at": "2026-12-09T09:22:22.708167Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check command-1 started: make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test"
+    },
+    {
+      "event_id": "4dcf2ef5-c621-41ab-8118-d5f642f810e5",
+      "event": "task/progress",
+      "at": "2026-12-09T09:22:26.736726Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "b0f0f766-f00b-4e75-b75f-7732cf53e737",
+      "event": "check/passed",
+      "at": "2026-12-09T09:22:26.750559Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "287fe5ed064e30fc853d2324cad960251ecbf2c5",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "15a7ddbf-91b6-4948-b888-ed400570fd0a",
+      "event": "ticket/note",
+      "at": "2026-12-09T09:41:44.952125Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on review points (2026-12-09): (1) fix in this ticket: save_config releases DEVICE_PRIVATE_DATA->mutex before deleting/defining/updating CONFIG_PROPERTY (lock-order inversion agent mutex -> bus mutex vs. bus mutex -> agent mutex in the snoop and change handlers; predates the ticket, made more frequent by the snoop locks). (2) note with suggested fix: the tree walk is depth-limited but not limited in entries visited and runs under the bus lock; on a sandboxed build DIR defaults to the home folder, so a large tree can stall the bus. Suggested follow-up: stop the walk after a bounded number of visited entries (e.g. a few times DOWNLOAD_MAX_COUNT) with a log message, and/or run the rescan on the agent's handler queue outside the bus lock and publish the result. Points 3-8 pending owner explanation.",
+      "tokens": null
+    },
+    {
+      "event_id": "a6127f57-1dab-4e0f-8057-dcd467846b3c",
+      "event": "task/progress",
+      "at": "2026-12-09T09:41:48.894642Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Moving the CONFIG publication in save_config out of the agent mutex"
+    },
+    {
+      "event_id": "33d23e9f-2ecb-498f-a5b3-b61894d7641d",
+      "event": "task/progress",
+      "at": "2026-12-09T09:42:29.521837Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Running test_agent_imager download, config and instance cases"
+    },
+    {
+      "event_id": "7bef6df7-04ea-4491-85cf-eedf942cf715",
+      "event": "task/progress",
+      "at": "2026-12-09T09:42:58.932892Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "53930de7-ca42-4162-aa9b-cd9791a71df7",
+      "event": "task/progress",
+      "at": "2026-12-09T09:42:58.955100Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "998a63f3-dc68-4f76-9ad6-31ec9de1ee9a",
+      "event": "task/progress",
+      "at": "2026-12-09T09:42:58.960528Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a25134e7-5014-45b1-b40b-5f8fd800a8ce",
+      "event": "ticket/note",
+      "at": "2026-12-09T09:49:29.027375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on points 3-8 (2026-12-09): (3) fix here: image_filter matches the extension only at the end of the name (case as today), not with strstr. (4) note: the web UI (indigo_server/resource/imager.html) uses the item name as the browser download name, so a subfolder frame downloads as a_b_x.fits; contents are correct. (5) dropped: a frame saved under a symlinked subfolder is added incrementally though a rescan would not list it. (6) note: the Windows branches of indigo_uni_scandir_tree/indigo_uni_rmdir were not built or run; OneDrive placeholder folders are reparse points and are not walked. (7) add tests for the item cap (4095 files plus REFRESH) and the skip of relative names of INDIGO_NAME_SIZE or more. (8) fix as hardening: normalize current_folder to end with a separator when it is copied from DIR, so every path (table, incremental add, empty-folder removal) is built from the same root and can never resolve to a sibling folder outside DIR.",
+      "tokens": null
+    },
+    {
+      "event_id": "85335438-9626-4a3e-906c-a824a35e2643",
+      "event": "task/progress",
+      "at": "2026-12-09T09:49:33.240749Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "b4527fbf-5b1d-47ef-9e20-10ccecfafa5d",
+      "event": "check/passed",
+      "at": "2026-12-09T09:49:33.250162Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "1c49513f6e9662ae8d4c9e0322db3ebbd24df42e",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "a4d09bd5-7720-44d7-8ef2-a4afd29890ec",
+      "event": "task/progress",
+      "at": "2026-12-09T09:50:35.999414Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Owner notes: end-anchored image_filter, DIR separator, cap and long-name tests"
+    },
+    {
+      "event_id": "70c3f17a-bc38-45fd-886b-ba2080ccae5f",
+      "event": "task/progress",
+      "at": "2026-12-09T09:52:16.116536Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Running the download cases of test_agent_imager with the new filter, separator and cap cases"
+    },
+    {
+      "event_id": "c34fd549-67f2-45f2-8e3b-31e4d776b5af",
+      "event": "task/progress",
+      "at": "2026-12-09T09:54:18.325893Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Running download, config and instance cases of test_agent_imager"
+    },
+    {
+      "event_id": "ce19e93e-d31d-47c6-91ce-c9a51a94eccf",
+      "event": "ticket/title_changed",
+      "at": "2026-12-09T09:54:21.882209Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_imager: download list covers the tree under DIR with relative names",
+      "title": "indigo_agent_imager: the download list covers the folders under DIR with relative names, save_config releases its lock before updating CONFIG"
+    },
+    {
+      "event_id": "1b73fd43-886d-436a-920e-f2c874cbb635",
+      "event": "task/progress",
+      "at": "2026-12-09T09:54:41.898227Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "de44e9bb-44f7-45c7-b8aa-df5afb560677",
+      "event": "task/progress",
+      "at": "2026-12-09T09:54:41.920423Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "e7d06a56-4cf4-4fb7-be71-c6c38ff8a593",
+      "event": "task/progress",
+      "at": "2026-12-09T09:54:41.925852Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9262bcce-d9d8-4f13-9188-96a3e6c1795a",
+      "event": "task/progress",
+      "at": "2026-12-09T10:00:33.204527Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "b0d86b9f-537d-457b-9a1b-cb5ead16092d",
+      "event": "check/passed",
+      "at": "2026-12-09T10:00:33.210767Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0c839e954143404797acfa36d10cd995fd740f00",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "851e9c77-d595-423c-afb1-6910c25df0b0",
+      "event": "task/progress",
+      "at": "2026-12-09T10:00:41.101603Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Recording test_agent_imager download, config and instance cases via flow check --command"
+    },
+    {
+      "event_id": "9a9e52e4-c5fd-4ffe-aa11-c30ef9b15f83",
+      "event": "task/progress",
+      "at": "2026-12-09T10:00:41.283152Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check command-1 started: make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test"
+    },
+    {
+      "event_id": "248e49d2-32ee-48fa-91e9-8f2769ec862c",
+      "event": "task/progress",
+      "at": "2026-12-09T10:01:04.671171Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "885cf555-8a41-4a0c-8603-c4f15a327a27",
+      "event": "check/passed",
+      "at": "2026-12-09T10:01:04.677257Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0c839e954143404797acfa36d10cd995fd740f00",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e9428f7b-5ff4-4c94-b698-aa73cb9fd466",
+      "event": "task/progress",
+      "at": "2026-12-09T10:01:38.007950Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Re-review started",
+      "attempt_id": "b3806c55-deb5-40be-9c24-1b0e5de9d58b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "6559bef8-b9ae-4584-8346-cc6fb010932a",
+      "event": "task/progress",
+      "at": "2026-12-09T10:03:59.279662Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Reviewer building and running the Imager Agent download tests"
+    },
+    {
+      "event_id": "494646ae-3f89-4755-b5b9-ef9e7b7f33cd",
+      "event": "task/progress",
+      "at": "2026-12-09T10:08:32.799038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "aeca6015-e3c4-455b-84c4-3ab7f87e01c7",
+      "event": "task/progress",
+      "at": "2026-12-09T10:08:32.822929Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "07a81383-f630-4cf2-90d3-95015e287f6e",
+      "event": "task/progress",
+      "at": "2026-12-09T10:08:32.829184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "118c212c-0deb-40ae-b714-d4bfc8e12dfb",
+      "event": "task/progress",
+      "at": "2026-12-09T10:14:59.598235Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "1e7ef9da-45a5-485e-9748-01a7e91d17bb",
+      "event": "check/passed",
+      "at": "2026-12-09T10:14:59.604331Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "0c839e954143404797acfa36d10cd995fd740f00",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "ea43893a-c46e-48c6-9ede-3fba2a8b3363",
+      "event": "task/progress",
+      "at": "2026-12-09T10:15:19.914525Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c06cb4c4-e313-4c8e-84cf-a4676e2ec82e",
+      "event": "review/passed",
+      "at": "2026-12-09T10:15:19.915338Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "0c839e954143404797acfa36d10cd995fd740f00"
+    },
+    {
+      "event_id": "271ff6f7-f139-4611-93aa-431ecd0bd32f",
+      "event": "ticket/note",
+      "at": "2026-12-09T10:20:31.310606Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on re-review points (2026-12-09): (1) fix here: add the raw formats real cameras save that the filter missed (.pef, .dng, .orf, .rw2; check the DSLR/PTP drivers for others) to image_filter and the docs; (2) note: update_disk_usage on the timer thread reads current_folder while the snoop may write it, no shared lock, predates the ticket; (3) fix here: PROPERTIES.md mentions that '._' AppleDouble files and zero-size files are not listed; (4) dropped: test-only fd leak in send_whole_list on failure and the log handler reset to NULL; (5) dropped: a DIR longer than INDIGO_VALUE_SIZE is truncated consistently with the CCD driver.",
+      "tokens": null
+    },
+    {
+      "event_id": "db53630a-329c-4630-bfdc-99bd0a71c0b7",
+      "event": "task/progress",
+      "at": "2026-12-09T10:20:35.401600Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Adding the raw suffixes cameras save to image_filter and documenting the filter"
+    },
+    {
+      "event_id": "b6f84340-6992-42c5-83a5-2afb2ee9f93f",
+      "event": "task/progress",
+      "at": "2026-12-09T10:21:24.867060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Running the download cases of test_agent_imager with the camera suffixes"
+    },
+    {
+      "event_id": "d3348719-1ae4-4e96-a2e4-b8d5ccd16ade",
+      "event": "task/progress",
+      "at": "2026-12-09T10:21:40.091211Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "2be97e01-8ae8-44e7-a77a-13e040e9439f",
+      "event": "task/progress",
+      "at": "2026-12-09T10:21:40.115521Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "f01b2420-3260-4bee-967f-012a8a134872",
+      "event": "task/progress",
+      "at": "2026-12-09T10:21:40.122030Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "9eb26952-d115-4cfd-acf4-ef0d8a4bd91d",
+      "event": "task/progress",
+      "at": "2026-12-09T10:28:23.430296Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "8e8255fd-2656-43b0-9424-5c64722f97d5",
+      "event": "check/passed",
+      "at": "2026-12-09T10:28:23.437308Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "83daa048c4b6f404ac251705a00341d4fb7dbdc9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3845300f-5b02-4ebb-99af-7f4f1ad6b2f9",
+      "event": "task/progress",
+      "at": "2026-12-09T10:28:31.406721Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Recording the download cases of test_agent_imager via flow check --command"
+    },
+    {
+      "event_id": "de3af084-99bf-4366-99ce-b936966e02fc",
+      "event": "task/progress",
+      "at": "2026-12-09T10:28:31.589386Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test"
+    },
+    {
+      "event_id": "a7e41e29-e7bc-4d71-aa04-4fe915811257",
+      "event": "task/progress",
+      "at": "2026-12-09T10:28:38.027023Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "a6e22835-ce8a-4a35-893d-0e55b030929a",
+      "event": "check/passed",
+      "at": "2026-12-09T10:28:38.034741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "83daa048c4b6f404ac251705a00341d4fb7dbdc9",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "c6b59558-8ce2-47ba-8237-275f954dc39d",
+      "event": "task/progress",
+      "at": "2026-12-09T10:29:02.638893Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review of the filter change started",
+      "attempt_id": "556f5ac9-2d3f-4899-a6ef-9ee800021d7f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "604b6254-867d-4587-a08b-467d27d74d9b",
+      "event": "task/progress",
+      "at": "2026-12-09T10:31:27.686105Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "9839569f-e9b0-40ef-b190-c7d94a4916f5",
+      "event": "review/passed",
+      "at": "2026-12-09T10:31:27.686969Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "83daa048c4b6f404ac251705a00341d4fb7dbdc9"
+    },
+    {
+      "event_id": "b8e9bc4a-eec4-450d-9aea-746641dcaa39",
+      "event": "ticket/note",
+      "at": "2026-12-09T10:52:50.872255Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions on the filter review (2026-12-09): (1)+(2) the PTP NULL suffix crash and the unterminated standard_suffix go to one new separate ticket; (3) note: the download list is for still images only, camera video (.mov/.mp4), iPhone .png/Live Photo and Olympus .ori are not listed; (4) note: zero-size files and too-long names count toward the 4095 cap before they are dropped, the cap is an upper bound; (5) fix here: add tests for the '._' and zero-size rules and for the cr/sr family rule; (6) dropped: two pre-existing -Wformat-truncation warnings in the config cases.",
+      "tokens": null
+    },
+    {
+      "event_id": "50e66166-88b9-42a0-bc26-66ddaa3f220d",
+      "event": "task/progress",
+      "at": "2026-12-09T10:53:05.639316Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Adding AppleDouble, zero-size and cr/sr family assertions to the filter test"
+    },
+    {
+      "event_id": "d4062cc9-aef2-4005-8bfb-a6ac4d0189c6",
+      "event": "task/progress",
+      "at": "2026-12-09T10:53:31.961556Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "40b50e2f-f237-4e1d-9674-4ffe475ab920",
+      "event": "task/progress",
+      "at": "2026-12-09T10:53:31.985336Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "83aec1a1-74e7-4f4f-bdcb-c2c89f3e5b8b",
+      "event": "task/progress",
+      "at": "2026-12-09T10:53:31.992433Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "a3c2c734-0896-4715-844d-03718148577d",
+      "event": "task/progress",
+      "at": "2026-12-09T11:00:01.446585Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "9c26529b-f49b-4c58-ba7f-76a84073e3fb",
+      "event": "check/passed",
+      "at": "2026-12-09T11:00:01.454185Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "31326e6fed32fba71c0c8e92e9027b2c98a0f3dd",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "bb4687b4-a19d-4a51-9686-6d12e956a9eb",
+      "event": "task/progress",
+      "at": "2026-12-09T11:00:06.948147Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Recording the download cases of test_agent_imager via flow check --command"
+    },
+    {
+      "event_id": "85a1672a-75da-45a6-966d-ae3c2129872d",
+      "event": "task/progress",
+      "at": "2026-12-09T11:00:07.131928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test"
+    },
+    {
+      "event_id": "92fcc279-c45d-4c43-891e-2f8a8deba583",
+      "event": "task/progress",
+      "at": "2026-12-09T11:00:13.520194Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "c18d735b-fb2d-4eb0-a11a-47ec8b729008",
+      "event": "check/passed",
+      "at": "2026-12-09T11:00:13.527517Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "31326e6fed32fba71c0c8e92e9027b2c98a0f3dd",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "682a5c27-889e-4892-8363-80f7dbf4f150",
+      "event": "ticket/note",
+      "at": "2026-12-09T11:09:11.673206Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): the cr/sr family rule becomes an explicit list cr2, cr3, crw, sr2, srf, srw; bare .cr/.sr and .crt/.srt are no longer listed; the test asserts it.",
+      "tokens": null
+    },
+    {
+      "event_id": "67f90910-15e8-4681-b4cd-ad1867d6c365",
+      "event": "task/progress",
+      "at": "2026-12-09T11:09:15.904521Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Replacing the cr/sr family rule with explicit suffixes"
+    },
+    {
+      "event_id": "8d906a60-a056-40c3-acd2-217cd82e85d0",
+      "event": "task/progress",
+      "at": "2026-12-09T11:09:31.294622Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Running the download cases of test_agent_imager with explicit cr/sr suffixes"
+    },
+    {
+      "event_id": "aeafbaa9-2a96-43f2-aeac-92c7df6b3218",
+      "event": "task/progress",
+      "at": "2026-12-09T11:09:46.538741Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "47ea5c54-7f51-4314-8e55-9705c0d8b722",
+      "event": "task/progress",
+      "at": "2026-12-09T11:09:46.562582Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "c9c6872b-3a97-40f3-a755-392efaf39e45",
+      "event": "task/progress",
+      "at": "2026-12-09T11:09:46.569805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "200a62d2-e85b-4c42-a3e4-5f97b6faaf61",
+      "event": "task/progress",
+      "at": "2026-12-09T11:16:12.606526Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d3eee193-3cf3-4938-b2e1-eedeb6438a63",
+      "event": "check/passed",
+      "at": "2026-12-09T11:16:12.619837Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "909776e351fc01c87aa33a2a29f2242070b16a27",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3701d2c1-e499-4afc-a381-904caffa140f",
+      "event": "task/progress",
+      "at": "2026-12-09T11:16:19.869971Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Recording the download cases of test_agent_imager via flow check --command"
+    },
+    {
+      "event_id": "f00927db-8aa8-4bb0-ac44-f5a40e842107",
+      "event": "task/progress",
+      "at": "2026-12-09T11:16:20.052894Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test"
+    },
+    {
+      "event_id": "997d3b3f-621a-41d6-81af-9e7149b50124",
+      "event": "task/progress",
+      "at": "2026-12-09T11:16:26.444954Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "1ccd4b8f-e969-40e9-b2d1-cad122651b3f",
+      "event": "check/passed",
+      "at": "2026-12-09T11:16:26.463002Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "909776e351fc01c87aa33a2a29f2242070b16a27",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "8b711805-a943-43a5-aa48-ee91d0944fb9",
+      "event": "task/progress",
+      "at": "2026-12-09T11:16:46.328447Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review of the test and suffix changes started",
+      "attempt_id": "41cec179-5dfc-4e59-8670-9b3e44dbedb1",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "34cbeb32-00e3-4846-b05c-3800042769b9",
+      "event": "task/progress",
+      "at": "2026-12-09T11:18:16.040387Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "4ae9b533-f326-491b-a073-df25dc81f1b9",
+      "event": "review/passed",
+      "at": "2026-12-09T11:18:16.041364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "909776e351fc01c87aa33a2a29f2242070b16a27"
+    },
+    {
+      "event_id": "8e9aef2f-52c8-4307-982c-be7e8447ca3b",
+      "event": "ticket/note",
+      "at": "2026-12-09T12:29:02.762466Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): (1) fix: the comments name srw as Samsung, not Sony (test comment and code vendor list); (2) dropped: duplicate suffix assertions in the test; (3) dropped: Canon .crm video not listed, intended (still images only).",
+      "tokens": null
+    },
+    {
+      "event_id": "d47adb12-7d57-4b47-bcc4-49e42fb7f934",
+      "event": "task/progress",
+      "at": "2026-12-09T12:29:07.186379Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Correcting the srw vendor (Samsung) in comments"
+    },
+    {
+      "event_id": "4753bea6-95b4-43f4-bf94-064d0f17bf00",
+      "event": "task/progress",
+      "at": "2026-12-09T12:29:15.066449Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "a1cfbbb3-1230-465f-9058-39ec09456df4",
+      "event": "task/progress",
+      "at": "2026-12-09T12:29:15.091141Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1ce3dd92-b77d-44fc-abcb-ca38f73fc99f",
+      "event": "task/progress",
+      "at": "2026-12-09T12:29:15.100646Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4c48f2d9-6a66-4980-8ae5-882f785dcaf7",
+      "event": "task/progress",
+      "at": "2026-12-09T12:35:41.993346Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "39982e78-7a3a-4cef-b2a4-4245c20a45c2",
+      "event": "check/passed",
+      "at": "2026-12-09T12:35:42.001502Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d9bc22a1a125fbb4128b91f9457924a089ab4ff9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "70291176-ad77-450e-9d38-bcba774b339f",
+      "event": "task/progress",
+      "at": "2026-12-09T12:35:49.925857Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "bf0a0e0c-5ddc-4955-bbf8-228f9269de08",
+      "text": "Recording the download cases of test_agent_imager via flow check --command"
+    },
+    {
+      "event_id": "dcffb878-a3e2-41b9-86d2-bf412cf22ab1",
+      "event": "task/progress",
+      "at": "2026-12-09T12:35:50.115657Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 started: make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test"
+    },
+    {
+      "event_id": "ac77d383-3518-4c82-b2e1-8fcbe1cca29a",
+      "event": "task/progress",
+      "at": "2026-12-09T12:36:01.059743Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "ad3efd87-ccca-48f1-9bac-9634b81ae8e0",
+      "event": "check/passed",
+      "at": "2026-12-09T12:36:01.073060Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "d9bc22a1a125fbb4128b91f9457924a089ab4ff9",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "3cb93805-1924-4338-a7a9-4b7ad5481aa7",
+      "event": "task/progress",
+      "at": "2026-12-09T12:36:22.351934Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review of the comment fix started",
+      "attempt_id": "c71ed258-178d-4ce1-a250-1e0b12d9baab",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0cfdeac3-40d7-4429-9c54-7bf5281c8b94",
+      "event": "task/progress",
+      "at": "2026-12-09T12:36:27.490446Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a36fb68d-b9c0-4174-a4d4-19f86944967d",
+      "event": "review/passed",
+      "at": "2026-12-09T12:36:27.491459Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "f371991a-3700-4514-bea3-d76160d021b9",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "d9bc22a1a125fbb4128b91f9457924a089ab4ff9"
+    },
+    {
+      "event_id": "c36b8158-4b55-4fe8-9d1e-b1023e71907b",
+      "event": "ticket/note",
+      "at": "2026-12-09T12:48:19.651301Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner (2026-12-09): dropped: the image_filter comment lists dng under Leica although DNG is Adobe's format used by several makers.",
+      "tokens": null
+    },
+    {
+      "event_id": "6a616992-7f19-4824-9984-da5af9da8fb4",
+      "event": "ticket/closed",
+      "at": "2026-12-09T12:48:20.343920Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-09T12:48:20.343891Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "33fe42b48478fdd02b4186aed603f78ff9501311"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "image_download",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3f3819cdcca7bf4abbb5e60f098c6f200e5b107a",
+        "tree": "10ac9df4d004b334f4605e4d28bb248da39a95ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:00:04.138004Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/10ac9df4d004-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3f3819cdcca7bf4abbb5e60f098c6f200e5b107a",
+        "tree": "10ac9df4d004b334f4605e4d28bb248da39a95ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:06:42.513082Z",
+        "duration_s": 398.4,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/10ac9df4d004-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && ./build/integration/test_agent_imager download",
+        "commit": "3f3819cdcca7bf4abbb5e60f098c6f200e5b107a",
+        "tree": "10ac9df4d004b334f4605e4d28bb248da39a95ba",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:06:56.226573Z",
+        "duration_s": 5.8,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/10ac9df4d004-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "287fe5ed064e30fc853d2324cad960251ecbf2c5",
+        "tree": "05e319f9d85b86fe92d8aa2a09d469df35324b48",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:15:02.610326Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/05e319f9d85b-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "287fe5ed064e30fc853d2324cad960251ecbf2c5",
+        "tree": "05e319f9d85b86fe92d8aa2a09d469df35324b48",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:21:29.783225Z",
+        "duration_s": 387.2,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/05e319f9d85b-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && ./build/integration/test_agent_imager download",
+        "commit": "287fe5ed064e30fc853d2324cad960251ecbf2c5",
+        "tree": "05e319f9d85b86fe92d8aa2a09d469df35324b48",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:22:26.735692Z",
+        "duration_s": 4.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/05e319f9d85b-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "1c49513f6e9662ae8d4c9e0322db3ebbd24df42e",
+        "tree": "9f1be1a4e426f44df8f094ab2b6c15bcf2110ace",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:42:58.954033Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/9f1be1a4e426-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "1c49513f6e9662ae8d4c9e0322db3ebbd24df42e",
+        "tree": "9f1be1a4e426f44df8f094ab2b6c15bcf2110ace",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T09:49:33.239644Z",
+        "duration_s": 394.3,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/9f1be1a4e426-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && ./build/integration/test_agent_imager download && ./build/integration/test_agent_imager config && ./build/integration/test_agent_imager instance && ./build/integration/test_agent_imager restore",
+        "commit": "0c839e954143404797acfa36d10cd995fd740f00",
+        "tree": "c212fa5e8ed4223da908274464361a55325594ea",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:01:04.669956Z",
+        "duration_s": 23.4,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/c212fa5e8ed4-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "0c839e954143404797acfa36d10cd995fd740f00",
+        "tree": "c212fa5e8ed4223da908274464361a55325594ea",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:08:32.821667Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/c212fa5e8ed4-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "0c839e954143404797acfa36d10cd995fd740f00",
+        "tree": "c212fa5e8ed4223da908274464361a55325594ea",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:14:59.596903Z",
+        "duration_s": 386.8,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/c212fa5e8ed4-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "83daa048c4b6f404ac251705a00341d4fb7dbdc9",
+        "tree": "3488bd3b9df37e9e4e71d82ac8c4e46e9e99eaed",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:21:40.114176Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/3488bd3b9df3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "83daa048c4b6f404ac251705a00341d4fb7dbdc9",
+        "tree": "3488bd3b9df37e9e4e71d82ac8c4e46e9e99eaed",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:28:23.428876Z",
+        "duration_s": 403.3,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/3488bd3b9df3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && ./build/integration/test_agent_imager download",
+        "commit": "83daa048c4b6f404ac251705a00341d4fb7dbdc9",
+        "tree": "3488bd3b9df37e9e4e71d82ac8c4e46e9e99eaed",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:28:38.025388Z",
+        "duration_s": 6.4,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/3488bd3b9df3-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "31326e6fed32fba71c0c8e92e9027b2c98a0f3dd",
+        "tree": "7daf3b70de10846ecec3e757b4f8fdfebcd4e871",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T10:53:31.983839Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/7daf3b70de10-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "31326e6fed32fba71c0c8e92e9027b2c98a0f3dd",
+        "tree": "7daf3b70de10846ecec3e757b4f8fdfebcd4e871",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:00:01.444971Z",
+        "duration_s": 389.5,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/7daf3b70de10-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && ./build/integration/test_agent_imager download",
+        "commit": "31326e6fed32fba71c0c8e92e9027b2c98a0f3dd",
+        "tree": "7daf3b70de10846ecec3e757b4f8fdfebcd4e871",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:00:13.518613Z",
+        "duration_s": 6.4,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/7daf3b70de10-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "909776e351fc01c87aa33a2a29f2242070b16a27",
+        "tree": "6d79bb8fb9f7d8e080f51a27e95d997185eb86cf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:09:46.560962Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/6d79bb8fb9f7-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "909776e351fc01c87aa33a2a29f2242070b16a27",
+        "tree": "6d79bb8fb9f7d8e080f51a27e95d997185eb86cf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:16:12.604811Z",
+        "duration_s": 386.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/6d79bb8fb9f7-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && ./build/integration/test_agent_imager download",
+        "commit": "909776e351fc01c87aa33a2a29f2242070b16a27",
+        "tree": "6d79bb8fb9f7d8e080f51a27e95d997185eb86cf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T11:16:26.443086Z",
+        "duration_s": 6.4,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/6d79bb8fb9f7-command-1.log"
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "d9bc22a1a125fbb4128b91f9457924a089ab4ff9",
+        "tree": "86cea83857270512108e3417bd1f159864cff1c8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T12:29:15.089002Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/86cea8385727-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "d9bc22a1a125fbb4128b91f9457924a089ab4ff9",
+        "tree": "86cea83857270512108e3417bd1f159864cff1c8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T12:35:41.991478Z",
+        "duration_s": 386.9,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/86cea8385727-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_drivers/agent_imager -f ../../Makefile.drv all && make -C indigo_drivers/ccd_simulator -f ../../Makefile.drv all && make -C indigo_test build/integration/test_agent_imager && cd indigo_test && ./build/integration/test_agent_imager download",
+        "commit": "d9bc22a1a125fbb4128b91f9457924a089ab4ff9",
+        "tree": "86cea83857270512108e3417bd1f159864cff1c8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-09T12:36:01.057938Z",
+        "duration_s": 10.9,
+        "log": "/tmp/factory-flow/aa3f8ffd-ebd4-4f4f-a7a7-6accc2c52972/86cea8385727-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "changes",
+        "notes": "Verdict: changes (one small defect; the rest is correct).\n\nDefect\n1. The item cap is one above the protocol limit. In indigo_agent_imager.c:98, DOWNLOAD_MAX_COUNT is 4096. With REFRESH, a full list has 4097 items. INDIGO_PROTOCOL_ITEM_LIMIT is 4096 (indigo_bus.h:701), and the server parsers enforce it on client requests: indigo_xml.c:378 (new_switch_vector_handler) and indigo_json.c:259/304. Over the limit, the parser sets context->failed, and indigo_xml.c:1528 ends the parse loop, which drops the connection. So when the list is at the cap, a client that sends the whole DOWNLOAD_FILES vector (usual for INDI-style clients) is disconnected. The old macro, (INDIGO_MAX_ITEMS - 1), showed the intent: the protocol limit minus REFRESH. Fix: `#define DOWNLOAD_MAX_COUNT (INDIGO_PROTOCOL_ITEM_LIMIT - 1)`, and change \"at most 4096 files\" in PROPERTIES.md:679 to 4095.\n\nMinor (fix if convenient)\n- The new test adds 3 -Wformat-truncation warnings: test_agent_imager.c:923, 941 and 958 (snprintf of a 1024-byte root plus a suffix into a 1024-byte buffer). Make the target buffers larger or check the return value.\n\nVerified correct\n- Path traversal: DOWNLOAD_FILE and DELETE_FILE accept only an exact match of a listed item, also require is_download_name, and use the stored full path download_paths[i-1]. The client text is never concatenated into a path. The scan cannot produce a \"..\" segment, because \".\" and \"..\" are skipped and so are hidden folders.\n- The path table and the item list stay consistent. setup_download clears the table first. init_download_item sets the item and its path at the same index, and valid_count only advances on success. add_download_file restores count when init fails. Growth (index > size) is correct, and the table is freed on detach. Neither DOWNLOAD nor DELETE can reach a NULL path.\n- Removing empty folders: strrchr searches only after root_length, and DIR's own trailing separator lies before that point, so DIR is never removed. rmdir stops at the first folder that is not empty. Nothing outside DIR is reached through \"..\" (refused) or through a symlinked folder (not listed by the scan, and rmdir on a link fails).\n- Rescan triggers: DIR change only, verified against current_folder; streaming end; a CCD_IMAGE_FILE state other than OK; DELETE; REFRESH; CCD_LOCAL_MODE delete (list emptied). An OK frame under DIR is added incrementally, with the same depth, hidden-folder and filter rules as the scan, and the cap is checked. Names >= INDIGO_NAME_SIZE are skipped with a log. In practice the CCD driver sanitizes PREFIX, so frames always land directly in DIR.\n- Windows branches (by reading): _rmdir comes from <direct.h> (included). A directory that is a reparse point (junction or link) is not entered, and a file link is listed, the same as on POSIX. FindFirstFile returns \".\" and \"..\", and both are skipped. Building item paths converts '/' to the native separator. Mixed separators in the rmdir path are accepted by _rmdir.\n- Docs: CCD_DRIVER_SAVED_IMAGES.md and PROPERTIES.md are accurate (apart from the cap). The version is bumped. Formatting follows AGENTS.md.\n- Tests: I rebuilt and ran test_agent_imager \"download\" (2/2 pass, including \"download tree relative names\"). The test covers what the ticket asks for: relative names, hidden folders, linked folders and depth excluded, download of a/b/x.fits, refusal of absolute names and of \"..\", emptied folders removed while DIR is kept, a non-empty folder kept, a DIR change rescans, OBJECT/PREFIX changes do not, and a new frame is added without a rescan.\n\nDeadlock claim (traced)\n- The mechanism the implementer described is wrong. disk_usage_timer_callback (agent:469-475) never calls save_config and never takes DEVICE_PRIVATE_DATA->mutex. update_disk_usage takes only disk_usage_mutex and releases it before indigo_update_property (436-466).\n- A real lock-order inversion does exist, by another route. save_config (478-515) holds DEVICE_PRIVATE_DATA->mutex while calling indigo_delete_property, indigo_define_property and indigo_update_property on CONFIG_PROPERTY, and these take bus_mutex (indigo_bus.c:1144, 1226). The order is agent then bus when save_config runs on a thread that does not hold the bus. That happens in additional_instances_handler (agent:3102-3107, a handler-queue thread) and in agent_device_detach (3646; indigo_detach_device releases the bus at indigo_bus.c:939; the agent client is detached first, so no snoop can collide there).\n- The opposite order, bus then agent, comes from snoops: indigo_update_property, indigo_define_property and indigo_delete_property call the client callbacks with client_mutex (= bus_mutex) held. It also comes from change_property, which runs under device_mutex (= bus_mutex) at indigo_bus.c:1009-1038.\n- This cycle predates the change. The base branch already locked the agent mutex under the bus in the DOWNLOAD_FILE, DELETE_FILE and DOWNLOAD_FILES change handlers (base lines 3260, 3314, 3345/3349). So it is not newly reachable. The change adds four more bus-then-agent sites. The CCD_IMAGE_FILE site fires on every saved frame without any client action, so the deadlock is hit more often (a frame save coinciding with a save after an ADDITIONAL_INSTANCES change). By the rule in the brief, this is not a defect of this change.\n- Minimal fix (follow-up): in save_config, move pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->mutex) to just after the indigo_uni_close/saved block, before the CONFIG_PROPERTY delete/define/update. The agent mutex is then never held while taking the bus from outside it. The snoop-side locks can stay. All bus-holding paths, snoops and change handlers alike, are already serialized by the recursive bus lock.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3f3819cdcca7bf4abbb5e60f098c6f200e5b107a",
+        "tree": "10ac9df4d004b334f4605e4d28bb248da39a95ba",
+        "at": "2026-12-09T09:14:04.177805Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Re-review at 0c839e954 (3f3819cdc..HEAD and image_download...HEAD). Both first-review items are fixed. (1) Cap: DOWNLOAD_MAX_COUNT = INDIGO_PROTOCOL_ITEM_LIMIT - 1, so the list plus REFRESH is at most 4096 items. The XML and JSON parsers reject only count >= limit when they add an item, so a whole-vector request is accepted. add_download_file keeps the same bound (count > DOWNLOAD_MAX_COUNT). (2) This change adds no new -Wformat-truncation warning to test_agent_imager.c. The one left, at line 1861 (config_load_after_first_save), predates this ticket (fecffa4f2d). save_config: the agent mutex is taken once and released once, with no early return in between. Only indigo_save_property/_items and closing the file run under it; these take the config_mutex with trylock and log, and they never take the bus mutex. Publishing CONFIG (delete/define/update) now happens after the unlock. I traced indigo_bus.c: bus_mutex is recursive and is held across change_property dispatch and every define/update/delete client callback, so the change handlers, the snoop handlers and agent_delete_property all lock in the order bus -> agent. The only agent -> bus path was save_config called from additional_instances_handler and agent_device_detach, which do not hold the bus mutex. That path is gone, so the order is now bus -> agent everywhere in the agent. Concurrent saves: writing the file is still serialized by the agent mutex. After the unlock, CONFIG count and state are read without a lock, but each publish call takes the bus mutex. The worst interleaving is a redundant delete+define of CONFIG, or the last save deciding the OK/ALERT state. The agent mutex never guarded CONFIG against the bus-thread handlers anyway, so this is acceptable. Filter: in indigo_process_dslr_image the CCD driver base lowercases the DSLR suffix and turns jpg into jpeg, then appends it as the last extension in create_file_name. The suffixes it produces (fits, xisf, raw, jpeg, tiff, avi, ser, plus cr2/cr3/crw, nef, arw, raf and sr* from ccd_ptp) all still match. No .fz/.gz suffix is produced. Pentax .pef/.dng were never listed. No real suffix is lost. The rule is documented in the code comment and in PROPERTIES.md. Separator: the folder is copied into a char[INDIGO_VALUE_SIZE]; a separator is appended only when length + 1 < size, otherwise an error is logged and the folder is emptied, so it cannot overflow. The CCD driver base already adds the separator itself, so this only protects against other drivers. The test 'download filter and folder separator' covers the sibling images2 folder (the add_download_file prefix check). Tests: one forked process per case; the temp tree is removed by remove_test_files (no /tmp leftovers). indigo_uni_scandir sorts with alphasort, so the f4094/f4095 cap assertions are deterministic. Log assertions are synchronous with the define that is waited for. The 4 download cases take 4.2 s, 4096 files included. Runs: test_agent_imager 52/52 passed, and flow check whitespace and unit passed at 0c839e954. PROPERTIES.md matches the code (4 levels, 4095 files, 128-character name limit, filter, trailing separator, rescan triggers). Formatting: no blank lines inside functions, no wrapped calls, initializers written as '{ 0 }', DRIVER_VERSION bumped once (0x48 -> 0x49). Minor, not required: the test sets indigo_log_message_handler to NULL instead of restoring the previous value, which is harmless because each case runs in its own process. PROPERTIES.md does not mention that '._' AppleDouble files and zero-size files are skipped (both pre-existing).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "0c839e954143404797acfa36d10cd995fd740f00",
+        "tree": "c212fa5e8ed4223da908274464361a55325594ea",
+        "at": "2026-12-09T10:15:19.914407Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass at 83daa048c (diff 0c839e954..HEAD). Suffixes checked against the drivers. indigo_process_dslr_image (indigo_ccd_driver.c:2341) lowercases the suffix it gets, turns .jpg into .jpeg and passes it unchanged to create_file_name, and its RAW path saves .raw. indigo_process_image saves .fits/.xisf/.raw/.jpeg/.tiff/.avi/.ser. Pentax passes .jpeg/.pef/.dng. ccd_ptp (generic, Canon, Fuji, Sony; Nikon and Olympus through the generic handler) passes strchr(camera file name, '.'), so the suffix is whatever the camera names its file. The vendors in ptp_camera_model.h are Canon, Nikon, Sony, Fuji, Olympus/OM, Apple iPhone and Lumia, and their still formats (cr2/cr3/crw, nef/nrw/tif, arw/srf/sr2, raf, orf, hif/heic, dng) are all accepted. rw2 and the Leica dng have no driver in the tree but do no harm. The simulator passes .jpeg. No other driver writes into CCD_LOCAL_MODE.DIR. Filter code: strrchr NULL gives false, a name ending in '.' gives an empty extension that matches nothing (the strncmp on an empty string and the length check reject it), and nothing is read out of bounds. Test: the camera_suffixes loop with negatives photo.jpg, IMG_1.PEF and sidecar.dng.xmp. Running the download cases 3 times gave 4/4 each time, with no /tmp/indigo_imager_test_* left behind, then test-clean. The worktree is clean. PROPERTIES.md matches the code: zero size is rejected in init_download_item with st_size <= 0, and the '._' prefix in image_filter. Formatting: tabs, K&R, no blank lines, no trailing whitespace. Minor, not blocking: '._' and zero-size files are documented but no test covers them; the 'cr'/'sr' entries, which predate this change, also accept bare .cr/.sr and things like .crt/.src/.srt.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "83daa048c4b6f404ac251705a00341d4fb7dbdc9",
+        "tree": "3488bd3b9df37e9e4e71d82ac8c4e46e9e99eaed",
+        "at": "2026-12-09T10:31:27.685982Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "83daa048c..909776e35 touches only indigo_agent_imager.c (image_filter), test_agent_imager.c (download_filter_and_folder_separator) and PROPERTIES.md; git diff --check clean. image_filter: '._' prefix rejected, last extension compared exactly against a list that now holds srf, sr2, srw, cr2, cr3, crw in place of the cr/sr prefix rule, so it falls through to false; correct. Driver check: indigo_process_dslr_image lowercases the suffix (.jpg -> .jpeg) and saves with it; ccd_ptp Canon/Sony/Fuji/generic take the suffix from the camera filename (strchr '.'), Canon's synthesized LFN names are RAM.JPG/RAM.CR2/RAM.CR3; Canon cameras write CR2/CR3/CRW, Sony ARW/SR2/SRF; pentax uses .jpeg/.pef/.dng; no in-tree source of another cr?/sr? suffix (ccd_gphoto2/ica are obsoleted). Tests: AppleDouble in DIR and in apple/, zero-size empty.fits next to 1-byte one.fits (init_download_item drops st_size <= 0), six suffixes listed, f.cr/f.sr/f.crt/f.srt/f.crxx/f.srxx/f.cr22/f.c/f.s not listed. Deterministic: fresh mkdtemp root, wait_listed on the full scan then snapshot checks; not_listed ends the publication first. Built and ran the download cases 3x: 4/4 passed each time; no new warnings; temp folder removed; test-clean run, worktree clean. PROPERTIES.md matches the list and the examples (f.cr, f.crt). Nits, not blocking: srw is Samsung, not Sony, so the test comment 'Canon and Sony raw suffixes' and the code's vendor list (no Samsung) are slightly off; camera_suffixes already holds srf/sr2/srw/cr3/crw, so family_listed duplicates those.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "909776e351fc01c87aa33a2a29f2242070b16a27",
+        "tree": "6d79bb8fb9f7d8e080f51a27e95d997185eb86cf",
+        "at": "2026-12-09T11:18:16.040270Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "909776e35..d9bc22a1a changes only two comment lines (indigo_agent_imager.c image_filter, test_agent_imager.c download_filter_and_folder_separator); no code, list or test data changed. Attributions are accurate: cr2/cr3/crw Canon, sr2/srf Sony, srw Samsung; the image_filter vendor list now names Samsung and covers every suffix in extensions[] (nef/nrw Nikon, arw/srf/sr2 Sony, srw Samsung, raf Fuji, orf Olympus, rw2 Panasonic, pef Pentax, dng Leica, hif/heic/heif HEIF). git diff --check is clean, tabs indentation kept. No other Sony/Samsung mention left to fix.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "d9bc22a1a125fbb4128b91f9457924a089ab4ff9",
+        "tree": "86cea83857270512108e3417bd1f159864cff1c8",
+        "at": "2026-12-09T12:36:27.490331Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-09T09:41:44.951417Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on review points (2026-12-09): (1) fix in this ticket: save_config releases DEVICE_PRIVATE_DATA->mutex before deleting/defining/updating CONFIG_PROPERTY (lock-order inversion agent mutex -> bus mutex vs. bus mutex -> agent mutex in the snoop and change handlers; predates the ticket, made more frequent by the snoop locks). (2) note with suggested fix: the tree walk is depth-limited but not limited in entries visited and runs under the bus lock; on a sandboxed build DIR defaults to the home folder, so a large tree can stall the bus. Suggested follow-up: stop the walk after a bounded number of visited entries (e.g. a few times DOWNLOAD_MAX_COUNT) with a log message, and/or run the rescan on the agent's handler queue outside the bus lock and publish the result. Points 3-8 pending owner explanation.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T09:49:29.026624Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on points 3-8 (2026-12-09): (3) fix here: image_filter matches the extension only at the end of the name (case as today), not with strstr. (4) note: the web UI (indigo_server/resource/imager.html) uses the item name as the browser download name, so a subfolder frame downloads as a_b_x.fits; contents are correct. (5) dropped: a frame saved under a symlinked subfolder is added incrementally though a rescan would not list it. (6) note: the Windows branches of indigo_uni_scandir_tree/indigo_uni_rmdir were not built or run; OneDrive placeholder folders are reparse points and are not walked. (7) add tests for the item cap (4095 files plus REFRESH) and the skip of relative names of INDIGO_NAME_SIZE or more. (8) fix as hardening: normalize current_folder to end with a separator when it is copied from DIR, so every path (table, incremental add, empty-folder removal) is built from the same root and can never resolve to a sibling folder outside DIR.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T10:20:31.309776Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on re-review points (2026-12-09): (1) fix here: add the raw formats real cameras save that the filter missed (.pef, .dng, .orf, .rw2; check the DSLR/PTP drivers for others) to image_filter and the docs; (2) note: update_disk_usage on the timer thread reads current_folder while the snoop may write it, no shared lock, predates the ticket; (3) fix here: PROPERTIES.md mentions that '._' AppleDouble files and zero-size files are not listed; (4) dropped: test-only fd leak in send_whole_list on failure and the log handler reset to NULL; (5) dropped: a DIR longer than INDIGO_VALUE_SIZE is truncated consistently with the CCD driver.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T10:52:50.871375Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions on the filter review (2026-12-09): (1)+(2) the PTP NULL suffix crash and the unterminated standard_suffix go to one new separate ticket; (3) note: the download list is for still images only, camera video (.mov/.mp4), iPhone .png/Live Photo and Olympus .ori are not listed; (4) note: zero-size files and too-long names count toward the 4095 cap before they are dropped, the cap is an upper bound; (5) fix here: add tests for the '._' and zero-size rules and for the cr/sr family rule; (6) dropped: two pre-existing -Wformat-truncation warnings in the config cases.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T11:09:11.671747Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): the cr/sr family rule becomes an explicit list cr2, cr3, crw, sr2, srf, srw; bare .cr/.sr and .crt/.srt are no longer listed; the test asserts it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T12:29:02.761482Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): (1) fix: the comments name srw as Samsung, not Sony (test comment and code vendor list); (2) dropped: duplicate suffix assertions in the test; (3) dropped: Canon .crm video not listed, intended (still images only).",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-09T12:48:19.650313Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner (2026-12-09): dropped: the image_filter comment lists dng under Leica although DNG is Adobe's format used by several makers.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "33fe42b48478fdd02b4186aed603f78ff9501311",
+      "tree": "86cea83857270512108e3417bd1f159864cff1c8",
+      "base": "image_download",
+      "at": "2026-12-09T12:48:20.050762Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-09T08:41:23.629950Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-09T08:41:32.250719Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5609946.457,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 7
+    }
+  },
+  "journal": {
+    "entries": 135,
+    "sha256": "d1e82d6fbfd818c6e2c84c8f029757571ba15f4b20d51d17862ed6d903cd2887"
+  }
+}

@@ -105,9 +105,11 @@ typedef struct {
 	bool site_known;
 	double latitude, longitude, elevation;
 	unsigned agents_busy;
-	// CCD_LOCAL_MODE of the Imager Agent
+	// CCD_LOCAL_MODE of the Imager Agent; imager_has_subdir is false for the camera of an older driver without SUBDIR
 	bool imager_known;
+	bool imager_has_subdir;
 	char imager_dir[INDIGO_VALUE_SIZE];
+	char imager_subdir[INDIGO_VALUE_SIZE];
 	char imager_object[INDIGO_VALUE_SIZE];
 	// MERIDIAN_FLIP of the Scripting Agent (Sequencer.js); disabled until defined and after its deletion
 	bool flip_enabled;

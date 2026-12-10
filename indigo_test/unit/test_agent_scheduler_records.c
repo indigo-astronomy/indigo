@@ -519,6 +519,55 @@ static void test_log_partial_last_line(void) {
 	scheduler_records_free(&records);
 }
 
+// a log written with the FOLDER column of a development version: the next row follows the current header line, every row is read with the columns of the nearest header line above it
+static void test_log_of_an_earlier_version(void) {
+	remove(log_path);
+	write_file(log_path, "# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON\n"
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.1 | Old | task | high 50 | FAILED | 0/1 | 80% | scheduler/%-N/Old | Error: a | b\n"
+		"2026-11-12 | 2026-11-12T23:10:00Z | 2026-11-12T23:20:00Z | E2 | - | hold | - | ENDED | - | - | - | unsafe conditions\n", "wb");
+	scheduler_record run = make(6, 1, RECORD_KIND_TASK, "New", T_NIGHT + 1800, T_NIGHT + 2400, RECORD_FAILED, "Error: c | d");
+	ASSERT_TRUE(scheduler_log_append(log_path, &run));
+	scheduler_record next = make(7, 1, RECORD_KIND_TASK, "Next", T_NIGHT + 2400, T_NIGHT + 3000, RECORD_SUCCEEDED, "");
+	ASSERT_TRUE(scheduler_log_append(log_path, &next));
+	static char content[65536];
+	read_file(log_path, content, sizeof(content));
+	// the older rows are kept as they are, the current header line is written once, before the first new row
+	const char *header = strstr(content, "\n# " SCHEDULER_RECORD_HEADER "\n");
+	ASSERT_TRUE(header != NULL);
+	ASSERT_TRUE(strstr(header + 1, "\n# ") == NULL);
+	ASSERT_TRUE(strstr(content, " | 80% | scheduler/%-N/Old | Error: a | b\n") != NULL && strstr(content, " | 80% | scheduler/%-N/Old | Error: a | b\n") < header);
+	ASSERT_TRUE(strstr(header, " | #6.1 | New | task | normal 50 | FAILED | 1/3 | 91% | Error: c | d\n") != NULL);
+	scheduler_records records = { 0 };
+	ASSERT_EQ_INT(4, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Old", records.finished[0].name);
+	ASSERT_EQ_INT(80, records.finished[0].quality);
+	ASSERT_STREQ("Error: a | b", records.finished[0].reason);
+	ASSERT_EQ_INT(0, records.finished[1].task);
+	ASSERT_STREQ("unsafe conditions", records.finished[1].reason);
+	ASSERT_STREQ("New", records.finished[2].name);
+	ASSERT_STREQ("Error: c | d", records.finished[2].reason);
+	ASSERT_STREQ("Next", records.finished[3].name);
+	ASSERT_STREQ("", records.finished[3].reason);
+	// the newest rows only, below the current header line
+	scheduler_records_limit(&records, 1);
+	ASSERT_EQ_INT(1, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Next", records.finished[0].name);
+	int task_id, event_id;
+	scheduler_log_max_ids(log_path, &task_id, &event_id);
+	ASSERT_EQ_INT(7, task_id);
+	ASSERT_EQ_INT(2, event_id);
+	// a partial last line of a crash is ended before the header line
+	remove(log_path);
+	write_file(log_path, "# NIGHT | START | END | ID | NAME | KIND | PRIORITY | STATE | REPEAT | QUALITY | FOLDER | REASON\n"
+		"2026-11-12 | 2026-11-12T23:00:00Z | 2026-11-12T23:10:00Z | #5.1 | Old | task | high 50 | SUCC", "wb");
+	ASSERT_TRUE(scheduler_log_append(log_path, &run));
+	read_file(log_path, content, sizeof(content));
+	ASSERT_TRUE(strstr(content, "| SUCC\n# " SCHEDULER_RECORD_HEADER "\n2026-11-12 | ") != NULL);
+	ASSERT_EQ_INT(1, scheduler_log_read_newest(log_path, &records));
+	ASSERT_STREQ("Error: c | d", records.finished[0].reason);
+	scheduler_records_free(&records);
+}
+
 // CLEAR_HISTORY empties the log to its header line at once, no copy is kept; the next row follows the header
 static void test_log_clear(void) {
 	remove(log_path);
@@ -565,6 +614,7 @@ int main(void) {
 		{ "generation_and_timeline_expiry", test_generation_and_timeline_expiry },
 		{ "log_append_and_read_newest", test_log_append_and_read_newest },
 		{ "log_partial_last_line", test_log_partial_last_line },
+		{ "log_of_an_earlier_version", test_log_of_an_earlier_version },
 		{ "log_clear", test_log_clear },
 	};
 	int result = indigo_run_tests("test_agent_scheduler_records", cases, sizeof(cases) / sizeof(cases[0]));

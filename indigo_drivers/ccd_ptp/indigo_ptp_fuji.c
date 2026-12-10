@@ -394,7 +394,7 @@ static void ptp_fuji_get_event(indigo_device *device) {
 						INDIGO_DRIVER_LOG(DRIVER_NAME, "ptp_event_ObjectAdded: handle = %08x, size = %u, name = '%s'", handle, image_size, filename);
 						// Publish the bytes actually received; ObjectInfo size is only advisory.
 						if (image_size && ptp_transaction_1_0_i(device, ptp_operation_GetObject, handle, &image_buffer, &image_size) && image_size) {
-							const char *ext = strchr(filename, '.');
+							const char *ext = ptp_file_ext(filename);
 							if (PRIVATE_DATA->check_dual_compression(device) && ptp_check_jpeg_ext(ext)) {
 								if (CCD_PREVIEW_ENABLED_ITEM->sw.value || CCD_PREVIEW_ENABLED_WITH_HISTOGRAM_ITEM->sw.value) {
 									indigo_process_dslr_preview_image(device, image_buffer, image_size);

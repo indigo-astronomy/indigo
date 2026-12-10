@@ -62,6 +62,8 @@ CASES = ("remote agents configured and the library loaded", "queue of short capt
 # tasks of the stress queue and the frames each captures, 1 to 3, with short exposures
 QUEUE = [("Queue %02d" % (i + 1), 1 + i % 3) for i in range(12)]
 EXPOSURE = 0.1
+# AGENT_SCHEDULER_DATA_DIR.BASE: the task folders are SUBDIR BASE/<task> below DIR of the Imager Agent
+BASE = "scheduler"
 
 
 class Interrupted(BaseException):
@@ -332,8 +334,8 @@ class Topology:
 		return [(row["PRIORITY"], row["STATE"], row["REASON"]) for row in self.client.view_rows("AGENT_SCHEDULER_HISTORY") if row.get("NAME") == name]
 
 	def frames(self, name):
-		# the folder of the task, named after it by the scheduler (FOLDER of AGENT_SCHEDULER_DATA)
-		folder = self.images / name
+		# the folder of the task, named after it by the scheduler (FOLDER of AGENT_SCHEDULER_DATA) in SUBDIR below BASE
+		folder = self.images / BASE / name
 		return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix == ".fits" and p.stat().st_size > 2880) if folder.is_dir() else []
 
 	def all_frames(self):
@@ -428,9 +430,12 @@ class Topology:
 		client.change_switch(self.imager, "FILTER_CCD_LIST", {CAMERA: True})
 		client.wait(lambda: client.property(self.imager, "CCD_LOCAL_MODE") is not None, 30, "camera selected in " + self.imager)
 		client.change_number(AGENT, "AGENT_SCHEDULER_SETTINGS", {"IDLE_CHECK_INTERVAL": 1, "STOP_TIMEOUT": 60, "START_TIMEOUT": 10})
+		# the frames go to DIR of the Imager Agent, the scheduler puts every task into SUBDIR BASE/<task> below it
+		client.change_text(self.imager, "CCD_LOCAL_MODE", {"DIR": str(self.images) + "/", "SUBDIR": ""})
+		client.wait(lambda: client.value(self.imager, "CCD_LOCAL_MODE", "DIR") == str(self.images) + "/" and client.value(self.imager, "CCD_LOCAL_MODE", "SUBDIR") == "" and client.state(self.imager, "CCD_LOCAL_MODE") == "Ok", 10, "DIR of " + self.imager)
 		client.change_switch(AGENT, "AGENT_SCHEDULER_DATA", {"OBJECT": True, "FITS": True, "FOLDER": True})
-		client.change_text(AGENT, "AGENT_SCHEDULER_DATA_DIR", {"BASE": str(self.images) + "/"})
-		client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_DATA", "FOLDER") is True and client.value(AGENT, "AGENT_SCHEDULER_DATA_DIR", "BASE") == str(self.images) + "/", 10, "data settings")
+		client.change_text(AGENT, "AGENT_SCHEDULER_DATA_DIR", {"BASE": BASE})
+		client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_DATA", "FOLDER") is True and client.value(AGENT, "AGENT_SCHEDULER_DATA_DIR", "BASE") == BASE, 10, "data settings")
 		# the selectors list the configured agents on the bus with their suffix
 		client.wait(lambda: client.value(AGENT, "AGENT_SCHEDULER_SCRIPTING_AGENT_LIST", self.scripting) is True and client.value(AGENT, "AGENT_SCHEDULER_IMAGER_AGENT_LIST", self.imager) is True, 20, "configured agents selected in the lists")
 		self.control("START")
@@ -468,6 +473,9 @@ class Topology:
 			self.assert_frames_belong(name)
 		total = sum(c for _, c in QUEUE)
 		assert len(self.all_frames()) == total, "expected %d frames in all, found %d" % (total, len(self.all_frames()))
+		# the scheduler set the folders in SUBDIR and put DIR and SUBDIR back
+		client.wait(lambda: client.value(self.imager, "CCD_LOCAL_MODE", "SUBDIR") == "", 10, "SUBDIR restored")
+		assert client.value(self.imager, "CCD_LOCAL_MODE", "DIR") == str(self.images) + "/", "DIR of " + self.imager + " changed: " + str(client.value(self.imager, "CCD_LOCAL_MODE", "DIR"))
 		assert not self.busy(self.imager, "AGENT_START_PROCESS") and not self.busy(self.scripting, "SEQUENCE_STATE"), "an agent is still Busy"
 		self.delete_all()
 
