@@ -63,12 +63,17 @@ static void file_remove(char *file_name) {
 	}
 }
 
-// Splits a saved file name after its last separator; the directory part is CCD_LOCAL_MODE_DIR_ITEM as it was when the file was created.
-static bool split_saved_file_name(const char *file_name, char *prefix, const char **path) {
+// Splits a saved file name into the /files prefix and path: the prefix is the first prefix_length characters, CCD_LOCAL_MODE_DIR_ITEM as it was
+// when the file was created, and the path is the rest, the expanded subfolder included; without such a directory part it splits after the last separator.
+static bool split_saved_file_name(const char *file_name, size_t prefix_length, char *prefix, const char **path) {
 	const char *separator = NULL;
-	for (const char *p = file_name; *p; p++) {
-		if (*p == '/' || *p == INDIGO_PATH_SEPATATOR) {
-			separator = p;
+	if (prefix_length > 0 && prefix_length < strlen(file_name) && (file_name[prefix_length - 1] == '/' || file_name[prefix_length - 1] == INDIGO_PATH_SEPATATOR)) {
+		separator = file_name + prefix_length - 1;
+	} else {
+		for (const char *p = file_name; *p; p++) {
+			if (*p == '/' || *p == INDIGO_PATH_SEPATATOR) {
+				separator = p;
+			}
 		}
 	}
 	if (separator == NULL || separator - file_name + 1 >= PATH_MAX) {
@@ -80,19 +85,19 @@ static bool split_saved_file_name(const char *file_name, char *prefix, const cha
 	return true;
 }
 
-static void serve_saved_file(const char *file_name) {
+static void serve_saved_file(const char *file_name, size_t prefix_length) {
 	char prefix[PATH_MAX];
 	const char *path;
-	if (split_saved_file_name(file_name, prefix, &path)) {
+	if (split_saved_file_name(file_name, prefix_length, prefix, &path)) {
 		indigo_start_serving(prefix, path);
 	}
 }
 
 // Withdraws the record of a file that is about to be re-created; a new file needs no list rewrite.
-static void unserve_existing_file(const char *file_name) {
+static void unserve_existing_file(const char *file_name, size_t prefix_length) {
 	char prefix[PATH_MAX];
 	const char *path;
-	if (indigo_uni_is_readable(file_name) && split_saved_file_name(file_name, prefix, &path)) {
+	if (indigo_uni_is_readable(file_name) && split_saved_file_name(file_name, prefix_length, prefix, &path)) {
 		indigo_stop_serving(prefix, path);
 	}
 }
@@ -1746,8 +1751,8 @@ static bool expand_file_name_pattern(indigo_device *device, void *blob_value, lo
 	return true;
 }
 
-// the folder of a frame saved at current_time: DIR, followed by the expanded SUBDIR and a separator when SUBDIR is not empty
-static bool local_folder(indigo_device *device, time_t current_time, char *folder, size_t capacity) {
+// the folder of a frame saved at current_time: DIR, followed by the expanded SUBDIR and a separator when SUBDIR is not empty; dir_length is the length of the DIR part
+static bool local_folder(indigo_device *device, time_t current_time, char *folder, size_t capacity, size_t *dir_length) {
 	const char *dir = CCD_LOCAL_MODE_DIR_ITEM->text.value;
 	const char separator[] = { INDIGO_PATH_SEPATATOR, 0 };
 	char pattern[INDIGO_VALUE_SIZE], relative[PATH_MAX] = "";
@@ -1758,6 +1763,7 @@ static bool local_folder(indigo_device *device, time_t current_time, char *folde
 	if (!append_file_name(folder, capacity, dir, strlen(dir))) {
 		return false;
 	}
+	*dir_length = strlen(folder);
 	if (CCD_LOCAL_MODE_SUBDIR_ITEM->text.value[0] == 0) {
 		return true;
 	}
@@ -2439,15 +2445,18 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 		char *message = NULL;
 		indigo_uni_handle *handle = { 0 };
 		char file_name[INDIGO_VALUE_SIZE] = { 0 };
+		size_t dir_length = 0;
 		if (!(use_avi || use_ser) || CCD_CONTEXT->video_stream == NULL) {
 			// the folder and the file name are expanded at the same time, so their date and time placeholders agree
 			time_t save_time = time(NULL);
 			char folder[PATH_MAX];
-			if (local_folder(device, save_time, folder, sizeof(folder)) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
+			if (local_folder(device, save_time, folder, sizeof(folder), &dir_length) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
 				if (create_file_name(device, blob_value, blob_size, save_time, folder, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, suffix, file_name, sizeof(file_name))) {
-					unserve_existing_file(file_name);
+					unserve_existing_file(file_name, dir_length);
 					INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 					CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
+					// a stream is registered when it is finalized, with DIR as it is now
+					CCD_CONTEXT->video_stream_dir_length = dir_length;
 					if (use_avi) {
 						CCD_CONTEXT->video_stream = gwavi_open(file_name, frame_width, frame_height, "MJPG", 5);
 					} else if (use_ser) {
@@ -2485,7 +2494,7 @@ void indigo_process_image_with_binning(indigo_device *device, void *data, int fr
 			if (CCD_IMAGE_FILE_PROPERTY->state == INDIGO_ALERT_STATE) {
 				file_remove(file_name);
 			} else {
-				serve_saved_file(file_name);
+				serve_saved_file(file_name, dir_length);
 			}
 		} else if (message == NULL) {
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -2599,9 +2608,10 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 				// the folder and the file name are expanded at the same time, so their date and time placeholders agree
 				time_t save_time = time(NULL);
 				char folder[PATH_MAX];
-				if (local_folder(device, save_time, folder, sizeof(folder)) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
+				size_t dir_length = 0;
+				if (local_folder(device, save_time, folder, sizeof(folder), &dir_length) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
 					if (create_file_name(device, data, data_size, save_time, folder, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, ".raw", file_name, sizeof(file_name))) {
-						unserve_existing_file(file_name);
+						unserve_existing_file(file_name, dir_length);
 						INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 						CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 						indigo_uni_handle *handle = indigo_uni_create_file(file_name, -INDIGO_LOG_TRACE);
@@ -2614,7 +2624,7 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 							if (CCD_IMAGE_FILE_PROPERTY->state == INDIGO_ALERT_STATE) {
 								file_remove(file_name);
 							} else {
-								serve_saved_file(file_name);
+								serve_saved_file(file_name, dir_length);
 							}
 						} else {
 							CCD_IMAGE_FILE_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -2683,6 +2693,7 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 		indigo_uni_handle *handle = { 0 };
 		char *message = NULL;
 		char file_name[INDIGO_VALUE_SIZE] = {0};
+		size_t dir_length = 0;
 		if (CCD_IMAGE_FORMAT_NATIVE_AVI_ITEM->sw.value && !strcmp(standard_suffix, ".jpeg") && streaming) {
 			strcpy(standard_suffix, ".avi");
 			use_avi = true;
@@ -2691,11 +2702,13 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			// the folder and the file name are expanded at the same time, so their date and time placeholders agree
 			time_t save_time = time(NULL);
 			char folder[PATH_MAX];
-			if (local_folder(device, save_time, folder, sizeof(folder)) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
+			if (local_folder(device, save_time, folder, sizeof(folder), &dir_length) && (indigo_is_sandboxed || indigo_uni_mkdir(folder))) {
 				if (create_file_name(device, data, data_size, save_time, folder, CCD_LOCAL_MODE_PREFIX_ITEM->text.value, standard_suffix, file_name, sizeof(file_name))) {
-					unserve_existing_file(file_name);
+					unserve_existing_file(file_name, dir_length);
 					INDIGO_COPY_VALUE(CCD_IMAGE_FILE_ITEM->text.value, file_name);
 					CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
+					// a stream is registered when it is finalized, with DIR as it is now
+					CCD_CONTEXT->video_stream_dir_length = dir_length;
 					if (use_avi) {
 						struct indigo_jpeg_decompress_struct cinfo;
 						struct jpeg_error_mgr jerr;
@@ -2743,7 +2756,7 @@ void indigo_process_dslr_image(indigo_device *device, void *data, unsigned long 
 			if (CCD_IMAGE_FILE_PROPERTY->state == INDIGO_ALERT_STATE) {
 				file_remove(file_name);
 			} else {
-				serve_saved_file(file_name);
+				serve_saved_file(file_name, dir_length);
 			}
 		} else {
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_ALERT_STATE;
@@ -2843,13 +2856,13 @@ void indigo_finalize_video_stream(indigo_device *device) {
 		if (CCD_IMAGE_FORMAT_JPEG_AVI_ITEM->sw.value) {
 			gwavi_close((struct gwavi_t *)(CCD_CONTEXT->video_stream));
 			CCD_CONTEXT->video_stream = NULL;
-			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value);
+			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value, CCD_CONTEXT->video_stream_dir_length);
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, CCD_IMAGE_FILE_PROPERTY, NULL);
 		} else if (CCD_IMAGE_FORMAT_RAW_SER_ITEM->sw.value) {
 			indigo_ser_close((indigo_ser *)(CCD_CONTEXT->video_stream));
 			CCD_CONTEXT->video_stream = NULL;
-			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value);
+			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value, CCD_CONTEXT->video_stream_dir_length);
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, CCD_IMAGE_FILE_PROPERTY, NULL);
 		}
@@ -2865,7 +2878,7 @@ void indigo_finalize_dslr_video_stream(indigo_device *device) {
 		if (CCD_IMAGE_FORMAT_NATIVE_AVI_ITEM->sw.value) {
 			gwavi_close((struct gwavi_t *)(CCD_CONTEXT->video_stream));
 			CCD_CONTEXT->video_stream = NULL;
-			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value);
+			serve_saved_file(CCD_IMAGE_FILE_ITEM->text.value, CCD_CONTEXT->video_stream_dir_length);
 			CCD_IMAGE_FILE_PROPERTY->state = INDIGO_OK_STATE;
 			indigo_update_property(device, CCD_IMAGE_FILE_PROPERTY, NULL);
 		}

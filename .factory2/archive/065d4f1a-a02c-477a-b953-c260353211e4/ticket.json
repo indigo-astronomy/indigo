@@ -1,0 +1,501 @@
+{
+  "schema_version": 1,
+  "ticket_id": "065d4f1a-a02c-477a-b953-c260353211e4",
+  "revision": 24,
+  "title": "/files: CCD records must use CCD_LOCAL_MODE.DIR as prefix and SUBDIR/file as path",
+  "description": "Reported by the owner after merging upstream CCD_LOCAL_MODE.SUBDIR (0c862a377) with the /files feature (23672e1b, merge 950f89615).\n\nCurrent behavior: indigo_libs/indigo_ccd_driver.c registers saved files through serve_saved_file()/unserve_existing_file(), which call split_saved_file_name(): the prefix is everything up to the last separator of the saved file name. Since frames can now be saved in a subfolder expanded from CCD_LOCAL_MODE.SUBDIR under CCD_LOCAL_MODE.DIR (local_folder()), the expanded subfolder ends up in the prefix, so every date/target subfolder becomes its own prefix in GET /files.\n\nExpected (owner): for the CCD driver the CCD_LOCAL_MODE.DIR value belongs to the prefix and the expanded subdirectory belongs to the path: record '<DIR>\\t<subdir>/<file>\\t<size>\\t<md5>'. Without SUBDIR the record is unchanged ('<DIR>\\t<file>'). The DIR used is the one in effect when the file was created, also for AVI/SER streams that are registered at finalize after the client may have changed DIR (keep the prefix split known at stream open, e.g. in the CCD context). Applies to all registration and withdrawal points (image save, RAW, DSLR files, AVI/SER and native AVI finalize). The record path may contain '/' (already accepted by indigo_start_serving).\n\nTests: extend indigo_test/integration/test_server_files.c with SUBDIR cases (record prefix = DIR, path = subdir/file; GET /files/<DIR> lists subdir/file; file GET and DELETE through /files; overwrite withdrawal; stream with DIR changed during streaming). Update indigo_docs/SERVER_FILE_ACCESS.md (and the CCD saved-images doc pointer if it describes the prefix). Bump nothing in drivers unless a driver source changes.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-10T22:38:39.377779Z",
+  "status": "closed",
+  "branch": "ticket/065d4f1a-a02c-477a-b953-c260353211e4",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "5d843f9d-a074-4c3d-93c3-b44d705a2e5a",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T22:39:06.838347Z",
+          "last_activity_at": "2026-12-10T22:46:18.109654Z",
+          "ended_at": "2026-12-10T22:46:18.109654Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 431271.307,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T22:39:06.838347Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/065d4f1a-a02c-477a-b953-c260353211e4"
+        },
+        {
+          "at": "2026-12-10T22:46:18.109654Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 431271.307,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "6d5af678-49f0-4c00-8faf-e477aeacb382",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4e2b5c63-e931-4952-bd40-bf2e3c97917b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T22:46:18.109940Z",
+          "last_activity_at": "2026-12-10T22:47:30.180686Z",
+          "ended_at": "2026-12-10T22:47:30.180686Z",
+          "outcome": {
+            "summary": "Reviewed diff master...HEAD (57fafcd105). local_folder() sets dir_length = strlen(DIR) right after copying DIR; DIR always ends with a separator (change handler and default_image_path), and create_file_name() starts the file name with the folder, so the first dir_length characters are exactly DIR. split_saved_file_name() uses that boundary only when it ends at '/' or the native separator and lies inside the name, else falls back to the last separator (zeroed context / dir_length 0 -> unchanged pre-SUBDIR behaviour); bounds checked against PATH_MAX as before. All 6 registration/withdrawal call sites (image save, DSLR RAW, DSLR native) pass the matching dir_length; the 3 finalizers use CCD_CONTEXT->video_stream_dir_length, set only when a stream file is opened (subsequent stream frames skip the branch), so a DIR change mid-stream does not affect it; context is memset-zeroed by indigo_safe_malloc in indigo_ccd_attach and the field is appended at the end of the struct. Windows subdir paths with backslashes are converted by files_normalize(). The 4 new cases genuinely fail without the fix (prefix would be DIR+subdir) and also reject a naive fix that reads the current DIR at finalize (both stream tests change DIR before finalize). Doc table and path example updated accurately. Formatting matches the rules. No defects found.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 72070.746,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T22:46:18.109940Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-10T22:47:30.180686Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Reviewed diff master...HEAD (57fafcd105). local_folder() sets dir_length = strlen(DIR) right after copying DIR; DIR always ends with a separator (change handler and default_image_path), and create_file_name() starts the file name with the folder, so the first dir_length characters are exactly DIR. split_saved_file_name() uses that boundary only when it ends at '/' or the native separator and lies inside the name, else falls back to the last separator (zeroed context / dir_length 0 -> unchanged pre-SUBDIR behaviour); bounds checked against PATH_MAX as before. All 6 registration/withdrawal call sites (image save, DSLR RAW, DSLR native) pass the matching dir_length; the 3 finalizers use CCD_CONTEXT->video_stream_dir_length, set only when a stream file is opened (subsequent stream frames skip the branch), so a DIR change mid-stream does not affect it; context is memset-zeroed by indigo_safe_malloc in indigo_ccd_attach and the field is appended at the end of the struct. Windows subdir paths with backslashes are converted by files_normalize(). The 4 new cases genuinely fail without the fix (prefix would be DIR+subdir) and also reject a naive fix that reads the current DIR at finalize (both stream tests change DIR before finalize). Doc table and path example updated accurately. Formatting matches the rules. No defects found."
+        }
+      ],
+      "result": {
+        "summary": "Reviewed diff master...HEAD (57fafcd105). local_folder() sets dir_length = strlen(DIR) right after copying DIR; DIR always ends with a separator (change handler and default_image_path), and create_file_name() starts the file name with the folder, so the first dir_length characters are exactly DIR. split_saved_file_name() uses that boundary only when it ends at '/' or the native separator and lies inside the name, else falls back to the last separator (zeroed context / dir_length 0 -> unchanged pre-SUBDIR behaviour); bounds checked against PATH_MAX as before. All 6 registration/withdrawal call sites (image save, DSLR RAW, DSLR native) pass the matching dir_length; the 3 finalizers use CCD_CONTEXT->video_stream_dir_length, set only when a stream file is opened (subsequent stream frames skip the branch), so a DIR change mid-stream does not affect it; context is memset-zeroed by indigo_safe_malloc in indigo_ccd_attach and the field is appended at the end of the struct. Windows subdir paths with backslashes are converted by files_normalize(). The 4 new cases genuinely fail without the fix (prefix would be DIR+subdir) and also reject a naive fix that reads the current DIR at finalize (both stream tests change DIR before finalize). Doc table and path example updated accurately. Formatting matches the rules. No defects found.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 72070.746,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "784f9713-fcd1-4fdf-8fd1-8e94ce5a24ec",
+      "event": "ticket/created",
+      "at": "2026-12-10T22:38:39.379033Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a57dd2d3-4ed1-4348-9dd2-797f8f7a86c0",
+      "event": "ticket/confirmed",
+      "at": "2026-12-10T22:39:00.902241Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "21490e66-0dd3-4593-8795-6a3d485be81d",
+      "event": "task/progress",
+      "at": "2026-12-10T22:39:06.838755Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Implementation started on branch ticket/065d4f1a-a02c-477a-b953-c260353211e4"
+    },
+    {
+      "event_id": "ea6d17a0-8a62-4a50-8e76-d65400159a3d",
+      "event": "ticket/started",
+      "at": "2026-12-10T22:39:06.840629Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/065d4f1a-a02c-477a-b953-c260353211e4",
+      "base": "master"
+    },
+    {
+      "event_id": "21cf1560-a0c5-4671-a7c8-a531832cd2fc",
+      "event": "task/progress",
+      "at": "2026-12-10T22:39:23.075010Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Implementer launched; reading CCD file registration code",
+      "attempt_id": "5d843f9d-a074-4c3d-93c3-b44d705a2e5a",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "86b91c74-e66c-448f-889f-af197c138d69",
+      "event": "task/progress",
+      "at": "2026-12-10T22:40:07.369420Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Writing SUBDIR regression cases in test_server_files.c"
+    },
+    {
+      "event_id": "29cb8080-176b-416d-a206-a73c1953cf45",
+      "event": "task/progress",
+      "at": "2026-12-10T22:40:48.746583Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Running test-server-files before the fix (reproduction)"
+    },
+    {
+      "event_id": "221ef1ef-9e30-4966-b85b-28bb664edd8c",
+      "event": "task/progress",
+      "at": "2026-12-10T22:42:18.854026Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Running test-server-files after the fix"
+    },
+    {
+      "event_id": "c7dceca7-7657-4eb2-ab47-be37a5a59161",
+      "event": "task/progress",
+      "at": "2026-12-10T22:42:42.589803Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "02327238-3939-47ca-a79d-f4862bde57bb",
+      "event": "task/progress",
+      "at": "2026-12-10T22:42:42.612808Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "1067d4ad-e434-4ef5-be9c-e56e5b12a239",
+      "event": "task/progress",
+      "at": "2026-12-10T22:42:42.614455Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "4092d837-d7e9-44ec-951d-e96f984cf0a3",
+      "event": "task/progress",
+      "at": "2026-12-10T22:45:35.482772Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "7222b0fe-83c5-4122-8c6b-3a2cecc48f09",
+      "event": "check/passed",
+      "at": "2026-12-10T22:45:35.488195Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "57fafcd105123a3d0f5ee3361a81124e644fd06d",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "13755d49-8b6e-486b-a5a7-4d8de9770ad2",
+      "event": "task/progress",
+      "at": "2026-12-10T22:45:35.698941Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Check command-1 started: make -C indigo_test test-server-files"
+    },
+    {
+      "event_id": "c2e75514-db79-4fb5-9abd-c8c37ea36dca",
+      "event": "task/progress",
+      "at": "2026-12-10T22:45:37.460866Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "959086ed-2845-4f12-b539-29818df4379d",
+      "event": "check/passed",
+      "at": "2026-12-10T22:45:37.462456Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "57fafcd105123a3d0f5ee3361a81124e644fd06d",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "e140da53-2934-403f-beb4-0961a977730b",
+      "event": "task/progress",
+      "at": "2026-12-10T22:45:37.652571Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Check command-1 started: make -C indigo_test build/integration/test_ccd_file_names && indigo_test/build/integration/test_ccd_file_names"
+    },
+    {
+      "event_id": "c042ba84-060e-4b83-9bf9-24fe99fb5ece",
+      "event": "task/progress",
+      "at": "2026-12-10T22:45:38.818184Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "4e2117f6-a3b2-42c7-bcf9-f9c95824701d",
+      "text": "Check command-1 passed"
+    },
+    {
+      "event_id": "79919695-c872-47bd-82fb-9b710ee9eb9a",
+      "event": "check/passed",
+      "at": "2026-12-10T22:45:38.820078Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "57fafcd105123a3d0f5ee3361a81124e644fd06d",
+      "checks": "command-1 passed"
+    },
+    {
+      "event_id": "928d827f-8519-49a4-af99-16c87feaab25",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:45:57.978721Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Reproduction: added 4 cases to indigo_test/integration/test_server_files.c (ccd_subdir_saved_image_registered, ccd_subdir_overwrite_withdraws_record, ccd_subdir_stream_keeps_original_dir, ccd_subdir_dslr_files_registered). Before the fix 'make -C indigo_test test-server-files': 29 passed, 4 failed; the list held '<DIR>night/lights/<TAB>image_001.fits' instead of '<DIR><TAB>night/lights/image_001.fits' (same for flats/, video/ stream and dslr/native/). Fix: local_folder() reports the length of the DIR part; split_saved_file_name()/serve_saved_file()/unserve_existing_file() take that prefix length (falling back to the last separator when it does not end at a separator); AVI/SER/native AVI streams keep it in the new indigo_ccd_context.video_stream_dir_length (appended at the end of the struct) set when the stream file is created and used at finalize. After the fix: test-server-files 33/33 passed, test_ccd_file_names 2/2 passed, plain flow check (whitespace, unit without agent_scheduler) passed. SERVER_FILE_ACCESS.md updated.",
+      "tokens": null
+    },
+    {
+      "event_id": "3caf9622-71ae-466b-b4cf-c2bf96409622",
+      "event": "task/progress",
+      "at": "2026-12-10T22:46:18.110040Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6d5af678-49f0-4c00-8faf-e477aeacb382",
+      "text": "Review started"
+    },
+    {
+      "event_id": "d6dd3ffd-c151-4022-9304-f3ddc4a95827",
+      "event": "review/started",
+      "at": "2026-12-10T22:46:18.111796Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "fe47c03c-f607-49bf-97d5-86cd0c748e62",
+      "event": "task/progress",
+      "at": "2026-12-10T22:46:31.399532Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6d5af678-49f0-4c00-8faf-e477aeacb382",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "4e2b5c63-e931-4952-bd40-bf2e3c97917b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0ef29894-0b86-4f59-a354-1b3ed3796bbd",
+      "event": "task/progress",
+      "at": "2026-12-10T22:47:30.180794Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6d5af678-49f0-4c00-8faf-e477aeacb382",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "550c96a4-2c3d-40d6-943e-bef5b6711201",
+      "event": "review/passed",
+      "at": "2026-12-10T22:47:30.182310Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "6d5af678-49f0-4c00-8faf-e477aeacb382",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "57fafcd105123a3d0f5ee3361a81124e644fd06d"
+    },
+    {
+      "event_id": "856a9c81-d2c2-4777-8d0c-c028ae49d3bd",
+      "event": "ticket/note",
+      "at": "2026-12-10T22:48:41.185765Z",
+      "actor": "human/Peter Polakovic",
+      "text": "Owner decision before close: open points 1-6 (split fallback when DIR lacks a separator, new field at the end of indigo_ccd_context, no driver version bump, macOS-only test run, video_stream_dir_length overwritten on ordinary saves, chmod 0444 probe under root) are dropped. Owner asked to close without push.",
+      "tokens": null
+    },
+    {
+      "event_id": "64002ca6-874a-463c-b394-d16ba0d6e325",
+      "event": "ticket/closed",
+      "at": "2026-12-10T22:48:41.268094Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Owner asked to close without push; flow close would push (auto_push true), so closed manually. Review pass; whitespace, unit and test-server-files passed on the ticket tree. Product change landed on master as db2234d29 (tree identical to ticket branch); rerun on master: test-server-files 33/33 and test_ccd_file_names 2/2 passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-10T22:48:41.267960Z",
+    "reason": "Owner asked to close without push; flow close would push (auto_push true), so closed manually. Review pass; whitespace, unit and test-server-files passed on the ticket tree. Product change landed on master as db2234d29 (tree identical to ticket branch); rerun on master: test-server-files 33/33 and test_ccd_file_names 2/2 passed.",
+    "resolution": "resolved",
+    "mode": "manual",
+    "verification": "not_claimed"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "57fafcd105123a3d0f5ee3361a81124e644fd06d",
+        "tree": "cd5d5bc704497363c7280833bf6c5f862703d2e9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:42:42.612084Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/065d4f1a-a02c-477a-b953-c260353211e4/cd5d5bc70449-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test -f Makefile -f /Users/polakovic/Development/indigo/.factory2/local/unit-no-scheduler.mk test-unit",
+        "commit": "57fafcd105123a3d0f5ee3361a81124e644fd06d",
+        "tree": "cd5d5bc704497363c7280833bf6c5f862703d2e9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:45:35.479350Z",
+        "duration_s": 172.9,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/065d4f1a-a02c-477a-b953-c260353211e4/cd5d5bc70449-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "command-1",
+        "command": "make -C indigo_test build/integration/test_ccd_file_names && indigo_test/build/integration/test_ccd_file_names",
+        "commit": "57fafcd105123a3d0f5ee3361a81124e644fd06d",
+        "tree": "cd5d5bc704497363c7280833bf6c5f862703d2e9",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T22:45:38.817207Z",
+        "duration_s": 1.2,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/065d4f1a-a02c-477a-b953-c260353211e4/cd5d5bc70449-command-1.log"
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Reviewed diff master...HEAD (57fafcd105). local_folder() sets dir_length = strlen(DIR) right after copying DIR; DIR always ends with a separator (change handler and default_image_path), and create_file_name() starts the file name with the folder, so the first dir_length characters are exactly DIR. split_saved_file_name() uses that boundary only when it ends at '/' or the native separator and lies inside the name, else falls back to the last separator (zeroed context / dir_length 0 -> unchanged pre-SUBDIR behaviour); bounds checked against PATH_MAX as before. All 6 registration/withdrawal call sites (image save, DSLR RAW, DSLR native) pass the matching dir_length; the 3 finalizers use CCD_CONTEXT->video_stream_dir_length, set only when a stream file is opened (subsequent stream frames skip the branch), so a DIR change mid-stream does not affect it; context is memset-zeroed by indigo_safe_malloc in indigo_ccd_attach and the field is appended at the end of the struct. Windows subdir paths with backslashes are converted by files_normalize(). The 4 new cases genuinely fail without the fix (prefix would be DIR+subdir) and also reject a naive fix that reads the current DIR at finalize (both stream tests change DIR before finalize). Doc table and path example updated accurately. Formatting matches the rules. No defects found.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "57fafcd105123a3d0f5ee3361a81124e644fd06d",
+        "tree": "cd5d5bc704497363c7280833bf6c5f862703d2e9",
+        "at": "2026-12-10T22:47:30.180511Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-10T22:45:57.977233Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Reproduction: added 4 cases to indigo_test/integration/test_server_files.c (ccd_subdir_saved_image_registered, ccd_subdir_overwrite_withdraws_record, ccd_subdir_stream_keeps_original_dir, ccd_subdir_dslr_files_registered). Before the fix 'make -C indigo_test test-server-files': 29 passed, 4 failed; the list held '<DIR>night/lights/<TAB>image_001.fits' instead of '<DIR><TAB>night/lights/image_001.fits' (same for flats/, video/ stream and dslr/native/). Fix: local_folder() reports the length of the DIR part; split_saved_file_name()/serve_saved_file()/unserve_existing_file() take that prefix length (falling back to the last separator when it does not end at a separator); AVI/SER/native AVI streams keep it in the new indigo_ccd_context.video_stream_dir_length (appended at the end of the struct) set when the stream file is created and used at finalize. After the fix: test-server-files 33/33 passed, test_ccd_file_names 2/2 passed, plain flow check (whitespace, unit without agent_scheduler) passed. SERVER_FILE_ACCESS.md updated.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T22:48:41.184421Z",
+        "actor": "human/Peter Polakovic",
+        "text": "Owner decision before close: open points 1-6 (split fallback when DIR lacks a separator, new field at the end of indigo_ccd_context, no driver version bump, macOS-only test run, video_stream_dir_length overwritten on ordinary saves, chmod 0444 probe under root) are dropped. Owner asked to close without push.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": []
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-10T22:38:39.377779Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-10T22:39:00.902072Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 503342.053,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 31,
+    "sha256": "282cc2d7bf097c4c04c77d7d7372ec8687aa6b3273dcaba471e027e50992edb8"
+  }
+}
