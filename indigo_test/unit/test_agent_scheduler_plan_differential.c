@@ -27,11 +27,13 @@
 // delays, running tasks and hooks, the meridian flip on and off, run limits,
 // and the previous plan passed with its starts, as an order alone, perturbed
 // or after a change of the tasks. Both must return the same runs, starts and
-// decision, bit for bit; the test also checks that every treatment of the
-// previous plan and every result was reached. Some of them are rare, and tiny
-// floating-point differences between platforms change which random nights reach
-// them, so when NIGHTS nights leave one below its minimum the test goes on with
-// further seeded nights, at most MAX_NIGHTS. Every task gets the lookahead
+// decision, and values equal within VALUE_TOLERANCE: the compiler may fuse a
+// multiply and an add (FMA, as clang does on arm64) differently in the library
+// and in the reference, which changes the last bits only. The test also checks
+// that every treatment of the previous plan and every result was reached. Some
+// of them are rare, and tiny floating-point differences between platforms
+// change which random nights reach them, so when NIGHTS nights leave one below
+// its minimum the test goes on with further seeded nights, at most MAX_NIGHTS. Every task gets the lookahead
 // bonus the agent computes from its runnable nights (indigo_scheduler_lookahead_count()
 // on a 30-night grid) at LOOKAHEAD_WEIGHT 0, so the lookahead code runs and must
 // leave the plans unchanged. The same nights at the default weight 1 must change the
@@ -67,6 +69,7 @@
 #define MAX_NIGHTS		(40 * NIGHTS)
 #define STEPS					8
 #define MIN_HITS			3
+#define VALUE_TOLERANCE	1e-9	// relative, absolute below 1
 
 static scheduler_sky_grid sky;
 static scheduler_lookahead_grid lookahead;
@@ -213,8 +216,12 @@ typedef struct {
 static int cases, mismatches, value_changes, fewer_without_previous;
 static int results[4];
 
+static bool same_value(double a, double b) {
+	return fabs(a - b) <= VALUE_TOLERANCE * fmax(1, fmax(fabs(a), fabs(b)));
+}
+
 static bool same_result(const plan_result *a, const plan_result *b) {
-	if (a->stored != b->stored || a->info.result != b->info.result || a->info.runs != b->info.runs || a->info.compact_runs != b->info.compact_runs || a->info.value != b->info.value || a->info.compact_value != b->info.compact_value || a->info.work != b->info.work) {
+	if (a->stored != b->stored || a->info.result != b->info.result || a->info.runs != b->info.runs || a->info.compact_runs != b->info.compact_runs || !same_value(a->info.value, b->info.value) || !same_value(a->info.compact_value, b->info.compact_value) || a->info.work != b->info.work) {
 		return false;
 	}
 	for (int r = 0; r < a->stored; r++) {
@@ -249,7 +256,7 @@ static void compare(int night, int step, time_t now, const scheduler_flip *flip,
 		if (!same_runs) {
 			mismatches++;
 		}
-		if (actual.info.value != expected->info.value) {
+		if (!same_value(actual.info.value, expected->info.value)) {
 			value_changes++;
 		}
 		if (actual.info.result == SCHEDULER_VISIBILITY_PLANNED && actual.info.runs < actual.info.compact_runs && (previous == NULL || previous_count == 0 || previous[0].start == 0)) {

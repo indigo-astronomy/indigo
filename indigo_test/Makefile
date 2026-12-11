@@ -4226,3 +4226,21 @@ test-selected-transport-tools:
 	python3 -B unit/test_mount_temma_manual.py
 	python3 -B unit/test_ao_sx_simulator_options.py
 	python3 -B unit/test_focuser_lakeside_deadline.py
+
+# A driver archive the tests link is rebuilt by its driver makefile when a
+# source of the driver is newer, so a test never links a stale archive. The
+# main stub is not part of the archive and is left out, or a newer stub would
+# rerun the driver build on every make. An archive named with ../build/drivers
+# goes through the $(BUILD_DRIVERS) target, so a parallel make builds a driver
+# once even when tests use both names; .PRECIOUS keeps make from deleting an
+# archive that only such a name requested as an intermediate file.
+.PRECIOUS: $(BUILD_DRIVERS)/indigo_%.a
+DRIVER_SOURCES = $(filter-out %_main.c %_main.cpp, $(wildcard $(INDIGO_ROOT)/indigo_*drivers/$*/*.c $(INDIGO_ROOT)/indigo_*drivers/$*/*.cpp $(INDIGO_ROOT)/indigo_*drivers/$*/*.m $(INDIGO_ROOT)/indigo_*drivers/$*/*.h))
+.SECONDEXPANSION:
+$(BUILD_DRIVERS)/indigo_%.a: $$(DRIVER_SOURCES)
+	@dir="$(firstword $(wildcard $(INDIGO_ROOT)/indigo_*drivers/$*))"; \
+	if [ -z "$$dir" ]; then printf "Missing driver folder for $@.\n"; exit 1; fi; \
+	if [ -f "$$dir/Makefile" ]; then $(MAKE) -C "$$dir" all; else $(MAKE) -C "$$dir" -f ../../Makefile.drv all; fi
+
+../build/drivers/indigo_%.a: $(BUILD_DRIVERS)/indigo_%.a
+	@:
