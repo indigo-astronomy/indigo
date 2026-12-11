@@ -130,6 +130,8 @@ const scheduler_task_transition scheduler_task_transitions[] = {
 	{ TASK_EVENT_EDIT, STATE_BIT(TASK_WAITING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	// started as an ordinary task
 	{ TASK_EVENT_START, STATE_BIT(TASK_QUEUED) | STATE_BIT(TASK_WAITING), TASK_RUNNING, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
+	// the wrapper refused the start, another sequence was running
+	{ TASK_EVENT_REFUSED, STATE_BIT(TASK_RUNNING), TASK_QUEUED, TASK_MESSAGE_NONE, TASK_KEEP, TASK_KEEP },
 	// success, no runs left or runs left
 	{ TASK_EVENT_SUCCESS, STATE_BIT(TASK_RUNNING), TASK_DONE, TASK_MESSAGE_COMPLETED, TASK_KEEP, TASK_REMOVE_DONE },
 	{ TASK_EVENT_SUCCESS, STATE_BIT(TASK_RUNNING), TASK_REPEAT, TASK_MESSAGE_COMPLETED_RUN, TASK_KEEP, TASK_REMOVE_DONE },
@@ -229,6 +231,12 @@ scheduler_task_outcome scheduler_task_start(scheduler_task *task) {
 	task_state from = task->state;
 	task->state = TASK_RUNNING;
 	return outcome_of(task, TASK_EVENT_START, from, TASK_MESSAGE_NONE, TASK_KEEP);
+}
+
+scheduler_task_outcome scheduler_task_refuse(scheduler_task *task) {
+	task_state from = task->state;
+	task->state = TASK_QUEUED;
+	return outcome_of(task, TASK_EVENT_REFUSED, from, TASK_MESSAGE_NONE, TASK_KEEP);
 }
 
 scheduler_task_outcome scheduler_task_finish_run(scheduler_task *task, bool success, time_t run_start, time_t now) {

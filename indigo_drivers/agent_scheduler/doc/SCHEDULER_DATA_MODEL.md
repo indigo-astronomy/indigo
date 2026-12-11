@@ -31,7 +31,7 @@ Two ideas are taken from the Planner Agent:
 
 ### 2.2 Run ID
 
-- `#<task ID>.<run number>`, for example `#42.3`. The run number counts every start of the task: successful, failed, preempted, aborted and unsafe runs (runs aborted by the unsafe hold), and hook runs. It starts at 1, is taken when the run starts, is saved with the task (`next_run` in `STATUS`, section 6.1) and is never given again.
+- `#<task ID>.<run number>`, for example `#42.3`. The run number counts every start of the task: successful, failed, preempted, aborted and unsafe runs (runs aborted by the unsafe hold), and hook runs. A start the wrapper refused because another sequence was running is no run: its number is given back and it has no history row. The number starts at 1, is taken when the run starts, is saved with the task (`next_run` in `STATUS`, section 6.1) and is never given again.
 - A planned run shows the number it gets if it is the next run of its task to start (`#42.4`); when the plan changes, the number goes to whichever run of that task starts next. The history therefore has no gaps.
 - The progress towards `@repeat` is a separate column (`REPEAT 2/3`), because a retried run has a new run ID but counts towards the same repeat.
 - `SCHRUN` in the FITS headers is the run ID (`#42.3`), and `SCHTASK` is the name. Every frame leads to exactly one history row.

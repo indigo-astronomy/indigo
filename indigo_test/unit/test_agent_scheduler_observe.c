@@ -232,6 +232,46 @@ static void test_stale_results_are_ignored(void) {
 	ASSERT_FALSE(observed.run_received);
 }
 
+// the run result tells whether the body started its own sequence: a refused run started none, after an ok result the Busy sequence is the body's, after an error only a sequence still Busy; the ends counted before the result are not its own
+static void test_run_result_tells_the_own_start(void) {
+	reset();
+	sequence_state(INDIGO_OK_STATE);
+	// another client's sequence started before the wrapper was evaluated, which refused the run
+	observed.run_token = 11;
+	sequence_state(INDIGO_BUSY_STATE);
+	result(11, SCHEDULER_RESULT_BUSY, "another sequence is running");
+	ASSERT_TRUE(observed.run_received);
+	ASSERT_FALSE(observed.run_ok);
+	ASSERT_TRUE(observed.run_refused);
+	ASSERT_FALSE(observed.run_started);
+	ASSERT_STREQ("another sequence is running", observed.run_message);
+	// that sequence ends, the next run starts its own and reports ok after its Busy
+	sequence_state(INDIGO_OK_STATE);
+	observed.run_token = 12;
+	observed.run_received = false;
+	sequence_state(INDIGO_BUSY_STATE);
+	result(12, "ok", "");
+	ASSERT_TRUE(observed.run_ok);
+	ASSERT_FALSE(observed.run_refused);
+	ASSERT_TRUE(observed.run_started);
+	ASSERT_EQ_INT(1, observed.run_finish_events);
+	ASSERT_EQ_INT(1, observed.finish_events);
+	// a body that threw after its start: its sequence is still Busy at the result
+	observed.run_token = 13;
+	observed.run_received = false;
+	result(13, "error", "Error: after start");
+	ASSERT_FALSE(observed.run_refused);
+	ASSERT_TRUE(observed.run_started);
+	// a body that threw before any start, or started none
+	sequence_state(INDIGO_OK_STATE);
+	observed.run_token = 14;
+	observed.run_received = false;
+	result(14, "error", "the task did not start a sequence");
+	ASSERT_FALSE(observed.run_refused);
+	ASSERT_FALSE(observed.run_started);
+	ASSERT_EQ_INT(2, observed.run_finish_events);
+}
+
 static void test_library_token(void) {
 	reset();
 	observed.scripting_appearances = 3;
@@ -580,6 +620,7 @@ int main(void) {
 		{ "busy_and_end_are_counted", test_busy_and_end_are_counted },
 		{ "scripting_agent_appearances", test_scripting_agent_appearances },
 		{ "stale_results_are_ignored", test_stale_results_are_ignored },
+		{ "run_result_tells_the_own_start", test_run_result_tells_the_own_start },
 		{ "library_token", test_library_token },
 		{ "owner_scripts_matching", test_owner_scripts_matching },
 		{ "busy_bits_with_a_remote_solver", test_busy_bits_with_a_remote_solver },

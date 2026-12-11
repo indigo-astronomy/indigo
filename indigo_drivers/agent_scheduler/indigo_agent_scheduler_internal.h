@@ -358,7 +358,11 @@ typedef struct {
 	// the night hooks: the computed nights, the state of the current night, and whether a hook has put the equipment away
 	scheduler_nights nights;
 	scheduler_night_state night_state;
+	// the state of the current night before the decision that started a night hook, put back when the wrapper refuses the hook
+	scheduler_night_state night_decided;
 	bool standby;
+	// the standby before the current run started, put back when the wrapper refuses the run
+	bool start_standby;
 	night_notice notice;
 	// hooks that run back to back: a task serving two of them runs once
 	int chain_slot;
@@ -385,12 +389,12 @@ typedef struct {
 	int current;
 	stop_reason stop;
 	char stop_message[INDIGO_VALUE_SIZE];
-	bool stop_waits_for_start;
+	// a stop that began while the run was starting sends the abort only once the wrapper's result tells that the run is not refused, see process_stopping()
+	bool stop_awaits_result;
 	int token;
 	double deadline;
 	unsigned busy_baseline;
 	unsigned finish_baseline;
-	bool result_received;
 	int estimate_slot;
 	double estimate_deadline;
 	double library_sent;

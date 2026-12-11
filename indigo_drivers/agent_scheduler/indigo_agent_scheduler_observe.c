@@ -280,6 +280,10 @@ void scheduler_observe_property(scheduler_observed *observed, indigo_property *p
 					observed->run_received = true;
 					observed->run_ok = ok;
 					INDIGO_COPY_VALUE(observed->run_message, text);
+					// the wrapper refuses the run while a sequence runs, so after an ok or error result a Busy sequence is the body's own
+					observed->run_refused = !strcmp(indigo_get_text_item_value(result), SCHEDULER_RESULT_BUSY);
+					observed->run_started = ok || (!observed->run_refused && observed->sequence_state == INDIGO_BUSY_STATE);
+					observed->run_finish_events = observed->finish_events;
 				} else if (value == observed->estimate_token) {
 					observed->estimate_received = true;
 					observed->estimate_ok = ok;

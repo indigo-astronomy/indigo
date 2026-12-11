@@ -179,6 +179,7 @@ bool start_night_hook(indigo_device *device, indigo_item *item, run_kind kind) {
 // the night end hook puts the equipment away at its boundary, also during the unsafe hold and the pause; true when it was started
 bool process_night_end(indigo_device *device, time_t now) {
 	if (PRIVATE_DATA->nights.valid && PRIVATE_DATA->night_state.handled && PRIVATE_DATA->night_state.started) {
+		PRIVATE_DATA->night_decided = PRIVATE_DATA->night_state;
 		if (indigo_scheduler_night_decide(&PRIVATE_DATA->night_state, &PRIVATE_DATA->nights, now, false) == SCHEDULER_NIGHT_END) {
 			PRIVATE_DATA->due.plan_dirty = true;
 			return start_night_hook(device, HOOKS_NIGHT_END_ITEM, RUN_NIGHT_END_HOOK);
@@ -201,6 +202,7 @@ bool process_night(indigo_device *device, time_t now, int slot) {
 	for (int i = 0; i < 3; i++) {
 		const scheduler_night *night = indigo_scheduler_night_at(&PRIVATE_DATA->nights, now);
 		bool has_work = slot >= 0 || (night != NULL && PRIVATE_DATA->plan_first_run > 0 && PRIVATE_DATA->plan_first_run < night->end);
+		PRIVATE_DATA->night_decided = PRIVATE_DATA->night_state;
 		scheduler_night_action action = indigo_scheduler_night_decide(&PRIVATE_DATA->night_state, &PRIVATE_DATA->nights, now, has_work);
 		switch (action) {
 			case SCHEDULER_NIGHT_NONE:

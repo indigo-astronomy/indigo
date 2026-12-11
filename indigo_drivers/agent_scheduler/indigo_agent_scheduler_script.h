@@ -37,6 +37,8 @@ extern "C" {
 // the group of the agent's own properties and of the properties the scripts define on the Scripting Agent
 #define SCHEDULER_GROUP						"Scheduler"
 #define SCHEDULER_RESULT_PROPERTY	"SCHEDULER_RESULT"
+// the RESULT of a run the wrapper refused because another sequence was running; the body was not evaluated
+#define SCHEDULER_RESULT_BUSY			"busy"
 #define SCHEDULER_ESTIMATE_PROPERTY	"SCHEDULER_ESTIMATE"
 
 /** What a wrapper script needs to know of a task.
