@@ -1000,7 +1000,11 @@ class Flow:
                 lines += ["", "Recorded checks:"] + [
                     "- " + c["name"] + " " + ("passed" if c["passed"] else "FAILED") + " at " + c["commit"][:10]
                     + (" " + json.dumps(c["counts"]) if c["counts"] else "") for c in recent]
-            lines += ["", "To rerun one configured check: " + cli + " check " + ticket_id + " --check NAME"]
+            lines += ["", "Do not rerun a check that passed on the current tree: rely on the recorded checks and read the "
+                          "tests. Run a configured check only when it has no passing record on the current tree: "
+                          + cli + " check " + ticket_id + " --check NAME",
+                      "To demonstrate a suspected defect, run one targeted test case or a temporary probe, never the "
+                      "whole suite: " + cli + " check " + ticket_id + " --command \"...\""]
         elif not self.interactive(document):
             lines += ["", "Implement the change in the workspace, including tests and documentation for the "
                           "changed behavior. Keep the change minimal.",
