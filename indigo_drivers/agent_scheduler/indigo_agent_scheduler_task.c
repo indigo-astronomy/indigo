@@ -50,7 +50,7 @@ bool is_terminal_state(task_state state) {
 }
 
 bool is_enabled(scheduler_task *task) {
-	return task->header.enabled && !task->disabled;
+	return task->header.enabled;
 }
 
 // a task that can never run within the altitude limits; a running or finished task keeps its state
@@ -373,7 +373,7 @@ void status_string(scheduler_task *task, char *status, size_t size) {
 	} else if (state == TASK_WAITING) {
 		state = TASK_QUEUED;
 	}
-	snprintf(status, size, "state=%s runs=%d retries=%d disabled=%d measured=%d id=%d next_run=%d", task_state_names[state], task->runs, task->retries_used, task->disabled ? 1 : 0, task->measured, task->id, task->next_run);
+	snprintf(status, size, "state=%s runs=%d retries=%d measured=%d id=%d next_run=%d", task_state_names[state], task->runs, task->retries_used, task->measured, task->id, task->next_run);
 }
 
 static bool status_value(const char *status, const char *key, char *value, size_t size) {
@@ -410,9 +410,6 @@ void apply_status(scheduler_task *task, const char *status) {
 	}
 	if (status_value(status, "retries", value, sizeof(value))) {
 		task->retries_used = atoi(value);
-	}
-	if (status_value(status, "disabled", value, sizeof(value))) {
-		task->disabled = atoi(value) != 0;
 	}
 	if (status_value(status, "measured", value, sizeof(value))) {
 		task->measured = atoi(value);

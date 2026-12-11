@@ -645,30 +645,25 @@ static void delete_all_tasks(indigo_device *device) {
 	}
 }
 
-// AGENT_SCHEDULER_RESET_TASK, AGENT_SCHEDULER_ENABLE_TASK and AGENT_SCHEDULER_DISABLE_TASK name their task in the request itself, so the commands of several clients never reach a task another client named
-static void task_command(indigo_device *device, indigo_property *target, indigo_property *request) {
-	indigo_item *item = indigo_get_item(request, target->items[0].name);
+// AGENT_SCHEDULER_RESET_TASK names its task in the request itself, so the resets of several clients never reach a task another client named
+static void reset_task_command(indigo_device *device, indigo_property *request) {
+	indigo_item *item = indigo_get_item(request, AGENT_SCHEDULER_RESET_TASK_NAME_ITEM_NAME);
 	const char *name = item ? indigo_get_text_item_value(item) : "";
-	indigo_set_text_item_value(target->items, "");
+	indigo_set_text_item_value(RESET_TASK_NAME_ITEM, "");
 	// "#<id>" or the name
 	int slot = find_task(device, name);
 	if (slot < 0) {
-		reject(device, target, "Task '%s' not found", name);
+		reject(device, RESET_TASK_PROPERTY, "Task '%s' not found", name);
 		return;
 	}
-	scheduler_task *task = PRIVATE_DATA->tasks + slot;
-	if (target == RESET_TASK_PROPERTY) {
-		if (task_is_running(device, slot)) {
-			reject(device, target, "Task '%s' is running and cannot be reset", name);
-			return;
-		}
-		reset_task(device, slot);
-		task->urgent_order = ++PRIVATE_DATA->urgent_counter;
-	} else {
-		task->disabled = target == DISABLE_TASK_PROPERTY;
+	if (task_is_running(device, slot)) {
+		reject(device, RESET_TASK_PROPERTY, "Task '%s' is running and cannot be reset", name);
+		return;
 	}
-	target->state = INDIGO_OK_STATE;
-	indigo_update_property(device, target, NULL);
+	reset_task(device, slot);
+	PRIVATE_DATA->tasks[slot].urgent_order = ++PRIVATE_DATA->urgent_counter;
+	RESET_TASK_PROPERTY->state = INDIGO_OK_STATE;
+	indigo_update_property(device, RESET_TASK_PROPERTY, NULL);
 	schedule_save(device);
 	PRIVATE_DATA->due.dirty = PRIVATE_DATA->due.plan_dirty = PRIVATE_DATA->due.plan_changed = true;
 }
@@ -918,8 +913,8 @@ void command_handler(indigo_device *device, void *data) {
 		delete_task(device, request);
 	} else if (indigo_property_match_changeable(URGENT_TASK_PROPERTY, request)) {
 		urgent_task(device, request);
-	} else if (indigo_property_match_changeable(RESET_TASK_PROPERTY, request) || indigo_property_match_changeable(ENABLE_TASK_PROPERTY, request) || indigo_property_match_changeable(DISABLE_TASK_PROPERTY, request)) {
-		task_command(device, command->target, request);
+	} else if (indigo_property_match_changeable(RESET_TASK_PROPERTY, request)) {
+		reset_task_command(device, request);
 	} else if (indigo_property_match_changeable(TASK_COMMAND_PROPERTY, request)) {
 		all_tasks_command(device, request);
 	} else if (indigo_property_match_changeable(START_PROCESS_PROPERTY, request)) {

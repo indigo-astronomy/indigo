@@ -1,0 +1,501 @@
+{
+  "schema_version": 1,
+  "ticket_id": "53cfe0f1-c999-487a-8d3a-def7f8324cbc",
+  "revision": 26,
+  "title": "indigo_agent_scheduler: fix the safe hook skipped at the end of an unsafe hold without a known site when the only work is a planned run",
+  "description": "Originally registered (from ticket 91549c70) as: the safe hook does not run when an unsafe hold ends after aborting a task and no site is known. The implementer showed that scenario works without a site (the aborted task is QUEUED again with @preempted retry, so end_hold() finds work); the earlier probe had run against the fixture's default site (48.15 N 17.11 E) in daytime, where standby is the documented behaviour.\n\nReal defect: without a known site, no task running and the only work a run planned later (e.g. a @window opening in a few minutes), the end of an unsafe hold gives 'Safe conditions, the unsafe hold ends, the scheduler continues in standby' and the SAFE hook does not run. SCHEDULER.md says a planned run counts as work and that without a site the whole time counts as night. Cause: end_hold() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_hooks.c counted a planned run only when night != NULL, never true without a site.\n\nScope: fix has_work without changing the behaviour with a site; integration tests for both no-site paths (aborted task, planned run); SCHEDULER.md coverage; bump the agent version.",
+  "type": "bug",
+  "discovered_at": null,
+  "created_at": "2026-12-11T08:46:54.934858Z",
+  "status": "closed",
+  "branch": "ticket/53cfe0f1-c999-487a-8d3a-def7f8324cbc",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "77919c92-fb16-4d83-8db5-e3a5fe393f31",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T08:47:23.182158Z",
+          "last_activity_at": "2026-12-11T09:07:54.261456Z",
+          "ended_at": "2026-12-11T09:07:54.261456Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1231079.298,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T08:47:23.182158Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/53cfe0f1-c999-487a-8d3a-def7f8324cbc"
+        },
+        {
+          "at": "2026-12-11T09:07:54.261456Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1231079.298,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "29c83e39-1c36-4a37-adba-9baea174579b",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T09:07:54.261492Z",
+          "last_activity_at": "2026-12-11T09:21:13.446861Z",
+          "ended_at": "2026-12-11T09:21:13.446861Z",
+          "outcome": {
+            "summary": "Independent review of master...841374e2e. Fix (indigo_agent_scheduler_hooks.c:311): with a site nights.valid is true, in_night == (night != NULL), so the new expression reduces to the old one and the with-site decision is identical; nights.valid is false only when the site is unknown (refresh_nights), where night == NULL, in_night is true and a planned run now counts. plan_first_run is not stale: end_hold() clears the hold and calls plan_now() just before, so it is >= now; without a site the sky grid is invalid and indigo_scheduler_night_end() returns now + 24 h, so the plan and the run that counts are bounded to 24 h, matching SCHEDULER.md 883 and 1172. DRIVER_VERSION 0x03000050 -> 0x03000051. Tests: safe_hook_runs_without_a_site_for_a_planned_run fails on a scratch build with only the one line reverted (test_agent_scheduler.c:8017, 'continues in standby', no Reopen) and passes with the fix; safe_hook_runs_without_a_site passes on both, as the notes say (a regression guard). Both delete the site before START, so they do not depend on the wall clock; the @window opens 2-3 min ahead, well beyond the case's runtime. Docs: rule, coverage and count 303 match the 303 entries of cases[]. Formatting follows AGENTS.md; no README changed. Results: make -C indigo_test test-agent-scheduler after rebuilding indigo_libs, agent_scheduler and agent_scripting in the worktree: 303 run, 303 passed, 0 failed; INDIGO_TEST_CASE_FILTER=safe_hook 3x: 11/11 passed each time. No defects found.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 799185.369,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T09:07:54.261492Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T09:21:13.446861Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Independent review of master...841374e2e. Fix (indigo_agent_scheduler_hooks.c:311): with a site nights.valid is true, in_night == (night != NULL), so the new expression reduces to the old one and the with-site decision is identical; nights.valid is false only when the site is unknown (refresh_nights), where night == NULL, in_night is true and a planned run now counts. plan_first_run is not stale: end_hold() clears the hold and calls plan_now() just before, so it is >= now; without a site the sky grid is invalid and indigo_scheduler_night_end() returns now + 24 h, so the plan and the run that counts are bounded to 24 h, matching SCHEDULER.md 883 and 1172. DRIVER_VERSION 0x03000050 -> 0x03000051. Tests: safe_hook_runs_without_a_site_for_a_planned_run fails on a scratch build with only the one line reverted (test_agent_scheduler.c:8017, 'continues in standby', no Reopen) and passes with the fix; safe_hook_runs_without_a_site passes on both, as the notes say (a regression guard). Both delete the site before START, so they do not depend on the wall clock; the @window opens 2-3 min ahead, well beyond the case's runtime. Docs: rule, coverage and count 303 match the 303 entries of cases[]. Formatting follows AGENTS.md; no README changed. Results: make -C indigo_test test-agent-scheduler after rebuilding indigo_libs, agent_scheduler and agent_scripting in the worktree: 303 run, 303 passed, 0 failed; INDIGO_TEST_CASE_FILTER=safe_hook 3x: 11/11 passed each time. No defects found."
+        }
+      ],
+      "result": {
+        "summary": "Independent review of master...841374e2e. Fix (indigo_agent_scheduler_hooks.c:311): with a site nights.valid is true, in_night == (night != NULL), so the new expression reduces to the old one and the with-site decision is identical; nights.valid is false only when the site is unknown (refresh_nights), where night == NULL, in_night is true and a planned run now counts. plan_first_run is not stale: end_hold() clears the hold and calls plan_now() just before, so it is >= now; without a site the sky grid is invalid and indigo_scheduler_night_end() returns now + 24 h, so the plan and the run that counts are bounded to 24 h, matching SCHEDULER.md 883 and 1172. DRIVER_VERSION 0x03000050 -> 0x03000051. Tests: safe_hook_runs_without_a_site_for_a_planned_run fails on a scratch build with only the one line reverted (test_agent_scheduler.c:8017, 'continues in standby', no Reopen) and passes with the fix; safe_hook_runs_without_a_site passes on both, as the notes say (a regression guard). Both delete the site before START, so they do not depend on the wall clock; the @window opens 2-3 min ahead, well beyond the case's runtime. Docs: rule, coverage and count 303 match the 303 entries of cases[]. Formatting follows AGENTS.md; no README changed. Results: make -C indigo_test test-agent-scheduler after rebuilding indigo_libs, agent_scheduler and agent_scripting in the worktree: 303 run, 303 passed, 0 failed; INDIGO_TEST_CASE_FILTER=safe_hook 3x: 11/11 passed each time. No defects found.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 799185.369,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "16fcb322-4657-4fa6-88dd-2bcd0dc5e4c1",
+      "event": "ticket/created",
+      "at": "2026-12-11T08:46:54.935469Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple"
+    },
+    {
+      "event_id": "a97cb01a-59f9-4c71-acb9-18aa2ae373d4",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T08:46:55.081677Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "medium",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "b18bf8b6-8f3b-44c7-bc4f-42e99859bcf2",
+      "event": "task/progress",
+      "at": "2026-12-11T08:47:23.182292Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Implementation started on branch ticket/53cfe0f1-c999-487a-8d3a-def7f8324cbc"
+    },
+    {
+      "event_id": "da60533b-4414-4076-945a-841234858fd3",
+      "event": "ticket/started",
+      "at": "2026-12-11T08:47:23.182956Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/53cfe0f1-c999-487a-8d3a-def7f8324cbc",
+      "base": "master"
+    },
+    {
+      "event_id": "b899f661-4b87-4a2f-b88b-80b6f31b60cd",
+      "event": "task/progress",
+      "at": "2026-12-11T08:47:38.739505Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Implementer launched",
+      "attempt_id": "77919c92-fb16-4d83-8db5-e3a5fe393f31",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "e1fe4512-16e2-4da1-8da2-d1390818c96f",
+      "event": "task/progress",
+      "at": "2026-12-11T08:48:23.619184Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Building libs, agent_scheduler and agent_scripting in the worktree"
+    },
+    {
+      "event_id": "28e9f593-9756-4b41-b98c-95236a39f19d",
+      "event": "task/progress",
+      "at": "2026-12-11T08:50:27.403630Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Reproducing: test_agent_scheduler safe_hook_runs_without_a_site on unfixed code"
+    },
+    {
+      "event_id": "a85c436c-04af-474a-8e0c-a27aab1fc159",
+      "event": "ticket/note",
+      "at": "2026-12-11T08:52:53.350061Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Reproduction (implementer, 2026-12-11, unfixed agent 0x03000050, worktree build). (1) The reported scenario does not reproduce without a site: new case safe_hook_runs_without_a_site (site property of the mount stand-in deleted, Secure/Reopen as UNSAFE/SAFE hooks, Work aborted by the hold, then safe) PASSES on the unfixed code: 'Starting hook Reopen' runs before Work starts again. A variant without the UNSAFE hook passes too. Reason: @preempted retry returns Work to QUEUED without a retry delay, so select_task() returns its slot in end_hold() and has_work is true. (2) The reviewer's observation comes from the fixture's default site: the mount stand-in publishes GEOGRAPHIC_COORDINATES 48.15 N 17.11 E at setup, so a case without site_in_night() has a site, and at 08:51 UTC it is day there; scratch probe (default site, SAFE=Reopen, Work aborted) shows 'continues in standby' and no 'Starting hook Reopen', which is the documented 'outside the night' behaviour, not a defect. (3) The no-site defect that does exist is on the path without a running task: scratch probe with the site deleted, no running task and Work with @window opening about 2 min ahead, unsafe then safe: 'Safe conditions, the unsafe hold ends, the scheduler continues in standby', the SAFE hook does not run (expected 1 'Starting hook Reopen', got 0). SCHEDULER.md says a planned run counts as work and without a known site the whole time counts as night. Cause: end_hold() (indigo_agent_scheduler_hooks.c:310) counts a planned run only when night != NULL, which is never the case without a site.",
+      "tokens": null
+    },
+    {
+      "event_id": "12c69b15-0bbb-4bba-b1e6-deca885c0bb9",
+      "event": "task/progress",
+      "at": "2026-12-11T08:53:23.792317Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Running test_agent_scheduler safe/unsafe-hold cases after the fix"
+    },
+    {
+      "event_id": "7e3036b3-5b4f-48a3-8d8d-d814b887faf5",
+      "event": "task/progress",
+      "at": "2026-12-11T08:57:12.500013Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Confirming the planned-run case fails with the unfixed end_hold()"
+    },
+    {
+      "event_id": "14402a51-bc35-4758-9d41-3874fd3f088c",
+      "event": "task/progress",
+      "at": "2026-12-11T08:58:03.040139Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "f37b556b-289a-450f-ae47-723002432df5",
+      "event": "task/progress",
+      "at": "2026-12-11T08:58:03.061222Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b1f7ef1e-3c92-415c-aaaa-035e401b8846",
+      "event": "check/passed",
+      "at": "2026-12-11T08:58:03.065928Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "841374e2e2d8cba23d59614a5b801e8cbd749772",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "00092d2a-c9a8-47e1-8619-546a92f95d64",
+      "event": "task/progress",
+      "at": "2026-12-11T08:58:07.446503Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "d8ff06fc-1662-41ee-83a5-e8340dd0404e",
+      "text": "Running make -C indigo_test test-agent-scheduler (full suite, 303 cases)"
+    },
+    {
+      "event_id": "e9df4ae7-2e53-4ed1-b1b0-afcae262231c",
+      "event": "ticket/note",
+      "at": "2026-12-11T09:07:13.738366Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "After the fix (implementer, 2026-12-11). Cause: end_hold() (indigo_agent_scheduler_hooks.c:310) counted a planned run as work only when night != NULL, never true without a site, although the same function treats the whole time as night without a site. Fix: has_work = slot >= 0 || (in_night && plan_first_run > 0 && (night == NULL || plan_first_run < night->end)); with a site in_night implies night != NULL, so the decision with a site is unchanged. Without a site the plan reaches now + 24 h (indigo_scheduler_night_end), so a run planned within 24 h counts. Version 0x03000050 -> 0x03000051. Tests: safe_hook_runs_without_a_site (reported scenario, passes before and after, regression guard) and safe_hook_runs_without_a_site_for_a_planned_run (fails on the unfixed agent at test_agent_scheduler.c:8017, wait for 'Hook Reopen completed'; passes after). SCHEDULER.md: case count 301 -> 303, the no-site rule spelled out (a run planned within the next 24 hours counts), coverage list. Results: filters safe_hook (11 cases incl. the with-site safe_hook_runs_at_night_with_work, _is_skipped_by_day, _is_skipped_without_work), unsafe_hold (16), night_end_runs_during, safe_delay, disabled_unsafe, missing_unsafe, failed_ (12): all passed; flow check (whitespace, the only selected check) passed; make -C indigo_test test-agent-scheduler after rebuilding indigo_libs, agent_scheduler and agent_scripting in the worktree: 303 run, 303 passed, 0 failed. The RESUME hook does not share the pattern: it runs in idle_task() before a selected task in standby, with no night or plan test; process_night() uses the same has_work expression but only runs with valid nights, where night != NULL is correct.",
+      "tokens": null
+    },
+    {
+      "event_id": "ed0a9eb6-fc94-4286-9bcf-8a4a7de945a4",
+      "event": "ticket/title_changed",
+      "at": "2026-12-11T09:07:49.121054Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: the safe hook does not run when an unsafe hold ends after aborting a task and no site is known",
+      "title": "indigo_agent_scheduler: the safe hook does not run at the end of an unsafe hold without a known site when the only work is a planned run"
+    },
+    {
+      "event_id": "26a87e82-877c-4462-8fab-74b9ebedb9b1",
+      "event": "ticket/description_changed",
+      "at": "2026-12-11T09:07:49.121075Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_description": "Found during ticket 91549c70 (2026-12-11), confirmed on master by the reviewer; not caused by that ticket.\n\nReproduction (scratch integration case, no site, aux safety stand-in): an enabled task 'Reopen' is set as the SAFE hook in AGENT_SCHEDULER_HOOKS; task 'Work' runs; conditions turn unsafe and abort it ('Task 'Work' aborted by unsafe conditions, it will be retried'); conditions turn safe again. Observed: 'Safe conditions, the unsafe hold ends, the scheduler continues in standby' and then 'Starting task 'Work''; 'Starting hook 'Reopen'' never appears. Expected: the safe hook runs before work resumes, as it does with a site in the night (every existing safe-hook test uses site_in_night()).\n\nSuspected cause: end_hold() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_hooks.c (about lines 288-326) decides has_work from the selection right after the abort; without a site there is no plan to fall back on and select_task() returns -1 at that moment, so has_work is false and the safe hook is skipped, although the comment says that without a site the whole time counts as night.\n\nScope: fix the has_work decision without changing the behaviour with a site; integration tests for the safe hook without a site (task aborted by the hold, and hold without a running task), plus the existing with-site cases still passing; check the resume hook for the same pattern; update SCHEDULER.md if the documented behaviour changes; bump the agent version.\n\nReplaces ticket ff99fc9d-3086-42ac-9d9a-426da5988558, closed because it was linked as a sub-ticket of 91549c70 by mistake. Owner agreed the values on 2026-12-11; start once 91549c70 is committed.",
+      "description": "Originally registered (from ticket 91549c70) as: the safe hook does not run when an unsafe hold ends after aborting a task and no site is known. The implementer showed that scenario works without a site (the aborted task is QUEUED again with @preempted retry, so end_hold() finds work); the earlier probe had run against the fixture's default site (48.15 N 17.11 E) in daytime, where standby is the documented behaviour.\n\nReal defect: without a known site, no task running and the only work a run planned later (e.g. a @window opening in a few minutes), the end of an unsafe hold gives 'Safe conditions, the unsafe hold ends, the scheduler continues in standby' and the SAFE hook does not run. SCHEDULER.md says a planned run counts as work and that without a site the whole time counts as night. Cause: end_hold() in indigo_drivers/agent_scheduler/indigo_agent_scheduler_hooks.c counted a planned run only when night != NULL, never true without a site.\n\nScope: fix has_work without changing the behaviour with a site; integration tests for both no-site paths (aborted task, planned run); SCHEDULER.md coverage; bump the agent version."
+    },
+    {
+      "event_id": "15bb6915-99db-4450-b252-0691c5d105cc",
+      "event": "task/progress",
+      "at": "2026-12-11T09:07:54.261558Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "text": "Review started"
+    },
+    {
+      "event_id": "ea79bcd1-aa21-43c8-a12d-2035716ff4d8",
+      "event": "review/started",
+      "at": "2026-12-11T09:07:54.262148Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "2dcebba4-56b7-4d0d-bffa-e5950db4c2b6",
+      "event": "task/progress",
+      "at": "2026-12-11T09:07:54.411266Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "text": "Reviewer launched",
+      "attempt_id": "29c83e39-1c36-4a37-adba-9baea174579b",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "c7583d7e-a379-4af1-939f-45d10aca4d8c",
+      "event": "task/progress",
+      "at": "2026-12-11T09:09:12.970128Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "text": "Rebuilding libs, agent_scheduler and agent_scripting in the worktree"
+    },
+    {
+      "event_id": "a5fc284b-4fdf-4a69-b962-650f0fe20eae",
+      "event": "task/progress",
+      "at": "2026-12-11T09:09:19.091383Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "text": "Running make -C indigo_test test-agent-scheduler (full, 303 cases)"
+    },
+    {
+      "event_id": "3d83b274-572a-4386-b063-d6167a110fa0",
+      "event": "task/progress",
+      "at": "2026-12-11T09:17:56.824904Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "text": "Running safe_hook filter on a scratch build with the fix reverted"
+    },
+    {
+      "event_id": "96fdb098-0466-4b5b-8582-00cbde4c1486",
+      "event": "task/progress",
+      "at": "2026-12-11T09:18:20.450154Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "text": "Running safe_hook filter 3 times on the fixed worktree build"
+    },
+    {
+      "event_id": "a69a363c-4248-43e7-a0e2-d075cdfe0253",
+      "event": "task/progress",
+      "at": "2026-12-11T09:21:13.446939Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "0a3b1e38-4f6e-4eb7-8686-7773ef7c0ca0",
+      "event": "review/passed",
+      "at": "2026-12-11T09:21:13.447604Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "a552dfb1-6b9f-48e8-bd91-0fe1e1f17db7",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "841374e2e2d8cba23d59614a5b801e8cbd749772"
+    },
+    {
+      "event_id": "6f112b03-0e96-4a43-a1ce-061cd5022ec8",
+      "event": "ticket/note",
+      "at": "2026-12-11T09:41:09.493083Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner 2026-12-11: accepted that without a site the SAFE hook runs for a run planned up to 24 h ahead. Noted for later: integration cases using NIGHT_START/NIGHT_END hooks with the fixture's default site (48.15 N 17.11 E) were not audited for wall-clock day/night dependence. Pre-existing -Wformat-truncation warnings dropped.",
+      "tokens": null
+    },
+    {
+      "event_id": "2e865b41-8d8e-4620-8b03-9612343c60d0",
+      "event": "ticket/title_changed",
+      "at": "2026-12-11T09:41:09.798810Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: the safe hook does not run at the end of an unsafe hold without a known site when the only work is a planned run",
+      "title": "indigo_agent_scheduler: fix the safe hook skipped at the end of an unsafe hold without a known site when the only work is a planned run"
+    },
+    {
+      "event_id": "35637a67-1fe9-43a7-8a2f-92ae800fb2fd",
+      "event": "ticket/closed",
+      "at": "2026-12-11T09:41:10.226619Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-11T09:41:10.226564Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "854731527627ae4e88bd33417a2b4b69cc5d7fa2"
+  },
+  "priority": "medium",
+  "severity": "medium",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "841374e2e2d8cba23d59614a5b801e8cbd749772",
+        "tree": "e7c56b94ea4f08644584dde3cf355b765ae41ea8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T08:58:03.060508Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/53cfe0f1-c999-487a-8d3a-def7f8324cbc/e7c56b94ea4f-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Independent review of master...841374e2e. Fix (indigo_agent_scheduler_hooks.c:311): with a site nights.valid is true, in_night == (night != NULL), so the new expression reduces to the old one and the with-site decision is identical; nights.valid is false only when the site is unknown (refresh_nights), where night == NULL, in_night is true and a planned run now counts. plan_first_run is not stale: end_hold() clears the hold and calls plan_now() just before, so it is >= now; without a site the sky grid is invalid and indigo_scheduler_night_end() returns now + 24 h, so the plan and the run that counts are bounded to 24 h, matching SCHEDULER.md 883 and 1172. DRIVER_VERSION 0x03000050 -> 0x03000051. Tests: safe_hook_runs_without_a_site_for_a_planned_run fails on a scratch build with only the one line reverted (test_agent_scheduler.c:8017, 'continues in standby', no Reopen) and passes with the fix; safe_hook_runs_without_a_site passes on both, as the notes say (a regression guard). Both delete the site before START, so they do not depend on the wall clock; the @window opens 2-3 min ahead, well beyond the case's runtime. Docs: rule, coverage and count 303 match the 303 entries of cases[]. Formatting follows AGENTS.md; no README changed. Results: make -C indigo_test test-agent-scheduler after rebuilding indigo_libs, agent_scheduler and agent_scripting in the worktree: 303 run, 303 passed, 0 failed; INDIGO_TEST_CASE_FILTER=safe_hook 3x: 11/11 passed each time. No defects found.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "841374e2e2d8cba23d59614a5b801e8cbd749772",
+        "tree": "e7c56b94ea4f08644584dde3cf355b765ae41ea8",
+        "at": "2026-12-11T09:21:13.446836Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T08:52:53.349516Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Reproduction (implementer, 2026-12-11, unfixed agent 0x03000050, worktree build). (1) The reported scenario does not reproduce without a site: new case safe_hook_runs_without_a_site (site property of the mount stand-in deleted, Secure/Reopen as UNSAFE/SAFE hooks, Work aborted by the hold, then safe) PASSES on the unfixed code: 'Starting hook Reopen' runs before Work starts again. A variant without the UNSAFE hook passes too. Reason: @preempted retry returns Work to QUEUED without a retry delay, so select_task() returns its slot in end_hold() and has_work is true. (2) The reviewer's observation comes from the fixture's default site: the mount stand-in publishes GEOGRAPHIC_COORDINATES 48.15 N 17.11 E at setup, so a case without site_in_night() has a site, and at 08:51 UTC it is day there; scratch probe (default site, SAFE=Reopen, Work aborted) shows 'continues in standby' and no 'Starting hook Reopen', which is the documented 'outside the night' behaviour, not a defect. (3) The no-site defect that does exist is on the path without a running task: scratch probe with the site deleted, no running task and Work with @window opening about 2 min ahead, unsafe then safe: 'Safe conditions, the unsafe hold ends, the scheduler continues in standby', the SAFE hook does not run (expected 1 'Starting hook Reopen', got 0). SCHEDULER.md says a planned run counts as work and without a known site the whole time counts as night. Cause: end_hold() (indigo_agent_scheduler_hooks.c:310) counts a planned run only when night != NULL, which is never the case without a site.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T09:07:13.737800Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "After the fix (implementer, 2026-12-11). Cause: end_hold() (indigo_agent_scheduler_hooks.c:310) counted a planned run as work only when night != NULL, never true without a site, although the same function treats the whole time as night without a site. Fix: has_work = slot >= 0 || (in_night && plan_first_run > 0 && (night == NULL || plan_first_run < night->end)); with a site in_night implies night != NULL, so the decision with a site is unchanged. Without a site the plan reaches now + 24 h (indigo_scheduler_night_end), so a run planned within 24 h counts. Version 0x03000050 -> 0x03000051. Tests: safe_hook_runs_without_a_site (reported scenario, passes before and after, regression guard) and safe_hook_runs_without_a_site_for_a_planned_run (fails on the unfixed agent at test_agent_scheduler.c:8017, wait for 'Hook Reopen completed'; passes after). SCHEDULER.md: case count 301 -> 303, the no-site rule spelled out (a run planned within the next 24 hours counts), coverage list. Results: filters safe_hook (11 cases incl. the with-site safe_hook_runs_at_night_with_work, _is_skipped_by_day, _is_skipped_without_work), unsafe_hold (16), night_end_runs_during, safe_delay, disabled_unsafe, missing_unsafe, failed_ (12): all passed; flow check (whitespace, the only selected check) passed; make -C indigo_test test-agent-scheduler after rebuilding indigo_libs, agent_scheduler and agent_scripting in the worktree: 303 run, 303 passed, 0 failed. The RESUME hook does not share the pattern: it runs in idle_task() before a selected task in standby, with no night or plan test; process_night() uses the same has_work expression but only runs with valid nights, where night != NULL is correct.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T09:41:09.492330Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner 2026-12-11: accepted that without a site the SAFE hook runs for a run planned up to 24 h ahead. Noted for later: integration cases using NIGHT_START/NIGHT_END hooks with the fixture's default site (48.15 N 17.11 E) were not audited for wall-clock day/night dependence. Pre-existing -Wformat-truncation warnings dropped.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "854731527627ae4e88bd33417a2b4b69cc5d7fa2",
+      "tree": "e7c56b94ea4f08644584dde3cf355b765ae41ea8",
+      "base": "master",
+      "at": "2026-12-11T09:41:10.030114Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "medium",
+    "profile": "simple",
+    "at": "2026-12-11T08:46:54.934858Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-11T08:46:55.081640Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 2030264.667,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 33,
+    "sha256": "3323a54084ccfb39d727689f699c5f94bc7c897837de7b558f1c107f5a0f05be"
+  }
+}

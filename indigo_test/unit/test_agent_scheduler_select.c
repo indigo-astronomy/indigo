@@ -226,9 +226,9 @@ static void test_urgent_order(void) {
 	strcpy(tasks[12].unreachable, "below the horizon");
 	ASSERT_EQ_INT(13, scheduler_select_urgent(&model, now));
 	tasks[12].unreachable[0] = 0;
-	tasks[12].disabled = true;
+	tasks[12].header.enabled = false;
 	ASSERT_EQ_INT(13, scheduler_select_urgent(&model, now));
-	tasks[12].disabled = false;
+	tasks[12].header.enabled = true;
 	tasks[12].state = TASK_RETRY;
 	ASSERT_EQ_INT(13, scheduler_select_urgent(&model, now));
 	tasks[12].state = TASK_WAITING;
@@ -242,7 +242,7 @@ static void test_urgent_order(void) {
 	ASSERT_EQ_INT(13, selection.slot);
 	ASSERT_EQ_INT(TASK_WAITING, tasks[12].state);
 	// without urgent tasks the best score wins
-	tasks[11].disabled = tasks[13].disabled = true;
+	tasks[11].header.enabled = tasks[13].header.enabled = false;
 	ASSERT_EQ_INT(-1, scheduler_select_urgent(&model, now));
 	model.visibility = false;
 	scheduler_select_task(&model, now, &selection);
@@ -389,7 +389,6 @@ static void test_no_tasks_and_not_ready(void) {
 	add(2, "// @task Retry\n", 3)->state = TASK_RETRY;
 	add(3, "// @task Error\n", 4)->script_error = true;
 	strcpy(add(4, "// @task Low\n", 5)->unreachable, "never");
-	add(5, "// @task Off2\n", 6)->disabled = true;
 	scheduler_select_task(&model, now, &selection);
 	ASSERT_EQ_INT(-1, selection.slot);
 	ASSERT_EQ_INT(SELECTION_NOT_READY, selection.reason);
@@ -456,7 +455,7 @@ static void test_task_rows_flags_and_list_state(void) {
 	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
 	ASSERT_STREQ("#12 | M31 | WAITING | unplanned | high 70 | 1/3 | 1 | 1h15 set | - | - | no time left tonight", row);
 	// disabled: no longer unplanned, without a reason
-	task->disabled = true;
+	task->header.enabled = false;
 	scheduler_task_row(&model, task, NULL, NULL, row, sizeof(row));
 	ASSERT_STREQ("#12 | M31 | WAITING | disabled | high 70 | 1/3 | 1 | 1h15 set | - | - | -", row);
 	ASSERT_EQ_INT(INDIGO_OK_STATE, scheduler_tasks_state(&model));
@@ -471,7 +470,8 @@ static void test_task_rows_flags_and_list_state(void) {
 	ASSERT_STREQ("#12 | M31 | WAITING | disabled,script error,unreachable | high 70 | 1/3 | 1 | 1h15 set | - | - | -", row);
 	ASSERT_EQ_INT(INDIGO_ALERT_STATE, scheduler_tasks_state(&model));
 	// every state of the state machine, the list Alert for FAILED and EXPIRED
-	task->script_error = task->disabled = task->unplanned = false;
+	task->script_error = task->unplanned = false;
+	task->header.enabled = true;
 	task->unreachable[0] = 0;
 	task->waiting_reason[0] = 0;
 	static const task_state states[] = { TASK_QUEUED, TASK_WAITING, TASK_RUNNING, TASK_RETRY, TASK_REPEAT, TASK_DONE, TASK_FAILED, TASK_EXPIRED };
@@ -520,7 +520,7 @@ static void test_task_rows_flags_and_list_state(void) {
 	scheduler_task_row(&model, task, NULL, "#7.4 SUCCEEDED", row, sizeof(row));
 	ASSERT_STREQ("#7 | Park | WAITING | hook | hook night end | - | - | 1h00 default | - | #7.4 SUCCEEDED | -", row);
 	ASSERT_EQ_INT(INDIGO_OK_STATE, scheduler_tasks_state(&model));
-	task->disabled = true;
+	task->header.enabled = false;
 	scheduler_task_flags(&model, task, text, sizeof(text));
 	ASSERT_STREQ("disabled,hook", text);
 	task->script_error = true;
@@ -689,7 +689,9 @@ static time_t random_case(time_t *hold_end) {
 		task->state = (task_state)pick(TASK_STATE_COUNT);
 		task->runs = pick(task->header.repeat + 1);
 		task->retries_used = pick(3);
-		task->disabled = pick(10) == 0;
+		if (pick(10) == 0) {
+			task->header.enabled = false;
+		}
 		task->estimate_needed = pick(6) == 0;
 		task->script_error = pick(12) == 0;
 		if (pick(12) == 0) {
@@ -1411,7 +1413,7 @@ static void test_plan_input(void) {
 			ASSERT_TRUE(plan_task->target == &task->sky->target);
 			ASSERT_TRUE(plan_task->points == &task->sky->points);
 			// a disabled task, a script error and an unreachable target keep a task out of new runs
-			bool selectable = task->header.enabled && !task->disabled && !task->script_error && !(task->unreachable[0] && task->state != TASK_RUNNING);
+			bool selectable = task->header.enabled && !task->script_error && !(task->unreachable[0] && task->state != TASK_RUNNING);
 			ASSERT_EQ_INT(selectable, plan_task->selectable);
 			unselectable += !selectable;
 			// the duration: @duration, the measured one, the estimate or one hour, within one minute and one day

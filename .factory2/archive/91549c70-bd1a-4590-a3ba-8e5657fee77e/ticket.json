@@ -1,0 +1,1209 @@
+{
+  "schema_version": 1,
+  "ticket_id": "91549c70-bd1a-4590-a3ba-8e5657fee77e",
+  "revision": 72,
+  "title": "indigo_agent_scheduler: AGENT_SCHEDULER_ENABLE_TASK and AGENT_SCHEDULER_DISABLE_TASK removed, @enabled in the task header is the only enabled state, also for @priority hook tasks",
+  "description": "Owner decision 2026-12-11. Whether a task is enabled is kept in two places today: @enabled in the task header and a separate flag set by AGENT_SCHEDULER_DISABLE_TASK and cleared by AGENT_SCHEDULER_ENABLE_TASK, which clears only its own flag (doc/SCHEDULER.md 'A task is selectable only when ...'). A client has to merge both to show one state, and the commands name a task by #id or name in another property, an asynchronous cross-property reference that INDIGO cannot make transactional.\n\nChange: remove the properties AGENT_SCHEDULER_ENABLE_TASK and AGENT_SCHEDULER_DISABLE_TASK and the internal disabled-by-command flag. A task is enabled or disabled only through @enabled yes|no in its text, changed by a client edit of AGENT_SCHEDULER_TASK_<id>. The agent still never changes the task text.\n\nChecked before opening: Ain Imager (indigo_imager.git, ain_imager_src/scheduler and tests/cases/85_scheduler.sh, 87_scheduler_mode.sh, working tree of 2026-12-11) does not use either property; it enables a task only through the @enabled field of its task form (SchedulerTaskForm.cpp).\n\nScope:\n- Agent: remove the two properties (definition, change handling, attach/detach, delete), the disabled flag and its uses: selection, the 'disabled' FLAGS value (keep it for @enabled no), hook skipping of a disabled task ('The <role> hook ... is disabled, skipped', keep it for @enabled no), the night plan, the saved status (the disabled= field of AGENT_SCHEDULER_ADD_TASK STATUS: decide how a saved disabled=1 from an older configuration is loaded; it cannot be written into the text, so report it or drop it, propose to the owner).\n- indigo_names.h: remove the property and item names.\n- Documentation: indigo_docs/PROPERTIES.md, doc/SCHEDULER.md, doc/SCHEDULER_DATA_MODEL.md (sections 2.1, 5.7, flags), indigo_docs/INDIGO_SCHEDULER_GUIDE.md, cheat sheets and MCP docs that name them; README.md only with owner approval.\n- Other users in INDIGO: grep the repository (excluding .factory2/archive and the off-limits drivers) for the names, e.g. indigo_test, MCP tool descriptions, scripts.\n- Tests: remove or rewrite tests of the two commands; keep tests of @enabled no (selection, FLAGS, hook skip, not in the night plan). Increment the agent version.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-10T23:14:04.765527Z",
+  "status": "closed",
+  "branch": "ticket/91549c70-bd1a-4590-a3ba-8e5657fee77e",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "1862d7ca-878a-4dd9-b191-65d1a66a986f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-10T23:24:25.087147Z",
+          "last_activity_at": "2026-12-11T00:08:48.764099Z",
+          "ended_at": "2026-12-11T00:08:48.764099Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 2663676.952,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-10T23:24:25.087147Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/91549c70-bd1a-4590-a3ba-8e5657fee77e"
+        },
+        {
+          "at": "2026-12-11T00:08:48.764099Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2663676.952,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f87cb80b-b325-4c5a-88f2-c4a86b0239dd",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T00:08:48.764161Z",
+          "last_activity_at": "2026-12-11T00:20:32.566749Z",
+          "ended_at": "2026-12-11T00:20:32.566749Z",
+          "outcome": {
+            "summary": "Pass. The candidate (4e1fa17a0) removes AGENT_SCHEDULER_ENABLE_TASK/DISABLE_TASK completely: the property and item names in indigo_names.h; the attach, define, enumerate, own_property and release code; the PRIVATE_DATA fields and macros; and the scheduler_task.disabled field. A git grep of the tree, excluding .factory2, finds only the historical comments in the two tests. task_command() became reset_task_command() with no leftover generality. is_enabled() is now header.enabled, so selection, the disabled FLAGS value, the hook skip, the night plan and the list state all still follow @enabled no. apply_status() no longer reads disabled= and status_string() no longer writes it. An old disabled=1 is skipped as an unknown key without a message, and both tests check this: the unit test test_agent_scheduler_task.c:180 and the integration test persistence_across_restart, which edits the saved config and asserts no 'disabled' message. Tests replace the commands with header @enabled no or the new set_enabled() edit helper. Coverage of the hook skip, night plan, plan reasons, list rows and two clients interleaving commands (now delete/reset) is kept. Docs, PROPERTIES.md, version 0x4F->0x50 and formatting are fine, and no README changed. make -C indigo_test test-agent-scheduler: 298 run, 298 passed. Minor, non-blocking: (1) SCHEDULER.md:501 diagram says an edit to @enabled no keeps 'the same state', but an edit turns WAITING into QUEUED (SCHEDULER.md:477, task.c:209) and is deferred on RUNNING; similar 'keeps its state' at SCHEDULER.md:626 and the guide :1439. (2) SCHEDULER.md:688 still lists 'enable or disable of a task' as a separate save trigger; it is now an edit (line 687). (3) tools/scheduler_sandbox.py:353 command(name, verb) has one caller left (reset), and the sandbox can no longer disable an uploaded task. (4) test_agent_scheduler.c:4823 keeps a 2 s sleep that only served the removed ENABLE step. (5) In the random_case of test_agent_scheduler_select.c:692, header.enab",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 703802.588,
+          "tokens": null
+        },
+        {
+          "attempt_id": "06e979d5-ab79-4e2b-bf70-50cd829ac768",
+          "number": 2,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T05:37:18.373152Z",
+          "last_activity_at": "2026-12-11T05:47:58.146150Z",
+          "ended_at": "2026-12-11T05:47:58.146150Z",
+          "outcome": {
+            "summary": "Pass (second review, candidate 3f63905af). Removal complete: git grep (excluding .factory2 and the off-limits drivers) finds AGENT_SCHEDULER_ENABLE_TASK/DISABLE_TASK and disabled= only in the intentional test comments and inputs (test_agent_scheduler.c:2421/2424, test_agent_scheduler_task.c:176-181). is_enabled() is header.enabled. Every hook path (startup exec.c:1396, shutdown exec.c:1323, idle exec.c:1468, night start/end and resume hooks.c:161, unsafe hooks.c:348, safe hooks.c:312, night plan publish.c:260) goes through hook_slot(), which skips a disabled task, with the existing message from send_hook_notice(). HOOK_REJECTED_KEYS no longer contains KEY_ENABLED, so @priority hook accepts @enabled. A @priority hook task stays hook-only (scheduler_is_hook in select.c:50), and DELETE_ALL keeps it (is_hook, which does not depend on enabled). Plan input and selection use is_enabled. Points 1-5 resolved: SCHEDULER.md:501/508/626 and guide:1439 describe the edit semantics (WAITING becomes QUEUED, a running edit is deferred); the save trigger at SCHEDULER.md:688 is now reset only; the sandbox command() helper is gone and the help text explains enabled=no; the 2 s sleep is removed; random_case header.enabled=false on a @priority hook task is now a state the parser accepts, with the same number of picks as before. The tests are effective: hook_priority_accepts_enabled checks both key orders; disabled_hook_priority_task_is_skipped_until_enabled checks the startup skip message, the task absent from the plan, the night start hook planned and run before the work after the enable, and that the task never runs as an ordinary task; persistence_across_restart injects disabled=1 into the saved config and asserts it is ignored silently. Docs (SCHEDULER.md, DATA_MODEL, guide, cheat sheet, PROPERTIES.md) are consistent, no README changed, version 0x0300004F to 0x03000050, formatting fine, no dead code. make -C indigo_test test-agent-scheduler: 299 run, 299 passed, 0 failed. Out of scop",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 639772.998,
+          "tokens": null
+        },
+        {
+          "attempt_id": "464c3804-a0f3-4f4d-b263-bf447c5f4f53",
+          "number": 3,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T08:19:17.596851Z",
+          "last_activity_at": "2026-12-11T08:36:12.260268Z",
+          "ended_at": "2026-12-11T08:36:12.260268Z",
+          "outcome": {
+            "summary": "Pass (third review, candidate c1798da53). Round delta: (1) SCHEDULER.md:606 and INDIGO_SCHEDULER_GUIDE.md:1437 now match scheduler_task_edit() (indigo_agent_scheduler_task.c:197-213, transition table :130): WAITING becomes QUEUED, other states and the counters are kept, measured duration reset; the running-task deferral matches the rest of the docs. Non-blocking nit: SCHEDULER.md:606 now says 'an edit of a running task takes effect after the run' and the next bullet :607 repeats 'An edit of a running task takes effect after the task ends'; one of the two can go. (2) delete_all_keeps_disabled_hook_priority_tasks (test_agent_scheduler.c:4235) and disabled_unsafe_safe_and_resume_hooks_are_skipped (:8037) are registered (:10749, :10870), use event waits rather than sleeps, and would fail on a regression: Spare is a disabled @priority hook task no hook names, so DELETE_ALL keeping it depends only on is_hook() ignoring @enabled (message 'Tasks deleted: 1, hook tasks kept: 2' and the task list are asserted); the hook case waits for the exact 'is disabled, skipped' notice per role and asserts no 'Starting hook' and no start of the three tasks, so running a disabled hook or reporting it as 'names no task' fails it. Formatting follows AGENTS.md. Case count 301 matches the doc. Whole diff: git grep finds the removed names only in the intentional test comments; DRIVER_VERSION 0x03000050 vs master 0x0300004F; git diff --check clean. Tests: rebuilt indigo_libs, agent_scheduler, agent_scripting; make -C indigo_test test-agent-scheduler 301 run, 301 passed, 0 failed; INDIGO_TEST_CASE_FILTER=disabled_ 5 runs x 8 cases, all passed. Out of scope, pre-existing: with no site, end_hold() (indigo_agent_scheduler_hooks.c:288-326, identical on master) does not start an enabled safe hook after an unsafe abort (has_work false, scheduler goes to standby and restarts Work). Confirmed with a scratch probe against both the branch and master agent sources: 'Safe conditions, the unsafe hold ends, t",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1014663.417,
+          "tokens": null
+        },
+        {
+          "attempt_id": "13bbe5a2-d2e4-4418-95bd-d37cb2bf5c24",
+          "number": 4,
+          "execution_mode": "manual",
+          "worker": null,
+          "status": "succeeded",
+          "started_at": "2026-12-11T08:45:04.656898Z",
+          "last_activity_at": "2026-12-11T08:45:17.084705Z",
+          "ended_at": "2026-12-11T08:45:17.084705Z",
+          "outcome": {
+            "summary": "Pass (fourth review, candidate a89797e67, tree 2b57bd77). The delta since the reviewed c1798da53 is one line in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:606: the duplicated clause 'an edit of a running task takes effect after the run' is removed. git diff c1798da53 HEAD touches nothing else, and git status shows no uncommitted changes. Line 606 now says that WAITING becomes QUEUED, that the other states and the counters stay, and that RESET_TASK runs a finished task again. Line 607 alone carries the running-task deferral. Both match line 477 (an edited WAITING task is QUEUED), lines 508 and 626 (a running edit takes effect after the run), and INDIGO_SCHEDULER_GUIDE.md:1437-1439. flow status shows the whitespace and unit checks passed on commit a89797e67 / tree 2b57bd77, the current tree. The earlier three reviews cover the rest of the change, which is unchanged.",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 12427.807,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T00:08:48.764161Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T00:20:32.566749Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. The candidate (4e1fa17a0) removes AGENT_SCHEDULER_ENABLE_TASK/DISABLE_TASK completely: the property and item names in indigo_names.h; the attach, define, enumerate, own_property and release code; the PRIVATE_DATA fields and macros; and the scheduler_task.disabled field. A git grep of the tree, excluding .factory2, finds only the historical comments in the two tests. task_command() became reset_task_command() with no leftover generality. is_enabled() is now header.enabled, so selection, the disabled FLAGS value, the hook skip, the night plan and the list state all still follow @enabled no. apply_status() no longer reads disabled= and status_string() no longer writes it. An old disabled=1 is skipped as an unknown key without a message, and both tests check this: the unit test test_agent_scheduler_task.c:180 and the integration test persistence_across_restart, which edits the saved config and asserts no 'disabled' message. Tests replace the commands with header @enabled no or the new set_enabled() edit helper. Coverage of the hook skip, night plan, plan reasons, list rows and two clients interleaving commands (now delete/reset) is kept. Docs, PROPERTIES.md, version 0x4F->0x50 and formatting are fine, and no README changed. make -C indigo_test test-agent-scheduler: 298 run, 298 passed. Minor, non-blocking: (1) SCHEDULER.md:501 diagram says an edit to @enabled no keeps 'the same state', but an edit turns WAITING into QUEUED (SCHEDULER.md:477, task.c:209) and is deferred on RUNNING; similar 'keeps its state' at SCHEDULER.md:626 and the guide :1439. (2) SCHEDULER.md:688 still lists 'enable or disable of a task' as a separate save trigger; it is now an edit (line 687). (3) tools/scheduler_sandbox.py:353 command(name, verb) has one caller left (reset), and the sandbox can no longer disable an uploaded task. (4) test_agent_scheduler.c:4823 keeps a 2 s sleep that only served the removed ENABLE step. (5) In the random_case of test_agent_scheduler_select.c:692, header.enab"
+        },
+        {
+          "at": "2026-12-11T05:37:18.373152Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T05:47:58.146150Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass (second review, candidate 3f63905af). Removal complete: git grep (excluding .factory2 and the off-limits drivers) finds AGENT_SCHEDULER_ENABLE_TASK/DISABLE_TASK and disabled= only in the intentional test comments and inputs (test_agent_scheduler.c:2421/2424, test_agent_scheduler_task.c:176-181). is_enabled() is header.enabled. Every hook path (startup exec.c:1396, shutdown exec.c:1323, idle exec.c:1468, night start/end and resume hooks.c:161, unsafe hooks.c:348, safe hooks.c:312, night plan publish.c:260) goes through hook_slot(), which skips a disabled task, with the existing message from send_hook_notice(). HOOK_REJECTED_KEYS no longer contains KEY_ENABLED, so @priority hook accepts @enabled. A @priority hook task stays hook-only (scheduler_is_hook in select.c:50), and DELETE_ALL keeps it (is_hook, which does not depend on enabled). Plan input and selection use is_enabled. Points 1-5 resolved: SCHEDULER.md:501/508/626 and guide:1439 describe the edit semantics (WAITING becomes QUEUED, a running edit is deferred); the save trigger at SCHEDULER.md:688 is now reset only; the sandbox command() helper is gone and the help text explains enabled=no; the 2 s sleep is removed; random_case header.enabled=false on a @priority hook task is now a state the parser accepts, with the same number of picks as before. The tests are effective: hook_priority_accepts_enabled checks both key orders; disabled_hook_priority_task_is_skipped_until_enabled checks the startup skip message, the task absent from the plan, the night start hook planned and run before the work after the enable, and that the task never runs as an ordinary task; persistence_across_restart injects disabled=1 into the saved config and asserts it is ignored silently. Docs (SCHEDULER.md, DATA_MODEL, guide, cheat sheet, PROPERTIES.md) are consistent, no README changed, version 0x0300004F to 0x03000050, formatting fine, no dead code. make -C indigo_test test-agent-scheduler: 299 run, 299 passed, 0 failed. Out of scop"
+        },
+        {
+          "at": "2026-12-11T08:19:17.596851Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T08:36:12.260268Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass (third review, candidate c1798da53). Round delta: (1) SCHEDULER.md:606 and INDIGO_SCHEDULER_GUIDE.md:1437 now match scheduler_task_edit() (indigo_agent_scheduler_task.c:197-213, transition table :130): WAITING becomes QUEUED, other states and the counters are kept, measured duration reset; the running-task deferral matches the rest of the docs. Non-blocking nit: SCHEDULER.md:606 now says 'an edit of a running task takes effect after the run' and the next bullet :607 repeats 'An edit of a running task takes effect after the task ends'; one of the two can go. (2) delete_all_keeps_disabled_hook_priority_tasks (test_agent_scheduler.c:4235) and disabled_unsafe_safe_and_resume_hooks_are_skipped (:8037) are registered (:10749, :10870), use event waits rather than sleeps, and would fail on a regression: Spare is a disabled @priority hook task no hook names, so DELETE_ALL keeping it depends only on is_hook() ignoring @enabled (message 'Tasks deleted: 1, hook tasks kept: 2' and the task list are asserted); the hook case waits for the exact 'is disabled, skipped' notice per role and asserts no 'Starting hook' and no start of the three tasks, so running a disabled hook or reporting it as 'names no task' fails it. Formatting follows AGENTS.md. Case count 301 matches the doc. Whole diff: git grep finds the removed names only in the intentional test comments; DRIVER_VERSION 0x03000050 vs master 0x0300004F; git diff --check clean. Tests: rebuilt indigo_libs, agent_scheduler, agent_scripting; make -C indigo_test test-agent-scheduler 301 run, 301 passed, 0 failed; INDIGO_TEST_CASE_FILTER=disabled_ 5 runs x 8 cases, all passed. Out of scope, pre-existing: with no site, end_hold() (indigo_agent_scheduler_hooks.c:288-326, identical on master) does not start an enabled safe hook after an unsafe abort (has_work false, scheduler goes to standby and restarts Work). Confirmed with a scratch probe against both the branch and master agent sources: 'Safe conditions, the unsafe hold ends, t"
+        },
+        {
+          "at": "2026-12-11T08:45:04.656898Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T08:45:17.084705Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass (fourth review, candidate a89797e67, tree 2b57bd77). The delta since the reviewed c1798da53 is one line in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:606: the duplicated clause 'an edit of a running task takes effect after the run' is removed. git diff c1798da53 HEAD touches nothing else, and git status shows no uncommitted changes. Line 606 now says that WAITING becomes QUEUED, that the other states and the counters stay, and that RESET_TASK runs a finished task again. Line 607 alone carries the running-task deferral. Both match line 477 (an edited WAITING task is QUEUED), lines 508 and 626 (a running edit takes effect after the run), and INDIGO_SCHEDULER_GUIDE.md:1437-1439. flow status shows the whitespace and unit checks passed on commit a89797e67 / tree 2b57bd77, the current tree. The earlier three reviews cover the rest of the change, which is unchanged."
+        }
+      ],
+      "result": {
+        "summary": "Pass (fourth review, candidate a89797e67, tree 2b57bd77). The delta since the reviewed c1798da53 is one line in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:606: the duplicated clause 'an edit of a running task takes effect after the run' is removed. git diff c1798da53 HEAD touches nothing else, and git status shows no uncommitted changes. Line 606 now says that WAITING becomes QUEUED, that the other states and the counters stay, and that RESET_TASK runs a finished task again. Line 607 alone carries the running-task deferral. Both match line 477 (an edited WAITING task is QUEUED), lines 508 and 626 (a running edit takes effect after the run), and INDIGO_SCHEDULER_GUIDE.md:1437-1439. flow status shows the whitespace and unit checks passed on commit a89797e67 / tree 2b57bd77, the current tree. The earlier three reviews cover the rest of the change, which is unchanged.",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 2370666.81,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 4
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "e9832f2c-23a4-4328-a589-ca76b94c47bd",
+      "event": "ticket/created",
+      "at": "2026-12-10T23:14:04.766151Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "9eeee56c-b3c0-4c48-b208-32fcca172669",
+      "event": "ticket/confirmed",
+      "at": "2026-12-10T23:24:14.195401Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "medium",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "e467ef23-b8e8-4cc6-8824-9ab6bd3f1f22",
+      "event": "task/progress",
+      "at": "2026-12-10T23:24:25.087355Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Implementation started on branch ticket/91549c70-bd1a-4590-a3ba-8e5657fee77e"
+    },
+    {
+      "event_id": "8c5c0e41-5dd9-4915-b891-3fc3fcd633a0",
+      "event": "ticket/started",
+      "at": "2026-12-10T23:24:25.095675Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/91549c70-bd1a-4590-a3ba-8e5657fee77e",
+      "base": "master"
+    },
+    {
+      "event_id": "cba26554-b279-4abf-8b1d-d174f91105a2",
+      "event": "task/progress",
+      "at": "2026-12-10T23:24:47.014816Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Implementer launched",
+      "attempt_id": "1862d7ca-878a-4dd9-b191-65d1a66a986f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f66cd077-d39c-4f11-9a1e-ca223f0dd3cd",
+      "event": "task/progress",
+      "at": "2026-12-10T23:25:32.997369Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Removing the two properties and the disabled flag from the agent"
+    },
+    {
+      "event_id": "9f5ac3bd-a7e6-4ae7-adbe-562024f5a201",
+      "event": "task/progress",
+      "at": "2026-12-10T23:29:12.515680Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Updating unit tests for the removed disabled flag"
+    },
+    {
+      "event_id": "7957db6b-5cec-4107-8160-e4c335b58506",
+      "event": "task/progress",
+      "at": "2026-12-10T23:29:24.703686Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Rewriting integration tests of the removed commands to edit @enabled"
+    },
+    {
+      "event_id": "99101cec-e793-414a-b95e-986098fab3cb",
+      "event": "task/progress",
+      "at": "2026-12-10T23:32:38.769756Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Updating SCHEDULER.md, the data model, the guide and PROPERTIES.md"
+    },
+    {
+      "event_id": "3d18b9d4-43b0-44d4-9186-edfae6db4d74",
+      "event": "task/progress",
+      "at": "2026-12-10T23:33:30.426029Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "3cd14445-b3b5-4181-bb51-fb90cb2ac9d4",
+      "event": "task/progress",
+      "at": "2026-12-10T23:33:30.463445Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "36a3094b-0515-4be2-8a68-ea8575ae3128",
+      "event": "task/progress",
+      "at": "2026-12-10T23:33:30.467920Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "0e3d6605-a231-48ce-b4da-bfc7f805cc00",
+      "event": "ticket/note",
+      "at": "2026-12-10T23:36:55.708118Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Decision for the owner to confirm or change (default implemented): a saved disabled=1 in AGENT_SCHEDULER_ADD_TASK STATUS from an older configuration is ignored on load. The agent sends one message per such task, 'Task #<id> '<name>': disabling by command was removed, the task is enabled unless its header says @enabled no', does not write @enabled into the text, and schedules a save so the rewritten configuration no longer carries the field (the agent no longer writes disabled=). apply_status() returns true for disabled=1 so add_task() can report it.",
+      "tokens": null
+    },
+    {
+      "event_id": "e51afd58-a861-4f7f-b702-0e803a0b787a",
+      "event": "ticket/note",
+      "at": "2026-12-10T23:41:19.671769Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision 2026-12-11: AGENT_SCHEDULER_DISABLE_TASK was never used, so no saved configuration has disabled=1. A task is disabled only by @enabled no. On load the disabled= field of the saved status is ignored silently: no message, no migration code. The agent no longer writes the field.",
+      "tokens": null
+    },
+    {
+      "event_id": "fd4ff894-7e7b-4d1d-9575-b6bb16ba9e8e",
+      "event": "task/progress",
+      "at": "2026-12-10T23:41:47.235976Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "d9957912-baad-48eb-9998-eddba75f8911",
+      "event": "check/passed",
+      "at": "2026-12-10T23:41:47.240872Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "eabcaffb73b18a52baa2b57ddc4f012c52052b9c",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "49d34d33-0053-4b21-8443-9571053b1b0d",
+      "event": "task/progress",
+      "at": "2026-12-10T23:43:36.003145Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Owner change: a saved disabled= is ignored silently, removing the message"
+    },
+    {
+      "event_id": "d86732d4-aef0-47e2-881f-7f22e09cb768",
+      "event": "task/progress",
+      "at": "2026-12-10T23:43:58.537235Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Building agent_scheduler and running make -C indigo_test test-agent-scheduler (test_agent_scheduler, all cases)"
+    },
+    {
+      "event_id": "ac4674d6-a330-4467-aec6-dfca6cf8d434",
+      "event": "task/progress",
+      "at": "2026-12-10T23:53:23.130452Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Rerunning make -C indigo_test test-agent-scheduler on the final tree"
+    },
+    {
+      "event_id": "9978e1ae-0328-4733-86db-a75f26a9e080",
+      "event": "task/progress",
+      "at": "2026-12-11T00:02:10.532799Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "939d01aa-bd3b-4b7a-b83c-20ab77d53a03",
+      "event": "task/progress",
+      "at": "2026-12-11T00:02:10.570753Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "84a8130e-d33f-468b-a669-572f50b8925b",
+      "event": "task/progress",
+      "at": "2026-12-11T00:02:10.576867Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c4c9c9cf-0ed0-43b2-a16e-8b61d876f746",
+      "event": "task/progress",
+      "at": "2026-12-11T00:08:16.521193Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "f1cf07e9-9d77-4b86-b524-90a6c3147e52",
+      "event": "check/passed",
+      "at": "2026-12-11T00:08:16.526146Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "4e1fa17a0ea644de9569d2e9768aaf7b5b341ca5",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "d13dd2cb-8e6c-432b-8d9f-ec14a4b51ed3",
+      "event": "task/progress",
+      "at": "2026-12-11T00:08:24.197895Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "871dccae-6566-4c00-b168-a76de95971f6",
+      "text": "Done: flow check passed (whitespace, unit), test_agent_scheduler 298/298 passed"
+    },
+    {
+      "event_id": "939c76d5-1d6b-4c66-b2f2-3a67ac6a5598",
+      "event": "task/progress",
+      "at": "2026-12-11T00:08:48.764259Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Review started"
+    },
+    {
+      "event_id": "145afede-1d5d-496e-922c-31fa1f302f55",
+      "event": "review/started",
+      "at": "2026-12-11T00:08:48.764970Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "4be09824-78f1-4a4a-83cf-16f4a9966118",
+      "event": "task/progress",
+      "at": "2026-12-11T00:09:03.343845Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Reviewer launched",
+      "attempt_id": "f87cb80b-b325-4c5a-88f2-c4a86b0239dd",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "d9dd9b52-f459-4f6e-bb86-ca9e8d7e264f",
+      "event": "task/progress",
+      "at": "2026-12-11T00:10:34.606627Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Building and running make -C indigo_test test-agent-scheduler in the worktree"
+    },
+    {
+      "event_id": "074fc1e5-dd08-4725-9a90-150b56e93a72",
+      "event": "task/progress",
+      "at": "2026-12-11T00:20:32.566828Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "3de90adc-1433-4875-b5f9-5267df4ffcf4",
+      "event": "review/passed",
+      "at": "2026-12-11T00:20:32.567502Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "4e1fa17a0ea644de9569d2e9768aaf7b5b341ca5"
+    },
+    {
+      "event_id": "0c20e194-345f-4b83-826e-dc25b6d6851c",
+      "event": "ticket/note",
+      "at": "2026-12-11T05:14:11.062746Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions after review 1 (2026-12-11): fix review points 1-5 in this ticket (doc state wording SCHEDULER.md:501/626 and guide :1439; stale save trigger SCHEDULER.md:688; scheduler_sandbox.py helper/help text; leftover 2 s sleep test_agent_scheduler.c:4823; unit random_case hook+disabled state). New scope: @enabled no must also disable @priority hook tasks: the header parser accepts @enabled on a @priority hook task, and a hook naming a disabled task is skipped with the existing message.",
+      "tokens": null
+    },
+    {
+      "event_id": "7b14837c-20f9-4ee7-b0f2-7b31a48b8533",
+      "event": "ticket/note",
+      "at": "2026-12-11T05:14:11.221579Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Follow-up idea, not in scope (owner OK 2026-12-11): toggling @enabled is an ordinary edit, so the measured duration is dropped and re-estimated; a later change could keep the measured duration when only the @enabled line changed.",
+      "tokens": null
+    },
+    {
+      "event_id": "e80d9cae-7acf-4c88-8604-0c5a126d7867",
+      "event": "task/progress",
+      "at": "2026-12-11T05:14:14.998331Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Owner follow-up: doc wording, sandbox, test cleanup, @enabled no on @priority hook tasks"
+    },
+    {
+      "event_id": "9a5a976e-bab9-440f-a8c6-9da84d039597",
+      "event": "task/progress",
+      "at": "2026-12-11T05:15:27.840359Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running the new hook-priority integration case and header unit test"
+    },
+    {
+      "event_id": "5d317e36-9089-4c99-9970-b9996be06295",
+      "event": "task/progress",
+      "at": "2026-12-11T05:19:35.696614Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Updating docs: edit semantics of @enabled, save triggers, @enabled on @priority hook"
+    },
+    {
+      "event_id": "e67d63cc-f4e4-42fe-b005-9d843385f7b0",
+      "event": "task/progress",
+      "at": "2026-12-11T05:19:57.129150Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running make -C indigo_test test-agent-scheduler on the follow-up tree"
+    },
+    {
+      "event_id": "64457330-8f34-4c26-b42a-f423755a7b68",
+      "event": "task/progress",
+      "at": "2026-12-11T05:30:13.153644Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "bb085b26-e96e-446d-b00c-397fc9ea758f",
+      "event": "task/progress",
+      "at": "2026-12-11T05:30:13.240121Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "d9ddc0ee-071e-40df-bf6e-45e5f7fea27f",
+      "event": "task/progress",
+      "at": "2026-12-11T05:30:13.251364Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "c1e10f05-ba9e-4407-b28e-ae03344638c6",
+      "event": "task/progress",
+      "at": "2026-12-11T05:36:27.985086Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "0f4cc736-db6d-4ba2-a9f8-ce12c2468b61",
+      "event": "check/passed",
+      "at": "2026-12-11T05:36:27.992497Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "3f63905af4cbac069c66570f3a2a70865e2ac153",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "0512f265-58c7-4451-99f2-b86534a91839",
+      "event": "task/progress",
+      "at": "2026-12-11T05:36:32.385588Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Follow-up done: flow check passed, test_agent_scheduler 299/299"
+    },
+    {
+      "event_id": "949e6471-de54-400a-bb56-3a7e0790aa05",
+      "event": "task/progress",
+      "at": "2026-12-11T05:37:18.373236Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Review started"
+    },
+    {
+      "event_id": "2673f206-5fb0-4d22-95da-0cc2e3d23d07",
+      "event": "review/started",
+      "at": "2026-12-11T05:37:18.373908Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "6f137d13-0c74-4822-868f-7e3e0792bba8",
+      "event": "task/progress",
+      "at": "2026-12-11T05:37:18.545288Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Second reviewer launched",
+      "attempt_id": "06e979d5-ab79-4e2b-bf70-50cd829ac768",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4eec7d27-f4b8-44ad-95a3-83ea58ac552a",
+      "event": "task/progress",
+      "at": "2026-12-11T05:39:07.717375Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Building and running make -C indigo_test test-agent-scheduler in the worktree"
+    },
+    {
+      "event_id": "f729ef0b-f776-49a6-8167-ac888f4a024c",
+      "event": "task/progress",
+      "at": "2026-12-11T05:47:58.146228Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "f0af53e4-55c0-4993-836b-90c7a206f204",
+      "event": "review/passed",
+      "at": "2026-12-11T05:47:58.146959Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "3f63905af4cbac069c66570f3a2a70865e2ac153"
+    },
+    {
+      "event_id": "f0021542-d6a7-404c-b842-61cb616af09e",
+      "event": "ticket/note",
+      "at": "2026-12-11T07:55:54.576590Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decisions after review 2 (2026-12-11): fix SCHEDULER.md:604 ('An edit keeps the task's state and counters' omits WAITING->QUEUED); add integration tests: DELETE_ALL keeps a disabled @priority hook task, and a disabled task named by the resume, unsafe and safe hooks is skipped with the disabled message. Points 3 (measured duration, already noted), 4 (pre-existing -Wformat-truncation) and 5 (untracked PDFs) dropped.",
+      "tokens": null
+    },
+    {
+      "event_id": "f2784ce5-2c8b-4854-a639-7cd035310941",
+      "event": "task/progress",
+      "at": "2026-12-11T07:55:59.474728Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Third round: edit wording, tests for DELETE_ALL and resume/unsafe/safe disabled hooks"
+    },
+    {
+      "event_id": "8fd45735-efc6-479a-9038-631c74535f0b",
+      "event": "task/progress",
+      "at": "2026-12-11T07:59:12.059900Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Building and running the two new integration cases filtered"
+    },
+    {
+      "event_id": "25460f4b-a2dd-4917-b8ca-979b83c37393",
+      "event": "task/progress",
+      "at": "2026-12-11T08:03:13.729281Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Running make -C indigo_test test-agent-scheduler (full integration suite, 301 cases)"
+    },
+    {
+      "event_id": "63ec2f9c-585d-42a1-ab51-e8dd0378a7dd",
+      "event": "task/progress",
+      "at": "2026-12-11T08:12:09.355470Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "test-agent-scheduler 301/301 passed; running flow check"
+    },
+    {
+      "event_id": "1f3d1173-8a1a-43e1-a9d9-b3d1be0321d4",
+      "event": "task/progress",
+      "at": "2026-12-11T08:12:09.752656Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "7f68991e-226d-4f89-9dc7-b5ade9793081",
+      "event": "task/progress",
+      "at": "2026-12-11T08:12:09.824200Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "b536d83c-7965-45cd-ac70-4370f00d93e7",
+      "event": "task/progress",
+      "at": "2026-12-11T08:12:09.835443Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "002ddb18-4258-4370-aa17-ebae3ed66d84",
+      "event": "task/progress",
+      "at": "2026-12-11T08:18:38.217646Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "357e9cac-c820-440a-a1f5-54cfcbcb612f",
+      "event": "check/passed",
+      "at": "2026-12-11T08:18:38.225655Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "c1798da5328fe4c58ea9ea4f5aa765e7bd0e2bd9",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "f66c5176-6200-474b-a010-b1837a72500e",
+      "event": "task/progress",
+      "at": "2026-12-11T08:18:47.798922Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Round 3 done: flow check passed (tree 26321a20), test-agent-scheduler 301/301"
+    },
+    {
+      "event_id": "16e5283f-fa91-498d-a989-38083ab15546",
+      "event": "task/progress",
+      "at": "2026-12-11T08:19:17.596940Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Review started"
+    },
+    {
+      "event_id": "955592ee-d4eb-4a4a-82a0-fc7888a055f9",
+      "event": "review/started",
+      "at": "2026-12-11T08:19:17.597706Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "f8a7332b-ff70-47e3-8d7d-f61a8eb38c1d",
+      "event": "task/progress",
+      "at": "2026-12-11T08:19:17.822186Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Third reviewer launched",
+      "attempt_id": "464c3804-a0f3-4f4d-b263-bf447c5f4f53",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a7dd1dcb-93d3-462e-90ad-1fe9cd0ef4a9",
+      "event": "task/progress",
+      "at": "2026-12-11T08:20:18.756213Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Rebuilding libs, agent_scheduler, agent_scripting; running make test-agent-scheduler"
+    },
+    {
+      "event_id": "107cba47-e911-4dee-84db-331f72a32eb4",
+      "event": "task/progress",
+      "at": "2026-12-11T08:30:23.308043Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Repeating the two new cases 5x and probing the pre-existing safe-hook path in a scratch build"
+    },
+    {
+      "event_id": "9ad88931-3c57-4a4a-b359-e1a27f14eb8d",
+      "event": "task/progress",
+      "at": "2026-12-11T08:36:12.260347Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "32a55ef7-9b0f-46b5-9633-0cd680debf2e",
+      "event": "review/passed",
+      "at": "2026-12-11T08:36:12.261190Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "c1798da5328fe4c58ea9ea4f5aa765e7bd0e2bd9"
+    },
+    {
+      "event_id": "82033f91-3930-4a61-a151-7b34d7fc1487",
+      "event": "task/progress",
+      "at": "2026-12-11T08:38:42.108696Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Removed the duplicate running-task clause at SCHEDULER.md:606; running flow check"
+    },
+    {
+      "event_id": "dd3d0176-eb32-4423-a118-a816311002f1",
+      "event": "task/progress",
+      "at": "2026-12-11T08:38:45.535265Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "362f1230-e6e7-456e-81fb-b1b6ee1a51c7",
+      "event": "task/progress",
+      "at": "2026-12-11T08:38:45.574819Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "5aa45807-5c19-428d-8184-1d76de633861",
+      "event": "task/progress",
+      "at": "2026-12-11T08:38:45.580882Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "52ddc3ad-7871-4466-8e1d-06e9dc88d4ef",
+      "event": "task/progress",
+      "at": "2026-12-11T08:44:42.175827Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": null,
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "18ce138a-2286-47f3-9d66-a5a1cee73a06",
+      "event": "check/passed",
+      "at": "2026-12-11T08:44:42.183088Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "a89797e673675bcb69b1605d535edfa909c9de75",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "3296ff6c-c14e-4980-9b27-e28d84251ef8",
+      "event": "task/progress",
+      "at": "2026-12-11T08:45:04.527444Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Final reviewer launched",
+      "attempt_id": "464c3804-a0f3-4f4d-b263-bf447c5f4f53",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "0d3baa0c-0fa5-4e39-b3f8-aba5736a37f2",
+      "event": "task/progress",
+      "at": "2026-12-11T08:45:04.656986Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Review started"
+    },
+    {
+      "event_id": "6860ad1a-04b0-496e-9b54-e1245c917a53",
+      "event": "review/started",
+      "at": "2026-12-11T08:45:04.657805Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "08a53c67-cc49-44b8-8c85-9f0476bba7ab",
+      "event": "task/progress",
+      "at": "2026-12-11T08:45:17.084783Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "a25a92e7-3c6e-48a3-bfe6-e0d9b1967672",
+      "event": "review/passed",
+      "at": "2026-12-11T08:45:17.085630Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "b2e5cfa7-b895-4520-b2d7-f1ee710007cf",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "a89797e673675bcb69b1605d535edfa909c9de75"
+    },
+    {
+      "event_id": "cb519157-3e4e-48d1-91bb-f2ca3ef0cac5",
+      "event": "ticket/title_changed",
+      "at": "2026-12-11T08:47:00.966988Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "previous_title": "indigo_agent_scheduler: remove AGENT_SCHEDULER_ENABLE_TASK and AGENT_SCHEDULER_DISABLE_TASK, @enabled in the task header is the only enabled state",
+      "title": "indigo_agent_scheduler: AGENT_SCHEDULER_ENABLE_TASK and AGENT_SCHEDULER_DISABLE_TASK removed, @enabled in the task header is the only enabled state, also for @priority hook tasks"
+    },
+    {
+      "event_id": "0eb5bd88-98a4-45e0-a059-901689adb4d0",
+      "event": "ticket/closed",
+      "at": "2026-12-11T08:47:07.955156Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-11T08:47:07.955082Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "75fc9452dd5c13f143d4df8843a296983b3524f4"
+  },
+  "priority": "medium",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "eabcaffb73b18a52baa2b57ddc4f012c52052b9c",
+        "tree": "6d47b8a18c609b074c8ff0a92294e6876ed44801",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T23:33:30.462732Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/6d47b8a18c60-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "eabcaffb73b18a52baa2b57ddc4f012c52052b9c",
+        "tree": "6d47b8a18c609b074c8ff0a92294e6876ed44801",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-10T23:41:47.235210Z",
+        "duration_s": 496.8,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/6d47b8a18c60-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "4e1fa17a0ea644de9569d2e9768aaf7b5b341ca5",
+        "tree": "bd3fa19d006a35438de11a49a24f2722fb143340",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T00:02:10.569955Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/bd3fa19d006a-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "4e1fa17a0ea644de9569d2e9768aaf7b5b341ca5",
+        "tree": "bd3fa19d006a35438de11a49a24f2722fb143340",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T00:08:16.520334Z",
+        "duration_s": 365.9,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/bd3fa19d006a-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "3f63905af4cbac069c66570f3a2a70865e2ac153",
+        "tree": "553293b53ed38d6829f8a9c492a9834806f42eed",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T05:30:13.239043Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/553293b53ed3-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "3f63905af4cbac069c66570f3a2a70865e2ac153",
+        "tree": "553293b53ed38d6829f8a9c492a9834806f42eed",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T05:36:27.983946Z",
+        "duration_s": 374.7,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/553293b53ed3-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "c1798da5328fe4c58ea9ea4f5aa765e7bd0e2bd9",
+        "tree": "26321a200c570bc694b9e0ddfa515f7e6c7d9a1a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T08:12:09.823033Z",
+        "duration_s": 0.1,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/26321a200c57-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "c1798da5328fe4c58ea9ea4f5aa765e7bd0e2bd9",
+        "tree": "26321a200c570bc694b9e0ddfa515f7e6c7d9a1a",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T08:18:38.216422Z",
+        "duration_s": 388.4,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/26321a200c57-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "a89797e673675bcb69b1605d535edfa909c9de75",
+        "tree": "2b57bd77fa298d7b2eb9fda2c6299b97ada1efd8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T08:38:45.573505Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/2b57bd77fa29-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "a89797e673675bcb69b1605d535edfa909c9de75",
+        "tree": "2b57bd77fa298d7b2eb9fda2c6299b97ada1efd8",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T08:44:42.174499Z",
+        "duration_s": 356.6,
+        "log": "/tmp/factory-flow/91549c70-bd1a-4590-a3ba-8e5657fee77e/2b57bd77fa29-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. The candidate (4e1fa17a0) removes AGENT_SCHEDULER_ENABLE_TASK/DISABLE_TASK completely: the property and item names in indigo_names.h; the attach, define, enumerate, own_property and release code; the PRIVATE_DATA fields and macros; and the scheduler_task.disabled field. A git grep of the tree, excluding .factory2, finds only the historical comments in the two tests. task_command() became reset_task_command() with no leftover generality. is_enabled() is now header.enabled, so selection, the disabled FLAGS value, the hook skip, the night plan and the list state all still follow @enabled no. apply_status() no longer reads disabled= and status_string() no longer writes it. An old disabled=1 is skipped as an unknown key without a message, and both tests check this: the unit test test_agent_scheduler_task.c:180 and the integration test persistence_across_restart, which edits the saved config and asserts no 'disabled' message. Tests replace the commands with header @enabled no or the new set_enabled() edit helper. Coverage of the hook skip, night plan, plan reasons, list rows and two clients interleaving commands (now delete/reset) is kept. Docs, PROPERTIES.md, version 0x4F->0x50 and formatting are fine, and no README changed. make -C indigo_test test-agent-scheduler: 298 run, 298 passed. Minor, non-blocking: (1) SCHEDULER.md:501 diagram says an edit to @enabled no keeps 'the same state', but an edit turns WAITING into QUEUED (SCHEDULER.md:477, task.c:209) and is deferred on RUNNING; similar 'keeps its state' at SCHEDULER.md:626 and the guide :1439. (2) SCHEDULER.md:688 still lists 'enable or disable of a task' as a separate save trigger; it is now an edit (line 687). (3) tools/scheduler_sandbox.py:353 command(name, verb) has one caller left (reset), and the sandbox can no longer disable an uploaded task. (4) test_agent_scheduler.c:4823 keeps a 2 s sleep that only served the removed ENABLE step. (5) In the random_case of test_agent_scheduler_select.c:692, header.enabled=false can now land on an @priority hook task, a state the parser rejects. This is harmless, and pick() order is kept.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "4e1fa17a0ea644de9569d2e9768aaf7b5b341ca5",
+        "tree": "bd3fa19d006a35438de11a49a24f2722fb143340",
+        "at": "2026-12-11T00:20:32.566722Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass (second review, candidate 3f63905af). Removal complete: git grep (excluding .factory2 and the off-limits drivers) finds AGENT_SCHEDULER_ENABLE_TASK/DISABLE_TASK and disabled= only in the intentional test comments and inputs (test_agent_scheduler.c:2421/2424, test_agent_scheduler_task.c:176-181). is_enabled() is header.enabled. Every hook path (startup exec.c:1396, shutdown exec.c:1323, idle exec.c:1468, night start/end and resume hooks.c:161, unsafe hooks.c:348, safe hooks.c:312, night plan publish.c:260) goes through hook_slot(), which skips a disabled task, with the existing message from send_hook_notice(). HOOK_REJECTED_KEYS no longer contains KEY_ENABLED, so @priority hook accepts @enabled. A @priority hook task stays hook-only (scheduler_is_hook in select.c:50), and DELETE_ALL keeps it (is_hook, which does not depend on enabled). Plan input and selection use is_enabled. Points 1-5 resolved: SCHEDULER.md:501/508/626 and guide:1439 describe the edit semantics (WAITING becomes QUEUED, a running edit is deferred); the save trigger at SCHEDULER.md:688 is now reset only; the sandbox command() helper is gone and the help text explains enabled=no; the 2 s sleep is removed; random_case header.enabled=false on a @priority hook task is now a state the parser accepts, with the same number of picks as before. The tests are effective: hook_priority_accepts_enabled checks both key orders; disabled_hook_priority_task_is_skipped_until_enabled checks the startup skip message, the task absent from the plan, the night start hook planned and run before the work after the enable, and that the task never runs as an ordinary task; persistence_across_restart injects disabled=1 into the saved config and asserts it is ignored silently. Docs (SCHEDULER.md, DATA_MODEL, guide, cheat sheet, PROPERTIES.md) are consistent, no README changed, version 0x0300004F to 0x03000050, formatting fine, no dead code. make -C indigo_test test-agent-scheduler: 299 run, 299 passed, 0 failed. Out of scope: SCHEDULER.md:604 'An edit keeps the task's state and counters' (pre-existing) omits the WAITING to QUEUED change that line 477 and the new text state. No integration case covers DELETE_ALL keeping a disabled @priority hook task, or the resume/unsafe/safe skip of a disabled hook; the code path is shared and does not depend on enabled.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "3f63905af4cbac069c66570f3a2a70865e2ac153",
+        "tree": "553293b53ed38d6829f8a9c492a9834806f42eed",
+        "at": "2026-12-11T05:47:58.146123Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass (third review, candidate c1798da53). Round delta: (1) SCHEDULER.md:606 and INDIGO_SCHEDULER_GUIDE.md:1437 now match scheduler_task_edit() (indigo_agent_scheduler_task.c:197-213, transition table :130): WAITING becomes QUEUED, other states and the counters are kept, measured duration reset; the running-task deferral matches the rest of the docs. Non-blocking nit: SCHEDULER.md:606 now says 'an edit of a running task takes effect after the run' and the next bullet :607 repeats 'An edit of a running task takes effect after the task ends'; one of the two can go. (2) delete_all_keeps_disabled_hook_priority_tasks (test_agent_scheduler.c:4235) and disabled_unsafe_safe_and_resume_hooks_are_skipped (:8037) are registered (:10749, :10870), use event waits rather than sleeps, and would fail on a regression: Spare is a disabled @priority hook task no hook names, so DELETE_ALL keeping it depends only on is_hook() ignoring @enabled (message 'Tasks deleted: 1, hook tasks kept: 2' and the task list are asserted); the hook case waits for the exact 'is disabled, skipped' notice per role and asserts no 'Starting hook' and no start of the three tasks, so running a disabled hook or reporting it as 'names no task' fails it. Formatting follows AGENTS.md. Case count 301 matches the doc. Whole diff: git grep finds the removed names only in the intentional test comments; DRIVER_VERSION 0x03000050 vs master 0x0300004F; git diff --check clean. Tests: rebuilt indigo_libs, agent_scheduler, agent_scripting; make -C indigo_test test-agent-scheduler 301 run, 301 passed, 0 failed; INDIGO_TEST_CASE_FILTER=disabled_ 5 runs x 8 cases, all passed. Out of scope, pre-existing: with no site, end_hold() (indigo_agent_scheduler_hooks.c:288-326, identical on master) does not start an enabled safe hook after an unsafe abort (has_work false, scheduler goes to standby and restarts Work). Confirmed with a scratch probe against both the branch and master agent sources: 'Safe conditions, the unsafe hold ends, the scheduler continues in standby' with no 'Starting hook'.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "c1798da5328fe4c58ea9ea4f5aa765e7bd0e2bd9",
+        "tree": "26321a200c570bc694b9e0ddfa515f7e6c7d9a1a",
+        "at": "2026-12-11T08:36:12.260240Z"
+      },
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass (fourth review, candidate a89797e67, tree 2b57bd77). The delta since the reviewed c1798da53 is one line in indigo_drivers/agent_scheduler/doc/SCHEDULER.md:606: the duplicated clause 'an edit of a running task takes effect after the run' is removed. git diff c1798da53 HEAD touches nothing else, and git status shows no uncommitted changes. Line 606 now says that WAITING becomes QUEUED, that the other states and the counters stay, and that RESET_TASK runs a finished task again. Line 607 alone carries the running-task deferral. Both match line 477 (an edited WAITING task is QUEUED), lines 508 and 626 (a running edit takes effect after the run), and INDIGO_SCHEDULER_GUIDE.md:1437-1439. flow status shows the whitespace and unit checks passed on commit a89797e67 / tree 2b57bd77, the current tree. The earlier three reviews cover the rest of the change, which is unchanged.",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "a89797e673675bcb69b1605d535edfa909c9de75",
+        "tree": "2b57bd77fa298d7b2eb9fda2c6299b97ada1efd8",
+        "at": "2026-12-11T08:45:17.084679Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-10T23:36:55.707570Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Decision for the owner to confirm or change (default implemented): a saved disabled=1 in AGENT_SCHEDULER_ADD_TASK STATUS from an older configuration is ignored on load. The agent sends one message per such task, 'Task #<id> '<name>': disabling by command was removed, the task is enabled unless its header says @enabled no', does not write @enabled into the text, and schedules a save so the rewritten configuration no longer carries the field (the agent no longer writes disabled=). apply_status() returns true for disabled=1 so add_task() can report it.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-10T23:41:19.671221Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision 2026-12-11: AGENT_SCHEDULER_DISABLE_TASK was never used, so no saved configuration has disabled=1. A task is disabled only by @enabled no. On load the disabled= field of the saved status is ignored silently: no message, no migration code. The agent no longer writes the field.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T05:14:11.062078Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions after review 1 (2026-12-11): fix review points 1-5 in this ticket (doc state wording SCHEDULER.md:501/626 and guide :1439; stale save trigger SCHEDULER.md:688; scheduler_sandbox.py helper/help text; leftover 2 s sleep test_agent_scheduler.c:4823; unit random_case hook+disabled state). New scope: @enabled no must also disable @priority hook tasks: the header parser accepts @enabled on a @priority hook task, and a hook naming a disabled task is skipped with the existing message.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T05:14:11.220894Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Follow-up idea, not in scope (owner OK 2026-12-11): toggling @enabled is an ordinary edit, so the measured duration is dropped and re-estimated; a later change could keep the measured duration when only the @enabled line changed.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T07:55:54.575574Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decisions after review 2 (2026-12-11): fix SCHEDULER.md:604 ('An edit keeps the task's state and counters' omits WAITING->QUEUED); add integration tests: DELETE_ALL keeps a disabled @priority hook task, and a disabled task named by the resume, unsafe and safe hooks is skipped with the disabled message. Points 3 (measured duration, already noted), 4 (pre-existing -Wformat-truncation) and 5 (untracked PDFs) dropped.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "75fc9452dd5c13f143d4df8843a296983b3524f4",
+      "tree": "2b57bd77fa298d7b2eb9fda2c6299b97ada1efd8",
+      "base": "master",
+      "at": "2026-12-11T08:47:07.790427Z"
+    }
+  },
+  "proposal": {
+    "priority": "medium",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-10T23:14:04.765527Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-10T23:24:14.195364Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 5034343.762,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 5
+    }
+  },
+  "journal": {
+    "entries": 90,
+    "sha256": "cf8251b2dd60d9abf6e31d0792713a6e2b7d2ce655a9d6b79c915732387147f6"
+  }
+}

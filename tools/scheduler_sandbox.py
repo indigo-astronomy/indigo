@@ -69,7 +69,9 @@ Tasks (the body only waits, so no equipment is needed):
                                   running when all other tasks are finished
   upload FILE | urgent_file FILE  upload a task file as stored or urgent task
   delete NAME                     NAME is a task name or #ID, the ID shown in the task list
-  reset | enable | disable NAME
+  reset NAME                      reset a task, NAME as for delete
+                                  the sandbox has no edit: to try a disabled task, upload it with the
+                                  argument enabled=no, which task turns into the header line "// @enabled no"
   reset_all                       reset every task but a running one
   delete_all                      delete every task that is not a hook task; the scheduler must be
                                   stopped, and this prompt does not ask for a confirmation
@@ -350,11 +352,6 @@ class Sandbox:
 		self.wait_for(lambda: (self.client.property(*key) or {}).get("state") in ("Ok", "Alert") and self.client.property(*key) is not before, 5)
 		time.sleep(0.2)
 
-	def command(self, name, verb):
-		# AGENT_SCHEDULER_RESET_TASK, AGENT_SCHEDULER_ENABLE_TASK or AGENT_SCHEDULER_DISABLE_TASK, the task named in the same request
-		self.client.change("Text", AGENT, "AGENT_SCHEDULER_%s_TASK" % verb, {"NAME": name})
-		time.sleep(0.3)
-
 	def show_table(self, name, title):
 		# the views are text tables: HEADER names the columns, the rows are the other items (the task list) or the lines of ENTRIES (the plan, the timeline and the history)
 		p = self.client.property(AGENT, name) or {}
@@ -434,8 +431,9 @@ class Sandbox:
 			elif verb == "delete":
 				self.client.change("Text", AGENT, "AGENT_SCHEDULER_DELETE_TASK", {"NAME": arguments[0]})
 				time.sleep(0.3)
-			elif verb in ("reset", "enable", "disable"):
-				self.command(arguments[0], verb.upper())
+			elif verb == "reset":
+				self.client.change("Text", AGENT, "AGENT_SCHEDULER_RESET_TASK", {"NAME": arguments[0]})
+				time.sleep(0.3)
 			elif verb in ("reset_all", "delete_all"):
 				self.client.change("Switch", AGENT, "AGENT_SCHEDULER_TASK_COMMAND", {verb.upper(): True})
 				time.sleep(0.3)

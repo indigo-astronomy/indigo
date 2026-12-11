@@ -134,7 +134,6 @@ typedef struct {
 	task_state state;
 	int runs;
 	int retries_used;
-	bool disabled;
 	time_t delay_until;
 	unsigned long urgent_order;
 	int measured;

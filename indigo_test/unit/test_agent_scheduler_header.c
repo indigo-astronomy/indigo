@@ -338,10 +338,18 @@ static void test_hook_priority_class(void) {
 	assert_rejected("// @task A\n// @hook\n" BODY, "line 2: @hook: unknown key");
 }
 
+// @enabled disables a hook task too, before or after @priority hook
+static void test_hook_priority_accepts_enabled(void) {
+	ASSERT_TRUE(parse("// @task A\n// @priority hook\n// @enabled no\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_PRIORITY_HOOK, header.priority_class);
+	ASSERT_FALSE(header.enabled);
+	ASSERT_TRUE(parse("// @task A\n// @enabled yes\n// @priority hook\n" BODY));
+	ASSERT_EQ_INT(SCHEDULER_PRIORITY_HOOK, header.priority_class);
+	ASSERT_TRUE(header.enabled);
+}
+
 static void test_hook_priority_rejects_scheduling_keys(void) {
 	assert_rejected("// @task A\n// @priority hook\n// @repeat 2\n" BODY, "line 3: @repeat: not allowed with @priority hook");
-	assert_rejected("// @task A\n// @priority hook\n// @enabled no\n" BODY, "line 3: @enabled: not allowed with @priority hook");
-	assert_rejected("// @task A\n// @enabled yes\n// @priority hook\n" BODY, "line 3: @enabled: not allowed with @priority hook");
 	assert_rejected("// @task A\n// @repeat 2\n// @priority hook\n" BODY, "line 3: @repeat: not allowed with @priority hook");
 	assert_rejected("// @task A\n// @priority hook\n// @retry 1\n" BODY, "line 3: @retry: not allowed with @priority hook");
 	assert_rejected("// @task A\n// @priority hook\n// @window 20:00 .. 04:00\n" BODY, "line 3: @window: not allowed with @priority hook");
@@ -414,6 +422,7 @@ int main(void) {
 		{ "folder_key", test_folder_key },
 		{ "data_header_keys", test_data_header_keys },
 		{ "hook_priority_class", test_hook_priority_class },
+		{ "hook_priority_accepts_enabled", test_hook_priority_accepts_enabled },
 		{ "hook_priority_rejects_scheduling_keys", test_hook_priority_rejects_scheduling_keys },
 		{ "sky_condition_keys", test_sky_condition_keys },
 	};

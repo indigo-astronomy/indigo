@@ -698,7 +698,7 @@ static void update_counters(indigo_device *device) {
 	}
 }
 
-// CURRENT names the running run by its ID and the task name, "#42.2 Orion Nebula"
+// CURRENT names the running run by its ID and the task name, "#42.2 Orion Nebula"; STATE is derived from the process state, the pause, the run in progress, the Scripting Agent as observed and the standby, which change only in a request or a pass, each followed by this update
 static void update_current(indigo_device *device) {
 	char current[INDIGO_VALUE_SIZE] = "";
 	if (PRIVATE_DATA->records.running_valid && PRIVATE_DATA->phase != RUN_IDLE) {
@@ -706,10 +706,16 @@ static void update_current(indigo_device *device) {
 		scheduler_record_id(&PRIVATE_DATA->records.running, id, sizeof(id));
 		snprintf(current, sizeof(current), "%s %s", id, PRIVATE_DATA->records.running.name);
 	}
-	if (strcmp(indigo_get_text_item_value(CURRENT_CURRENT_ITEM), current) || strcmp(indigo_get_text_item_value(CURRENT_REASON_ITEM), PRIVATE_DATA->reason)) {
+	scheduler_observed *observed = &PRIVATE_DATA->observed;
+	pthread_mutex_lock(&observed->mutex);
+	bool scripting_ready = observed->scripting_present && observed->sequencer_present;
+	pthread_mutex_unlock(&observed->mutex);
+	const char *state = scheduler_current_state_names[scheduler_current_state_of(process_state(device), PRIVATE_DATA->paused, PRIVATE_DATA->phase, PRIVATE_DATA->kind, scripting_ready, PRIVATE_DATA->standby)];
+	if (strcmp(indigo_get_text_item_value(CURRENT_CURRENT_ITEM), current) || strcmp(indigo_get_text_item_value(CURRENT_REASON_ITEM), PRIVATE_DATA->reason) || strcmp(indigo_get_text_item_value(CURRENT_STATE_ITEM), state)) {
 		pthread_mutex_lock(&PRIVATE_DATA->property_mutex);
 		indigo_set_text_item_value(CURRENT_CURRENT_ITEM, current);
 		indigo_set_text_item_value(CURRENT_REASON_ITEM, PRIVATE_DATA->reason);
+		indigo_set_text_item_value(CURRENT_STATE_ITEM, state);
 		pthread_mutex_unlock(&PRIVATE_DATA->property_mutex);
 		publish(device, PUBLISH_CURRENT);
 	}

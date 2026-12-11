@@ -47,15 +47,14 @@ static void test_status_string_is_the_saved_format(void) {
 	task.state = TASK_REPEAT;
 	task.runs = 3;
 	task.retries_used = 1;
-	task.disabled = true;
 	task.measured = 1234;
 	task.id = 42;
 	task.next_run = 4;
 	status_string(&task, status, sizeof(status));
-	ASSERT_STREQ("state=REPEAT runs=3 retries=1 disabled=1 measured=1234 id=42 next_run=4", status);
+	ASSERT_STREQ("state=REPEAT runs=3 retries=1 measured=1234 id=42 next_run=4", status);
 	reset();
 	status_string(&task, status, sizeof(status));
-	ASSERT_STREQ("state=QUEUED runs=0 retries=0 disabled=0 measured=0 id=0 next_run=0", status);
+	ASSERT_STREQ("state=QUEUED runs=0 retries=0 measured=0 id=0 next_run=0", status);
 }
 
 static void test_status_string_saves_running_as_retry_and_waiting_as_queued(void) {
@@ -65,7 +64,7 @@ static void test_status_string_saves_running_as_retry_and_waiting_as_queued(void
 		reset();
 		task.state = (task_state)state;
 		status_string(&task, status, sizeof(status));
-		snprintf(text, sizeof(text), "state=%s runs=0 retries=0 disabled=0 measured=0 id=0 next_run=0", expected[state]);
+		snprintf(text, sizeof(text), "state=%s runs=0 retries=0 measured=0 id=0 next_run=0", expected[state]);
 		ASSERT_STREQ(text, status);
 	}
 }
@@ -77,7 +76,6 @@ static void test_status_round_trip(void) {
 		task.state = (task_state)state;
 		task.runs = state + 2;
 		task.retries_used = state;
-		task.disabled = state % 2;
 		task.measured = 600 + state;
 		task.id = 10 + state;
 		task.next_run = 3 + state;
@@ -93,7 +91,6 @@ static void test_status_round_trip(void) {
 		ASSERT_EQ_INT(saved, task.state);
 		ASSERT_EQ_INT(state + 2, task.runs);
 		ASSERT_EQ_INT(state, task.retries_used);
-		ASSERT_EQ_INT(state % 2, task.disabled);
 		ASSERT_EQ_INT(600 + state, task.measured);
 		ASSERT_EQ_INT(0, task.delay_until);
 		status_string(&task, again, sizeof(again));
@@ -162,14 +159,12 @@ static void test_apply_status_keeps_what_it_does_not_name(void) {
 	task.state = TASK_DONE;
 	task.runs = 4;
 	task.retries_used = 2;
-	task.disabled = true;
 	task.measured = 300;
 	task.delay_until = 1794524400;
 	apply_status(&task, "");
 	ASSERT_EQ_INT(TASK_DONE, task.state);
 	ASSERT_EQ_INT(4, task.runs);
 	ASSERT_EQ_INT(2, task.retries_used);
-	ASSERT_TRUE(task.disabled);
 	ASSERT_EQ_INT(300, task.measured);
 	ASSERT_EQ_INT(0, task.delay_until);
 	// an unknown state, unknown keys and keys that only end with a known name change nothing
@@ -180,9 +175,14 @@ static void test_apply_status_keeps_what_it_does_not_name(void) {
 	// the keys may come in any order, a key is matched after a space only
 	apply_status(&task, "measured=42 disabled=0 state=FAILED");
 	ASSERT_EQ_INT(TASK_FAILED, task.state);
-	ASSERT_FALSE(task.disabled);
 	ASSERT_EQ_INT(42, task.measured);
 	ASSERT_EQ_INT(4, task.runs);
+	// disabled=1 of the removed AGENT_SCHEDULER_DISABLE_TASK is an unknown key: @enabled in the header alone enables a task
+	apply_status(&task, "state=DONE runs=5 disabled=1");
+	ASSERT_EQ_INT(TASK_DONE, task.state);
+	ASSERT_EQ_INT(5, task.runs);
+	ASSERT_TRUE(task.header.enabled);
+	ASSERT_TRUE(is_enabled(&task));
 	// a key without a value is skipped, the next occurrence is used
 	apply_status(&task, "runs runs=7");
 	ASSERT_EQ_INT(7, task.runs);
@@ -260,12 +260,11 @@ static void test_urgent_and_enabled(void) {
 	ASSERT_TRUE(is_urgent(&task));
 	task.header.priority_class = SCHEDULER_PRIORITY_HOOK;
 	ASSERT_FALSE(is_urgent(&task));
-	// @enabled no in the header and DISABLE of the task both disable it
+	// @enabled no in the header disables it
 	task.header.enabled = false;
 	ASSERT_FALSE(is_enabled(&task));
 	task.header.enabled = true;
-	task.disabled = true;
-	ASSERT_FALSE(is_enabled(&task));
+	ASSERT_TRUE(is_enabled(&task));
 }
 
 static void test_unreachable_only_before_the_run(void) {
@@ -287,9 +286,9 @@ static void test_unplanned_only_for_a_task_that_could_run(void) {
 		ASSERT_EQ_INT(state == TASK_QUEUED || state == TASK_WAITING || state == TASK_RETRY || state == TASK_REPEAT, is_unplanned(&task));
 	}
 	task.state = TASK_QUEUED;
-	task.disabled = true;
+	task.header.enabled = false;
 	ASSERT_FALSE(is_unplanned(&task));
-	task.disabled = false;
+	task.header.enabled = true;
 	task.script_error = true;
 	ASSERT_FALSE(is_unplanned(&task));
 	task.script_error = false;
@@ -735,7 +734,7 @@ static void test_reset_queues_and_clears_the_counters(void) {
 			task.estimated = true;
 			task.estimate_needed = false;
 			task.script_error = script_error;
-			task.disabled = true;
+			task.header.enabled = false;
 			task.id = 42;
 			task.next_run = 5;
 			strcpy(task.waiting_reason, "the target is too low");
@@ -752,11 +751,11 @@ static void test_reset_queues_and_clears_the_counters(void) {
 			ASSERT_EQ_INT(0, task.delay_until);
 			ASSERT_STREQ("", task.waiting_reason);
 			ASSERT_FALSE(task.script_error);
-			// a script error is estimated again, otherwise the estimate stays; the measured duration, DISABLE and the urgent order stay
+			// a script error is estimated again, otherwise the estimate stays; the measured duration, @enabled no and the urgent order stay
 			ASSERT_EQ_INT(script_error, task.estimate_needed);
 			ASSERT_TRUE(task.estimated);
 			ASSERT_EQ_INT(1000, task.measured);
-			ASSERT_TRUE(task.disabled);
+			ASSERT_FALSE(task.header.enabled);
 			ASSERT_EQ_INT(9, task.urgent_order);
 		}
 	}
@@ -768,13 +767,13 @@ static void test_saved_form_of_running_and_waiting_tasks(void) {
 	transition_task(TASK_QUEUED, true);
 	scheduler_task_select(&task, false, "the target is too low", false);
 	status_string(&task, status, sizeof(status));
-	ASSERT_STREQ("state=QUEUED runs=0 retries=0 disabled=0 measured=0 id=0 next_run=0", status);
+	ASSERT_STREQ("state=QUEUED runs=0 retries=0 measured=0 id=0 next_run=0", status);
 	transition_task(TASK_QUEUED, true);
 	scheduler_task_start(&task);
 	task.retries_used = 1;
 	task.measured = 300;
 	status_string(&task, status, sizeof(status));
-	ASSERT_STREQ("state=RETRY runs=0 retries=1 disabled=0 measured=300 id=0 next_run=0", status);
+	ASSERT_STREQ("state=RETRY runs=0 retries=1 measured=300 id=0 next_run=0", status);
 	transition_task(TASK_QUEUED, true);
 	task.delay_until = NOW + 600;
 	apply_status(&task, status);
