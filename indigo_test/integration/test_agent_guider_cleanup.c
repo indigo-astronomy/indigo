@@ -47,12 +47,15 @@ static void observe_release(indigo_property *property) {
 	indigo_release_property(property);
 }
 
-static void *live_dark_pixels, *live_dark_defects;
-static unsigned dark_releases;
+static void *live_dark_pixels, *live_dark_defects, *live_stream_image;
+static unsigned dark_releases, stream_releases;
 
 static void observe_free(void *pointer) {
 	if (pointer != NULL && (pointer == live_dark_pixels || pointer == live_dark_defects)) {
 		dark_releases++;
+	}
+	if (pointer != NULL && pointer == live_stream_image) {
+		stream_releases++;
 	}
 	indigo_safe_free(pointer);
 }
@@ -96,6 +99,22 @@ static void detach_releases_dark_master(void) {
 	ASSERT_TRUE(live_dark_defects != NULL);
 	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL));
 	ASSERT_EQ_INT(2, dark_releases);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
+}
+
+// Detach releases a stream frame that no capture took, and its stream mutexes and condition variable can be destroyed
+static void detach_releases_stream_frame(void) {
+	ASSERT_EQ_INT(INDIGO_OK, indigo_start());
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_INIT, NULL));
+	indigo_device *device = agent_device;
+	ASSERT_TRUE(device != NULL);
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	DEVICE_PRIVATE_DATA->stream_image = live_stream_image = indigo_safe_malloc(64);
+	DEVICE_PRIVATE_DATA->stream_image_size = 64;
+	pthread_cond_broadcast(&DEVICE_PRIVATE_DATA->stream_cond);
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	ASSERT_EQ_INT(INDIGO_OK, indigo_agent_guider(INDIGO_DRIVER_SHUTDOWN, NULL));
+	ASSERT_EQ_INT(1, stream_releases);
 	ASSERT_EQ_INT(INDIGO_OK, indigo_stop());
 }
 
@@ -159,6 +178,7 @@ int main(void) {
 		{ "five attach detach cycles release each MKGP reset allocation", reset_property_lifecycle },
 		{ "AO fitted axes accept inclusive perpendicular boundaries", ao_axis_angle_boundaries },
 		{ "detach releases the master dark and its defect map", detach_releases_dark_master },
+		{ "detach releases a pending stream frame", detach_releases_stream_frame },
 		{ "master dark median, defect map and file name", dark_master_analysis_and_file_name }
 	};
 	int result = indigo_run_tests("Guider Agent lifecycle and calibration", cases, sizeof(cases) / sizeof(cases[0]));

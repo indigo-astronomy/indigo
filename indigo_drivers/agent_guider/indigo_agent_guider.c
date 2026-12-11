@@ -25,7 +25,7 @@
  \file indigo_agent_guider.c
  */
 
-#define DRIVER_VERSION 0x03000046
+#define DRIVER_VERSION 0x03000047
 #define DRIVER_NAME	"indigo_agent_guider"
 
 #include <stdlib.h>
@@ -216,6 +216,7 @@
 #define AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+51)
 #define AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+52)
 #define AGENT_GUIDER_SETTINGS_DARK_FRAMES_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+53)
+#define AGENT_GUIDER_SETTINGS_STREAM_SKIP_FRAMES_ITEM	(AGENT_GUIDER_SETTINGS_PROPERTY->items+54)
 
 #define AGENT_GUIDER_SETTINGS_AO_ANGLE_ITEM_NAME	"AO_ANGLE"
 #define AGENT_GUIDER_SETTINGS_AO_SCALE_RA_ITEM_NAME	"AO_SCALE_RA"
@@ -292,6 +293,7 @@
 #define AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+34)
 #define AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+35)
 #define AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+36)
+#define AGENT_GUIDER_STATS_SKIPPED_FRAMES_ITEM	(AGENT_GUIDER_STATS_PROPERTY->items+37)
 
 #define AGENT_GUIDER_STATS_AO_CORR_RA_ITEM_NAME	"AO_CORR_RA"
 #define AGENT_GUIDER_STATS_AO_CORR_DEC_ITEM_NAME	"AO_CORR_DEC"
@@ -334,11 +336,13 @@
 #define AGENT_GUIDER_USE_INCLUDE_FOR_DONUTS_ITEM			(AGENT_PROCESS_FEATURES_PROPERTY->items+7)
 #define AGENT_GUIDER_SUBTRACT_DARK_ITEM							(AGENT_PROCESS_FEATURES_PROPERTY->items+8)
 #define AGENT_GUIDER_USE_DARK_DEFECT_MAP_ITEM				(AGENT_PROCESS_FEATURES_PROPERTY->items+9)
+#define AGENT_GUIDER_USE_STREAMING_ITEM							(AGENT_PROCESS_FEATURES_PROPERTY->items+10)
 
 #define IS_DITHERING (AGENT_GUIDER_STATS_DITHERING_ITEM->number.value != 0)
 #define NOT_DITHERING (AGENT_GUIDER_STATS_DITHERING_ITEM->number.value == 0)
 
 #define BUSY_TIMEOUT 5
+#define STREAM_FRAME_TIMEOUT 10               /* s beyond the exposure without a stream frame after which the stream is restarted once, then the capture fails */
 
 #define DARK_DEFECT_SIGMA (5.0)                /* a master dark pixel above its median by this many robust standard deviations is a defect */
 #define DARK_TEMPERATURE_TOLERANCE (2.0)       /* temperature difference (°C) from the master dark that is warned about */
@@ -493,6 +497,29 @@ typedef struct {
 	pthread_mutex_t dark_mutex;                          /* serialises loading and replacing the master, see dark_prepare() */
 	guider_dark dark_attempt;                            /* settings the last load without force was tried for, no pixels */
 	indigo_timer *dark_preload_timer;
+	pthread_mutex_t stream_process_mutex;                /* held by a process that may stream until its stream is stopped, see stream_process() */
+	pthread_mutex_t stream_control_mutex;                /* serialises starting and stopping the stream */
+	pthread_mutex_t stream_mutex;                        /* guards the stream slot below, filled by stream_store_frame() */
+	pthread_cond_t stream_cond;                          /* broadcast on every stream frame and CCD_STREAMING update */
+	bool stream_active;                                  /* the agent started CCD_STREAMING and has not stopped it */
+	int stream_state;                                    /* last CCD_STREAMING state, -1 = none since the stream was requested */
+	void *stream_image;                                  /* latest stream frame not yet taken, NULL when taken */
+	long stream_image_size;
+	char stream_url[INDIGO_VALUE_SIZE];                  /* its URL, used for remote cameras that send no BLOB value */
+	unsigned long stream_seq;                            /* stream frames received since attach */
+	unsigned long stream_used_seq;                       /* last frame taken by stream_capture_frame() */
+	double stream_gate_time;                             /* frames arriving before this indigo_monotonic_time() are stale, 0 = no gate */
+	unsigned long stream_gate_seq;                       /* first frame that passed the gate, 0 = none yet */
+	int stream_gate_skip;                                /* frames after stream_gate_seq that are skipped too */
+	double stream_exposure, stream_frame[4];             /* geometry the stream was started with */
+	int stream_bin_x, stream_bin_y;
+	char stream_mode[INDIGO_NAME_SIZE];
+	bool stream_limit_changed;                           /* CCD_STREAMING_SETTINGS.UPDATE_LIMIT set to 0 by the agent */
+	double stream_saved_limit;
+	bool stream_enabled;                                 /* USE_STREAMING as the running process read it at its start */
+	bool stream_fallback;                                /* the camera has no CCD_STREAMING, the process uses single exposures */
+	double stream_fp_ao_ra, stream_fp_ao_dec, stream_fp_dither_x, stream_fp_dither_y, stream_fp_bump_end; /* correction fingerprint, see stream_correction() */
+	bool stream_fp_bump_active;
 } guider_agent_private_data;
 
 static char default_log_path[PATH_MAX] = { 0 };
@@ -1440,10 +1467,388 @@ static void dark_apply(indigo_device *device) {
 	}
 }
 
-/* Every frame a process analyses comes from here: the master dark or defect map is applied to the agent's copy of the
-   received frame, the camera's CCD_IMAGE stays as the camera sent it. */
+// -------------------------------------------------------------------------------- Stream acquisition (USE_STREAMING)
+
+static bool validate_include_region(indigo_device *device, bool force);
+
+typedef enum {
+	STREAM_STARTED,
+	STREAM_UNAVAILABLE,
+	STREAM_FAILED
+} stream_start_result;
+
+/* Called from agent_update_property() for every update of the agent's copy of a camera property: a CCD_STREAMING update is
+   recorded and wakes the waiting worker, an OK CCD_IMAGE is kept in the stream slot while the agent streams. Only the latest
+   frame is kept, a frame the worker has not taken yet is overwritten, so frames never queue up. True when the frame went to
+   the slot and the single exposure hand-off must not see it. */
+static bool stream_store_frame(indigo_device *device, indigo_property *property) {
+	bool stored = false;
+	if (!strcmp(property->name, CCD_STREAMING_PROPERTY_NAME)) {
+		pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_mutex);
+		DEVICE_PRIVATE_DATA->stream_state = property->state;
+		pthread_cond_broadcast(&DEVICE_PRIVATE_DATA->stream_cond);
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	} else if (!strcmp(property->name, CCD_IMAGE_PROPERTY_NAME) && property->state == INDIGO_OK_STATE) {
+		pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_mutex);
+		if (DEVICE_PRIVATE_DATA->stream_active) {
+			indigo_item *item = property->items;
+			INDIGO_COPY_VALUE(DEVICE_PRIVATE_DATA->stream_url, item->blob.url);
+			if (item->blob.value) {
+				DEVICE_PRIVATE_DATA->stream_image = indigo_safe_realloc(DEVICE_PRIVATE_DATA->stream_image, item->blob.size);
+				memcpy(DEVICE_PRIVATE_DATA->stream_image, item->blob.value, item->blob.size);
+				DEVICE_PRIVATE_DATA->stream_image_size = item->blob.size;
+			} else {
+				indigo_safe_free(DEVICE_PRIVATE_DATA->stream_image);
+				DEVICE_PRIVATE_DATA->stream_image = NULL;
+				DEVICE_PRIVATE_DATA->stream_image_size = 0;
+			}
+			DEVICE_PRIVATE_DATA->stream_seq++;
+			if (DEVICE_PRIVATE_DATA->stream_gate_time > 0 && DEVICE_PRIVATE_DATA->stream_gate_seq == 0 && indigo_monotonic_time() >= DEVICE_PRIVATE_DATA->stream_gate_time) {
+				DEVICE_PRIVATE_DATA->stream_gate_seq = DEVICE_PRIVATE_DATA->stream_seq;
+			}
+			pthread_cond_broadcast(&DEVICE_PRIVATE_DATA->stream_cond);
+			stored = true;
+		}
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	}
+	return stored;
+}
+
+/* Frames are streamed in the guiding phase of AO and BOTH outputs and in PREVIEW, when USE_STREAMING was on at the start of
+   the process; GUIDER output, PREVIEW_1, calibration and dark capture use single exposures. */
+static bool stream_wanted(indigo_device *device) {
+	if (!DEVICE_PRIVATE_DATA->stream_enabled) {
+		return false;
+	}
+	if (AGENT_GUIDER_START_PREVIEW_ITEM->sw.value) {
+		return true;
+	}
+	return (AGENT_GUIDER_START_GUIDING_ITEM->sw.value || AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value) && AGENT_GUIDER_STATS_PHASE_ITEM->number.value == INDIGO_GUIDER_PHASE_GUIDING && (DEVICE_PRIVATE_DATA->outputs & OUTPUT_AO);
+}
+
+/* The selected CCD_MODE item, empty for a camera without CCD_MODE */
+static void stream_mode(indigo_device *device, char *mode) {
+	*mode = 0;
+	indigo_property *property = camera_property(device, CCD_MODE_PROPERTY_NAME);
+	for (int i = 0; property != NULL && i < property->count; i++) {
+		if (property->items[i].sw.value) {
+			INDIGO_COPY_NAME(mode, property->items[i].name);
+		}
+	}
+}
+
+/* The camera's CCD_FRAME, CCD_BIN and CCD_MODE as the camera published them; the snooped frame[] is not used, it keeps the
+   frame to restore while the agent selects a subframe. */
+static void stream_geometry(indigo_device *device, double *frame, int *bin_x, int *bin_y, char *mode) {
+	static const char *names[] = { CCD_FRAME_LEFT_ITEM_NAME, CCD_FRAME_TOP_ITEM_NAME, CCD_FRAME_WIDTH_ITEM_NAME, CCD_FRAME_HEIGHT_ITEM_NAME };
+	for (int i = 0; i < 4; i++) {
+		frame[i] = 0;
+		camera_number(device, CCD_FRAME_PROPERTY_NAME, names[i], frame + i);
+	}
+	double bin;
+	*bin_x = camera_number(device, CCD_BIN_PROPERTY_NAME, CCD_BIN_HORIZONTAL_ITEM_NAME, &bin) ? (int)bin : 1;
+	*bin_y = camera_number(device, CCD_BIN_PROPERTY_NAME, CCD_BIN_VERTICAL_ITEM_NAME, &bin) ? (int)bin : 1;
+	stream_mode(device, mode);
+}
+
+/* True when the guiding exposure, CCD_FRAME, CCD_BIN or CCD_MODE differ from what the running stream was started with */
+static bool stream_geometry_changed(indigo_device *device) {
+	double frame[4];
+	int bin_x, bin_y;
+	char mode[INDIGO_NAME_SIZE];
+	stream_geometry(device, frame, &bin_x, &bin_y, mode);
+	return DEVICE_PRIVATE_DATA->stream_exposure != AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM->number.target || memcmp(DEVICE_PRIVATE_DATA->stream_frame, frame, sizeof(frame)) || DEVICE_PRIVATE_DATA->stream_bin_x != bin_x || DEVICE_PRIVATE_DATA->stream_bin_y != bin_y || strcmp(DEVICE_PRIVATE_DATA->stream_mode, mode);
+}
+
+/* Reads the state the guiding code keeps about its corrections: the confirmed AO displacement, the dithering target and the
+   mount offload pulse. True when a correction completed since the previous call; AO moves are synchronous, so it is complete
+   when the next frame is requested. */
+static bool stream_correction(indigo_device *device) {
+	bool correction = DEVICE_PRIVATE_DATA->stream_fp_ao_ra != DEVICE_PRIVATE_DATA->ao_offset_ra || DEVICE_PRIVATE_DATA->stream_fp_ao_dec != DEVICE_PRIVATE_DATA->ao_offset_dec;
+	correction = correction || DEVICE_PRIVATE_DATA->stream_fp_dither_x != AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value || DEVICE_PRIVATE_DATA->stream_fp_dither_y != AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value;
+	correction = correction || (DEVICE_PRIVATE_DATA->stream_fp_bump_active && !DEVICE_PRIVATE_DATA->bump_active) || (!DEVICE_PRIVATE_DATA->bump_active && DEVICE_PRIVATE_DATA->stream_fp_bump_end != DEVICE_PRIVATE_DATA->bump_end);
+	DEVICE_PRIVATE_DATA->stream_fp_ao_ra = DEVICE_PRIVATE_DATA->ao_offset_ra;
+	DEVICE_PRIVATE_DATA->stream_fp_ao_dec = DEVICE_PRIVATE_DATA->ao_offset_dec;
+	DEVICE_PRIVATE_DATA->stream_fp_dither_x = AGENT_GUIDER_DITHERING_OFFSETS_X_ITEM->number.value;
+	DEVICE_PRIVATE_DATA->stream_fp_dither_y = AGENT_GUIDER_DITHERING_OFFSETS_Y_ITEM->number.value;
+	DEVICE_PRIVATE_DATA->stream_fp_bump_active = DEVICE_PRIVATE_DATA->bump_active;
+	DEVICE_PRIVATE_DATA->stream_fp_bump_end = DEVICE_PRIVATE_DATA->bump_end;
+	return correction;
+}
+
+/* From now on only frames that arrive one exposure later, and then the skip frames after the first of them, are used. */
+static void stream_set_gate(indigo_device *device, int skip) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	DEVICE_PRIVATE_DATA->stream_gate_time = indigo_monotonic_time() + AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM->number.target;
+	DEVICE_PRIVATE_DATA->stream_gate_seq = 0;
+	DEVICE_PRIVATE_DATA->stream_gate_skip = skip;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+}
+
+/* Stops the stream the agent started with CCD_ABORT_EXPOSURE. Returns at once when no stream runs. UPDATE_LIMIT stays at 0 for
+   a restart within the process, stream_restore_limit() restores it when the process ends. */
+static void stream_stop(indigo_device *device) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_control_mutex);
+	if (DEVICE_PRIVATE_DATA->stream_active) {
+		if (DEVICE_PRIVATE_DATA->stream_state == INDIGO_BUSY_STATE && camera_property(device, CCD_STREAMING_PROPERTY_NAME) != NULL) {
+			indigo_change_switch_property_1(FILTER_DEVICE_CONTEXT->client, device->name, CCD_ABORT_EXPOSURE_PROPERTY_NAME, CCD_ABORT_EXPOSURE_ITEM_NAME, true);
+			for (int i = 0; i < BUSY_TIMEOUT * 1000 && DEVICE_PRIVATE_DATA->stream_state == INDIGO_BUSY_STATE && camera_property(device, CCD_STREAMING_PROPERTY_NAME) != NULL; i++) {
+				indigo_usleep(1000);
+			}
+		}
+		pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_mutex);
+		DEVICE_PRIVATE_DATA->stream_active = false;
+		indigo_safe_free(DEVICE_PRIVATE_DATA->stream_image);
+		DEVICE_PRIVATE_DATA->stream_image = NULL;
+		DEVICE_PRIVATE_DATA->stream_image_size = 0;
+		pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_control_mutex);
+}
+
+/* Restores the CCD_STREAMING_SETTINGS.UPDATE_LIMIT saved by the first stream_start() of the process, once, at its end. */
+static void stream_restore_limit(indigo_device *device) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_control_mutex);
+	if (DEVICE_PRIVATE_DATA->stream_limit_changed && camera_property(device, CCD_STREAMING_SETTINGS_PROPERTY_NAME) != NULL) {
+		indigo_change_number_property_1(FILTER_DEVICE_CONTEXT->client, device->name, CCD_STREAMING_SETTINGS_PROPERTY_NAME, CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME, DEVICE_PRIVATE_DATA->stream_saved_limit);
+	}
+	DEVICE_PRIVATE_DATA->stream_limit_changed = false;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_control_mutex);
+}
+
+/* Starts CCD_STREAMING with the guiding exposure and unlimited count, after setting CCD_STREAMING_SETTINGS.UPDATE_LIMIT to 0
+   so the camera does not withhold frames. Frames of an earlier stream are never used. */
+static stream_start_result stream_start(indigo_device *device) {
+	indigo_property *streaming = camera_property(device, CCD_STREAMING_PROPERTY_NAME);
+	if (streaming == NULL || streaming->hidden || streaming->perm == INDIGO_RO_PERM) {
+		return STREAM_UNAVAILABLE;
+	}
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_control_mutex);
+	indigo_property *settings = camera_property(device, CCD_STREAMING_SETTINGS_PROPERTY_NAME);
+	double limit = 0;
+	// the user's value is saved by the first start of the process only: after a restart the cached value may still be the 0
+	// this agent set, and the restore waits for the end of the process
+	if (settings != NULL && settings->perm != INDIGO_RO_PERM && !DEVICE_PRIVATE_DATA->stream_limit_changed && camera_number(device, CCD_STREAMING_SETTINGS_PROPERTY_NAME, CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME, &limit) && limit != 0) {
+		DEVICE_PRIVATE_DATA->stream_saved_limit = limit;
+		DEVICE_PRIVATE_DATA->stream_limit_changed = true;
+	}
+	if (settings != NULL && settings->perm != INDIGO_RO_PERM && DEVICE_PRIVATE_DATA->stream_limit_changed) {
+		indigo_change_number_property_1(FILTER_DEVICE_CONTEXT->client, device->name, CCD_STREAMING_SETTINGS_PROPERTY_NAME, CCD_STREAMING_SETTINGS_UPDATE_LIMIT_ITEM_NAME, 0);
+	}
+	DEVICE_PRIVATE_DATA->stream_exposure = AGENT_GUIDER_SETTINGS_EXPOSURE_ITEM->number.target;
+	stream_geometry(device, DEVICE_PRIVATE_DATA->stream_frame, &DEVICE_PRIVATE_DATA->stream_bin_x, &DEVICE_PRIVATE_DATA->stream_bin_y, DEVICE_PRIVATE_DATA->stream_mode);
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	DEVICE_PRIVATE_DATA->stream_active = true;
+	DEVICE_PRIVATE_DATA->stream_state = -1;
+	DEVICE_PRIVATE_DATA->stream_used_seq = DEVICE_PRIVATE_DATA->stream_seq;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	stream_set_gate(device, 0);
+	static const char *names[] = { CCD_STREAMING_EXPOSURE_ITEM_NAME, CCD_STREAMING_COUNT_ITEM_NAME };
+	double values[] = { DEVICE_PRIVATE_DATA->stream_exposure, -1 };
+	indigo_change_number_property(FILTER_DEVICE_CONTEXT->client, device->name, CCD_STREAMING_PROPERTY_NAME, 2, names, values);
+	for (int i = 0; i < BUSY_TIMEOUT * 1000 && DEVICE_PRIVATE_DATA->stream_state != INDIGO_BUSY_STATE && !capture_aborted(device); i++) {
+		indigo_usleep(1000);
+	}
+	bool started = DEVICE_PRIVATE_DATA->stream_state == INDIGO_BUSY_STATE;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_control_mutex);
+	if (!started) {
+		stream_stop(device);
+		if (!capture_aborted(device)) {
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "CCD_STREAMING didn't become busy in %d second(s)", BUSY_TIMEOUT);
+			indigo_send_message(device, ALERT_PROPERTY, "Camera stream failed to start");
+		}
+		return STREAM_FAILED;
+	}
+	stream_correction(device);
+	return STREAM_STARTED;
+}
+
+/* The checks of capture_single_frame() for the frame stream_capture_frame() put into last_image. */
+static bool stream_validate_frame(indigo_device *device) {
+	indigo_raw_header *header = (indigo_raw_header *)(DEVICE_PRIVATE_DATA->last_image);
+	if (header == NULL || DEVICE_PRIVATE_DATA->last_image_size < (long)sizeof(indigo_raw_header)) {
+		indigo_send_message(device, ALERT_PROPERTY, "Incomplete RAW image header");
+		return false;
+	}
+	size_t bytes_per_pixel;
+	switch (header->signature) {
+		case INDIGO_RAW_MONO8: bytes_per_pixel = 1; break;
+		case INDIGO_RAW_MONO16: bytes_per_pixel = 2; break;
+		case INDIGO_RAW_RGB24: bytes_per_pixel = 3; break;
+		case INDIGO_RAW_RGB48: bytes_per_pixel = 6; break;
+		default:
+			indigo_send_message(device, ALERT_PROPERTY, "RAW image not received");
+			return false;
+	}
+	if (header->width == 0 || header->height == 0 || header->width > INT_MAX / bytes_per_pixel || header->height > INT_MAX / bytes_per_pixel / header->width || DEVICE_PRIVATE_DATA->last_image_size > INT_MAX) {
+		indigo_send_message(device, ALERT_PROPERTY, "Invalid RAW image dimensions or size");
+		return false;
+	}
+	size_t pixel_bytes = (size_t)header->width * header->height * bytes_per_pixel;
+	if (pixel_bytes > (size_t)DEVICE_PRIVATE_DATA->last_image_size - sizeof(indigo_raw_header)) {
+		indigo_send_message(device, ALERT_PROPERTY, "Incomplete RAW image pixels");
+		return false;
+	}
+	DEVICE_PRIVATE_DATA->last_width = header->width;
+	DEVICE_PRIVATE_DATA->last_height = header->height;
+	if (indigo_is_bayered_image(header, DEVICE_PRIVATE_DATA->last_image_size)) {
+		INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Bayered image detected, equalizing channels");
+		indigo_equalize_bayer_channels(header->signature, (char *)header + sizeof(indigo_raw_header), header->width, header->height);
+	}
+	return true;
+}
+
+/* Waits for a stream frame that passes the gate: the newest frame not used yet, or after a correction a frame that arrived one
+   exposure after the request plus STREAM_SKIP_FRAMES further frames. A camera that sends no frame for the exposure plus
+   STREAM_FRAME_TIMEOUT gets one stream restart. */
+static bool stream_wait_frame(indigo_device *device) {
+	double deadline = indigo_monotonic_time() + DEVICE_PRIVATE_DATA->stream_exposure + STREAM_FRAME_TIMEOUT;
+	bool restarted = false;
+	const char *failure = NULL;
+	void *image = NULL;
+	long image_size = 0;
+	char url[INDIGO_VALUE_SIZE] = { 0 };
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	while (true) {
+		unsigned long seq = DEVICE_PRIVATE_DATA->stream_seq;
+		bool gate_passed = DEVICE_PRIVATE_DATA->stream_gate_time == 0 || (DEVICE_PRIVATE_DATA->stream_gate_seq != 0 && seq >= DEVICE_PRIVATE_DATA->stream_gate_seq + DEVICE_PRIVATE_DATA->stream_gate_skip);
+		if (seq > DEVICE_PRIVATE_DATA->stream_used_seq && gate_passed) {
+			// every frame of this stream between the previous frame used and this one was discarded after a correction or
+			// replaced in the slot by a newer one before the worker took it
+			AGENT_GUIDER_STATS_SKIPPED_FRAMES_ITEM->number.value += seq - DEVICE_PRIVATE_DATA->stream_used_seq - 1;
+			image = DEVICE_PRIVATE_DATA->stream_image;
+			image_size = DEVICE_PRIVATE_DATA->stream_image_size;
+			INDIGO_COPY_VALUE(url, DEVICE_PRIVATE_DATA->stream_url);
+			DEVICE_PRIVATE_DATA->stream_image = NULL;
+			DEVICE_PRIVATE_DATA->stream_image_size = 0;
+			DEVICE_PRIVATE_DATA->stream_used_seq = seq;
+			DEVICE_PRIVATE_DATA->stream_gate_time = 0;
+			break;
+		}
+		if (capture_aborted(device)) {
+			failure = "";
+			break;
+		}
+		if (DEVICE_PRIVATE_DATA->stream_state != INDIGO_BUSY_STATE || !DEVICE_PRIVATE_DATA->has_camera || camera_property(device, CCD_STREAMING_PROPERTY_NAME) == NULL) {
+			failure = "Camera stream ended";
+			break;
+		}
+		if (indigo_monotonic_time() > deadline) {
+			if (restarted) {
+				failure = "No frame from the camera stream";
+				break;
+			}
+			pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "No stream frame in %g s, restarting the stream", DEVICE_PRIVATE_DATA->stream_exposure + STREAM_FRAME_TIMEOUT);
+			stream_stop(device);
+			bool started = stream_start(device) == STREAM_STARTED;
+			pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_mutex);
+			if (!started) {
+				failure = capture_aborted(device) ? "" : "Camera stream ended";
+				break;
+			}
+			restarted = true;
+			deadline = indigo_monotonic_time() + DEVICE_PRIVATE_DATA->stream_exposure + STREAM_FRAME_TIMEOUT;
+			continue;
+		}
+		// the default condition variable clock is the wall clock (gettimeofday() as in get_log_timestamp()); the 100 ms step only
+		// bounds how often the conditions above are checked, all deadlines use indigo_monotonic_time()
+		struct timeval now;
+		gettimeofday(&now, NULL);
+		struct timespec until = { now.tv_sec, (now.tv_usec + 100000) * 1000L };
+		if (until.tv_nsec >= 1000000000L) {
+			until.tv_sec++;
+			until.tv_nsec -= 1000000000L;
+		}
+		pthread_cond_timedwait(&DEVICE_PRIVATE_DATA->stream_cond, &DEVICE_PRIVATE_DATA->stream_mutex, &until);
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_mutex);
+	if (failure != NULL) {
+		stream_stop(device);
+		if (*failure) {
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "%s", failure);
+			indigo_send_message(device, ALERT_PROPERTY, "%s", failure);
+		}
+		return false;
+	}
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->last_image_mutex);
+	indigo_safe_free(DEVICE_PRIVATE_DATA->last_image);
+	DEVICE_PRIVATE_DATA->last_image = image;
+	DEVICE_PRIVATE_DATA->last_image_size = image_size;
+	if (image == NULL) {
+		// a remote camera sends the URL only; the newest one is downloaded, intermediate frames are skipped
+		if (!indigo_download_blob(url, &DEVICE_PRIVATE_DATA->last_image, &DEVICE_PRIVATE_DATA->last_image_size, NULL)) {
+			pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->last_image_mutex);
+			indigo_send_message(device, ALERT_PROPERTY, "Image download failed");
+			return false;
+		}
+	}
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->last_image_mutex);
+	if (!stream_validate_frame(device)) {
+		return false;
+	}
+	if (validate_include_region(device, false)) {
+		indigo_update_property(device, AGENT_GUIDER_SELECTION_PROPERTY, NULL);
+	}
+	return true;
+}
+
+/* The stream path of capture_frame(): the stream is started on first use and restarted when the exposure, frame, binning or
+   mode changed; a camera without CCD_STREAMING falls back to single exposures for the rest of the process. */
+static bool stream_capture_frame(indigo_device *device) {
+	if (DEVICE_PRIVATE_DATA->stream_fallback) {
+		return capture_single_frame(device);
+	}
+	if (capture_aborted(device)) {
+		return false;
+	}
+	if (DEVICE_PRIVATE_DATA->stream_active && stream_geometry_changed(device)) {
+		stream_stop(device);
+	}
+	if (!DEVICE_PRIVATE_DATA->stream_active) {
+		if (!DEVICE_PRIVATE_DATA->has_camera) {
+			// a camera that disconnected has no CCD_STREAMING either, that is no reason to fall back to single exposures
+			return false;
+		}
+		stream_start_result result = stream_start(device);
+		if (result == STREAM_UNAVAILABLE) {
+			DEVICE_PRIVATE_DATA->stream_fallback = true;
+			indigo_send_message(device, BUSY_PROPERTY, "The camera has no CCD_STREAMING, using single exposures");
+			return capture_single_frame(device);
+		}
+		if (result == STREAM_FAILED) {
+			return false;
+		}
+	}
+	if (stream_correction(device) && !AGENT_GUIDER_START_PREVIEW_ITEM->sw.value) {
+		stream_set_gate(device, (int)AGENT_GUIDER_SETTINGS_STREAM_SKIP_FRAMES_ITEM->number.value);
+	}
+	return stream_wait_frame(device);
+}
+
+/* PREVIEW, GUIDING and CALIBRATION_AND_GUIDING run through here: USE_STREAMING is read once at the start, a change applies to
+   the next process, and the stream is stopped when the process function returns. */
+static void stream_process(indigo_device *device, void (*process)(indigo_device *device)) {
+	pthread_mutex_lock(&DEVICE_PRIVATE_DATA->stream_process_mutex);
+	DEVICE_PRIVATE_DATA->stream_enabled = AGENT_GUIDER_USE_STREAMING_ITEM->sw.value;
+	DEVICE_PRIVATE_DATA->stream_fallback = false;
+	process(device);
+	stream_stop(device);
+	stream_restore_limit(device);
+	DEVICE_PRIVATE_DATA->stream_enabled = false;
+	pthread_mutex_unlock(&DEVICE_PRIVATE_DATA->stream_process_mutex);
+}
+
+/* Every frame a process analyses comes from here: it comes from the camera stream or from a single exposure, and the master
+   dark or defect map is applied to the agent's copy of the received frame, the camera's CCD_IMAGE stays as the camera sent it. */
 static bool capture_frame(indigo_device *device) {
-	bool result = capture_single_frame(device);
+	bool result;
+	if (stream_wanted(device)) {
+		result = stream_capture_frame(device);
+	} else {
+		stream_stop(device);
+		result = capture_single_frame(device);
+	}
 	// dark_mutex keeps a background load by dark_preload() from replacing the master while it is applied; capture_single_frame()
 	// has released last_image_mutex and no start worker holds dark_mutex while its process runs
 	if (result && (AGENT_GUIDER_SUBTRACT_DARK_ITEM->sw.value || AGENT_GUIDER_USE_DARK_DEFECT_MAP_ITEM->sw.value)) {
@@ -4380,6 +4785,18 @@ static void guide_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = false;
 }
 
+static void preview_process_stream(indigo_device *device) {
+	stream_process(device, preview_process);
+}
+
+static void calibrate_and_guide_process_stream(indigo_device *device) {
+	stream_process(device, calibrate_and_guide_process);
+}
+
+static void guide_process_stream(indigo_device *device) {
+	stream_process(device, guide_process);
+}
+
 static void find_stars_process(indigo_device *device) {
 	FILTER_DEVICE_CONTEXT->running_process = true;
 	int upload_mode = indigo_save_switch_state(device, CCD_UPLOAD_MODE_PROPERTY_NAME, CCD_UPLOAD_MODE_CLIENT_ITEM_NAME);
@@ -4582,13 +4999,13 @@ static void dark_checked_start(indigo_device *device) {
 	} else if (AGENT_GUIDER_START_PREVIEW_1_ITEM->sw.value) {
 		preview_1_process(device);
 	} else if (AGENT_GUIDER_START_PREVIEW_ITEM->sw.value) {
-		preview_process(device);
+		preview_process_stream(device);
 	} else if (AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value) {
 		calibrate_process(device);
 	} else if (AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value) {
-		calibrate_and_guide_process(device);
+		calibrate_and_guide_process_stream(device);
 	} else if (AGENT_GUIDER_START_GUIDING_ITEM->sw.value) {
-		guide_process(device);
+		guide_process_stream(device);
 	}
 }
 
@@ -4875,7 +5292,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		}
 		indigo_init_switch_item(AGENT_ABORT_PROCESS_ITEM, AGENT_ABORT_PROCESS_ITEM_NAME, "Abort", false);
 
-		AGENT_PROCESS_FEATURES_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_PROCESS_FEATURES_PROPERTY_NAME, "Agent", "Process features", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 10);
+		AGENT_PROCESS_FEATURES_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_PROCESS_FEATURES_PROPERTY_NAME, "Agent", "Process features", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ANY_OF_MANY_RULE, 11);
 		if (AGENT_PROCESS_FEATURES_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -4889,6 +5306,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_switch_item(AGENT_GUIDER_USE_INCLUDE_FOR_DONUTS_ITEM, AGENT_GUIDER_USE_INCLUDE_FOR_DONUTS_ITEM_NAME, "Use include region for DONUTS", false);
 		indigo_init_switch_item(AGENT_GUIDER_SUBTRACT_DARK_ITEM, AGENT_GUIDER_SUBTRACT_DARK_ITEM_NAME, "Subtract dark frame", false);
 		indigo_init_switch_item(AGENT_GUIDER_USE_DARK_DEFECT_MAP_ITEM, AGENT_GUIDER_USE_DARK_DEFECT_MAP_ITEM_NAME, "Use dark frame as defect map", false);
+		indigo_init_switch_item(AGENT_GUIDER_USE_STREAMING_ITEM, AGENT_GUIDER_USE_STREAMING_ITEM_NAME, "Guide from camera stream", false);
 		//------------------------------------------------------------------------------- Mount orientation
 		AGENT_GUIDER_MOUNT_COORDINATES_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_MOUNT_COORDINATES_PROPERTY_NAME, "Agent", "Telescope coordinates", INDIGO_OK_STATE, INDIGO_RW_PERM, 3);
 		if (AGENT_GUIDER_MOUNT_COORDINATES_PROPERTY == NULL) {
@@ -4899,7 +5317,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(AGENT_GUIDER_MOUNT_COORDINATES_SOP_ITEM, AGENT_GUIDER_MOUNT_COORDINATES_SOP_ITEM_NAME, "Side of Pier (-1=E, 1=W, 0=undef)", -1, 1, 1, 0);
 		DEVICE_PRIVATE_DATA->cos_dec = 1; /* default dec is 0 until set */
 		// -------------------------------------------------------------------------------- Guiding settings
-		AGENT_GUIDER_SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_SETTINGS_PROPERTY_NAME, "Agent", "Settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 54);
+		AGENT_GUIDER_SETTINGS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_SETTINGS_PROPERTY_NAME, "Agent", "Settings", INDIGO_OK_STATE, INDIGO_RW_PERM, 55);
 		if (AGENT_GUIDER_SETTINGS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -4957,6 +5375,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM, AGENT_GUIDER_SETTINGS_AO_MIN_ERROR_ITEM_NAME, "AO min error (px)", 0, 5, 0.05, 0.1);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM, AGENT_GUIDER_SETTINGS_AO_BUMP_THRESHOLD_ITEM_NAME, "AO bump threshold (% of travel)", 5, 95, 5, 50);
 		indigo_init_number_item(AGENT_GUIDER_SETTINGS_DARK_FRAMES_ITEM, AGENT_GUIDER_SETTINGS_DARK_FRAMES_ITEM_NAME, "Dark frames", 1, 100, 1, 10);
+		indigo_init_number_item(AGENT_GUIDER_SETTINGS_STREAM_SKIP_FRAMES_ITEM, AGENT_GUIDER_SETTINGS_STREAM_SKIP_FRAMES_ITEM_NAME, "Frames skipped after correction", 0, 10, 1, 1);
 		// -------------------------------------------------------------------------------- FLIP_REVERSE_DEC
 		AGENT_GUIDER_FLIP_REVERSES_DEC_PROPERTY = indigo_init_switch_property(NULL, device->name, AGENT_GUIDER_FLIP_REVERSES_DEC_PROPERTY_NAME, "Agent", "Reverse Dec speed after meridian flip", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 2);
 		if (AGENT_GUIDER_FLIP_REVERSES_DEC_PROPERTY == NULL) {
@@ -5001,7 +5420,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		}
 		AGENT_GUIDER_SELECTION_PROPERTY->count = 14;
 		// -------------------------------------------------------------------------------- Guiding stats
-		AGENT_GUIDER_STATS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_STATS_PROPERTY_NAME, "Agent", "Statistics", INDIGO_OK_STATE, INDIGO_RO_PERM, 37);
+		AGENT_GUIDER_STATS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_GUIDER_STATS_PROPERTY_NAME, "Agent", "Statistics", INDIGO_OK_STATE, INDIGO_RO_PERM, 38);
 		if (AGENT_GUIDER_STATS_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
@@ -5042,6 +5461,7 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM, AGENT_GUIDER_STATS_AO_OFFSET_DEC_ITEM_NAME, "AO offset Dec (units)", -10000, 10000, 0, 0);
 		indigo_init_number_item(AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM, AGENT_GUIDER_STATS_AO_TRAVEL_RA_ITEM_NAME, "AO travel used RA (%)", 0, 100, 0, 0);
 		indigo_init_number_item(AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM, AGENT_GUIDER_STATS_AO_TRAVEL_DEC_ITEM_NAME, "AO travel used Dec (%)", 0, 100, 0, 0);
+		indigo_init_number_item(AGENT_GUIDER_STATS_SKIPPED_FRAMES_ITEM, AGENT_GUIDER_STATS_SKIPPED_FRAMES_ITEM_NAME, "Stream frames skipped", 0, 0xFFFFFFFF, 0, 0);
 		// -------------------------------------------------------------------------------- Logging
 		AGENT_GUIDER_LOG_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_GUIDER_LOG_PROPERTY_NAME, "Agent", "Logging", INDIGO_OK_STATE, INDIGO_RW_PERM, 2);
 		if (AGENT_GUIDER_LOG_PROPERTY == NULL) {
@@ -5090,6 +5510,10 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->last_image_mutex, NULL);
 		pthread_mutex_init(&DEVICE_PRIVATE_DATA->dark_mutex, NULL);
+		pthread_mutex_init(&DEVICE_PRIVATE_DATA->stream_process_mutex, NULL);
+		pthread_mutex_init(&DEVICE_PRIVATE_DATA->stream_control_mutex, NULL);
+		pthread_mutex_init(&DEVICE_PRIVATE_DATA->stream_mutex, NULL);
+		pthread_cond_init(&DEVICE_PRIVATE_DATA->stream_cond, NULL);
 		indigo_load_properties(device, false);
 		indigo_set_timer(device, DARK_PRELOAD_PERIOD, dark_preload, &DEVICE_PRIVATE_DATA->dark_preload_timer);
 		INDIGO_DEVICE_ATTACH_LOG(DRIVER_NAME, device->name);
@@ -5429,6 +5853,7 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 			if (!AGENT_GUIDER_START_CAPTURE_DARK_ITEM->sw.value) {
 				DEVICE_PRIVATE_DATA->dark_cover_requested = false;
 			}
+			AGENT_GUIDER_STATS_SKIPPED_FRAMES_ITEM->number.value = 0;
 			if (AGENT_RESET_ITEM->sw.value) {
 				factory_reset(device);
 				AGENT_RESET_ITEM->sw.value = false;
@@ -5446,13 +5871,13 @@ static indigo_result agent_change_property(indigo_device *device, indigo_client 
 				} else if (AGENT_GUIDER_START_PREVIEW_1_ITEM->sw.value) {
 					indigo_set_timer(device, 0, preview_1_process, NULL);
 				} else if (AGENT_GUIDER_START_PREVIEW_ITEM->sw.value) {
-					indigo_set_timer(device, 0, preview_process, NULL);
+					indigo_set_timer(device, 0, preview_process_stream, NULL);
 				} else if (AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value) {
 					indigo_set_timer(device, 0, calibrate_process, NULL);
 				} else if (AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value) {
-					indigo_set_timer(device, 0, calibrate_and_guide_process, NULL);
+					indigo_set_timer(device, 0, calibrate_and_guide_process_stream, NULL);
 				} else if (AGENT_GUIDER_START_GUIDING_ITEM->sw.value) {
-					indigo_set_timer(device, 0, guide_process, NULL);
+					indigo_set_timer(device, 0, guide_process_stream, NULL);
 				}
 			} else {
 				AGENT_GUIDER_START_PREVIEW_1_ITEM->sw.value = AGENT_GUIDER_START_PREVIEW_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_ITEM->sw.value = AGENT_GUIDER_START_CALIBRATION_AND_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_GUIDING_ITEM->sw.value = AGENT_GUIDER_START_CAPTURE_DARK_ITEM->sw.value = false;
@@ -5647,6 +6072,12 @@ static indigo_result agent_device_detach(indigo_device *device) {
 	DEVICE_PRIVATE_DATA->last_image_size = 0;
 	dark_free(&DEVICE_PRIVATE_DATA->dark);
 	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->dark_mutex);
+	indigo_safe_free(DEVICE_PRIVATE_DATA->stream_image);
+	DEVICE_PRIVATE_DATA->stream_image = NULL;
+	pthread_cond_destroy(&DEVICE_PRIVATE_DATA->stream_cond);
+	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->stream_mutex);
+	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->stream_control_mutex);
+	pthread_mutex_destroy(&DEVICE_PRIVATE_DATA->stream_process_mutex);
 	indigo_gp_guider_destroy(DEVICE_PRIVATE_DATA->ppec_ra.model);
 	DEVICE_PRIVATE_DATA->ppec_ra.model = NULL;
 	indigo_gp_guider_destroy(DEVICE_PRIVATE_DATA->mkgp_ra.model);
@@ -5692,6 +6123,9 @@ static indigo_result agent_define_property(indigo_client *client, indigo_device 
 }
 
 static indigo_result agent_update_property(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	if (device == FILTER_CLIENT_CONTEXT->device && stream_store_frame(device, property)) {
+		return indigo_filter_update_property(client, device, property, message);
+	}
 	if (device == FILTER_CLIENT_CONTEXT->device) {
 		if (!strcmp(property->name, CCD_IMAGE_PROPERTY_NAME)) {
 			if (property->state == INDIGO_OK_STATE) {
