@@ -58,6 +58,21 @@ typedef enum {
 
 #define PROCESS_STATE_COUNT				6
 
+// the value of AGENT_SCHEDULER_CURRENT.STATE, SCHEDULER.md "Scheduler state"
+typedef enum {
+	SCHEDULER_IDLE = 0,
+	SCHEDULER_STARTING,
+	SCHEDULER_RUNNING,
+	SCHEDULER_HOOK,
+	SCHEDULER_STOPPING,
+	SCHEDULER_PAUSED,
+	SCHEDULER_UNSAFE_HOLD,
+	SCHEDULER_STANDBY,
+	SCHEDULER_WAITING
+} scheduler_current_state;
+
+#define CURRENT_STATE_COUNT				9
+
 /** A row of the run phase transition table: the phases it applies to as a mask of 1 << phase, the stop reasons of a STOPPING phase it applies to as a mask of 1 << reason (0 when from has no STOPPING), the new phase and the stop reasons it may have when it is STOPPING (0 otherwise).
  */
 typedef struct {
@@ -100,6 +115,12 @@ extern bool scheduler_process_transition_listed(scheduler_process_state from, sc
 /** The process state of a scheduler: stopped when not started, else a requested stop (automatic or not), else the hold, else running.
  */
 extern scheduler_process_state scheduler_process_state_of(bool started, bool stop_requested, bool automatic_stop, hold_kind hold);
+
+extern const char *scheduler_current_state_names[CURRENT_STATE_COUNT];
+
+/** The scheduler state of the process state, the pause, the run in progress, whether the Scripting Agent with Sequencer.js is there and the standby; the first that applies of IDLE, STOPPING, PAUSED, STARTING, RUNNING or HOOK, UNSAFE_HOLD, STANDBY and WAITING.
+ */
+extern scheduler_current_state scheduler_current_state_of(scheduler_process_state process, bool paused, run_phase phase, run_kind kind, bool scripting_ready, bool standby);
 
 #if defined(__GNUC__)
 #pragma GCC visibility pop

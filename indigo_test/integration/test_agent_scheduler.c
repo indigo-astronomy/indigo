@@ -751,6 +751,25 @@ static bool wait_reason(const char *text, double timeout) {
 	return false;
 }
 
+// waits until the STATE item of AGENT_SCHEDULER_CURRENT has the given value
+static bool wait_current_state(const char *state, double timeout) {
+	char value[INDIGO_VALUE_SIZE] = "";
+	for (double t = 0; t < timeout; t += 0.01) {
+		indigo_property *property = snapshot(AGENT_SCHEDULER_CURRENT_PROPERTY_NAME);
+		if (property) {
+			indigo_item *item = indigo_get_item(property, AGENT_SCHEDULER_CURRENT_STATE_ITEM_NAME);
+			strcpy(value, item ? indigo_get_text_item_value(item) : "");
+			indigo_release_property(property);
+			if (!strcmp(value, state)) {
+				return true;
+			}
+		}
+		indigo_usleep(10000);
+	}
+	fprintf(stderr, "Timeout waiting for STATE '%s', STATE is '%s'\n", state, value);
+	return false;
+}
+
 // -------------------------------------------------------------------------------- Requests
 
 static bool change_text(const char *name, const char *item, const char *value, indigo_property_state expected, char *message) {
@@ -2086,9 +2105,14 @@ static void window_wait_and_expiry(void) {
 	ASSERT_TRUE(wait_next_run_reason("Window", 5));
 	indigo_property *current = snapshot(AGENT_SCHEDULER_CURRENT_PROPERTY_NAME);
 	REQUIRE(current != NULL);
-	ASSERT_EQ_INT(2, current->count);
+	ASSERT_EQ_INT(3, current->count);
 	ASSERT_STREQ(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME, current->items[0].name);
 	ASSERT_STREQ(AGENT_SCHEDULER_CURRENT_REASON_ITEM_NAME, current->items[1].name);
+	ASSERT_STREQ(AGENT_SCHEDULER_CURRENT_STATE_ITEM_NAME, current->items[2].name);
+	ASSERT_STREQ("Scheduler state", current->items[2].label);
+	// nothing runs while the planned run waits for its window
+	ASSERT_STREQ("", indigo_get_text_item_value(current->items + 0));
+	ASSERT_STREQ("WAITING", indigo_get_text_item_value(current->items + 2));
 	indigo_release_property(current);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Window'"));
 	ASSERT_TRUE(wait_message("Starting task 'Window'", 1, (double)(open - time(NULL)) + 5));
@@ -2283,11 +2307,20 @@ static void urgent_submitted_while_stopped(void) {
 static void stop_lets_the_task_finish(void) {
 	REQUIRE(upload("// @task Finish\n" BODY_WAIT(2)));
 	REQUIRE(upload("// @task Next\n// @priority low\n" BODY_WAIT(1)));
+	ASSERT_TRUE(wait_current_state("IDLE", 1));
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_task_state("Finish", "RUNNING", 15));
+	// STATE comes with CURRENT, which names the running task
+	ASSERT_TRUE(wait_current_state("RUNNING", 5));
+	ASSERT_TRUE(wait_current("#1.1 Finish", 1));
 	REQUIRE(control(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME));
+	// the graceful stop waits for the running task
+	ASSERT_TRUE(wait_current_state("STOPPING", 5));
+	ASSERT_TRUE(wait_current("#1.1 Finish", 1));
 	ASSERT_TRUE(wait_task_state("Finish", "DONE", 10));
 	ASSERT_TRUE(wait_scheduler_state(INDIGO_OK_STATE, 5));
+	ASSERT_TRUE(wait_current_state("IDLE", 5));
+	ASSERT_TRUE(wait_current("", 1));
 	indigo_usleep(1500000);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Next'"));
 }
@@ -7555,9 +7588,14 @@ static void unsafe_hold_aborts_a_running_task(void) {
 	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 5));
 	ASSERT_TRUE(wait_message("Task 'Work' aborted by unsafe conditions, it will be retried", 1, 10));
 	ASSERT_TRUE(atomic_load(&guider_aborts) >= 1);
+	// the unsafe hook runs during the hold
+	ASSERT_TRUE(wait_current_state("HOOK", 10));
+	ASSERT_TRUE(wait_current("#1.1 Secure", 1));
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
 	ASSERT_TRUE(message_position("Task 'Work' aborted") < message_position("Starting hook 'Secure'"));
 	ASSERT_TRUE(wait_reason("unsafe conditions", 5));
+	ASSERT_TRUE(wait_current_state("UNSAFE_HOLD", 5));
+	ASSERT_TRUE(wait_current("", 1));
 	ASSERT_TRUE(history_matches("Work #1", 0, "KIND=task;PRIORITY=normal 50;STATE=UNSAFE;REPEAT=0/1;QUALITY=-;REASON=unsafe conditions"));
 	// the run used no retry and had no retry delay
 	ASSERT_TRUE(wait_task_state("Work", "QUEUED", 5));
@@ -7943,6 +7981,8 @@ static void safe_hook_is_skipped_by_day(void) {
 	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
 	set_safety(INDIGO_OK_STATE);
 	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends, the scheduler continues in standby", 1, 10));
+	ASSERT_TRUE(wait_current_state("STANDBY", 5));
+	ASSERT_TRUE(wait_current("", 1));
 	// the night start hook prepares the equipment at dusk
 	ASSERT_TRUE(wait_message("Hook 'Evening' completed", 1, 120));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 15));
@@ -9314,6 +9354,7 @@ static void missing_embedded_library_is_told_once_per_appearance(void) {
 	ASSERT_TRUE(wait_remote_loads(1, 5));
 	ASSERT_TRUE(wait_message(LIBRARY_MISSING_MESSAGE, 1, 5));
 	ASSERT_TRUE(wait_reason("loading Sequencer.js", 5));
+	ASSERT_TRUE(wait_current_state("STARTING", 1));
 	// the retry is not told again
 	ASSERT_TRUE(wait_remote_loads(2, 35));
 	indigo_usleep(1000000);
@@ -10109,6 +10150,8 @@ static void pause_and_resume_a_running_task(void) {
 	ASSERT_STREQ("Scheduler paused", message);
 	ASSERT_TRUE(wait_scripting_pause(true, 5));
 	ASSERT_TRUE(wait_reason("paused", 5));
+	ASSERT_TRUE(wait_current_state("PAUSED", 5));
+	ASSERT_TRUE(wait_current("#1.1 Work", 1));
 	ASSERT_TRUE(wait_task("Work", "STATE=RUNNING;REASON=paused", 5));
 	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
 	ASSERT_STREQ("The scheduler is already paused", message);
@@ -10120,6 +10163,7 @@ static void pause_and_resume_a_running_task(void) {
 	REQUIRE(pause_scheduler(false, INDIGO_OK_STATE, message));
 	ASSERT_STREQ("Scheduler resumed", message);
 	ASSERT_TRUE(wait_scripting_pause(false, 5));
+	ASSERT_TRUE(wait_current_state("RUNNING", 5));
 	ASSERT_TRUE(wait_message("Task 'Work' completed", 1, 10));
 	ASSERT_TRUE(wait_message("Task 'Next' completed", 1, 15));
 	ASSERT_EQ_INT(1, count_messages("Starting task 'Work'"));
@@ -10134,9 +10178,11 @@ static void pause_while_waiting_starts_nothing(void) {
 	char message[INDIGO_VALUE_SIZE];
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	ASSERT_TRUE(wait_reason("no tasks", 5));
+	ASSERT_TRUE(wait_current_state("WAITING", 1));
 	REQUIRE(pause_scheduler(true, INDIGO_BUSY_STATE, message));
 	ASSERT_STREQ("Scheduler paused", message);
 	ASSERT_TRUE(wait_reason("paused", 5));
+	ASSERT_TRUE(wait_current_state("PAUSED", 1));
 	REQUIRE(upload("// @task Work\n" BODY_WAIT(1)));
 	indigo_usleep(3000000);
 	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));

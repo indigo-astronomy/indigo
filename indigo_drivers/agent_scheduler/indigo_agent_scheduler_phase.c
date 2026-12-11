@@ -122,3 +122,28 @@ scheduler_process_state scheduler_process_state_of(bool started, bool stop_reque
 	}
 	return hold == HOLD_RUN ? PROCESS_HOLD_RUN : PROCESS_RUNNING;
 }
+
+const char *scheduler_current_state_names[CURRENT_STATE_COUNT] = { "IDLE", "STARTING", "RUNNING", "HOOK", "STOPPING", "PAUSED", "UNSAFE_HOLD", "STANDBY", "WAITING" };
+
+// a stop requested waits for the running task or runs the shutdown hook; the waits for the Scripting Agent and Sequencer.js precede the start of every run
+scheduler_current_state scheduler_current_state_of(scheduler_process_state process, bool paused, run_phase phase, run_kind kind, bool scripting_ready, bool standby) {
+	if (process == PROCESS_STOPPED) {
+		return SCHEDULER_IDLE;
+	}
+	if (phase == RUN_STOPPING || process == PROCESS_STOP_REQUESTED || process == PROCESS_AUTOMATIC_STOP) {
+		return SCHEDULER_STOPPING;
+	}
+	if (paused) {
+		return SCHEDULER_PAUSED;
+	}
+	if (phase == RUN_STARTING || (phase == RUN_IDLE && !scripting_ready)) {
+		return SCHEDULER_STARTING;
+	}
+	if (phase == RUN_RUNNING) {
+		return kind == RUN_TASK ? SCHEDULER_RUNNING : SCHEDULER_HOOK;
+	}
+	if (process == PROCESS_HOLD_START || process == PROCESS_HOLD_RUN) {
+		return SCHEDULER_UNSAFE_HOLD;
+	}
+	return standby ? SCHEDULER_STANDBY : SCHEDULER_WAITING;
+}

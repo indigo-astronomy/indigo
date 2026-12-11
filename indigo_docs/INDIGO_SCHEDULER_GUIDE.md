@@ -1542,6 +1542,21 @@ Its items count the tasks:
 |---|---|
 | `CURRENT` | The run in progress, its run ID and the task or hook name, for example `#12.2 Orion Nebula`; empty when none runs |
 | `REASON` | Why nothing runs now. When the tasks only wait for their constraints, or `VISIBILITY` waits for a better time, it names the next planned run and its start time, or says `no task can run tonight`; why each task waits is in the task list |
+| `STATE` | What the scheduler does now, one fixed value from the table below, for clients that should not read the free text of `REASON` |
+
+`STATE` is the first of these values that applies:
+
+| `STATE` | Meaning |
+|---|---|
+| `IDLE` | The scheduler is not started: stopped, aborted or never started |
+| `STOPPING` | The scheduler stops (`GRACEFUL_STOP`, `ABORT` or after all tasks finished) and waits for the running task or runs the `SHUTDOWN` hook, or a running sequence is being stopped, by `ABORT`, an urgent task, the unsafe hold or the delete of the running task |
+| `PAUSED` | `AGENT_PAUSE_PROCESS` pauses the scheduler |
+| `STARTING` | A task or hook is being started, or the start waits for the Scripting Agent or for `Sequencer.js` to load |
+| `RUNNING` | A task or an urgent task runs |
+| `HOOK` | A hook task runs |
+| `UNSAFE_HOLD` | The unsafe hold, also a `START` waiting for safe conditions, and nothing runs |
+| `STANDBY` | Started, nothing runs and the equipment is in [standby](#hook-rules): after the `IDLE` or `NIGHT_END` hook, or after an unsafe hold that ended without the `SAFE` hook |
+| `WAITING` | Started and nothing runs otherwise: no task is ready, a planned run waits for its time, another sequence is running, a duration is being estimated |
 
 `AGENT_SCHEDULER_TASK_PROGRESS` says how far the running task or hook has come. Its one item, `PROGRESS`, is the time since the run started, without the time the scheduler was paused, as a whole percentage of the run's expected duration, the `DURATION` of the task list. It is Busy while a run is in progress and Ok with 0 when nothing runs, and it is updated only when the percentage changes.
 
@@ -1550,7 +1565,7 @@ The progress is only as good as the task's duration estimate or measurement: it 
 ```
 indigo_prop_tool get_state "Scheduler Agent.AGENT_SCHEDULER_STATE"
 indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_STATE.DONE;FAILED;URGENT_DONE;URGENT_FAILED;TOTAL"
-indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_CURRENT.CURRENT;REASON"
+indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_CURRENT.CURRENT;REASON;STATE"
 indigo_prop_tool get "Scheduler Agent.AGENT_SCHEDULER_TASK_PROGRESS.PROGRESS"
 ```
 
@@ -1824,7 +1839,7 @@ All properties belong to the device "Scheduler Agent".
 | `AGENT_START_PROCESS` | switch | `START`, `GRACEFUL_STOP` | Start the scheduler, or stop it after the running task. Busy while the scheduler runs |
 | `AGENT_ABORT_PROCESS` | switch | `ABORT` | Abort the running task and stop the scheduler. Busy until the scheduler has stopped |
 | `AGENT_SCHEDULER_STATE` | number | `DONE`, `FAILED`, `URGENT_DONE`, `URGENT_FAILED`, `TOTAL` | Scheduler state and task counters |
-| `AGENT_SCHEDULER_CURRENT` | text | `CURRENT`, `REASON` | What runs now, by run ID and name, and why nothing runs |
+| `AGENT_SCHEDULER_CURRENT` | text | `CURRENT`, `REASON`, `STATE` | What runs now, by run ID and name, why nothing runs, and the scheduler state as a fixed value, see [Scheduler state](#scheduler-state) |
 | `AGENT_SCHEDULER_TASK_PROGRESS` | number, read-only | `PROGRESS` | The progress of the running task or hook |
 | `AGENT_SCHEDULER_TASKS` | text, read-only | `HEADER`, one per task | The task list, see [Views](#views) |
 | `AGENT_SCHEDULER_PLAN` | text, read-only | `HEADER`, `NIGHT`, `ENTRIES` | The night plan |

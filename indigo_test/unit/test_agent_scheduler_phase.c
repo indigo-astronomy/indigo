@@ -21,7 +21,8 @@
 // The run phase and process transition tables of the Scheduler Agent: every row well formed, the tables equal to the
 // transitions of the design (a task or hook run: idle, starting, running, stopping with its reason; the process:
 // stopped, running, the two holds, a requested and an automatic stop), every state reachable and the stopped state
-// reachable from every state, and the process state derived from the flags of the agent.
+// reachable from every state, the process state derived from the flags of the agent, and the scheduler state of
+// AGENT_SCHEDULER_CURRENT.STATE derived from the process state, the pause, the run, the Scripting Agent and the standby.
 
 #include <stdbool.h>
 
@@ -210,6 +211,59 @@ static void test_process_state_of_the_flags(void) {
 	}
 }
 
+// the scheduler state as the ticket lists it: IDLE, STOPPING, PAUSED, the run in progress, UNSAFE_HOLD, STANDBY, WAITING, the first that applies
+static const char *expected_current_state(scheduler_process_state process, bool paused, run_phase phase, run_kind kind, bool scripting_ready, bool standby) {
+	if (process == PROCESS_STOPPED) {
+		return "IDLE";
+	}
+	if (phase == RUN_STOPPING || process == PROCESS_STOP_REQUESTED || process == PROCESS_AUTOMATIC_STOP) {
+		return "STOPPING";
+	}
+	if (paused) {
+		return "PAUSED";
+	}
+	if (phase == RUN_STARTING) {
+		return "STARTING";
+	}
+	if (phase == RUN_RUNNING) {
+		return kind == RUN_TASK ? "RUNNING" : "HOOK";
+	}
+	// nothing runs: the start of a run waits for the Scripting Agent and Sequencer.js
+	if (!scripting_ready) {
+		return "STARTING";
+	}
+	if (process == PROCESS_HOLD_START || process == PROCESS_HOLD_RUN) {
+		return "UNSAFE_HOLD";
+	}
+	return standby ? "STANDBY" : "WAITING";
+}
+
+static void test_current_state_of_the_inputs(void) {
+	unsigned reached = 0;
+	for (int process = 0; process < PROCESS_STATE_COUNT; process++) {
+		for (int phase = 0; phase < RUN_PHASE_COUNT; phase++) {
+			for (int kind = 0; kind < RUN_KIND_COUNT; kind++) {
+				for (int flags = 0; flags < 8; flags++) {
+					bool paused = flags & 1, ready = flags & 2, standby = flags & 4;
+					scheduler_current_state state = scheduler_current_state_of((scheduler_process_state)process, paused, (run_phase)phase, (run_kind)kind, ready, standby);
+					ASSERT_TRUE((unsigned)state < CURRENT_STATE_COUNT);
+					ASSERT_STREQ(expected_current_state((scheduler_process_state)process, paused, (run_phase)phase, (run_kind)kind, ready, standby), (unsigned)state < CURRENT_STATE_COUNT ? scheduler_current_state_names[state] : "");
+					reached |= BIT(state);
+				}
+			}
+		}
+	}
+	ASSERT_EQ_INT((int)(BIT(CURRENT_STATE_COUNT) - 1), (int)reached);
+	// examples: a hook during the hold, the shutdown hook of a stop, a task held by the pause, the standby after the hold
+	ASSERT_EQ_INT(SCHEDULER_HOOK, scheduler_current_state_of(PROCESS_HOLD_RUN, false, RUN_RUNNING, RUN_UNSAFE_HOOK, true, false));
+	ASSERT_EQ_INT(SCHEDULER_STOPPING, scheduler_current_state_of(PROCESS_STOP_REQUESTED, false, RUN_RUNNING, RUN_SHUTDOWN_HOOK, true, false));
+	ASSERT_EQ_INT(SCHEDULER_PAUSED, scheduler_current_state_of(PROCESS_RUNNING, true, RUN_RUNNING, RUN_TASK, true, false));
+	ASSERT_EQ_INT(SCHEDULER_UNSAFE_HOLD, scheduler_current_state_of(PROCESS_HOLD_START, false, RUN_IDLE, RUN_TASK, true, true));
+	ASSERT_EQ_INT(SCHEDULER_STANDBY, scheduler_current_state_of(PROCESS_RUNNING, false, RUN_IDLE, RUN_TASK, true, true));
+	ASSERT_EQ_INT(SCHEDULER_STARTING, scheduler_current_state_of(PROCESS_HOLD_RUN, false, RUN_IDLE, RUN_TASK, false, false));
+	ASSERT_EQ_INT(SCHEDULER_IDLE, scheduler_current_state_of(PROCESS_STOPPED, true, RUN_STOPPING, RUN_TASK, false, true));
+}
+
 int main(void) {
 	indigo_test_case cases[] = {
 		{ "phase_rows_are_well_formed", test_phase_rows_are_well_formed },
@@ -220,6 +274,7 @@ int main(void) {
 		{ "process_table_is_the_design", test_process_table_is_the_design },
 		{ "process_states_are_reachable", test_process_states_are_reachable },
 		{ "process_state_of_the_flags", test_process_state_of_the_flags },
+		{ "current_state_of_the_inputs", test_current_state_of_the_inputs },
 	};
 	return indigo_run_tests("test_agent_scheduler_phase", cases, sizeof(cases) / sizeof(cases[0]));
 }

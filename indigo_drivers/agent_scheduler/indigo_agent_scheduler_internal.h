@@ -109,6 +109,7 @@
 #define CURRENT_PROPERTY					(PRIVATE_DATA->current_property)
 #define CURRENT_CURRENT_ITEM			(CURRENT_PROPERTY->items + 0)
 #define CURRENT_REASON_ITEM				(CURRENT_PROPERTY->items + 1)
+#define CURRENT_STATE_ITEM				(CURRENT_PROPERTY->items + 2)
 #define TASK_PROGRESS_PROPERTY		(PRIVATE_DATA->task_progress_property)
 #define TASK_PROGRESS_PROGRESS_ITEM	(TASK_PROGRESS_PROPERTY->items + 0)
 #define SETTINGS_PROPERTY					(PRIVATE_DATA->settings_property)

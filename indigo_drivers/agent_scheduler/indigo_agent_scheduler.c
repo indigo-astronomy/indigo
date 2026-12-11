@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000051
+#define DRIVER_VERSION 0x03000052
 
 #include "indigo_agent_scheduler_internal.h"
 
@@ -213,12 +213,13 @@ static indigo_result agent_device_attach(indigo_device *device) {
 		indigo_init_number_item(STATE_URGENT_FAILED_ITEM, AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME, "Urgent failed or expired", 0, MAX_URGENT_COUNT, 1, 0);
 		indigo_init_number_item(STATE_TOTAL_ITEM, AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME, "Total", 0, MAX_TASKS, 1, 0);
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_CURRENT
-		CURRENT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_CURRENT_PROPERTY_NAME, SCHEDULER_GROUP, "Current task", INDIGO_OK_STATE, INDIGO_RO_PERM, 2);
+		CURRENT_PROPERTY = indigo_init_text_property(NULL, device->name, AGENT_SCHEDULER_CURRENT_PROPERTY_NAME, SCHEDULER_GROUP, "Current task", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
 		if (CURRENT_PROPERTY == NULL) {
 			return INDIGO_FAILED;
 		}
 		indigo_init_text_item(CURRENT_CURRENT_ITEM, AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME, "Running task", "");
 		indigo_init_text_item(CURRENT_REASON_ITEM, AGENT_SCHEDULER_CURRENT_REASON_ITEM_NAME, "Waiting because", "");
+		indigo_init_text_item(CURRENT_STATE_ITEM, AGENT_SCHEDULER_CURRENT_STATE_ITEM_NAME, "Scheduler state", "IDLE");
 		// -------------------------------------------------------------------------------- AGENT_SCHEDULER_TASK_PROGRESS
 		TASK_PROGRESS_PROPERTY = indigo_init_number_property(NULL, device->name, AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME, SCHEDULER_GROUP, "Task progress", INDIGO_OK_STATE, INDIGO_RO_PERM, 1);
 		if (TASK_PROGRESS_PROPERTY == NULL) {
