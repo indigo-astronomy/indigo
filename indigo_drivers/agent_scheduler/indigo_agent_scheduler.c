@@ -25,7 +25,7 @@
  \file indigo_agent_scheduler.c
  */
 
-#define DRIVER_VERSION 0x03000050
+#define DRIVER_VERSION 0x03000051
 
 #include "indigo_agent_scheduler_internal.h"
 

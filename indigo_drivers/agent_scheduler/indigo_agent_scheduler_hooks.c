@@ -307,7 +307,8 @@ static bool end_hold(indigo_device *device, time_t now) {
 	const scheduler_night *night = PRIVATE_DATA->nights.valid ? indigo_scheduler_night_at(&PRIVATE_DATA->nights, now) : NULL;
 	// without a site there is no night, the whole time counts as night
 	bool in_night = !PRIVATE_DATA->nights.valid || night != NULL;
-	bool has_work = slot >= 0 || (night != NULL && PRIVATE_DATA->plan_first_run > 0 && PRIVATE_DATA->plan_first_run < night->end);
+	// a planned run counts when it starts before the night ends; the night without a site does not end, the plan reaches 24 hours ahead
+	bool has_work = slot >= 0 || (in_night && PRIVATE_DATA->plan_first_run > 0 && (night == NULL || PRIVATE_DATA->plan_first_run < night->end));
 	if (in_night && has_work) {
 		int safe = hook_slot(device, HOOKS_SAFE_ITEM);
 		if (safe >= 0) {

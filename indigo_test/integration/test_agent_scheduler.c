@@ -7976,6 +7976,51 @@ static void safe_hook_is_skipped_without_work(void) {
 	ASSERT_EQ_INT(0, count_messages("Starting hook 'Reopen'"));
 }
 
+// without a site the whole time counts as night: the task aborted by the hold is work, the safe hook prepares before it starts again
+static void safe_hook_runs_without_a_site(void) {
+	indigo_delete_property(&mount_standin, site_property, NULL);
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Reopen\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Work\n" BODY_WAIT(30)));
+	REQUIRE(set_safety_hooks("Secure", "Reopen"));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(start_with_work_running());
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Task 'Work' aborted by unsafe conditions, it will be retried", 1, 10));
+	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
+	set_safety(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Starting task 'Work'", 2, 15));
+	ASSERT_TRUE(message_position("Hook 'Reopen' completed") >= 0);
+	ASSERT_TRUE(message_position("Hook 'Reopen' completed") < message_position_last("Starting task 'Work'"));
+	ASSERT_EQ_INT(0, count_messages("continues in standby"));
+	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
+}
+
+// without a site the whole time counts as night: with no running task, a run planned within the plan is work, the safe hook prepares for it
+static void safe_hook_runs_without_a_site_for_a_planned_run(void) {
+	char start[32], text[256];
+	indigo_delete_property(&mount_standin, site_property, NULL);
+	utc(minute_ahead(120), start);
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Secure\n" BODY_WAIT(1)));
+	REQUIRE(upload("// @task Reopen\n" BODY_WAIT(1)));
+	snprintf(text, sizeof(text), "// @task Work\n// @window %s ..\n" BODY_WAIT(1), start);
+	REQUIRE(upload(text));
+	REQUIRE(set_safety_hooks("Secure", "Reopen"));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	indigo_usleep(2000000);
+	set_safety(INDIGO_ALERT_STATE);
+	ASSERT_TRUE(wait_message("Hook 'Secure' completed", 1, 15));
+	set_safety(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Hook 'Reopen' completed", 1, 15));
+	ASSERT_EQ_INT(1, count_messages("Safe conditions, the unsafe hold ends"));
+	ASSERT_EQ_INT(0, count_messages("continues in standby"));
+	// the window has not opened yet
+	ASSERT_EQ_INT(0, count_messages("Starting task 'Work'"));
+}
+
 static void failed_unsafe_hook_stops_the_scheduler(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
 	REQUIRE(upload("// @task Bad secure\n" THROWING_BODY("roof jammed")));
@@ -10864,6 +10909,8 @@ static const indigo_test_case cases[] = {
 	{ "safe_hook_runs_at_night_with_work", safe_hook_runs_at_night_with_work },
 	{ "safe_hook_is_skipped_by_day", safe_hook_is_skipped_by_day },
 	{ "safe_hook_is_skipped_without_work", safe_hook_is_skipped_without_work },
+	{ "safe_hook_runs_without_a_site", safe_hook_runs_without_a_site },
+	{ "safe_hook_runs_without_a_site_for_a_planned_run", safe_hook_runs_without_a_site_for_a_planned_run },
 	{ "failed_unsafe_hook_stops_the_scheduler", failed_unsafe_hook_stops_the_scheduler },
 	{ "failed_safe_hook_stops_the_scheduler", failed_safe_hook_stops_the_scheduler },
 	{ "missing_unsafe_hook_is_reported", missing_unsafe_hook_is_reported },
