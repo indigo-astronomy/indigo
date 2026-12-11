@@ -1,0 +1,448 @@
+{
+  "schema_version": 1,
+  "ticket_id": "d1b593ae-97dd-474e-b808-3de396a7fc9d",
+  "revision": 19,
+  "title": "indigo_agent_scheduler: AGENT_SCHEDULER_CURRENT.STATE added, a fixed scheduler state for clients instead of parsing REASON",
+  "description": "Clients can tell the Scheduler's mode only coarsely: AGENT_SCHEDULER_STATE stays Busy through waiting, running, hooks, pause, the unsafe hold and standby, and AGENT_SCHEDULER_CURRENT.REASON is free text. The unsafe hold is visible only as REASON text and standby is not exposed at all. The Planner Agent has AGENT_PLANNER_STATUS.PHASE for this.\n\nAdd a third, read-only item STATE to AGENT_SCHEDULER_CURRENT (after CURRENT and REASON, so the item indices of CURRENT and REASON stay), label 'Scheduler state', holding exactly one of these fixed values:\n- IDLE: the scheduler is not started (stopped, aborted or never started)\n- STARTING: a task or hook run is being started (RUN_STARTING, also waiting for the Scripting Agent or loading Sequencer.js)\n- RUNNING: a task (or an urgent task) runs\n- HOOK: a hook task runs (any run_kind other than RUN_TASK)\n- STOPPING: the running sequence is being stopped (RUN_STOPPING), or GRACEFUL_STOP waits for the running task\n- PAUSED: AGENT_PAUSE_PROCESS pauses the scheduler\n- UNSAFE_HOLD: the unsafe hold (HOLD_START or HOLD_RUN) and no run is in progress\n- STANDBY: started, nothing runs, and the equipment is in standby (PRIVATE_DATA->standby)\n- WAITING: started and nothing runs otherwise (no task ready, waiting for a planned run, another sequence is running, estimating, ...)\nPrecedence when several apply: IDLE, then STOPPING, then PAUSED, then STARTING/RUNNING/HOOK for a run in progress, then UNSAFE_HOLD, then STANDBY, then WAITING. Derive the value from the existing internal state (phase, run kind, process_state(), paused, standby); do not add a parallel state machine. Publish it in update_current() together with CURRENT and REASON, only when one of the three changes.\n\nDocumentation: INDIGO_SCHEDULER_GUIDE.md property table and the Scheduler state section, indigo_docs/PROPERTIES.md (new item), and the agent's own doc if it lists the items. Bump the driver version. Tests: extend the scheduler integration tests under indigo_test/ to check STATE for idle, waiting, running a task, running a hook, paused, unsafe hold, standby and stopping, plus that CURRENT and REASON are unchanged.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T09:47:17.300818Z",
+  "status": "closed",
+  "branch": "ticket/d1b593ae-97dd-474e-b808-3de396a7fc9d",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "4155123a-046b-49c2-9326-c9272a22476f",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T09:47:32.553299Z",
+          "last_activity_at": "2026-12-11T10:07:50.244174Z",
+          "ended_at": "2026-12-11T10:07:50.244174Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 1217690.875,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T09:47:32.553299Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Ticket branch ticket/d1b593ae-97dd-474e-b808-3de396a7fc9d"
+        },
+        {
+          "at": "2026-12-11T10:07:50.244174Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 1217690.875,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "66410323-e9d6-4b16-9c9d-c3b6e6d07ee2",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f3a993ef-9137-4b8a-bc38-9301c36ea52e",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T10:07:50.244233Z",
+          "last_activity_at": "2026-12-11T10:15:15.631145Z",
+          "ended_at": "2026-12-11T10:15:15.631145Z",
+          "outcome": {
+            "summary": "Pass. update_current() (publish.c:702-721) is the only writer of AGENT_SCHEDULER_CURRENT and runs at the end of every scheduler_pass() via publish_views(); passes run on every request, on the 0.5 s tick (which is always requeued) and on queue_pass, so STATE follows changes of phase, kind, process state, pause and standby within the same pass and changes of Scripting Agent/Sequencer.js presence (client callbacks, observe.c) within one tick; no stale path found. Inputs are read on the device handler thread; the observed flags are read under observed->mutex and the items are set under property_mutex like CURRENT/REASON. Value set and precedence match the ticket; the deviations are documented in SCHEDULER.md, the guide and PROPERTIES.md and are sensible: STOPPING also covers STOP_REQUESTED/AUTOMATIC_STOP with the SHUTDOWN hook running, and STARTING (phase.c:164) applies whenever the phase is IDLE and the Scripting Agent or Sequencer.js is missing, ahead of UNSAFE_HOLD/STANDBY/WAITING, mirroring the REASON order (idle_scripting_missing/idle_library_missing precede idle_hold in exec.c:1483). Minor, non-blocking: STATE reads presence fresh at each pass while REASON is set only at idle checks throttled by IDLE_CHECK_INTERVAL (exec.c:1343), so right after the Scripting Agent appears or disappears STATE and REASON can disagree for up to one check interval. Unit test enumerates all inputs and reaches every value; integration cases cover IDLE, WAITING, RUNNING, HOOK, STOPPING, PAUSED, UNSAFE_HOLD, STANDBY and STARTING with CURRENT alongside, and item order/label. Reviewer reran the 7 touched test_agent_scheduler cases individually: all passed. Docs, PROPERTIES.md, indigo_names.h and DRIVER_VERSION 0x03000052 updated; formatting clean (git diff --check).",
+            "recorded_by": "human/Rumen G.Bogdanovski",
+            "source": "human_report"
+          },
+          "duration_ms": 445386.912,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T10:07:50.244233Z",
+          "status": "running",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T10:15:15.631145Z",
+          "status": "succeeded",
+          "actor": "human/Rumen G.Bogdanovski",
+          "reason": "Pass. update_current() (publish.c:702-721) is the only writer of AGENT_SCHEDULER_CURRENT and runs at the end of every scheduler_pass() via publish_views(); passes run on every request, on the 0.5 s tick (which is always requeued) and on queue_pass, so STATE follows changes of phase, kind, process state, pause and standby within the same pass and changes of Scripting Agent/Sequencer.js presence (client callbacks, observe.c) within one tick; no stale path found. Inputs are read on the device handler thread; the observed flags are read under observed->mutex and the items are set under property_mutex like CURRENT/REASON. Value set and precedence match the ticket; the deviations are documented in SCHEDULER.md, the guide and PROPERTIES.md and are sensible: STOPPING also covers STOP_REQUESTED/AUTOMATIC_STOP with the SHUTDOWN hook running, and STARTING (phase.c:164) applies whenever the phase is IDLE and the Scripting Agent or Sequencer.js is missing, ahead of UNSAFE_HOLD/STANDBY/WAITING, mirroring the REASON order (idle_scripting_missing/idle_library_missing precede idle_hold in exec.c:1483). Minor, non-blocking: STATE reads presence fresh at each pass while REASON is set only at idle checks throttled by IDLE_CHECK_INTERVAL (exec.c:1343), so right after the Scripting Agent appears or disappears STATE and REASON can disagree for up to one check interval. Unit test enumerates all inputs and reaches every value; integration cases cover IDLE, WAITING, RUNNING, HOOK, STOPPING, PAUSED, UNSAFE_HOLD, STANDBY and STARTING with CURRENT alongside, and item order/label. Reviewer reran the 7 touched test_agent_scheduler cases individually: all passed. Docs, PROPERTIES.md, indigo_names.h and DRIVER_VERSION 0x03000052 updated; formatting clean (git diff --check)."
+        }
+      ],
+      "result": {
+        "summary": "Pass. update_current() (publish.c:702-721) is the only writer of AGENT_SCHEDULER_CURRENT and runs at the end of every scheduler_pass() via publish_views(); passes run on every request, on the 0.5 s tick (which is always requeued) and on queue_pass, so STATE follows changes of phase, kind, process state, pause and standby within the same pass and changes of Scripting Agent/Sequencer.js presence (client callbacks, observe.c) within one tick; no stale path found. Inputs are read on the device handler thread; the observed flags are read under observed->mutex and the items are set under property_mutex like CURRENT/REASON. Value set and precedence match the ticket; the deviations are documented in SCHEDULER.md, the guide and PROPERTIES.md and are sensible: STOPPING also covers STOP_REQUESTED/AUTOMATIC_STOP with the SHUTDOWN hook running, and STARTING (phase.c:164) applies whenever the phase is IDLE and the Scripting Agent or Sequencer.js is missing, ahead of UNSAFE_HOLD/STANDBY/WAITING, mirroring the REASON order (idle_scripting_missing/idle_library_missing precede idle_hold in exec.c:1483). Minor, non-blocking: STATE reads presence fresh at each pass while REASON is set only at idle checks throttled by IDLE_CHECK_INTERVAL (exec.c:1343), so right after the Scripting Agent appears or disappears STATE and REASON can disagree for up to one check interval. Unit test enumerates all inputs and reaches every value; integration cases cover IDLE, WAITING, RUNNING, HOOK, STOPPING, PAUSED, UNSAFE_HOLD, STANDBY and STARTING with CURRENT alongside, and item order/label. Reviewer reran the 7 touched test_agent_scheduler cases individually: all passed. Docs, PROPERTIES.md, indigo_names.h and DRIVER_VERSION 0x03000052 updated; formatting clean (git diff --check).",
+        "source": "review",
+        "recorded_by": "human/Rumen G.Bogdanovski"
+      },
+      "paths": [],
+      "difficulty": "medium",
+      "metrics": {
+        "duration_ms": 445386.912,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "bc7ac93c-a3fa-4d19-a214-3aacc3ce0bd9",
+      "event": "ticket/created",
+      "at": "2026-12-11T09:47:17.301828Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "7f006270-2de8-4666-af23-a35e9eac88b0",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T09:47:22.079841Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "86f73ec9-fa0f-46bd-8148-86a5b1bea352",
+      "event": "task/progress",
+      "at": "2026-12-11T09:47:32.553403Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "text": "Implementation started on branch ticket/d1b593ae-97dd-474e-b808-3de396a7fc9d"
+    },
+    {
+      "event_id": "9f5b5217-e128-4e31-939a-24427515a558",
+      "event": "ticket/started",
+      "at": "2026-12-11T09:47:32.553975Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "branch": "ticket/d1b593ae-97dd-474e-b808-3de396a7fc9d",
+      "base": "master"
+    },
+    {
+      "event_id": "cc635ee6-5268-487a-a182-54e095a23933",
+      "event": "task/progress",
+      "at": "2026-12-11T09:47:52.067730Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "text": "Implementer started: reading scheduler sources and instructions",
+      "attempt_id": "4155123a-046b-49c2-9326-c9272a22476f",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "4b4e599e-f8db-4637-9133-f2eea9140fa1",
+      "event": "task/progress",
+      "at": "2026-12-11T09:50:37.132450Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "text": "Building the agent with STATE derived in update_current()"
+    },
+    {
+      "event_id": "819ddb30-664c-4587-b2c9-4e1a1a5683fa",
+      "event": "task/progress",
+      "at": "2026-12-11T09:53:28.856294Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "text": "Running scheduler integration cases extended with STATE checks"
+    },
+    {
+      "event_id": "f4c2c5f0-9bcb-42fc-8ef1-8ae2e357439e",
+      "event": "task/progress",
+      "at": "2026-12-11T09:58:05.360722Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "4aaf73fe-f8f5-4b6d-8d4c-84a50e8b54d7",
+      "event": "task/progress",
+      "at": "2026-12-11T09:58:05.399522Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "8d1bda68-0434-4b36-a8b1-a84662535ec8",
+      "event": "task/progress",
+      "at": "2026-12-11T09:58:05.403875Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "text": "Check unit started"
+    },
+    {
+      "event_id": "29061b4e-d9d5-4cd8-9fff-a65d6b976e21",
+      "event": "task/progress",
+      "at": "2026-12-11T10:04:55.077058Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "3003e964-8ab7-4734-a9ab-f80bcaa7551e",
+      "text": "Check unit passed"
+    },
+    {
+      "event_id": "3458496f-a575-429f-9a4e-2d164a6fdcca",
+      "event": "check/passed",
+      "at": "2026-12-11T10:04:55.082945Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "commit": "229ce6a66d6345dedaa109459c59142218121f08",
+      "checks": "whitespace passed, unit passed"
+    },
+    {
+      "event_id": "8dc7ecdb-7ce4-4509-8a77-4d33d6f5252e",
+      "event": "ticket/note",
+      "at": "2026-12-11T10:07:25.851785Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Implementer: targeted integration runs of test_agent_scheduler (one invocation per case filter, outside flow check, which does not run the integration suite) all passed after the change: window_wait_and_expiry, stop_lets_the_task_finish, pause_and_resume_a_running_task, pause_while_waiting_starts_nothing, unsafe_hold_aborts_a_running_task, safe_hook_is_skipped_by_day, missing_embedded_library_is_told_once_per_appearance. The full test_agent_scheduler suite was not run.",
+      "tokens": null
+    },
+    {
+      "event_id": "415219b3-65cb-47f0-b4f0-7456a1889054",
+      "event": "task/progress",
+      "at": "2026-12-11T10:07:50.244323Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "66410323-e9d6-4b16-9c9d-c3b6e6d07ee2",
+      "text": "Review started"
+    },
+    {
+      "event_id": "0348815c-f0e8-4fed-8b73-5900ac50bb51",
+      "event": "review/started",
+      "at": "2026-12-11T10:07:50.245180Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "kind": "code"
+    },
+    {
+      "event_id": "ddf2d45a-918a-4e61-bb5b-266e38a71d84",
+      "event": "task/progress",
+      "at": "2026-12-11T10:08:01.908038Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "66410323-e9d6-4b16-9c9d-c3b6e6d07ee2",
+      "text": "Reviewer started: reading the diff",
+      "attempt_id": "f3a993ef-9137-4b8a-bc38-9301c36ea52e",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "f7c68403-5f0b-4492-869a-de4c9a0ade68",
+      "event": "task/progress",
+      "at": "2026-12-11T10:09:41.467626Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "66410323-e9d6-4b16-9c9d-c3b6e6d07ee2",
+      "text": "Running test_agent_scheduler cases that check STATE"
+    },
+    {
+      "event_id": "6265098c-68f9-409e-afbd-4f8294fab8c0",
+      "event": "task/progress",
+      "at": "2026-12-11T10:15:15.631223Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "66410323-e9d6-4b16-9c9d-c3b6e6d07ee2",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "c5f76ea5-cee7-46ea-b5b0-0d17f0f7e708",
+      "event": "review/passed",
+      "at": "2026-12-11T10:15:15.631859Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "task_id": "66410323-e9d6-4b16-9c9d-c3b6e6d07ee2",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "229ce6a66d6345dedaa109459c59142218121f08"
+    },
+    {
+      "event_id": "b44fd898-6bc3-413f-abf7-cdb6716af4e3",
+      "event": "ticket/note",
+      "at": "2026-12-11T13:05:16.536676Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "text": "Owner decision 2026-12-11: STOPPING keeps covering both a scheduler stop and a running sequence being stopped (preemption, unsafe abort, delete, failure); the proposed narrowing to scheduler stops only was declined.",
+      "tokens": null
+    },
+    {
+      "event_id": "8bd094c6-5e45-4c1b-bfd6-38bc0ea2fe56",
+      "event": "ticket/closed",
+      "at": "2026-12-11T13:07:19.403396Z",
+      "actor": "human/Rumen G.Bogdanovski",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Rumen G.Bogdanovski",
+    "at": "2026-12-11T13:07:19.403370Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "24d9753cefc4faf25c994397db3ee37f8c5b8cf8"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "medium",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "229ce6a66d6345dedaa109459c59142218121f08",
+        "tree": "81d8bc41a28656021f505b88b7a38bc5dd93b4cf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T09:58:05.398826Z",
+        "duration_s": 0.0,
+        "log": "/tmp/factory-flow/d1b593ae-97dd-474e-b808-3de396a7fc9d/81d8bc41a286-whitespace.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      },
+      {
+        "name": "unit",
+        "command": "make Makefile.inc && make init && make -j8 -C indigo_libs all && make -j8 -C indigo_drivers/agent_platesolver -f ../../Makefile.drv all && make -j8 -C indigo_drivers/agent_scheduler -f ../../Makefile.drv all && make -j8 -C indigo_drivers/system_alpaca -f ../../Makefile.drv all && if [ -d indigo_drivers/agent_planner ]; then make -j8 -C indigo_drivers/agent_planner -f ../../Makefile.drv all; fi && make -C indigo_test test-unit",
+        "commit": "229ce6a66d6345dedaa109459c59142218121f08",
+        "tree": "81d8bc41a28656021f505b88b7a38bc5dd93b4cf",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T10:04:55.075908Z",
+        "duration_s": 409.7,
+        "log": "/tmp/factory-flow/d1b593ae-97dd-474e-b808-3de396a7fc9d/81d8bc41a286-unit.log",
+        "selected": [
+          "whitespace",
+          "unit"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Pass. update_current() (publish.c:702-721) is the only writer of AGENT_SCHEDULER_CURRENT and runs at the end of every scheduler_pass() via publish_views(); passes run on every request, on the 0.5 s tick (which is always requeued) and on queue_pass, so STATE follows changes of phase, kind, process state, pause and standby within the same pass and changes of Scripting Agent/Sequencer.js presence (client callbacks, observe.c) within one tick; no stale path found. Inputs are read on the device handler thread; the observed flags are read under observed->mutex and the items are set under property_mutex like CURRENT/REASON. Value set and precedence match the ticket; the deviations are documented in SCHEDULER.md, the guide and PROPERTIES.md and are sensible: STOPPING also covers STOP_REQUESTED/AUTOMATIC_STOP with the SHUTDOWN hook running, and STARTING (phase.c:164) applies whenever the phase is IDLE and the Scripting Agent or Sequencer.js is missing, ahead of UNSAFE_HOLD/STANDBY/WAITING, mirroring the REASON order (idle_scripting_missing/idle_library_missing precede idle_hold in exec.c:1483). Minor, non-blocking: STATE reads presence fresh at each pass while REASON is set only at idle checks throttled by IDLE_CHECK_INTERVAL (exec.c:1343), so right after the Scripting Agent appears or disappears STATE and REASON can disagree for up to one check interval. Unit test enumerates all inputs and reaches every value; integration cases cover IDLE, WAITING, RUNNING, HOOK, STOPPING, PAUSED, UNSAFE_HOLD, STANDBY and STARTING with CURRENT alongside, and item order/label. Reviewer reran the 7 touched test_agent_scheduler cases individually: all passed. Docs, PROPERTIES.md, indigo_names.h and DRIVER_VERSION 0x03000052 updated; formatting clean (git diff --check).",
+        "reviewer": "human/Rumen G.Bogdanovski",
+        "commit": "229ce6a66d6345dedaa109459c59142218121f08",
+        "tree": "81d8bc41a28656021f505b88b7a38bc5dd93b4cf",
+        "at": "2026-12-11T10:15:15.631119Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [
+      {
+        "at": "2026-12-11T10:07:25.851234Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Implementer: targeted integration runs of test_agent_scheduler (one invocation per case filter, outside flow check, which does not run the integration suite) all passed after the change: window_wait_and_expiry, stop_lets_the_task_finish, pause_and_resume_a_running_task, pause_while_waiting_starts_nothing, unsafe_hold_aborts_a_running_task, safe_hook_is_skipped_by_day, missing_embedded_library_is_told_once_per_appearance. The full test_agent_scheduler suite was not run.",
+        "tokens": null
+      },
+      {
+        "at": "2026-12-11T13:05:16.535941Z",
+        "actor": "human/Rumen G.Bogdanovski",
+        "text": "Owner decision 2026-12-11: STOPPING keeps covering both a scheduler stop and a running sequence being stopped (preemption, unsafe abort, delete, failure); the proposed narrowing to scheduler stops only was declined.",
+        "tokens": null
+      }
+    ],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "24d9753cefc4faf25c994397db3ee37f8c5b8cf8",
+      "tree": "81d8bc41a28656021f505b88b7a38bc5dd93b4cf",
+      "base": "master",
+      "at": "2026-12-11T13:07:19.177744Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-11T09:47:17.300818Z",
+    "actor": "human/Rumen G.Bogdanovski",
+    "confirmed_at": "2026-12-11T09:47:22.079804Z",
+    "confirmed_by": "human/Rumen G.Bogdanovski"
+  },
+  "metrics": {
+    "duration_ms": 1663077.787,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 25,
+    "sha256": "247fa9c83e0fe61217222254c65fa621e92fc6c7794fc39b8ac68db185c32627"
+  }
+}
