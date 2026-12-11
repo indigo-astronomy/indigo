@@ -1,0 +1,376 @@
+{
+  "schema_version": 1,
+  "ticket_id": "27f436b6-a451-4b24-84d1-b0e8fae49acf",
+  "revision": 13,
+  "title": "Remove project rules duplicated by Factory rules review-test-reuse and ticket-closure",
+  "description": "The Factory upgrade (Factory ticket 8a8767ff in ai_factory_2) adds Factory rules review-test-reuse and ticket-closure to .factory2/rules.json with text identical to the INDIGO project rules project/review-test-reuse and project/ticket-closure in .factory2/project-rules.json. Remove those two keys from .factory2/project-rules.json so each rule has one source. Keep every other project rule unchanged; keep the JSON valid and formatted as before. Verify with config show that both rules remain effective (from rules.json) and that no other project rule or nested project-rules.json refers to the removed keys. No application code changes.",
+  "type": "change",
+  "discovered_at": null,
+  "created_at": "2026-12-11T20:44:43.650938Z",
+  "status": "closed",
+  "branch": "ticket/27f436b6-a451-4b24-84d1-b0e8fae49acf",
+  "related_ticket_id": null,
+  "config_overrides": {},
+  "tasks": [
+    {
+      "task_id": "b85d358e-527a-48a4-812b-1ee746125d9b",
+      "title": "Implement",
+      "type": "implementation",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "03080c6b-eb03-4934-98f1-e1003e203a81",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T20:45:29.706278Z",
+          "last_activity_at": "2026-12-11T20:46:24.303461Z",
+          "ended_at": "2026-12-11T20:46:24.303461Z",
+          "outcome": {
+            "summary": "Handed to review",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 54597.183,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T20:45:29.706278Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Ticket branch ticket/27f436b6-a451-4b24-84d1-b0e8fae49acf"
+        },
+        {
+          "at": "2026-12-11T20:46:24.303461Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Handed to review"
+        }
+      ],
+      "result": null,
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 54597.183,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    },
+    {
+      "task_id": "caa1ee18-acdf-4927-9049-e30d6b25381b",
+      "title": "Review",
+      "type": "review",
+      "status": "succeeded",
+      "depends_on": [],
+      "attempts": [
+        {
+          "attempt_id": "f062c61e-3c7b-4087-950d-ee0e0f22d5ea",
+          "number": 1,
+          "execution_mode": "manual",
+          "worker": {
+            "provider": "anthropic",
+            "model": "claude-opus-5-5",
+            "reasoning": "high"
+          },
+          "status": "succeeded",
+          "started_at": "2026-12-11T20:46:24.303622Z",
+          "last_activity_at": "2026-12-11T20:46:49.432663Z",
+          "ended_at": "2026-12-11T20:46:49.432663Z",
+          "outcome": {
+            "summary": "Diff (master...HEAD) touches only .factory2/project-rules.json: removes project/ticket-closure and project/review-test-reuse; project/documentation loses its trailing comma. Removed texts are byte-identical to rules.json review-test-reuse and ticket-closure (checked by JSON comparison). All other project rules and schema_version unchanged; file equals json.dumps(indent=2)+newline, so formatting matches. config show on the worktree lists both rules with source .factory2/rules.json. No nested project-rules.json exists; the removed keys appear only in historical ticket/archive records and this ticket's description, not in any rule, AGENTS.md or docs. No application code changes. No tests run (whitespace flow check already recorded). Open points: none.",
+            "recorded_by": "human/Peter Polakovic",
+            "source": "human_report"
+          },
+          "duration_ms": 25129.041,
+          "tokens": null
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-11T20:46:24.303622Z",
+          "status": "running",
+          "actor": "human/Peter Polakovic",
+          "reason": "Review started"
+        },
+        {
+          "at": "2026-12-11T20:46:49.432663Z",
+          "status": "succeeded",
+          "actor": "human/Peter Polakovic",
+          "reason": "Diff (master...HEAD) touches only .factory2/project-rules.json: removes project/ticket-closure and project/review-test-reuse; project/documentation loses its trailing comma. Removed texts are byte-identical to rules.json review-test-reuse and ticket-closure (checked by JSON comparison). All other project rules and schema_version unchanged; file equals json.dumps(indent=2)+newline, so formatting matches. config show on the worktree lists both rules with source .factory2/rules.json. No nested project-rules.json exists; the removed keys appear only in historical ticket/archive records and this ticket's description, not in any rule, AGENTS.md or docs. No application code changes. No tests run (whitespace flow check already recorded). Open points: none."
+        }
+      ],
+      "result": {
+        "summary": "Diff (master...HEAD) touches only .factory2/project-rules.json: removes project/ticket-closure and project/review-test-reuse; project/documentation loses its trailing comma. Removed texts are byte-identical to rules.json review-test-reuse and ticket-closure (checked by JSON comparison). All other project rules and schema_version unchanged; file equals json.dumps(indent=2)+newline, so formatting matches. config show on the worktree lists both rules with source .factory2/rules.json. No nested project-rules.json exists; the removed keys appear only in historical ticket/archive records and this ticket's description, not in any rule, AGENTS.md or docs. No application code changes. No tests run (whitespace flow check already recorded). Open points: none.",
+        "source": "review",
+        "recorded_by": "human/Peter Polakovic"
+      },
+      "paths": [],
+      "difficulty": "low",
+      "metrics": {
+        "duration_ms": 25129.041,
+        "duration_basis": "sum_of_completed_attempt_wall_times",
+        "running_attempts": 0,
+        "unknown_duration_attempts": 0,
+        "tokens": {
+          "input": null,
+          "known_input": null,
+          "output": null,
+          "known_output": null,
+          "total": null,
+          "known_total": null,
+          "complete": false,
+          "measured_attempts": 0,
+          "total_attempts": 1
+        }
+      }
+    }
+  ],
+  "history": [
+    {
+      "event_id": "7d6b5101-73c4-4dd8-abe1-6aefc664d20c",
+      "event": "ticket/created",
+      "at": "2026-12-11T20:44:43.651631Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple"
+    },
+    {
+      "event_id": "8fb13f7d-9bc6-4301-b29d-49be56a5403b",
+      "event": "ticket/confirmed",
+      "at": "2026-12-11T20:45:24.493071Z",
+      "actor": "human/Peter Polakovic",
+      "priority": "low",
+      "severity": "low",
+      "profile": "simple",
+      "corrected": null
+    },
+    {
+      "event_id": "22e0b523-7abe-455c-9a00-bcac3302de9c",
+      "event": "task/progress",
+      "at": "2026-12-11T20:45:29.706560Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b85d358e-527a-48a4-812b-1ee746125d9b",
+      "text": "Implementation started on branch ticket/27f436b6-a451-4b24-84d1-b0e8fae49acf"
+    },
+    {
+      "event_id": "e06e36a9-cb2b-482b-8067-987d6640731f",
+      "event": "ticket/started",
+      "at": "2026-12-11T20:45:29.708114Z",
+      "actor": "human/Peter Polakovic",
+      "branch": "ticket/27f436b6-a451-4b24-84d1-b0e8fae49acf",
+      "base": "master"
+    },
+    {
+      "event_id": "1bcd189f-a089-45ac-b043-ff26fc53486e",
+      "event": "task/progress",
+      "at": "2026-12-11T20:45:32.573230Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b85d358e-527a-48a4-812b-1ee746125d9b",
+      "text": "Implementer launched",
+      "attempt_id": "03080c6b-eb03-4934-98f1-e1003e203a81",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "a710b29d-a95e-49b5-b2b3-2a95a2f71c34",
+      "event": "task/progress",
+      "at": "2026-12-11T20:45:46.474377Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b85d358e-527a-48a4-812b-1ee746125d9b",
+      "text": "Removing duplicated project rules review-test-reuse and ticket-closure",
+      "attempt_id": "03080c6b-eb03-4934-98f1-e1003e203a81",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "34e5e582-b115-40aa-92e1-3d1257b55d24",
+      "event": "task/progress",
+      "at": "2026-12-11T20:46:11.043939Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b85d358e-527a-48a4-812b-1ee746125d9b",
+      "text": "Check whitespace started"
+    },
+    {
+      "event_id": "1ecd545d-3ba1-49be-ab04-c0350f6af3e6",
+      "event": "task/progress",
+      "at": "2026-12-11T20:46:11.066644Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "b85d358e-527a-48a4-812b-1ee746125d9b",
+      "text": "Check whitespace passed"
+    },
+    {
+      "event_id": "a155473c-b5d2-4b77-8b7c-7c1bfda8ab60",
+      "event": "check/passed",
+      "at": "2026-12-11T20:46:11.068165Z",
+      "actor": "human/Peter Polakovic",
+      "commit": "50afa077c49bb6ae245ecd1171b26d912a040000",
+      "checks": "whitespace passed"
+    },
+    {
+      "event_id": "eccf5b74-9bf9-4c35-b267-e675b4146f4d",
+      "event": "task/progress",
+      "at": "2026-12-11T20:46:24.303686Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "caa1ee18-acdf-4927-9049-e30d6b25381b",
+      "text": "Review started"
+    },
+    {
+      "event_id": "c5639e00-52f5-46f0-92ba-cd96c0ce4389",
+      "event": "review/started",
+      "at": "2026-12-11T20:46:24.304827Z",
+      "actor": "human/Peter Polakovic",
+      "kind": "code"
+    },
+    {
+      "event_id": "1bfdd1ef-706f-4cce-9087-64e95aecee36",
+      "event": "task/progress",
+      "at": "2026-12-11T20:46:24.436013Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "caa1ee18-acdf-4927-9049-e30d6b25381b",
+      "text": "Reviewer launched",
+      "attempt_id": "f062c61e-3c7b-4087-950d-ee0e0f22d5ea",
+      "worker": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "reasoning": "high"
+      }
+    },
+    {
+      "event_id": "eff801d4-9a4b-4915-8272-724b964122a9",
+      "event": "task/progress",
+      "at": "2026-12-11T20:46:49.432753Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "caa1ee18-acdf-4927-9049-e30d6b25381b",
+      "text": "Review finished: passed"
+    },
+    {
+      "event_id": "51f2430a-71cf-45f5-9e0d-6b079fdc9c85",
+      "event": "review/passed",
+      "at": "2026-12-11T20:46:49.433958Z",
+      "actor": "human/Peter Polakovic",
+      "task_id": "caa1ee18-acdf-4927-9049-e30d6b25381b",
+      "kind": "code",
+      "verdict": "pass",
+      "commit": "50afa077c49bb6ae245ecd1171b26d912a040000"
+    },
+    {
+      "event_id": "0fbc258f-daba-47cb-a3fd-f4f39d59dbb4",
+      "event": "ticket/closed",
+      "at": "2026-12-11T20:47:02.230032Z",
+      "actor": "human/Peter Polakovic",
+      "reason": "Checks and review passed.",
+      "resolution": "resolved"
+    }
+  ],
+  "closure": {
+    "actor": "human/Peter Polakovic",
+    "at": "2026-12-11T20:47:02.230007Z",
+    "reason": "Checks and review passed.",
+    "resolution": "resolved",
+    "mode": "flow",
+    "verification": "checks_and_review",
+    "change_commit": "e51a37cab61adbb92c84d31fa5c806cebda01bf9"
+  },
+  "priority": "low",
+  "severity": "low",
+  "difficulty": "low",
+  "flow": {
+    "profile": "simple",
+    "base": "master",
+    "checks": [
+      {
+        "name": "whitespace",
+        "command": "git diff --check master...HEAD",
+        "commit": "50afa077c49bb6ae245ecd1171b26d912a040000",
+        "tree": "1fe4e95fe003acf98e1636285d195237a179d626",
+        "exit_code": 0,
+        "counts": null,
+        "passed": true,
+        "at": "2026-12-11T20:46:11.066029Z",
+        "duration_s": 0.0,
+        "log": "/var/folders/t0/tyrwlgx15fb1z5cq_lv6ddgr0000gn/T/factory-flow/27f436b6-a451-4b24-84d1-b0e8fae49acf/1fe4e95fe003-whitespace.log",
+        "selected": [
+          "whitespace"
+        ]
+      }
+    ],
+    "reviews": [
+      {
+        "kind": "code",
+        "verdict": "pass",
+        "notes": "Diff (master...HEAD) touches only .factory2/project-rules.json: removes project/ticket-closure and project/review-test-reuse; project/documentation loses its trailing comma. Removed texts are byte-identical to rules.json review-test-reuse and ticket-closure (checked by JSON comparison). All other project rules and schema_version unchanged; file equals json.dumps(indent=2)+newline, so formatting matches. config show on the worktree lists both rules with source .factory2/rules.json. No nested project-rules.json exists; the removed keys appear only in historical ticket/archive records and this ticket's description, not in any rule, AGENTS.md or docs. No application code changes. No tests run (whitespace flow check already recorded). Open points: none.",
+        "reviewer": "human/Peter Polakovic",
+        "commit": "50afa077c49bb6ae245ecd1171b26d912a040000",
+        "tree": "1fe4e95fe003acf98e1636285d195237a179d626",
+        "at": "2026-12-11T20:46:49.432500Z"
+      }
+    ],
+    "approvals": [],
+    "notes": [],
+    "questions": [],
+    "presented": [],
+    "landing": {
+      "commit": "e51a37cab61adbb92c84d31fa5c806cebda01bf9",
+      "tree": "1fe4e95fe003acf98e1636285d195237a179d626",
+      "base": "master",
+      "at": "2026-12-11T20:47:02.164307Z"
+    }
+  },
+  "proposal": {
+    "priority": "low",
+    "severity": "low",
+    "profile": "simple",
+    "at": "2026-12-11T20:44:43.650938Z",
+    "actor": "human/Peter Polakovic",
+    "confirmed_at": "2026-12-11T20:45:24.492909Z",
+    "confirmed_by": "human/Peter Polakovic"
+  },
+  "metrics": {
+    "duration_ms": 79726.224,
+    "duration_basis": "sum_of_completed_attempt_wall_times",
+    "running_attempts": 0,
+    "unknown_duration_attempts": 0,
+    "tokens": {
+      "input": null,
+      "known_input": null,
+      "output": null,
+      "known_output": null,
+      "total": null,
+      "known_total": null,
+      "complete": false,
+      "measured_attempts": 0,
+      "total_attempts": 2
+    }
+  },
+  "journal": {
+    "entries": 19,
+    "sha256": "0feb043c4312e0508a99ef38110c8c58bf9c2812941914cad8b736c18dbf6031"
+  }
+}
