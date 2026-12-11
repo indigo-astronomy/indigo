@@ -52,7 +52,7 @@ const scheduler_phase_transition scheduler_phase_transitions[] = {
 	{ PHASE_BIT(RUN_STOPPING), STOP_BIT(STOP_PREEMPT), RUN_STOPPING, STOP_BIT(STOP_ABORT) | STOP_BIT(STOP_UNSAFE) },
 	// any stop becomes a delete on the delete of the running task
 	{ PHASE_BIT(RUN_STOPPING), ANY_STOP, RUN_STOPPING, STOP_BIT(STOP_DELETE) },
-	// the sequence and the agents are idle; the deadline, after which the scheduler stops Alert
+	// the sequence and the agents are idle; the busy result of a run the wrapper refused, which ends a stop begun while it was starting without a run; the deadline, after which the scheduler stops Alert
 	{ PHASE_BIT(RUN_STOPPING), ANY_STOP, RUN_IDLE, 0 }
 };
 

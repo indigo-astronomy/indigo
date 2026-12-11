@@ -1311,7 +1311,7 @@ See also: [Sky conditions](#sky-conditions).
 
 An urgent task never ignores its own constraints. An urgent target below its `@altitude` waits until it rises. The running task is not touched meanwhile.
 
-**A sequence started by hand.** When a sequence started outside the scheduler occupies the Scripting Agent, `REASON` is `another sequence is running`. An urgent task that can run aborts that sequence. A sequence that another client starts just when the scheduler starts a task or hook does not become that run: the scheduler says `Task '<name>' not started, another sequence is running` (`Hook '<name>' ...`), the task uses no retry and no run number and gets no history row, and it runs once that sequence ended.
+**A sequence started by hand.** When a sequence started outside the scheduler occupies the Scripting Agent, `REASON` is `another sequence is running`. An urgent task that can run aborts that sequence. A sequence that another client starts just when the scheduler starts a task or hook does not become that run: the scheduler says `Task '<name>' not started, another sequence is running` (`Hook '<name>' ...`), the task uses no retry and no run number and gets no history row, and it runs once that sequence ended. The same holds when `ABORT`, the delete of the task or the unsafe hold comes at that moment: the scheduler waits for the Scripting Agent to report before it aborts anything, so `ABORT` and the delete leave the other client's sequence alone.
 
 **One-off urgent tasks.** `@repeat` and `@retry` have no effect. The task is removed when it ends: succeeded, failed, aborted or expired. `ABORT` discards it, and a server restart loses it. It cannot have `@priority hook`.
 

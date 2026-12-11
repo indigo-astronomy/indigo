@@ -118,8 +118,9 @@ static char scripting_messages[65536];
 static char hooks_trace[16384];
 // every change of AGENT_SCHEDULER_CURRENT.STATE the observer received, one value per line, and the last value received
 static char current_trace[4096], current_last[INDIGO_VALUE_SIZE];
-// a message of the scheduler on which the observer requests the pause, empty when none; the request is made in the thread that sends the message
-static char pause_on_message[INDIGO_VALUE_SIZE];
+// a message of the scheduler on which the observer runs message_action once, empty when none; the action runs in the thread that sends the message
+static char act_on_message[INDIGO_VALUE_SIZE];
+static void (*message_action)(void);
 
 // -------------------------------------------------------------------------------- Observer
 
@@ -222,12 +223,12 @@ static indigo_result deleted(indigo_client *client, indigo_device *device, indig
 }
 
 static indigo_result message_received(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
-	bool pause = false;
+	void (*action)(void) = NULL;
 	pthread_mutex_lock(&cache_mutex);
 	if (message && device && !strcmp(device->name, AGENT)) {
-		if (*pause_on_message && strstr(message, pause_on_message)) {
-			pause_on_message[0] = 0;
-			pause = true;
+		if (*act_on_message && strstr(message, act_on_message)) {
+			act_on_message[0] = 0;
+			action = message_action;
 		}
 		if (strlen(messages) + strlen(message) + 2 < sizeof(messages)) {
 			strcat(messages, message);
@@ -245,8 +246,8 @@ static indigo_result message_received(indigo_client *client, indigo_device *devi
 		strcat(scripting_messages, "\n");
 	}
 	pthread_mutex_unlock(&cache_mutex);
-	if (pause) {
-		indigo_change_switch_property_1(client, AGENT, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
+	if (action) {
+		action();
 	}
 	return INDIGO_OK;
 }
@@ -715,6 +716,19 @@ static void take_current_trace(char *trace, size_t size) {
 	current_trace[0] = 0;
 	current_last[0] = 0;
 	pthread_mutex_unlock(&cache_mutex);
+}
+
+// the observer runs the action once, on the first message of the scheduler that contains the text, in the thread of the scheduler: a request it makes is queued before the wrapper the scheduler sends next runs and before the pass its result asks for, so the scheduler handles it while the run is starting.
+// A request through a Scripting Agent handler would reach the scheduler only from the queue of the Scripting Agent, after that pass
+static void act_on(const char *message, void (*action)(void)) {
+	pthread_mutex_lock(&cache_mutex);
+	INDIGO_COPY_VALUE(act_on_message, message);
+	message_action = action;
+	pthread_mutex_unlock(&cache_mutex);
+}
+
+static void request_pause(void) {
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_PAUSE_PROCESS_PROPERTY_NAME, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, true);
 }
 
 // the states a property of the agent was published with since the last call, one letter each: I(dle), O(k), B(usy), A(lert); the record starts empty
@@ -9640,7 +9654,28 @@ static void sequencer_disappearing_fails_the_running_task(void) {
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 }
 
-// ABORT before the body reported: its sequence may still start, so the stop waits for it and for its end
+// the remote stand-in reports the result of the last task script it received, late, as a body that reports after its sequence started
+static void send_remote_result(const char *value) {
+	char token[32] = "";
+	pthread_mutex_lock(&cache_mutex);
+	for (const char *at = strstr(remote_scripts, "token: "); at != NULL; at = strstr(at + 7, "token: ")) {
+		int number = atoi(at + 7);
+		char tail[64];
+		snprintf(tail, sizeof(tail), "token: %d, estimate: true", number);
+		if (strncmp(at, tail, strlen(tail))) {
+			snprintf(token, sizeof(token), "%d", number);
+		}
+	}
+	pthread_mutex_unlock(&cache_mutex);
+	indigo_property *result = indigo_init_text_property(NULL, REMOTE_SCRIPTING, "SCHEDULER_RESULT", "Scheduler", "Scheduler result", INDIGO_OK_STATE, INDIGO_RO_PERM, 3);
+	indigo_init_text_item(result->items + 0, "TOKEN", "Token", token);
+	indigo_init_text_item(result->items + 1, "RESULT", "Result", value);
+	indigo_init_text_item(result->items + 2, "MESSAGE", "Message", "");
+	indigo_define_property(&remote_scripting, result, NULL);
+	indigo_release_property(result);
+}
+
+// ABORT before the body reported: the wrapper may have refused the run while a sequence of another client runs, so the abort waits for the result; a Busy transition before it is not taken as the run's sequence. After the ok result the abort goes and the stop waits for the end of the sequence
 static void stop_before_the_body_reported_waits_for_its_sequence(void) {
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, 60));
 	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, 60));
@@ -9650,13 +9685,18 @@ static void stop_before_the_body_reported_waits_for_its_sequence(void) {
 	ASSERT_TRUE(wait_task_state("Late", "RUNNING", 15));
 	REQUIRE(control(AGENT_ABORT_PROCESS_ITEM_NAME));
 	ASSERT_TRUE(wait_reason("stopping the running sequence", 5));
-	ASSERT_TRUE(wait_remote_aborts(1, 5));
-	// SEQUENCE_STATE is not Busy, yet the stop waits
+	// SEQUENCE_STATE is not Busy, yet the stop waits, without an abort
 	indigo_usleep(1500000);
 	ASSERT_EQ_INT(0, count_messages("Task 'Late' aborted"));
-	// the sequence starts late and is then aborted
+	// a sequence starts before the result: it may be another client's, nothing is aborted
 	set_remote_sequence(INDIGO_BUSY_STATE);
 	indigo_usleep(1000000);
+	ASSERT_EQ_INT(0, atomic_load(&remote_aborts));
+	ASSERT_EQ_INT(0, count_messages("Task 'Late' aborted"));
+	// the ok result tells that it is the run's sequence, which is then aborted
+	send_remote_result("ok");
+	ASSERT_TRUE(wait_remote_aborts(1, 5));
+	indigo_usleep(500000);
 	ASSERT_EQ_INT(0, count_messages("Task 'Late' aborted"));
 	set_remote_sequence(INDIGO_ALERT_STATE);
 	ASSERT_TRUE(wait_message("Task 'Late' aborted", 1, 10));
@@ -9774,6 +9814,78 @@ static void hook_waits_for_a_sequence_started_ahead_of_its_wrapper(void) {
 	ASSERT_TRUE(history_matches("Prep #1", 0, "STATE=SUCCEEDED"));
 	ASSERT_TRUE(history_matches("Work #1", 0, "STATE=SUCCEEDED"));
 	ASSERT_TRUE(wait_history_count(2, 5));
+}
+
+static void request_abort(void) {
+	indigo_change_switch_property_1(&observer, AGENT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+}
+
+static void request_delete_victim(void) {
+	indigo_change_text_property_1(&observer, AGENT, AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, "%s", "Victim");
+}
+
+static void request_unsafe(void) {
+	set_safety(INDIGO_ALERT_STATE);
+}
+
+// ABORT while the refused run is starting: the stop waits for the result of the wrapper, which refused the run, so the run has no history row, keeps its run number and retries, and the sequence of the other client is not aborted
+static void abort_of_a_refused_start_records_no_run(void) {
+	REQUIRE(upload("// @task Victim\n// @retry 1\n" BODY_WAIT(1)));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	start_another_sequence_on("Starting task 'Victim'");
+	act_on("Starting task 'Victim'", request_abort);
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 15));
+	ASSERT_TRUE(wait_scheduler_state(INDIGO_ALERT_STATE, 5));
+	ASSERT_EQ_INT(0, count_messages("Task 'Victim' aborted"));
+	ASSERT_TRUE(task_matches("Victim", "STATE=QUEUED;RETRIES=1"));
+	ASSERT_EQ_INT(0, history_count());
+	// the other sequence runs to its end
+	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 10));
+	// the run number went back to the task: the next start is run 1
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_task_state("Victim", "DONE", 30));
+	// the history has the stop of the scheduler and the run, nothing of the refused start
+	static char lines[4][ROW_SIZE];
+	REQUIRE(wait_history_count(2, 5));
+	REQUIRE(history_lines(lines, 4) == 2);
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[0], "NAME=-;KIND=stopped;STATE=ENDED;REASON=Scheduler aborted"));
+	ASSERT_TRUE(line_matches(AGENT_SCHEDULER_HISTORY_PROPERTY_NAME, lines[1], "ID=#1.1;NAME=Victim;KIND=task;STATE=SUCCEEDED"));
+}
+
+// the delete of the refused run while it is starting removes the task without a history row and does not abort the sequence of the other client
+static void delete_of_a_refused_start_records_no_run(void) {
+	REQUIRE(upload("// @task Victim\n" BODY_WAIT(1)));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	start_another_sequence_on("Starting task 'Victim'");
+	act_on("Starting task 'Victim'", request_delete_victim);
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 15));
+	ASSERT_TRUE(wait_task_gone("Victim", 5));
+	ASSERT_EQ_INT(0, count_messages("Task 'Victim' aborted"));
+	ASSERT_TRUE(wait_sequence_state(INDIGO_OK_STATE, 10));
+	ASSERT_EQ_INT(0, history_count());
+}
+
+// the unsafe hold while the refused run is starting: the run has no history row and is not failed by @preempted fail; the other sequence counts as one started by hand before the hold, which the hold aborts, and the task runs as run 1 after the hold
+static void unsafe_hold_during_a_refused_start_records_no_run(void) {
+	REQUIRE(set_setting(AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, 0));
+	REQUIRE(upload("// @task Victim\n// @retry 1\n// @preempted fail\n" BODY_WAIT(1)));
+	REQUIRE(aux_attach(INDIGO_OK_STATE));
+	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
+	start_another_sequence_on("Starting task 'Victim'");
+	act_on("Starting task 'Victim'", request_unsafe);
+	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
+	ASSERT_TRUE(wait_message("Unsafe conditions, the scheduler holds", 1, 15));
+	ASSERT_TRUE(wait_message("Task 'Victim' not started, another sequence is running", 1, 10));
+	ASSERT_EQ_INT(0, count_messages("Task 'Victim' aborted"));
+	ASSERT_TRUE(task_matches("Victim", "STATE=QUEUED;RETRIES=1"));
+	ASSERT_TRUE(wait_message("A sequence started by hand was aborted by unsafe conditions", 1, 10));
+	set_safety(INDIGO_OK_STATE);
+	ASSERT_TRUE(wait_message("Safe conditions, the unsafe hold ends", 1, 10));
+	ASSERT_TRUE(wait_task_state("Victim", "DONE", 30));
+	ASSERT_EQ_INT(0, count_messages("Task 'Victim' failed"));
+	ASSERT_TRUE(history_matches("Victim #1", 0, "STATE=SUCCEEDED"));
 }
 
 // a body that starts no sequence fails at once with the wrapper's error, not after START_TIMEOUT
@@ -10428,9 +10540,7 @@ static void pause_while_starting_reaches_the_sequence(void) {
 	REQUIRE(wait_estimated("AGENT_SCHEDULER_TASK_1"));
 	// the observer requests the pause on the message the scheduler sends right before the wrapper, in the thread of the scheduler: the request is queued before the wrapper runs and before the pass its result asks for, so the scheduler handles it while the run is starting.
 	// A request through a Scripting Agent handler would reach the scheduler only from the queue of the Scripting Agent, after that pass
-	pthread_mutex_lock(&cache_mutex);
-	INDIGO_COPY_VALUE(pause_on_message, "Starting task 'Slow'");
-	pthread_mutex_unlock(&cache_mutex);
+	act_on("Starting task 'Slow'", request_pause);
 	take_current_trace(NULL, 0);
 	REQUIRE(control(AGENT_SCHEDULER_START_ITEM_NAME));
 	REQUIRE(wait_message("Scheduler paused", 1, 15));
@@ -11114,6 +11224,9 @@ static const indigo_test_case cases[] = {
 	{ "shutdown_hook_that_cannot_run_is_reported", shutdown_hook_that_cannot_run_is_reported },
 	{ "task_waits_for_a_sequence_started_ahead_of_its_wrapper", task_waits_for_a_sequence_started_ahead_of_its_wrapper },
 	{ "hook_waits_for_a_sequence_started_ahead_of_its_wrapper", hook_waits_for_a_sequence_started_ahead_of_its_wrapper },
+	{ "abort_of_a_refused_start_records_no_run", abort_of_a_refused_start_records_no_run },
+	{ "delete_of_a_refused_start_records_no_run", delete_of_a_refused_start_records_no_run },
+	{ "unsafe_hold_during_a_refused_start_records_no_run", unsafe_hold_during_a_refused_start_records_no_run },
 	{ "body_without_a_sequence_fails_at_once", body_without_a_sequence_fails_at_once },
 	{ "edit_to_the_name_of_another_task_is_rejected", edit_to_the_name_of_another_task_is_rejected },
 	{ "urgent_task_with_an_invalid_header_or_a_taken_name_is_rejected", urgent_task_with_an_invalid_header_or_a_taken_name_is_rejected },

@@ -776,20 +776,16 @@ static void send_abort(indigo_device *device) {
 }
 
 void begin_stop(indigo_device *device, stop_reason reason) {
-	if (PRIVATE_DATA->phase == RUN_STARTING) {
-		// the Busy update of the sequence may still be queued in the Scripting Agent
-		pthread_mutex_lock(&PRIVATE_DATA->observed.mutex);
-		PRIVATE_DATA->stop_waits_for_start = PRIVATE_DATA->observed.busy_events == PRIVATE_DATA->busy_baseline;
-		pthread_mutex_unlock(&PRIVATE_DATA->observed.mutex);
-	} else {
-		PRIVATE_DATA->stop_waits_for_start = false;
-	}
+	// ABORT, the delete or the hold while the run is starting: the wrapper may have refused the run because a sequence of another client runs, which the abort must not hit, so the abort waits for the result; a failure of the start has its result or has waited for it until START_TIMEOUT
+	PRIVATE_DATA->stop_awaits_result = PRIVATE_DATA->phase == RUN_STARTING && reason != STOP_FAILURE;
 	assert(scheduler_phase_transition_listed(PRIVATE_DATA->phase, PRIVATE_DATA->stop, RUN_STOPPING, reason));
 	PRIVATE_DATA->stop = reason;
 	PRIVATE_DATA->phase = RUN_STOPPING;
 	PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTINGS_STOP_TIMEOUT_ITEM->number.value;
 	set_reason(device, "stopping the running sequence");
-	send_abort(device);
+	if (!PRIVATE_DATA->stop_awaits_result) {
+		send_abort(device);
+	}
 }
 
 // the wrapper script of a task, the run number is that of its next run
@@ -1146,27 +1142,60 @@ static void process_running(indigo_device *device, time_t now) {
 	}
 }
 
+// a stop of a run the wrapper refused: no run took place, as after refuse_start(), and the delete removes the task; the sequence of the other client is not the scheduler's and was not aborted. The hold treats it as a sequence started by hand before the hold
+static void finish_refused_stop(indigo_device *device) {
+	int slot = PRIVATE_DATA->current;
+	stop_reason reason = PRIVATE_DATA->stop;
+	refuse_start(device);
+	if (reason == STOP_UNSAFE) {
+		PRIVATE_DATA->hand_abort_done = false;
+	} else if (reason == STOP_DELETE) {
+		remove_task(device, slot);
+		schedule_save(device);
+	}
+}
+
 static void process_stopping(indigo_device *device) {
 	scheduler_observed *observed = &PRIVATE_DATA->observed;
 	pthread_mutex_lock(&observed->mutex);
 	bool started = observed->busy_events != PRIVATE_DATA->busy_baseline;
 	bool finished = observed->finish_events != PRIVATE_DATA->finish_baseline;
 	bool result = observed->run_received;
+	bool refused = observed->run_refused;
 	bool own_started = observed->run_started;
 	bool own_finished = observed->finish_events != observed->run_finish_events;
 	bool sequence_idle = observed->sequence_state != INDIGO_BUSY_STATE;
 	bool agents_idle = observed->agents_busy == 0;
 	pthread_mutex_unlock(&observed->mutex);
 	if (PRIVATE_DATA->current >= 0) {
+		bool no_result = false;
+		if (result && refused) {
+			finish_refused_stop(device);
+			return;
+		}
+		if (PRIVATE_DATA->stop_awaits_result) {
+			if (!result && indigo_monotonic_time() <= PRIVATE_DATA->deadline) {
+				// a Busy transition before the result may belong to a sequence of another client, only the result tells
+				return;
+			}
+			// the result came and the run is not refused, or no result came in STOP_TIMEOUT: the body's sequence may run, the abort goes now; after the result the stop has STOP_TIMEOUT from now, without it the deadline has passed
+			PRIVATE_DATA->stop_awaits_result = false;
+			send_abort(device);
+			if (result) {
+				PRIVATE_DATA->deadline = indigo_monotonic_time() + SETTINGS_STOP_TIMEOUT_ITEM->number.value;
+			} else {
+				no_result = true;
+			}
+		}
 		if (result) {
 			// the result tells whether the body started its own sequence, whose end comes after the result; a sequence of another client is not waited for
 			sequence_idle = !own_started || own_finished;
-		} else if (started) {
-			// the state of the sequence may be stale, its end is counted
-			sequence_idle = finished;
-		} else if (PRIVATE_DATA->stop_waits_for_start) {
-			// the body has not reported yet, its sequence may still start
+		} else if (no_result) {
+			// the body's sequence may still start, the deadline has passed
 			sequence_idle = false;
+		} else if (started) {
+			// a failure at START_TIMEOUT after a Busy transition: the state of the sequence may be stale, its end is counted
+			sequence_idle = finished;
 		}
 	}
 	if (sequence_idle && agents_idle) {
